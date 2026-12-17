@@ -13,7 +13,7 @@ export interface CrewTaskDraftInput {
   /** The run's end report in the conversation; `null` before it came. */
   readonly report: CrewRunEndReceipt | null;
   /**
-   * The changes the Mate's run that the report woke left for the person (`changesLeftByTurn` of the
+   * The Drafts the Mate's run that the report woke left for the person (`draftsLeftByTurn` of the
    * turn the report's message opened); empty for none, or where that run is not read.
    */
   readonly answered: ReadonlySet<number>;

@@ -75,7 +75,7 @@ export interface CrewRunCardInput {
   /** The newest end report in the card's conversation that names the card; `null` before one. */
   readonly report: CrewRunEndReceipt | null;
   /**
-   * The changes the Mate's run that the report woke left (`changesLeftByTurn`): where a run on main
+   * The Drafts the Mate's run that the report woke left (`draftsLeftByTurn`): where a run on main
    * put its work (`crewTaskDraft`). Empty before the report, or where that run is not read.
    */
   readonly answered: ReadonlySet<number>;

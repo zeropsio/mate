@@ -526,7 +526,7 @@ it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, and no hand-over na
   expect(works([refused])).toEqual([undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | return leftByTurn(entries, isDraftHandoverCall); → return leftByTurn(entries, isHandoverCall);
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | const number = changeLeftBy(entry, isDraftHandoverCall); → const number = changeLeftBy(entry, isHandoverCall);
 it("ZV-SETUPNODRAFT: A Draft's refusal that names no Draft, in a turn whose only change is the setup change its group-recipe proposed, is about no Draft; breaks: the setup change is taken for the refused Draft, so its Draft needs attention ends when the setup change merges, or the setup change's card stands under a Draft refusal", () => {
   const proposed = {
     ...callEntry(

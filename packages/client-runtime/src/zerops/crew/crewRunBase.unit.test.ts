@@ -1,5 +1,8 @@
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { expect, it } from "vite-plus/test";
 
+import { mateOpenDrafts } from "../projectFlow.ts";
+import { navigationStandingLiteral, readyDraftReader } from "../standingLiterals.ts";
 import { crewFenceBaseOf, crewRunBase } from "./crewRunBase.ts";
 
 const open = [
@@ -27,5 +30,17 @@ it("CA-RUNBASE: A crew ask or crew run that names no Draft builds in its convers
 it('CA-RUNMAIN: A crew ask or crew run whose fence says "main" builds on main even while its conversation left an open Draft, and words that name neither main nor a Draft are no fence; breaks: the Mate asks for new work from main and the crew builds it inside an unrelated Draft', () => {
   expect([crewRunBase(crewFenceBaseOf("main")!, open, left), crewFenceBaseOf("the draft")]).toEqual(
     [{ draft: undefined, chosen: false }, null],
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts |       change.mateProjectId === mateProjectId && change.state === "open" && !isRecipeChange(change), →       change.mateProjectId === mateProjectId && change.state === "open",
+it("CA-RUNBASE-SETUP: A crew ask or crew run that names no Draft builds in its conversation's newest open Draft, never in the setup change the conversation proposed after it; breaks: the crew's copies are cut from the setup repository's change, beside the Draft the conversation's work lives in", () => {
+  const draft = navigationStandingLiteral(33, "Opening hours", readyDraftReader);
+  const setup = {
+    ...navigationStandingLiteral(34, "Update cache in the app's environments", readyDraftReader),
+    repos: [{ repo: RECIPE_REPO, hasHead: true }],
+  };
+  expect(crewRunBase(undefined, mateOpenDrafts([draft, setup], "mate"), new Set([33, 34]))).toEqual(
+    { draft: { number: 33 }, chosen: true },
   );
 });

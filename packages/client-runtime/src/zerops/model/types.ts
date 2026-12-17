@@ -135,6 +135,8 @@ export interface ZeropsOperationPullRequest {
   readonly number: number;
   /** The application a zcp handover named it in; absent where the call names none (a push). */
   readonly appId?: string;
+  /** zcp's group-recipe named it: the Mate's setup change, no Draft. */
+  readonly setup?: true;
   /** The pushed commit the handover described, whole; absent where zcp names none. */
   readonly head?: string;
   /**

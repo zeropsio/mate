@@ -2415,8 +2415,8 @@ export function conversationWorkPlacement(
    * own share of what every Draft's card reads (`EngineRunCard.workingOn`: its runs at work are
    * about them): a message aimed at one names it from its first second, a free one beside another
    * turn's running work names none, nor does one that handed a Draft over before it waits. Once
-   * over, what its runs were about, then each Draft it and its helpers left, in
-   * the order they left them, then each its calls were refused on. A turn naming none is absent:
+   * over, what its runs were about, then each change it and its helpers left (a Draft, a setup
+   * change), in the order they left them, then each Draft its calls were refused on. A turn naming none is absent:
    * what it works on is not known, and no Draft is guessed for it.
    */
   readonly drafts: ReadonlyMap<string, ReadonlyArray<TurnDraft>>;
@@ -2449,6 +2449,7 @@ export function conversationWorkPlacement(
       opensTask:
         turn.span.opener?.message.task !== undefined && turn.span.opener.message.queued !== true,
       left: left[index]!.map(turnChangeKey),
+      setup: left[index]!.filter((change) => change.setup === true).map(turnChangeKey),
     })),
   );
   const pulls = new Map(left.flat().map((pull) => [turnChangeKey(pull), pull] as const));

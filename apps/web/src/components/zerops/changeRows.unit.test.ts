@@ -109,9 +109,9 @@ function handover(
   turnId: TurnId,
   action: "open-change" | "describe-change",
   number: number,
+  createdAt = "2026-01-15T08:15:00.000Z",
 ): TimelineEntry {
   const id = `${turnId}:${number}:${action}`;
-  const createdAt = "2026-01-15T08:15:00.000Z";
   return {
     kind: "generic-call",
     id,
@@ -191,9 +191,13 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
 });
 
 /** A turn's group-recipe call for `service`, completed with zcp's answer `answer`. */
-function proposal(turnId: TurnId, service: string, answer: object): TimelineEntry {
+function proposal(
+  turnId: TurnId,
+  service: string,
+  answer: object,
+  createdAt = "2026-01-15T08:16:00.000Z",
+): TimelineEntry {
   const id = `${turnId}:${service}:group-recipe`;
-  const createdAt = "2026-01-15T08:16:00.000Z";
   return {
     kind: "generic-call",
     id,
@@ -223,7 +227,7 @@ it("MN-SETUPLEFT: A turn whose group-recipe call zcp answers with the setup chan
         branch: "mate/shop/34",
         tiers: ["AI Agent: adds cache", "Stage: adds cache"],
         change: 34,
-        changeUrl: "https://hq.example.test/changes/project/34",
+        changeUrl: "https://hq.example.test/changes/setup-app/34",
         message: 'Proposed cache to the recipe repository "group" as change #34.',
       }),
     ],
@@ -242,8 +246,56 @@ it("MN-SETUPLEFT: A turn whose group-recipe call zcp answers with the setup chan
   );
   expect(cards.get(turn.key)).toEqual([
     { number: 33, appId: "project" },
-    { number: 34, appId: "project" },
+    { number: 34, appId: "setup-app", setup: true },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | (turn, index) => index < first && turn.left.some((change) => !setup.has(change)), → (turn, index) => index < first && turn.left.length > 0,
+it("MN-SETUPWORK: A setup change's card stands at the turn that proposed it, its work that turn's own, and it never ends a Draft's earlier work: a Draft described after it counts its work from the turn that changed the files; breaks: a Draft's Worked time and what it took start at a setup proposal, leaving out the turn that built it", () => {
+  const edit = TurnId.make("edits-files");
+  const propose = TurnId.make("proposes-cache");
+  const describe = TurnId.make("describes-draft");
+  const { turns } = deriveConversationStructure({
+    runCards: {},
+    timelineEntries: [
+      said(edit),
+      reading(edit),
+      proposal(
+        propose,
+        "cache",
+        {
+          groupRepo: "group",
+          change: 34,
+          changeUrl: "https://hq.example.test/changes/project/34",
+        },
+        "2026-01-15T08:22:00.000Z",
+      ),
+      handover(describe, "describe-change", 33, "2026-01-15T08:24:00.000Z"),
+    ],
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const keyOf = new Map(turns.map((turn) => [turn.turnId, turn.key]));
+  const { cards, since } = conversationWorkPlacement(
+    turns,
+    (turn) => turn.turnId === edit,
+    () => undefined,
+    "project",
+  );
+  const numbers = (turnId: TurnId) => cards.get(keyOf.get(turnId)!)?.map((card) => card.number);
+  expect({
+    proposed: numbers(propose),
+    described: numbers(describe),
+    proposedSince: since.get(keyOf.get(propose)!),
+    describedSince: since.get(keyOf.get(describe)!),
+  }).toEqual({
+    proposed: [34],
+    described: [33],
+    proposedSince: keyOf.get(propose),
+    describedSince: keyOf.get(edit),
+  });
 });
 
 /** The person's message that opens a turn. */

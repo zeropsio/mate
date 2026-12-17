@@ -1045,8 +1045,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "crewTaskDraft",
       "CrewTaskDraftInput",
-      "changesLeftByTurn",
-      "useChangesLeftByTurn",
+      "draftsLeftByTurn",
+      "useDraftsLeftByTurn",
       "CrewRunEnded",
     ],
     derive: [],

@@ -331,6 +331,35 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/draftMerged.ts | if (!isDraftHandoverCall(call.toolName, shownCallInput(call.shows))) continue; → if (!isDraftHandoverCall(call.toolName, shownCallInput(call.shows)) && shownCallInput(call.shows)?.action !== "group-recipe") continue;
+it.effect(
+  "RH-SETUPNOWAKE: A merged setup change the Mate's group-recipe proposed wakes no conversation, while the Draft it handed over beside it does; breaks: every setup change HQ lands by itself costs the Mate a run, told to check a main's preview no service runs",
+  () =>
+    Effect.gen(function* () {
+      const proposed = {
+        ...handed(lead, 13, ANA, "group-recipe"),
+        resultText: JSON.stringify({
+          groupRepo: "group",
+          branch: "mate/shop/13",
+          change: 13,
+          changeUrl: "https://hq.test/changes/app/13",
+        }),
+      };
+      const fake = engineOf([handed(lead, 12), proposed]);
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.succeed(stateOf([change(12, sha("c")), change(13, sha("d"), ["group"])])),
+        runs: Effect.succeed([main("apistage", sha("c"), "running")]),
+      });
+      yield* observer.merged(12);
+      yield* observer.merged(13);
+      assert.deepStrictEqual(
+        fake.armings.map(({ key }) => key),
+        ["app/12"],
+      );
+    }),
+);
+
 // witness: apps/server/src/zerops/draftMerged.ts | if (view === undefined || view.agent?.profile.kind === "crewmate") continue; → if (view === undefined) continue;
 it.effect(
   "RH-MERGEDHANDOVER: A merged Draft wakes the Mate conversation whose finished handover call named that very change, for that call's principal, past a crew lead's later describe in its crew's thread, a later call naming another change its address begins with, and a close; breaks: a crew's Draft wakes a crew thread that may call nothing, a reused branch or a longer number wakes the wrong conversation, or the wake runs as whoever spoke there last",

@@ -71,6 +71,7 @@ export function handedChangeOfCall(
   return {
     number: handover.change.number,
     appId: handover.change.appId,
+    ...(isDraftHandoverCall(call.toolName, call.input) ? {} : { setup: true as const }),
     ...(head === undefined || !/^[0-9a-f]{7,64}$/u.test(head) ? {} : { head }),
     ...(revision === undefined ? {} : { revision }),
   };
@@ -316,8 +317,8 @@ function changeLeftBy(entry: ZeropsTimelineEntry, handsOver: typeof isHandoverCa
 
 /**
  * The changes a conversation's own runs left for the person, by number: each one a push
- * carried, and each Draft or setup change zcp's handover named (`handedChangeOfCall`). A conversation places their
- * landings, whether or not a message of it names them.
+ * carried, and each Draft or setup change zcp's handover named (`handedChangeOfCall`). A
+ * conversation places their landings, whether or not a message of it names them.
  */
 export function changesLeftIn(
   entries: ReadonlyArray<ZeropsTimelineEntry>,
@@ -332,17 +333,17 @@ export function changesLeftIn(
   return left.length === 0 ? NO_CHANGES : new Set(left);
 }
 
-/** A Draft a call left: its number, with its application where the call named one (a push, none). */
+/** A change a call left: its number, with its application where the call named one (a push, none). */
 export interface LeftDraft {
   readonly number: number;
   readonly appId?: string;
 }
 
 /**
- * The Draft a call left, read off the call alone: the one it pushed to, handed over or was refused
- * on, as `changesLeftIn` reads the cards it draws, with its application where zcp named one (a push
- * names none). A helper's calls draw no card, so this is how what a helper did to a Draft is still
- * its turn's.
+ * The change a call left, read off the call alone: the Draft it pushed to, handed over or was
+ * refused on, or the setup change its group-recipe named, as `changesLeftIn` reads the cards it
+ * draws, with its application where zcp named one (a push names none). A helper's calls draw no
+ * card, so this is how what a helper did to a change is still its turn's.
  */
 export function draftLeftByCall(call: ZeropsCall): LeftDraft | undefined {
   const handed = handedChangeOfCall({ ...call, completed: call.status === "completed" });
@@ -357,34 +358,18 @@ export function draftLeftByCall(call: ZeropsCall): LeftDraft | undefined {
 }
 
 /**
- * The changes each of a conversation's turns left for the person, by its turn (`changesLeftIn`'s
- * rule, turn by turn): what a turn a crew's end report woke opened is that report's work's Draft
- * (`crewTaskDraft`).
- */
-export function changesLeftByTurn(
-  entries: ReadonlyArray<ZeropsTimelineEntry>,
-): ReadonlyMap<string, ReadonlySet<number>> {
-  return leftByTurn(entries, isHandoverCall);
-}
-
-/**
- * The Drafts each of a conversation's turns left (`changesLeftByTurn` without the setup changes
- * its group-recipe calls named): what a Draft's refusal naming none can be about.
+ * The Drafts each of a conversation's turns left, by its turn (`changesLeftIn`'s rule, turn by
+ * turn, without the setup changes its group-recipe calls named): what a turn a crew's end report
+ * woke opened is that report's work's Draft (`crewTaskDraft`), and what a Draft's refusal naming
+ * none can be about.
  */
 export function draftsLeftByTurn(
   entries: ReadonlyArray<ZeropsTimelineEntry>,
 ): ReadonlyMap<string, ReadonlySet<number>> {
-  return leftByTurn(entries, isDraftHandoverCall);
-}
-
-function leftByTurn(
-  entries: ReadonlyArray<ZeropsTimelineEntry>,
-  handsOver: typeof isHandoverCall,
-): ReadonlyMap<string, ReadonlySet<number>> {
   const byTurn = new Map<string, Set<number>>();
   for (const entry of entries) {
     const turn = entry.kind === "operation" ? entry.operation.turnId : entry.call.turnId;
-    const number = changeLeftBy(entry, handsOver);
+    const number = changeLeftBy(entry, isDraftHandoverCall);
     if (turn === null || number === null) continue;
     const left = byTurn.get(turn) ?? new Set<number>();
     left.add(number);

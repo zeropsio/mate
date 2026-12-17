@@ -182,7 +182,7 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 interface MessagesTimelineProps {
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
   changesLeft?: ReadonlySet<number>;
-  /** The changes each turn left, by turn (`changesLeftByTurn`): what a crew's report woke opened. */
+  /** The Drafts each turn left, by turn (`draftsLeftByTurn`): what a crew's report woke opened. */
   turnsLeft?: ReadonlyMap<string, ReadonlySet<number>>;
   agentPanelModel?: AgentPanelModel;
   helperGroups?: ReadonlyMap<string, HelperGroup>;

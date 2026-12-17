@@ -1772,8 +1772,9 @@ export interface EngineRunCard {
    */
   readonly workingOn?: ReadonlyArray<RunDraft>;
   /**
-   * The Drafts its runs' helpers pushed to, handed over or were refused on (`draftLeftByCall`),
-   * with their application where the call named one.
+   * The changes its runs' helpers left (`draftLeftByCall`): the Drafts they pushed to, handed over
+   * or were refused on, and the setup changes they proposed, with their application where the call
+   * named one.
    */
   readonly helpersLeft?: ReadonlyArray<LeftDraft>;
   /** Whether it holds any of its runs' background work: then that work says what it waits on. */
@@ -1794,7 +1795,7 @@ export interface EngineCardWait {
 /** An engine conversation whose record has not come yet: it holds no runs. */
 const NO_CARDS: Readonly<Record<string, EngineRunCard>> = Object.freeze({});
 
-/** Each helper call's Draft left (`draftLeftByCall`), decoded once per item as the fact holds it. */
+/** Each helper call's change left (`draftLeftByCall`), decoded once per item as the fact holds it. */
 const helperDraftsLeft = new WeakMap<Item, LeftDraft | null>();
 const helperDraftLeft = (item: Extract<Item, { kind: "call" }>): LeftDraft | null => {
   const known = helperDraftsLeft.get(item);

@@ -386,12 +386,18 @@ export type MateFlowChange = HqNavigationChange & {
 /** One of a Mate's open Drafts, as HQ lists it. */
 export type MateOpenDraft = Pick<HqNavigationChange, "repos" | "number" | "title">;
 
-/** A Mate's open Drafts, as HQ's navigation lists its application's changes. */
+/**
+ * A Mate's open Drafts, as HQ's navigation lists its application's changes: its open setup
+ * changes are no Draft a crew builds in.
+ */
 export const mateOpenDrafts = (
   changes: ReadonlyArray<HqNavigationChange>,
   mateProjectId: string,
 ): ReadonlyArray<MateOpenDraft> =>
-  changes.filter((change) => change.mateProjectId === mateProjectId && change.state === "open");
+  changes.filter(
+    (change) =>
+      change.mateProjectId === mateProjectId && change.state === "open" && !isRecipeChange(change),
+  );
 
 /**
  * One of a Mate's changes landing, as a conversation places it.

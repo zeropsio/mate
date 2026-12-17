@@ -3,12 +3,15 @@ import { expect, it } from "vite-plus/test";
 import { placeWork, type PlacementTurn } from "./workPlacement.ts";
 
 const turn = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = []) =>
-  ({ key, changedFiles, left, opensTask: false }) satisfies PlacementTurn;
+  ({ key, changedFiles, left, setup: [], opensTask: false }) satisfies PlacementTurn;
+/** A turn whose group-recipe proposed the setup changes `left`. */
+const proposes = (key: string, left: ReadonlyArray<string>) =>
+  ({ ...turn(key, false, left), setup: left }) satisfies PlacementTurn;
 /** A turn a task's brief opened. */
 const task = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = []) =>
   ({ ...turn(key, changedFiles, left), opensTask: true }) satisfies PlacementTurn;
 
-// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | index < first && turn.left.length > 0 → index < first && turn.left.length < 0
+// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | index < first && turn.left.some((change) => !setup.has(change)) → index < first && turn.left.some((change) => setup.has(change))
 it("WSA159: A change's card stands at the turn that last left it, under the Mate's latest words about it, and its work counts from the earliest turn that changed files after the latest earlier turn that left a change, from the latest task's opening on; work with no Draft yet stands at the latest turn; breaks: a Draft's Accept stands above the message that says it is ready, or a card stays under an earlier turn while the Mate works on it again, or a later Draft's Worked time counts the turns that fixed an earlier one", () => {
   const cases = [
     // Worked in one turn, the Draft opened in the next: the card follows the Draft.
@@ -109,4 +112,25 @@ it("WSA169: A turn that left two Drafts holds each one's card until a later turn
     ["web#14", "both"],
     ["web#15", "again"],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workPlacement.ts |       began.set(key, turns[lastLeft.get(key)!]!.key); →       began.set(key, turns[first]!.key);
+it("WSA-SETUPOWN: A setup change named again later stands at the later turn with its work that turn's alone, and the Draft built between keeps its own work; breaks: a setup change's Worked time counts the turns that built a Draft, from the turn that first proposed it", () => {
+  const placed = placeWork([
+    turn("ask", false),
+    proposes("propose", ["group#34"]),
+    turn("work", true),
+    turn("open", false, ["web#33"]),
+    proposes("again", ["group#34"]),
+  ]);
+  expect({ changes: [...placed.changes], began: [...placed.began] }).toEqual({
+    changes: [
+      ["group#34", "again"],
+      ["web#33", "open"],
+    ],
+    began: [
+      ["group#34", "again"],
+      ["web#33", "work"],
+    ],
+  });
 });

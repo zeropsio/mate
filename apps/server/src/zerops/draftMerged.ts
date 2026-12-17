@@ -5,8 +5,8 @@
  *
  * HQ's `change-ended` delivery arms one durable wake per merged Draft (`draft-merged`, keyed by
  * its application and number) in the Mate conversation whose finished handover call last named the
- * change (`isHandoverCall`: open-change, describe-change, and group-recipe for a setup change, whose
- * repository no service runs), for the principal of that call's run,
+ * change (`isDraftHandoverCall`: open-change, describe-change; no setup change wakes anyone,
+ * whoever merges it), for the principal of that call's run,
  * due at {@link MAIN_PREVIEW_BOUND_MS}. A crew's conversations are passed by: a crew lead
  * describes the Draft in a thread of its own that ends with its crew, so the Mate conversation's
  * own handover wins. Each read of zcp's runs that lists them moves the wake to now, with its word,
@@ -20,7 +20,7 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
-import { shownCallInput, isHandoverCall } from "@t3tools/shared/changeHandover";
+import { shownCallInput, isDraftHandoverCall } from "@t3tools/shared/changeHandover";
 import { changeOfZcpAnswer, type HqRun } from "@t3tools/shared/hqChanges";
 import type { HqMateState } from "@t3tools/shared/mateLink";
 
@@ -170,7 +170,7 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
         const naming = `/changes/${encodeURIComponent(appId)}/${String(number)}`;
         for (const call of yield* engine.finishedCalls(naming)) {
           if (call.principal === null) continue;
-          if (!isHandoverCall(call.toolName, shownCallInput(call.shows))) continue;
+          if (!isDraftHandoverCall(call.toolName, shownCallInput(call.shows))) continue;
           if (!namesChange(call.resultText, appId, number)) continue;
           const view = yield* engine.conversation(call.conversationId);
           // A crew's thread ends with its crew: the Mate conversation's own handover wins.
