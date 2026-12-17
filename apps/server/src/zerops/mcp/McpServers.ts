@@ -661,16 +661,33 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
     return flows;
   });
 
-  /** One sign-in per login and server at a time: a press while one waits joins it. */
-  const locks = new Map<string, Semaphore.Semaphore>();
-  const lockOf = (instanceId: ProviderInstanceId, name: string) => {
-    const key = `${instanceId}\u0000${name}`;
-    const found = locks.get(key);
-    if (found !== undefined) return found;
-    const made = Semaphore.makeUnsafe(1);
-    locks.set(key, made);
-    return made;
-  };
+  /**
+   * The press under way for each login and server, until it answers: a press meanwhile hears its
+   * answer rather than queuing behind it, so two presses at once answer as fast as one.
+   */
+  const pressing = new Map<string, Deferred.Deferred<McpServerSignIn, McpServersError>>();
+  const pressOnce = (
+    instanceId: ProviderInstanceId,
+    name: string,
+    press: Effect.Effect<McpServerSignIn, McpServersError>,
+  ) =>
+    Effect.suspend(() => {
+      const key = `${instanceId}\u0000${name}`;
+      const first = pressing.get(key);
+      if (first !== undefined) return Deferred.await(first);
+      const answer = Deferred.makeUnsafe<McpServerSignIn, McpServersError>();
+      pressing.set(key, answer);
+      // Whole, so a press that joined always hears an answer, and a sign-in started or a held
+      // one's refresh is never cut off; bounded by the agent's start (15 s) and the refresh (10 s).
+      return Effect.uninterruptible(
+        press.pipe(
+          Effect.onExit((exit) => {
+            pressing.delete(key);
+            return Deferred.done(answer, exit);
+          }),
+        ),
+      );
+    });
 
   const signIn: McpServers["Service"]["signIn"] = (input) =>
     Effect.gen(function* () {
@@ -684,7 +701,9 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
           "Open a conversation with this Mate first: its agent is the one that signs in.",
         );
       }
-      return yield* lockOf(instanceId, input.name).withPermits(1)(
+      return yield* pressOnce(
+        instanceId,
+        input.name,
         Effect.gen(function* () {
           const open = yield* liveFlows;
           const waiting = [...open.values()].find(
@@ -714,25 +733,18 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
     who: { readonly session: ThreadId | undefined; readonly instanceId: ProviderInstanceId },
   ) =>
     Effect.gen(function* () {
-      // Held already, the login's other sessions take the token before the answer, as after a
-      // landing, and a press gone meanwhile still leaves each of them refreshed.
-      const { started } = yield* Effect.uninterruptibleMask((restore) =>
-        restore(
-          live.signIn(
-            { name, threadId: who.session, instanceId: who.instanceId },
-            options.signInPage,
+      const { started } = yield* live
+        .signIn({ name, threadId: who.session, instanceId: who.instanceId }, options.signInPage)
+        .pipe(
+          Effect.mapError((error) =>
+            fail(operation, `${name} can't sign in: ${error.detail}`, error),
           ),
-        ).pipe(
-          Effect.tap(({ started }) =>
-            started.kind === "signed-in" ? started.refresh : Effect.void,
-          ),
-        ),
-      ).pipe(
-        Effect.mapError((error) =>
-          fail(operation, `${name} can't sign in: ${error.detail}`, error),
-        ),
-      );
-      if (started.kind === "signed-in") return { kind: "signed-in" } as const;
+        );
+      if (started.kind === "signed-in") {
+        // Held already: the login's other sessions take it before the answer, as after a landing.
+        yield* started.refresh;
+        return { kind: "signed-in" } as const;
+      }
       // The server names its own sign-in page: only a web address is handed to a browser.
       const refused = mcpSignInPageRefusal(started.url);
       if (refused !== null) {

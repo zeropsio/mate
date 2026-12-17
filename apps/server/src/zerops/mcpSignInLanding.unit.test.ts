@@ -54,8 +54,11 @@ const signingIn = Effect.gen(function* () {
   const session = { runs: true };
   /** Each sign-in the service asked an agent to start. */
   const targets: McpSignInTarget[] = [];
-  /** The login whose sign-in start is held. */
-  const held: { instanceId: ProviderInstanceId | undefined } = { instanceId: undefined };
+  /** The login whose sign-in start is held; with `signedIn`, the login holds the sign-in already. */
+  const held: { instanceId: ProviderInstanceId | undefined; signedIn: boolean } = {
+    instanceId: undefined,
+    signedIn: false,
+  };
   const live = Layer.mock(McpLive)({
     installedDrivers: Effect.succeed([]),
     status: () => Effect.succeed(undefined),
@@ -69,6 +72,12 @@ const signingIn = Effect.gen(function* () {
           yield* Deferred.await(started);
         }
         state += 1;
+        if (held.signedIn) {
+          return {
+            instanceId: target.instanceId ?? mainLogin,
+            started: { kind: "signed-in" as const, refresh: Effect.void },
+          };
+        }
         const authorize = new URL("https://figma.example/oauth/authorize");
         authorize.searchParams.set("redirect_uri", page);
         authorize.searchParams.set("state", `s${String(state)}`);
@@ -180,7 +189,8 @@ it.effect(
       const crew = ProviderInstanceId.make("codex-crew");
       held.instanceId = crew;
       const other = ProviderInstanceId.make("codex-other");
-      const first = yield* Effect.forkChild(mcp.signIn({ name, instanceId: crew }));
+      // Detached: a press runs whole, so a case's end never waits on its held start.
+      const first = yield* Effect.forkDetach(mcp.signIn({ name, instanceId: crew }));
       yield* Deferred.await(starting);
       const second = yield* Effect.forkChild(mcp.signIn({ name, instanceId: crew }));
       const elsewhere = yield* Effect.forkChild(mcp.signIn({ name, instanceId: other }));
@@ -189,6 +199,28 @@ it.effect(
       yield* Deferred.succeed(started, undefined);
       expect(yield* Fiber.join(second)).toEqual(yield* Fiber.join(first));
       expect(targets.map((target) => target.instanceId)).toEqual([crew, other]);
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | if (first !== undefined) return Deferred.await(first); → if (first === null) return Deferred.await(first);
+it.effect(
+  "RH-SIGNINPRESSES: A second press for a login that holds its sign-in already, made while the first press's start is under way, hears the first one's answer and starts nothing; breaks: the second press waits out the first and then signs in and refreshes again, past the client's deadline",
+  () =>
+    Effect.gen(function* () {
+      const { mcp, targets, held, starting, started } = yield* signingIn;
+      const crew = ProviderInstanceId.make("codex-crew");
+      held.instanceId = crew;
+      held.signedIn = true;
+      const first = yield* Effect.forkDetach(mcp.signIn({ name, instanceId: crew }));
+      yield* Deferred.await(starting);
+      const second = yield* Effect.forkDetach(mcp.signIn({ name, instanceId: crew }));
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      yield* Deferred.succeed(started, undefined);
+      const answers = [yield* Fiber.join(first), yield* Fiber.join(second)];
+      expect([answers, targets.length]).toEqual([
+        [{ kind: "signed-in" }, { kind: "signed-in" }],
+        1,
+      ]);
     }),
 );
 
