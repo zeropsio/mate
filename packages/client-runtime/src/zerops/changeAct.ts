@@ -96,12 +96,12 @@ function reviewWrite(
         : { kind: "send-back-draft" as const, note: "", ...described };
     case "drop": {
       const kind = "close-reviewed-change" as const;
-      // With a newer Draft on screen, its revision goes too: unseen newer work is never dropped.
+      // With a newer Draft beside the version, its revision goes too, whichever of them is on screen:
+      // the sheet shows both, and unseen newer work is never dropped.
       if (change.acceptedVersion !== undefined) {
+        const newer = look.revision ?? change.revision;
         const draft =
-          look.revision === undefined
-            ? {}
-            : { expectedHeads: look.revision.heads, expectedText: look.revision.text };
+          newer === undefined ? {} : { expectedHeads: newer.heads, expectedText: newer.text };
         return { kind, expectedVersion: change.acceptedVersion.number, ...draft };
       }
       if (recipeHead !== undefined) return { kind, expectedHead: recipeHead };

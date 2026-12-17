@@ -389,3 +389,23 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
   expect(opened).toEqual([{ ...link, number: layout.number }]);
   expect(sent).toEqual([]);
 });
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts | const newer = look.revision ?? change.revision; → const newer = look.revision;
+it("ZV-DROP-VERSIONVIEW: Drop pressed on the Accepted version's view of a change with a newer Draft names that Draft too; breaks: a Drop from the version's tab closes newer work nobody saw on it", () => {
+  const record: HqChange = {
+    ...change,
+    ...L.newerWorkAuthor,
+    revision,
+    acceptedVersion: accepted,
+    versions: versionList,
+  };
+  const look = changeReviewLook(record, accepted.number);
+  expect(look.revision).toBeUndefined();
+  const drop = changeReviewActions(record, look).find(({ press }) => press === "drop");
+  expect(drop?.write).toMatchObject({
+    kind: "close-reviewed-change",
+    expectedVersion: accepted.number,
+    expectedHeads: revision.heads,
+    expectedText: revision.text,
+  });
+});
