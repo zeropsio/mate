@@ -824,19 +824,29 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
   });
 });
 
-// witness: packages/client-runtime/src/zerops/phaseWords.ts |   if (setup?.untouched === true) return "Production doesn't change"; →   if (setup?.untouched === false) return "Production doesn't change";
-it("MN-SETUP-UNTOUCHED: A merged setup change HQ judged to leave the production tier as it was says on every surface that Production doesn't change, while one HQ did not judge says Production takes it with its next release; breaks: a change to Stage's setup alone reads that Production takes it with its next release", () => {
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |   if (setup?.untouched === true) →   if (setup?.untouched === false)
+it("MN-SETUP-UNTOUCHED: A merged setup change HQ judged to leave the production tier as it was says on every surface that Production doesn't change where one stands, and nothing of Production where none stands yet, while one HQ did not judge says Production takes it with its next release; breaks: a change to Stage's setup alone reads that Production takes it with its next release, or that a Production yet to come starts with it", () => {
   const stands = "stands" as const;
   const untouched = { setup: { adds: [], uncarried: [], untouched: true } };
   expect({
     project: mergedChangeWords({ kind: "setup", production: stands, merged: untouched }),
     card: CHANGE_CARD_WORDS.setupMerged(stands, untouched),
+    none: CHANGE_CARD_WORDS.setupMerged("none", untouched),
     unjudged: CHANGE_CARD_WORDS.setupMerged(stands, {}),
   }).toEqual({
     project: "Production doesn't change",
     card: "Production doesn't change.",
+    none: "Merged.",
     unjudged: "Production takes it with its next release.",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     const where = setupMergedWhere(production, reach === undefined ? undefined : { reach }); →     const where = setupMergedWhere(production);
+it("MN-SETUP-TIPREACH: A setup change's merge tip says where it goes by HQ's reach of it, as its merged line does: nothing of a Production no release carries setup to; breaks: a Git production's merge tip says Production takes it with its next release", () => {
+  expect([
+    CHANGE_CARD_WORDS.tipMergeSetup("stands", { production: false }),
+    CHANGE_CARD_WORDS.tipMergeSetup("stands", { production: true }),
+  ]).toEqual(["Adds it to main", "Adds it to main: Production takes it with its next release"]);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |   if (production !== "stands" || merged?.reach?.production === false) return undefined; →   if (production !== "stands") return undefined;

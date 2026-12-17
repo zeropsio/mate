@@ -352,9 +352,12 @@ export const CHANGE_CARD_WORDS = {
     word: "Automatic Accept stopped",
   },
   tipTryAgain: "Lets its rule try the automatic Accept again",
-  /** A setup change's Merge, and where it goes once merged (`setupMergedWhere`). */
-  tipMergeSetup: (production: AppProduction | undefined) => {
-    const where = setupMergedWhere(production);
+  /**
+   * A setup change's Merge, and where it goes once merged (`setupMergedWhere`), by HQ's reach of it:
+   * nothing of a Production no release carries setup to.
+   */
+  tipMergeSetup: (production: AppProduction | undefined, reach?: SetupMerged["reach"]) => {
+    const where = setupMergedWhere(production, reach === undefined ? undefined : { reach });
     return where === undefined ? "Adds it to main" : `Adds it to main: ${where}`;
   },
   /** A merged setup change, as every surface says it (`setupMergedWhere`). */
@@ -931,7 +934,11 @@ export function changeCard(
               ...(process.mayMerge === true
                 ? [
                     mergeOffer(
-                      process.mergeSays ?? CHANGE_CARD_WORDS.tipMergeSetup(facts.appProduction),
+                      process.mergeSays ??
+                        CHANGE_CARD_WORDS.tipMergeSetup(
+                          facts.appProduction,
+                          process.setupVerdict?.reach,
+                        ),
                     ),
                   ]
                 : []),

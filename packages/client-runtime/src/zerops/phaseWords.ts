@@ -664,8 +664,8 @@ const uncarriedWhere = ({ service, to, why }: MergedSetup["uncarried"][number]):
  * of one, whether HQ lands it or a person merges one that changes environments. A production's
  * tier is the release it deploys, so its next release takes it, or its first where none stands yet;
  * HQ's verdict on the merge (`setup`) names the services the next release creates, what no release
- * changes on a running service, or that it leaves Production as it is; a merge HQ did not judge
- * still goes out with the next release. Where HQ's reach says no release carries it to Production
+ * changes on a running service, or that it leaves Production as it is, which says nothing of a
+ * Production yet to come; a merge HQ did not judge still goes out with the next release. Where HQ's reach says no release carries it to Production
  * (a Git production), it says nothing of Production. What a stage does with it depends on how the
  * change merged, which the web is not told, so no surface says it. Nothing while the environments
  * are untold, or for a production outside Mate, which no release here deploys.
@@ -674,10 +674,13 @@ export function setupMergedWhere(
   production: AppProduction | undefined,
   merged?: SetupMerged | undefined,
 ): string | undefined {
+  const setup = merged?.setup;
+  if (setup?.untouched === true)
+    return production === "stands" && merged?.reach?.production !== false
+      ? "Production doesn't change"
+      : undefined;
   if (production === "none") return "Production starts with it at its first release";
   if (production !== "stands" || merged?.reach?.production === false) return undefined;
-  const setup = merged?.setup;
-  if (setup?.untouched === true) return "Production doesn't change";
   const adds = setup?.adds ?? [];
   return [
     adds.length > 0
