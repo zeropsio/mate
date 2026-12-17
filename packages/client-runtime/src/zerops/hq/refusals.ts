@@ -161,6 +161,10 @@ export const zeropsRefusedWords = (code: string, words: string | null): string =
  * moved, a newer release, a service production lacks, or production once it is set up, is helped by
  * reviewing it again. A refusal left out does not compile.
  */
+/** A release that changes a running service's settings, asked without the plan a person reviewed. */
+const SETTINGS_REVIEW =
+  "This release changes a setting of a service Production runs. Review it, then release what you reviewed.";
+
 const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   production_moved: "Production changed since the review. Open the review again.",
   group_moved: "Main moved since you opened this. Review it again.",
@@ -182,8 +186,7 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
     "Production lacks a service this release needs. Review the release, with that service's settings and cost, then approve it.",
   release_plan_changed:
     "What this release would change in production is not what was reviewed. Review it again.",
-  release_settings_review_required:
-    "This release changes a setting of a service Production runs. Review it, then release what you reviewed.",
+  release_settings_review_required: SETTINGS_REVIEW,
   release_setup_missing:
     "A service this release lists has no matching setup in its zerops.yaml at that commit; its finding names which.",
 };
@@ -305,6 +308,10 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // HQ's sentence as its reason.
   "This project's setup has no production tier.":
     "This project's setup doesn't describe production yet, so it can't go live. Ask your Mate to add it.",
+  // A release asked without its reviewed plan that changes a running service's settings, HQ's sentence as
+  // its reason beside `reasonCode` release_settings_review_required.
+  "This release changes the settings of a service Production runs; review it, then release the reviewed plan.":
+    SETTINGS_REVIEW,
   // A write in a shape HQ no longer takes: the page is of an older build.
   client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
   mode_not_allowed: "This project no longer offers that mode.",
