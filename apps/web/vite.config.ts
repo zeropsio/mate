@@ -456,53 +456,63 @@ function appShellFilesPlugin(): Plugin {
  * The page's boot entry (`src/boot.ts`) as a classic script inlined in the page's head, ahead of
  * the stylesheet: it runs while the bundle and the stylesheet still download. Its own build, as the
  * worker's: an entry of the app's build joins the startup chunk it is meant to run ahead of. A dev
- * server serves it as a module of its own. Never on the design harness's page, which opens no HQ.
+ * server inlines the same build, so the entry that recovers a failed module graph is never itself a
+ * module that can fail to arrive (a Draft's pool drops requests of a 2500-module page); it builds
+ * again when one of its files changes. Never on the design harness's page, which opens no HQ.
  */
 function bootEntryPlugin(): Plugin {
-  let serving = false;
   /** The app's build values (`define`): the boot entry names the client as the app does. */
   let define: Record<string, unknown> | undefined;
+  let mode: string | undefined;
+  /** A dev server's last build and the files it read, until one of them changes. */
+  let served: { readonly code: string; readonly files: ReadonlySet<string> } | undefined;
+  const buildBootEntry = async () => {
+    const built = await viteBuild({
+      configFile: false,
+      logLevel: "warn",
+      root: import.meta.dirname,
+      ...(mode === undefined ? {} : { mode }),
+      ...(define === undefined ? {} : { define }),
+      resolve: { tsconfigPaths: true },
+      build: {
+        write: false,
+        emptyOutDir: false,
+        minify: true,
+        sourcemap: false,
+        lib: {
+          entry: "src/boot.ts",
+          formats: ["iife"],
+          name: "mateBoot",
+          fileName: () => "boot.js",
+        },
+      },
+    });
+    const outputs = Array.isArray(built) ? built : [built];
+    const chunk = outputs
+      .flatMap((output) => ("output" in output ? output.output : []))
+      .find((file) => file.type === "chunk");
+    if (chunk === undefined || chunk.type !== "chunk") {
+      throw new Error("The boot entry build produced no script");
+    }
+    return { code: chunk.code, files: new Set(chunk.moduleIds) };
+  };
   return {
     name: "mate:boot-entry",
     configResolved(config) {
-      serving = config.command === "serve";
-      ({ define } = config);
+      ({ define, mode } = config);
     },
-    async transformIndexHtml(html, { path }) {
-      if (path === `/${DESIGN_HARNESS_PAGE}`) return html;
-      if (serving)
-        return [
-          {
-            tag: "script",
-            attrs: { type: "module", src: `${base}src/boot.ts` },
-            injectTo: "head" as const,
-          },
-        ];
-      const built = await viteBuild({
-        configFile: false,
-        logLevel: "warn",
-        root: import.meta.dirname,
-        ...(define === undefined ? {} : { define }),
-        resolve: { tsconfigPaths: true },
-        build: {
-          write: false,
-          emptyOutDir: false,
-          minify: true,
-          sourcemap: false,
-          lib: {
-            entry: "src/boot.ts",
-            formats: ["iife"],
-            name: "mateBoot",
-            fileName: () => "boot.js",
-          },
-        },
+    configureServer(server) {
+      server.watcher.on("change", (changed) => {
+        if (served?.files.has(changed)) served = undefined;
       });
-      const outputs = Array.isArray(built) ? built : [built];
-      const chunk = outputs
-        .flatMap((output) => ("output" in output ? output.output : []))
-        .find((file) => file.type === "chunk");
-      if (chunk === undefined || chunk.type !== "chunk") {
-        throw new Error("The boot entry build produced no script");
+    },
+    async transformIndexHtml(html, { path, server }) {
+      if (path === `/${DESIGN_HARNESS_PAGE}`) return html;
+      let code: string;
+      if (server === undefined) ({ code } = await buildBootEntry());
+      else {
+        served ??= await buildBootEntry();
+        ({ code } = served);
       }
       // An inline script waits for every stylesheet linked before it. Ahead of the first, it runs
       // as the head is read, also on a load whose stylesheet is not cached yet (the first after a
@@ -510,7 +520,7 @@ function bootEntryPlugin(): Plugin {
       // 1024 bytes. It depends on nothing else in the page.
       const stylesheet = html.search(/<link\b[^>]*\brel="stylesheet"/u);
       if (stylesheet < 0) throw new Error("The boot entry found no stylesheet link to run before");
-      return `${html.slice(0, stylesheet)}<script>${chunk.code}</script>\n    ${html.slice(stylesheet)}`;
+      return `${html.slice(0, stylesheet)}<script>${code}</script>\n    ${html.slice(stylesheet)}`;
     },
   };
 }
