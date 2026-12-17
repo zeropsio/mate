@@ -397,8 +397,6 @@ export interface ReleaseProcess {
   readonly releaser?: string | undefined;
   /** A roll back: an earlier version released again, its first step named so. */
   readonly rollback?: boolean | undefined;
-  /** The Mate a failure is told to. */
-  readonly fixer: ProcessMate;
   /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
   /**
@@ -410,6 +408,12 @@ export interface ReleaseProcess {
     | undefined;
   /** Why its failed step failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
+  /**
+   * The surface offers the reader a way out on its failed step (`failedDeployWayOut`): the step is
+   * theirs, its presses the surface's own (`ProcessLine`'s `yours`); otherwise a failed step alike
+   * for everyone.
+   */
+  readonly failedYours?: boolean | undefined;
   /** The values added to production's vault for it, by key: its first step says them once pressed. */
   readonly added?: ReadonlyArray<string> | undefined;
 }
@@ -583,6 +587,7 @@ export type ProcessAct =
   | "what-changed"
   | "release"
   | "release-again"
+  | "run-again"
   | "open-log"
   | "open-release"
   | "reconnect-github"
@@ -1372,7 +1377,6 @@ function releaseStepViews(
               : { note: PROCESS_STEP.valuesAdded(release.added) }),
           },
         );
-  const presser = release.released?.by;
   const rest = release.steps.map((fact): ProcessStepView => {
     const time = fact.at === null ? undefined : reader.clock(fact.at);
     const act =
@@ -1384,9 +1388,8 @@ function releaseStepViews(
             ? PROCESS_STEP.liveAt(release.frontDoor?.host)
             : PROCESS_STEP.opensAt(release.frontDoor.host, release.frontDoor.part);
     if (fact.state === "failed") {
-      // A failed release asks the person who pressed Release.
-      const fix = PROCESS_PRESS.askToFix(release.fixer.name);
-      if (presser !== undefined && presser.id === reader.person.id)
+      // The reader's own step where the surface offers them a way out: its presses stand on it.
+      if (release.failedYours === true)
         return {
           kind: "person",
           key: fact.name,
@@ -1394,9 +1397,7 @@ function releaseStepViews(
           person: reader.person,
           tone: "failed",
           cause: release.cause,
-          presses: [{ act: "release-again", ...PROCESS_PRESS.releaseAgain, look: "primary" }],
-          quiet: [{ act: "ask-to-fix", ...fix, look: "quiet" }],
-          opens: { act: "open-log", ...PROCESS_PRESS.openLog, look: "quiet", target: fact.name },
+          presses: [],
         };
       // Its act names what failed, so no state word beside it: why, in HQ's words.
       return step(fact.name, "failed", act, { cause: release.cause, time });

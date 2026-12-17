@@ -81,6 +81,7 @@ import {
 import { useAskMateToFix, type FixProblem } from "~/zerops/fixRequest";
 import { useFixMates } from "~/zerops/fixMates";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
+import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -920,6 +921,7 @@ export function useReleaseSheetData({
     setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);
   };
 
+  const wayOut = useReleaseWayOut(flow, follows.tag);
   // What HQ does in production for the followed release, as its jobs there stand: the steps'
   // marks, clocks and words (`releaseSheetSteps`). The jobs are those HQ names for the release
   // (`ReleaseRollout.jobs`), a Run again it reads in place of a failed one included.
@@ -996,6 +998,8 @@ export function useReleaseSheetData({
     onRetryServicePlan: plan.again,
     progress,
     steps: rolloutStepsOf(production?.release, follows.tag),
+    // Its failed step's way out, read as production's Work page reads it (`useReleaseWayOut`).
+    wayOut,
     started: releaseStarted({ tagged: follows.tagged, pressedAt, viewer, personOf }),
     logOf: (service: string) => {
       const job = jobs.find((entry) => entry.service === service)?.job;

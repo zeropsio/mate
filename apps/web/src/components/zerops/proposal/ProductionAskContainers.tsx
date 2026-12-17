@@ -168,7 +168,6 @@ export function ReleaseOfferAsk({
         : { by: made.by === undefined ? undefined : personOf(made.by), at: made.taggedAt },
     frontDoor: site && { host: site.host, part: site.service, open: site.open },
     git: offer?.git !== undefined,
-    fixer: ask.mate,
     watching,
   });
 

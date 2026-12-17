@@ -140,8 +140,8 @@ it("WSA-GOESOUT: Merged work's Goes out in ‹tag› opens its application's nex
   expect(stepPressOpens(link.press.act, "app-1")).toEqual({ kind: "release", groupId: "app-1" });
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (presser !== undefined && presser.id === reader.person.id) → if (presser !== undefined && presser.id !== reader.person.id)
-it("WSA102: A failed release asks the person who pressed Release to release again, and shows everyone else the failed step without presses; breaks: a release nobody pressed asks a bystander, or the presser has no way to retry", () => {
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (release.failedYours === true) →       if (release.released !== undefined)
+it("WSA102: A failed release's step is the reader's own where the surface offers them a way out of it, and a plain failed step otherwise, whoever pressed Release; breaks: a reader the sheet offers Run again or Ask Mate sees no press, or the presser is given a step with nothing to press", () => {
   const release = {
     process: "release",
     tag: "v0.4.2",
@@ -149,7 +149,6 @@ it("WSA102: A failed release asks the person who pressed Release to release agai
     at: "failed",
     released: { by: dana, at: "2026-12-06T16:38:00Z" },
     mayRelease: true,
-    fixer: lark,
     frontDoor: { host: "plantshop.example", part: "web", open: true },
     cause: "Health check: no answer after 60 s",
     steps: [
@@ -159,13 +158,14 @@ it("WSA102: A failed release asks the person who pressed Release to release agai
       { name: "live", state: "next", at: null },
     ],
   } as const;
-  const presser = processSteps(release, reader(dana)).steps.find(({ key }) => key === "deploy");
-  expect(presser).toMatchObject({ kind: "person", tone: "failed" });
-  expect(presser?.kind === "person" ? presser.presses.map(({ act }) => act) : []).toEqual([
-    "release-again",
-  ]);
-  const bystander = processSteps(release, reader(rhea)).steps.find(({ key }) => key === "deploy");
-  expect(bystander).toMatchObject({ kind: "step", mark: "failed", presses: [] });
+  const deployOf = (process: ReleaseProcess, as: ProcessPerson) =>
+    processSteps(process, reader(as)).steps.find(({ key }) => key === "deploy");
+  expect(deployOf({ ...release, failedYours: true }, rhea)).toMatchObject({
+    kind: "person",
+    tone: "failed",
+    cause: release.cause,
+  });
+  expect(deployOf(release, dana)).toMatchObject({ kind: "step", mark: "failed", presses: [] });
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |       meter: failed || ready ? undefined : { done, total: setup.builders.length }, →       meter: failed ? undefined : { done, total: setup.builders.length },
@@ -492,7 +492,6 @@ it("WSA-OPENSAT: A release's Live step names production's front door before it a
         at: state === "done" ? "live" : "running",
         released: { by: dana, at: "2026-12-06T16:38:00Z" },
         mayRelease: true,
-        fixer: lark,
         frontDoor,
         steps: [{ name: "live", state, at: state === "done" ? "2026-12-06T16:41:00Z" : null }],
       },

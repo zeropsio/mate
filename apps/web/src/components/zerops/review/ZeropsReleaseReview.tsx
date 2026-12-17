@@ -41,6 +41,7 @@ import {
   type ReleaseReplaces,
   type ReleaseVersionSuggestion,
   type ReviewPress,
+  flowVerbLabel,
 } from "@t3tools/client-runtime/zerops";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
@@ -107,6 +108,8 @@ import {
   type ReleaseValueStep,
 } from "~/zerops/releaseSheet.logic";
 import { outsideCommitsWords, rollbackListNote, type RollbackSide } from "./ZeropsReview.logic";
+import type { ReleaseWayOutFacts } from "~/zerops/useReleaseWayOut";
+import { failedDeployWayOut, type WayOutPress } from "@t3tools/client-runtime/zerops/flow";
 import {
   ReviewSection,
   ReviewWhere,
@@ -370,6 +373,8 @@ export interface ReleaseReviewViewProps {
   readonly onRetryServicePlan?: () => void;
   /** What HQ does in production for the release, as its jobs there stand. */
   readonly progress?: ReleaseProgress | undefined;
+  /** What its failed step's way out is read from, as production's Work page reads it. */
+  readonly wayOut?: ReleaseWayOutFacts | undefined;
   /**
    * HQ's steps of the release in production (`ReleaseRollout.steps`), once production's rollout
    * is this release's; none before.
@@ -967,6 +972,9 @@ function AnotherVersion({ onPress }: { readonly onPress: () => void }) {
   );
 }
 
+/** What Run again says it does, on a release's failed step. */
+const RUN_AGAIN_TIP = "Builds and deploys the same commit again.";
+
 /** The step a release stopped on, as HQ says it failed, with the service and reason its job recorded. */
 interface StoppedStep {
   readonly name: RolloutStep["name"];
@@ -1019,8 +1027,6 @@ function ReleaseSheet(props: {
   /** Whom its first step waits on, where the reader may not release (`PROCESS_STEP.releaser`). */
   readonly releaser: string | undefined;
   readonly rollback?: true;
-  /** The Mate a release that stopped is handed to. */
-  readonly fixer: string | undefined;
   /** Why it stopped, where no step says it. */
   readonly why: string | undefined;
   readonly reader: ProcessReader;
@@ -1048,6 +1054,12 @@ function ReleaseSheet(props: {
   readonly children?: ReactNode;
 }) {
   const { reader } = props;
+  const failedStep = props.steps.find((step) => step.state === "failed");
+  const stopped: StoppedStep | undefined =
+    failedStep === undefined
+      ? undefined
+      : { name: failedStep.name, service: props.failedService, reason: props.why };
+  const presses = props.presses(stopped);
   const process = releaseProcessOf({
     tag: props.tag,
     outcome: props.outcome,
@@ -1058,16 +1070,11 @@ function ReleaseSheet(props: {
     mayRelease: props.releaser === undefined && props.alone === undefined,
     releaser: props.releaser,
     rollback: props.rollback,
-    fixer: { id: props.fixer ?? "", name: props.fixer ?? "", tint: "slate" },
+    // Its failed step is the reader's where they have a way out of it: its presses stand there.
+    failedYours: stopped !== undefined && presses.length > 0,
     why: props.why,
     added: props.added,
   });
-  const failedStep = process.steps.find((step) => step.state === "failed");
-  const stopped: StoppedStep | undefined =
-    failedStep === undefined
-      ? undefined
-      : { name: failedStep.name, service: props.failedService, reason: process.cause };
-  const presses = props.presses(stopped);
   const onPress = (press: ProcessPress) => props.onPress(press, stopped);
   // Nothing to release: the next release has no version yet and moves production nowhere.
   const nothing = props.alone !== undefined && props.rollback !== true;
@@ -1235,6 +1242,51 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ask: "Find out why, fix it, and release again.",
     };
   const asksMate = mateFixes(problems, props.fixer);
+  const runAgain = props.wayOut?.runAgain;
+  // Stopped on production's deploy key: releasing again cannot help, renewing the key does.
+  const keyStopOf = (stoppedAt: StoppedStep | undefined) =>
+    stoppedAt === undefined ? undefined : stop?.deployKey;
+  // The stopped release's way out, the one production's Work page offers (`failedDeployWayOut`).
+  const wayOutOf = (stoppedAt: StoppedStep | undefined) =>
+    failedDeployWayOut({
+      busy: props.wayOut?.busy === true,
+      notCreated: props.wayOut?.notCreated === true,
+      keyGap: keyStopOf(stoppedAt) === undefined ? undefined : { mayRenew: onRenew !== undefined },
+      cause: props.wayOut?.cause,
+      runAgain: runAgain === undefined ? undefined : { heldBy: runAgain.held },
+      fixer: props.fixer !== undefined && props.fixer !== "",
+      log: stoppedAt?.service !== undefined && props.logOf?.(stoppedAt.service) !== undefined,
+      goOn: goOn?.kind,
+    });
+  const wayOutPress = (press: WayOutPress): ReadonlyArray<ProcessPress> => {
+    const look = press.look;
+    switch (press.act) {
+      case "run-again":
+        return runAgain === undefined
+          ? []
+          : [
+              {
+                act: "run-again",
+                label: flowVerbLabel("redeploy", runAgain.running),
+                tip: RUN_AGAIN_TIP,
+                look,
+              },
+            ];
+      case "ask-to-fix":
+        return [{ act: "ask-to-fix", ...PROCESS_PRESS.askToFix(props.fixer ?? ""), look }];
+      case "open-log":
+        return [{ act: "open-log", ...PROCESS_PRESS.openLog, look }];
+      case "release-again":
+        return [{ act: "release-again", ...PROCESS_PRESS.releaseAgain, look }];
+      case "review-next":
+        return goOn?.kind === "review-next"
+          ? [{ act: "release-again", ...PROCESS_PRESS.reviewNext(goOn.tag), look }]
+          : [];
+      case "renew-key":
+        // Renewed from the foot, where the key's state is said.
+        return [];
+    }
+  };
   const presses = (stoppedAt: StoppedStep | undefined): ReadonlyArray<ProcessPress> =>
     offered
       ? asksMate
@@ -1249,30 +1301,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
                 look: "primary",
               },
             ]
-      : goOn !== undefined
-        ? [
-            {
-              act: "release-again",
-              ...(goOn.kind === "review-next"
-                ? PROCESS_PRESS.reviewNext(goOn.tag)
-                : PROCESS_PRESS.releaseAgain),
-              look: "primary",
-            },
-            ...(theirsStopped
-              ? [
-                  {
-                    act: "ask-to-fix" as const,
-                    ...PROCESS_PRESS.askToFix(props.fixer ?? ""),
-                    look: "quiet" as const,
-                  },
-                ]
-              : []),
-            ...(theirsStopped &&
-            stoppedAt?.service !== undefined &&
-            props.logOf?.(stoppedAt.service) !== undefined
-              ? [{ act: "open-log" as const, ...PROCESS_PRESS.openLog, look: "quiet" as const }]
-              : []),
-          ]
+      : stops
+        ? wayOutOf(stoppedAt).presses.flatMap(wayOutPress)
         : [];
   const onPress = (pressed: ProcessPress, stoppedAt: StoppedStep | undefined) => {
     switch (pressed.act) {
@@ -1284,6 +1314,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         return;
       case "ask-to-fix":
         props.onFix(fixProblem(stoppedAt));
+        return;
+      case "run-again":
+        if (runAgain !== undefined && !runAgain.running) runAgain.onRunAgain();
         return;
       case "open-log":
         setLogShown((shown) => (shown === undefined ? stoppedAt?.service : undefined));
@@ -1389,8 +1422,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     untold.length > 0 ||
     props.comparisonFailure !== undefined;
   const foot = (stoppedAt: StoppedStep | undefined) => {
-    // Stopped on production's deploy key: releasing again cannot help, renewing the key does.
-    const keyStop = stoppedAt === undefined ? undefined : stop?.deployKey;
+    const wayOut = stops ? wayOutOf(stoppedAt) : undefined;
+    const renews = wayOut?.presses.some((each) => each.act === "renew-key") === true;
     return (
       <>
         <HqProblems asked={asksMate} problems={problems} />
@@ -1403,6 +1436,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         {stopped === undefined || stoppedAt !== undefined ? null : (
           <SheetLine tone="failed" words={stopped} />
         )}
+        {/* Run again where HQ holds it from the reader: who may press it. */}
+        {stoppedAt === undefined || wayOut?.heldBy === undefined ? null : (
+          <SheetLine words={wayOut.heldBy} />
+        )}
+        {stoppedAt === undefined || runAgain?.refused == null ? null : (
+          <SheetLine tone="failed" words={runAgain.refused} />
+        )}
         {!fieldShown || props.version === undefined ? null : (
           <ReleaseVersionField
             disabled={press.kind === "running"}
@@ -1410,7 +1450,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             version={props.version}
           />
         )}
-        {keyStop === undefined || onRenew === undefined ? null : (
+        {!renews || onRenew === undefined ? null : (
           <div className="flex items-center gap-2">
             <Button
               disabled={renewal.kind === "working"}
@@ -1463,7 +1503,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           <AnotherVersion onPress={() => setChanging(true)} />
         ) : null
       }
-      fixer={props.fixer}
       foot={foot}
       menu={
         outcome.kind === "released" && frontDoor?.open === true
@@ -1616,7 +1655,6 @@ function GitReleaseView(
       beside={
         offers.version === "another" ? <AnotherVersion onPress={() => setChanging(true)} /> : null
       }
-      fixer={props.fixer}
       foot={
         <>
           <HqProblems asked={asksMate} problems={problems} />
@@ -1929,7 +1967,6 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       alone={offers.steps ? undefined : refusal}
       aloneFoot={<RollbackAskFoot offer={offers.ask} reader={reader} view={props.ask} />}
       project={props.project}
-      fixer={props.fixer}
       foot={foot}
       onClose={props.onClose}
       onPress={(pressedOne) => {

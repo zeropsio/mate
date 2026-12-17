@@ -621,6 +621,30 @@ const hqSteps = (
     return { name, state, at: dated ? at : null };
   });
 
+/** A release stopped at api's build, as the failed-build states share it. */
+const FAILED_API = {
+  kind: "failed",
+  detail: "The deploy of api failed",
+  services: ["api"],
+  at: minutesAgo(1),
+} as const;
+const FAILED_STEPS = {
+  steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(1)),
+  onReviewNew: noop,
+} satisfies Partial<ReleaseProps>;
+/** Production's Run again of api's failed deploy, offered to the reader. */
+const RUN_AGAIN = {
+  service: "api",
+  running: false,
+  held: undefined,
+  refused: null,
+  onRunAgain: noop,
+};
+const API_LOG = () => ({
+  projectId: "project-production",
+  target: { jobId: "1570", processId: "process-1570", appVersionId: null },
+});
+
 const RUNNING_JOBS = [job57("app", "building"), job57("api", "queued")];
 const FAILED_JOBS = [
   job57("app", "failed", {
@@ -1222,6 +1246,105 @@ const RELEASE_SHEETS = [
         steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(2)),
         progress: progressOfJobs(FAILED_JOBS),
         onReviewNew: noop,
+      },
+    },
+  },
+  {
+    // Zerops paused new builds: the build never started, so Run again leads and no Mate is asked.
+    id: "release-build-paused",
+    props: {
+      outcome: FAILED_API,
+      press: { kind: "done" },
+      over: {
+        ...FAILED_STEPS,
+        wayOut: { runAgain: RUN_AGAIN, notCreated: false, busy: false, cause: "deploy_not_built" },
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("api", "failed", {
+              reason: "Zerops paused new builds, so this one didn't start; Run again builds it",
+              appVersionId: "version-1570",
+              at: minutesAgo(3),
+              endedAt: minutesAgo(1),
+            }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    // The build failed in the code: the reader's own Mate first, its log, Run again quiet.
+    id: "release-build-failed-code",
+    props: {
+      outcome: FAILED_API,
+      press: { kind: "done" },
+      over: {
+        ...FAILED_STEPS,
+        wayOut: { runAgain: RUN_AGAIN, notCreated: false, busy: false, cause: "deploy_failed" },
+        logOf: API_LOG,
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("api", "failed", {
+              reason: 'Command "npm run build" failed with exit code 1',
+              appVersionId: "version-1570",
+              processId: "process-1570",
+              at: minutesAgo(3),
+              endedAt: minutesAgo(1),
+            }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    // A Run again of a paused build that then failed in the code: the release reads the Run
+    // again's own job, its reason and its handles, never the first failure's.
+    id: "release-run-again-failed",
+    props: {
+      outcome: FAILED_API,
+      press: { kind: "done" },
+      over: {
+        ...FAILED_STEPS,
+        wayOut: { runAgain: RUN_AGAIN, notCreated: false, busy: false, cause: "deploy_failed" },
+        logOf: API_LOG,
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("api", "failed", {
+              reason: 'Command "npm ci" failed with exit code 1',
+              appVersionId: "version-1574",
+              processId: "process-1574",
+              at: minutesAgo(2),
+              endedAt: secondsAgo(20),
+            }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: "release-build-paused-running",
+    props: {
+      outcome: FAILED_API,
+      press: { kind: "done" },
+      over: {
+        ...FAILED_STEPS,
+        wayOut: {
+          runAgain: { ...RUN_AGAIN, running: true },
+          notCreated: false,
+          busy: false,
+          cause: "deploy_not_built",
+        },
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("api", "failed", {
+              reason: "Zerops paused new builds, so this one didn't start; Run again builds it",
+              endedAt: minutesAgo(1),
+            }),
+          ],
+        },
       },
     },
   },

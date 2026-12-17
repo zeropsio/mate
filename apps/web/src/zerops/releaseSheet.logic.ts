@@ -16,7 +16,6 @@ import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
-  ProcessMate,
   ProcessPerson,
   ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -371,7 +370,8 @@ export function releaseProcessOf(input: {
   readonly releaser?: string | undefined;
   /** A roll back: its first step is named so. */
   readonly rollback?: boolean | undefined;
-  readonly fixer: ProcessMate;
+  /** The reader has a way out on its failed step (`ReleaseProcess.failedYours`). */
+  readonly failedYours: boolean;
   /** Why it stopped: HQ's reason on what failed, else the release's own. */
   readonly why: string | undefined;
   /** The keys added to production's vault for it (`valuesAdded`). */
@@ -395,10 +395,10 @@ export function releaseProcessOf(input: {
     mayRelease: input.mayRelease,
     ...(input.releaser === undefined ? {} : { releaser: input.releaser }),
     ...(input.rollback === true ? { rollback: true } : {}),
-    fixer: input.fixer,
     steps: input.steps,
     ...(input.frontDoor === undefined ? {} : { frontDoor: input.frontDoor }),
     ...(input.why === undefined ? {} : { cause: input.why }),
+    ...(input.failedYours ? { failedYours: true } : {}),
     ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
   };
 }

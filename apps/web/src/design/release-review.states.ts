@@ -150,6 +150,22 @@ export default {
     { id: "released", label: "Released" },
     { id: "release-failed", label: "Release failed · no job says why" },
     { id: "release-failed-words", label: "Release failed · the platform's words" },
+    {
+      id: "release-build-paused",
+      label: "Release · Zerops paused new builds: Run again, no Mate",
+    },
+    {
+      id: "release-build-failed-code",
+      label: "Release · the build failed in the code: Ask the Mate, Run again quiet, Open log",
+    },
+    {
+      id: "release-run-again-failed",
+      label: "Release · its Run again failed: the Run again's own reason and handles",
+    },
+    {
+      id: "release-build-paused-running",
+      label: "Release · the paused build's Run again, asked: Running again…",
+    },
     { id: "release-deploy-refused", label: "Release · HQ's deploy refused at its one try" },
     { id: "release-stalled-reason", label: "Release stalled · HQ's reason" },
     { id: "release-stalled-unknown", label: "Release stalled · HQ couldn't tell" },
