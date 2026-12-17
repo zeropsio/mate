@@ -800,7 +800,7 @@ function plainWords(entry: WorkLogEntry, kind: StepKind, running: boolean): stri
       const named = namedToolCall(entry) ?? entry.toolTitle ?? titleName(entry.label);
       // A workflow call by what it does: "Described the Draft", never "Checked the workflow".
       const action = [named, entry.label, entry.toolTitle].includes("zerops_workflow")
-        ? workflowActionWords(entry.toolInput?.action)
+        ? workflowActionWords(entry.toolInput)
         : undefined;
       if (action !== undefined) return running ? action.running : action.done;
       const zerops =

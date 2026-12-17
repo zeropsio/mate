@@ -9,6 +9,7 @@ import {
 } from "./model/handedChange.ts";
 import { collectZeropsCalls } from "./model/calls.ts";
 import { reduceZeropsOperations } from "./model/operations.ts";
+import { workflowActionWords } from "./operations/phrases.ts";
 import type { ZeropsCall, ZeropsCallStatus, ZeropsTimelineEntry } from "./model/types.ts";
 
 const answer = (pullRequest: unknown, path = "app-1/7", branch = "home-thanks-line") =>
@@ -575,4 +576,24 @@ it("ZV-DRAFTTAKEN: a description HQ answers as ready or under its stage check is
       taken,
     ),
   ).toEqual([true, true, false, false]);
+});
+
+// witness: packages/shared/src/changeHandover.ts | return action !== undefined && DRAFT_ACTIONS.has(action) && input?.repository === RECIPE_REPO; → return false;
+it("ZV-SETUPHANDOVER: An open-change or describe-change aimed at the setup repository hands over no Draft: its refusal is no Draft's and its row names the setup change; breaks: a setup change's needless describe stands as Draft needs attention under its Live card, with a press asking the Mate to fix nothing, and its row says it described a Draft", () => {
+  const refused = (input: Record<string, unknown>) =>
+    refusedChangeOfCall({
+      toolName: "zerops_workflow",
+      input,
+      status: "failed",
+      resultText: JSON.stringify({
+        code: "PREREQUISITE_MISSING",
+        error: 'The addressed working copy appdev does not hold branch "setup/cache".',
+      }),
+    });
+  const setup = { action: "describe-change", repository: "group", branch: "setup/cache" };
+  expect(refused(setup)).toBeUndefined();
+  expect(refused({ ...setup, action: "open-change" })).toBeUndefined();
+  expect(refused({ ...setup, repository: "shop" })).toMatchObject({ error: expect.any(String) });
+  expect(workflowActionWords(setup)?.done).toBe("Checked the setup change");
+  expect(workflowActionWords({ ...setup, repository: "shop" })?.done).toBe("Described the Draft");
 });

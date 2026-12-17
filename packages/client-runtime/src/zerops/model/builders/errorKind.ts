@@ -17,8 +17,7 @@ export function buildErrorFields(call: ZeropsCall): BuiltCardFields {
   const decoded = decodeCall(call);
   const errorInfo = errorInfoFor(call, decoded);
   const toolLabel = humanizeToolName(call.toolName);
-  const action =
-    call.toolName === "zerops_workflow" ? workflowActionWords(call.input.action) : undefined;
+  const action = call.toolName === "zerops_workflow" ? workflowActionWords(call.input) : undefined;
   const phase = phaseFor(call.status);
   const code = decoded.card?.kind === "error" ? decoded.card.code : undefined;
   const literals = Object.values(call.input).filter(
