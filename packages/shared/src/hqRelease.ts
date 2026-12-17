@@ -188,14 +188,16 @@ export type ReleaseHistory = typeof ReleaseHistory.Type;
 /**
  * One thing the plan a release was approved with does to its production besides its deploys
  * (`Release.effects`): a creation, by its service and the type it runs, or a settings change of a
- * service production runs. `kind` is read as a word, so a kind a later HQ adds decodes and is left
- * unsaid rather than failing the whole release.
+ * service production runs, and how it went there as HQ derives it (`state`: `pending`, `done` or
+ * `failed`). `kind` and `state` are read as words, so one a later HQ adds decodes: an unknown kind is
+ * left unsaid, an unknown or absent state is not known, rather than failing the whole release.
  */
 export const ReleaseEffect = Schema.Struct({
   kind: Schema.String,
   service: Schema.String,
   type: Schema.optionalKey(Schema.String),
   changes: Schema.optionalKey(Schema.Array(HqSettingChange)),
+  state: Schema.optionalKey(Schema.String),
 });
 export type ReleaseEffect = typeof ReleaseEffect.Type;
 
