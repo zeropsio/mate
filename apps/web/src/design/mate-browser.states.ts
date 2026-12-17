@@ -18,6 +18,7 @@ export default {
     { id: "dev-site", label: "The Mate's own dev site, no Draft on it", shows: "target" },
     { id: "empty-preview", label: "A link to an empty Preview", shows: "closed-address" },
     { id: "asleep-preview", label: "An asleep Preview, opened to wake", shows: "asleep" },
+    { id: "waking-preview", label: "A Preview waking, counting how long", shows: "asleep" },
     { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },
     { id: "reading", label: "Addresses arriving", shows: "reading" },
     { id: "pick", label: "Addresses answer, none stands first", shows: "pick" },

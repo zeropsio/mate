@@ -16,7 +16,7 @@
  * It is said on the way out, *Open in new tab*'s hover.
  */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
-import { framedPlace } from "@t3tools/client-runtime/zerops";
+import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import {

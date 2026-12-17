@@ -17,7 +17,7 @@ import { legacyStateElement } from "~/design/mount";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import { BrowserOverAppHost } from "./MateBrowser";
 
-import { framedPlace } from "@t3tools/client-runtime/zerops";
+import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { previewFrameNavigation } from "~/zerops/previewFrame";
 import {
   browserShows,
@@ -25,6 +25,7 @@ import {
   browserView,
   deviceWidthsFor,
   previewWakeView,
+  wakeElapsed,
 } from "./mateBrowser.logic";
 
 const production: AppAddress = {
@@ -194,7 +195,7 @@ it("MB8: An asleep Preview its Mate wakes stays among the Mate bar's versions, a
   }).toEqual({ versions: ["production", "stage", "preview"], view: "asleep" });
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return press.late ? { kind: "late" } : { kind: "waking" }; → return { kind: "waking" };
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return press.late ? { kind: "late" } : waking; → return waking;
 it("MB9: An asleep Preview is woken when it is shown, reads Waking… while the wake has its time or its run says waking whoever woke it, says it has not woken yet once the wake outlasts its time, says HQ's refusal, and opens once its run says it runs; breaks: a person waits on Waking… for ever, or a refusal reads as waking", () => {
   const none = { kind: "none" } as const;
   const sent = { kind: "sent", late: false } as const;
@@ -211,6 +212,22 @@ it("MB9: An asleep Preview is woken when it is shown, reads Waking… while the 
       previewWakeView(undefined, sent),
     ].map((view) => view.kind),
   ).toEqual(["wake", "waking", "late", "refused", "waking", "waking", "open"]);
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | : `${Math.floor(seconds / 60)} min ${seconds % 60} s so far`; → : `${seconds} s so far`;
+it("MB-WAKE-TIME: Waking… says how long the wake has taken in zcp's starting page's form, seconds then minutes and seconds, and nothing before it knows when the wake began; breaks: a person on a long wake cannot tell slow from stuck, or the count changes form when zcp's page takes over", () => {
+  const sent = { kind: "sent", late: false } as const;
+  expect([
+    previewWakeView("asleep", sent, 27_400),
+    previewWakeView("waking", { kind: "none" }, 245_000),
+    previewWakeView("asleep", sent),
+    wakeElapsed(-5),
+  ]).toEqual([
+    { kind: "waking", elapsed: "27 s so far" },
+    { kind: "waking", elapsed: "4 min 5 s so far" },
+    { kind: "waking", elapsed: undefined },
+    "0 s so far",
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return fits.length < 2 ? [] : fits; → return fits;

@@ -1,18 +1,5 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import type { ChangePlace } from "./changeSites.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
-import type { AddressPlace } from "./placeAddresses.ts";
-
-/** Any place an address opens from: an address's, a change part's, a place row's. */
-export type OpeningPlace = AddressPlace | ChangePlace | "dev";
-
-/**
- * Whether Mate's browser frames an address of `place` beside the chat: Draft, Preview and Stage
- * allow framing from Mate's origins (zcp's preview-pane rule), Production never. It keeps the
- * app's strict framing and its address is the person's real site, so every press opens it at that
- * address in a new tab and says so.
- */
-export const framedPlace = (place: OpeningPlace): boolean => place !== "production";
 
 type AddressOpenPress = "open" | "arrow";
 

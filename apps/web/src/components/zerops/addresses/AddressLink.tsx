@@ -1,4 +1,4 @@
-import { framedPlace } from "@t3tools/client-runtime/zerops";
+import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useContext, type ReactNode } from "react";

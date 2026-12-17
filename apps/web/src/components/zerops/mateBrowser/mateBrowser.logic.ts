@@ -5,7 +5,7 @@ import type {
   VersionsFrom,
 } from "@t3tools/client-runtime/data/projections/place";
 import { addressAt, addressAtUrl, firstAddress } from "@t3tools/client-runtime/zerops/addressFirst";
-import { framedPlace } from "@t3tools/client-runtime/zerops";
+import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 /**
@@ -150,19 +150,38 @@ export type WakePress =
  * What the browser shows of a preview or Draft its Mate wakes, by its run (`sleep`) and the press:
  * the page once it runs; Waking… while its run says so, whoever woke it; otherwise a refusal in
  * HQ's words, a wake to send, Waking… while the sent one has its time, and that it has not woken
- * yet past it. A refusal and a late wake are tried again by hand.
+ * yet past it. A refusal and a late wake are tried again by hand. Waking… says how long the wake
+ * has taken (`waited`, ms since it was sent or first seen waking), counting on into zcp's page.
  */
 export function previewWakeView(
   sleep: PreviewSleep | undefined,
   press: WakePress,
+  waited?: number,
 ):
-  | { readonly kind: "open" | "wake" | "waking" | "late" }
+  | { readonly kind: "open" | "wake" | "late" }
+  | { readonly kind: "waking"; readonly elapsed: string | undefined }
   | { readonly kind: "refused"; readonly reason: string } {
+  const waking = {
+    kind: "waking",
+    elapsed: waited === undefined ? undefined : wakeElapsed(waited),
+  } as const;
   if (sleep === undefined) return { kind: "open" };
-  if (sleep === "waking") return { kind: "waking" };
+  if (sleep === "waking") return waking;
   if (press.kind === "refused") return press;
   if (press.kind === "none") return { kind: "wake" };
-  return press.late ? { kind: "late" } : { kind: "waking" };
+  return press.late ? { kind: "late" } : waking;
+}
+
+/**
+ * How long a wake has taken, in the form zcp's starting page counts on once the container runs
+ * (devsup `elapsedText`), so a person reads one count from asleep to the page: "40 s so far",
+ * "4 min 5 s so far".
+ */
+export function wakeElapsed(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return seconds < 60
+    ? `${seconds} s so far`
+    : `${Math.floor(seconds / 60)} min ${seconds % 60} s so far`;
 }
 
 /** The widths a person tries the site at, narrowest first: a phone's, a tablet's, a desktop's. */
