@@ -1241,7 +1241,7 @@ it("HO48: zcp's status file replaces what runs for the application with the runs
     part: "appstage",
     host: "appstage",
     commit: "a".repeat(40),
-    address: "https://appstage-1df2-3000.prg1.zerops.app",
+    address: "https://appstage-a001-3000.prg1.zerops.app",
     state: "running",
   } as const;
   const preview = {
@@ -1286,7 +1286,7 @@ const RUNS_WITH_PAGES = {
     host: "devpool-3",
     branch: "orders",
     commit: "c".repeat(40),
-    address: "https://devpool-3-1df2-3000.prg1.zerops.app",
+    address: "https://devpool-3-a001-3000.prg1.zerops.app",
     state: "running",
     serviceId: "Sx3kQ0pLTgW1d2v4",
     acquiredAt: "2026-12-16T09:30:00Z",
@@ -1318,7 +1318,7 @@ const RUNS_WITH_PAGES = {
     part: "appstage",
     host: "appstage",
     commit: "a".repeat(40),
-    address: "https://appstage-1df2-3000.prg1.zerops.app",
+    address: "https://appstage-a001-3000.prg1.zerops.app",
     state: "running",
     serviceId: "Mn7Rq2cZTe0b8yHk",
     appVersionId: "Av2Lp9xQRk1f3sDw",

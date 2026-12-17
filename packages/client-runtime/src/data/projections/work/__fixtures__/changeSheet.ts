@@ -147,8 +147,8 @@ const kitSite = (name: string, mark: "running" | "asleep" | "busy"): ChangePart 
     ? {}
     : {
         address: {
-          url: `https://${name}c7-1df2.prg1.zerops.app`,
-          host: `${name}c7-1df2.prg1.zerops.app`,
+          url: `https://${name}c7-a001.prg1.zerops.app`,
+          host: `${name}c7-a001.prg1.zerops.app`,
           groupId: "kit-app",
           mateProjectId: "kit-mate",
         },
@@ -235,8 +235,8 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
           mark: "running",
           words: "Running",
           address: {
-            url: "https://webc7-1df2-3000.prg1.zerops.app",
-            host: "webc7-1df2-3000.prg1.zerops.app",
+            url: "https://webc7-a001-3000.prg1.zerops.app",
+            host: "webc7-a001-3000.prg1.zerops.app",
             groupId: "kit-app",
             mateProjectId: "kit-mate",
           },
@@ -249,8 +249,8 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
           mark: "asleep",
           words: "Asleep",
           address: {
-            url: "https://apic7-1df2-8080.prg1.zerops.app",
-            host: "apic7-1df2-8080.prg1.zerops.app",
+            url: "https://apic7-a001-8080.prg1.zerops.app",
+            host: "apic7-a001-8080.prg1.zerops.app",
             groupId: "kit-app",
             mateProjectId: "kit-mate",
           },
