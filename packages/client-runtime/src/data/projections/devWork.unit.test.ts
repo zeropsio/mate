@@ -138,14 +138,14 @@ it("PJ325: A Preview of a many-part application names its part and what it runs;
   const work = devWorkOf(
     { mates: [ann], drafts: [], started: [] },
     ready([
-      address("deckstage-328a.zerops.app", {
+      address("deckstage-5fee.zerops.app", {
         place: "preview",
         kind: "preview",
         mate: ann,
         part: "deck",
         line: ["In review", "version 1"],
       }),
-      address("webstage-328a.zerops.app", {
+      address("webstage-5fee.zerops.app", {
         place: "preview",
         kind: "preview",
         mate: ann,

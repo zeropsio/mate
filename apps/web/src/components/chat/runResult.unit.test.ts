@@ -558,7 +558,7 @@ it("CS30: A reply whose run left a change draws no page its run checked under it
       key: "take-1",
       src: "mate-asset:take-1",
       caption: "/",
-      page: "apppool-3d0d-4001.prg1.zerops.app/",
+      page: "apppool-75ef-4001.prg1.zerops.app/",
       device: null,
       failed: false,
       ratio: 1.6,

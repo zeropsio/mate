@@ -489,8 +489,8 @@ const PLANT_LIVE = releaseSites("production", [
   ["api", "api.plantshop.example"],
 ]);
 const FERNWOOD_NEXT = releaseSites("stage", [
-  ["app", "app-3847-3000.prg1.zerops.app"],
-  ["api", "api-3847-8080.prg1.zerops.app"],
+  ["app", "app-616b-3000.prg1.zerops.app"],
+  ["api", "api-616b-8080.prg1.zerops.app"],
 ]);
 const FERNWOOD_LIVE = releaseSites("production", [
   ["app", "fernwood.example.com"],

@@ -118,7 +118,7 @@ export const placePageRecords = {
     addresses: read(
       [
         address("shop.example", "app", true),
-        address("app-1a4b-3000.prg1.zerops.app", "app", false),
+        address("app-1d6a-3000.prg1.zerops.app", "app", false),
       ],
       [domain("shop.example", "live")],
     ),
@@ -130,14 +130,14 @@ export const placePageRecords = {
     vault: "4 values",
   },
   "xyz-production": {
-    addresses: read([address("app-2ffd-3000.prg1.zerops.app", "app", false)]),
+    addresses: read([address("app-44f8-3000.prg1.zerops.app", "app", false)]),
     services: services(service("app", "Node.js 22", "runtime", usage(0.02, 0.46, 0.1), 210)),
     vault: "No values yet",
   },
   "p2team-production": {
     addresses: read(
       [
-        address("app-1b2c-3000.prg1.zerops.app", "app", false),
+        address("app-1dce-3000.prg1.zerops.app", "app", false),
         address("p2-team.example.com", "app", true, false),
         address("www.p2-team.example.com", "app", true, false),
       ],
@@ -150,7 +150,7 @@ export const placePageRecords = {
     vault: "2 values",
   },
   "nursery-stage": {
-    addresses: read([address("app-3847-3000.prg1.zerops.app", "app", false)]),
+    addresses: read([address("app-616b-3000.prg1.zerops.app", "app", false)]),
     services: services(
       service("app", "Node.js 24", "runtime", usage(0.04, 0.22, 0.1), 143),
       service("cache", "Valkey 7.2", "data", usage(0.02, 0.12, 0.05), 217),
@@ -172,7 +172,7 @@ export const placePageRecords = {
 
 /** xyz Production's one address while its app answers on 3000 only inside. */
 export const insideAddresses = read([
-  address("app-2ffd-3000.prg1.zerops.app", "app", false, false),
+  address("app-44f8-3000.prg1.zerops.app", "app", false, false),
 ]);
 
 export type PlacePageKey = keyof typeof placePageRecords;

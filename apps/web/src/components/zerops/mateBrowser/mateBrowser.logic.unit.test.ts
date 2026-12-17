@@ -149,7 +149,7 @@ it("MB-SHOWS: A press offers to open an address beside the chat only where the b
       "https://stage.sprig.example/guestbook",
       asleep.url,
       preview.url,
-      "https://appdev-1f2e-3000.prg1.zerops.app",
+      "https://appdev-205b-3000.prg1.zerops.app",
     ].map((url) => browserShows(listed, url)),
   ).toEqual([true, true, false, false]);
 });

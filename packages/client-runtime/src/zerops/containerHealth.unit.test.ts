@@ -7,7 +7,7 @@ import {
   readZeropsContainer,
 } from "../data/adapters/containerHealth.ts";
 
-const ORIGIN = "https://zcp-26a7-8080.prg1.zerops.app";
+const ORIGIN = "https://zcp-2fa4-8080.prg1.zerops.app";
 const DESCRIPTOR = `${ORIGIN}/mate/.well-known/t3/environment`;
 const HEALTHZ = `${ORIGIN}/mate/healthz`;
 const SENT_AT = { wall: 0, mono: 0 };

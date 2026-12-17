@@ -16,19 +16,19 @@ const project = {
   id: "p1",
   name: "z3-eval",
   status: "ACTIVE" as const,
-  publicZone: "fte2334ab.prg1-zerops.zone",
-  zeropsSubdomainHost: "26a7",
+  publicZone: "fte8c51d7.prg1-zerops.zone",
+  zeropsSubdomainHost: "2fa4",
 };
 const service = { id: "s1", name: "weatherdash", status: "ACTIVE" as const, subdomainAccess: true };
 
 // witness: packages/client-runtime/src/zerops/containerAddress.ts | return port.port === 80 → return port.port !== 80
 it("ZV9: A service port's public origin carries no port segment on port 80 and its own port on every other port, as Zerops serves them", () => {
   expect(servicePortOrigin(project, service, { port: 80, scheme: "http" })).toBe(
-    "https://weatherdash-26a7.prg1.zerops.app",
+    "https://weatherdash-2fa4.prg1.zerops.app",
   );
   expect(
     servicePortOrigin(project, { ...service, name: "zcp" }, { port: 8080, scheme: "http" }),
-  ).toBe("https://zcp-26a7-8080.prg1.zerops.app");
+  ).toBe("https://zcp-2fa4-8080.prg1.zerops.app");
 });
 
 // witness: packages/client-runtime/src/zerops/containerAddress.ts | if (service.subdomainAccess !== true) return undefined; → if (service.subdomainAccess === undefined) return undefined;

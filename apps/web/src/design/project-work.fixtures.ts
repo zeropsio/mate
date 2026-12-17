@@ -52,7 +52,7 @@ const kanboard: DevWorkRead = {
       4,
       "Redesign the Kanban board",
       { word: "Ready to try", tone: "info", moving: false },
-      "kanboardpool-318e-4003.prg1.zerops.app",
+      "kanboardpool-4e87-4003.prg1.zerops.app",
     ),
   ],
   started: [],
@@ -60,7 +60,7 @@ const kanboard: DevWorkRead = {
     preview(
       KANBOARD_TAM,
       "Redesign the Kanban board · version 1 · accepted Dec 2",
-      "kanboardstage-318e-4001.prg1.zerops.app",
+      "kanboardstage-4e87-4001.prg1.zerops.app",
     ),
   ],
   together: NONE_TOGETHER,
@@ -84,7 +84,7 @@ const mateweb: DevWorkRead = {
       69,
       "Design kit pages scroll; the kit shows a two-paragraph thought",
       { word: "No longer builds on main", tone: "warning", moving: false },
-      "webpool-3b62-5742.prg1.zerops.app",
+      "webpool-707c-5742.prg1.zerops.app",
     ),
   ],
   started: [],
@@ -92,19 +92,19 @@ const mateweb: DevWorkRead = {
     preview(
       MATEWEB_BEX,
       "Project page: Publishing, Previews, Mates and Access redesign · version 5 · accepted Dec 1",
-      "webstage-3b1f.prg1.zerops.app",
+      "webstage-69ae.prg1.zerops.app",
     ),
     preview(
       MATEWEB_FIA,
       "Live browser take stops flashing between frames · version 1 · accepted Dec 3",
-      "webstage-3860.prg1.zerops.app",
+      "webstage-667c.prg1.zerops.app",
     ),
     preview(
       MATEWEB_FLO,
       "Watched conversation's last messages no longer fade under its footer · version 1 · accepted Dec 3",
-      "webstage-3c20.prg1.zerops.app",
+      "webstage-737b.prg1.zerops.app",
     ),
-    preview(MATEWEB_UXUI, "main as first built", "webstage-3b21.prg1.zerops.app"),
+    preview(MATEWEB_UXUI, "main as first built", "webstage-6a16.prg1.zerops.app"),
   ],
   together: { state: undefined, noAddress: false },
 };
@@ -117,9 +117,9 @@ const xyz: DevWorkRead = {
   drafts: [],
   started: [],
   previews: [
-    preview(XYZ_TOBY, "main as first built", "appstage-2fec-3000.prg1.zerops.app"),
-    preview(XYZ_LUX, "main as first built", "appstage-385c-3000.prg1.zerops.app"),
-    preview(XYZ_GAEL, "main as first built", "appstage-3861-3000.prg1.zerops.app"),
+    preview(XYZ_TOBY, "main as first built", "appstage-34e1-3000.prg1.zerops.app"),
+    preview(XYZ_LUX, "main as first built", "appstage-640f-3000.prg1.zerops.app"),
+    preview(XYZ_GAEL, "main as first built", "appstage-66ad-3000.prg1.zerops.app"),
   ],
   together: NONE_TOGETHER,
 };
@@ -163,16 +163,16 @@ const nursery: DevWorkRead = {
   ],
   started: [],
   previews: [
-    preview(NURSERY_MIRA, "main as first built", "appstage-29f-3000.ny1.zerops.app"),
+    preview(NURSERY_MIRA, "main as first built", "appstage-3d5-3000.ny1.zerops.app"),
     preview(
       NURSERY_INES,
       "A caffeine level for every tea, carried with its data · version 1 · accepted Dec 1",
-      "appstage-31a3-3000.prg1.zerops.app",
+      "appstage-5b86-3000.prg1.zerops.app",
     ),
     preview(
       NURSERY_RAYA,
       "Back to top link at the end of the tea list · version 1 · accepted Dec 1",
-      "appstage-2ff8-3000.prg1.zerops.app",
+      "appstage-3cf3-3000.prg1.zerops.app",
     ),
   ],
   together: {
@@ -187,8 +187,8 @@ const wiki: DevWorkRead = {
   drafts: [],
   started: [],
   previews: [
-    preview(WIKI_THEO, "main as first built", "weatherstage-2ff3-3000.prg1.zerops.app", "weather"),
-    preview(WIKI_THEO, "main as first built", "wikistage-2ff3.prg1.zerops.app", "wiki"),
+    preview(WIKI_THEO, "main as first built", "weatherstage-3c57-3000.prg1.zerops.app", "weather"),
+    preview(WIKI_THEO, "main as first built", "wikistage-3c57.prg1.zerops.app", "wiki"),
   ],
   together: NONE_TOGETHER,
 };
@@ -240,14 +240,14 @@ const mosaic: DevWorkRead = {
       11,
       "Home page for production: no tweak panel, no SCROLL in the last beat",
       { word: "Ready to try", tone: "info", moving: false },
-      "webpool-3dad-4003.prg1.zerops.app",
+      "webpool-8d54-4003.prg1.zerops.app",
     ),
     draft(
       MOSAIC_EMIL,
       10,
       "Scene 1: the final look",
       { word: "Ready to try", tone: "info", moving: false },
-      "webpool-3dad-4002.prg1.zerops.app",
+      "webpool-8d54-4002.prg1.zerops.app",
     ),
     draft(
       MOSAIC_EMIL,
@@ -258,24 +258,24 @@ const mosaic: DevWorkRead = {
   ],
   started: [],
   previews: [
-    preview(MOSAIC_EMIL, "main as first built", "webstage-3dad-3000.prg1.zerops.app"),
+    preview(MOSAIC_EMIL, "main as first built", "webstage-8d54-3000.prg1.zerops.app"),
     preview(
       MOSAIC_LUMI,
       "Ivan's answers on the scene 1 brief · version 1 · accepted Dec 4",
-      "appstage-328a.prg1.zerops.app",
+      "appstage-5fee.prg1.zerops.app",
       "app",
     ),
-    preview(MOSAIC_LUMI, "version 1", "deckstage-328a-3000.prg1.zerops.app", "deck"),
+    preview(MOSAIC_LUMI, "version 1", "deckstage-5fee-3000.prg1.zerops.app", "deck"),
     preview(
       MOSAIC_LUMI,
       "Previs tweaks 3: motion curves in the timeline, selected row lit · version 1 · accepted Dec 3",
-      "previsstage-328a-3000.prg1.zerops.app",
+      "previsstage-5fee-3000.prg1.zerops.app",
       "previs",
     ),
     preview(
       MOSAIC_LUMI,
       "Home page film, round 3: lines on the blocks no longer flicker · version 1 · accepted Nov 30",
-      "webstage-328a-3000.prg1.zerops.app",
+      "webstage-5fee-3000.prg1.zerops.app",
       "web",
     ),
   ],

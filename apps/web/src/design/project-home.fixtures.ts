@@ -1118,8 +1118,8 @@ function almanac(
       : []),
     ...(withStage
       ? services(stage, [
-          ["app", "app-3847-3000.prg1.zerops.app"],
-          ["api", "api-3847-8080.prg1.zerops.app"],
+          ["app", "app-616b-3000.prg1.zerops.app"],
+          ["api", "api-616b-8080.prg1.zerops.app"],
         ])
       : []),
   ];
@@ -1237,7 +1237,7 @@ function almanac(
               stage,
               "Stage",
               "stage",
-              ["app-3847-3000.prg1.zerops.app"],
+              ["app-616b-3000.prg1.zerops.app"],
               "ACTIVE",
               id,
               name,

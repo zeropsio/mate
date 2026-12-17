@@ -86,7 +86,7 @@ const stageRoutings = stageServices.map((service, index) => ({
     isEditable: false,
     domains: [
       {
-        domainName: `${service.name}-3847-${String(3000 + index)}.prg1.zerops.app`,
+        domainName: `${service.name}-616b-${String(3000 + index)}.prg1.zerops.app`,
         dnsCheckStatus: "OK",
         sslStatus: "ACTIVE",
       },

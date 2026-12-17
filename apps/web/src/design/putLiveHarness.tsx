@@ -236,7 +236,7 @@ const live = (over: Partial<PlaceLineData>): PlaceLineData => ({
     projectId: "prj-prod",
     name: undefined,
     versionKey: "v0.1.0",
-    addresses: [{ service: "app", url: "https://teashop-2ffd-3000.prg1.zerops.app" }],
+    addresses: [{ service: "app", url: "https://teashop-44f8-3000.prg1.zerops.app" }],
   }),
   ...over,
 });
@@ -701,8 +701,8 @@ function sheetState(name: string): {
           steps: steps(["done", "done", "done", "done"]),
           tag: "v0.1.0",
           site: {
-            host: "teashop-9c1a-3000.prg1.zerops.app",
-            url: "https://teashop-9c1a-3000.prg1.zerops.app",
+            host: "teashop-af95-3000.prg1.zerops.app",
+            url: "https://teashop-af95-3000.prg1.zerops.app",
           },
         },
       };

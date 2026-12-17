@@ -177,7 +177,7 @@ it("PJ314: A place's row shows the address people open there first, the rest in 
   const open = openAddresses([
     site("api.example", true),
     site("api.example", true),
-    { ...site("app-2ffd-3000.prg1.zerops.app"), frontDoor: true },
+    { ...site("app-44f8-3000.prg1.zerops.app"), frontDoor: true },
     site("www.api.example", true),
     { ...site("old.example", true), open: false },
   ]);
@@ -185,7 +185,7 @@ it("PJ314: A place's row shows the address people open there first, the rest in 
     placeRowsOf(facts({ production: { kind: "place", place: place({ served: "v2", open }) } })),
     "production",
   );
-  expect(production?.addresses.map(({ host }) => host)).toEqual(["app-2ffd-3000.prg1.zerops.app"]);
+  expect(production?.addresses.map(({ host }) => host)).toEqual(["app-44f8-3000.prg1.zerops.app"]);
   expect(production?.addressCount).toBe(3);
   expect(
     openAddresses([site("b.example"), site("a.example", true)]).map(({ host }) => host),
