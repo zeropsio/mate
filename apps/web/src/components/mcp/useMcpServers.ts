@@ -19,14 +19,21 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 
+import { useEnvironment } from "../../state/environments";
 import { mcpServersEnvironment } from "../../state/mcpServers";
+import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
+import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
 import { describeMcpFailure, type McpTabState } from "./McpServers.logic";
+import type { McpLogins, McpSigner } from "./mcpSignIns";
+
+const NO_LOGINS: McpLogins = [];
 
 export type McpAction =
   | { readonly kind: "add"; readonly input: McpServerAddInput }
   | { readonly kind: "remove"; readonly name: string }
   | { readonly kind: "reconnect"; readonly name: string }
-  | { readonly kind: "signOut"; readonly name: string }
+  /** `signer`: that login's sign-in; absent, the conversation's agent's. */
+  | { readonly kind: "signOut"; readonly name: string; readonly signer?: McpSigner }
   /** Replaces its environment or headers; names in `keep` keep their stored values. */
   | {
       readonly kind: "update";
@@ -57,15 +64,20 @@ export type McpActionResult =
 
 interface UseMcpServers {
   readonly state: McpTabState;
+  /** The Mate's logins, as its agent-auth feed lists them: what names each login (`mcpSignIns`). */
+  readonly logins: McpLogins;
   readonly refresh: () => void;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
-  /** Starts the conversation's agent's sign-in to a server: the page to open. */
-  readonly signIn: (name: string) => Promise<McpSignInResult>;
   /**
-   * Waits until a sign-in landing on the Mate's own page finished, its list then in place. Only
-   * where the Mate advertises `capabilities.mcpSignInAwait`.
+   * Starts a login's sign-in to a server: the page to open. `signer` names the login; `null`
+   * signs in the conversation's.
    */
-  readonly awaitSignIn: (name: string, flow: string) => Promise<McpActionResult>;
+  readonly signIn: (name: string, signer: McpSigner | null) => Promise<McpSignInResult>;
+  /**
+   * Waits until a sign-in landing on the Mate's own page finished, its list then in place; `null`
+   * where the Mate can't tell (no `capabilities.mcpSignInAwait`): its next read shows it.
+   */
+  readonly awaitSignIn: ((name: string, flow: string) => Promise<McpActionResult>) | null;
 }
 
 /**
@@ -140,28 +152,44 @@ export function useMcpServers(input: {
                     },
                     options,
                   )
-                : action.kind === "finishSignIn"
+                : action.kind === "signOut"
                   ? await runAtomCommand(
                       registry,
-                      mcpServersEnvironment.finishSignIn,
+                      mcpServersEnvironment.signOut,
                       {
                         environmentId,
                         input: {
                           name: action.name,
-                          flow: action.flow,
-                          landed: action.landed,
+                          ...(action.signer === undefined
+                            ? {}
+                            : { instanceId: action.signer.instanceId }),
                           ...scope,
                         },
                       },
                       options,
                     )
-                  : await runAtomCommand(
-                      registry,
-                      // Remove, sign out and reconnect: each the command of its own name.
-                      mcpServersEnvironment[action.kind],
-                      { environmentId, input: { name: action.name, ...scope } },
-                      options,
-                    );
+                  : action.kind === "finishSignIn"
+                    ? await runAtomCommand(
+                        registry,
+                        mcpServersEnvironment.finishSignIn,
+                        {
+                          environmentId,
+                          input: {
+                            name: action.name,
+                            flow: action.flow,
+                            landed: action.landed,
+                            ...scope,
+                          },
+                        },
+                        options,
+                      )
+                    : await runAtomCommand(
+                        registry,
+                        // Remove and reconnect: each the command of its own name.
+                        mcpServersEnvironment[action.kind],
+                        { environmentId, input: { name: action.name, ...scope } },
+                        options,
+                      );
         if (result._tag === "Success") return { ok: true };
         if (action.kind !== "reconnect") refresh();
         return { ok: false, message: describeMcpFailure(squashAtomCommandFailure(result)) };
@@ -172,14 +200,16 @@ export function useMcpServers(input: {
     [environmentId, refresh, registry, target],
   );
   const signIn = useCallback(
-    async (name: string): Promise<McpSignInResult> => {
+    async (name: string, signer: McpSigner | null): Promise<McpSignInResult> => {
       setPending((count) => count + 1);
       try {
         const scope = target.input;
+        // A login only where the Mate named one: an older Mate, which names none, never gets one.
+        const login = signer === null ? {} : { instanceId: signer.instanceId };
         const result = await runAtomCommand(
           registry,
           mcpServersEnvironment.signIn,
-          { environmentId, input: { name, ...scope } },
+          { environmentId, input: { name, ...login, ...scope } },
           { reportFailure: false },
         );
         if (result._tag === "Success") return { ok: true, signIn: result.value };
@@ -205,7 +235,13 @@ export function useMcpServers(input: {
     [environmentId, refresh, registry, target],
   );
   useReadAgainWhen(input.runKey ?? "", refresh);
+  const tells =
+    useEnvironment(environmentId)?.serverConfig?.environment?.capabilities.mcpSignInAwait === true;
+  // Logins only name a login: until they are read, each is called by its agent alone.
+  const logins =
+    zeropsAgentAuthView(useZeropsAgentAuth(environmentId)).snapshot?.logins ?? NO_LOGINS;
   return {
+    logins,
     state: {
       list: Option.getOrNull(AsyncResult.value(reading)),
       error:
@@ -223,6 +259,6 @@ export function useMcpServers(input: {
     refresh,
     act,
     signIn,
-    awaitSignIn,
+    awaitSignIn: tells ? awaitSignIn : null,
   };
 }

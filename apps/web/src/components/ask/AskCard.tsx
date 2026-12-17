@@ -759,6 +759,8 @@ export interface AskStep {
   readonly state: "done" | "now" | "next";
   /** What it came to, at its end: "Added", "Signed in as Dana". */
   readonly end?: string | undefined;
+  /** A press of its own at its end, for a step the person may take in any order. */
+  readonly action?: ReactNode;
 }
 
 /** An ask's step as its number draws it: the one the person is on now is `current`. */
@@ -790,7 +792,11 @@ export function AskSteps({ steps }: { readonly steps: ReadonlyArray<AskStep> }) 
                 </Text>
               )}
             </span>
-            {step.end === undefined ? <span /> : <Text variant="note">{step.end}</Text>}
+            {step.end !== undefined ? (
+              <Text variant="note">{step.end}</Text>
+            ) : (
+              (step.action ?? <span />)
+            )}
           </li>
         ))}
       </List>

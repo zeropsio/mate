@@ -174,6 +174,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A Mate's MCP servers as the Mate says them, and each login's sign-in to one: the Mate works
+    // out whether a login needs one from that login's running sessions; Tools, the proposal card
+    // and Mate settings read its answer here, with the logins that name it, and never from the
+    // agents' states.
+    concept: "a Mate's MCP servers and each login's sign-in",
+    owner: [`${WEB}/components/mcp/useMcpServers.ts`, `${WEB}/components/mcp/mcpSignIns.ts`],
+    answer: [
+      "useMcpServers",
+      "McpSigner",
+      "McpSignInVerdict",
+      "McpAgentSignIn",
+      "mcpAgentSignIns",
+      "mcpServerSignIns",
+      "mcpSignInWaits",
+      "McpLogins",
+    ],
+    derive: [],
+  },
+  {
     // Whether a Mate's terminals are listed for a new terminal to take an id beside them, or were
     // waited for long enough: the list's reader alone says so.
     concept: "terminal list standing",

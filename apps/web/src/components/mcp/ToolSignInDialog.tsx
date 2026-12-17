@@ -24,9 +24,11 @@ type SignInFlow =
       readonly url: string;
     };
 
-/** The tool's OAuth handoff and callback share one dialog, tied to the conversation's agent. */
+/** The tool's OAuth handoff and callback share one dialog, tied to the agent it signs in. */
 export function ToolSignInDialog(props: {
   readonly name: string;
+  /** The agent it signs in, named where the Mate says each agent's sign-in; `null`: unnamed. */
+  readonly agent: string | null;
   readonly disabled: boolean;
   readonly signIn: (name: string) => Promise<McpSignInResult>;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
@@ -116,7 +118,11 @@ export function ToolSignInDialog(props: {
           }}
         >
           <DialogHeader>
-            <DialogTitle>Sign in to {name}</DialogTitle>
+            <DialogTitle>
+              {props.agent === null
+                ? `Sign in to ${name}`
+                : `Sign in to ${name} for ${props.agent}`}
+            </DialogTitle>
             <DialogDescription>
               {paste
                 ? "After you sign in, copy the address the browser lands on and paste it here."
