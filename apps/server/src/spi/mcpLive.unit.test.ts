@@ -9,7 +9,6 @@ import {
   codexMcpControl,
   codexMcpStartupSettled,
   loopbackRedirect,
-  makeCodexMcpLogins,
   mcpSessionId,
   openCodeMcpControl,
   signingLogin,
@@ -279,30 +278,6 @@ it("SP-CODEXSETTLED: A Codex server came back from a sign-in only when its start
   ];
   expect(rows.map(([status]) => [status, codexMcpStartupSettled({ status })])).toEqual(rows);
 });
-
-// witness: apps/server/src/spi/mcpControl.ts | const ending = loginId === undefined ? undefined : pending.get(loginId); → const ending = loginId === undefined ? undefined : [...pending.values()].at(-1);
-it.effect(
-  "SP-CODEXLOGINID: A Codex sign-in ends on the completion carrying its own login id: an earlier sign-in to the same server that timed out fails only itself, and the later one ends on its own completion; breaks: a sign-in started again after one was left open fails when the old one times out",
-  () =>
-    Effect.gen(function* () {
-      const logins = makeCodexMcpLogins();
-      const earlier = yield* Effect.forkChild(yield* logins.started("login-1"));
-      const later = yield* Effect.forkChild(yield* logins.started("login-2"));
-      yield* logins.completed({
-        name: "figma",
-        loginId: "login-1",
-        success: false,
-        error: "timed out",
-      });
-      yield* logins.completed({ name: "figma", loginId: "login-2", success: true });
-      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
-      const ended = earlier.pollUnsafe();
-      expect([ended !== undefined && Exit.isFailure(ended), later.pollUnsafe()]).toEqual([
-        true,
-        Exit.void,
-      ]);
-    }),
-);
 
 // witness: apps/server/src/spi/mcpControl.ts | return `${threadId}#${String(generation)}`; → return threadId;
 it.effect(

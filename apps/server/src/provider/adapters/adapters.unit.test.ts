@@ -12,8 +12,14 @@ import {
 } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
+import * as Sink from "effect/Sink";
+import * as Stdio from "effect/Stdio";
 import * as Ref from "effect/Ref";
 import * as RegExpUtils from "effect/RegExp";
 import * as Result from "effect/Result";
@@ -26,7 +32,10 @@ import { ServerSettingsService } from "../../serverSettings.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
 
+import * as CodexClient from "effect-codex-app-server/client";
+
 import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
+import { makeCodexMcpLogins } from "../Layers/codexMcpLogins.ts";
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
@@ -497,3 +506,119 @@ it("PA-COMPACTED: Right after a Claude compaction the context counts what Claude
   });
   expect(compactBoundaryTokenUsageSnapshot(boundary, undefined, 200_000)).toBeUndefined();
 });
+
+/**
+ * A Codex app-server over memory: what the client writes (`sent`, one message per line) and a
+ * `send` that hands it one chunk of lines, the logins a session keeps over that client, and its
+ * typed notifications drained as the runtime drains them.
+ */
+const codexLoginsOverMemory = Effect.gen(function* () {
+  const input = yield* Queue.unbounded<Uint8Array, Cause.Done<void>>();
+  const output = yield* Queue.unbounded<string>();
+  const stdio = Stdio.make({
+    args: Effect.succeed([]),
+    stdin: Stream.fromQueue(input),
+    stdout: () =>
+      Sink.forEach((chunk: string | Uint8Array) =>
+        Queue.offer(output, typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk)),
+      ),
+    stderr: () => Sink.drain,
+  });
+  const client = yield* CodexClient.make(stdio);
+  const scope = yield* Scope.Scope;
+  const logins = yield* makeCodexMcpLogins(client, scope);
+  const sent: Array<{ readonly id?: number; readonly method?: string }> = [];
+  const read = Effect.gen(function* () {
+    for (const chunk of yield* Queue.clear(output)) {
+      for (const line of chunk.split("\n")) if (line.trim() !== "") sent.push(JSON.parse(line));
+    }
+    return sent;
+  });
+  const send = (messages: ReadonlyArray<unknown>) =>
+    Queue.offer(
+      input,
+      new TextEncoder().encode(
+        `${messages.map((message) => JSON.stringify(message)).join("\n")}\n`,
+      ),
+    );
+  const settle = Effect.gen(function* () {
+    for (let turn = 0; turn < 40; turn += 1) yield* Effect.yieldNow;
+    yield* Effect.sleep("20 millis");
+  });
+  return { logins, read, send, settle };
+});
+
+const loginParams = { name: "figma", threadId: "t", timeoutSecs: 600 };
+const loginAnswer = (id: number | undefined) => ({
+  id,
+  result: { authorizationUrl: "https://figma.example/oauth/authorize?state=s1" },
+});
+const delta = {
+  method: "item/commandExecution/outputDelta",
+  params: { delta: "building module 1234 of 5678 ...", itemId: "i", threadId: "t", turnId: "u" },
+};
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | const login = pending.get(payload.name); → const login = pending.get(payload.threadId ?? payload.name);
+it.live(
+  "PA-LOGINCHUNK: A Codex MCP sign-in ends on its server's login completion even when a crewmate's stream sends 40 more notifications after it in the same chunk; breaks: the card says the sign-in didn't finish while Codex holds the token",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, send, settle } = yield* codexLoginsOverMemory;
+        const pressed = yield* Effect.forkChild(logins.login(loginParams));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
+        yield* send([loginAnswer(request?.id)]);
+        const { completed } = yield* Fiber.join(pressed);
+        const ending = yield* Effect.forkChild(completed);
+        yield* send([
+          {
+            method: "mcpServer/oauthLogin/completed",
+            params: { name: "figma", success: true, threadId: "t" },
+          },
+          ...Array.from({ length: 40 }, () => delta),
+        ]);
+        yield* settle;
+        expect(ending.pollUnsafe()?._tag).toBe("Success");
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | if (found !== undefined) return answer(found); → if (found === null) return answer(found);
+it.live(
+  "PA-LOGINJOIN: A second Codex MCP sign-in press while that server's login is pending starts no second login and hears the first one's address and ending; breaks: the earlier login's timeout ends the newer one as failed",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, send, settle } = yield* codexLoginsOverMemory;
+        const first = yield* Effect.forkChild(logins.login(loginParams));
+        yield* settle;
+        const second = yield* Effect.forkChild(logins.login(loginParams));
+        yield* settle;
+        const requests = (yield* read).filter(
+          (message) => message.method === "mcpServer/oauth/login",
+        );
+        yield* send(requests.map((request) => loginAnswer(request.id)));
+        const answers = [yield* Fiber.join(first), yield* Fiber.join(second)];
+        const endings = yield* Effect.forEach(answers, (answer) =>
+          Effect.forkChild(answer.completed),
+        );
+        yield* send([
+          {
+            method: "mcpServer/oauthLogin/completed",
+            params: { name: "figma", success: false, error: "timed out", threadId: "t" },
+          },
+        ]);
+        yield* settle;
+        expect([
+          requests.length,
+          answers.map((answer) => answer.authorizationUrl),
+          endings.map((ending) => ending.pollUnsafe()?._tag),
+        ]).toEqual([
+          1,
+          [loginAnswer(1).result.authorizationUrl, loginAnswer(1).result.authorizationUrl],
+          ["Failure", "Failure"],
+        ]);
+      }),
+    ),
+);

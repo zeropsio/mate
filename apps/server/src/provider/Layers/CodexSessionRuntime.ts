@@ -40,11 +40,11 @@ import * as EffectCodexSchema from "effect-codex-app-server/schema";
 
 import { buildCodexInitializeParams } from "./CodexProvider.ts";
 import { codexSessionAppServerArgs } from "./codexLaunchArgs.ts";
+import { makeCodexMcpLogins } from "./codexMcpLogins.ts";
 import { expandHomePath } from "../../pathExpansion.ts";
 import type { CodexFileChange, CodexThreadSetup } from "../../spi/codexThreadProfile.ts";
 import {
   CODEX_SIGN_IN_TIMEOUT_SECONDS,
-  makeCodexMcpLogins,
   makeCodexMcpReadiness,
   ProviderMcpError,
   type CodexMcpReadiness,
@@ -262,11 +262,6 @@ type CodexIdentifierPurpose =
   | "mcp-elicitation-request"
   | "app-permission-approval-request"
   | "user-input-request";
-
-/** `mcpServer/oauth/login`'s answer, `loginId` included (sent by Codex 0.172 and later). */
-const decodeCodexMcpLogin = Schema.decodeUnknownEffect(
-  Schema.Struct({ authorizationUrl: Schema.String, loginId: Schema.String }),
-);
 
 export type CodexSessionRuntimeError =
   | CodexErrors.CodexAppServerError
@@ -2192,7 +2187,7 @@ export const makeCodexSessionRuntime = (
 
     const currentSessionProviderThreadId = Effect.map(Ref.get(sessionRef), currentProviderThreadId);
 
-    const mcpLogins = makeCodexMcpLogins();
+    const mcpLogins = yield* makeCodexMcpLogins(client, runtimeScope);
     // A sign-in arms its waiter when it starts: the app-server restarts the servers before it
     // says the login completed (rust-v0.177.1 app-server/src/request_processors/mcp_processor.rs
     // 361–381).
@@ -2203,12 +2198,6 @@ export const makeCodexSessionRuntime = (
         if (payload.threadId && providerThreadId && payload.threadId !== providerThreadId) return;
         yield* mcpReadiness.heard(payload);
       }),
-    );
-    // Read raw: the generated protocol's notification drops the `loginId` a login is matched on.
-    yield* client.raw.notifications.pipe(
-      Stream.filter((notification) => notification.method === "mcpServer/oauthLogin/completed"),
-      Stream.runForEach((notification) => mcpLogins.completed(notification.params)),
-      Effect.forkIn(runtimeScope),
     );
 
     yield* client.handleServerNotification("thread/started", (payload) =>
@@ -2953,30 +2942,16 @@ export const makeCodexSessionRuntime = (
         Effect.gen(function* () {
           const providerThreadId = yield* readProviderThreadId;
           const settle = yield* mcpReadiness.arm(name);
-          // Raw, as its completion: the generated response drops the `loginId`.
-          const { authorizationUrl, loginId } = yield* client.raw
-            .request("mcpServer/oauth/login", {
+          const { authorizationUrl, completed } = yield* mcpLogins
+            .login({
               name,
               threadId: providerThreadId,
               timeoutSecs: CODEX_SIGN_IN_TIMEOUT_SECONDS,
             })
-            .pipe(
-              Effect.flatMap((response) =>
-                decodeCodexMcpLogin(response).pipe(
-                  Effect.mapError((error) =>
-                    CodexErrors.CodexAppServerProtocolParseError.fromSchemaError(
-                      "decode-response-payload",
-                      error,
-                      { method: "mcpServer/oauth/login" },
-                    ),
-                  ),
-                ),
-              ),
-              Effect.onError(() => settle.disarm),
-            );
+            .pipe(Effect.onError(() => settle.disarm));
           return {
             authorizationUrl,
-            completed: yield* mcpLogins.started(loginId),
+            completed,
             settled: settle.ready.pipe(Effect.ensuring(settle.disarm)),
           };
         }),
