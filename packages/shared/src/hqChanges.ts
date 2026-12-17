@@ -1128,10 +1128,13 @@ export const changeHasHead = (change: {
 
 /** Each repository a change merged into, with the commit it landed as there, in its merge order. */
 export const changeLandings = (change: {
-  readonly repos: ReadonlyArray<{ readonly repo: string; readonly mergedSha: string | null }>;
+  readonly repos: ReadonlyArray<{
+    readonly repo: string;
+    readonly mergedSha?: string | null | undefined;
+  }>;
 }): ReadonlyArray<{ readonly repo: string; readonly sha: string }> =>
   change.repos.flatMap(({ repo, mergedSha }) =>
-    mergedSha === null ? [] : [{ repo, sha: mergedSha }],
+    mergedSha === null || mergedSha === undefined ? [] : [{ repo, sha: mergedSha }],
   );
 
 /**
