@@ -23,6 +23,7 @@ import type {
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
   notCarriedSaid,
+  owedSettingsSaid,
   settingsChangeSaid,
   type NamingWords,
 } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -76,18 +77,23 @@ export function wordsNaming(sentence: string): Words {
 
 /**
  * What the reviewed release does to the settings of services Production runs, before its press:
- * each it changes, then each the setup changed that it leaves as Production runs it, and why.
+ * each it changes, those Production's last release could not write in a line of their own, then each
+ * the setup changed that it leaves as Production runs it, and why.
  */
 export function releaseSettingsSaid(
   plan: ReleaseSheetServicePlan | undefined,
 ): ReadonlyArray<string> {
   if (plan === undefined) return [];
   return [
-    ...plan.operations.flatMap((operation) =>
-      operation.kind === "settings"
-        ? [`${settingsChangeSaid(operation.service, operation.changes)}.`]
-        : [],
-    ),
+    ...plan.operations.flatMap((operation) => {
+      if (operation.kind !== "settings") return [];
+      const fresh = operation.changes.filter((change) => change.owed !== true);
+      const owed = operation.changes.filter((change) => change.owed === true);
+      return [
+        ...(fresh.length > 0 ? [`${settingsChangeSaid(operation.service, fresh)}.`] : []),
+        ...(owed.length > 0 ? [`${owedSettingsSaid(operation.service, owed)}.`] : []),
+      ];
+    }),
     ...(plan.notCarried ?? []).map(notCarriedSaid),
   ];
 }

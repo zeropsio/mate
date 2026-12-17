@@ -470,6 +470,8 @@ export interface SettingChange {
   readonly field: string;
   readonly from: unknown;
   readonly to: unknown;
+  /** Production's last release could not write it; this one carries it again. */
+  readonly owed?: boolean | undefined;
 }
 
 /** A setting the setup changed that a release leaves as Production runs it, and why (`HqNotCarried`). */
@@ -531,6 +533,13 @@ export function settingsChangeSaid(service: string, changes: ReadonlyArray<Setti
         `${settingLabel(field)} from ${settingValue(from)} to ${settingValue(to)}`,
     ),
   )}`;
+}
+
+/** The settings a release carries again because Production's last release could not write them. */
+export function owedSettingsSaid(service: string, changes: ReadonlyArray<SettingChange>): string {
+  return `Changes ${service}'s ${listWords(
+    changes.map(({ field, to }) => `${settingLabel(field)} to ${settingValue(to)}`),
+  )} (the last release couldn't)`;
 }
 
 /** A setting the setup changed that a release leaves as Production runs it, and why, before its press. */

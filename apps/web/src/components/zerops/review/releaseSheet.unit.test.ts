@@ -482,3 +482,31 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
   ]);
   expect(releaseSettingsSaid(undefined)).toEqual([]);
 });
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |         ...(owed.length > 0 ? [`${owedSettingsSaid(operation.service, owed)}.`] : []), →         ...[],
+it("RV-OWED: A reviewed release's sheet says in a line of its own each setting it carries again because Production's last release could not write it, apart from the settings the setup changed; breaks: a release quietly retries a setting Production refused, or the person reads it as a new change", () => {
+  const said = releaseSettingsSaid({
+    hash: "b".repeat(64),
+    vault: { state: "known", gaps: [] },
+    operations: [
+      {
+        kind: "settings",
+        service: "cache",
+        changes: [
+          { field: "maxContainers", from: null, to: 3 },
+          {
+            field: "profileOverrides.maxmemory-policy",
+            from: "allkeys-lru",
+            to: "noeviction",
+            owed: true,
+          },
+        ],
+      },
+    ],
+    notCarried: [],
+  });
+  expect(said).toEqual([
+    "Changes cache's most containers from Zerops' default to 3.",
+    "Changes cache's eviction policy to noeviction (the last release couldn't).",
+  ]);
+});

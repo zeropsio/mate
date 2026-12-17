@@ -69,12 +69,14 @@ export type HqWorkReach = typeof HqWorkReach.Type;
  * One setting of a service production runs, as HQ names it (HQ `spec/delivery.md`, settings of a
  * running service): `field` is `profile`, `profileOverrides.<name>`, `verticalAutoscaling.<name>`,
  * `minContainers` or `maxContainers` where a release carries it; `type`, `variables.<KEY>` or any
- * other setup field where it cannot. `from` and `to` are the values, `null` unset.
+ * other setup field where it cannot. `from` and `to` are the values, `null` unset. `owed` marks a
+ * setting Production's last release could not write, which this one carries again.
  */
 export const HqSettingChange = Schema.Struct({
   field: Schema.String,
   from: Schema.Unknown,
   to: Schema.Unknown,
+  owed: Schema.optionalKey(Schema.Boolean),
 });
 export type HqSettingChange = typeof HqSettingChange.Type;
 
