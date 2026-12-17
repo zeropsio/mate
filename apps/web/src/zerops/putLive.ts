@@ -9,17 +9,20 @@ import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runti
 import { useAccountOrgId } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useOpenPutLive } from "./placeSheet";
-import { useProductionPlace } from "./projectFlows";
 import { useProjectRelease } from "./projectDoor";
+import { useProductionPlace } from "./projectFlows";
 import {
   productionReleaseOf,
   productionSlotOf,
   putLiveOf,
   type ProductionSlot,
   type PutLiveStanding,
+  nextReleaseDoor,
 } from "./putLive.logic";
 import { useOpenReview } from "./review";
+import { useZeropsSessionOptional } from "./sessionContext";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
+import { usePersonNames } from "./useZeropsMateOwners";
 
 /** How a project's *Put it live* stands at HQ, for the person signed in (`putLiveOf`). */
 export function usePutLiveStanding(groupId: string): PutLiveStanding {
@@ -52,10 +55,14 @@ export function useProductionSlot(
   const orgId = useAccountOrgId();
   // HQ's navigation of the release, which every surface reads, beside the flow the caller draws.
   const release = useProjectRelease(groupId);
+  // Whose a run's review is: its maker's alone, by name to anyone else.
+  const readerId = useZeropsSessionOptional()?.user?.id;
+  const nameOf = usePersonNames(orgId === null ? undefined : orgId);
   return {
     slot: productionSlotOf({
       standing,
       offer,
+      outside: flowProduction.kind === "outside",
       steps: production?.release?.steps,
       production: productionReleaseOf({
         production: flowProduction,
@@ -63,6 +70,8 @@ export function useProductionSlot(
         failed: release.failed,
         rolledOut: release.rolledOut,
       }),
+      readerId,
+      nameOf,
     }),
     onOpen: () => openPutLive(groupId),
     onReview: (from) => openReview({ kind: "release", groupId }, { from }),
@@ -77,5 +86,19 @@ export function useProductionSlot(
             });
           }
         : undefined,
+  };
+}
+
+/**
+ * The one press of every door to the application's next release (`nextReleaseDoor`): Put it live
+ * while it has no production, else the release's sheet, from the element pressed.
+ */
+export function useOpenNextRelease(groupId: string): (from: HTMLElement) => void {
+  const release = useProjectRelease(groupId);
+  const openPutLive = useOpenPutLive();
+  const openReview = useOpenReview();
+  return (from) => {
+    if (nextReleaseDoor(release) === "put-live") openPutLive(groupId);
+    else openReview({ kind: "release", groupId }, { from });
   };
 }

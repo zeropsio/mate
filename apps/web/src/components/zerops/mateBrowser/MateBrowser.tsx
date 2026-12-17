@@ -1,7 +1,8 @@
 /**
  * The browser of an application's versions, headed by its Mate bar: one row of the shown version's
  * phase mark and address, then its controls. The address switches to every version side by side
- * (each Mate's Draft and Preview, Stage, Production) and to a version's other addresses; its hover
+ * (each Mate's Draft and Preview, Stage) and to a version's other addresses, and opens Production
+ * at its own address in a new tab, never in the frame (`framedPlace`); its hover
  * says the version's words. The controls are the widths the frame can show at their real size,
  * reload, the link and a new tab.
  *
@@ -15,9 +16,11 @@
  * It is said on the way out, *Open in new tab*'s hover.
  */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
+import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import {
+  ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
   CopyIcon,
@@ -167,7 +170,7 @@ export function MateBrowser({
     >
       <PanelBar data-mate-bar="" edge="frame">
         <div className="flex min-w-0 flex-1">
-          {target === undefined ? null : (
+          {target === undefined && view.kind !== "pick" && view.kind !== "own-tab" ? null : (
             <AddressMenu
               groupId={groupId}
               named={overApp}
@@ -308,7 +311,8 @@ function AddressMenu({
 }: {
   readonly groupId: string | undefined;
   readonly named: boolean;
-  readonly shown: AppAddress;
+  /** The address shown; none while the person picks one (`browserView`'s `pick`). */
+  readonly shown: AppAddress | undefined;
   readonly version: BrowserVersion | undefined;
   readonly versions: ReadonlyArray<BrowserVersion>;
   readonly onShow: (url: string) => void;
@@ -316,17 +320,20 @@ function AddressMenu({
   const choices = versions.flatMap((each) =>
     each.addresses.map((address) => ({ version: each, address })),
   );
-  const face = (
-    <AddressName
-      address={shown}
-      groupId={groupId}
-      label={named ? version?.label : undefined}
-      quiet={named}
-      several={(version?.addresses.length ?? 0) > 1}
-    />
-  );
-  const words = shown.line.join(" · ");
-  if (choices.length < 2)
+  const face =
+    shown === undefined ? (
+      <span className="truncate text-muted-foreground">Pick an address</span>
+    ) : (
+      <AddressName
+        address={shown}
+        groupId={groupId}
+        label={named ? version?.label : undefined}
+        quiet={named}
+        several={(version?.addresses.length ?? 0) > 1}
+      />
+    );
+  // One address shown needs no menu; while the person picks, even a lone one is offered.
+  if (shown !== undefined && choices.length < 2)
     return (
       <Tooltip>
         <TooltipTrigger
@@ -340,7 +347,7 @@ function AddressMenu({
         >
           {face}
         </TooltipTrigger>
-        <TooltipPopup>{words}</TooltipPopup>
+        <TooltipPopup>{shown.line.join(" · ")}</TooltipPopup>
       </Tooltip>
     );
   return (
@@ -349,9 +356,9 @@ function AddressMenu({
         render={
           <Button
             className="min-w-0 max-w-full justify-start"
-            data-mate-bar-address={shown.host}
+            data-mate-bar-address={shown?.host}
             size="sm"
-            title={words}
+            title={shown?.line.join(" · ")}
             variant="ghost"
           />
         }
@@ -360,15 +367,8 @@ function AddressMenu({
         <ChevronDownIcon className="text-muted-foreground" />
       </MenuTrigger>
       <MenuPopup align="start" width="fit">
-        {choices.map(({ version: each, address }) => (
-          <MenuItem
-            data-mate-bar-version={each.place}
-            key={address.key}
-            onClick={() => {
-              if (address.host !== shown.host) onShow(address.url);
-            }}
-            title={address.line.join(" · ")}
-          >
+        {choices.map(({ version: each, address }) => {
+          const name = (
             <AddressName
               address={address}
               groupId={groupId}
@@ -376,9 +376,33 @@ function AddressMenu({
               quiet
               several={each.addresses.length > 1}
             />
-            {address.host === shown.host ? <CheckIcon className="ms-auto" /> : null}
-          </MenuItem>
-        ))}
+          );
+          // Production is a link out: its own address, in a new tab, never this frame.
+          return framedPlace(address.place) ? (
+            <MenuItem
+              data-mate-bar-version={each.place}
+              key={address.key}
+              onClick={() => {
+                if (address.host !== shown?.host) onShow(address.url);
+              }}
+              title={address.line.join(" · ")}
+            >
+              {name}
+              {address.host === shown?.host ? <CheckIcon className="ms-auto" /> : null}
+            </MenuItem>
+          ) : (
+            <MenuItem
+              aria-label={`${OWN_TAB_WORDS.open}: ${address.host}`}
+              data-mate-bar-version={each.place}
+              key={address.key}
+              render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+              title={OWN_TAB_WORDS.open}
+            >
+              {name}
+              <ArrowUpRightIcon aria-hidden="true" className="ms-auto text-muted-foreground" />
+            </MenuItem>
+          );
+        })}
       </MenuPopup>
     </Menu>
   );
@@ -451,6 +475,12 @@ function CopyLink({ url }: { readonly url: string }) {
   );
 }
 
+/** What the browser says of Production, which it never frames (`framedPlace`). */
+const OWN_TAB_WORDS = {
+  open: "Opens in a new tab",
+  says: "Production opens at its own address, in a new tab.",
+} as const;
+
 function BrowserEmpty({
   view,
   url,
@@ -459,6 +489,18 @@ function BrowserEmpty({
   readonly url: string | undefined;
 }) {
   if (view.kind === "reading") return <Loading label="The application's addresses" shape="room" />;
+  if (view.kind === "own-tab")
+    return (
+      <EmptyState data-mate-browser-state={view.kind} role="status" size="page">
+        {OWN_TAB_WORDS.says}{" "}
+        <InlineButton
+          render={<a href={view.target.url} rel="noopener noreferrer" target="_blank" />}
+        >
+          {view.target.host}
+          <ArrowUpRightIcon aria-hidden="true" />
+        </InlineButton>
+      </EmptyState>
+    );
   return (
     <EmptyState data-mate-browser-state={view.kind} role="status" size="page">
       {view.kind === "closed-address"
@@ -467,7 +509,9 @@ function BrowserEmpty({
           ? "This address opens only in a new tab."
           : view.kind === "unavailable"
             ? "This application isn't available."
-            : "Nothing of this application runs at an address yet."}
+            : view.kind === "pick"
+              ? "Pick an address above to open it."
+              : "Nothing of this application runs at an address yet."}
       {view.kind === "unknown-host" && url !== undefined && isBrowsableUrl(url) ? (
         <>
           {" "}

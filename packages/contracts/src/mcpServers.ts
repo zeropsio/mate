@@ -13,7 +13,7 @@
 import * as Schema from "effect/Schema";
 
 import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderDriverKind } from "./providerInstance.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 /** A key every agent's config accepts (TOML table, JSON key, CLI flag). */
 export const McpServerName = TrimmedNonEmptyString.check(
@@ -174,6 +174,17 @@ export const McpServerTool = Schema.Struct({
 });
 export type McpServerTool = typeof McpServerTool.Type;
 
+/**
+ * One login's own sign-in to a server (a login is one provider instance of the agent), as that
+ * login's running sessions on the Mate report it: each login keeps its own token store, so one
+ * signed in never covers another.
+ */
+export const McpLoginSignIn = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  signIn: Schema.Literals(["needed", "signed-in"]),
+});
+export type McpLoginSignIn = typeof McpLoginSignIn.Type;
+
 export const McpServerAgent = Schema.Struct({
   driver: ProviderDriverKind,
   state: McpServerState,
@@ -182,6 +193,13 @@ export const McpServerAgent = Schema.Struct({
    * (Codex); absent where it can't tell.
    */
   signedIn: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Each of the agent's logins' sign-in to it, from every running session of that login on the
+   * Mate, any conversation's (a crewmate's included). A login with no running session, one that
+   * can't sign in from Mate, and a server that signs in no way (a key, a public address, a
+   * command) are left out.
+   */
+  signIns: Schema.optionalKey(Schema.Array(McpLoginSignIn)),
   error: Schema.optionalKey(Schema.String),
   tools: Schema.optionalKey(Schema.Array(McpServerTool)),
 });
@@ -275,12 +293,20 @@ export const McpServerSetEnabledInput = Schema.Struct({
 export type McpServerSetEnabledInput = typeof McpServerSetEnabledInput.Type;
 
 /**
- * Sign in to a remote server that answers "needs sign-in" for the
- * conversation's agent: the agent starts its own OAuth flow, and the person
- * completes it in their own browser.
+ * Sign in to a remote server that answers "needs sign-in": the agent starts its own OAuth flow,
+ * and the person completes it in their own browser. `instanceId` names the login
+ * (`McpLoginSignIn`); absent, it is the conversation's.
  */
-export const McpServerSignInInput = McpServerTargetInput;
+export const McpServerSignInInput = Schema.Struct({
+  name: McpServerName,
+  threadId: Schema.optionalKey(ThreadId),
+  instanceId: Schema.optionalKey(ProviderInstanceId),
+});
 export type McpServerSignInInput = typeof McpServerSignInInput.Type;
+
+/** Drops one login's sign-in to a server: `instanceId`'s, or the conversation's login's. */
+export const McpServerSignOutInput = McpServerSignInInput;
+export type McpServerSignOutInput = typeof McpServerSignOutInput.Type;
 
 /**
  * Where the browser comes back after the provider's page: `mate`, this Mate's

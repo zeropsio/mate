@@ -1,0 +1,6 @@
+["/design-mate-browser.html?state=production",".logs/look/mate-browser-production-1440.png","--width","1440","--wait","[data-mate-browser-state=own-tab]"]
+["/design-mate-browser.html?state=stage",".logs/look/mate-browser-menu-1440.png","--width","1440","--click","button[data-mate-bar-address]","--wait","a[data-mate-bar-version=production][target=_blank]"]
+["/design-mate-browser.html?state=production",".logs/look/mate-browser-production-390.png","--width","390","--touch","--wait","[data-mate-browser-state=own-tab]"]
+["/design-mate-browser.html?state=stage",".logs/look/mate-browser-menu-390.png","--width","390","--touch","--click","button[data-mate-bar-address]","--wait","a[data-mate-bar-version=production][target=_blank]"]
+["/design-mate-browser.html?state=waking-preview",".logs/look/mate-browser-waking-1440.png","--width","1440","--wait","[data-mate-wake-elapsed]"]
+["/design-mate-browser.html?state=waking-preview",".logs/look/mate-browser-waking-390.png","--width","390","--touch","--wait","[data-mate-wake-elapsed]"]

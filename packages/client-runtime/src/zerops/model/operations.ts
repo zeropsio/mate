@@ -19,7 +19,7 @@ import {
 } from "./classify.ts";
 import { compareAnchors } from "./order.ts";
 import {
-  changesLeftByTurn,
+  draftsLeftByTurn,
   draftHandoversByTurn,
   handoverForRefusal,
   refusedChangeOfCall,
@@ -179,7 +179,10 @@ function changeRefusedOf(
   // zcp's failure names no Draft; the one its turn handed over is the Draft it was about, so the
   // notice ends with that Draft, merged or dropped.
   const work =
-    refused.work ?? (handed === undefined ? undefined : { number: handed.change.number });
+    refused.work ??
+    (handed === undefined
+      ? undefined
+      : { number: handed.change.number, appId: handed.change.appId });
   return { changeRefused: work === undefined ? refused : { ...refused, work } };
 }
 
@@ -208,7 +211,8 @@ export function zeropsTimelineEntriesOf(
 
 /**
  * A refusal no answer or hand-over names a Draft for is about the one Draft its turn left
- * (`changesLeftByTurn`): one it pushed to, handed over, or an earlier refusal of the turn named.
+ * (`draftsLeftByTurn`): one it pushed to, handed over, or an earlier refusal of the turn named;
+ * never a setup change its group-recipe named.
  * zcp refusing a Draft it has just opened names it only in its words ("Draft #40 was not reported
  * ready"), and a retried call says it again without its number. A turn that left more than one
  * leaves it unnamed.
@@ -221,7 +225,7 @@ function refusalsOnTheirTurnsDraft(
     ({ changeRefused }) => changeRefused != null && changeRefused.work === undefined,
   );
   if (!unnamed) return operations;
-  const left = changesLeftByTurn(zeropsTimelineEntriesOf(operations, genericCalls));
+  const left = draftsLeftByTurn(zeropsTimelineEntriesOf(operations, genericCalls));
   return operations.map((operation) => {
     const refused = operation.changeRefused;
     if (refused == null || refused.work !== undefined || operation.turnId === null)

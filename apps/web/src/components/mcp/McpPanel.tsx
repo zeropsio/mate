@@ -87,6 +87,9 @@ import {
   type McpActionResult,
   type McpSignInResult,
 } from "./useMcpServers";
+import { mcpSignInWaits, type McpLogins, type McpSigner } from "./mcpSignIns";
+
+const NO_LOGINS: McpLogins = [];
 
 const MCP_WORDS = {
   builtIn: "Built in",
@@ -111,6 +114,7 @@ const MCP_WORDS = {
   runs: "Runs",
   connectsTo: "Connects to",
   signsIn: "Signs in",
+  signedIn: "Signed in",
   whenAsked: "In the browser, when the server asks",
   comesWith: "Comes with",
   everyMate: "every Mate (zcp)",
@@ -193,7 +197,7 @@ export function McpPanel(props: {
   readonly focus?: { readonly server: string } | undefined;
 }) {
   const { conversation } = props;
-  const { state, refresh, act, signIn, awaitSignIn } = useMcpServers({
+  const { state, logins, refresh, act, signIn, awaitSignIn } = useMcpServers({
     environmentId: props.environmentId,
     threadId: conversation?.threadId,
     ...(conversation === undefined ? {} : { runKey: mcpRunKey(conversation.run) }),
@@ -202,8 +206,6 @@ export function McpPanel(props: {
   const mateName = props.mateName ?? knownMate?.name;
   const environment = useEnvironment(props.environmentId);
   const connection = environment?.connection.phase;
-  // An older Mate can't tell when a sign-in on its page finished: the list's next read shows it.
-  const tells = environment?.serverConfig?.environment?.capabilities.mcpSignInAwait === true;
   const offline =
     connection === "offline" || connection === "reconnecting" || connection === "error";
   const all = conversation?.proposals ?? [];
@@ -244,7 +246,8 @@ export function McpPanel(props: {
   return (
     <McpPanelBody
       act={act}
-      awaitSignIn={tells ? awaitSignIn : null}
+      awaitSignIn={awaitSignIn}
+      logins={logins}
       driver={conversation?.driver ?? null}
       focus={props.focus}
       mateName={mateName}
@@ -266,8 +269,10 @@ export function McpPanelBody(props: {
   readonly driver: ProviderDriverKind | null;
   readonly writable: boolean;
   readonly offline?: boolean | undefined;
+  /** The Mate's logins, which name a login where its agent has more than one. */
+  readonly logins?: McpLogins | undefined;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
-  readonly signIn: (name: string) => Promise<McpSignInResult>;
+  readonly signIn: (name: string, signer: McpSigner | null) => Promise<McpSignInResult>;
   readonly awaitSignIn: ((name: string, flow: string) => Promise<McpActionResult>) | null;
   readonly onRetry: () => void;
   readonly mateName?: string | undefined;
@@ -275,10 +280,11 @@ export function McpPanelBody(props: {
   readonly focus?: { readonly server: string } | undefined;
 }) {
   const { state, driver, writable, focus, presentation } = props;
+  const logins = props.logins ?? NO_LOGINS;
   const mate = props.mateName ?? "this Mate";
   const rows = useMemo(
-    () => (state.list === null ? [] : buildMcpRows(state.list, driver, writable)),
-    [driver, state.list, writable],
+    () => (state.list === null ? [] : buildMcpRows(state.list, driver, writable, logins)),
+    [driver, logins, state.list, writable],
   );
   const listed = new Set(rows.map((row) => row.name.toLowerCase()));
   const proposals = (props.proposals ?? []).filter(
@@ -304,7 +310,11 @@ export function McpPanelBody(props: {
       return { ...current, names };
     });
   const [adding, setAdding] = useState(false);
-  const [signing, setSigning] = useState<string | null>(null);
+  /** The tool whose sign-in dialog is open, and the agent it signs in (`null`: the conversation's). */
+  const [signing, setSigning] = useState<{
+    readonly name: string;
+    readonly signer: McpSigner | null;
+  } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const unavailable = props.offline === true || state.error !== null;
   const addAct = async (action: McpAction) => {
@@ -322,8 +332,13 @@ export function McpPanelBody(props: {
   ].filter((group) => group.count > 0);
 
   // The sign-in dialog stands while its tool still waits for one.
-  const signingTool = rows.find((row) => row.name === signing);
-  const signInOpen = signingTool !== undefined && signingTool.actions.signIn !== null;
+  const signingTool = rows.find((row) => row.name === signing?.name);
+  const signer = signing?.signer ?? null;
+  const signInOpen =
+    signingTool !== undefined &&
+    (signer === null
+      ? signingTool.actions.signIn !== null
+      : mcpSignInWaits(signingTool.signIns, signer));
   if (signing !== null && state.list !== null && !signInOpen) setSigning(null);
 
   // The spinner's place beside the action is kept: its coming and going moves nothing.
@@ -420,7 +435,7 @@ export function McpPanelBody(props: {
                   focus={focus?.server === row.name ? focus : undefined}
                   key={row.name}
                   onOpenChange={(next) => toggleOpen(row.name, next)}
-                  onSignIn={() => setSigning(row.name)}
+                  onSignIn={(signer) => setSigning({ name: row.name, signer })}
                   open={open.names.has(row.name)}
                   row={row}
                 />
@@ -436,10 +451,11 @@ export function McpPanelBody(props: {
           awaitSignIn={props.awaitSignIn}
           close={() => setSigning(null)}
           disabled={unavailable}
-          key={signingTool.name}
+          agent={signer?.agent ?? null}
+          key={`${signingTool.name}:${signer?.instanceId ?? ""}`}
           name={signingTool.name}
           refresh={props.onRetry}
-          signIn={props.signIn}
+          signIn={(name) => props.signIn(name, signer)}
         />
       ) : null}
     </>
@@ -602,8 +618,8 @@ function ToolRow(props: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
-  /** Opens the sign-in dialog for this tool (`ToolSignInDialog`). */
-  readonly onSignIn: () => void;
+  /** Opens the sign-in dialog for this tool (`ToolSignInDialog`): `null`, the conversation's agent's. */
+  readonly onSignIn: (signer: McpSigner | null) => void;
   readonly agents: ReadonlyArray<ProviderDriverKind>;
   /** The tool a press elsewhere opened Tools on: brought into view. */
   readonly focus?: { readonly server: string } | undefined;
@@ -680,7 +696,7 @@ function ToolRow(props: {
       <Button
         disabled={pending !== null}
         onClick={() => {
-          if (right.action === "signIn") props.onSignIn();
+          if (right.action === "signIn") props.onSignIn(row.actions.signInFor);
           else if (right.action === "addKey") openEdit("header");
           else void run("reconnect", { kind: "reconnect", name: row.name });
         }}
@@ -754,7 +770,14 @@ function ToolRow(props: {
           {/* Content ends where the head's right column does: padding, chevron and gap (12 + 14 + 12). */}
           <div className="flex flex-col gap-3 pt-2 pr-9.5 pb-3 pl-13" data-mcp-details={row.name}>
             <ToolFacts
-              onSignOut={() => void run("signOut", { kind: "signOut", name: row.name })}
+              onSignIn={props.onSignIn}
+              onSignOut={(signer) =>
+                void run("signOut", {
+                  kind: "signOut",
+                  name: row.name,
+                  ...(signer === null ? {} : { signer }),
+                })
+              }
               pending={pending}
               row={row}
             />
@@ -875,7 +898,8 @@ function ToolNames({ tools }: { readonly tools: ReadonlyArray<McpServerRow["tool
 function ToolFacts(props: {
   readonly row: McpServerRow;
   readonly pending: Pending | null;
-  readonly onSignOut: () => void;
+  readonly onSignIn: (signer: McpSigner) => void;
+  readonly onSignOut: (signer: McpSigner | null) => void;
 }) {
   const { row } = props;
   const reads = row.tools.filter((tool) => tool.mark === "reads");
@@ -921,11 +945,37 @@ function ToolFacts(props: {
           {row.actions.signOut ? (
             <>
               {" · "}
-              <InlineButton disabled={props.pending !== null} onClick={props.onSignOut}>
+              <InlineButton disabled={props.pending !== null} onClick={() => props.onSignOut(null)}>
                 {MCP_WORDS.signOut}
               </InlineButton>
             </>
           ) : null}
+        </Fact>
+      )}
+      {row.signIns.length === 0 ? null : (
+        <Fact label={MCP_WORDS.signedIn}>
+          <span className="flex flex-col" data-mcp-sign-ins>
+            {row.signIns.map((item) => (
+              <span data-mcp-sign-in-login={item.signer.instanceId} key={item.signer.instanceId}>
+                {item.signer.agent} · {item.words}
+                {item.press === null ? null : (
+                  <>
+                    {" · "}
+                    <InlineButton
+                      disabled={props.pending !== null}
+                      onClick={() =>
+                        item.press === "signIn"
+                          ? props.onSignIn(item.signer)
+                          : props.onSignOut(item.signer)
+                      }
+                    >
+                      {item.press === "signIn" ? MCP_WORDS.signIn : MCP_WORDS.signOut}
+                    </InlineButton>
+                  </>
+                )}
+              </span>
+            ))}
+          </span>
         </Fact>
       )}
       {row.secrets.names.length === 0 ? null : (

@@ -4,7 +4,11 @@ export default {
   states: [
     { id: "draft", label: "A Draft beside its conversation", shows: "target" },
     { id: "stage", label: "Switched to Stage in place", shows: "target" },
-    { id: "production", label: "Production with its release", shows: "target" },
+    {
+      id: "production",
+      label: "A link to Production, which opens only in its own tab",
+      shows: "own-tab",
+    },
     {
       id: "several-addresses",
       label: "A Stage and a Draft answering at two addresses each",
@@ -14,8 +18,10 @@ export default {
     { id: "dev-site", label: "The Mate's own dev site, no Draft on it", shows: "target" },
     { id: "empty-preview", label: "A link to an empty Preview", shows: "closed-address" },
     { id: "asleep-preview", label: "An asleep Preview, opened to wake", shows: "asleep" },
+    { id: "waking-preview", label: "A Preview waking, counting how long", shows: "asleep" },
     { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },
     { id: "reading", label: "Addresses arriving", shows: "reading" },
+    { id: "pick", label: "Addresses answer, none stands first", shows: "pick" },
     { id: "empty", label: "No addresses", shows: "empty" },
     { id: "unavailable", label: "Application unavailable", shows: "unavailable" },
   ],

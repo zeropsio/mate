@@ -40,13 +40,15 @@ export interface MateStatusResult {
  * builds a change's previews in services of its own (`previews`), also puts them to sleep and
  * wakes them (`previews-wake` beside it), and also its dev pools (`pools-sleep` beside both,
  * §2.8f), which this server feeds the state file's `turn`, and also HQ's stage checks
- * (`previews-check` beside all three), which leave the Mate no check of its own; none where it
- * lists no `previews`.
+ * (`previews-check` beside all three), which leave the Mate no check of its own, and also hands
+ * a Draft over only by an explicit act (`previews-handover` beside the pools'
+ * two); none where it lists no `previews`.
  */
 export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): number | undefined => {
   const capabilities = status?.capabilities ?? [];
   if (!capabilities.includes("previews")) return undefined;
   const pools = capabilities.includes("previews-wake") && capabilities.includes("pools-sleep");
+  if (pools && capabilities.includes("previews-handover")) return MATE_PREVIEWS_PROTOCOL.handover;
   if (pools && capabilities.includes("previews-check")) return MATE_PREVIEWS_PROTOCOL.check;
   if (pools) return MATE_PREVIEWS_PROTOCOL.pools;
   return capabilities.includes("previews-wake")
@@ -56,12 +58,17 @@ export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): numbe
 
 /**
  * The changes protocol zcp's capabilities allow (spec-mate §2.8e, "Who reads a change across
- * repositories"): 2 while it also reads a change's repositories (`change-repos`), 1 while it only
- * names a change by its application's number alone (`change-numbers`); none otherwise.
+ * repositories"): 3 while it also reads HQ's next move on a change (`change-next` beside
+ * `change-repos`), 2 while it reads a change's repositories (`change-repos`), 1 while it only names a
+ * change by its application's number alone (`change-numbers`); none otherwise. A number includes
+ * every one below it, so `change-next` alone allows no more than zcp's other capabilities do.
  */
 export const zcpChangesProtocol = (status: MateStatusResult | undefined): number | undefined => {
   const capabilities = status?.capabilities ?? [];
-  if (capabilities.includes("change-repos")) return MATE_CHANGES_PROTOCOL.repos;
+  if (capabilities.includes("change-repos"))
+    return capabilities.includes("change-next")
+      ? MATE_CHANGES_PROTOCOL.next
+      : MATE_CHANGES_PROTOCOL.repos;
   return capabilities.includes("change-numbers") ? MATE_CHANGES_PROTOCOL.numbers : undefined;
 };
 

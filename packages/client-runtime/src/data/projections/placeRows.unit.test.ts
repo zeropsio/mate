@@ -6,6 +6,7 @@ import {
   type PlaceRowFacts,
   type PlaceRowsFacts,
 } from "./place/placeRows.ts";
+import { frontDoorAt } from "./place/applicationPlaces.ts";
 
 const site = (host: string, ownDomain = false) => ({
   url: `https://${host}`,
@@ -36,6 +37,7 @@ const facts = (fields: Partial<PlaceRowsFacts>): PlaceRowsFacts => ({
   hidden: [],
   asked: new Set(),
   offers: { addStage: false },
+  asker: { kind: "none" },
   ...fields,
 });
 
@@ -159,32 +161,35 @@ it("PJ311: A failed release puts HQ's words for it in the row's cause, in danger
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | action: asked.has(id) → action: !asked.has(id)
 it("PJ312: A place the reader cannot reach says it has no access and offers Ask for read access until asked, then says it was asked; breaks: an asked place offers the ask again, or an unasked one offers nothing", () => {
-  const hidden = [{ id: "zit-production", tier: "production" as const }];
+  const hidden = [{ id: "wiki-production", tier: "production" as const }];
   const ask = rowOf(placeRowsOf(facts({ hidden })), "production");
   expect(ask?.state?.word).toBe("No access");
   expect(ask?.action).toMatchObject({ kind: "askRead", offered: true });
   const asked = rowOf(
-    placeRowsOf(facts({ hidden, asked: new Set(["zit-production"]) })),
+    placeRowsOf(facts({ hidden, asked: new Set(["wiki-production"]) })),
     "production",
   );
   expect(asked?.action).toMatchObject({ kind: "askRead", offered: false });
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...open.filter(({ ownDomain }) => ownDomain === true), → ...open.filter(({ ownDomain }) => ownDomain === false),
-it("PJ314: A place's row shows its own domain first, then counts all its open addresses, each host once; breaks: the platform's address stands before the place's own domain, or the count leaves addresses out", () => {
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...open.filter(({ frontDoor }) => frontDoor === true), → ...open.filter(({ frontDoor }) => frontDoor === false),
+it("PJ314: A place's row shows the address people open there first, the rest in the place's order, and counts all its open addresses, each host once; breaks: Places shows the API's domain as the place's address while its storefront is the front door, or the count leaves addresses out", () => {
   const open = openAddresses([
-    site("app-2ffd-3000.prg1.zerops.app"),
-    site("shop.example", true),
-    site("shop.example", true),
-    site("www.shop.example", true),
+    site("api.example", true),
+    site("api.example", true),
+    { ...site("app-44f8-3000.prg1.zerops.app"), frontDoor: true },
+    site("www.api.example", true),
     { ...site("old.example", true), open: false },
   ]);
   const production = rowOf(
     placeRowsOf(facts({ production: { kind: "place", place: place({ served: "v2", open }) } })),
     "production",
   );
-  expect(production?.addresses.map(({ host }) => host)).toEqual(["shop.example"]);
+  expect(production?.addresses.map(({ host }) => host)).toEqual(["app-44f8-3000.prg1.zerops.app"]);
   expect(production?.addressCount).toBe(3);
+  expect(
+    openAddresses([site("b.example"), site("a.example", true)]).map(({ host }) => host),
+  ).toEqual(["b.example", "a.example"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ? facts.shut → ? false
@@ -201,4 +206,119 @@ it("PJ342: A running place whose addresses all stand unanswered says they are no
   expect(said(true)).toBeDefined();
   expect(said(false)).toBeDefined();
   expect(said(true)).not.toBe(said(false));
+});
+
+/** An address of `service` standing `state`, open where it is live. */
+const door = (service: string, state: "live" | "pending" | "off" = "live") => ({
+  service,
+  state,
+  open: state === "live",
+});
+
+/** Why a place holding `addresses` marks none of them, the application naming `frontDoor`. */
+const unmarkedOf = (addresses: ReadonlyArray<ReturnType<typeof door>>, frontDoor?: string) =>
+  frontDoorAt(addresses, frontDoor).unmarked;
+
+/** Production's row for a place whose page says `unmarked`, read by `asker`, the reader `operates`. */
+const productionRow = (
+  unmarked: ReturnType<typeof unmarkedOf>,
+  asker: PlaceRowsFacts["asker"] = { kind: "none" },
+  operates?: boolean,
+) =>
+  rowOf(
+    placeRowsOf(
+      facts({
+        production: {
+          kind: "place",
+          place: place({ served: "v2", unmarked, ...(operates === undefined ? {} : { operates }) }),
+        },
+        asker,
+      }),
+    ),
+    "production",
+  );
+
+const nova = { kind: "mate", mateProjectId: "nova-mate", name: "Nova" } as const;
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts |       if (asker.kind === "reading") return undefined; →       if (false) return undefined;
+it("PJ-DOORUNNAMED: A place where several parts answer and the application names no front door says which parts answer and offers the reader's own Mate the ask that picks it, or says who picks it to a reader with none, and says nothing while the reader's Mates are read; one part, or a marked address, says nothing; breaks: a shop with an API beside it shows the API's address as the place's and nobody is told to name the front door, or the row paints who picks it and swaps to the ask", () => {
+  const unnamed = unmarkedOf([door("app"), door("api", "pending"), door("app")]);
+  expect(unnamed).toEqual({ kind: "unnamed", parts: ["app", "api"] });
+  expect(unmarkedOf([door("app"), door("app", "pending")])).toBeUndefined();
+  expect(unmarkedOf([door("app"), door("api")], "app")).toBeUndefined();
+  const asked = productionRow(unnamed, nova);
+  expect(asked?.unmarkedDoor?.said).toContain("app, api");
+  expect(asked?.action).toMatchObject({ kind: "askFrontDoor", offered: true });
+  expect(asked?.action?.label).toContain(nova.name);
+  expect(asked?.action?.ask?.mateProjectId).toBe(nova.mateProjectId);
+  expect(asked?.action?.ask?.prompt).toContain("app, api");
+  const alone = productionRow(unnamed);
+  expect(alone?.action).toBeUndefined();
+  expect(alone?.unmarkedDoor?.said.startsWith(asked?.unmarkedDoor?.said ?? "-")).toBe(true);
+  expect(alone?.unmarkedDoor?.said.length).toBeGreaterThan(asked?.unmarkedDoor?.said.length ?? 0);
+  const reading = productionRow(unnamed, { kind: "reading" });
+  expect(reading?.unmarkedDoor).toBeUndefined();
+  expect(reading?.action).toBeUndefined();
+  expect(productionRow(undefined, nova)?.unmarkedDoor).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts |       facts.unmarked?.kind !== "off" →       true
+it("PJ-DOORUNPUBLISHED: A place that runs the named front door only at an address turned off says the front door is not public here, never offering to pick another, and says nothing of an address not reachable yet; breaks: Stage shows several answering parts and asks the Mate to pick one, and the Mate renames the front door everywhere, or a one-part place says its address is not reachable yet beside saying it is not public", () => {
+  const off = unmarkedOf([door("app", "off"), door("admin"), door("api")], "app");
+  expect(off).toEqual({ kind: "off", part: "app" });
+  const alone = unmarkedOf([door("app", "off")], "app");
+  expect(alone).toEqual({ kind: "off", part: "app" });
+  const row = productionRow(off, nova, true);
+  expect(row?.unmarkedDoor?.said).toContain("app");
+  expect(row?.action).toBeUndefined();
+  const shut = rowOf(
+    placeRowsOf(
+      facts({
+        production: {
+          kind: "place",
+          place: place({ served: "v2", unmarked: alone, operates: true, shut: true }),
+        },
+      }),
+    ),
+    "production",
+  );
+  expect(shut?.unmarkedDoor?.said).toContain("app");
+  expect(shut?.noAddress).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts |       return operates →       return true
+it("PJ-DOORPUBLISHER: A place whose front door is offered off leads a reader who may work in it to its Addresses page to publish it, tells any other reader who publishes it, and says nothing while the reader's access is read; breaks: a reader who may only read the place is offered a Publish it that fails, or the row paints one line and swaps to the other", () => {
+  const off = unmarkedOf([door("app", "off"), door("api")], "app");
+  const works = productionRow(off, nova, true);
+  expect(works?.unmarkedDoor?.publish).toBeDefined();
+  const reads = productionRow(off, nova, false);
+  expect(reads?.unmarkedDoor?.publish).toBeUndefined();
+  expect(reads?.unmarkedDoor?.said.startsWith(works?.unmarkedDoor?.said ?? "-")).toBe(true);
+  expect(reads?.unmarkedDoor?.said.length).toBeGreaterThan(works?.unmarkedDoor?.said.length ?? 0);
+  expect(productionRow(off, nova)?.unmarkedDoor).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |     unmarked: gone ? { kind: "gone", part: frontDoor, parts } : { kind: "absent", part: frontDoor }, →     unmarked: { kind: "unnamed", parts },
+it("PJ-DOORELSEWHERE: A place that does not run the named front door while several other parts answer says the front door does not run here, with nothing to publish and no ask; breaks: the place offers to pick a front door the application already names", () => {
+  const absent = unmarkedOf([door("admin"), door("api")], "app");
+  expect(absent).toEqual({ kind: "absent", part: "app" });
+  expect(unmarkedOf([], "app")).toBeUndefined();
+  const row = productionRow(absent, nova);
+  expect(row?.unmarkedDoor?.said).toContain("app");
+  expect(row?.unmarkedDoor?.publish).toBeUndefined();
+  expect(row?.action).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts |       (facts.unmarked?.kind === "unnamed" || facts.unmarked?.kind === "gone") && →       facts.unmarked?.kind === "unnamed" &&
+it("PJ-DOORGONEASK: A place whose front door runs in no place says so and offers the reader's own Mate the same ask that picks the front door, naming the part gone and the parts that answer; breaks: a renamed storefront leaves every place saying it does not run there, with no way to pick another", () => {
+  const gone = frontDoorAt([door("app"), door("api")], "shop", true).unmarked;
+  expect(gone).toEqual({ kind: "gone", part: "shop", parts: ["app", "api"] });
+  const row = productionRow(gone, nova);
+  expect(row?.unmarkedDoor?.said).toContain("shop");
+  expect(row?.unmarkedDoor?.said).not.toBe(
+    productionRow(unmarkedOf([door("app"), door("api")], "shop"), nova)?.unmarkedDoor?.said,
+  );
+  expect(row?.action).toMatchObject({ kind: "askFrontDoor", offered: true });
+  expect(row?.action?.ask?.prompt).toContain("shop");
+  expect(row?.action?.ask?.prompt).toContain("app, api");
 });

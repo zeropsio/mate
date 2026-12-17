@@ -3,7 +3,7 @@
  * navigation `releaseOffer`. Drawn, never decided here; HQ decides the write again at the press.
  */
 import { listWords } from "@t3tools/shared/listWords";
-import { releaseInFlightReason, type ReleaseGate } from "./release.ts";
+import { RELEASE_OTHER_TIERS, releaseInFlightReason, type ReleaseGate } from "./release.ts";
 import {
   knownRefusalWords,
   mergeLimitWords,
@@ -58,13 +58,14 @@ interface GatedOffer {
   readonly inFlight?: string | null | undefined;
   readonly runs?: ReadonlyArray<string> | undefined;
   readonly elsewhere?: ReadonlyArray<string> | undefined;
+  readonly otherTiers?: boolean | undefined;
 }
 
 /**
  * Why HQ's release offer is closed, in words; `undefined` while it is open. HQ's gate `code` is the
  * Board's gate (`HqGateReason`) or the reader's own refusal (a release permission's reason): a release
  * under way says its tag, merged changes only in repositories Production does not run say what it
- * runs and where they are, the application's merge limit says who releases by name where `mergers`
+ * runs and where they are, merged recipe changes only to other tiers say the next release takes them, the application's merge limit says who releases by name where `mergers`
  * is given, every other code in the web's words, and a code the web does not word in HQ's sentence.
  */
 export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): string | undefined {
@@ -72,6 +73,7 @@ export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): 
   if (gate.allow) return undefined;
   const code = codeOf(gate);
   if (code === "in-flight" && offer.inFlight != null) return releaseInFlightReason(offer.inFlight);
+  if (code === "nothing-new" && offer.otherTiers === true) return RELEASE_OTHER_TIERS;
   if (code === "nothing-new" && offer.elsewhere !== undefined && offer.elsewhere.length > 0) {
     const elsewhere = listWords(offer.elsewhere);
     const runs = offer.runs ?? [];

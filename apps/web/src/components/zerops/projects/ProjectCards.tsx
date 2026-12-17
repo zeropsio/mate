@@ -8,7 +8,7 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
-import type { GroupFlow } from "@t3tools/client-runtime/zerops";
+import { NO_PRODUCTION_OFFER, type GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -61,6 +61,7 @@ import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import { SectionAction } from "../system/SectionAction";
 import { useProductionSlot } from "~/zerops/putLive";
+import { productionRowsOf } from "~/zerops/putLive.logic";
 import { ProductionRow } from "../ProductionRow";
 import { CardBoard } from "./CardBoard";
 import { CardMoreLink } from "./CardMoreLink";
@@ -765,9 +766,10 @@ function ProjectCard<T>({
   // Production's one slot (`ProductionRow`): Put it live and its run, or its own line.
   const slot = useProductionSlot(
     group.groupId,
-    props.productionOffer?.(entry) ?? "none",
+    props.productionOffer?.(entry) ?? NO_PRODUCTION_OFFER,
     flow.production,
   );
+  const productionRows = productionRowsOf(slot.slot, !notLive && production !== undefined);
   // A broken production first, the most urgent; then its Mates' asks; then its changes to review.
   const broken =
     production !== undefined && (production.dot === "down" || production.dot === "failed")
@@ -885,11 +887,12 @@ function ProjectCard<T>({
             className="mt-2 grid gap-0.5 px-1.5 pointer-coarse:gap-4 pointer-coarse:[&_[data-zerops-place-address]]:relative pointer-coarse:[&_[data-zerops-place-address]]:after:absolute pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-y-2 pointer-coarse:[&_[data-zerops-place-name]]:relative pointer-coarse:[&_[data-zerops-place-name]]:after:absolute pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-y-2"
             data-zerops-surface="card-places"
           >
-            {notLive || production === undefined || slot.slot.kind !== "place" ? (
-              <ProductionRow density="card" slot={slot} />
-            ) : (
+            {production !== undefined && productionRows.own ? (
               <CardPlace groupId={group.groupId} line={production} onVault={props.openPlaceVault} />
-            )}
+            ) : null}
+            {productionRows.slot ? (
+              <ProductionRow beside={productionRows.own} density="card" slot={slot} />
+            ) : null}
             {lines
               .filter((line) => line.kind === "stage")
               .map((line) =>

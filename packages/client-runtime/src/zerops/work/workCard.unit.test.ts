@@ -392,7 +392,7 @@ it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks
   expect([stops(true), stops(false)]).toEqual([true, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                 work.mayMerge === true →                 work.mayMerge !== false
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   return work.mayMerge === true ? [press] : []; →   return work.mayMerge !== false ? [press] : [];
 it("WSA211: A checked change's merger step offers Merge only to a reader HQ offers it to on the version read; breaks: a reader whose read of the change holds no Merge is drawn one, and pressing it does nothing", () => {
   const merges = (mayMerge: boolean) => {
     const process = workMoment(
@@ -1647,7 +1647,7 @@ it("WSA-MERGE-ORDER: A checked change that merges into several repositories says
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader); →         if (!whoIsReader(process.merger, reader)) return base;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader); →   if (!whoIsReader(process.merger, reader)) return base;
 it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card's line and its folded row with that colleague, and names nobody where a role merges; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
   const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
     process: "work",
@@ -1726,7 +1726,7 @@ it("WSA-NEXTRELEASE: A merged change's card says it goes out in the next release
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.at === "live") return facts.productionSites; → if (process.at === "live") return facts.sites;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | withEffectParts(facts.productionSites, → withEffectParts(facts.sites,
 it("WSA-LIVESITES: A released change opens Production, never the main's preview it ran on before its release; breaks: a live change's card sends the person to a copy their users do not use", () => {
   const live: WorkProcess = {
     process: "work",
@@ -1752,6 +1752,47 @@ it("WSA-LIVESITES: A released change opens Production, never the main's preview 
     },
   });
   expect(model.sites?.place).toBe("production");
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | : parts.created.filter(({ name }) => verdict.adds.includes(name)); → : parts.created;
+it("WSA-LIVEEFFECTS: A released setup change's tiles are Production's doors and, beside them, what its release created that HQ's verdict on its merge says it adds, every creation where HQ did not judge it, and each service its release changed the settings of; a code change's and one HQ judged to leave Production as it was show the doors alone; breaks: the cache a setup change added appears nowhere on its Live card, or a code change released with the first release claims every service Put it live created", () => {
+  const parts = {
+    created: [
+      { key: "effect:cache", name: "cache", mark: "running" as const, words: "Running" },
+      { key: "effect:db", name: "db", mark: "running" as const, words: "Running" },
+    ],
+    changed: [{ key: "effect:search", name: "search", mark: "running" as const, words: "Running" }],
+  };
+  const live = (setup?: WorkProcess["setupVerdict"]): WorkProcess => ({
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "live", word: "", tone: "quiet", waits: false },
+    at: "live",
+    live: { tag: "v0.1.9" },
+    ...(setup === undefined ? {} : { setup: true as const, setupVerdict: setup }),
+  });
+  const verdict = (adds: ReadonlyArray<string>, untouched?: true) => ({
+    setup: { adds, uncarried: [], ...(untouched === undefined ? {} : { untouched }) },
+  });
+  const names = (process: WorkProcess) =>
+    changeCard(process, reader(dana), {
+      number: 34,
+      app: "shop",
+      production: true,
+      productionSites: {
+        place: "production",
+        changed: [{ key: "s-app", name: "app", mark: "running" }],
+        unchanged: [],
+      },
+      effectParts: parts,
+    }).sites?.changed.map(({ name }) => name);
+  expect([
+    names(live(verdict(["cache"]))),
+    names(live({})),
+    names(live(verdict([], true))),
+    names(live()),
+  ]).toEqual([["app", "cache", "search"], ["app", "cache", "db", "search"], ["app"], ["app"]]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | return facts.sites ?? previewToCome(process); → return facts.sites;
@@ -1917,4 +1958,63 @@ it("WSA-STEP-TIP: Each stop's tip stands as its stop does, passed, the one the w
   expect(live.map(({ standing }) => standing)).toEqual(["passed", "passed", "passed", "here"]);
   // Not reached, Live says what it waits for; reached, what holds.
   expect(merged[3]?.head).not.toBe(live[3]?.head);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.queued === true) { → if (process.queued === false) {
+it("WSA-QUEUEDCHECK: A check whose build waits queued says what it waits for, the next release to build main after a merge or else to be built, as its one step with its clock and no meter; breaks: a check nothing builds of reads Building the Preview and Taking longer than usual for as long as main's previews build a merge", () => {
+  const checking: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("making", "checking", { tone: "busy" }),
+    at: "checking",
+    accepted: { by: dana },
+    check: [{ name: "Preview", state: "running" }],
+    checkFrom: "2026-12-06T16:20:00Z",
+    queued: true,
+  };
+  const facts = { number: 16, app: "web", production: true, checkUsualMs: 300_000 };
+  const runOf = (mainBuilding: boolean) =>
+    changeCard(checking, reader(dana), {
+      ...facts,
+      ...(mainBuilding ? { mainBuilding: true } : {}),
+    }).run;
+  const waiting = (mainBuilds: boolean) => ({
+    label: CHANGE_CARD_WORDS.checkingLabel,
+    steps: [CHANGE_CARD_WORDS.checkWaits(mainBuilds)],
+    at: 0,
+    startedAt: "2026-12-06T16:20:00Z",
+    meter: false,
+  });
+  expect([runOf(true), runOf(false)]).toEqual([waiting(true), waiting(false)]);
+  expect(CHANGE_CARD_WORDS.checkWaits(true)).not.toBe(CHANGE_CARD_WORDS.checkWaits(false));
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(build?.state === "queued" ? { queued: true as const } : {}), →     ...(build !== undefined ? { queued: true as const } : {}),
+it("WSA-QUEUEDBUILD: An accepted change's check waits queued only while HQ holds its Preview build queued, and runs once zcp took it; breaks: a taken build reads as waiting, or a queued one as building", () => {
+  const build = {
+    id: "b",
+    number: 31,
+    repos: [{ repo: "shop", head: "a".repeat(40) }],
+    origin: "accept",
+    at: "2026-12-06T15:02:00Z",
+  } as const;
+  const queuedOf = (state: "queued" | "building") => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" },
+      previewBuild: { ...build, state },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 31,
+        step: hq("checked"),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    return process !== null && "queued" in process ? process.queued : undefined;
+  };
+  expect([queuedOf("queued"), queuedOf("building")]).toEqual([true, undefined]);
 });

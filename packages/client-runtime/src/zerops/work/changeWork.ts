@@ -10,6 +10,7 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 
 import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { baseNote } from "../baseNote.ts";
+import { isRecipeChange } from "../projectFlow.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { standingFacts } from "../standingTable.ts";
 import type {
@@ -157,6 +158,8 @@ export function changeWorkProcess(
     revising: workRevisionInProgress(change.standing),
   };
   const changing = changeBeingChanged({ ...being, atWork: local.atWork });
+  // A setup change waiting for the setup it builds on: the change HQ names as bringing it.
+  const setupWaits = change.standing?.change;
   // Held only by its copy's conversation going on, or by its rework's usage limit: nothing else
   // says its Mate is changing it now.
   const atWork = local.atWork;
@@ -185,11 +188,13 @@ export function changeWorkProcess(
     change.repos?.find((entry) => entry.pullRequest !== undefined)?.pullRequest,
   );
   const reach = change.work?.reach;
+  const setupVerdict = change.work?.setup;
   const facts: WorkChangeFacts = {
     number: change.number,
     builtMs: local.builtMs,
     step,
     ...(reach === undefined ? {} : { reach }),
+    ...(setupVerdict === undefined ? {} : { setupVerdict }),
     record: change,
     person: reader.person,
     picture: reader.picture,
@@ -224,6 +229,12 @@ export function changeWorkProcess(
     mateWait,
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
+    setup: isRecipeChange({ repos: change.repos ?? [] }),
+    ...(setupWaits?.kind === "merge-waits" &&
+    setupWaits.reason === "setup" &&
+    setupWaits.with != null
+      ? { setupWith: setupWaits.with }
+      : {}),
   };
   return {
     process: workMoment({ mate: reader.mate, owner: people.owner, crew: local.crew }, facts),

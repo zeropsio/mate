@@ -5,7 +5,13 @@
  */
 import * as Cron from "effect/Cron";
 import * as Result from "effect/Result";
-import { wakeId as deriveWakeId, type Principal, type RunId, isCardAsk } from "@t3tools/contracts";
+import {
+  wakeId as deriveWakeId,
+  type Principal,
+  type RunDraft,
+  type RunId,
+  isCardAsk,
+} from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
 import {
@@ -43,6 +49,8 @@ export const armWake = (b: StepBuilder, command: Extract<Command, { _tag: "ArmWa
   if (command.kind === "watchdog")
     throw new Rejected("invalid-wake", "the watchdog is the engine's");
   const id = deriveWakeId(b.state.conversationId, command.kind, command.key);
+  if (command.rearm === true && b.state.wakes[id] === undefined)
+    throw new Rejected("wake-not-armed", "it fired or was cancelled since");
   b.emit({
     _tag: "WakeArmed",
     wakeId: id,
@@ -52,6 +60,7 @@ export const armWake = (b: StepBuilder, command: Extract<Command, { _tag: "ArmWa
     principal: b.envelope.principal,
     joins: command.joins ?? null,
     text: command.text ?? null,
+    ...(command.about === undefined ? {} : { about: command.about }),
   });
   b.result = { ...b.result, wakeId: id };
 };
@@ -78,6 +87,7 @@ export const wakeFired = (
       principal: wake.principal,
       joins: wake.joins,
       text: wake.text,
+      ...(wake.about === undefined ? {} : { about: wake.about }),
     });
   }
   switch (wake.kind) {
@@ -228,6 +238,7 @@ const startFromWake = (
     readonly joins: RunId | null;
     readonly principal: Principal;
     readonly text: string | null;
+    readonly about?: RunDraft;
   },
 ): void => {
   // A run that continues another (a restart's continuation, a usage resume) works as it did.
@@ -239,6 +250,7 @@ const startFromWake = (
     maintenance: false,
     text: wake.text ?? "",
     ...(joined === undefined ? {} : { interactionMode: joined.interactionMode }),
+    ...(wake.about === undefined ? {} : { about: wake.about }),
   });
   admitNext(b);
 };

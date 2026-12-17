@@ -22,11 +22,12 @@ import * as Schema from "effect/Schema";
 
 import { Sha } from "./hqChanges.ts";
 
-/** An application's recipe repository, beside its services': the name is reserved for it. */
-export const RECIPE_REPO = "group";
-
-/** The exact title of a Mate's recipe proposal: zcp writes it, the client knows a proposal by it. */
-export const RECIPE_PROPOSAL_TITLE = "Mate: the group's import files";
+/**
+ * The exact title zcp gives a Mate's proposal of the tiers `main` lacks. The client knows that
+ * proposal by it: a part or scale proposal is a recipe change too, and once `main` holds a tier
+ * one can stand open beside a proposal of the tiers it still lacks (a Stage's, say).
+ */
+export const RECIPE_PROPOSAL_TITLE = "Set up the app's environments";
 
 export const RECIPE_TIERS = ["mate", "stage", "production"] as const;
 export const RecipeTier = Schema.Literals(RECIPE_TIERS);

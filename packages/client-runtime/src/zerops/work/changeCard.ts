@@ -12,7 +12,13 @@ import { DateTime } from "effect";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
-import { CHANGE_SITES_WORDS, type ChangeSites } from "../changeSites.ts";
+import {
+  CHANGE_SITES_WORDS,
+  withEffectParts,
+  type ChangePart,
+  type ChangeSites,
+  type ReleaseEffectParts,
+} from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
   CHECK_NOT_PASSED_WORD,
@@ -20,8 +26,11 @@ import {
   LINK_WORDS,
   PLACE_WORDS,
   PROCESS_PRESS_WORDS,
+  setupMergedWhere,
   STOP_WORDS,
   STOPPED_WORD,
+  type AppProduction,
+  type SetupMerged,
   type WorkStop,
 } from "../phaseWords.ts";
 import {
@@ -174,14 +183,26 @@ export interface ChangeCardFacts {
   readonly app: string;
   /** The application has a Production; unknown before its Draft. */
   readonly production: boolean | undefined;
+  /**
+   * The application's Production as its environments say it (`appProductionOf`), which says where a
+   * merged setup change goes; unknown until they are told.
+   */
+  readonly appProduction?: AppProduction | undefined;
   /** How long the application's Preview check usually takes (`previewCheckUsualMs`); none unmeasured. */
   readonly checkUsualMs?: number | undefined;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`); none while all built. */
   readonly mainFailed?: MainPreviewFailure | undefined;
+  /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
+  readonly mainBuilding?: true | undefined;
   /** Where it runs, part by part (`changeSitesOf`); none before its record and runs are read. */
   readonly sites?: ChangeSites | undefined;
   /** Production's doors (`productionSitesOf`), where it runs once released; none before read. */
   readonly productionSites?: ChangeSites | undefined;
+  /**
+   * What the release it went live in created or changed in Production besides its doors
+   * (`releaseEffectPartsOf`): what of it is this change's stands beside them (`changeEffectParts`).
+   */
+  readonly effectParts?: ReleaseEffectParts | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -224,6 +245,14 @@ export const CHANGE_CARD_WORDS = {
         ? `Building the ${PLACE_WORDS.preview}`
         : `Checking again: other work reached ${mainMoved}`
       : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
+  /**
+   * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
+   * build main before it (zcp takes a build after a merge only then), else to be taken.
+   */
+  checkWaits: (mainBuilds: boolean) =>
+    mainBuilds
+      ? `Waits for ${LINK_WORDS.next} to build`
+      : `Waits to build the ${PLACE_WORDS.preview}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
   /** Its copy's conversation goes on: true without claiming the change. */
   waitsWhile: (mate: string) => ({
@@ -334,6 +363,24 @@ export const CHANGE_CARD_WORDS = {
     word: "Automatic Accept stopped",
   },
   tipTryAgain: "Lets its rule try the automatic Accept again",
+  /**
+   * A setup change's Merge, and where it goes once merged (`setupMergedWhere`), by HQ's reach of it:
+   * nothing of a Production no release carries setup to.
+   */
+  tipMergeSetup: (production: AppProduction | undefined, reach?: SetupMerged["reach"]) => {
+    const where = setupMergedWhere(production, reach === undefined ? undefined : { reach });
+    return where === undefined ? "Adds it to main" : `Adds it to main: ${where}`;
+  },
+  /** A merged setup change, as every surface says it (`setupMergedWhere`). */
+  setupMerged: (production: AppProduction | undefined, merged?: SetupMerged | undefined) => {
+    const where = setupMergedWhere(production, merged);
+    return where === undefined ? "Merged." : `${where}.`;
+  },
+  /** A setup change HQ lets nobody merge. */
+  setupNoMerger: { line: "Nobody here may merge it.", word: "Nobody may merge it" },
+  /** Where a setup change stands before main, by its number. */
+  setupPlace: (number: number | undefined) =>
+    number === undefined ? "Setup change" : `Setup change #${String(number)}`,
 } as const;
 
 const NO_PRESSES: ReadonlyArray<ChangeCardPress> = [];
@@ -345,6 +392,14 @@ const placesOf = (number: number | undefined): ReadonlyArray<string> => [
   "main",
   PLACE_WORDS.production,
 ];
+
+/** One stop's tooltip from its words in each standing, what happens there, and what brings it. */
+type StopTip = (
+  stop: PathStop,
+  words: Record<PhaseStanding, { readonly head: string; readonly means: string }>,
+  happens: string,
+  otherwise: string,
+) => PhaseTip;
 
 /**
  * Each stop's tooltip, the press that brings the work there named against where it stands, its
@@ -361,17 +416,18 @@ export function phaseTips(
   const mate = process.mate.name;
   // Starting a sentence: a task nobody has taken yet is built by "a Mate".
   const Mate = `${mate.charAt(0).toUpperCase()}${mate.slice(1)}`;
-  const places = placesOf(facts.number);
+  // A setup change passes no Draft and no Preview: itself until merged, Stage, then Production.
+  const places =
+    process.setup === true
+      ? [CHANGE_CARD_WORDS.setupPlace(facts.number), PLACE_WORDS.stage, PLACE_WORDS.production]
+      : placesOf(facts.number);
+  const placeOf = (stop: PathStop): number =>
+    process.setup === true ? Math.max(0, stop - 1) : stop;
   const bringer = (stop: PathStop): string | undefined => {
     const press = presses.find((candidate) => candidate.toward === stop);
     return press === undefined ? undefined : `${press.label} takes ${n} here.`;
   };
-  const tip = (
-    stop: PathStop,
-    words: Record<PhaseStanding, { readonly head: string; readonly means: string }>,
-    happens: string,
-    otherwise: string,
-  ): PhaseTip => {
+  const tip: StopTip = (stop, words, happens, otherwise) => {
     const standing = phaseStanding(stop, at);
     return {
       stop,
@@ -379,7 +435,7 @@ export function phaseTips(
       standing,
       ...words[standing],
       places,
-      place: stop,
+      place: placeOf(stop),
       happens,
       foot:
         standing === "passed"
@@ -389,6 +445,8 @@ export function phaseTips(
             : (bringer(stop) ?? otherwise),
     };
   };
+  if (process.setup === true)
+    return setupTips(tip, { Mate, mate, n, facts, at, setup: process.setupVerdict });
   const draftMeans = `Only people in ${facts.app} see it. Ask for a change and ${mate} makes a new version.`;
   const checkMeans = `Nothing changes for your users. If the check fails, the card says why and ${mate} can fix it.`;
   const mergedMeans = "Your users see nothing yet. It goes out with the next version you put live.";
@@ -452,6 +510,92 @@ export function phaseTips(
         },
       },
       `Putting a version live builds main on Production, at ${facts.app}'s own address.`,
+      phaseStanding(2, at) === "ahead"
+        ? "Putting a version live takes it here, once it is merged."
+        : "Putting a version live takes it here.",
+    ),
+  ];
+}
+
+/**
+ * A setup change's tips: its Mate changes the setup files on its branch; HQ merges it by itself
+ * unless it changes how Stage or Production is built, which a person merges; merged, Stage is
+ * built again from main; Production gets it with its next release. No Draft, Accept or Preview.
+ */
+function setupTips(
+  tip: StopTip,
+  {
+    Mate,
+    mate,
+    n,
+    facts,
+    at,
+    setup,
+  }: {
+    readonly Mate: string;
+    readonly mate: string;
+    readonly n: string;
+    readonly facts: ChangeCardFacts;
+    readonly at: PathStop | -1;
+    readonly setup: SetupMerged | undefined;
+  },
+): ReadonlyArray<PhaseTip> {
+  const workMeans = "Nothing is built from its setup files until they are in main.";
+  const reviewMeans =
+    "HQ merges it by itself, unless it changes how Stage or Production is built: then someone who may merge it does.";
+  const mergedMeans = CHANGE_CARD_WORDS.setupMerged(facts.appProduction, setup);
+  const liveMeans =
+    facts.appProduction === "none"
+      ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
+      : `It goes out with the next version of ${facts.app} you put live.`;
+  return [
+    tip(
+      0,
+      {
+        passed: { head: `${Mate} changed its setup files.`, means: workMeans },
+        here: { head: `${Mate} changes its setup files.`, means: workMeans },
+        ahead: { head: `${Mate} changes its setup files.`, means: workMeans },
+      },
+      `${Mate} writes the setup files that say how Stage and Production are built.`,
+      `${n} stands here while ${mate} works on it.`,
+    ),
+    tip(
+      1,
+      {
+        passed: { head: "It was ready to merge.", means: reviewMeans },
+        here: { head: "It is ready to merge.", means: reviewMeans },
+        ahead: { head: "Ready to merge once HQ can merge it.", means: reviewMeans },
+      },
+      "HQ checks that its setup files are valid and merge cleanly with main.",
+      "HQ takes it here once its setup files are valid.",
+    ),
+    tip(
+      2,
+      {
+        passed: { head: "It was added to main.", means: mergedMeans },
+        here: { head: "It is in main.", means: mergedMeans },
+        ahead: { head: "Added to main once it is merged.", means: mergedMeans },
+      },
+      `Merge adds ${n} to main.`,
+      "HQ, or someone who may merge it, takes it here.",
+    ),
+    tip(
+      3,
+      {
+        passed: {
+          head: "Production has it.",
+          means: `${facts.app}'s Production is built with it.`,
+        },
+        here: { head: "Production has it.", means: `${facts.app}'s Production is built with it.` },
+        ahead: {
+          head:
+            facts.appProduction === "none"
+              ? `Goes live once ${facts.app} has a Production.`
+              : "Goes live with the next release.",
+          means: liveMeans,
+        },
+      },
+      "Putting a version live builds Production with these setup files.",
       phaseStanding(2, at) === "ahead"
         ? "Putting a version live takes it here, once it is merged."
         : "Putting a version live takes it here.",
@@ -533,6 +677,36 @@ function waitingOn(base: CardState, process: WorkProcess, reader: ProcessReader)
   const said = CHANGE_CARD_WORDS.waitsFor(person.name);
   return { ...base, line: { said, person }, word: { said, person } };
 }
+
+/**
+ * A change ready to merge: Merge, where the step is the reader's, the press saying it all; else
+ * whom it waits for (`waitingOn`).
+ */
+function mergeModel(
+  base: CardState,
+  own: (
+    words: { readonly line?: ChangeCardWords; readonly word?: ChangeCardWords },
+    extra?: Partial<CardState>,
+  ) => CardState,
+  process: Extract<WorkProcess, { readonly at: "checked" | "setup" }>,
+  reader: ProcessReader,
+  tip: string,
+): CardState {
+  if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader);
+  return own({}, { presses: [mergeOffer(tip)] });
+}
+
+/** The card's Merge, toward In main. */
+const mergeOffer = (tip: string) =>
+  ({ act: "merge", label: CHANGE_CARD_WORDS.merge, look: "primary", toward: 2, tip }) as const;
+
+/** Drop, quiet: it moves the card nowhere, and opens its confirmation. */
+const dropOffer = {
+  act: "drop",
+  label: changePressWords("drop").label,
+  look: "quiet",
+  tip: changePressWords("drop").sentence,
+} as const;
 
 /** Long and short words of one state, said once each. */
 const said = (line: string, word: string) => ({ line: { said: line }, word: { said: word } });
@@ -694,6 +868,25 @@ export function changeCard(
           return process.hold.failed
             ? failedModel(own, process.hold, reader, mate, process.changing === true)
             : holdModel(base, process.hold, reader);
+        // Its clock runs from the build that runs: a recheck's began long after its Accept.
+        const from = process.checkFrom ?? process.accepted.at;
+        // Queued, nothing of it builds: it says what it waits for, with no usual time to overrun.
+        if (process.queued === true) {
+          const waits = CHANGE_CARD_WORDS.checkWaits(facts.mainBuilding === true);
+          return own(
+            { word: { said: waits } },
+            {
+              run: {
+                label: CHANGE_CARD_WORDS.checkingLabel,
+                steps: [waits],
+                at: 0,
+                ...(from === undefined ? {} : { startedAt: from }),
+                meter: false,
+              },
+              stoppable: true,
+            },
+          );
+        }
         const total = process.check.length;
         const running = process.check.findIndex((part) => part.state !== "done");
         const steps = process.check.map((part, index) =>
@@ -701,8 +894,6 @@ export function changeCard(
         );
         const index = running === -1 ? Math.max(0, total - 1) : running;
         const step = steps[index];
-        // Its clock runs from the build that runs: a recheck's began long after its Accept.
-        const from = process.checkFrom ?? process.accepted.at;
         // Its progress says it on the card; its folded row says the step it is on.
         return own(step === undefined ? {} : { word: { said: step } }, {
           run: {
@@ -728,25 +919,57 @@ export function changeCard(
             relation: { kind: "built-on", drafts: [process.waitsOn] },
           });
         }
-        if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader);
-        // Merge is the reader's: the press says it.
-        return own(
-          {},
-          {
-            presses: [
-              {
-                act: "merge",
-                label: CHANGE_CARD_WORDS.merge,
-                look: "primary",
-                toward: 2,
-                tip: process.mergeSays ?? CHANGE_CARD_WORDS.tipMerge,
-              },
-            ],
-          },
+        return mergeModel(
+          base,
+          own,
+          process,
+          reader,
+          process.mergeSays ?? CHANGE_CARD_WORDS.tipMerge,
         );
+      }
+      case "setup": {
+        // No check ran on it: a merge HQ refused says HQ's own words, with its press.
+        if (process.hold !== undefined) return holdModel(base, process.hold, reader);
+        if (process.merging === true) return base;
+        // Merge stands where HQ offers it to the reader, as the project page offers it; while HQ asks
+        // a review, of the reader or of others, Drop also stands where HQ offers it to the reader.
+        const reviewed = process.by === "review" || process.by === "no-merger";
+        const drop = reviewed && process.mayDrop === true ? [dropOffer] : [];
+        const noMerger =
+          process.by === "no-merger"
+            ? said(CHANGE_CARD_WORDS.setupNoMerger.line, CHANGE_CARD_WORDS.setupNoMerger.word)
+            : {};
+        if (process.mayMerge === true || drop.length > 0)
+          return own(noMerger, {
+            presses: [
+              ...(process.mayMerge === true
+                ? [
+                    mergeOffer(
+                      process.mergeSays ??
+                        CHANGE_CARD_WORDS.tipMergeSetup(
+                          facts.appProduction,
+                          process.setupVerdict?.reach,
+                        ),
+                    ),
+                  ]
+                : []),
+              ...drop,
+            ],
+          });
+        if (process.by === "no-merger") return own(noMerger);
+        return process.by === "merger" || process.by === "review"
+          ? waitingOn(base, process, reader)
+          : base;
       }
       case "merged": {
         // Its tiles say where it runs; its line, what goes out with it.
+        if (process.setup === true && process.outsideProduction !== true)
+          return own(
+            said(
+              CHANGE_CARD_WORDS.setupMerged(facts.appProduction, process.setupVerdict),
+              LINK_WORDS.inNext(undefined),
+            ),
+          );
         const words =
           process.outsideProduction === true
             ? LINK_WORDS.outside
@@ -785,8 +1008,31 @@ export function changeSitesNow(
   process: WorkProcess,
   facts: ChangeCardFacts,
 ): ChangeSites | undefined {
-  if (process.at === "live") return facts.productionSites;
+  if (process.at === "live")
+    return withEffectParts(facts.productionSites, changeEffectParts(process, facts.effectParts));
   return facts.sites ?? previewToCome(process);
+}
+
+/**
+ * Of what its release created or changed in Production (`releaseEffectParts`), what a live
+ * change's card shows beside the doors: a setup change's alone, as a code change creates and
+ * changes nothing there. Of the creations, those HQ's verdict on its merge says it adds
+ * (`setup.adds`), every one where HQ did not judge it, none where HQ judged it to leave Production
+ * as it was. HQ does not say which setup change of a release changed which settings, so each setup
+ * change of a release shows every service whose settings it changed.
+ */
+export function changeEffectParts(
+  process: WorkProcess,
+  parts: ReleaseEffectParts | undefined,
+): ReadonlyArray<ChangePart> {
+  if (parts === undefined || process.setup !== true) return [];
+  const verdict = process.setupVerdict?.setup;
+  if (verdict?.untouched === true) return [];
+  const created =
+    verdict === undefined
+      ? parts.created
+      : parts.created.filter(({ name }) => verdict.adds.includes(name));
+  return [...created, ...parts.changed];
 }
 
 /**

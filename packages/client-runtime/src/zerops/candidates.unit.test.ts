@@ -11,8 +11,8 @@ const project: ZeropsProject = {
   name: "kanban",
   status: "ACTIVE",
   clientId: "org-1",
-  publicZone: "fte2334ab.prg1-zerops.zone",
-  zeropsSubdomainHost: "24cb",
+  publicZone: "fte8c51d7.prg1-zerops.zone",
+  zeropsSubdomainHost: "2e1c",
 };
 
 const service = (id: string, name: string, type: string): ZeropsService => ({

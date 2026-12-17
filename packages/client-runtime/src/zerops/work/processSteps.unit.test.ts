@@ -7,9 +7,11 @@ import {
   type ProcessPerson,
   type ProcessReader,
   type PutLiveProcess,
+  type ReleaseProcess,
   type WorkProcess,
 } from "./processSteps.ts";
 import { sheetFootPresses, stepPressOpens } from "./sheetPresses.ts";
+import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -148,7 +150,7 @@ it("WSA102: A failed release asks the person who pressed Release to release agai
     released: { by: dana, at: "2026-12-06T16:38:00Z" },
     mayRelease: true,
     fixer: lark,
-    host: "plantshop.example",
+    frontDoor: { host: "plantshop.example", part: "web", open: true },
     cause: "Health check: no answer after 60 s",
     steps: [
       { name: "build", state: "done", at: null },
@@ -271,7 +273,7 @@ it("WSA168: A live change's step offers Open its site only where its host can op
   expect(presses(live)).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |         work.merger.kind === "role" →         work.merger.kind === "mate"
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (work.merger.kind === "role") → if (work.merger.kind === "mate")
 it('WSA172: A checked change\'s Merge step names who merges only where HQ names a person, and names nobody where HQ names a role in place of people; breaks: a colleague reads "Merge · a merger", plumbing that names no one they could ask', () => {
   const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
     process: "work",
@@ -392,6 +394,38 @@ it("WSA-PUTLIVE-STEPS: A first Put it live keeps the same rows from ready to its
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (run.waitsOnReader !== true || !run.mayPress) return steps; →   return steps;
+it("WSA-PUTLIVE-WAITS: A Put it live that stopped at its release's review or for the reader's Continue holds the reader's own step, where the run stopped, before the first step still ahead; breaks: the sheet says it waits for the person and offers nothing to press", () => {
+  const ahead = (["build", "deploy", "check", "live"] as const).map((name) => ({
+    name,
+    state: "next" as const,
+    at: null,
+  }));
+  const atReview: PutLiveProcess = {
+    process: "put-live",
+    started: { by: dana, at: minutesAgo(5) },
+    mayPress: true,
+    waitsOnReader: true,
+    setup: { state: "done" },
+    parts: ["app", "db"],
+    steps: ahead,
+    tag: "v0.1.0",
+  };
+  const said = (process: PutLiveProcess) =>
+    processSteps(process, reader(dana)).steps.map(({ key, kind }) => `${kind}:${key}`);
+  expect(said(atReview)).toEqual([
+    "step:put-live",
+    "step:setup",
+    "person:yours",
+    "step:build",
+    "step:deploy",
+    "step:check",
+    "step:live",
+  ]);
+  expect(said({ ...atReview, setup: { state: "now" } }).indexOf("person:yours")).toBe(2);
+  expect(said({ ...atReview, mayPress: false })).not.toContain("person:yours");
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (work.changing === true && work.crew?.run !== undefined) →       if (work.changing === true && work.crew?.run === undefined)
 it("WSA-CREWTELL: While a crew's run works in a Draft its steps end in the crew's work, whose one press for its owner is Tell the crew… naming the lead, with no Accept step and no Send back; once the run ended, Accept is the owner's step again; breaks: the person is offered Send back, which sets its Mate reworking the Draft the crew lands into", () => {
   const crew = { name: "Feature crew", lead: nell, builders: [theo, pax] };
@@ -446,4 +480,34 @@ it("WSA-CREWHISTORY: Once a crew's run in a Draft ended, its steps tell the crew
     ["build", "Worked", "mate"],
     ["accept", "person"],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | : release.frontDoor === undefined || release.frontDoor.open → : release.frontDoor === undefined || !release.frontDoor.open
+it("WSA-OPENSAT: A release's Live step names production's front door before it answers, as where it opens once its part is up, then as where it is live, and offers Open site only once it answers; breaks: the Live step names whichever part opened first, or opens a site that does not answer yet", () => {
+  const live = (frontDoor: ReleaseProcess["frontDoor"], state: "now" | "done") =>
+    processSteps(
+      {
+        process: "release",
+        tag: "v0.4.2",
+        at: state === "done" ? "live" : "running",
+        released: { by: dana, at: "2026-12-06T16:38:00Z" },
+        mayRelease: true,
+        fixer: lark,
+        frontDoor,
+        steps: [{ name: "live", state, at: state === "done" ? "2026-12-06T16:41:00Z" : null }],
+      },
+      reader(dana),
+    ).steps.find(({ key }) => key === "live");
+  const shop = { host: "shop.example", part: "app" };
+  const opensAt = PROCESS_STEP_WORDS.opensAt(shop.host, shop.part);
+  expect(live({ ...shop, open: false }, "now")).toMatchObject({ act: opensAt });
+  expect(live({ ...shop, open: false }, "done")).toMatchObject({ act: opensAt, presses: [] });
+  expect(live({ ...shop, open: true }, "done")).toMatchObject({
+    act: PROCESS_STEP_WORDS.liveAt(shop.host),
+    presses: [{ act: "open-site" }],
+  });
+  expect(live(undefined, "done")).toMatchObject({
+    act: PROCESS_STEP_WORDS.liveAt(undefined),
+    presses: [],
+  });
 });

@@ -42,7 +42,7 @@ const sdkFeed = () => {
 };
 const decodeClaudeSettings = Schema.decodeEffect(ClaudeSettings);
 /** Lets the adapter's fibers take what was pushed. */
-const settle = Effect.sleep("20 millis");
+const settle = Effect.repeat(Effect.yieldNow, { times: 40 });
 
 // witness: apps/server/src/provider/Layers/ClaudeAdapter.ts | if (steeringTurnState?.synthetic === true) steeringTurnState.messageTaken = true; → void steeringTurnState;
 it.live(

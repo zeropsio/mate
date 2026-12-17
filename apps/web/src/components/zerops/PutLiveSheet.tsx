@@ -27,6 +27,7 @@ import { RadioCard, RadioGroup, RadioRow } from "../ui/radio-group";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
+import { HqProblems } from "./review/HqProblems";
 import { ProcessAsk, ProcessLine, StepPress } from "./process/ProcessLine";
 import type { OutsideControl } from "./project/OutsideProduction";
 import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
@@ -37,7 +38,13 @@ import type { ReviewReleaseRow } from "./review/ZeropsReviewSurface";
 export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
 
 /** Its project over its title, which opens the project's page. */
-function ProjectTrail({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
+export function ProjectTrail({
+  name,
+  onOpen,
+}: {
+  readonly name: string;
+  readonly onOpen: () => void;
+}) {
   return (
     <Button onClick={onOpen} size="sm" variant="ghost-muted">
       {name}
@@ -55,6 +62,7 @@ export function PutLiveSheet({
   shape,
   changes,
   foot,
+  findings,
   onShape,
   onPress,
   onElsewhere,
@@ -74,6 +82,8 @@ export function PutLiveSheet({
   readonly changes: ReadonlyArray<ReviewReleaseRow> | undefined;
   /** Under the steps, past why the press waits: what a stop left, or its End. */
   readonly foot?: ReactNode;
+  /** What HQ's review of the first release found, where it stops the release before set-up. */
+  readonly findings?: Parameters<typeof HqProblems>[0]["problems"];
   readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
   /** The press on the reader's step (`view.press`). */
   readonly onPress: () => void;
@@ -85,12 +95,24 @@ export function PutLiveSheet({
 }) {
   const asked = useId();
   const { press } = view;
+  // Why a held press waits stands right under it, where the eye goes when it does not answer;
+  // a hold with no press of the reader's stays under the steps. Said once, either way.
+  const holdAtPress = press?.held === true && view.hold !== undefined;
   const yours =
     press === undefined ? null : (
       <>
         <StepPress
           onPress={press.held ? undefined : onPress}
-          press={{ act: "release", label: press.label, look: "primary" }}
+          press={{
+            act:
+              press.act === "ask-to-fix"
+                ? "ask-to-fix"
+                : press.act === "check-again"
+                  ? "try-again"
+                  : "release",
+            label: press.label,
+            look: "primary",
+          }}
         />
         {view.elsewhere ? (
           <Button onClick={onElsewhere} size="sm" variant="link">
@@ -99,7 +121,11 @@ export function PutLiveSheet({
         ) : null}
       </>
     );
-  const askShown = shapes === undefined || shapes.length > 0;
+  // A reader HQ refuses has nothing to answer before a run: the ask stands only where it is
+  // theirs to answer, or answered.
+  const askShown =
+    (shapes === undefined || shapes.length > 0) &&
+    (view.shapeOpen || shape !== undefined || view.at !== "ready");
   return (
     <WorkCardSheet
       card={
@@ -142,14 +168,37 @@ export function PutLiveSheet({
             process={process}
             reader={reader}
             writing={press?.held === true}
+            under={
+              holdAtPress
+                ? {
+                    "put-live": (
+                      <Text render={<p />} role="status" variant="remark">
+                        {view.hold}
+                      </Text>
+                    ),
+                  }
+                : view.note === undefined
+                  ? undefined
+                  : {
+                      "put-live": (
+                        <Text render={<p />} variant="remark">
+                          {view.note}
+                        </Text>
+                      ),
+                    }
+            }
             yours={yours}
           />
         </div>
       }
       foot={
-        view.hold === undefined && foot === undefined ? undefined : (
+        (view.hold === undefined || holdAtPress) &&
+        foot === undefined &&
+        findings === undefined ? undefined : (
           <>
-            {view.hold === undefined ? null : (
+            {/* What HQ's review of the first release found: the reader's step holds its ask. */}
+            <HqProblems asked={view.press?.act === "ask-to-fix"} problems={findings} />
+            {view.hold === undefined || holdAtPress ? null : (
               <Text render={<p />} role="status" variant="remark">
                 {view.hold}
               </Text>

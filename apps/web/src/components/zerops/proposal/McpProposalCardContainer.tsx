@@ -1,7 +1,8 @@
 /**
  * A Mate's proposal to connect an MCP server, carried out as the person: Add writes it for every
- * agent the Mate runs, with the keys the person typed on the card. The conversation's Tools opens
- * the matching server when sign-in is needed. What the
+ * agent the Mate runs, with the keys the person typed on the card. Sign in for an agent the Mate
+ * names opens that agent's sign-in here; for the conversation's agent alone (a Mate that names
+ * none), the conversation's Tools opens the matching server. What the
  * person decided is kept at HQ by proposal id (`proposalRecord.ts`); how the server stands comes
  * from the Mate's server list, so a reload draws it as it stands. Once added from here, the Mate's
  * next message tells its agent which agents have it (`mcpTurnNotes.ts`).
@@ -24,6 +25,13 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { useProposalDecision } from "~/zerops/proposalRecord";
 import { noteMcp } from "~/zerops/mcpTurnNotes";
+import {
+  mcpServerSignIns,
+  mcpSignInWaits,
+  type McpAgentSignIn,
+  type McpSigner,
+} from "../../mcp/mcpSignIns";
+import { ToolSignInDialog } from "../../mcp/ToolSignInDialog";
 import { useMcpServers } from "../../mcp/useMcpServers";
 import { McpProposalCard } from "./McpProposalCard";
 import {
@@ -47,6 +55,7 @@ export function McpProposalCardContent({
   status,
   approveBlocked,
   agents,
+  signIns,
   busy,
   ...card
 }: Omit<ComponentProps<typeof McpProposalCard>, "askId" | "face" | "progress" | "view"> & {
@@ -55,6 +64,8 @@ export function McpProposalCardContent({
   readonly status: McpProposalStatus;
   readonly approveBlocked: string | undefined;
   readonly agents: ReadonlyArray<ProviderDriverKind>;
+  /** Each agent's sign-in as the Mate says it (`mcpServerSignIns`). */
+  readonly signIns: ReadonlyArray<McpAgentSignIn>;
   readonly busy: boolean;
 }) {
   const view = mcpProposalView({ proposal, mateName, status, approveBlocked, agents });
@@ -66,6 +77,7 @@ export function McpProposalCardContent({
     signsIn:
       proposal.params.server.auth.kind === "oauth" ||
       proposal.params.server.auth.kind === "oauth-app",
+    signInsTold: signIns.length > 0,
     keyed: proposal.params.credentials.length > 0,
     by: null,
     at: null,
@@ -79,6 +91,7 @@ export function McpProposalCardContent({
         proposal,
         status,
         status.kind === "needs-sign-in" ? status.agent : null,
+        signIns,
       )}
       view={view}
     />
@@ -124,6 +137,7 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
           busy: false,
           title: proposal.params.server.title,
           signsIn: false,
+          signInsTold: false,
           keyed: false,
           by: decision?.by === undefined ? null : (nameOf(decision.by) ?? null),
           at: decision === undefined ? null : formatDayAwareTimestamp(decision.at, timestampFormat),
@@ -155,15 +169,21 @@ function LiveMcpProposal(
   const name = proposal.params.server.name;
   const mcp = useMcpServers({ environmentId, threadId: props.threadId ?? undefined });
   const { list, error } = mcp.state;
+  const driver = isProviderDriverKind(props.driver) ? props.driver : null;
   const status = mcpProposalStatus({
     proposal,
     stage,
     failure: handle.decision?.state === "failed" ? handle.decision.message : undefined,
     list,
-    driver: isProviderDriverKind(props.driver) ? props.driver : null,
+    driver,
+    logins: mcp.logins,
   });
+  const signIns = mcpServerSignIns(list, name, driver, mcp.logins);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  /** The agent whose sign-in runs in this card's dialog. */
+  const [signing, setSigning] = useState<McpSigner | null>(null);
+  if (signing !== null && list !== null && !mcpSignInWaits(signIns, signing)) setSigning(null);
 
   // How it stands now, for the agent's next message: told only of a server added from here.
   useEffect(() => {
@@ -223,42 +243,59 @@ function LiveMcpProposal(
   };
 
   return (
-    <McpProposalCardContent
-      agents={list?.agents ?? []}
-      approveBlocked={approveBlocked}
-      busy={busy}
-      disabled={props.disabled}
-      inTools={props.inTools}
-      mateName={mateName}
-      onAdd={(values) => void add(values)}
-      onChangeKey={async (values) => {
-        const mapped = mcpKeyUpdate(proposal, values);
-        if ("refused" in mapped) {
-          setRefusal(mapped.refused);
-          return false;
-        }
-        setRefusal(undefined);
-        const result = await mcp.act({ kind: "update", name, values: mapped.values, keep: [] });
-        if (!result.ok) setRefusal(result.message);
-        return result.ok;
-      }}
-      onTryAgain={() => {
-        setRefusal(undefined);
-        void mcp.act({ kind: "reconnect", name }).then((result) => {
+    <>
+      <McpProposalCardContent
+        agents={list?.agents ?? []}
+        approveBlocked={approveBlocked}
+        busy={busy}
+        disabled={props.disabled}
+        inTools={props.inTools}
+        mateName={mateName}
+        onAdd={(values) => void add(values)}
+        onChangeKey={async (values) => {
+          const mapped = mcpKeyUpdate(proposal, values);
+          if ("refused" in mapped) {
+            setRefusal(mapped.refused);
+            return false;
+          }
+          setRefusal(undefined);
+          const result = await mcp.act({ kind: "update", name, values: mapped.values, keep: [] });
           if (!result.ok) setRefusal(result.message);
-        });
-      }}
-      onDecline={() => void decide(mine({ state: "declined", at: new Date().toISOString() }))}
-      onSignIn={() => {
-        if (props.threadId !== null) {
-          useConversationToolsStore
-            .getState()
-            .open(scopeThreadRef(environmentId, props.threadId), { server: name });
-        }
-      }}
-      proposal={proposal}
-      refusal={refusal}
-      status={status}
-    />
+          return result.ok;
+        }}
+        onTryAgain={() => {
+          setRefusal(undefined);
+          void mcp.act({ kind: "reconnect", name }).then((result) => {
+            if (!result.ok) setRefusal(result.message);
+          });
+        }}
+        onDecline={() => void decide(mine({ state: "declined", at: new Date().toISOString() }))}
+        onSignIn={(signer) => {
+          if (signer !== null) setSigning(signer);
+          else if (props.threadId !== null) {
+            useConversationToolsStore
+              .getState()
+              .open(scopeThreadRef(environmentId, props.threadId), { server: name });
+          }
+        }}
+        proposal={proposal}
+        refusal={refusal}
+        signIns={signIns}
+        status={status}
+      />
+      {signing === null ? null : (
+        <ToolSignInDialog
+          act={mcp.act}
+          agent={signing.agent}
+          awaitSignIn={mcp.awaitSignIn}
+          close={() => setSigning(null)}
+          disabled={props.disabled === true}
+          key={signing.instanceId}
+          name={name}
+          refresh={mcp.refresh}
+          signIn={(server) => mcp.signIn(server, signing)}
+        />
+      )}
+    </>
   );
 }

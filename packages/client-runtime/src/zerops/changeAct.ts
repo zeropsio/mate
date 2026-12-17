@@ -6,10 +6,9 @@ import type {
   HqChangePress,
   StopBuildPin,
 } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { changeReference } from "./baseNote.ts";
-import { revisionKey } from "./model/handedChange.ts";
 import type { ChangeReviewLook } from "./draftLook.ts";
 import { isRecipeChange } from "./projectFlow.ts";
 
@@ -131,40 +130,6 @@ export function changeReviewActions(
       return write === undefined ? [] : [{ press, write: { ...write, link } }];
     });
   });
-}
-
-/**
- * The reply head's two Accept writes (product.md, One draft), each only while HQ offers it and
- * its pin is the revision `revision` (`revisionKey`) the reply saved: Accept, and Accept and
- * merge. Release stays the project's own action: a head never publishes what others merge.
- */
-export function replyHeadActions(
-  change: HqChange,
-  look: ChangeReviewLook,
-  revision: string | undefined,
-): {
-  readonly accept?: Extract<ReviewAction, { readonly write: unknown }>;
-  readonly "accept-merge"?: Extract<ReviewAction, { readonly write: unknown }>;
-} {
-  const actions = changeReviewActions(change, look);
-  const pinned = (action: ReviewAction | undefined) => {
-    if (action === undefined || !("write" in action) || revision === undefined) return undefined;
-    const write = action.write as {
-      readonly expectedHeads?: Readonly<Record<string, string>>;
-      readonly expectedText?: string;
-    };
-    return write.expectedHeads !== undefined &&
-      write.expectedText !== undefined &&
-      revisionKey(write.expectedHeads, write.expectedText) === revision
-      ? action
-      : undefined;
-  };
-  const accept = pinned(actions.find((action) => action.press === "accept"));
-  const merge = pinned(actions.find((action) => action.press === "accept-merge"));
-  return {
-    ...(accept === undefined ? {} : { accept }),
-    ...(merge === undefined ? {} : { "accept-merge": merge }),
-  };
 }
 
 /** Route one press to the change's conversation or to the base's review. */

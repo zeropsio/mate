@@ -6,6 +6,7 @@
  * Pure: no DOM, no clock.
  */
 import type {
+  FlowRelease,
   ReleaseCreation,
   ReleaseOutcome,
   ReleaseReplaces,
@@ -21,7 +22,15 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
-import type { NamingWords } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  creationSaid,
+  notCarriedLines,
+  owedSettingsSaid,
+  settingsChangeSaid,
+  type NamingWords,
+  type SettingLine,
+} from "@t3tools/client-runtime/zerops/phaseWords";
+import { serviceKindWords } from "@t3tools/client-runtime/zerops";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
 import type { FixProblem } from "./fixRequest";
@@ -68,6 +77,119 @@ export function wordsNaming(sentence: string): Words {
     .split(VERSION)
     .filter((part) => part !== "")
     .map((part) => (VERSION.test(part) ? code(part.replace(/\.$/u, "")) : part));
+}
+
+/** What a release does to Production besides its deploys, as HQ records it (`Release.effects`). */
+export type ReleaseSheetEffects = FlowRelease["effects"];
+
+type RecordedEffect = NonNullable<ReleaseSheetEffects>[number];
+
+/** What a reviewed plan does to Production besides its deploys, in its release record's terms. */
+function planEffects(
+  plan: ReleaseSheetServicePlan | undefined,
+): ReadonlyArray<RecordedEffect> | undefined {
+  if (plan === undefined) return undefined;
+  return plan.operations.flatMap((operation): ReadonlyArray<RecordedEffect> => {
+    if (operation.kind === "create") {
+      const type = operation.settings.type;
+      return [
+        {
+          kind: "create",
+          service: operation.service,
+          ...(typeof type === "string" ? { type } : {}),
+        },
+      ];
+    }
+    return operation.kind === "settings"
+      ? [{ kind: "settings", service: operation.service, changes: operation.changes }]
+      : [];
+  });
+}
+
+/**
+ * What a pressed release does to Production besides its deploys, as its sheet says it: HQ's record
+ * of it (`Release.effects`), else the plan this sheet pressed it with while that record is unread
+ * (none of it said done); nothing for a release this sheet did not press, such as one reopened from
+ * its door, whose plan it never held: the offer's plan is the next release's, never this one's.
+ */
+export function pressedEffects(input: {
+  /** The release the sheet follows. */
+  readonly tag: string;
+  /** HQ's record of it; absent until read, or from an HQ that does not say. */
+  readonly recorded: ReleaseSheetEffects;
+  /** The release this sheet pressed, and the plan it pressed it with. */
+  readonly pressed?:
+    | { readonly tag: string; readonly plan: ReleaseSheetServicePlan | undefined }
+    | undefined;
+}): ReleaseSheetEffects {
+  if (input.recorded !== undefined) return input.recorded;
+  return input.pressed?.tag === input.tag ? planEffects(input.pressed.plan) : undefined;
+}
+
+const sentence = (words: string) => (/[.!?]$/u.test(words) ? words : `${words}.`);
+
+/**
+ * What a release does to Production besides its deploys, in one line per effect, the same before
+ * its press as while it goes out and after: each service it creates, by what it runs; each setting
+ * it changes on a service Production runs. Before the press they are HQ's review's (`plan`), each
+ * creation with what it costs and then what the setup changed that the release leaves as Production
+ * runs it, and why; once pressed, what the release records (`effects`), each said as HQ says it went:
+ * to come, done or failed, whatever the release's own standing. Nothing where neither is known. An
+ * effect of a kind this build does not know is left unsaid.
+ */
+export function releaseEffectsSaid(
+  input:
+    | { readonly plan: ReleaseSheetServicePlan | undefined }
+    | { readonly effects: ReadonlyArray<RecordedEffect> | undefined },
+): ReadonlyArray<SettingLine> {
+  const plan = "plan" in input ? input.plan : undefined;
+  const effects = "plan" in input ? planEffects(input.plan) : input.effects;
+  const costOf = (service: string) => {
+    const creation = plan?.operations.find(
+      (operation) => operation.kind === "create" && operation.service === service,
+    );
+    return creation?.kind === "create" ? creation.cost : undefined;
+  };
+  return [
+    ...(effects ?? []).flatMap((effect): ReadonlyArray<SettingLine> => {
+      if (effect.kind === "create") {
+        const cost = costOf(effect.service);
+        const created = creationSaid(
+          effect.service,
+          effect.type === undefined ? undefined : serviceKindWords(effect.type),
+          effect.state,
+        );
+        return [
+          {
+            key: `create:${effect.service}`,
+            words: cost === undefined ? `${created}.` : `${created}. ${sentence(cost)}`,
+          },
+        ];
+      }
+      if (effect.kind !== "settings" || effect.changes === undefined) return [];
+      const fresh = effect.changes.filter((change) => change.owed !== true);
+      const owed = effect.changes.filter((change) => change.owed === true);
+      return [
+        ...(fresh.length > 0
+          ? [
+              {
+                key: `changes:${effect.service}`,
+                words: `${settingsChangeSaid(effect.service, fresh, effect.state)}.`,
+              },
+            ]
+          : []),
+        ...(owed.length > 0
+          ? [
+              {
+                key: `owed:${effect.service}`,
+                words: `${owedSettingsSaid(effect.service, owed, effect.state)}.`,
+              },
+            ]
+          : []),
+      ];
+    }),
+    ...notCarriedLines(plan?.notCarried ?? []),
+  ];
 }
 
 /** The services a plan deploys to, in HQ's order. */
@@ -241,8 +363,8 @@ export function releaseProcessOf(input: {
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
   readonly steps: ReadonlyArray<RolloutStep>;
-  /** Where production answers, without its scheme. */
-  readonly host?: string | undefined;
+  /** Where production is opened (`ReleaseProcess.frontDoor`). */
+  readonly frontDoor?: ReleaseProcess["frontDoor"];
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
   readonly mayRelease: boolean;
   /** Who may release, where the reader may not (`PROCESS_STEP.releaser`). */
@@ -275,7 +397,7 @@ export function releaseProcessOf(input: {
     ...(input.rollback === true ? { rollback: true } : {}),
     fixer: input.fixer,
     steps: input.steps,
-    ...(input.host === undefined ? {} : { host: input.host }),
+    ...(input.frontDoor === undefined ? {} : { frontDoor: input.frontDoor }),
     ...(input.why === undefined ? {} : { cause: input.why }),
     ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
   };

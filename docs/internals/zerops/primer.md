@@ -32,6 +32,8 @@
 - A project's **code standing** is how its code stands in HQ: in use, asked, kept (nothing placed,
   with code or only setup held), or being deleted.
 - A **recipe** describes how an application is built and run in its environments.
+- An application's **front door** is the part people open, named by its hostname in `front-door.yaml` on
+  its recipe's `main` (`zeropsio/mate-hq:docs/architecture/vocabulary.md`).
 - A **release** names a fixed selection of application code and configuration for production.
   A **rollback** is a release selecting earlier work.
 - A **login** is a coding agent's account access; its **signer** is the person who signed in with it.

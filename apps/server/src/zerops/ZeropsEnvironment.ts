@@ -30,7 +30,7 @@ export interface ZeropsEnvironment {
   /** Fully-qualified REST base, e.g. `https://api.app-prg1.zerops.io/api/rest/public`. */
   readonly apiBaseUrl: string;
   /**
-   * This container's own public origin (e.g. `https://zcp-26a7-8080.prg1.zerops.app`): the
+   * This container's own public origin (e.g. `https://zcp-2fa4-8080.prg1.zerops.app`): the
    * platform's `zeropsSubdomain`, which zcp's launch carries in from the live env store
    * (zcp `docs/mate-contract.md`, The environment). The HQ link presents it in its hello.
    */

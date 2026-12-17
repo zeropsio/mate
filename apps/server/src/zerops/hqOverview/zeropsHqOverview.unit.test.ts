@@ -354,6 +354,24 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | ? MATE_CHANGES_PROTOCOL.next → ? MATE_CHANGES_PROTOCOL.repos
+it("HO-CHANGESNEXT: The Mate reads changes at protocol 3 while its zcp lists change-next beside change-repos, and change-next without change-repos raises nothing; breaks: HQ never names a Mate whose zcp reads its next moves the one to repair its setup change, so a person is asked instead, or names one whose zcp reads only one repository", () => {
+  const protocolOf = (capabilities: ReadonlyArray<string>) =>
+    zcpChangesProtocol({
+      installed: "1.0.0",
+      latest: "1.0.0",
+      contract: 2,
+      updateAvailable: false,
+      checkedAt: "2026-12-10T10:00:00Z",
+      capabilities,
+    });
+  expect({
+    next: protocolOf(["change-numbers", "change-repos", "change-next"]),
+    repos: protocolOf(["change-numbers", "change-repos"]),
+    nextAlone: protocolOf(["change-numbers", "change-next"]),
+  }).toStrictEqual({ next: 3, repos: 2, nextAlone: 1 });
+});
+
 // witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return MATE_PREVIEWS_PROTOCOL.pools; → return MATE_PREVIEWS_PROTOCOL.wake;
 it("HO51: The overview says the Mate builds previews at protocol 3 while its zcp lists previews, previews-wake and pools-sleep, and at protocol 1 while it lists previews and pools-sleep without previews-wake; breaks: HQ refuses every wake of a Draft's asleep dev copy, or a person is offered a wake of previews no zcp wakes", () => {
   const protocolOf = (capabilities: ReadonlyArray<string>) =>
@@ -386,6 +404,31 @@ it("HO-STAGECHECK: The overview says the Mate builds previews at protocol 4 only
     check: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-check"]),
     pools: protocolOf(["previews", "previews-wake", "pools-sleep"]),
   }).toStrictEqual({ check: 4, pools: 3 });
+});
+
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | if (pools && capabilities.includes("previews-handover")) return MATE_PREVIEWS_PROTOCOL.handover; → if (pools) return MATE_PREVIEWS_PROTOCOL.handover;
+it("HO-HANDOVER: The overview says the Mate builds previews at protocol 5 only while its zcp lists previews-handover beside previews, previews-wake and pools-sleep; breaks: HQ holds every Draft of an updated Mate as needing a Mate update, or takes a handover from a Mate whose zcp still describes on every note", () => {
+  const protocolOf = (capabilities: ReadonlyArray<string>) =>
+    zcpPreviewsProtocol({
+      installed: "1.0.0",
+      latest: "1.0.0",
+      contract: 2,
+      updateAvailable: false,
+      checkedAt: "2026-12-17T10:00:00Z",
+      capabilities,
+    });
+  expect({
+    handover: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-handover"]),
+    withCheck: protocolOf([
+      "previews",
+      "previews-wake",
+      "pools-sleep",
+      "previews-check",
+      "previews-handover",
+    ]),
+    check: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-check"]),
+    noPools: protocolOf(["previews", "previews-wake", "previews-handover"]),
+  }).toStrictEqual({ handover: 5, withCheck: 5, check: 4, noPools: 2 });
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ({ role, count }) → ({ role, count: 1 })
@@ -1125,7 +1168,7 @@ it("HO15: A usage pause reaches HQ with its provider and its reset, or a null re
                   autoResume: true,
                 },
         },
-        { kind: "paused", resetsAt: reset === null ? null : Date.parse(reset) },
+        { kind: "paused" },
       ),
     ]);
     expect(overview.main?.refusal).toEqual({ turnId: null, provider: "Claude", resetsAt: reset });
@@ -1223,7 +1266,7 @@ it("HO48: zcp's status file replaces what runs for the application with the runs
     part: "appstage",
     host: "appstage",
     commit: "a".repeat(40),
-    address: "https://appstage-1df2-3000.prg1.zerops.app",
+    address: "https://appstage-a001-3000.prg1.zerops.app",
     state: "running",
   } as const;
   const preview = {
@@ -1253,6 +1296,138 @@ it("HO48: zcp's status file replaces what runs for the application with the runs
     expect(heldRuns(held, status ?? null), label).toEqual(expected);
     if (raw !== undefined) expect(status?.standup?.state, label).toBe("done");
   }
+});
+
+/**
+ * The runs value of zcp's status file with the pages of each service, as zcp's spec says it
+ * (docs/spec-mate.md §1.0a, §2.8e and §2.8g): built here until zcp records its status.runs.json
+ * with pages; replace it with that recording then.
+ */
+const RUNS_WITH_PAGES = {
+  dev: {
+    slot: "dev",
+    repo: "app",
+    part: "appdev",
+    host: "devpool-3",
+    branch: "orders",
+    commit: "c".repeat(40),
+    address: "https://devpool-3-a001-3000.prg1.zerops.app",
+    state: "running",
+    serviceId: "Sx3kQ0pLTgW1d2v4",
+    acquiredAt: "2026-12-16T09:30:00Z",
+    listeners: [
+      { server: "web", port: 3000, state: "running" },
+      { port: 5173, state: "building" },
+    ],
+    pages: {
+      state: "described",
+      name: "Orders",
+      usual: "shop",
+      pages: [
+        { key: "shop", purpose: "app", path: "/" },
+        {
+          key: "admin",
+          label: "Orders admin",
+          purpose: "admin",
+          path: "/admin?tab=orders",
+          port: 3000,
+          stated: { on: "2026-12-15", say: "The admin a shop keeper opens." },
+        },
+      ],
+    },
+    pagesAt: { commit: "c".repeat(40), dirty: true },
+  },
+  main: {
+    slot: "main",
+    repo: "app",
+    part: "appstage",
+    host: "appstage",
+    commit: "a".repeat(40),
+    address: "https://appstage-a001-3000.prg1.zerops.app",
+    state: "running",
+    serviceId: "Mn7Rq2cZTe0b8yHk",
+    appVersionId: "Av2Lp9xQRk1f3sDw",
+    pages: { state: "undescribed" },
+    pagesAt: { commit: "a".repeat(40) },
+  },
+  preview: {
+    slot: "preview",
+    repo: "app",
+    part: "appstage",
+    host: "appc15",
+    change: 15,
+    role: "changed",
+    commit: "b".repeat(40),
+    state: "building",
+    serviceId: "Pv5Kd8nWTa3c6zXq",
+  },
+} as const;
+
+// witness: apps/server/src/zerops/ZeropsZcpStatus.ts | return read ? { ...kept, pagesAt: at } : { ...kept, pages: PAGES_UNKNOWN }; → return { ...kept, pagesAt: at };
+it("HO-RUNSDOOR: Each run of zcp's status file reaches HQ with its service, version, acquisition, listeners and pages as zcp read them, a member that breaks HQ's rules for its kind of run left out and pages that cannot be trusted sent as unknown, and no run lost for either; breaks: one bad page of a dev copy makes HQ refuse every run of the Mate, or a stale read of a page file shows as its pages", () => {
+  const { dev, main, preview } = RUNS_WITH_PAGES;
+  const read = (runs: ReadonlyArray<unknown>) => parseZcpStatus({ version: 1, runs })?.runs;
+  const cases = [
+    { label: "whole", runs: [dev, main, preview], expected: [dev, main, preview] },
+    {
+      label: "pages of a preview",
+      runs: [{ ...preview, pages: main.pages, pagesAt: main.pagesAt }],
+      expected: [preview],
+    },
+    {
+      label: "a page path naming a credential",
+      runs: [
+        {
+          ...dev,
+          pages: { ...dev.pages, pages: [{ key: "shop", purpose: "app", path: "/?token=x" }] },
+        },
+      ],
+      expected: [{ ...dev, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "usual naming no page",
+      runs: [{ ...dev, pages: { ...dev.pages, usual: "cart" } }],
+      expected: [{ ...dev, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "pages with no commit read at",
+      runs: [{ ...main, pagesAt: undefined }],
+      expected: [{ ...main, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "a dirty read of main",
+      runs: [{ ...main, pagesAt: { commit: main.commit, dirty: true } }],
+      expected: [{ ...main, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "unknown pages with a read",
+      runs: [{ ...main, pages: { state: "unknown" } }],
+      expected: [{ ...main, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "an app version on dev, an acquisition on main",
+      runs: [
+        { ...dev, appVersionId: "Av2Lp9xQRk1f3sDw" },
+        { ...main, acquiredAt: "2026-12-16T09:30:00Z" },
+      ],
+      expected: [dev, main],
+    },
+    {
+      label: "a listener on port 0, a service id with a space",
+      runs: [
+        { ...dev, listeners: [{ port: 0, state: "running" }] },
+        { ...preview, serviceId: "not an id" },
+      ],
+      expected: [
+        { ...dev, listeners: undefined },
+        { ...preview, serviceId: undefined },
+      ],
+    },
+  ];
+  const defined = (run: object) =>
+    Object.fromEntries(Object.entries(run).filter(([, value]) => value !== undefined));
+  for (const { label, runs, expected } of cases)
+    expect(read(runs), label).toStrictEqual(expected.map(defined));
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | standup.state === "running" ? standup.startedAt : standup.endedAt → standup.state === "running" ? standup.endedAt : standup.endedAt

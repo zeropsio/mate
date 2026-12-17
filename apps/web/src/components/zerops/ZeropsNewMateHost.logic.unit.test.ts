@@ -17,7 +17,7 @@ const drawn = buildCanonicalGroupTree([placed], {
 }).groups;
 const structure = {
   apps: [
-    { id: "app-kept", name: "Tiger Team CRM" },
+    { id: "app-kept", name: "Acme Team CRM" },
     { id: "app-shop", name: "Shop as HQ lists it" },
   ],
 };
@@ -49,7 +49,7 @@ it("MN253: Add a Mate opens over a project HQ lists whether or not the menu draw
   expect(answers).toEqual([
     shop,
     shop,
-    { id: "app-kept", name: "Tiger Team CRM", coming: [], projects: [] },
+    { id: "app-kept", name: "Acme Team CRM", coming: [], projects: [] },
     "none",
     "none",
   ]);

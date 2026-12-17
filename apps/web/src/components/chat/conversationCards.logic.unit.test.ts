@@ -7,7 +7,7 @@ import {
 import { MessageId, TurnId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
@@ -104,13 +104,13 @@ it("CS13: A turn's change card is anchored to the row that draws it, the answer 
     mate: { name: "Lark", projectId: "p-lark" },
     timelineEntries,
   });
-  const drawn: DrawnWork = () => ({ cards: [eight], heads: [] });
+  const drawn: DrawnWork = () => ({ cards: [eight] });
   const holding = rows.filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(eight)));
   expect(holding.map((row) => row.id)).toEqual(["answer-filter"]);
 });
 
 // witness: apps/web/src/components/chat/conversationCards.logic.ts |   return `change:${change.appId}#${String(change.number)}`; →   return `change:#${String(change.number)}`;
-it("CS-ANCHORAPP: A change's card is anchored by its application and its number, so a press on another application's Draft of the same number finds no row in this conversation; breaks: a link chip to another application's Draft #8 scrolls to this application's #8 card", () => {
+it("CS-ANCHORAPP: A change's card is anchored by its application and its number, so a press on another application's Draft of the same number finds no row in this conversation; breaks: a link chip to another application's Draft #8, or the chip of a turn that worked on it before its Mate moved, scrolls to this application's #8 card", () => {
   const timelineEntries = [
     said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
     opened,
@@ -123,31 +123,9 @@ it("CS-ANCHORAPP: A change's card is anchored by its application and its number,
     mate: { name: "Lark", projectId: "p-lark" },
     timelineEntries,
   });
-  const drawn: DrawnWork = () => ({ cards: [eight], heads: [] });
+  const drawn: DrawnWork = () => ({ cards: [eight] });
   const elsewhere = changeAnchor({ appId: "before-the-move", number: 8 });
   expect(rows.filter((row) => rowCardAnchors(row, drawn).includes(elsewhere))).toEqual([]);
-});
-
-// witness: apps/web/src/components/chat/conversationCards.logic.ts |         : drawn(row.outcome).heads.map(changeAnchor); →         : [];
-it("CS-ONEDRAFT-HEADROW: Under One draft, a Draft whose reply head decides is claimed by the turn's record row, whose line draws that head, and no longer by its answer, which drops the card; a Draft its head does not decide stays with the answer; breaks: pressing the Draft's number lands at the answer's foot, where nothing is drawn, and Try and Accept stay out of view", () => {
-  const timelineEntries = [
-    said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
-    opened,
-    said("answer-filter", "10:05", "assistant", "The shop lists only what is in stock now."),
-  ];
-  const rows = deriveMessagesTimelineRows({
-    runCards: turnRunCards(timelineEntries),
-    isWorking: false,
-    activeTurnStartedAt: null,
-    mate: { name: "Lark", projectId: "p-lark" },
-    timelineEntries,
-  });
-  const holding = (drawn: DrawnWork) =>
-    rows
-      .filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(eight)))
-      .map((row) => row.kind);
-  expect(holding(() => ({ cards: [], heads: [eight] }))).toEqual(["record"]);
-  expect(holding(() => ({ cards: [eight], heads: [] }))).toEqual(["message"]);
 });
 
 /** A push of the turn's that left a change: of this application, or of another one's. */
@@ -186,7 +164,7 @@ const closed = (number: number, extra: Pick<HqChange, "task"> | object = {}): Hq
 });
 
 // witness: apps/web/src/components/chat/conversationCards.logic.ts |   return drawn === undefined ? [] : drawn(outcome).cards.map(changeAnchor); →   return (outcome.cards ?? []).map(({ number }) => changeAnchor({ appId: "app", number }));
-it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it draws that card, so a press on the change's number lands on a drawn card: a dropped Board task's change, a change of the setup repository, a change of another application, one HQ lists nowhere and one whose Work verdict is not read are claimed by no row; breaks: the press scrolls to a row that draws nothing and the person is left with a dead press", () => {
+it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it draws that card, so a press on the change's number lands on a drawn card: a setup change's card is drawn and claimed as a Draft's, while a dropped Board task's change, a change of another application, one HQ lists nowhere and one whose Work verdict is not read are claimed by no row; breaks: the press scrolls to a row that draws nothing and the person is left with a dead press", () => {
   const holder = openDraft(8);
   const setup = openDraft(9, { repos: [{ repo: RECIPE_REPO, hasHead: true }] });
   const unread = openDraft(3);
@@ -239,7 +217,7 @@ it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it dra
         );
   });
   expect(claimed).toEqual(drawn);
-  expect(claimed).toEqual([changeAnchor(eight)]);
+  expect(claimed).toEqual([changeAnchor(eight), changeAnchor({ appId: "app", number: 9 })]);
 });
 
 /** The Mate offered a release mid-run, then went on working: an offer, nothing waits on it. */

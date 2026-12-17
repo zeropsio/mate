@@ -732,6 +732,11 @@ export const HqNavigationReleaseOffer = Schema.Struct({
    */
   runs: Schema.optionalKey(Schema.Array(Schema.String)),
   elsewhere: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * With a `nothing-new` gate whose merged recipe commits change only tiers other than Production's:
+   * the next release takes them along; absent otherwise.
+   */
+  otherTiers: Schema.optionalKey(Schema.Boolean),
   /** The ask to release this candidate (`POST /api/apps/:appId/release/ask`); `null` for none. */
   asked: Schema.optionalKey(Schema.NullOr(HqReleaseAsk)),
   /**
@@ -861,6 +866,18 @@ export const HqNavigationApp = Schema.Struct({
    * Owner and Admins, and the people it names. Absent, or null: whoever may push merges.
    */
   mergers: Schema.optionalKey(Schema.NullOr(HqMergers)),
+  /**
+   * Whether this reader may start Put it live, by the verdict its start is decided by: a closed
+   * one's `reason` is the sentence a person reads (who can put it live, or that nothing is merged
+   * yet) and its `code` the verdict's reason (`not_app_merger`, `nothing_merged`, …). Sent only
+   * while the application has a release offer and no production; absent once a production stands.
+   */
+  putLive: Schema.optionalKey(HqDecision),
+  /**
+   * The hostname of its front door, the service people open, as `front-door.yaml` on its recipe's
+   * `main` names it (mate-hq `spec/structure.md`). Absent: it names none.
+   */
+  frontDoor: Schema.optionalKey(Schema.String),
   ...HqApplicationModes.fields,
   /**
    * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not

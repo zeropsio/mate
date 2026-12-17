@@ -28,6 +28,8 @@ export const UNREAD_PROJECT_RELEASE = Atom.make({
   known: false,
   offered: false,
   refused: false,
+  firstProduction: false,
+  putLive: false,
   count: 0,
   inFlight: null,
   suggestion: null,

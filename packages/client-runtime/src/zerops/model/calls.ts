@@ -1,4 +1,5 @@
 import { ImageOccurrence, type CallResultPage } from "@t3tools/contracts";
+import { shownCallInput } from "@t3tools/shared/changeHandover";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 /**
@@ -37,11 +38,6 @@ const RAW_ROW_STATUSES: ReadonlySet<string> = new Set([
   "declined",
   "stopped",
 ]);
-
-const isNonEmptyObject = (value: unknown): value is Record<string, unknown> => {
-  const record = readRecord(value);
-  return record !== undefined && Object.keys(record).length > 0;
-};
 
 /** Claude's own raw tool result text: a string `content`, or the first text block of an SDK content array. */
 function extractRawResultText(result: unknown): string | undefined {
@@ -284,10 +280,10 @@ function buildCall(group: CallGroup, runningTurnId: string | null): ZeropsCall {
   let input: Record<string, unknown> = {};
   for (const row of rows) {
     const data = readRecord(row.payload.data);
-    // Claude's call carries its arguments as `input`; Codex's tool item as `item.arguments`.
-    const candidate = data?.input ?? readRecord(data?.item)?.arguments;
-    if (isNonEmptyObject(candidate)) {
-      input = candidate;
+    // Its arguments as its row keeps them (`shownCallInput`): `input`, or Codex's `item.arguments`.
+    const candidate = shownCallInput(data);
+    if (candidate !== undefined) {
+      input = { ...candidate };
     }
   }
 

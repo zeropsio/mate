@@ -101,8 +101,12 @@ export function productionRuns(input: {
     ]);
     runs.set(hostname, sha === undefined ? { kind: "untold" } : { kind: "commit", sha });
   }
+  // A service the account does not list runs what HQ records it last deployed there; only one HQ
+  // holds no live deploy of is untold.
   for (const hostname of input.named) {
-    if (!runs.has(hostname)) runs.set(hostname, { kind: "untold" });
+    if (runs.has(hostname)) continue;
+    const sha = input.deploys.get(hostname)?.live?.sha ?? null;
+    runs.set(hostname, sha === null ? { kind: "untold" } : { kind: "commit", sha });
   }
   return runs;
 }

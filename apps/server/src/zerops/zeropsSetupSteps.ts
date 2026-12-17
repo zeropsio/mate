@@ -31,9 +31,6 @@ import type { RuntimesState, StandUpState, ZcpProcess, ZcpStatus } from "./Zerop
 
 /* ------------------------------------------------------------ the stand-up */
 
-/** The ask, word for word, as the browser has sent it (`apps/web/src/zerops/mateStandUp.ts`). */
-export const STAND_UP_MESSAGE = "Stand up development of the project.";
-
 const STAND_UP_ID_PREFIX = "mate-standup-";
 
 /**

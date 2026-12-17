@@ -67,7 +67,7 @@ it("PJ-PARTDOOR: A merged change's part that runs with no address zcp reports sa
   const web = { ports: [{ port: 3000, scheme: "http" }] };
   for (const input of liveZerops({
     running: [],
-    projects: [{ id: WREN, publicZone: "1df2.prg1-zerops.zone", zeropsSubdomainHost: "1df2" }],
+    projects: [{ id: WREN, publicZone: "a001.prg1-zerops.zone", zeropsSubdomainHost: "a001" }],
     services: [
       { id: "appstage", projectId: WREN, subdomainAccess: true, ...web },
       { id: "webstage", projectId: WREN, subdomainAccess: false, ...web },

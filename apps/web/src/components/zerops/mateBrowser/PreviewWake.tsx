@@ -7,7 +7,8 @@ import { usePreviewWake } from "./usePreviewWake";
 /**
  * An asleep preview or Draft its Mate wakes, where its page would load (the Browser, a Draft's
  * pane): opening it wakes it, and its page loads once its run says it runs (`usePreviewWake`). A
- * refusal, or a wake that has not woken it in its time, is said with Try again.
+ * refusal, or a wake that has not woken it in its time, is said with Try again. Waking… counts how
+ * long the wake has taken, as zcp's starting page goes on counting.
  */
 export function PreviewWake({
   address,
@@ -33,11 +34,22 @@ export function PreviewWake({
       size="page"
       title={waking ? "Waking…" : "Asleep"}
     >
-      {waking
-        ? `${address.tab} was asleep. It opens here once it runs.`
-        : view.kind === "refused"
-          ? view.reason
-          : `${address.tab} hasn't woken yet.`}
+      {view.kind === "waking" ? (
+        <>
+          <span className="block">{address.tab} was asleep. It opens here once it runs.</span>
+          {view.elapsed === undefined ? null : (
+            <span className="block tabular-nums" data-mate-wake-elapsed="">
+              {view.elapsed}
+            </span>
+          )}
+        </>
+      ) : waking ? (
+        `${address.tab} was asleep. It opens here once it runs.`
+      ) : view.kind === "refused" ? (
+        view.reason
+      ) : (
+        `${address.tab} hasn't woken yet.`
+      )}
     </EmptyState>
   );
 }

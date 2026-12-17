@@ -38,7 +38,7 @@ const main = (repo: string, part: string, state: HqRun["state"], commit = MAIN):
   part,
   host: part,
   commit,
-  address: `https://${part}-1df2-3000.prg1.zerops.app`,
+  address: `https://${part}-a001-3000.prg1.zerops.app`,
   state,
 });
 
@@ -50,7 +50,7 @@ const devCopy: HqRun = {
   host: "appdev",
   change: 12,
   commit: null,
-  address: "https://appdev-1df2-3000.prg1.zerops.app",
+  address: "https://appdev-a001-3000.prg1.zerops.app",
   state: "running",
 };
 
@@ -86,7 +86,7 @@ const stageRoutings = stageServices.map((service, index) => ({
     isEditable: false,
     domains: [
       {
-        domainName: `${service.name}-3847-${String(3000 + index)}.prg1.zerops.app`,
+        domainName: `${service.name}-616b-${String(3000 + index)}.prg1.zerops.app`,
         dnsCheckStatus: "OK",
         sslStatus: "ACTIVE",
       },

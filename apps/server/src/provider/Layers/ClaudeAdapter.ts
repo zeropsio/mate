@@ -55,14 +55,14 @@ import {
   readClaudeThreadRegistries,
   resolveClaudeThreadSetup,
 } from "../../spi/claudeThreadProfile.ts";
-import { claudeMcpControl, type ClaudeMcpQuery } from "../../spi/mcpControl.ts";
+import { claudeMcpControl, mcpSessionId, type ClaudeMcpQuery } from "../../spi/mcpControl.ts";
 import { makeClaudeTurnUsage } from "../../spi/responseUsage.ts";
 
-/** A session as the MCP tab's hook sees it. */
-const claudeMcpSession = (context: {
-  readonly query: ClaudeMcpQuery;
-  readonly profiled: boolean;
-}) => ({ runtime: context.query, profiled: context.profiled });
+/** A session as the MCP tab's hook sees it: the thread it runs and its start are its identity. */
+const claudeMcpSession = (
+  threadId: string,
+  context: { readonly query: ClaudeMcpQuery; readonly profiled: boolean },
+) => ({ id: mcpSessionId(threadId, context), runtime: context.query, profiled: context.profiled });
 import { resolveClaudeSdkExecutablePath } from "../Drivers/ClaudeExecutable.ts";
 import { makeClaudeEnvironment } from "../Drivers/ClaudeHome.ts";
 import { rememberTurnPictures } from "../../providerPictures.ts";
@@ -1160,9 +1160,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     mcp: claudeMcpControl({
       get: (threadId) => {
         const context = sessions.get(threadId);
-        return context === undefined || context.stopped ? undefined : claudeMcpSession(context);
+        return context === undefined || context.stopped
+          ? undefined
+          : claudeMcpSession(threadId, context);
       },
-      all: () => [...sessions.values()].filter((context) => !context.stopped).map(claudeMcpSession),
+      all: () =>
+        [...sessions.entries()]
+          .filter(([, context]) => !context.stopped)
+          .map(([threadId, context]) => claudeMcpSession(threadId, context)),
     }),
     get streamEvents() {
       return Stream.fromQueue(runtimeEventQueue);

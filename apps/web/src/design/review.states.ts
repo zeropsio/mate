@@ -40,6 +40,8 @@ export default {
     { id: "B-merge-waits", label: "Merges when ready" },
     { id: "B-merge-waits-unread", label: "Merges when ready, checks unread" },
     { id: "B-merge-waits-review", label: "Waiting for a GitHub review" },
+    { id: "B-merge-waits-setup", label: "Merges once the code it needs is merged" },
+    { id: "B-merge-waits-setup-with", label: "Merges once #12 is merged" },
     { id: "B-conflict", label: "Clashes with main" },
     { id: "B-conflict-waiting", label: "Conflict notice waiting" },
     { id: "B-conflict-told", label: "Mate was told about the conflict" },

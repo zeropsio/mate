@@ -13,6 +13,7 @@ import type { ApplicationPlaces } from "~/components/zerops/system/useApplicatio
 import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork";
 import { DevLine } from "~/components/zerops/primitives/DraftRow";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
+import { useFrontDoorAsk } from "~/zerops/frontDoorAsk";
 import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useProjectOffers } from "~/zerops/projectDoor";
 
@@ -49,7 +50,8 @@ export function PlacesSection({
   /** Moments on the reader's clock (`useAddressTime`). */
   readonly when: (at: string | undefined) => string | undefined;
 }) {
-  const rows = useAtomValue(placeRowsAtom(groupId));
+  const frontDoor = useFrontDoorAsk(groupId);
+  const rows = useAtomValue(placeRowsAtom(groupId, frontDoor.asker));
   if (place !== undefined && sub !== undefined)
     return (
       <PlaceSubPage
@@ -64,6 +66,7 @@ export function PlacesSection({
     return <PlacePage groupId={groupId} place={place} rows={rows} when={when} />;
   return (
     <PlacesCards
+      askFrontDoor={frontDoor.ask}
       askRead={askRead}
       devLine={<PlacesDevLine application={application} groupId={groupId} />}
       groupId={groupId}
@@ -87,12 +90,15 @@ function PlacesDevLine({
 
 function PlacesCards({
   devLine,
+  askFrontDoor,
   askRead,
   groupId,
   rows,
   when,
 }: {
   readonly devLine: ReactNode;
+  /** Writes the asked Mate's composer with the place's parts (`useFrontDoorAsk`). */
+  readonly askFrontDoor: (action: PlaceRowAction) => void;
   readonly askRead: (projectId: string) => void;
   readonly groupId: string;
   readonly rows: PlaceRowsRead;
@@ -105,6 +111,7 @@ function PlacesCards({
   const devSums = mates.read === "known" && mates.cards.length > 1;
   const onAction = (action: PlaceRowAction) => {
     if (action.kind === "addStage") openAddStage(groupId);
+    else if (action.kind === "askFrontDoor") askFrontDoor(action);
     else if (action.environmentId !== undefined) askRead(action.environmentId);
   };
   return (

@@ -12,8 +12,8 @@ it("ZV502: A change keeps the tag of its landed release after a newer one while 
     stands: { stage: true, release: null, reason: null, liveIn: "v0.1.9", since: "v0.1.9" },
   };
   const ended = [
-    { tag: "v0.1.11", outcome: "failed", endedAt: "2026-12-03T07:30:12Z" },
-    { tag: "v0.1.9", outcome: "live", endedAt: firstLiveAt },
+    { tag: "v0.1.11", outcome: "failed" },
+    { tag: "v0.1.9", outcome: "live", liveAt: firstLiveAt },
   ] as const;
   expect(changeLiveRelease(work, ended)).toEqual({ tag: "v0.1.9", at: firstLiveAt });
   expect(changeLiveRelease({ ...work, state: "merged" }, ended)).toBeUndefined();

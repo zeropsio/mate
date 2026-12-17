@@ -12,11 +12,11 @@ import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/cha
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { cardStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { revisionKey } from "@t3tools/client-runtime/zerops/model";
 import { handedChanges } from "../../design/handed-work.fixtures";
 import { drawsChangeCard } from "./drawnWork";
 import type { OutcomeModel } from "./conversation.logic";
@@ -107,6 +107,260 @@ const acceptedDraft = navigationStandingLiteral(
   standingLiterals.mergeableAuthor,
 );
 const { work: _work, ...acceptedNavigation } = acceptedDraft;
+
+/** Opal's setup change #9 as navigation lists it with its Work verdict, in HQ's standing. */
+function setupChange(
+  state: "making" | "checked",
+  answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
+): HqNavigationChange & Pick<HqChange, "work"> {
+  const title = "Production for the shop: adds the api part";
+  return {
+    ...navigationStandingLiteral(9, title, answer),
+    repos: [{ repo: RECIPE_REPO, hasHead: true }],
+    work: { key: "c:9", title, state, stands: null, ask: null },
+  };
+}
+
+/** Where the card of a setup change stands for Ada: its stop, its steps, its presses, its tiles. */
+function setupCard(rows: ReadonlyArray<HqNavigationChange>, details: ReadonlyArray<HqChange>) {
+  const process = changeRow({ number: 9 }, handedOf(rows, details))?.change?.work.process;
+  if (process == null) return null;
+  const ada = { person: { id: "ada", name: "Ada" }, now: 0, clock: reader.clock };
+  const card = changeCard(process, ada, { number: 9, app: "Shop", production: true });
+  const steps = processSteps(process, ada).steps;
+  const last = steps.at(-1);
+  return {
+    stop: cardStanding(process).stopName,
+    steps: steps.map((step) => `${step.key}:${step.kind === "step" ? step.mark : "you"}`),
+    presses: card.presses.map(({ act }) => act),
+    tiles: card.sites !== undefined,
+    // The last step's actor and remark, where it names them.
+    ...(last?.kind === "step" && last.actor?.kind === "role" ? { by: last.actor.name } : {}),
+    ...(last?.kind === "step" && last.remark !== undefined ? { remark: last.remark } : {}),
+  };
+}
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     setup: isRecipeChange({ repos: change.repos ?? [] }), →     setup: false,
+it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation through every moment HQ gives it, never as a Draft: HQ merging it by itself, HQ's merge waiting for the change that brings the setup it builds on with Merge exactly where HQ offers it, its Mate repairing it, the reader's Merge only where HQ asks them, the review HQ asks of what it can't land, its Mate gone or placed but never told, of the reader by name or among every eligible merger HQ names, or of another person, with Merge and Drop exactly where HQ offers the reader them, or HQ letting nobody merge it, which it says, with Drop exactly where HQ offers it, then merged; breaks: a setup change the Mate opened and described has no card, its card offers Accept, an Accepted step, a Preview check or a Preview that never builds, or a setup wait's Merge names nobody and stands where HQ offers no Merge, or a review asked of several mergers, or of another person, offers no Drop HQ offers, or one HQ lets nobody merge says nothing of it or offers no Drop HQ offers", () => {
+  const open = (
+    state: "making" | "checked",
+    answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
+  ) => {
+    const listed = setupChange(state, answer);
+    return setupCard([listed], [changeDetailLiteral(listed)]);
+  };
+  const plain = { draft: null, change: null };
+  const mergeable = { draft: null, change: { kind: "mergeable" as const } };
+  const waitsSetup = {
+    draft: null,
+    change: { kind: "merge-waits" as const, reason: "setup" as const, with: 12 },
+  };
+  const listed = setupChange("checked", { standing: mergeable, may: ["review"], asks: false });
+  const merged: HqChange = {
+    ...changeDetailLiteral(listed),
+    state: "merged",
+    standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+    mergedAt: "2026-01-15T08:20:00.000Z",
+    work: {
+      key: "c:9",
+      title: listed.title,
+      state: "merged",
+      stands: {
+        stage: true,
+        release: "not-carried",
+        reason: "not-production",
+        liveIn: null,
+        since: null,
+      },
+    },
+  };
+  expect([
+    open("making", {
+      standing: plain,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: null, move: "wait-core" },
+    }),
+    open("making", {
+      standing: plain,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: "mate", move: "describe" },
+    }),
+    open("checked", {
+      standing: { draft: null, change: { kind: "conflict", notice: "waiting" } },
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: "mate", move: "merge-main" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: null, move: "wait-core" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "merge", "drop"],
+      asks: true,
+      next: { who: ["ada"], move: "merge" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: "mergers", move: "merge" },
+    }),
+    open("checked", {
+      standing: waitsSetup,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: null, move: "wait-setup" },
+    }),
+    open("checked", {
+      standing: waitsSetup,
+      may: ["review", "merge", "drop"],
+      asks: false,
+      next: { who: null, move: "wait-setup" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "merge", "drop"],
+      asks: true,
+      next: { who: ["ada"], move: "review" },
+    }),
+    // Its Mate is placed but never told: HQ asks the same review, with Drop alone where it can't merge.
+    open("making", {
+      standing: plain,
+      may: ["review", "drop"],
+      asks: true,
+      next: { who: ["ada"], move: "review" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review"],
+      asks: true,
+      next: { who: ["ada"], move: "review" },
+    }),
+    // Its Mate is gone with no owner to ask: HQ names every eligible merger, the reader among them.
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "merge", "drop"],
+      asks: false,
+      next: { who: ["bo", "ada"], move: "review" },
+    }),
+    open("making", {
+      standing: plain,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: ["bo", "ada"], move: "review" },
+    }),
+    // HQ asks another merger, its Mate's owner: the reader keeps what HQ offers them.
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "merge", "drop"],
+      asks: false,
+      next: { who: ["bo"], move: "review" },
+    }),
+    // Its Mate won't repair it and HQ lets nobody merge it: no move, and Drop only where HQ offers it.
+    open("checked", { standing: mergeable, may: ["review", "drop"], asks: false, next: null }),
+    open("checked", { standing: mergeable, may: ["review"], asks: false, next: null }),
+    setupCard([], [merged]),
+  ]).toEqual([
+    {
+      stop: "In progress",
+      steps: ["build:done", "merge:running"],
+      presses: [],
+      tiles: false,
+      by: "HQ",
+    },
+    {
+      stop: "In progress",
+      steps: ["build:done", "fix:running", "merge:waiting"],
+      presses: [],
+      tiles: false,
+      by: "HQ",
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "fix:running", "merge:waiting"],
+      presses: [],
+      tiles: false,
+      by: "HQ",
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:running"],
+      presses: [],
+      tiles: false,
+      by: "HQ",
+    },
+    { stop: "In review", steps: ["build:done", "merge:you"], presses: ["merge"], tiles: false },
+    { stop: "In review", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:waiting"],
+      presses: [],
+      tiles: false,
+      by: "HQ",
+      remark: "Lands once #12 is merged",
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:waiting"],
+      presses: ["merge"],
+      tiles: false,
+      by: "HQ",
+      remark: "Lands once #12 is merged",
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:you"],
+      presses: ["merge", "drop"],
+      tiles: false,
+    },
+    {
+      stop: "In progress",
+      steps: ["build:done", "merge:waiting"],
+      presses: ["drop"],
+      tiles: false,
+    },
+    { stop: "In review", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:you"],
+      presses: ["merge", "drop"],
+      tiles: false,
+    },
+    {
+      stop: "In progress",
+      steps: ["build:done", "merge:waiting"],
+      presses: ["drop"],
+      tiles: false,
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:you"],
+      presses: ["merge", "drop"],
+      tiles: false,
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:waiting"],
+      presses: ["drop"],
+      tiles: false,
+      remark: "Nobody here may merge it",
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:waiting"],
+      presses: [],
+      tiles: false,
+      remark: "Nobody here may merge it",
+    },
+    { stop: "Merged", steps: ["in-main:done", "stage-build:done"], presses: [], tiles: false },
+  ]);
+});
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |   const work = change === undefined ? undefined : detail?.work; →   const work = navigation === undefined ? detail?.work : undefined;
 it("CS28: An open change's card in the conversation stands where the Work verdict on its detail record stands, the record its pill and sheet read: an accepted Draft HQ checked stands In review; breaks: the card reads In progress with a bare Accept while the pill and the sheet say In review", () => {
@@ -303,7 +557,7 @@ it("CS30: A reply whose run left a change draws no page its run checked under it
       key: "take-1",
       src: "mate-asset:take-1",
       caption: "/",
-      page: "apppool-3d0d-4001.prg1.zerops.app/",
+      page: "apppool-75ef-4001.prg1.zerops.app/",
       device: null,
       failed: false,
       ratio: 1.6,
@@ -436,84 +690,6 @@ it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep st
   expect(asleep).toMatchObject({ mark: "asleep", words: "Asleep", action: null, url: null });
   const [broken] = resultRows(outcome, stopped(false)).filter((row) => row.service === "webpool");
   expect(broken).toMatchObject({ group: "broken", action: { kind: "fix" } });
-});
-
-// witness: apps/web/src/components/chat/runResult.logic.ts |     if (facts.oneDraft !== true) return [row]; →     if (facts.oneDraft === true) return [row];
-it("CS-ONEDRAFT-HEAD: Under a One draft Mate the author's ready Draft rides its reply's head, whose Accept decides only while HQ's revision is the one that reply saved, and a Step by step Mate's reply keeps its card as on main; breaks: a Step by step Mate loses its card, or an older reply's head accepts a later revision", () => {
-  const revision = { heads: { web: "b".repeat(40) }, text: "phone taps", state: "ready" as const };
-  const record = {
-    ...navigationStandingLiteral(2, "Phone taps", standingLiterals.readyAcceptFirst),
-    authorUserId: "ada",
-    revision,
-  };
-  // The author comes from the detail HQ answers for the Drafts a conversation shows.
-  const read = handedOf([record], [{ ...changeDetailLiteral(record), revision }]);
-  const saved = revisionKey(revision.heads, revision.text);
-  const head = (oneDraft: boolean, own: string) =>
-    resultRows(
-      {
-        live: [],
-        created: [],
-        notDone: [],
-        planLeft: [],
-        changes: [],
-        activity: [],
-        later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
-        cards: [{ number: 2, revision: own }],
-      } as unknown as OutcomeModel,
-      { changes: read, ...(oneDraft ? { oneDraft: true as const } : {}) },
-    ).flatMap((row) => (row.change?.head === undefined ? [] : [row.change.head]));
-  expect({
-    stepByStep: head(false, saved),
-    current: head(true, saved).map(({ offer, decides }) => [offer, decides]),
-    older: head(true, revisionKey(revision.heads, "earlier")).map(({ decides }) => decides),
-  }).toEqual({ stepByStep: [], current: [["accept", true]], older: [false] });
-});
-
-// witness: apps/web/src/components/chat/runResult.logic.ts |       process.changing === true || →       process.changing === false ||
-it("CS-ONEDRAFT-HEADCARD: Under One draft a Draft its Mate is changing keeps its card, so no head offers Accept on the save being replaced, and a combined Draft's head says what it includes beside the press; breaks: Accept on a reply head merges the previous save while the card says the Mate is editing, or merges the Drafts combined into it unseen", () => {
-  const revision = {
-    heads: { web: "c".repeat(40) },
-    text: "phone polish",
-    state: "ready" as const,
-  };
-  const record = {
-    ...navigationStandingLiteral(25, "Phone polish", standingLiterals.readyAcceptFirst),
-    holds: [{ number: 21, admitted: "combined" as const }],
-    authorUserId: "ada",
-    revision,
-  };
-  const read = handedOf([record], [{ ...changeDetailLiteral(record), revision }]);
-  const saved = revisionKey(revision.heads, revision.text);
-  const rows = (atWork: boolean) =>
-    resultRows(
-      {
-        live: [],
-        created: [],
-        notDone: [],
-        planLeft: [],
-        changes: [],
-        activity: [],
-        later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
-        cards: [{ number: 25, revision: saved }],
-      } as unknown as OutcomeModel,
-      {
-        changes: {
-          ...read,
-          reading: {
-            ...read.reading,
-            changes: read.reading.changes.map((change) =>
-              atWork ? { ...change, atWork: "changing" as const } : change,
-            ),
-          },
-        },
-        oneDraft: true as const,
-      },
-    ).flatMap((row) => (row.change === undefined ? [] : [row.change.head ?? "card"]));
-  expect({ idle: rows(false), editing: rows(true) }).toEqual({
-    idle: [expect.objectContaining({ decides: true, includes: [21] })],
-    editing: ["card"],
-  });
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |   for (const name of outcome.created.flatMap((subject) => subject.split(/,\s*/u))) { →   for (const name of outcome.created) {

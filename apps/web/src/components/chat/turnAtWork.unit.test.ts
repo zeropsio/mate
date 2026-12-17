@@ -23,6 +23,9 @@ import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 
 const key = { environmentId: "e1", conversationId: "c1" };
 const r = (n: number) => `c1/r/${n}`;
+/** The Drafts numbered, of the application the hand-overs below name. */
+const D = (...numbers: ReadonlyArray<number>) =>
+  numbers.map((number) => ({ appId: "project", number }));
 const T = 1_760_000_000_000;
 const s = (sec: number) => T + sec * 1000;
 
@@ -62,7 +65,7 @@ const conversation = (
         kind: "working",
         since: s(0),
         waitsOnHelpers: false,
-        ...(about.length === 0 ? {} : { about }),
+        ...(about.length === 0 ? {} : { about: D(...about) }),
       },
       activeRunId: atWork.id,
       latestRun: { id: atWork.id, end: null, endedAt: null },
@@ -98,9 +101,9 @@ const named = (records: EngineRecords, notices: ReadonlyArray<TimelineEntry> = [
   };
 };
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |           card.workingOn = (card.about ?? []).filter((number) => rowWorksOn.has(number)); →           card.workingOn = [...rowWorksOn];
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |           card.workingOn = (card.about ?? []).filter((draft) => →           card.workingOn = rowWorksOn.filter((draft) =>
 it("CS-HEADATWORK: A turn at work names on its head the Drafts its own runs are about of those its row says its runs at work are about, which every Draft's card holds as being changed: a free message beside a Draft an earlier turn worked on names none, an aimed one with a steer aimed at another names both, the Mate's own turn after a hidden compaction names the aimed run's, and a free message while an earlier aimed turn's build still runs names none while that Draft's card holds; breaks: a free turn's working head names the Draft another turn handed over and left a build running for", () => {
-  const opened = ended(1, { about: [5] });
+  const opened = ended(1, { about: D(5) });
   const said = (n: number, text: string) => ({
     ...personItem(r(n), 1, text),
     seq: n * 10,
@@ -144,7 +147,7 @@ it("CS-HEADATWORK: A turn at work names on its head the Drafts its own runs are 
     ),
     steered: named(
       conversation(
-        [opened, running(2, { about: [5, 6] })],
+        [opened, running(2, { about: D(5, 6) })],
         [...opener, said(2, "The hydration flickers"), wrote(2)],
         [5, 6],
       ),
@@ -157,9 +160,9 @@ it("CS-HEADATWORK: A turn at work names on its head the Drafts its own runs are 
             trigger: { kind: "wake", cause: "compaction", wakeId: null },
             joins: r(1),
             maintenance: true,
-            about: [5],
+            about: D(5),
           } as never),
-          running(3, { ...selfTurn(2), about: [5] }),
+          running(3, { ...selfTurn(2), about: D(5) }),
         ],
         [...opener, wrote(3)],
         [5],
@@ -180,7 +183,7 @@ it("CS-HEADATWORK: A turn at work names on its head the Drafts its own runs are 
   });
 });
 
-// witness: apps/web/src/components/chat/conversation.logic.ts |         ? turnSubject(card.workingOn.map((number) => ({ number }))) →         ? turnSubject(card.workingOn.flatMap((number) => (number === 5 ? [] : [{ number }])))
+// witness: apps/web/src/components/chat/conversation.logic.ts |         ? turnSubject(card.workingOn) →         ? turnSubject(card.workingOn.filter((draft) => draft.number !== 5))
 it("CS-HEADMERGED: A Draft merged while a turn aimed at it works stays on that turn's head while it works and once it is over, as what the turn worked on; breaks: the working head drops the Draft as HQ says it merged, and the finished head names it again", () => {
   const aimed = [
     { ...personItem(r(1), 1, "Fix #5's hydration"), seq: 10, at: s(10) },
@@ -197,8 +200,8 @@ it("CS-HEADMERGED: A Draft merged while a turn aimed at it works stays on that t
       at: new Date(s(12)).toISOString(),
     },
   } as never;
-  const working = conversation([running(1, { about: [5] })], aimed, [5]);
-  const over = { runs: [ended(1, { about: [5] })], items: aimed };
+  const working = conversation([running(1, { about: D(5) })], aimed, [5]);
+  const over = { runs: [ended(1, { about: D(5) })], items: aimed };
   expect({
     working: named(working, [merged]).heads,
     over: named(
@@ -215,7 +218,7 @@ it("CS-HEADMERGED: A Draft merged while a turn aimed at it works stays on that t
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |           (atWork || row.value.state.kind === "waiting") && →           atWork &&
 it("CS-HEADWAITING: A turn waiting on the person's approval names on its head what it would at work, its own runs' share of what its row says its runs at work are about, never a Draft a helper of it handed over before it waits; breaks: the waiting head names a Draft its card offers to accept", () => {
-  const opened = ended(1, { about: [5] });
+  const opened = ended(1, { about: D(5) });
   const opener = [
     { ...personItem(r(1), 1, "Add server rendering"), seq: 10, at: s(10) },
     { ...noteItem(r(1), 2, "On it."), seq: 11, at: s(11) },
@@ -250,7 +253,7 @@ it("CS-HEADWAITING: A turn waiting on the person's approval names on its head wh
         kind: "waiting",
         on: "approval",
         words: null,
-        ...(about.length === 0 ? {} : { about }),
+        ...(about.length === 0 ? {} : { about: D(...about) }),
       },
       activeRunId: run.id,
       latestRun: { id: run.id, end: null, endedAt: null },
@@ -258,7 +261,7 @@ it("CS-HEADWAITING: A turn waiting on the person's approval names on its head wh
   });
   expect({
     free: named(waiting(running(2), [])),
-    aimed: named(waiting(running(2, { about: [5] }), [5])),
+    aimed: named(waiting(running(2, { about: D(5) }), [5])),
   }).toEqual({
     free: { heads: [[5], []], cards: [] },
     aimed: { heads: [[5], [5]], cards: [5] },

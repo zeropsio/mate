@@ -374,7 +374,7 @@ import {
 } from "./chat/ConversationOpeningStage";
 import { useWarmTimelineAsk } from "./chat/warmTimeline";
 import { useChangesLeft } from "./chat/timelineContext";
-import { useChangesLeftByTurn } from "./chat/useCrewRunEnds";
+import { useDraftsLeftByTurn } from "./chat/useCrewRunEnds";
 import { shouldTypeToFocusComposer } from "./chat/typeToFocus";
 import { rememberTimelineInset, rememberedTimelineInset } from "./chat/timelineInsets";
 import { resolveTimelineIsAtEnd, type MateAway } from "./chat/MessagesTimeline.logic";
@@ -1590,7 +1590,7 @@ function ConversationView(props: ChatViewProps) {
   );
   useRunningBuildDemand(zeropsBuilds.projectId, zeropsThreadModel.running);
   const changesLeft = useChangesLeft(zeropsThreadModel.entries);
-  const turnsLeft = useChangesLeftByTurn(zeropsThreadModel.entries);
+  const turnsLeft = useDraftsLeftByTurn(zeropsThreadModel.entries);
   // The conversation's MCP proposals: its Tools sheet lists the ones still waiting on the person.
   const mcpProposals = useMemo(
     () =>
@@ -6002,7 +6002,6 @@ function ConversationView(props: ChatViewProps) {
                               composerRef={composerRef}
                               composerDraftTarget={composerDraftTarget}
                               environmentId={environmentId}
-                              mateAppId={activeMateRow.application?.id}
                               routeKind={routeKind}
                               routeThreadRef={routeThreadRef}
                               draftId={draftId}

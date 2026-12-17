@@ -4,9 +4,11 @@
  * turn that last left it (opened, pushed or described its Draft): a later turn that works on it
  * again carries it down, talk about something else leaves it where it is. The card of work with no
  * Draft yet stands at the latest turn: the work stays open there until a Draft holds it or it is
- * dropped. A change's work began at the earliest turn that changed files after the latest turn
- * before it that left a change, from the latest task's opening on: its Worked time counts from
- * there, so a turn that worked on an earlier Draft is never counted to a later one.
+ * dropped. A Draft's work began at the earliest turn that changed files after the latest turn
+ * before it that left a Draft, from the latest task's opening on: its Worked time counts from
+ * there, so a turn that worked on an earlier Draft is never counted to a later one. A setup change
+ * is its turn's own proposal: its work is the turn its card stands at alone, and it ends no Draft's
+ * earlier work.
  * Whether a card exists is HQ's to say; placing only says where.
  */
 
@@ -19,6 +21,8 @@ export interface PlacementTurn {
   readonly opensTask: boolean;
   /** The changes it left, "repository#number", in the order it left them. */
   readonly left: ReadonlyArray<string>;
+  /** The setup changes among them: zcp's group-recipe proposed them. */
+  readonly setup: ReadonlyArray<string>;
 }
 
 export interface WorkPlacement {
@@ -33,6 +37,7 @@ export interface WorkPlacement {
 export function placeWork(turns: ReadonlyArray<PlacementTurn>): WorkPlacement {
   const firstLeft = new Map<string, number>();
   const lastLeft = new Map<string, number>();
+  const setup = new Set(turns.flatMap((turn) => turn.setup));
   turns.forEach((turn, index) => {
     for (const key of turn.left) {
       if (!firstLeft.has(key)) firstLeft.set(key, index);
@@ -50,9 +55,15 @@ export function placeWork(turns: ReadonlyArray<PlacementTurn>): WorkPlacement {
   const changes = new Map<string, string>();
   const began = new Map<string, string>();
   for (const [key, first] of firstLeft) {
-    // The latest turn before its first that left a change: the work up to it was that change's.
-    const left = turns.findLastIndex((turn, index) => index < first && turn.left.length > 0);
     changes.set(key, turns[lastLeft.get(key)!]!.key);
+    if (setup.has(key)) {
+      began.set(key, turns[lastLeft.get(key)!]!.key);
+      continue;
+    }
+    // The latest turn before its first that left a Draft: the work up to it was that Draft's.
+    const left = turns.findLastIndex(
+      (turn, index) => index < first && turn.left.some((change) => !setup.has(change)),
+    );
     began.set(key, turns[beganIn(left, first)]!.key);
   }
   return { changes, began, draftless: turns.at(-1)?.key ?? null };

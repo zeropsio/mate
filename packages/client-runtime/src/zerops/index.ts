@@ -64,7 +64,6 @@ export {
   type ZeropsProjectOrder,
 } from "./groups.ts";
 export {
-  tierProjectVariables,
   recipeTierServices,
   recipeTierServiceTypes,
   recipeTierRunning,
@@ -185,6 +184,7 @@ export {
 export {
   MANAGED_WORDS,
   RUNTIME_WORDS,
+  serviceKindWords,
   serviceTypeWords,
   typeWord,
   type VaultServiceKind,
@@ -393,11 +393,18 @@ export {
   type ReleaseFailure,
   type ReleaseFailureReads,
 } from "./releaseFacts.ts";
-export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
+export {
+  addressAt,
+  addressAtUrl,
+  firstAddress,
+  frontDoorOf,
+  openFrontDoor,
+} from "./addressFirst.ts";
 export { reviewAddresses } from "./draftAddress.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
-export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
+export { framedPlace, type OpeningPlace } from "./addressFirst.ts";
+export { releaseCreationsFailed, releaseEndedEvents, releaseLiveAt } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {
   changeCommitRows,
@@ -447,7 +454,6 @@ export {
   baseRepairWords,
   repairRelated,
   changeReviewActions,
-  replyHeadActions,
   changeReviewReceipt,
   reviewChangeVersion,
   type ReviewAction,
@@ -502,6 +508,7 @@ export {
   applicationEnvironments,
   listedEnvironmentsOf,
   type ProductionOffer,
+  NO_PRODUCTION_OFFER,
   type ApplicationEnvironmentFacts,
 } from "./groupEnvironments.ts";
 export {

@@ -1031,7 +1031,7 @@ const aimedAt7: ReadonlyArray<Command> = [
   {
     _tag: "Send",
     text: "Fix the footer",
-    from: { kind: "aimed", about: { kind: "change", number: 7 } },
+    from: { kind: "aimed", about: { kind: "change", appId: "app-a", number: 7 } },
   },
   prepared(1),
   steers,
@@ -1046,13 +1046,24 @@ it.effect(
       const store = yield* makeEngineStore();
       yield* drive(store, initialState(conversation), [
         ...aimedAt7,
-        { _tag: "Steer", runId: r(1), text: "and #9", about: { kind: "change", number: 9 } },
+        {
+          _tag: "Steer",
+          runId: r(1),
+          text: "and #9",
+          about: { kind: "change", appId: "app-a", number: 9 },
+        },
         send("and the header"),
       ]);
       const records = yield* makeRecords;
       const { runs } = yield* records.changedSince(conversation, 0);
       expect(runs.map((run) => [run.id, run.about])).toEqual([
-        [r(1), [7, 9]],
+        [
+          r(1),
+          [
+            { appId: "app-a", number: 7 },
+            { appId: "app-a", number: 9 },
+          ],
+        ],
         [r(2), undefined],
       ]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
@@ -1066,7 +1077,12 @@ it.effect(
       const store = yield* makeEngineStore();
       const steered = yield* drive(store, initialState(conversation), [
         ...aimedAt7,
-        { _tag: "Steer", runId: r(1), text: "and #9", about: { kind: "change", number: 9 } },
+        {
+          _tag: "Steer",
+          runId: r(1),
+          text: "and #9",
+          about: { kind: "change", appId: "app-a", number: 9 },
+        },
       ]);
       const item = Object.values(steered.state.items).find(
         (each) => each.body.kind === "person" && each.body.delivery.state === "steered",
@@ -1081,6 +1097,25 @@ it.effect(
       ]);
       const records = yield* makeRecords;
       const { runs } = yield* records.changedSince(conversation, 0);
-      expect(runs.map((run) => [run.id, run.about])).toEqual([[r(1), [7]]]);
+      expect(runs.map((run) => [run.id, run.about])).toEqual([
+        [r(1), [{ appId: "app-a", number: 7 }]],
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: packages/contracts/src/engine.ts | decode: (entries) => entries.filter((entry): entry is RunDraft => typeof entry !== "number"), → decode: (entries) => entries as ReadonlyArray<RunDraft>,
+it.effect(
+  "ES-ABOUT-BARE: A run's record kept by a server before Drafts were named with their application, a bare number, names no Draft, beside any entry that names its application; breaks: a run about another application's #7 holds this application's #7, or the conversation's runs stop reading",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      yield* drive(store, initialState(conversation), aimedAt7);
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE engine_run SET about_json = '[7, {"appId":"app-a","number":9}]'`;
+      const records = yield* makeRecords;
+      const { runs } = yield* records.changedSince(conversation, 0);
+      expect(runs.map((run) => [run.id, run.about])).toEqual([
+        [r(1), [{ appId: "app-a", number: 9 }]],
+      ]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

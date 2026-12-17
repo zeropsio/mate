@@ -10,6 +10,7 @@ export default {
     { id: "offline", label: "The Mate stopped answering" },
     { id: "empty", label: "None added" },
     { id: "signed-in", label: "Tool is signed in" },
+    { id: "sign-in-each", label: "Each login's sign-in, two still to do" },
     { id: "proposal", label: "Proposed tool" },
     { id: "action-refused", label: "Tool action refused" },
     { id: "sign-in-mate", label: "Sign-in returns to the Mate" },

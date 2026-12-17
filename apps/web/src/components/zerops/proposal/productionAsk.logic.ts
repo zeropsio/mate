@@ -2,7 +2,11 @@
  * The release offer reads HQ's offer, the flow's releases, HQ's steps of the release in production
  * and HQ's decision record: one card from the ask to live.
  */
-import { releaseEndedWords, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import {
+  releaseEndedWords,
+  releaseLiveAt,
+  type ReleaseEndedEvent,
+} from "@t3tools/client-runtime/zerops";
 import { PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type {
   ProcessMate,
@@ -78,7 +82,7 @@ export type ReleaseOfferState =
   | {
       readonly kind: "done";
       readonly words?: string | undefined;
-      /** When it went live, where production's jobs date it. */
+      /** When it went live, only where the flow knows it (`releaseLiveAt`). */
       readonly endedAt?: string | undefined;
     }
   | { readonly kind: "notNow"; readonly words: string }
@@ -169,7 +173,7 @@ export function releaseOfferView(input: {
             outcome.historical === true || outcome.rollbackOf !== undefined
               ? releaseEndedWords(outcome)
               : undefined,
-          endedAt: outcome.endedAt,
+          endedAt: releaseLiveAt(input.ended, went.tag),
         },
         { suggestion: went.tag },
       );
@@ -229,8 +233,8 @@ export function releaseOfferProcess(input: {
   readonly steps: ReadonlyArray<RolloutStep> | undefined;
   /** When it was released, and by whom where its record names someone the organization knows. */
   readonly released: { readonly by: ProcessPerson | undefined; readonly at: string } | undefined;
-  /** Where production answers, without its scheme. */
-  readonly host: string | undefined;
+  /** Where production is opened, once it answers (`ReleaseProcess.frontDoor`). */
+  readonly frontDoor: ReleaseProcess["frontDoor"];
   /** Production is a Git repository: a merger releases it. */
   readonly git: boolean;
   /** The Mate that asked: a failure is told to it. */
@@ -273,7 +277,7 @@ export function releaseOfferProcess(input: {
             ...pressed,
             at: "live",
             steps: [{ name: "live", state: "done", at: state.endedAt ?? null }],
-            host: input.host,
+            frontDoor: input.frontDoor,
           };
     default:
       return undefined;

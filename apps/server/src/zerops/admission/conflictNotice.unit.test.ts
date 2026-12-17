@@ -20,8 +20,8 @@ import {
   turn,
 } from "../../engine/testing/fixtures.ts";
 import { makeRecords } from "../../engine/wire/records.ts";
-import { stopSettledConflictNotice } from "../work/MessageWork.ts";
-import { conflictNoticeDelivery } from "./conflictNotice.ts";
+import { stopSettledNotice } from "../work/MessageWork.ts";
+import { conflictNoticeDelivery, refusalNoticeDelivery } from "./conflictNotice.ts";
 
 const notice = {
   id: "notice-11",
@@ -59,7 +59,7 @@ it.effect(
         id: `mate-message:${id}`,
         by: { kind: "mate", messageId: id, ownerUserId: "author" },
       } as const;
-      const delivery = envelope({ _tag: "RecordSettledConflictNotice", item: verdict }, options);
+      const delivery = envelope({ _tag: "RecordSettledNotice", item: verdict }, options);
       const first = yield* drive(store, initialState(conversation), [delivery]);
       expect(first.last?.result).toMatchObject({ _tag: "Accepted" });
       expect(first.state.runs).toEqual({});
@@ -244,14 +244,14 @@ it.effect(
             ]);
             return last!.result;
           }).pipe(Effect.orDie);
-        const recheck = stopSettledConflictNotice(
+        const recheck = stopSettledNotice(
           notice,
           owner,
           view,
           { runId: repair, message: { opened: true, reached: starts === "before-read" } },
-          (id, about) =>
+          (message) =>
             (starts === "during-read" ? startRepair : Effect.void).pipe(
-              Effect.as(conflictNoticeDelivery(id, about, branch, linked)),
+              Effect.as(conflictNoticeDelivery(message.id, notice.about, branch, linked)),
               Effect.orDie,
             ),
           deliver,
@@ -302,3 +302,50 @@ it.effect(
       }
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
+
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |   if (head === about.head) { →   if (head !== undefined) {
+it("TA-REFUSALGATE: A refusal notice runs only while its open change stands at the head Core refused and HQ asks its Mate to repair it; it waits while HQ cannot say or merges it, and once a push moved the head, a merge or a close it settles without a run; breaks: a refusal of a head the Mate already pushed past spends a turn repairing what is gone", () => {
+  const head = "b".repeat(40);
+  const about = {
+    appId: "app",
+    repo: "group",
+    number: 12,
+    branch: "setup-api",
+    head,
+    refused: "files_past_bound",
+  };
+  type Branch = NonNullable<Parameters<typeof refusalNoticeDelivery>[2]>;
+  const open = (
+    at: string,
+    standing: NonNullable<Branch["standing"]>["change"],
+    who: "mate" | null,
+  ): Branch => ({
+    appId: "app",
+    number: 12,
+    standing: { draft: null, change: standing },
+    repos: [{ repo: "group", head: at }],
+    next: { who, move: who === null ? "wait-core" : "describe" },
+  });
+  const ended = (state: "merged" | "closed"): Parameters<typeof refusalNoticeDelivery>[3] => ({
+    appId: "app",
+    changes: [{ number: 12, state }],
+  });
+  const settled = (verdict: ReturnType<typeof refusalNoticeDelivery>) =>
+    typeof verdict === "string" ? verdict : verdict.settled;
+  expect(
+    [
+      refusalNoticeDelivery("r", about, open(head, null, "mate"), undefined),
+      refusalNoticeDelivery("r", about, undefined, undefined),
+      refusalNoticeDelivery(
+        "r",
+        about,
+        open(head, { kind: "merging", reason: "claimed" }, null),
+        undefined,
+      ),
+      refusalNoticeDelivery("r", about, open("c".repeat(40), null, "mate"), undefined),
+      refusalNoticeDelivery("r", about, open(head, null, null), undefined),
+      refusalNoticeDelivery("r", about, null, ended("merged")),
+      refusalNoticeDelivery("r", about, null, ended("closed")),
+    ].map(settled),
+  ).toEqual(["run", "wait", "wait", "obsolete", "obsolete", "merged", "closed"]);
+});

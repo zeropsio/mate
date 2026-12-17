@@ -295,9 +295,12 @@ const KEY_RELEASE = {
   services: ["api", "shop"],
   production: {
     at: undefined,
-    addresses: [
-      { service: "shop", url: "https://shop.acme.example", host: "shop.acme.example", open: true },
-    ],
+    frontDoor: {
+      service: "shop",
+      url: "https://shop.acme.example",
+      host: "shop.acme.example",
+      open: true,
+    },
     parts: [
       { hostname: "api", version: "v0.1.56" },
       { hostname: "shop", version: "v0.1.56" },
@@ -371,9 +374,12 @@ const PLANT = {
   replaces: { kind: "release", tag: "v0.4.1" },
   production: {
     at: minutesAgo(60 * 24 * 3),
-    addresses: [
-      { service: "web", url: "https://plantshop.example", host: "plantshop.example", open: true },
-    ],
+    frontDoor: {
+      service: "web",
+      url: "https://plantshop.example",
+      host: "plantshop.example",
+      open: true,
+    },
     parts: [
       { hostname: "web", version: "v0.4.1" },
       { hostname: "api", version: "v0.4.1" },
@@ -484,8 +490,8 @@ const PLANT_LIVE = releaseSites("production", [
   ["api", "api.plantshop.example"],
 ]);
 const FERNWOOD_NEXT = releaseSites("stage", [
-  ["app", "app-3847-3000.prg1.zerops.app"],
-  ["api", "api-3847-8080.prg1.zerops.app"],
+  ["app", "app-616b-3000.prg1.zerops.app"],
+  ["api", "api-616b-8080.prg1.zerops.app"],
 ]);
 const FERNWOOD_LIVE = releaseSites("production", [
   ["app", "fernwood.example.com"],
@@ -511,14 +517,13 @@ function Release({
       hasStage
       production={{
         at: minutesAgo(60 * 24 * 4),
-        addresses: [
-          {
-            service: "app",
-            url: "https://fernwood.example.com",
-            host: "fernwood.example.com",
-            open: true,
-          },
-        ],
+        // The front door answers once the release is live: before, its step says where it opens.
+        frontDoor: {
+          service: "app",
+          url: "https://fernwood.example.com",
+          host: "fernwood.example.com",
+          open: outcome.kind === "released" || outcome.kind === "superseded",
+        },
         parts: [
           { hostname: "app", version: "v0.1.56" },
           { hostname: "api", version: "v0.1.56" },
@@ -844,6 +849,35 @@ const RELEASE_SHEETS = [
             rule: { source: "hq", code: "env-missing" },
             next: { actor: "person", action: "Add the value in production's vault." },
             evidence: { processId: "proc-8f2a" },
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: "release-code-unpinned",
+    props: {
+      over: {
+        gate: { allowed: false, reason: "HQ's review of the release blocks it." },
+        problems: [
+          {
+            code: "release_code_unpinned",
+            what: "mailpit creation has an unsupported or unpinned code source; include this runtime's main commit, or correct its tier in 4 — Small Production/import.yaml.",
+            where: {
+              appId: "app-tea",
+              repo: "recipe",
+              head: "4f1c2a9e0b7d",
+              tier: "production",
+              file: "4 — Small Production/import.yaml",
+              releaseTag: "v0.1.0",
+              service: "mailpit",
+            },
+            rule: { source: "hq", code: "release_code_unpinned" },
+            next: {
+              actor: "author",
+              action:
+                "Include this runtime's main commit, or correct its production tier, then review the new head.",
+            },
           },
         ],
       },

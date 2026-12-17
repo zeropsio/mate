@@ -2,6 +2,7 @@ import type {
   AgentAdmissionRefusal,
   MateConflictNotice,
   MateMessage,
+  MateRefusalNotice,
   MateMessageNotAdmittedReason,
   ZeropsAgentId,
   ZeropsAgentLoginState,
@@ -66,7 +67,7 @@ export type AdmissionRefusalKind =
 
 /**
  * What ends a message's wait on admission, besides its conversation's agent or its owner moving
- * and, for a conflict notice, HQ's standing of its change:
+ * and, for a conflict or a refusal notice, HQ's standing of its change:
  *
  * - `sign-in`: a login, its signer or HQ's map of signers moves.
  * - `provider`: the conversation's instance, not live now, has its snapshot.
@@ -97,7 +98,7 @@ export type AdmissionVerdict =
       readonly answer?: MessageAnswer;
     };
 
-type MessageClass = "peer" | "conflict" | "check";
+type MessageClass = "peer" | "conflict" | "refusal" | "check";
 
 /** Where a message's login stands for its owner. */
 type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
@@ -107,6 +108,8 @@ type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
  *
  * - `peer`: another Mate's ask or answer, and a message the ledger no longer holds.
  * - `conflict`: HQ's notice that the Mate's own change conflicts, kept on the author's press.
+ * - `refusal`: HQ's notice that Core refused to merge the Mate's setup change at its head, for
+ *   something the Mate repairs on the branch; as a conflict, it stands only while HQ's standing does.
  * - `check`: HQ's notice that the Mate's own change failed its Preview build or GitHub's checks.
  *
  * - `own`: a login the owner signed in here. `project`: a project token, or OpenCode, which Mate
@@ -117,6 +120,7 @@ type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
 const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]>> = {
   peer: { own: "run", project: "wait", signingIn: "wait", refused: "wait", unknown: "wait" },
   conflict: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
+  refusal: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
   check: { own: "run", project: "run", signingIn: "wait", refused: "end", unknown: "wait" },
 };
 
@@ -124,9 +128,14 @@ const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]
 export const conflictOf = (message: MateMessage | undefined): MateConflictNotice | undefined =>
   message?.kind === "notice" && "conflict" in message.about ? message.about : undefined;
 
+/** The change a refusal notice is about; none for any other message. */
+export const refusalOf = (message: MateMessage | undefined): MateRefusalNotice | undefined =>
+  message?.kind === "notice" && "refused" in message.about ? message.about : undefined;
+
 export function messageClass(message: MateMessage | undefined): MessageClass {
   if (message?.kind !== "notice") return "peer";
-  return conflictOf(message) === undefined ? "check" : "conflict";
+  if (conflictOf(message) !== undefined) return "conflict";
+  return refusalOf(message) === undefined ? "check" : "refusal";
 }
 
 /**

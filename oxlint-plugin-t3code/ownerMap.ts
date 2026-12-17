@@ -114,6 +114,15 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // Which Drafts a turn is known to work on, each named by its application and number: the
+    // turn's head, every Draft's card and sheet and Needs you read this one answer, and two names
+    // are the same Draft only as the contracts' equality says.
+    concept: "the Draft a turn works on",
+    owner: [`${RUNTIME}/work/turnSubject.ts`, "packages/contracts/src/engine.ts"],
+    answer: ["turnSubject", "TurnDraft", "sameRunDraft"],
+    derive: [],
+  },
+  {
     // The notice door (design-system §9): every notice the app raises goes through it, and the
     // toast managers and the stacked builder are private to it and the kit (lint notice-door).
     concept: "notice",
@@ -161,6 +170,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "agentLimitTitle",
       "agentUsageLimitLines",
       "continueOnAgent",
+    ],
+    derive: [],
+  },
+  {
+    // A Mate's MCP servers as the Mate says them, and each login's sign-in to one: the Mate works
+    // out whether a login needs one from that login's running sessions; Tools, the proposal card
+    // and Mate settings read its answer here, with the logins that name it, and never from the
+    // agents' states.
+    concept: "a Mate's MCP servers and each login's sign-in",
+    owner: [`${WEB}/components/mcp/useMcpServers.ts`, `${WEB}/components/mcp/mcpSignIns.ts`],
+    answer: [
+      "useMcpServers",
+      "McpSigner",
+      "McpSignInVerdict",
+      "McpAgentSignIn",
+      "mcpAgentSignIns",
+      "mcpServerSignIns",
+      "mcpSignInWaits",
+      "McpLogins",
     ],
     derive: [],
   },
@@ -219,14 +247,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
-    answer: [
-      "workStep",
-      "WORK_CELLS",
-      "workBuildFailed",
-      "withWorkBuilds",
-      "headOffer",
-      "HeadOffer",
-    ],
+    answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds"],
     derive: [],
     inputs: {
       reader: `${RUNTIME}/work/workStep.ts`,
@@ -319,6 +340,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     read: "`placeRowsAtom` from `zerops/applicationFlow.ts`",
+  },
+  {
+    // A place that stands at no front door while its parts answer: what its row says (several
+    // parts, the front door not public here, or not run here) and the ask that has the reader's
+    // own Mate in the project pick one, decided by the place rows; the hook names that Mate.
+    concept: "front door ask",
+    owner: [`${PROJECTIONS}/place/placeRows.ts`, `${WEB}/zerops/frontDoorAsk.ts`],
+    answer: ["useFrontDoorAsk"],
+    derive: [],
+    read: "the row's `unmarkedDoor` and action from `placeRowsAtom`, asked through `useFrontDoorAsk` from `zerops/frontDoorAsk.ts`",
+    copy: {
+      phrases: [
+        /pick the front door/u,
+        /A Mate of this project picks/u,
+        /Several parts answer/u,
+        /isn't public here|doesn't run here|runs in no place/u,
+        /can publish it/u,
+      ],
+    },
   },
   {
     concept: "mate cards",
@@ -425,6 +465,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ReleaseSheetServicePlan",
       "ReleaseSheetChangeRow",
       "ReleaseSheetDataProps",
+      "ReleaseSheetEffects",
       "ReleaseSheetPlanWait",
       "ReleaseSheetProject",
       "ReleaseSheetValues",
@@ -436,6 +477,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "changeTitles",
       "productionBefore",
       "releaseChangeRows",
+      "releaseEffectsSaid",
       "releaseOfferRows",
       "releasePlanned",
       "releaseProcessOf",
@@ -485,6 +527,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["DraftPress", "TasksPanelView", "tasksPanelView", "useDraftPress"],
     derive: [],
     read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer; a listed Draft's one act is pressed through `useDraftPress`",
+  },
+  {
+    // Add a Stage's sheet and the project's own Stage form read the project, HQ's `environment`
+    // operation and what HQ found where it refused the Stage through these owners.
+    concept: "add a stage",
+    owner: [`${WEB}/zerops/addStage.logic.ts`, `${WEB}/components/zerops/useStageSheet.ts`],
+    answer: ["StageSheetModel", "useSheetProject", "useStageSheet"],
+    derive: [],
+    read: "the Stage sheet reads `useStageSheet`, the project's own Stage form `useSheetProject`",
   },
   {
     concept: "HQ findings",
@@ -1016,8 +1067,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "crewTaskDraft",
       "CrewTaskDraftInput",
-      "changesLeftByTurn",
-      "useChangesLeftByTurn",
+      "draftsLeftByTurn",
+      "useDraftsLeftByTurn",
       "CrewRunEnded",
     ],
     derive: [],
@@ -1098,28 +1149,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["changeFolds", "foldLead", "foldedStop", "ChangeFold"],
     derive: [],
     read: "`foldLead` and `foldedStop` from `@t3tools/client-runtime/zerops/work/changeFold`: a Draft chip, a link chip and a carried change's ended row lead a press there and stand where its work went; the folds themselves ride on the work reading (`WorkChange.fold`) and `appChangeFolds`, which `changeFolds` derives",
-  },
-  {
-    concept: "a reply's head under One draft",
-    owner: [`${WEB}/components/chat/replyHeads.ts`],
-    answer: [
-      "useReplyHeads",
-      "useReplyOwnDrafts",
-      "useReplyHeadDraft",
-      "HeadedDraft",
-      "ReplyHeadDraftRead",
-      "ReplyHeadChoice",
-      "ReplyConversation",
-    ],
-    derive: [],
-    read: "`useReplyHeads` and `useReplyHeadDraft` from `components/chat/replyHeads.ts`: the reply's head carries its ready Draft's Try and Accept ▾ from the card's own HQ read; `useReplyOwnDrafts` names the Drafts its words say plainly",
-  },
-  {
-    concept: "a Mate's drafts setting",
-    owner: [`${WEB}/zerops/mateDrafts.ts`],
-    answer: ["useMateDrafts", "useMateDraftsSetting"],
-    derive: [],
-    read: "`useMateDrafts` from `zerops/mateDrafts.ts`: whether the Mate's replies carry heads; its How it works changes it with `useMateDraftsSetting`",
   },
   {
     concept: "an answer's Try it line",

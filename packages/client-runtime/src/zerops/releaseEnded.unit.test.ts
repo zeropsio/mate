@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { releaseEndedEvents } from "./releaseEnded.ts";
+import { releaseEndedEvents, releaseLiveAt } from "./releaseEnded.ts";
 import { productionRelease, productionTurnNotes, releaseEndedWords } from "./projectFlow.ts";
 import type { FlowReleaseRow } from "./release.ts";
 
@@ -68,4 +68,62 @@ it("ZV394: A Mate's next turn hears which production version was restored by a r
   expect(notes[0]).toContain(rollbackOf);
   expect(notes[0]).toContain(tag);
   expect(notes[0]).toContain(address);
+});
+
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | const liveAt = historicalEnd ?? rolloutEnd(tag) ?? deploysEnd; → const liveAt = historicalEnd ?? rolloutEnd(tag) ?? deploysEnd ?? taggedAt;
+it("ZV-LIVEAT: A release Production runs went live when its own rollout ended, else when its own deploys of every entry it lists ended, and at no known moment otherwise, whatever a newer release's rollout does; breaks: while v0.1.11 rolls, or after it failed, Production reads Live v0.1.10 since the moment HQ made v0.1.10", () => {
+  const live: FlowReleaseRow = {
+    tag: "v0.1.10",
+    taggedAt: "2026-12-17T09:00:00.000Z",
+    detail: undefined,
+    line: "",
+    verdict: "approved",
+    standing: "live",
+    word: "Live",
+    rollBack: false,
+    failedEntries: [],
+    entries: [{ service: "app", commit: "a".repeat(40) }],
+  };
+  const pressed = {
+    ...live,
+    tag: "v0.1.11",
+    taggedAt: "2026-12-17T11:00:00.000Z",
+    standing: undefined,
+  };
+  const deployed = {
+    kind: "deploy",
+    cause: "release",
+    ref: "v0.1.10",
+    service: "app",
+    sha: "a".repeat(40),
+    state: "live",
+    endedAt: "2026-12-17T09:04:00.000Z",
+  } as const;
+  const at = (
+    jobs: ReadonlyArray<typeof deployed>,
+    rollout: { readonly tag: string; readonly endedAt: string | null },
+  ) =>
+    releaseLiveAt(
+      releaseEndedEvents({
+        releases: [pressed, live],
+        failureOf: () => undefined,
+        creations: [],
+        jobs,
+        rollout,
+      }),
+      "v0.1.10",
+    );
+  expect([
+    at([deployed], { tag: "v0.1.10", endedAt: "2026-12-17T09:05:00.000Z" }),
+    at([deployed], { tag: "v0.1.11", endedAt: null }),
+    at([deployed], { tag: "v0.1.11", endedAt: "2026-12-17T11:03:00.000Z" }),
+    at([], { tag: "v0.1.11", endedAt: null }),
+    at([{ ...deployed, sha: "b".repeat(40) }], { tag: "v0.1.11", endedAt: null }),
+  ]).toEqual([
+    "2026-12-17T09:05:00.000Z",
+    "2026-12-17T09:04:00.000Z",
+    "2026-12-17T09:04:00.000Z",
+    undefined,
+    undefined,
+  ]);
 });

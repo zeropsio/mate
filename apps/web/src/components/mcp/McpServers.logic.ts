@@ -8,8 +8,14 @@
  * and, when the Mate's agents stand differently, which stands how.
  * `configured` (the agent has it but cannot say how it does) is quiet: it is
  * neither a warning nor a disagreement with an agent that can tell.
+ *
+ * Each login holds its own sign-in. Where the Mate says each login's
+ * (`McpServerAgent.signIns`), the row lists each with its own press and asks
+ * to sign in whichever login needs it; a Mate that doesn't say gets the
+ * conversation's agent's sign-in alone.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { mcpCredentialRefused } from "@t3tools/shared/mcpCredential";
 import {
   mcpSignInPageRefusal,
   MCP_APP_REDIRECTS,
@@ -24,6 +30,14 @@ import {
   type ProviderDriverKind,
 } from "@t3tools/contracts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+
+import {
+  mcpAgentSignIns,
+  type McpAgentSignIn,
+  type McpLogins,
+  type McpSigner,
+  type McpSignInVerdict,
+} from "./mcpSignIns";
 
 /** A row's state: the agent's own, or `absent` when the server isn't set up for it. */
 export type McpRowState = McpServerState | "absent";
@@ -52,6 +66,13 @@ export type McpRowRight =
       readonly label: string;
     }
   | { readonly kind: "state"; readonly words: string; readonly tone: ServiceStatusToneId };
+
+/** One agent's sign-in to a server as the Mate says it, and the press beside it. */
+export interface McpAgentSignInRow extends McpAgentSignIn {
+  readonly words: string;
+  /** Sign in where it needs one, Sign out where it holds one: writable only. */
+  readonly press: "signIn" | "signOut" | null;
+}
 
 /** One installed agent as a mark on the row: its state, said in words for its tooltip. */
 export interface McpAgentMark {
@@ -112,9 +133,13 @@ export interface McpServerRow {
      * `again`: a URL server it failed on, whose sign-in may have run out.
      */
     readonly signIn: "new" | "again" | null;
+    /** The login a `new` sign-in is for, as the Mate names it; `null`: the conversation's agent's. */
+    readonly signInFor: McpSigner | null;
     /** The conversation's agent is signed in to it, or may be: Sign out. */
     readonly signOut: boolean;
   };
+  /** Each login's sign-in, the conversation's agent's first, where the Mate says each; else empty. */
+  readonly signIns: ReadonlyArray<McpAgentSignInRow>;
 }
 
 const STATE_TONE: Record<McpRowState, ServiceStatusToneId> = {
@@ -161,6 +186,20 @@ const STATE_PRIORITY: ReadonlyArray<McpServerState> = [
 
 export function agentDisplayName(driver: ProviderDriverKind): string {
   return PROVIDER_DISPLAY_NAMES[driver] ?? driver;
+}
+
+const SIGN_IN_WORDS: Record<McpSignInVerdict, string> = {
+  needed: "Needs sign-in",
+  "signed-in": "Signed in",
+};
+
+/** An agent's sign-in as its line says it, with Sign in or Sign out where the person may change. */
+function signInRow(item: McpAgentSignIn, writable: boolean): McpAgentSignInRow {
+  return {
+    ...item,
+    words: SIGN_IN_WORDS[item.signIn],
+    press: !writable ? null : item.signIn === "needed" ? "signIn" : "signOut",
+  };
 }
 
 /** Commands that run a package: their basename says nothing, the package does. */
@@ -383,9 +422,6 @@ function unreportedNote(entry: McpServerEntry, driver: ProviderDriverKind | null
   return `May need a sign-in. ${agentDisplayName(driver)} checks when this conversation next runs.`;
 }
 
-/** A server's refusal of its key or token, in the words servers use. */
-const REFUSED_CREDENTIAL = /\b40[13]\b|unauthori[sz]ed|forbidden|invalid[_ ]token|expired/i;
-
 /** The tile's letters: Zerops' own "Z"; else two, the second a camel hump's where there is one. */
 export function mcpTileInitials(name: string, managed: boolean): string {
   if (managed) return "Z";
@@ -403,10 +439,15 @@ function rowRight(input: {
   readonly error: string | undefined;
   readonly byHeaders: boolean;
   readonly signIn: McpServerRow["actions"]["signIn"];
+  /** The press for an agent the Mate says needs a sign-in, whatever the dot says. */
+  readonly signInLabel: string | null;
   readonly reconnect: boolean;
   readonly unable: boolean;
 }): McpRowRight {
-  const refused = input.error !== undefined && REFUSED_CREDENTIAL.test(input.error);
+  if (input.signInLabel !== null) {
+    return { kind: "action", action: "signIn", label: input.signInLabel };
+  }
+  const refused = input.error !== undefined && mcpCredentialRefused(input.error);
   switch (input.state) {
     case "connected":
       return {
@@ -474,6 +515,7 @@ function buildRow(
   installed: ReadonlyArray<ProviderDriverKind>,
   driver: ProviderDriverKind | null,
   writable: boolean,
+  logins: McpLogins,
 ): McpServerRow {
   const agent =
     driver === null
@@ -533,8 +575,22 @@ function buildRow(
     SIGNING_AGENTS.has(driver) &&
     agent?.signedIn !== false &&
     !byHeaders;
-  const signIn: McpServerRow["actions"]["signIn"] =
-    writable && driver !== null && state === "needs-auth"
+  // Where the Mate says each login's sign-in, a press signs in the login that needs one, the
+  // conversation's agent's first, and each login's line carries its own Sign in or Sign out.
+  const signIns = mcpAgentSignIns(entry, driver, logins).map((item) => signInRow(item, writable));
+  const each = signIns.length > 0;
+  const waiting = signIns.find((item) => item.signIn === "needed" && item.press !== null);
+  const signInFor = waiting?.signer ?? null;
+  // The conversation's agent's only login is "Sign in"; any other login is named.
+  const ownLogin =
+    waiting !== undefined &&
+    waiting.signer.driver === driver &&
+    signIns.filter((item) => item.signer.driver === driver).length === 1;
+  const signIn: McpServerRow["actions"]["signIn"] = each
+    ? waiting === undefined
+      ? null
+      : "new"
+    : writable && driver !== null && state === "needs-auth"
       ? "new"
       : signing && remote && state === "failed"
         ? "again"
@@ -545,6 +601,8 @@ function buildRow(
     error: agent?.error?.trim() || undefined,
     byHeaders: writable && byHeaders,
     signIn,
+    signInLabel:
+      waiting === undefined ? null : ownLogin ? "Sign in" : `Sign in for ${waiting.signer.agent}`,
     reconnect: writable && state !== "disabled" && state !== "absent" && state !== "configured",
     unable: driver !== null && unable.has(driver),
   });
@@ -601,8 +659,10 @@ function buildRow(
       toggle: writable && origin === "mate" ? (enabled ? "off" : "on") : null,
       remove: writable && origin === "mate",
       signIn,
-      signOut: signing && remote && state === "connected",
+      signInFor,
+      signOut: !each && signing && remote && state === "connected",
     },
+    signIns,
   };
 }
 
@@ -611,12 +671,14 @@ export function buildMcpRows(
   list: McpServersList,
   driver: ProviderDriverKind | null,
   writable: boolean,
+  /** The Mate's logins, which name a login where its agent has more than one. */
+  logins: McpLogins = [],
 ): ReadonlyArray<McpServerRow> {
   const ordered = [
     ...list.servers.filter((entry) => entry.managed),
     ...list.servers.filter((entry) => !entry.managed),
   ];
-  return ordered.map((entry) => buildRow(entry, list.agents, driver, writable));
+  return ordered.map((entry) => buildRow(entry, list.agents, driver, writable, logins));
 }
 
 // ── The add form ──────────────────────────────────────────────────────

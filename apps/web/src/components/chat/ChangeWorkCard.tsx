@@ -14,11 +14,15 @@
  */
 import { useNowMs } from "~/zerops/useNowMs";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
-import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mainPreviewBuilding,
+  mainPreviewFailed,
+} from "@t3tools/client-runtime/data/projections/mate";
 import {
   changeSitesOf,
   previewCheckUsual,
   productionSitesOf,
+  releaseEffectPartsOf,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -26,7 +30,7 @@ import {
   MAIN_PREVIEW_WORDS,
   type MainPreviewFailure,
 } from "@t3tools/client-runtime/zerops/mainPreview";
-import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
+import type { ChangeSites, ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
@@ -46,8 +50,6 @@ import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
 import { useChangeReviewPress } from "../../zerops/changeActs";
-import { openSiteInPanel } from "../../zerops/openInMatePanel";
-import { useMateDrafts } from "../../zerops/mateDrafts";
 import { InlineButton } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
@@ -67,7 +69,11 @@ import {
   githubSettingsOf,
   repoPageLocation,
 } from "../zerops/gitMirror.logic";
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import {
+  projectProduction,
+  projectRepositories,
+} from "@t3tools/client-runtime/data/projections/project";
+import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
@@ -85,8 +91,10 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
+const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
+const NO_EFFECT_PARTS = Atom.make<ReleaseEffectParts | undefined>(undefined);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
@@ -131,7 +139,6 @@ export function ChangeWorkCard({
   const now = useNowMs(false);
   const session = useZeropsSessionOptional();
   const { work, link } = change;
-  const oneDraft = useMateDrafts(timeline?.threadRef?.environmentId ?? null) === "one-draft";
   const title = workTitleOf(link, useWorkChange(link.appId, link));
   const card = useMemo((): WorkCardInput | null => {
     const moment = work.process;
@@ -181,12 +188,11 @@ export function ChangeWorkCard({
         />
       </SightedCard>
     );
-  // Merged and live under One draft, the card folds to its chapter break (product.md, One draft);
-  // a Step by step Mate keeps main's settled card.
-  if (card.process.at === "live" && oneDraft)
+  // Merged and live, the card folds to its chapter break (product.md, Work card).
+  if (card.process.at === "live")
     return (
       <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
-        <MergedLiveLine change={change} />
+        <MergedLiveLine number={link.number} onOpen={() => openReview(targetOf(change))} />
       </SightedCard>
     );
   const props = { card, change, mateProjectId, reader };
@@ -261,7 +267,6 @@ function useChangePresses({
       sites: reviewAddresses(addresses, current, look),
     };
   }, [addresses, detail, work]);
-  const conversation = timeline?.threadRef;
   const live = reviewed?.sites.live;
   // The write HQ's record of the change offers for one of the card's HQ acts.
   const writeOf = (act: ProcessPress["act"]) => {
@@ -284,18 +289,19 @@ function useChangePresses({
     if (action === undefined || operation.stateOf(true).kind !== "ready") return;
     void operation.press(action);
   };
-  // The live site opens beside the chat as every address does; its review while it is not known.
+  // The live site is Production: it opens at its own address in a new tab, never beside the chat
+  // (`framedPlace`); its review while it is not known.
   const openLiveSite =
-    conversation == null || live === undefined
+    live === undefined
       ? undefined
-      : () => openSiteInPanel(conversation, live.url);
+      : () => void window.open(live.url, "_blank", "noopener,noreferrer");
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
   // failed check's request to fix it.
   const askAbout = (failedCheck?: { readonly reason: string | undefined }) =>
     askMate(mateProjectId, "", {
       send: false,
       threadId: timeline?.threadRef?.threadId,
-      about: { kind: "change", number: link.number },
+      about: { kind: "change", appId: link.appId, number: link.number },
       failedCheck,
     });
   // Leaves the request to fix main's preview in its Mate's composer: main is no Draft to aim at.
@@ -443,14 +449,17 @@ function ChatChangeCard({
  * A merged and live change: one labelled rule, "Merged #N · Live", a chapter break; pressed, the
  * change's sheet.
  */
-function MergedLiveLine({ change }: { readonly change: ChangeOfRow }) {
-  const openReview = useOpenReview();
+export function MergedLiveLine({
+  number,
+  onOpen,
+}: {
+  readonly number: number;
+  readonly onOpen: () => void;
+}) {
   return (
-    <div data-merged-live={change.link.number}>
+    <div data-merged-live={number}>
       <Separator>
-        <InlineButton onClick={() => openReview(targetOf(change))}>
-          {`Merged #${String(change.link.number)} · Live`}
-        </InlineButton>
+        <InlineButton onClick={onOpen}>{`Merged #${String(number)} · Live`}</InlineButton>
       </Separator>
     </div>
   );
@@ -490,7 +499,20 @@ function useChangeCardFacts(
     orgId === null ? null : { orgId, appId: link.appId, repo: change.repository },
     NOT_TIMED,
   );
+  const appProduction = useProjection(
+    projectProduction,
+    orgId === null ? null : { orgId, appId: link.appId },
+    UNTOLD_PRODUCTION,
+  );
   const mainFailed = useProjection(mainPreviewFailed, mateProjectId ?? null, MAIN_BUILT);
+  const buildingKey = useMemo(
+    () =>
+      orgId === null || mateProjectId === undefined
+        ? null
+        : { orgId, appId: link.appId, mateProjectId },
+    [link.appId, mateProjectId, orgId],
+  );
+  const mainBuilding = useProjection(mainPreviewBuilding, buildingKey, NOT_WAITING);
   const sitesKey = useMemo(
     () =>
       orgId === null || mateProjectId === undefined
@@ -505,17 +527,41 @@ function useChangeCardFacts(
     change.work.process?.at === "live" ? sitesKey : null,
     NO_SITES,
   );
+  // And what the release it went live in created or changed there, for a setup change alone: a
+  // code change creates and changes nothing there (`changeEffectParts`).
+  const process = change.work.process;
+  const liveTag = process?.at === "live" && process.setup === true ? process.live.tag : undefined;
+  const effectsKey = useMemo(
+    () =>
+      orgId === null || liveTag === undefined ? null : { orgId, appId: link.appId, tag: liveTag },
+    [link.appId, liveTag, orgId],
+  );
+  const effectParts = useProjection(releaseEffectPartsOf, effectsKey, NO_EFFECT_PARTS);
   return useMemo(
     () => ({
       number: link.number,
       app,
       production,
+      ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(mainFailed === undefined ? {} : { mainFailed }),
+      ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(sites === undefined ? {} : { sites }),
       ...(productionSites === undefined ? {} : { productionSites }),
+      ...(effectParts === undefined ? {} : { effectParts }),
     }),
-    [app, checkUsualMs, link.number, mainFailed, production, productionSites, sites],
+    [
+      app,
+      effectParts,
+      appProduction,
+      checkUsualMs,
+      link.number,
+      mainBuilding,
+      mainFailed,
+      production,
+      productionSites,
+      sites,
+    ],
   );
 }
 

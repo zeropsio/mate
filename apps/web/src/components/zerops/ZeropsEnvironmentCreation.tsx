@@ -114,7 +114,7 @@ export function ZeropsEnvironmentCreation({
           standing.kind === "failed"
             ? {
                 state: "failed",
-                cause: operationFailureWords(standing.failure),
+                cause: operationFailureWords(standing.failure, "environment"),
                 details: operationFailureDetails(standing.failure),
               }
             : undefined

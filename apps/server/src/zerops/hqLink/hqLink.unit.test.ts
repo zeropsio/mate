@@ -18,6 +18,7 @@ import {
 import {
   LINK_COMMAND_PROTOCOL,
   MATE_INVENTORY_LINES_MAX,
+  linkFrameBytes,
   MATE_LINK_FRAME_MAX,
   type MateOperator,
   type MateOverview,
@@ -885,7 +886,7 @@ const mainRun: HqRun = {
   part: "appstage",
   host: "appstage",
   commit: "a".repeat(40),
-  address: "https://appstage-1df2-3000.prg1.zerops.app",
+  address: "https://appstage-a001-3000.prg1.zerops.app",
   state: "running",
 };
 const previewRun: HqRun = {
@@ -934,6 +935,40 @@ it.effect(
         ]);
         const times = told.map((frame) => Date.parse(String(frame["at"])));
         expect(times[0]! < times[1]! && times[1]! < times[2]!).toBe(true);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | trimmed[index] = pagesLeftOut(trimmed[index]!); → trimmed.splice(index, 1);
+it.effect(
+  "HL-RUNSFIT: A runs report over a frame's bound goes up within it with the largest pages sent as unknown, the smaller ones and every run kept; breaks: one copy's long page file leaves HQ with no runs at all, or a run vanishes from its change's card",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const pagesOf = (count: number, at: string): HqRun => ({
+          ...mainRun,
+          pages: {
+            state: "described",
+            pages: Array.from({ length: count }, (_, i) => ({
+              key: `page-${i}`,
+              label: "x".repeat(255),
+              purpose: "app" as const,
+              path: `/${"p".repeat(200)}/${i}`,
+            })),
+          },
+          pagesAt: { commit: at },
+        });
+        const large = { ...pagesOf(200, "c".repeat(40)), slot: "dev" as const, host: "devpool-3" };
+        const small = pagesOf(2, "a".repeat(40));
+        const { sockets } = yield* rig({ runs: () => [large, small, previewRun] });
+        const socket = yield* linked(sockets, 0);
+        const frame = socket.sent.find(({ type }) => type === "runs");
+        expect(linkFrameBytes(JSON.stringify(frame))).toBeLessThanOrEqual(MATE_LINK_FRAME_MAX);
+        expect(frame?.["runs"]).toEqual([
+          { ...mainRun, slot: "dev", host: "devpool-3", pages: { state: "unknown" } },
+          small,
+          previewRun,
+        ]);
       }),
     ),
 );

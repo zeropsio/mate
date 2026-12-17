@@ -323,6 +323,17 @@ export const PROCESS_STEP_WORDS = {
   intoMain: STOP_WORDS[2],
   inMain: STOP_WORDS[2],
   stageBuild: "Stage build",
+  /** Its Mate repairing what HQ could not merge, on a setup change. */
+  fix: "Fix",
+  /** HQ itself, where it merges a setup change by itself. */
+  hq: "HQ",
+  /** HQ's merge of a setup change waiting for the setup it builds on: the change bringing it. */
+  setupFirst: (number: number | undefined) =>
+    number === undefined
+      ? "Lands once the code it needs is merged"
+      : `Lands once #${String(number)} is merged`,
+  /** A setup change HQ lets nobody merge. */
+  noMerger: "Nobody here may merge it",
   release: "Release",
   /** The pressed Release, done: it started the release, whose deploys may still run under it. */
   released: "Release started",
@@ -341,6 +352,8 @@ export const PROCESS_STEP_WORDS = {
   notLive: "Not live",
   liveAt: (host: string | undefined) =>
     host === undefined ? "Live in production" : `Live at ${host}`,
+  /** Production's front door, named before it answers: where the release will be opened. */
+  opensAt: (host: string, part: string) => `Opens at ${host} once ${part} is up`,
   /**
    * Under a release's first step: the values added to production's vault for it, by key, past
    * three their count. A value itself is never said.
@@ -366,7 +379,7 @@ const ROLLOUT_STEP_WORDS = {
 
 /** The steps' own presses, each with what happens on click. */
 export const PROCESS_PRESS_WORDS = {
-  openSite: { label: "Open its site", tip: "Opens its site." },
+  openSite: { label: "Open its site", tip: "Opens its site at its own address, in a new tab." },
   whatChanged: {
     label: "Description",
     tip: "Opens its sheet at its description and its files.",
@@ -445,6 +458,306 @@ const turn = "waits its turn";
 const untaken = "not taken";
 const checked = "checked";
 const inMain = "not live yet";
+
+/**
+ * An application's Production as its environments say it (`appProductionOf`): one stands, none
+ * does, or somebody said it is deployed outside Mate.
+ */
+export type AppProduction = "stands" | "none" | "outside";
+
+/*
+ * The setting words take their own shapes of HQ's (`HqSettingChange`, `HqNotCarried`, `HqWorkSetup`,
+ * `HqWorkReach`), never the wire's types: the surfaces read these words, and a surface reads no wire
+ * name (the owner map). HQ's answers fit them as they are.
+ */
+
+/** One setting of a service Production runs, as HQ names it (`HqSettingChange`). */
+export interface SettingChange {
+  readonly field: string;
+  readonly from: unknown;
+  readonly to: unknown;
+  /** Production's last release could not write it; this one carries it again. */
+  readonly owed?: boolean | undefined;
+}
+
+/**
+ * How a release's effect went in Production, as HQ says it (`ReleaseEffect.state`): said in the
+ * present while it is to come or not known, in the past once done, and as not done once it failed.
+ */
+type EffectTense = "to come" | "done" | "failed";
+
+const effectTense = (state: string | undefined): EffectTense =>
+  state === "done" ? "done" : state === "failed" ? "failed" : "to come";
+
+/** A setting the setup changed that a release leaves as Production runs it, and why (`HqNotCarried`). */
+export interface SettingLeft extends SettingChange {
+  readonly service: string;
+  readonly why: "variant" | "version" | "held-value" | "unsupported" | "unread";
+}
+
+/**
+ * HQ's verdict on a merged setup change (`HqWorkSetup`): what it adds, what no release carries,
+ * which on the tier alone is only a variant or a version, and whether it leaves Production as it is.
+ */
+export interface MergedSetup {
+  readonly adds: ReadonlyArray<string>;
+  readonly uncarried: ReadonlyArray<SettingLeft & { readonly why: "variant" | "version" }>;
+  readonly untouched?: boolean | undefined;
+}
+
+/** What HQ's Work says of a merged setup change: its verdict on the merge, and HQ's reach of it. */
+export interface SetupMerged {
+  readonly setup?: MergedSetup | undefined;
+  readonly reach?: { readonly production: boolean } | undefined;
+}
+
+/**
+ * A setup field as a person reads it, by the name HQ gives it (`HqSettingChange.field`), and the unit
+ * its value is in.
+ */
+const SETTING_LABELS: {
+  readonly [field: string]: { readonly label: string; readonly unit?: string };
+} = {
+  profile: { label: "scaling profile" },
+  "profileOverrides.maxmemory-policy": { label: "eviction policy" },
+  "verticalAutoscaling.minCpu": { label: "minimum CPU cores" },
+  "verticalAutoscaling.maxCpu": { label: "maximum CPU cores" },
+  "verticalAutoscaling.minRam": { label: "minimum RAM", unit: "GB" },
+  "verticalAutoscaling.maxRam": { label: "maximum RAM", unit: "GB" },
+  "verticalAutoscaling.minDisk": { label: "minimum disk", unit: "GB" },
+  "verticalAutoscaling.maxDisk": { label: "maximum disk", unit: "GB" },
+  "verticalAutoscaling.cpuMode": { label: "CPU mode" },
+  "verticalAutoscaling.startCpuCoreCount": { label: "CPU cores at start" },
+  "verticalAutoscaling.swapEnabled": { label: "swap" },
+  "verticalAutoscaling.minFreeRamGB": { label: "free RAM kept", unit: "GB" },
+  "verticalAutoscaling.minFreeRamPercent": { label: "free RAM kept", unit: "%" },
+  "verticalAutoscaling.minFreeCpuCores": { label: "free CPU cores kept" },
+  "verticalAutoscaling.minFreeCpuPercent": { label: "free CPU kept", unit: "%" },
+  minContainers: { label: "minimum containers" },
+  maxContainers: { label: "maximum containers" },
+  ports: { label: "ports" },
+  envSecrets: { label: "secret variables" },
+  mode: { label: "mode" },
+  priority: { label: "start order" },
+  enableSubdomainAccess: { label: "subdomain access" },
+  buildFromGit: { label: "repository it builds from" },
+  zeropsSetup: { label: "build setup" },
+  envIsolation: { label: "variable isolation" },
+  sshIsolation: { label: "SSH isolation" },
+  objectStorageSize: { label: "storage size", unit: "GB" },
+  objectStoragePolicy: { label: "storage policy" },
+  objectStorageRawPolicy: { label: "storage policy" },
+};
+
+/** A field's own name as words: `minFreeRamGB` reads "min free ram gb". */
+const spoken = (name: string): string => name.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase();
+
+/**
+ * A setup field's name for a person: its label; another of the scaling profile's settings by the name
+ * the service gives it ("maxmemory-samples setting"), a variable by its key; any other field by its own
+ * name in words, never by its path or its code spelling.
+ */
+const settingLabel = (field: string): string => {
+  const known = SETTING_LABELS[field]?.label;
+  if (known !== undefined) return known;
+  if (field.startsWith("profileOverrides."))
+    return `${field.slice("profileOverrides.".length)} setting`;
+  if (field.startsWith("variables.")) return `${field.slice("variables.".length)} variable`;
+  return spoken(field.slice(field.lastIndexOf(".") + 1));
+};
+
+/** A setting's value for a person, in its field's unit: unset is the default, a switch on or off. */
+const settingValue = (value: unknown, field?: string): string => {
+  if (value === null || value === undefined) return "the default";
+  if (typeof value === "boolean") return value ? "on" : "off";
+  if (typeof value === "object") return JSON.stringify(value);
+  const unit = field === undefined ? undefined : SETTING_LABELS[field]?.unit;
+  if (unit === undefined) return String(value);
+  return unit === "%" ? `${String(value)}%` : `${String(value)} ${unit}`;
+};
+
+const VARIANT_WORDS = { single: "single-node", ha: "highly available" } as const;
+const variantWords = (value: unknown): string | undefined =>
+  value === "single" || value === "ha" ? VARIANT_WORDS[value] : undefined;
+const versionWords = (value: unknown): string =>
+  value === null || value === undefined ? "its version" : `version ${String(value)}`;
+
+/**
+ * What a release changes on one service Production runs (`ReleaseEffect`): "Changes cache's
+ * eviction policy from allkeys-lru to noeviction", "Changed …" once done, "Couldn't change …" once
+ * it failed.
+ */
+export function settingsChangeSaid(
+  service: string,
+  changes: ReadonlyArray<SettingChange>,
+  state?: string | undefined,
+): string {
+  const verb = { "to come": "Changes", done: "Changed", failed: "Couldn't change" }[
+    effectTense(state)
+  ];
+  return `${verb} ${service}'s ${listWords(
+    changes.map(
+      ({ field, from, to }) =>
+        `${settingLabel(field)} from ${settingValue(from, field)} to ${settingValue(to, field)}`,
+    ),
+  )}`;
+}
+
+/** One service's settings and the values a release sets them to: "cache's eviction policy to noeviction". */
+export function settingsSetSaid(
+  service: string,
+  changes: ReadonlyArray<Pick<SettingChange, "field" | "to">>,
+): string {
+  return `${service}'s ${listWords(
+    changes.map(({ field, to }) => `${settingLabel(field)} to ${settingValue(to, field)}`),
+  )}`;
+}
+
+/**
+ * The settings a release carries again because Production's last release could not write them:
+ * "Changes cache's eviction policy to noeviction (the last release couldn't)", "Changed …" once
+ * done, "Couldn't change … (nor could the last release)" once it failed again.
+ */
+export function owedSettingsSaid(
+  service: string,
+  changes: ReadonlyArray<SettingChange>,
+  state?: string | undefined,
+): string {
+  const set = settingsSetSaid(service, changes);
+  switch (effectTense(state)) {
+    case "done":
+      return `Changed ${set} (the last release couldn't)`;
+    case "failed":
+      return `Couldn't change ${set} (nor could the last release)`;
+    case "to come":
+      return `Changes ${set} (the last release couldn't)`;
+  }
+}
+
+/**
+ * A service a release creates in Production, by its name and what it runs (`serviceKindWords`), in
+ * the merged setup change's words (`setupMergedWhere`): "Production gets cache (Valkey 7.2)",
+ * "Production got …" once done, "Production didn't get …" once its creation failed.
+ */
+export function creationSaid(
+  service: string,
+  kind: string | undefined,
+  state?: string | undefined,
+): string {
+  const verb = { "to come": "gets", done: "got", failed: "didn't get" }[effectTense(state)];
+  return `Production ${verb} ${service}${kind === undefined ? "" : ` (${kind})`}`;
+}
+
+/** A line of the release sheet, keyed by what it says of which service, never by its words. */
+export interface SettingLine {
+  readonly key: string;
+  readonly words: string;
+}
+
+/**
+ * What the setup changed that a release leaves as Production runs it, and why, before its press: one
+ * line per service and reason, naming each variable a service holds by its key and each other field
+ * by its label, each once.
+ */
+export function notCarriedLines(left: ReadonlyArray<SettingLeft>): ReadonlyArray<SettingLine> {
+  const groups = new Map<string, Array<SettingLeft>>();
+  for (const entry of left) {
+    const key = `left:${entry.service}:${entry.why}`;
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  }
+  return [...groups].map(([key, entries]) => {
+    const { service, from, to, why } = entries[0]!;
+    const names = (each: (entry: SettingLeft) => string) =>
+      listWords([...new Set(entries.map(each))]);
+    switch (why) {
+      case "variant": {
+        const runs = variantWords(from);
+        return {
+          key,
+          words: `${service} stays ${runs ?? "as it runs"}: a release can't make a running service ${variantWords(to) ?? "another kind"}.`,
+        };
+      }
+      case "version":
+        return {
+          key,
+          words: `${service} stays on ${versionWords(from)}: a release can't move a running service to ${versionWords(to)}.`,
+        };
+      case "held-value":
+        return {
+          key,
+          words: `${service} keeps its own ${names(({ field }) => field.replace(/^variables\./u, ""))}: a release never replaces a value Production holds.`,
+        };
+      case "unsupported": {
+        // A variable Production lacks is one no release adds; every other field one no release changes.
+        const added = entries.filter(({ field }) => field.startsWith("variables."));
+        const changed = entries.filter(({ field }) => !field.startsWith("variables."));
+        const label = ({ field }: SettingLeft) => settingLabel(field);
+        const unique = (some: ReadonlyArray<SettingLeft>) =>
+          listWords([...new Set(some.map(label))]);
+        return {
+          key,
+          words: [
+            changed.length > 0 ? `A release doesn't change ${service}'s ${unique(changed)}.` : "",
+            added.length > 0
+              ? `No release adds ${service}'s ${listWords([...new Set(added.map(({ field }) => field.replace(/^variables\./u, "")))])} ${oneOrMany(new Set(added.map(label)).size, "variable", "variables")}.`
+              : "",
+          ]
+            .filter((words) => words !== "")
+            .join(" "),
+        };
+      }
+      case "unread": {
+        const them = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "them");
+        const they = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "they");
+        return {
+          key,
+          words: `HQ can't tell whether the setup changed ${service}'s ${names(({ field }) => settingLabel(field))}, so this release leaves ${them} as Production runs ${them}. If ${they} should change, set ${them} on ${service} in the Platform.`,
+        };
+      }
+    }
+  });
+}
+
+/** What no release changes on Production's running service, as a merged setup change says it. */
+const uncarriedWhere = ({ service, to, why }: MergedSetup["uncarried"][number]): string => {
+  switch (why) {
+    case "variant":
+      return `a release can't make its running ${service} ${variantWords(to) ?? "another kind"}`;
+    case "version":
+      return `a release can't move its running ${service} to ${versionWords(to)}`;
+  }
+};
+
+/**
+ * Where a merged setup change goes, on every surface that says it: only what holds for every merge
+ * of one, whether HQ lands it or a person merges one that changes environments. A production's
+ * tier is the release it deploys, so its next release takes it, or its first where none stands yet;
+ * HQ's verdict on the merge (`setup`) names the services the next release creates, what no release
+ * changes on a running service, or that it leaves Production as it is, which says nothing of a
+ * Production yet to come; a merge HQ did not judge still goes out with the next release. Where HQ's reach says no release carries it to Production
+ * (a Git production), it says nothing of Production. What a stage does with it depends on how the
+ * change merged, which the web is not told, so no surface says it. Nothing while the environments
+ * are untold, or for a production outside Mate, which no release here deploys.
+ */
+export function setupMergedWhere(
+  production: AppProduction | undefined,
+  merged?: SetupMerged | undefined,
+): string | undefined {
+  const setup = merged?.setup;
+  if (setup?.untouched === true)
+    return production === "stands" && merged?.reach?.production !== false
+      ? "Production doesn't change"
+      : undefined;
+  if (production === "none") return "Production starts with it at its first release";
+  if (production !== "stands" || merged?.reach?.production === false) return undefined;
+  const adds = setup?.adds ?? [];
+  return [
+    adds.length > 0
+      ? `Production gets ${listWords(adds)} with its next release`
+      : "Production takes it with its next release",
+    ...(setup?.uncarried ?? []).map(uncarriedWhere),
+  ].join("; ");
+}
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
@@ -494,8 +807,12 @@ interface CellEvidence {
   readonly baseDropped?: boolean | undefined;
   /** The merged change a conflicting change clashes with (HQ's `standing.change.with`). */
   readonly clashWith?: number | undefined;
+  /** The open change whose merge brings the setup a change waits for (C6d: HQ's `with`). */
+  readonly setupWith?: number | undefined;
   readonly watcher?: boolean | undefined;
   readonly canMerge?: boolean | undefined;
+  /** HQ offers the reader Drop on it (S6). */
+  readonly canDrop?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
   /** What frees a change GitHub holds (C13), by what GitHub last told of its repository. */
   readonly move?: "reconnect" | "disconnect" | "unarchive" | undefined;
@@ -596,8 +913,8 @@ export const WORK_CELLS = {
   C2: ({ progress, goesLive }) =>
     goesLive === true
       ? running(
-          `${checking(progress)} · then it merges and releases`,
-          "When the check passes it merges into main, then releases everything merged by then.",
+          `${checking(progress)} · then it merges and goes out with the next release`,
+          "When the check passes it merges into main, then goes out with the next release.",
         )
       : running(
           `${checking(progress)} · then it merges`,
@@ -669,6 +986,19 @@ export const WORK_CELLS = {
             ? "It builds on another work that must merge first."
             : `It builds on “${title}”, which must merge first.`,
         ),
+  // HQ merges it by itself once the setup it needs is in main; a merger may merge it before.
+  C6d: ({ setupWith, canMerge }) => {
+    const after = setupWith === undefined ? undefined : `#${String(setupWith)}`;
+    const now = canMerge === true ? " You can merge it now." : "";
+    return quiet(
+      after === undefined
+        ? "merges once the code it needs is merged"
+        : `merges once ${after} is merged`,
+      after === undefined
+        ? `It needs setup that isn’t in main yet, and merges by itself once that is merged.${now}`
+        : `It needs setup that ${after} brings, and merges by itself once ${after} is merged.${now}`,
+    );
+  },
   C7: ({ mate, reason }) =>
     reason === "diverged"
       ? failed(
@@ -745,6 +1075,55 @@ export const WORK_CELLS = {
               ? `GitHub is disconnected for ${repo}; its repository page says why. Reconnect it there, or disconnect it to merge in Mate.`
               : "Waits for an organisation owner or admin to reconnect GitHub.",
           ),
+  /**
+   * A setup change, open (never a Draft: no Accept, no Preview check), by HQ's next move: nothing
+   * asked yet; HQ merging it by itself; its Mate fixing what HQ can't merge; a person's Merge, the
+   * reader's or someone else's; one HQ can't land and its Mate won't repair (gone, or never told),
+   * the person HQ asks to review it, offered Merge and Drop as HQ offers them; nobody HQ lets merge it,
+   * with Drop where HQ offers it. Merged. Where it goes once merged depends on the application's
+   * Production (`setupMergedWhere`), which only its card and its project's rows read.
+   */
+  S0: () => quiet("not merged yet", "Its setup files aren’t in main yet."),
+  S1: () =>
+    running(
+      "HQ is merging it",
+      "HQ checks its setup files and merges them by itself, or says why it can’t.",
+    ),
+  S2: ({ mate }) =>
+    running(`${mate} is fixing it`, `HQ can’t merge it as it is. ${mate} is fixing it.`),
+  S3: () => quiet("ready to merge", "HQ doesn’t merge this one by itself. Merge adds it to main."),
+  S4: ({ actor }) =>
+    quiet(
+      actor === undefined ? "waits for a merger" : `waits for ${actor}`,
+      "HQ doesn’t merge this one by itself: someone who may merge it does.",
+    ),
+  S5: () => quiet("merged", "Merged. Its setup files are in main."),
+  /** HQ can't land it and asks the reader to review it: their Merge and Drop as HQ offers them. */
+  S6: ({ canMerge, canDrop }) =>
+    quiet(
+      "asks you to review it",
+      canMerge === true && canDrop === true
+        ? "HQ can’t land it as it is. Review it: merge it, or drop it."
+        : canMerge === true
+          ? "HQ can’t land it as it is. Review it, and merge it if it’s right."
+          : canDrop === true
+            ? "HQ can’t land it as it is. Review it, and drop it if it’s no longer needed."
+            : "HQ can’t land it as it is. Review it.",
+    ),
+  /** HQ can't land it and asks someone else to review it. */
+  S7: ({ actor }) =>
+    quiet(
+      actor === undefined ? "waits for a merger" : `waits for ${actor}`,
+      "HQ can’t land it as it is: someone who may merge it reviews it.",
+    ),
+  /** HQ can't land it, its Mate won't repair it and HQ lets nobody merge it: Drop where HQ offers it. */
+  S8: ({ canDrop }) =>
+    quiet(
+      "nobody may merge it",
+      canDrop === true
+        ? "Nobody here may merge it. Drop it if it’s no longer needed."
+        : "Nobody here may merge it.",
+    ),
   M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"

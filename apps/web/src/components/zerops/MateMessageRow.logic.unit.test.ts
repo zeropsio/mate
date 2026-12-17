@@ -83,3 +83,32 @@ it("MN-STAGECHECK: A delivered repair notice of HQ's stage check says the Draft 
     mateNoticeLook(notice, undefined).heading.includes("did not build on the Preview"),
   ]).toEqual([true, true]);
 });
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | const outdated = "refused" in about && moved != null && moved !== about.head; → const outdated = false;
+it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the head HQ refused, or is not read yet, and not once a push moved the change's branch on; a conflict notice keeps its own settlement; breaks: the person reads that HQ couldn't merge a change whose new head HQ has not judged yet", () => {
+  const head = "a".repeat(40);
+  const refusal = {
+    id: "setup-refused",
+    kind: "notice",
+    about: {
+      appId: "app",
+      repo: "group",
+      number: 13,
+      branch: "keeps-secrets",
+      head,
+      refused: "too_large",
+    },
+  } as const;
+  const at = (moved: string | null) => ({ repos: [{ repo: "group", head: moved }] });
+  const outdated = (
+    item: Parameters<typeof mateNoticeLook>[0],
+    change: Parameters<typeof mateNoticeLook>[1],
+  ) => mateNoticeLook(item, change).outdated;
+  expect({
+    atItsHead: outdated(refusal, at(head)),
+    unread: outdated(refusal, undefined),
+    noHead: outdated(refusal, at(null)),
+    pushed: outdated(refusal, at("b".repeat(40))),
+    conflict: outdated(repairNotice.item, at("b".repeat(40))),
+  }).toEqual({ atItsHead: false, unread: false, noHead: false, pushed: true, conflict: false });
+});

@@ -9,7 +9,7 @@ import {
   failedTeam,
   iva,
   jan,
-  karel,
+  pavel,
   lucie,
   nova,
   petra,
@@ -53,7 +53,7 @@ const emptyTakeOver = {
   people: [
     { userId: ada.userId, name: ada.name },
     { userId: jan.userId, name: jan.name },
-    { userId: karel.userId, name: karel.name },
+    { userId: pavel.userId, name: pavel.name },
     { userId: petra.userId, name: petra.name },
     { userId: eva.userId, name: eva.name },
     { userId: tomas.userId, name: tomas.name },
@@ -117,7 +117,7 @@ const takeOver = {
 const detail = { ...member, takeOver: emptyTakeOver };
 const admin = {
   ...member,
-  person: karel,
+  person: pavel,
   grants: { "shop-prod": "READ_ONLY" },
 };
 
@@ -134,7 +134,7 @@ export const teamMemberFixtures = {
       kind: "member",
       detail: {
         ...admin,
-        takeOver: { ...emptyTakeOver, member: karel.userId, memberName: karel.name },
+        takeOver: { ...emptyTakeOver, member: pavel.userId, memberName: pavel.name },
       },
     },
   },
@@ -211,7 +211,7 @@ export const teamMemberFixtures = {
       kind: "member",
       detail: {
         ...admin,
-        person: { ...karel, you: true, change: null },
+        person: { ...pavel, you: true, change: null },
         viewerRole: "ADMIN",
       },
     },
@@ -278,7 +278,7 @@ export const teamMemberFixtures = {
           {
             ...waitingChange,
             userId: jan.userId,
-            continueBy: karel.userId,
+            continueBy: pavel.userId,
             mine: false,
             endable: true,
           },

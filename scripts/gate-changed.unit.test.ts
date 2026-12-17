@@ -68,6 +68,38 @@ it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, 
   }
 });
 
+// witness: scripts/gate-changed.ts | c.ci || c.existing.some((path) => path.startsWith(".github/workflows/")) → c.ci
+it("GA-WORKFLOWS: A ship's gate lints the workflows' schema only when its diff touches a workflow; breaks: a workflow edit lands unlinted, or every landing waits on a Go toolchain a Mate's container does not have", () => {
+  const { root, select } = stageFixture();
+  try {
+    const names = (paths: string[]) => select(paths).steps.map((stage) => stage.name);
+    expect(names([".github/workflows/ci.yml"])).toContain("workflow schema");
+    expect(names(["scripts/gate-changed.ts"])).not.toContain("workflow schema");
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-changed.ts | return { steps, ownedUnits: [], stopsTheRest: new Set<string>() }; → return { steps, ownedUnits: [], stopsTheRest: stopsTheRestWhenRed };
+it("GA-ITEM-REDS: An item check lets every stage run to its end when one is red, so one run names every kind of red, while a ship's gate still stops at a red sentences or touched-files stage; breaks: an agent reruns the item check once per kind of red, each run costing a minute", () => {
+  const { root, select } = stageFixture();
+  try {
+    const paths = ["scripts/gate-changed.ts"];
+    const item = selectGateSteps(buildGateGraph(root), {
+      comparison: "base",
+      existing: paths,
+      paths,
+      tests: false,
+      item: { units: [] },
+    });
+    expect(item.steps.map((stage) => stage.name)).toContain("sentences");
+    expect([...item.stopsTheRest]).toEqual([]);
+    expect([...select(paths).stopsTheRest].sort()).toEqual(["check touched files", "sentences"]);
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // witness: scripts/gate-changed.ts | [...paths, ...(related?.select(paths) ?? [])] → [...paths]
 it("GA38: A whole's part checks its items with the sentences, touched files, owner map, typecheck and T1's cases of the units its change reaches; breaks: a part runs the landing's stages or misses a unit importing its change", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-item-"));

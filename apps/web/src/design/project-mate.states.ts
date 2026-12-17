@@ -39,9 +39,9 @@ export default {
     },
     { id: "xyz-reader-mate-toby", label: "xyz as a Reader: no fix, no menu, who fixes it" },
     { id: "kanboard-mate-tam", label: "Kanboard: Tam running with a Draft and a Preview" },
-    { id: "mateweb-mate-fia", label: "Mate Web · Fia: its disk is nearly full, Ales's" },
+    { id: "mateweb-mate-fia", label: "Mate Web · Fia: its disk is nearly full, Alex's" },
     { id: "xyz-mate-gael", label: "xyz · Gael: an automated Mate running" },
     { id: "p2many-mate-bea", label: "p2-many · Bea: stopped on an old version, an update ready" },
-    { id: "noibit-mate-skkl", label: "Noibit: SKKL with four Previews of a many-part app" },
+    { id: "mosaic-mate-lumi", label: "Mosaic: Lumi with four Previews of a many-part app" },
   ],
 } as const satisfies FlowStates;

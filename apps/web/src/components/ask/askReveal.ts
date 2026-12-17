@@ -19,8 +19,7 @@ interface AskRevealTarget {
   readonly askId: string;
   /**
    * Whether a conversation row holds the ask's card; the last row that does is the one shown. The
-   * list hands the cards each row draws as its rows place them (`rowCardAnchors`, a Draft's head
-   * included).
+   * list hands the cards each row draws as its rows place them (`rowCardAnchors`).
    */
   readonly holds: (
     row: MessagesTimelineRow,

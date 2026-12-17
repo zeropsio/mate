@@ -1,7 +1,8 @@
 import type {
   MateConflictNotice,
-  MateConflictNoticeSettlement,
-  MateSettledConflictNoticeItem,
+  MateNoticeSettlement,
+  MateRefusalNotice,
+  MateSettledNoticeItem,
 } from "@t3tools/contracts";
 import { type HqChange, MateBranchChange } from "@t3tools/shared/hqChanges";
 import type { LinkedMate } from "@t3tools/shared/mateLink";
@@ -15,6 +16,8 @@ import { requestWithMateKey, ZeropsMateKey } from "../ZeropsMateKey.ts";
 
 type OpenChange = Pick<HqChange, "appId" | "number" | "standing"> & {
   readonly acceptedVersion?: Pick<NonNullable<HqChange["acceptedVersion"]>, "number">;
+  readonly repos?: ReadonlyArray<Pick<HqChange["repos"][number], "repo" | "head">>;
+  readonly next?: HqChange["next"];
 };
 type ChangeOutcome = Pick<LinkedMate, "appId"> & {
   readonly changes: ReadonlyArray<
@@ -32,7 +35,7 @@ export function conflictNoticeDelivery(
   about: MateConflictNotice,
   branch: OpenChange | null | undefined,
   linked: ChangeOutcome | undefined,
-): "run" | "wait" | MateSettledConflictNoticeItem {
+): "run" | "wait" | MateSettledNoticeItem {
   if (branch === undefined) return "wait";
   const own = branch?.appId === about.appId && branch.number === about.number ? branch : null;
   const standing = own?.standing?.change;
@@ -46,25 +49,69 @@ export function conflictNoticeDelivery(
       return "wait";
     if (standing.kind === "conflict") return "run";
   }
+  return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };
+}
+
+/**
+ * A refusal notice's run starts only while HQ still asks the Mate to repair its open change at the
+ * head Core refused (`next.who` the Mate); while HQ merges or sends that head it waits, and a push,
+ * a merge or a close ends it. The branch read admits work, as a conflict notice's.
+ */
+export function refusalNoticeDelivery(
+  id: string,
+  about: MateRefusalNotice,
+  branch: OpenChange | null | undefined,
+  linked: ChangeOutcome | undefined,
+): "run" | "wait" | MateSettledNoticeItem {
+  // HQ's silence admits nothing yet; a branch without this change says it moved on.
+  const own =
+    branch === undefined
+      ? undefined
+      : branch?.appId === about.appId && branch.number === about.number
+        ? branch
+        : null;
+  if (own === undefined) return "wait";
+  const standing = own?.standing?.change;
+  const head = own?.repos?.find((entry) => entry.repo === about.repo)?.head;
+  if (head === about.head) {
+    // HQ merging or sending it, or a standing it cannot name, settles nothing yet.
+    if (
+      standing?.kind === "unknown" ||
+      standing?.kind === "merging" ||
+      standing?.kind === "sending"
+    )
+      return "wait";
+    if (own?.next?.who === "mate") return "run";
+  }
+  return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };
+}
+
+/** How a notice's change ended, by its standing on the branch, else the link; else obsolete. */
+function settlementOf(
+  about: Pick<MateConflictNotice, "appId" | "number">,
+  standing: NonNullable<HqChange["standing"]>["change"] | undefined,
+  linked: ChangeOutcome | undefined,
+): MateNoticeSettlement {
   const ended =
     linked?.appId === about.appId
       ? linked.changes.find((change) => change.number === about.number)
       : undefined;
-  let settled: MateConflictNoticeSettlement = "obsolete";
   if (standing?.kind === "merged" || ended?.state === "merged" || ended?.landedWith !== undefined)
-    settled = "merged";
-  else if (standing?.kind === "dropped" || ended?.state === "closed") settled = "closed";
-  return { id, kind: "notice", about, settled };
+    return "merged";
+  if (standing?.kind === "dropped" || ended?.state === "closed") return "closed";
+  return "obsolete";
 }
 
 const decodeBranch = Schema.decodeUnknownOption(MateBranchChange);
 
 /** Reads HQ with the Mate's project key. Silence is distinct from a branch with no open change. */
-export const makeConflictNoticeRead = Effect.gen(function* () {
+export const makeNoticeChangeRead = Effect.gen(function* () {
   const { zerops } = yield* ServerConfig.ServerConfig;
   const mateKey = yield* ZeropsMateKey;
   const http = yield* HttpClient.HttpClient;
-  return (about: MateConflictNotice): Effect.Effect<HqChange | null | undefined> => {
+  return (
+    about: Pick<MateConflictNotice, "repo" | "branch">,
+  ): Effect.Effect<HqChange | null | undefined> => {
     if (zerops === undefined) return Effect.undefined;
     const query = new URLSearchParams({ repo: about.repo, branch: about.branch });
     return requestWithMateKey(mateKey, (key) =>

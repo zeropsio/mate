@@ -13,8 +13,7 @@ import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import type { EnvironmentId } from "@t3tools/contracts";
-import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import { Suspense, type ReactElement } from "react";
 
 import { McpPanel, MatePersonaPanel } from "~/components/ConversationLazyPanels";
@@ -31,9 +30,8 @@ import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSi
 import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { useEnvironment } from "~/state/environments";
-import { mcpServersEnvironment } from "~/state/mcpServers";
+import { useMcpServers } from "~/components/mcp/useMcpServers";
 import { serverEnvironment } from "~/state/server";
-import { useMateDraftsSetting } from "~/zerops/mateDrafts";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
 import { menuTreeAtom } from "~/zerops/menuRows";
@@ -508,21 +506,18 @@ function LiveMateHowItWorks({
   readonly vault: string | undefined;
 }) {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
-  const drafts = useMateDraftsSetting(environmentId);
-  const listing = useAtomValue(mcpServersEnvironment.list({ environmentId, input: {} }));
-  const servers = Option.getOrUndefined(AsyncResult.value(listing))?.servers;
+  const tools = useMcpServers({ environmentId, threadId: undefined }).state;
   return (
     <MateHowItWorks
       persona={settings === null ? undefined : (settings.persona?.name ?? null)}
       tools={
-        listing._tag === "Failure" && connected
+        tools.error !== null && connected
           ? "failed"
-          : servers === undefined
+          : tools.list === null
             ? undefined
-            : enabledMateToolNames(servers)
+            : enabledMateToolNames(tools.list.servers)
       }
       vault={vault}
-      drafts={drafts}
       connected={connected || arriving}
       name={name}
       open={open}

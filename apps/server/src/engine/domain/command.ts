@@ -27,7 +27,7 @@ import type {
   ItemId,
   KnownEngineEvent,
   MateMessageFrom,
-  MateSettledConflictNoticeItem,
+  MateSettledNoticeItem,
   ItemFrom,
   MessageAbout,
   Principal,
@@ -47,6 +47,7 @@ import type {
   TurnEndSource,
   TurnHandle,
   WakeId,
+  RunDraft,
 } from "@t3tools/contracts";
 
 export type FailureClass =
@@ -307,13 +308,13 @@ export type Command =
       readonly runId?: RunId;
       /** The turn the person saw (its first run): refused once a turn begun after it runs. */
       readonly expectTurnId?: RunId;
-      readonly settledConflict?: never;
+      readonly settledNotice?: never;
     }
   | {
       readonly _tag: "Stop";
       readonly runId: RunId;
       /** Settles the notice in place if its run is still queued when the Stop is applied. */
-      readonly settledConflict: MateSettledConflictNoticeItem;
+      readonly settledNotice: MateSettledNoticeItem;
     }
   /** The person takes back their message while it still waits: refused once an agent has it. */
   | { readonly _tag: "Withdraw"; readonly runId: RunId }
@@ -408,8 +409,8 @@ export type Command =
   | { readonly _tag: "ForgetMateAnswer"; readonly messageId: string }
   /** Records a settled conflict notice as a conversation item without a run. */
   | {
-      readonly _tag: "RecordSettledConflictNotice";
-      readonly item: MateSettledConflictNoticeItem;
+      readonly _tag: "RecordSettledNotice";
+      readonly item: MateSettledNoticeItem;
     }
   /**
    * The Zerops side's: the note that went back as the answer to another Mate's message, and that
@@ -437,6 +438,10 @@ export type Command =
       readonly cron?: string | null;
       readonly text?: string | null;
       readonly joins?: RunId | null;
+      /** The Draft the run it starts works on (`WakeArmed.about`). */
+      readonly about?: RunDraft;
+      /** Arms again only a wake still armed: one that fired or was cancelled since is refused. */
+      readonly rearm?: true;
     }
   | { readonly _tag: "CancelWake"; readonly wakeId: WakeId }
   | {

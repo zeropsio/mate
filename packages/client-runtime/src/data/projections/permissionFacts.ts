@@ -78,7 +78,7 @@ export function decided<T>(
  * who merges its changes where it limits that.
  */
 export function applicationFacts(
-  app: Pick<HqAppValue, "environments" | "mergers">,
+  app: Pick<HqAppValue, "environments" | "mergers" | "putLive">,
   placements: ReadonlyArray<{ readonly projectId: string; readonly kind: string }>,
 ): ApplicationFacts {
   // An outside production is released to by nothing HQ runs: no offer reads it.
@@ -89,6 +89,7 @@ export function applicationFacts(
     projectIds: placements.map((row) => row.projectId),
     placements,
     ...(app.mergers == null ? {} : { mergers: app.mergers }),
+    ...(app.putLive === undefined ? {} : { putLive: app.putLive }),
     production:
       production === undefined
         ? null

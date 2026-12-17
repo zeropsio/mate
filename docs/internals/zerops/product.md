@@ -65,10 +65,8 @@ this page adds only what a design needs on top. User-facing words are the
   previews and its main's previews. Shown as one phase, grouped per Mate.
 - **Stage** (V: **Stage**): Optional, shared by everyone. While a project has none, the project
   page's stage row shows where merged work runs instead: its parts' main's previews, with their
-  addresses where they have one (each part's stage, see Preview), never _Add stage_, which stays in
-  the project's menu; once every Mate's runs report is read and names no main's preview the row
-  offers _Add stage_, and while one is unread it offers nothing, because offering it while the Mate
-  tells the person the app runs on its stage contradicts the Mate.
+  addresses where they have one (each part's stage, see Preview), and always offers _Add stage_:
+  the previews are each Mate's own, the Stage is the project's, and it stays made until removed.
 - **Production** (V: **Production**): Isolated from the agent. A release puts work there.
 - **Address** (V: **Place**): Overview tells all of them by phase; each work's own card gives its
   own.
@@ -93,46 +91,6 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
   ("Setup files") among them, in the lane of its standing with the same presses. A surface that
   shows fewer (the application menu lists code changes alone) narrows at its own place.
 
-### One draft
-
-A Mate's **Drafts** setting (its How it works, `ServerSettings.drafts`) chooses between **Step by
-step**, the default and exactly the stream below this section, and **One draft**. One draft changes
-two things only: an ask of a conversation with one open Draft goes on with it, unless it says
-"separately", asks for something unrelated or is aimed at another Draft, which get a Draft of their
-own; with several open and no target named the Mate asks which, by title (one line in its
-`<zerops-where>`; a task's run and its chapter never hear it, so a task opens its own), and the
-stream draws the Draft as below. Nothing detects same or different
-work, nothing refuses or guards, HQ's change model, offers and Mode stay as they are, and a second
-Draft the Mate opens anyway shows as usual.
-
-- **The reply head.** The author's newest reply that saved a ready Draft carries it on its head:
-  who answered and the run, then **#N** (its tooltip: Saved in commit <sha>, the commit this reply
-  saved), and on the right **▷ Try** and **Accept ▾**. Try opens the Draft's dev copy in the side
-  panel's browser beside the chat; nothing starts a Preview by itself. Accept's main press is HQ's
-  first offer (HQ orders Accept and Accept and merge by the reader's Mode); ▾ holds Accept for
-  review and Accept and merge. Release stays the project's own action: a head never publishes what
-  others merged meanwhile. A Draft HQ combined others into says **Includes #M** beside the press,
-  as its card does; why a press is held, or what HQ answered it, is said beside it at every width.
-- **The card decides first.** While its Mate is changing the Draft, a hold stands on it or its
-  stage check runs, the card under the turn draws it (the Mate is editing it), and no head offers
-  Accept on the save being replaced.
-- **Accept decides the save it stands on.** Accept stands on the head only while HQ's current
-  revision of the Draft is the one this reply saved. After a newer save elsewhere the head keeps #N
-  and Try, and Accept is in the card under the turn.
-- **Older replies** of the same Draft keep only #N. The reply's words name the Draft plainly (no
-  chip), there is no Try line, part tile or callout under them: the head is the one press.
-- **After Accept** the head's slot is empty: the card under that turn carries the steps, a person's
-  Merge and any failure, and a merged and live change folds to one line, **Merged #N · Live**.
-- **Anyone else** (a colleague's Draft, a first version waiting on its build, a failure, accepted
-  work) sees the card as before.
-- **Parallel work.** A new conversation or a task gets its own #N from HQ's opening; each Draft's
-  newest reply carries its own head. The way back to another is the Mate pill.
-- **Phone.** The same head, compact (Accept says its verb, the menu the whole line); the side panel
-  opens as a full-screen sheet.
-- **One owner each.** The head is drawn from the same cached HQ change read as the card, by one
-  pure decision (author, ready, an Accept offered, the saved revision current); nothing else holds
-  its state.
-
 ## 5. Surfaces
 
 - **Pill**: Mate · Board · Project with its version, then Release only where it does something.
@@ -146,9 +104,13 @@ Draft the Mate opens anyway shows as usual.
 - **Chat**: The whole journey happens here through cards, up to approving the change. Only the
   author writes. A persona is independent of the model.
 - **Work card**: Plays Accept and Merge inside itself, then offers Stage and Production in one quiet
-  line. A hover shows the stepper.
+  line. A hover shows the stepper. Merged and live, it folds to one line, **Merged #N · Live**, for
+  everyone; pressed, it opens the change's sheet.
 - **Draft site**: Opens in the side panel's browser with a quick version switch, a full view and a
   new tab. Shows the phase colour and the number.
+- **Production site**: Opens at its own address in a new tab, never in Mate's browser, and every
+  press that opens it reads as a link out (↗). Production keeps the app's strict framing, and its
+  address is the person's real site. Draft, Preview and Stage stay in the browser.
 - **Board**: Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then
   the Board, with the project above them.
 - **Project page**: Project only, a signpost: its Production and Stage, its Mates (each card opens

@@ -1,56 +1,149 @@
 /**
- * The *Add a Stage* sheet, one content of the place sheet (`PlaceSheet`): the Stage, what it creates
- * and what it costs, the way to set it up yourself, and one button (`addStage.logic.ts`).
+ * The *Add a Stage* sheet, in Put it live's anatomy (`WorkCardSheet`, `ProcessLine`): the
+ * project over its title, the reader's step with its one press and *Set up the Stage yourself…*,
+ * the Stage set up with the parts it makes, then what HQ found where it refused and what it
+ * costs (`addStage.logic.ts`). Why the press waits stands right under it, said once. The same
+ * steps stand from the press to done.
  */
-import { FlaskConicalIcon } from "lucide-react";
+import type {
+  AddStageProcess,
+  ProcessReader,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import { useState, type Ref } from "react";
 
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 
+import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
-import { PlaceCreates, PlaceSheet, PlaceStop, PlaceStopHead, STOP_LINE } from "./PlaceSheet";
+import { Text } from "../ui/text";
+import { ProcessLine, StepPress } from "./process/ProcessLine";
+import { ProjectTrail } from "./PutLiveSheet";
+import { HqProblems } from "./review/HqProblems";
+import { WorkCardSheet } from "./review/WorkSheet";
+import { ZeropsOperationEndDialog } from "./ZeropsOperationEnd";
 
 export function StageSheet({
   model,
-  onAdd,
+  project,
+  process,
+  reader,
+  findings,
+  onEnd,
+  onPress,
   onSetUpYourself,
+  onProject,
+  onClose,
+  headingRef,
 }: {
   readonly model: StageSheetModel;
-  readonly onAdd: () => void;
+  readonly project: string;
+  /** Its steps from the press to done (`processSteps`' `add-stage`). */
+  readonly process: AddStageProcess;
+  readonly reader: ProcessReader;
+  /** What HQ found where it refused the start: its setup files can't make the Stage. */
+  readonly findings?: Parameters<typeof HqProblems>[0]["problems"];
+  /** The End HQ offers of a set-up that waits for its maker (`model.end`), once confirmed. */
+  readonly onEnd?: (() => void) | undefined;
+  /** The press on the reader's step (`model.press`). */
+  readonly onPress: () => void;
   /** The project's own form for a Stage: its name, an agent in it, or a branch of their Git. */
   readonly onSetUpYourself?: (() => void) | undefined;
+  readonly onProject: () => void;
+  readonly onClose: () => void;
+  /** Its title, which takes the focus as the sheet opens, so no press lights a ring unasked. */
+  readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
 }) {
-  const { stage } = model;
-  return (
-    <PlaceSheet
-      button={model.button}
-      description="What a Stage creates, and what it costs."
-      held={model.hold !== undefined}
-      onPress={onAdd}
-      pressing={model.busy === true}
-      status={model.hold ?? model.refused}
-      surface="add-stage-sheet"
-      title={model.title}
-    >
-      <PlaceStop icon={<FlaskConicalIcon />} label="Stage" n={1}>
-        <PlaceStopHead
-          name="Stage"
-          setUpYourself={
-            onSetUpYourself === undefined
-              ? undefined
-              : { label: "Set up the Stage yourself…", onPress: onSetUpYourself }
-          }
-        />
-        <p className={STOP_LINE}>{stage.line}</p>
-        <PlaceCreates creates={stage.creates} />
-        {stage.costs === undefined ? (
-          // What it costs, still read: the line's room held.
-          <p aria-hidden="true" className={STOP_LINE}>
-            <Skeleton className="my-0.75 h-3 w-44" shape="pill" />
-          </p>
-        ) : stage.costs === "" ? null : (
-          <p className={`${STOP_LINE} tabular-nums`}>{stage.costs}</p>
+  const { press, stage } = model;
+  const [ending, setEnding] = useState(false);
+  const end = model.end === true && onEnd !== undefined;
+  const yours =
+    press === undefined && onSetUpYourself === undefined && !end ? null : (
+      <>
+        {press === undefined ? null : (
+          <StepPress
+            onPress={press.held ? undefined : onPress}
+            press={{
+              act: press.act === "ask-to-fix" ? "ask-to-fix" : "release",
+              label: press.label,
+              look: "primary",
+            }}
+          />
         )}
-      </PlaceStop>
-    </PlaceSheet>
+        {end ? (
+          <StepPress
+            onPress={() => setEnding(true)}
+            press={{ act: "end", label: "End", look: "danger" }}
+          />
+        ) : null}
+        {onSetUpYourself === undefined ? null : (
+          <Button onClick={onSetUpYourself} size="sm" variant="link">
+            Set up the Stage yourself…
+          </Button>
+        )}
+      </>
+    );
+  const said = model.hold ?? model.refused;
+  // Why the press waits stands under it, where the eye goes when it does not answer; with no press
+  // of the reader's, under the steps.
+  const atPress = said !== undefined && (press !== undefined || end);
+  const sayPress =
+    said === undefined ? null : (
+      <Text render={<p />} role="status" variant="remark">
+        {said}
+      </Text>
+    );
+  return (
+    <WorkCardSheet
+      card={
+        <div className="grid min-w-0 gap-4 pt-2">
+          <Text render={<p />} variant="remark">
+            {stage.line}
+          </Text>
+          <ProcessLine
+            process={process}
+            reader={reader}
+            under={
+              atPress
+                ? {
+                    [press === undefined || press.act === "continue" ? "yours" : "add-stage"]:
+                      sayPress,
+                  }
+                : undefined
+            }
+            writing={press?.held === true}
+            yours={yours}
+          />
+        </div>
+      }
+      foot={
+        <>
+          <HqProblems asked={press?.act === "ask-to-fix"} problems={findings} />
+          {stage.costs === undefined ? (
+            // What it costs, still read: the line's room held.
+            <p aria-hidden="true">
+              <Skeleton className="my-0.75 h-3 w-44" shape="pill" />
+            </p>
+          ) : stage.costs === "" ? null : (
+            <Text className="tabular-nums" render={<p />} variant="remark">
+              {stage.costs}
+            </Text>
+          )}
+          {atPress ? null : sayPress}
+          {end ? (
+            <ZeropsOperationEndDialog
+              kind="environment"
+              name={project}
+              onEnd={onEnd}
+              onOpenChange={setEnding}
+              open={ending}
+            />
+          ) : null}
+        </>
+      }
+      headingRef={headingRef}
+      onClose={onClose}
+      title={model.title}
+      trail={<ProjectTrail name={project} onOpen={onProject} />}
+    />
   );
 }

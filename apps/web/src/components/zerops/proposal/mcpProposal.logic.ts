@@ -1,8 +1,9 @@
 /**
  * A Mate's proposal to connect an MCP server for its agents, on its card: what it is, where it
  * connects and how it signs in; the keys it needs, typed by the person and never shown to the
- * agent; Add, which writes it for every agent the Mate runs (`mcp.servers.add`); then Sign in where
- * the conversation's agent waits for one. What the card shows after Add comes from the Mate's
+ * agent; Add, which writes it for every agent the Mate runs (`mcp.servers.add`); then Sign in for
+ * each login that waits for one where the Mate says each login's sign-in (`mcpAgentSignIns`),
+ * else for the conversation's agent. What the card shows after Add comes from the Mate's
  * server list, never from this tab's memory, so a reload draws it as it stands. The view is a list
  * of steps — approve, provide, connect — and one outcome line. Nothing here acts.
  */
@@ -20,6 +21,12 @@ import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 
 import { type AskState, notNowWords } from "../../ask/ask.logic";
+import {
+  mcpAgentSignIns,
+  type McpAgentSignIn,
+  type McpLogins,
+  type McpSigner,
+} from "../../mcp/mcpSignIns";
 import type { ProposalStage } from "./proposal.logic";
 
 export type McpProposal = Extract<ZeropsProposal, { kind: "mcp.add" }>;
@@ -37,7 +44,8 @@ export type McpProposalStatus =
   | { readonly kind: "reading" }
   | { readonly kind: "gone" }
   | { readonly kind: "connecting" }
-  | { readonly kind: "needs-sign-in"; readonly agent: string }
+  /** `signer`: the login the Mate says waits; `null` where it says no login's own. */
+  | { readonly kind: "needs-sign-in"; readonly agent: string; readonly signer: McpSigner | null }
   | { readonly kind: "connected"; readonly tools: number; readonly agents: ReadonlyArray<string> }
   | { readonly kind: "set-up"; readonly agents: ReadonlyArray<string> }
   | { readonly kind: "failed"; readonly words: string; readonly agent: string }
@@ -110,8 +118,19 @@ function toolCount(agents: ReadonlyArray<McpServerAgent>, agent: McpServerAgent)
   return agent.tools?.length ?? Math.max(0, ...agents.map((each) => each.tools?.length ?? 0));
 }
 
-/** How the server stands for the conversation's agent, or the most telling agent's state. */
-function listedStatus(entry: McpServerEntry, driver: ProviderDriverKind | null): McpProposalStatus {
+/**
+ * How the server stands: an agent the Mate says waits for a sign-in first, the conversation's
+ * before the others; else for the conversation's agent, or the most telling agent's state.
+ */
+function listedStatus(
+  entry: McpServerEntry,
+  driver: ProviderDriverKind | null,
+  logins: McpLogins,
+): McpProposalStatus {
+  const waiting = mcpAgentSignIns(entry, driver, logins).find((item) => item.signIn === "needed");
+  if (waiting !== undefined) {
+    return { kind: "needs-sign-in", agent: waiting.signer.agent, signer: waiting.signer };
+  }
   const agent =
     (driver === null ? undefined : entry.agents.find((each) => each.driver === driver)) ??
     TELLING.map((state) => entry.agents.find((each) => each.state === state)).find(
@@ -125,7 +144,7 @@ function listedStatus(entry: McpServerEntry, driver: ProviderDriverKind | null):
     case "connecting":
       return { kind: "connecting" };
     case "needs-auth":
-      return { kind: "needs-sign-in", agent: agentName(agent.driver) };
+      return { kind: "needs-sign-in", agent: agentName(agent.driver), signer: null };
     case "failed":
       return {
         kind: "failed",
@@ -152,6 +171,8 @@ export function mcpProposalStatus(input: {
   readonly list: McpServersList | null;
   /** The conversation's agent: whose state the card carries. */
   readonly driver: ProviderDriverKind | null;
+  /** The Mate's logins, which name a login where its agent has more than one. */
+  readonly logins?: McpLogins;
 }): McpProposalStatus {
   const { proposal, stage, list, driver } = input;
   const entry = list === null ? undefined : entryOf(proposal, list);
@@ -165,7 +186,7 @@ export function mcpProposalStatus(input: {
     case "running":
     case "unseen":
     case "done":
-      if (entry !== undefined) return listedStatus(entry, driver);
+      if (entry !== undefined) return listedStatus(entry, driver, input.logins ?? []);
       if (stage === "running") return { kind: "adding" };
       if (list === null) return { kind: "reading" };
       return stage === "unseen" ? { kind: "unseen" } : { kind: "gone" };
@@ -493,7 +514,12 @@ export function mcpTurnNote(proposal: McpProposal, list: McpServersList): string
 export interface McpAskFace {
   readonly state: AskState;
   /** The main press and what it does; a working press keeps its place, held. */
-  readonly main: { readonly label: string; readonly does: "add" | "signIn" } | null;
+  readonly main: {
+    readonly label: string;
+    readonly does: "add" | "signIn";
+    /** The agent a Sign in is for; `null`: the conversation's, in its Tools. */
+    readonly signer?: McpSigner | null;
+  } | null;
   /** Not now, while the proposal is undecided. */
   readonly notNow: boolean;
   /** The next press after a failure. */
@@ -513,6 +539,11 @@ export function mcpAskFace(input: {
   readonly title: string;
   /** Whether it signs in when asked (OAuth): a failure may be a sign-in run out. */
   readonly signsIn: boolean;
+  /**
+   * Whether the Mate says each agent's sign-in: a sign-in run out then reads as one needed, so a
+   * failure is never offered a Sign in again.
+   */
+  readonly signInsTold: boolean;
   /** Whether it is added with keys the person typed: a failure may be a key that no longer works. */
   readonly keyed: boolean;
   /** Who said Not now, by name, and when. */
@@ -520,7 +551,8 @@ export function mcpAskFace(input: {
   readonly at: string | null;
 }): McpAskFace {
   const { status, title } = input;
-  const failedAction = input.signsIn ? "signInAgain" : input.keyed ? "changeKey" : "tryAgain";
+  const failedAction =
+    input.signsIn && !input.signInsTold ? "signInAgain" : input.keyed ? "changeKey" : "tryAgain";
   const add = { label: `Add ${title}`, does: "add" } as const;
   const none = { main: null, notNow: false, action: null, note: null } as const;
   const words = input.view.outcome?.words ?? "";
@@ -541,7 +573,14 @@ export function mcpAskFace(input: {
     case "needs-sign-in":
       return {
         ...none,
-        main: { label: `Sign in to ${title}`, does: "signIn" },
+        main: {
+          label:
+            status.signer === null
+              ? `Sign in to ${title}`
+              : `Sign in to ${title} for ${status.signer.agent}`,
+          does: "signIn",
+          signer: status.signer,
+        },
         // A server that signs in when asked shows its steps, whose Sign in says whose access.
         note: input.signsIn ? null : `as ${status.agent}`,
         state: { kind: "waiting" },
@@ -567,21 +606,28 @@ export function mcpAskFace(input: {
   }
 }
 
+/** One numbered step on the card; `signer`: a Sign in press of its own, for that agent. */
+export interface McpProgressStep {
+  readonly id: string;
+  readonly label: string;
+  readonly detail: string | null;
+  readonly state: "done" | "now" | "next";
+  readonly end: string | undefined;
+  readonly signer: McpSigner | null;
+}
+
 /**
- * A server that signs in when asked is two steps whose order is real — add it, then sign in —
- * numbered on the card, each as far as it got; `null` for one Add alone does.
+ * A server that signs in when asked is steps whose order is real — add it, then sign in —
+ * numbered on the card, each as far as it got; `null` for one Add alone does. Where the Mate says
+ * each agent's sign-in, each agent that can sign in is a step of its own: the first waiting one is
+ * the card's main press, each after it has its own.
  */
 export function mcpProgress(
   proposal: McpProposal,
   status: McpProposalStatus,
   agent: string | null,
-): ReadonlyArray<{
-  readonly id: "add" | "sign-in";
-  readonly label: string;
-  readonly detail: string | null;
-  readonly state: "done" | "now" | "next";
-  readonly end: string | undefined;
-}> | null {
+  signIns: ReadonlyArray<McpAgentSignIn> = [],
+): ReadonlyArray<McpProgressStep> | null {
   const { server } = proposal.params;
   if (server.auth.kind !== "oauth" && server.auth.kind !== "oauth-app") return null;
   // Not now leaves nothing to do: no steps.
@@ -589,20 +635,40 @@ export function mcpProgress(
   const added = status.kind !== "proposed" && status.kind !== "adding";
   const signedIn = status.kind === "connected";
   const address = connects(proposal).replace(/^(Connects to|Runs) /u, "");
+  const addStep: McpProgressStep = {
+    id: "add",
+    label: `Add ${server.title}`,
+    detail: address,
+    state: added ? "done" : "now",
+    end: added ? "Added" : undefined,
+    signer: null,
+  };
+  if (added && signIns.length > 0) {
+    const now = signIns.find((item) => item.signIn === "needed");
+    return [
+      addStep,
+      ...signIns.map((item): McpProgressStep => {
+        const done = item.signIn === "signed-in";
+        return {
+          id: `sign-in:${item.signer.instanceId}`,
+          label: `Sign in to ${server.title} for ${item.signer.agent}`,
+          detail: "as you",
+          state: done ? "done" : item === now ? "now" : "next",
+          end: done ? "Signed in" : undefined,
+          signer: done || item === now ? null : item.signer,
+        };
+      }),
+    ];
+  }
   return [
-    {
-      id: "add",
-      label: `Add ${server.title}`,
-      detail: address,
-      state: added ? "done" : "now",
-      end: added ? "Added" : undefined,
-    },
+    addStep,
     {
       id: "sign-in",
       label: `Sign in to ${server.title}`,
       detail: agent === null ? "as you" : `as you; ${agent} uses your access`,
       state: signedIn ? "done" : added ? "now" : "next",
       end: signedIn ? "Signed in" : undefined,
+      signer: null,
     },
   ];
 }

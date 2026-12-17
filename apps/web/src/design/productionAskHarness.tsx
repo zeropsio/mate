@@ -71,6 +71,7 @@ const ended = (
     outcome,
     taggedAt: "2026-11-08T14:30:00.000Z",
     endedAt: "2026-11-08T14:34:00.000Z",
+    ...(outcome === "live" ? { liveAt: "2026-11-08T14:34:00.000Z" } : {}),
     cause: undefined,
     stillRuns: outcome === "failed" ? "v0.1.3" : undefined,
     ...more,
@@ -200,7 +201,7 @@ function Offer(fixture: (typeof OFFERS)[number]) {
             fixture.releases === undefined
               ? undefined
               : { by: fixture.by ?? DANA, at: RELEASED[0]?.taggedAt ?? "" },
-          host: "tea.example.com",
+          frontDoor: { host: "tea.example.com", part: "app", open: true },
           git: false,
           fixer: JUNO,
           watching,

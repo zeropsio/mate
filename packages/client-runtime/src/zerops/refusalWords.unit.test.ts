@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { recordedValue } from "../data/__fixtures__/recorded.ts";
+import { problemPresentation, problemSaid } from "./hq/problems.ts";
 import { knownRefusalWords } from "./hq/refusals.ts";
 import unworded from "./refusalWords.unworded.json" with { type: "json" };
 
@@ -58,6 +59,8 @@ const REASON_CODES = [
   "release_plan_changed",
   "release_setup_missing",
   "release_creation_review_required",
+  "release_settings_review_required",
+  "release_settings_unknown",
 ];
 
 /** A table's keys as the formatted source spells them: its entries at the first indent, to its closing line. */
@@ -101,4 +104,86 @@ it("ZV-CREATION-UNRESOLVED: A deploy HQ will not run again because its release c
     `This release needs db, cache and queue, and creating them ${after}`,
   );
   expect(said()).toBe(`This release needs a service, and creating it ${after}`);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/problems.ts |   const asksMate = MATE_ACTORS.has(next.actor); →   const asksMate = false;
+it("ZV-FINDING-ASKS-MATE: A review finding whose next actor is the change's author or the application's Mate reads in person words with no instruction, its fix the Mate's to ask for, HQ's sentence and instruction folded in its details; one the person acts on says what they do in person words; breaks: a refusal shows 'Next, for the change's author: Include this runtime's main commit…' and offers nothing to press", () => {
+  const finding = (code: string, actor: string, action: string) => ({
+    code,
+    what: `${code} as HQ says it`,
+    where: { appId: "a-1", service: "mailpit", file: "import.yaml" },
+    rule: { source: "hq" as const, code },
+    next: { actor, action },
+  });
+  const unpinned = problemSaid(
+    finding("release_code_unpinned", "author", "Include this runtime's main commit."),
+  );
+  expect([unpinned.asksMate, unpinned.next, unpinned.what]).toEqual([
+    true,
+    undefined,
+    "Production's setup files build mailpit from code this release doesn't carry, so mailpit can't be created.",
+  ]);
+  expect(unpinned.details.slice(0, 2)).toEqual([
+    { label: "HQ said", value: "release_code_unpinned as HQ says it" },
+    { label: "Next", value: "the change's author: Include this runtime's main commit." },
+  ]);
+  const twice = problemSaid(finding("release_identity_ambiguous", "person", "Inspect Production."));
+  expect([twice.asksMate, twice.next]).toEqual([
+    false,
+    "Remove the extra one in Production, then review the release again.",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/problems.ts |     .map(([each, changes]) => `This release couldn't change ${settingsSetSaid(each, changes)}.`) →     .map(([each]) => `This release couldn't change ${each}'s settings.`)
+it("ZV-SETTINGS-UNWRITTEN: A settings write HQ could not make reads as one sentence per service naming each setting and the value the release carries, and that the next release tries again or the person sets it on the service now; breaks: a person whose next release never comes cannot tell what to set, or reads that the settings were changed", () => {
+  const finding = (settings: ReadonlyArray<{ service: string; field: string; to: unknown }>) =>
+    problemSaid({
+      code: "service_settings_unverified",
+      what: "HQ's sentence.",
+      where: { appId: "a-1", service: "cache" },
+      rule: { source: "hq" as const, code: "service_settings_unverified" },
+      next: { actor: "person", action: "HQ's step." },
+      evidence: { settings },
+    });
+  const one = finding([
+    { service: "cache", field: "profileOverrides.maxmemory-policy", to: "noeviction" },
+  ]);
+  const many = finding([
+    { service: "cache", field: "profileOverrides.maxmemory-policy", to: "noeviction" },
+    { service: "api", field: "maxContainers", to: 3 },
+  ]);
+  expect([one.what, one.next, many.what, many.next]).toEqual([
+    "This release couldn't change cache's eviction policy to noeviction.",
+    "The next release tries again; to have it now, set it on the service in the Platform.",
+    "This release couldn't change cache's eviction policy to noeviction. This release couldn't change api's maximum containers to 3.",
+    "The next release tries again; to have them now, set them on cache and api in the Platform.",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/problems.ts |     problem.next.actor === "administrator" →     problem.next.actor === "nobody"
+it("ZV-SETTINGS-ACCESS: A settings write HQ could not make because it could not use its access to Production says an administrator restores that access first, and its details never show the settings as data; breaks: the person is told to wait for a release that fails the same way, or reads raw JSON", () => {
+  const settings = [
+    { service: "cache", field: "profileOverrides.maxmemory-policy", to: "noeviction" },
+  ];
+  const said = problemSaid({
+    code: "service_settings_unverified",
+    what: "HQ's sentence.",
+    where: { appId: "a-1" },
+    rule: { source: "hq" as const, code: "service_settings_unverified" },
+    next: { actor: "administrator", action: "HQ's step." },
+    evidence: { settings },
+  });
+  expect(said.next).toBe(
+    "An administrator has to restore HQ's access to Production first. The next release tries again; to have it now, set it on the service in the Platform.",
+  );
+  expect(
+    problemPresentation({
+      code: "service_settings_unverified",
+      what: "HQ's sentence.",
+      where: { appId: "a-1" },
+      rule: { source: "hq" as const, code: "service_settings_unverified" },
+      next: { actor: "administrator", action: "HQ's step." },
+      evidence: { settings },
+    }).evidence,
+  ).toBe("");
 });

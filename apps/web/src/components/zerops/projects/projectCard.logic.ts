@@ -25,6 +25,7 @@ import {
   type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
+import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import { stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import {
   environmentTitle,
@@ -685,7 +686,7 @@ export interface CardChange {
   readonly open: boolean;
   /**
    * "Ready to merge", what stops it; "In v1.0.4", "On stage", "Deploying to stage…", "Not released
-   * yet", "Merged"; "Setup files, not part of a release" for a Mate's recipe proposal.
+   * yet", "Merged"; where its application's Production takes it for a setup change (`setupMergedWhere`).
    */
   readonly words: string;
   /** Its words' tone: the change state's for an open one; quiet for a merged one. */
@@ -734,6 +735,8 @@ export function cardChanges(input: {
   readonly open: ReadonlyArray<FlowPullRequest>;
   readonly merged: ReadonlyArray<FlowPullRequest>;
   readonly limit: number;
+  /** The application's Production (`appProductionOf`), which says where a merged setup change goes. */
+  readonly production: AppProduction | undefined;
 }): ReadonlyArray<CardChange> {
   const open = input.open
     .toSorted((left, right) => newestFirst(left.updatedAt, right.updatedAt))
@@ -754,8 +757,16 @@ export function cardChanges(input: {
     .filter((pull) => pull.mergedAt !== undefined)
     .toSorted((left, right) => newestFirst(left.mergedAt, right.mergedAt))
     .map((pull): CardChange => {
+      // A setup change says where Production takes it until a release took it live.
+      const placed = mergedWorkPlace(pull);
       const where: MergedChangeWhere =
-        pull.kind === "recipe" ? { kind: "setup" } : mergedWorkPlace(pull);
+        pull.kind === "recipe" && placed.kind !== "live" && placed.kind !== "released"
+          ? {
+              kind: "setup",
+              production: input.production,
+              merged: { setup: pull.work?.setup, reach: pull.work?.reach },
+            }
+          : placed;
       return {
         pull,
         open: false,

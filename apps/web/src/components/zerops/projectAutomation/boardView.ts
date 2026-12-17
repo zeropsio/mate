@@ -167,6 +167,8 @@ export interface BoardChangesView {
   readonly failure?: string | undefined;
   /** HQ stopped answering the changes' read and it is tried again: what waits says so, quietly. */
   readonly reconnecting?: boolean;
+  /** The application whose changes they are. */
+  readonly appId: string;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
   /** Opens where GitHub is connected again for a repository (`boardHold`'s press). */

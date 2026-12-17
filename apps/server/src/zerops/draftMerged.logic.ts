@@ -1,0 +1,122 @@
+/**
+ * Whether a merged Draft's main's previews run it, and the note that wakes the conversation that
+ * handed the Draft over once they settle: pure, over HQ's word on the change and its repositories
+ * and zcp's runs.
+ *
+ * @module draftMerged.logic
+ */
+import type { HqRun, MateChange } from "@t3tools/shared/hqChanges";
+import { runsMainSince } from "@t3tools/shared/hqChanges";
+import type { HqMateState } from "@t3tools/shared/mateLink";
+
+/** How long after its merge a Draft's conversation waits for main's previews before it is told anyway. */
+export const MAIN_PREVIEW_BOUND_MS = 30 * 60_000;
+
+/** A merged Draft as its wake reads it: its number, title and its merge in each repository. */
+export interface MergedDraft {
+  readonly number: number;
+  readonly title: string;
+  readonly merges: ReadonlyMap<string, string>;
+}
+
+/** The Draft `number` as HQ's changes name it once merged; none while unmerged or with no merge named. */
+export const mergedDraftOf = (
+  changes: ReadonlyArray<MateChange>,
+  number: number,
+): MergedDraft | undefined => {
+  const change = changes.find((candidate) => candidate.number === number);
+  if (change === undefined || change.state !== "merged") return undefined;
+  const merges = new Map<string, string>();
+  for (const { repo, mergedSha } of change.repos) {
+    if (mergedSha !== null) merges.set(repo, mergedSha);
+  }
+  return merges.size === 0 ? undefined : { number, title: change.title, merges };
+};
+
+/** Each repository's `main` head as HQ records it, by name. */
+export const mainHeadsOf = (repos: HqMateState["repos"]): ReadonlyMap<string, string | null> =>
+  new Map(repos.map((repo) => [repo.name, repo.mainHead]));
+
+/**
+ * Where a merged Draft's main's previews stand: each one of its repositories runs `main` since its
+ * merge (`runs`), one failed building the Draft's own merge (`failed`), its repositories have none
+ * (`none`), or they are still on their way (`waiting`), while zcp's runs could not be read too.
+ * A row runs the Draft when the commit of its active version holds it ({@link runsMainSince}), a
+ * failed row included: a later merge's failed build leaves it serving the Draft. It failed the
+ * Draft only where zcp names the Draft's merge as its failed version's commit (`failedCommit`), so
+ * a later merge's failure is never told as the Draft's.
+ */
+export type MainPreviewVerdict =
+  | { readonly kind: "runs"; readonly hosts: ReadonlyArray<string> }
+  | { readonly kind: "failed"; readonly hosts: ReadonlyArray<string> }
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "waiting";
+      /** The commits rows run that neither the merge nor HQ's main head is: HQ may name them now. */
+      readonly unnamed: ReadonlyArray<string>;
+    };
+
+export const mainPreviewVerdict = (
+  draft: MergedDraft,
+  mainHeads: ReadonlyMap<string, string | null>,
+  runs: ReadonlyArray<HqRun> | undefined,
+): MainPreviewVerdict => {
+  // Runs zcp could not tell are no word on them: never `none`.
+  if (runs === undefined) return { kind: "waiting", unnamed: [] };
+  const mains = runs.filter((run) => run.slot === "main" && draft.merges.has(run.repo));
+  if (mains.length === 0) return { kind: "none" };
+  const since = (run: HqRun) =>
+    runsMainSince(run, [draft.merges.get(run.repo), mainHeads.get(run.repo)]);
+  const ran = mains.filter(
+    (run) =>
+      (run.state === "running" || run.state === "asleep" || run.state === "failed") &&
+      since(run) === true,
+  );
+  const failed = mains.filter(
+    (run) =>
+      run.state === "failed" &&
+      since(run) !== true &&
+      run.failedCommit === draft.merges.get(run.repo),
+  );
+  if (ran.length + failed.length === mains.length) {
+    return failed.length === 0
+      ? { kind: "runs", hosts: ran.map((run) => run.host) }
+      : { kind: "failed", hosts: failed.map((run) => run.host) };
+  }
+  return {
+    kind: "waiting",
+    unnamed: mains.flatMap((run) =>
+      run.commit !== null && since(run) === false ? [run.commit] : [],
+    ),
+  };
+};
+
+const IF_PROMISED = "if you told the person you would do something once it merged, do it now";
+
+const named = (draft: MergedDraft) => `#${String(draft.number)} "${draft.title}"`;
+
+const hostsLine = (hosts: ReadonlyArray<string>) =>
+  hosts.length === 1 ? hosts[0]! : `${hosts.slice(0, -1).join(", ")} and ${hosts.at(-1)!}`;
+
+/** The note the Draft's conversation is woken with once its main's previews settled; none before. */
+export const settledNote = (
+  draft: MergedDraft,
+  verdict: MainPreviewVerdict,
+): string | undefined => {
+  switch (verdict.kind) {
+    case "runs": {
+      const hosts = hostsLine(verdict.hosts);
+      return `${named(draft)} merged, and ${hosts} now ${verdict.hosts.length === 1 ? "runs" : "run"} it. Request the change's main routes on ${hosts}, one of each kind of page, and ${IF_PROMISED}; then tell the person in one short line which routes you requested and how they answered.`;
+    }
+    case "failed":
+      return `${named(draft)} merged, but ${hostsLine(verdict.hosts)} failed to build it. Find out why and tell the person in one short line what failed and what you will do.`;
+    case "none":
+      return `${named(draft)} merged; no service runs its repository's main. If you told the person you would do something once it merged, do it now; otherwise tell them in one short line.`;
+    case "waiting":
+      return undefined;
+  }
+};
+
+/** The note the Draft's conversation is woken with once {@link MAIN_PREVIEW_BOUND_MS} passed unsettled. */
+export const boundNote = (draft: MergedDraft): string =>
+  `${named(draft)} merged; Mate did not see main's preview run it within 30 minutes. Check main's preview before you say it is done, and tell the person in one short line where it stands.`;

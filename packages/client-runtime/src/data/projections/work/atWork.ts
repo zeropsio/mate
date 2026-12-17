@@ -75,18 +75,22 @@ export function mateCrewsAtWork(
 }
 
 /**
- * The Drafts whose copy a conversation holds, as HQ's report of the Mate's work says it: its copy
- * stays bound to their branch, one its project setup opened too. A helper's copy is the crew's,
- * never its chat's.
+ * The Drafts of the application whose copy a conversation holds, as HQ's report of the Mate's work
+ * there says it: its copy stays bound to their branch, one its project setup opened too. A
+ * helper's copy is the crew's, never its chat's.
  */
-function draftsHeld(lines: HqMateWork["lines"], conversationId: string): ReadonlyArray<TurnDraft> {
+function draftsHeld(
+  lines: HqMateWork["lines"],
+  conversationId: string,
+  appId: string,
+): ReadonlyArray<TurnDraft> {
   return turnSubject(
     lines.flatMap((line) =>
       line.change === undefined ||
       line.kind === "helper" ||
       line.holder?.conversationId !== conversationId
         ? []
-        : [{ number: line.change }],
+        : [{ appId, number: line.change }],
     ),
   );
 }
@@ -107,17 +111,20 @@ export function mateTurnsAtWork(
   const environmentId = read.derived(hqMateOverview, { orgId, projectId: mateProjectId })?.identity
     ?.environmentId;
   if (environmentId === undefined) return [];
-  // HQ's navigation lists the application's open changes: one merged or dropped leaves it.
+  // HQ's navigation lists the application's open changes: one merged or dropped leaves it, and a
+  // Draft of another application (a run from before its Mate moved) is never one of them.
   const app = read.fact("hqApp", appId);
   const open =
     app.kind === "known" && app.value.changes !== undefined
       ? new Set(app.value.changes.map((change) => change.number))
       : undefined;
   const listed = (drafts: ReadonlyArray<TurnDraft>) =>
-    open === undefined ? drafts : drafts.filter((draft) => open.has(draft.number));
+    drafts.filter(
+      (draft) => draft.appId === appId && (open === undefined || open.has(draft.number)),
+    );
   const lines = read.derived(hqAppMateWork, { orgId, appId })[mateProjectId]?.work.lines ?? [];
   const crews = [...mateCrewsAtWork(read, { orgId, mateProjectId }).keys()].map((number) => ({
-    known: listed([{ number }]),
+    known: listed([{ appId, number }]),
     held: [],
   }));
   return [
@@ -126,7 +133,10 @@ export function mateTurnsAtWork(
       .map(({ conversationId, about, runsOn, resumesAt }) =>
         resumesAt !== undefined
           ? { known: listed(about), held: [], resumesAt }
-          : { known: listed(about), held: runsOn ? listed(draftsHeld(lines, conversationId)) : [] },
+          : {
+              known: listed(about),
+              held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [],
+            },
       ),
     ...crews,
   ];

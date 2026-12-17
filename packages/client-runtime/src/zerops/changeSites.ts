@@ -14,7 +14,7 @@
  * judged the same way, against main's head (`mateMainSites`): with a Stage's doors
  * (`placeSites`), what the next release's links open.
  */
-import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
+import { type HqChange, type HqRun, runsMainSince } from "@t3tools/shared/hqChanges";
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
@@ -82,6 +82,10 @@ export const CHANGE_SITES_WORDS = {
   unchanged: (count: number) => `+${count} unchanged`,
   /** Before its parts' names on a sheet's line under the title, where no place is named: what it changes. */
   changes: "Changes",
+  /** A service a release creates in production, while HQ creates it. */
+  creating: "Creating",
+  /** A service a release was to create, where HQ's creation of it failed. */
+  notCreated: "Not created",
 } as const;
 
 /**
@@ -137,23 +141,14 @@ interface PartPlace {
   readonly mateProjectId?: string | undefined;
 }
 
-/**
- * Whether a main's preview still runs an older main: it runs the commit its active version was
- * deployed from (zcp `spec-mate.md` §2.8e), and main has stood at each of `shas` since. A commit zcp
- * cannot tell, or nothing to tell it by, leaves its state alone.
- */
-function runsOlderMain(run: HqRun, shas: ReadonlyArray<string | null | undefined>): boolean {
-  if (run.commit === null) return false;
-  const known = shas.filter((sha): sha is string => typeof sha === "string");
-  return known.length > 0 && !known.includes(run.commit);
-}
-
 /** How a run stands, as its mark draws it, and whether it serves what is asked of it now. */
 export interface RunStanding {
   readonly mark: ChangePartMark;
   readonly words?: string;
   /** Not while it builds, did not build, or still runs an older main. */
   readonly serves: boolean;
+  /** It builds what is asked of it: a build, or still on an older main (the building mark). */
+  readonly builds: boolean;
 }
 
 /** How a run stands; one still on an older main (`olderMain`) is building what is asked of it. */
@@ -161,7 +156,11 @@ function runStanding(run: HqRun, olderMain: boolean): RunStanding {
   const behind = run.state !== "failed" && olderMain;
   // Building, not built, or an older main: what it serves is not what is asked of it.
   const serves = !behind && run.state !== "building" && run.state !== "failed";
-  return { ...MARK[behind ? "building" : run.state], serves };
+  return {
+    ...MARK[behind ? "building" : run.state],
+    serves,
+    builds: behind || run.state === "building",
+  };
 }
 
 /**
@@ -169,7 +168,7 @@ function runStanding(run: HqRun, olderMain: boolean): RunStanding {
  * a Mate's part of the next release (`mateMainSites`) reads.
  */
 function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): RunStanding {
-  return runStanding(run, runsOlderMain(run, [mainHeads.get(run.repo)]));
+  return runStanding(run, runsMainSince(run, [mainHeads.get(run.repo)]) === false);
 }
 
 /**
@@ -180,6 +179,19 @@ function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): Ru
 export type AwaitsAddress = (host: string) => boolean;
 
 const AWAITS_NONE: AwaitsAddress = () => false;
+
+/**
+ * Whether one of a Mate's main's previews builds main now, as its tile's building mark says
+ * (`mainRunStanding`): a build, or one still on an older main than main's head, which zcp builds.
+ * After a merge, a Preview build waits queued until they run the moved main (zcp B1).
+ */
+export function mainPreviewBuilds(
+  runs: ReadonlyArray<HqRun> | undefined,
+  /** Each repository's `main` head as HQ records it, by the repository's name. */
+  mainHeads: ReadonlyMap<string, string>,
+): boolean {
+  return (runs ?? []).some((run) => run.slot === "main" && mainRunStanding(run, mainHeads).builds);
+}
 
 /**
  * One run as its tile draws it, opening only while it serves what is asked of it (`RunStanding`).
@@ -235,10 +247,10 @@ export function changeSites(
   // Neither the change's landing nor main's head since is an older main, which zcp builds again.
   const olderMain = (run: HqRun): boolean =>
     merged &&
-    runsOlderMain(run, [
+    runsMainSince(run, [
       change.repos?.find(({ repo }) => repo === run.repo)?.mergedSha,
       mainHeads?.get(run.repo),
-    ]);
+    ]) === false;
   if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
   const offered = merged
     ? "main"
@@ -368,6 +380,79 @@ export function placeSites(
     address: { url, host, ...at },
   }));
   return { place, changed: parts, unchanged: [] };
+}
+
+/**
+ * The parts a release touches in Production besides its deploys (`releaseEffectParts`): the
+ * services it creates, and the services Production runs whose settings it changes.
+ */
+export interface ReleaseEffectParts {
+  readonly created: ReadonlyArray<ChangePart>;
+  readonly changed: ReadonlyArray<ChangePart>;
+}
+
+/**
+ * Each service a release creates or whose settings it changes (`Release.effects`), once, in the
+ * effects' order, as a part. A creation stands as HQ says it went (`state`): "Creating" while it is
+ * pending, "Not created" once it failed; once done, where HQ does not say, and for a service whose
+ * settings it changes, the part stands as the platform answers for it, running where it is active
+ * and quiet where it is not or is not read, as a door is (`placeSites`). None opens: a managed
+ * service has no page of its own to open.
+ */
+export function releaseEffectParts(input: {
+  readonly effects:
+    | ReadonlyArray<{ readonly kind: string; readonly service: string; readonly state?: string }>
+    | undefined;
+  /** Whether the platform runs each Production service, by hostname; absent while unread. */
+  readonly active: ReadonlyMap<string, boolean>;
+}): ReleaseEffectParts {
+  const platform = (service: string) =>
+    input.active.get(service) === true ? MARK.running : MARK.unknown;
+  const part = (
+    service: string,
+    standing: { readonly mark: ChangePartMark; readonly words?: string },
+  ) => ({
+    key: `effect:${service}`,
+    name: service,
+    ...standing,
+  });
+  const created = new Map<string, ChangePart>();
+  const changed = new Map<string, ChangePart>();
+  for (const { kind, service, state } of input.effects ?? []) {
+    if (kind === "create" && !created.has(service))
+      created.set(
+        service,
+        part(
+          service,
+          state === "pending"
+            ? { mark: "busy", words: CHANGE_SITES_WORDS.creating }
+            : state === "failed"
+              ? { mark: "failed", words: CHANGE_SITES_WORDS.notCreated }
+              : platform(service),
+        ),
+      );
+    if (kind === "settings" && !changed.has(service))
+      changed.set(service, part(service, platform(service)));
+  }
+  return { created: [...created.values()], changed: [...changed.values()] };
+}
+
+/**
+ * Production's doors with the parts a release touches besides them (`releaseEffectParts`), so a
+ * service it created or changed stands beside what users open: one a door already shows is the
+ * door's.
+ */
+export function withEffectParts(
+  sites: ChangeSites | undefined,
+  parts: ReadonlyArray<ChangePart>,
+): ChangeSites | undefined {
+  const shown = new Set(
+    [...(sites?.changed ?? []), ...(sites?.unchanged ?? [])].map(({ name }) => name),
+  );
+  const added = parts.filter(({ name }) => !shown.has(name));
+  if (added.length === 0) return sites;
+  if (sites === undefined) return { place: "production", changed: added, unchanged: [] };
+  return { ...sites, changed: [...sites.changed, ...added] };
 }
 
 /** A service a turn left running, as its report hands it over. */

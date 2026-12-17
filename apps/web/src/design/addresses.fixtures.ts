@@ -100,8 +100,8 @@ const appAddress = {
   hosts: [
     {
       port: 3000,
-      url: "https://app-4c1e-3000.prg1.zerops.app",
-      host: "app-4c1e-3000.prg1.zerops.app",
+      url: "https://app-96cc-3000.prg1.zerops.app",
+      host: "app-96cc-3000.prg1.zerops.app",
     },
   ],
   port: 3000,
@@ -113,8 +113,8 @@ const apiAddress = {
   hosts: [
     {
       port: 8080,
-      url: "https://api-4c1e-8080.prg1.zerops.app",
-      host: "api-4c1e-8080.prg1.zerops.app",
+      url: "https://api-96cc-8080.prg1.zerops.app",
+      host: "api-96cc-8080.prg1.zerops.app",
     },
   ],
   port: 8080,
@@ -260,8 +260,8 @@ export default {
           ...apiAddress.hosts,
           {
             port: 8081,
-            url: "https://api-4c1e-8081.prg1.zerops.app",
-            host: "api-4c1e-8081.prg1.zerops.app",
+            url: "https://api-96cc-8081.prg1.zerops.app",
+            host: "api-96cc-8081.prg1.zerops.app",
           },
         ],
       },

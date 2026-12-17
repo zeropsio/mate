@@ -34,14 +34,11 @@ import type { HqDeliveryAnswer, HqDeployAnswer } from "@t3tools/shared/hqDeploys
 import type {
   HqGitReleasePreflight,
   HqReleaseTarget,
+  ProductionShape,
   Release,
+  ReleaseAskAnswer,
   ReleaseServicePlan,
-} from "@t3tools/shared/hqRelease";
-import {
-  releasePlanCreates,
-  type ProductionShape,
-  type ReleaseAskAnswer,
-  type RollbackAskAnswer,
+  RollbackAskAnswer,
 } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
@@ -206,19 +203,21 @@ const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main"
 /**
  * What a release of the offer asks HQ — its entries, named `tag` (the offer's suggestion by
  * default), tagging the `groupHead` read with the offer, the reviewed `plan`'s hash and production
- * when that plan creates services, and for a branch production the attachment and HQ's ready
- * preflight HQ accepts it by — or why nothing is sent: what the offer's gate says, that the
- * preflight has not vouched for it yet, or that the recipe has nothing on `main`, which the verbs
- * say where they are. Without a reviewed plan HQ itself refuses a release that would create one
- * (`release_creation_review_required`). A branch production's release of chosen merges (`gitCut`)
- * names their selection and sends the ready preflight HQ answered for that cut, not the offer's.
+ * shape for a release of a reviewed candidate (`candidateKey`), and for a branch production
+ * the attachment and HQ's ready preflight HQ accepts it by — or why nothing is sent: what the
+ * offer's gate says, that the preflight has not vouched for it yet, or that the recipe has nothing
+ * on `main`, which the verbs say where they are. Without a reviewed plan HQ itself refuses a release
+ * that would create a service (`release_creation_review_required`) or change a running one's
+ * settings (`release_settings_review_required`, `release_settings_unknown` where it cannot tell). A
+ * branch production's release of chosen merges (`gitCut`) names their selection and sends the
+ * ready preflight HQ answered for that cut, not the offer's.
  */
 export function releaseRequestOf(
   offer: Pick<ZeropsReleaseOffer, "git" | "gate" | "groupHead" | "suggestion" | "entries"> &
     Partial<Pick<ZeropsReleaseOffer, "releaseTarget">>,
   tag?: string,
   plan?: ReleaseServicePlan,
-  /** Who production is for, as the plan's review named it; sent where the plan creates. */
+  /** Who production is for, as the plan's review named it; sent with the plan's hash. */
   shape?: ProductionShape,
   candidateKey?: string,
   reviewed?: import("@t3tools/shared/hqRelease").CreateReleaseRequest,
@@ -235,7 +234,6 @@ export function releaseRequestOf(
     return { refused: offer.gate.reason, says: false };
   if (offer.git === undefined && candidateKey !== undefined && plan?.candidateKey !== candidateKey)
     return { refused: "Review this release candidate before releasing.", says: false };
-  const creates = offer.git === undefined && plan !== undefined && releasePlanCreates(plan);
   const groupHead = reviewed?.groupHead ?? offer.groupHead;
   const productionShape = reviewed?.productionShape ?? shape;
   const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
@@ -253,7 +251,8 @@ export function releaseRequestOf(
     groupHead,
     entries:
       reviewed?.entries ?? offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
-    ...((creates || candidateKey !== undefined) && plan !== undefined
+    // A plan reviewed before production existed binds nothing (`hash` `""`): it approves nothing.
+    ...(candidateKey !== undefined && plan !== undefined && plan.hash !== ""
       ? {
           planHash: plan.hash,
           ...(productionShape === undefined ? {} : { productionShape }),

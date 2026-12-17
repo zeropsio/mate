@@ -43,6 +43,8 @@ import { draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
 
 const orgId = "org";
 const appId = "shop";
+/** The application's Draft `number`, as a run names one. */
+const d = (number: number) => ({ appId, number });
 const projectId = "wren";
 const at = "2026-12-03T08:00:00Z";
 const viewer = ZeropsUserId.make("user");
@@ -647,11 +649,11 @@ function wrenAsks() {
   return { turn, copies, waiting, atWork, marks };
 }
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts |             const atWork = draftAtWork({ number: change.number }, turns); →             const atWork = null;
+// witness: packages/client-runtime/src/data/projections/work/index.ts |             const atWork = draftAtWork({ appId, number: change.number }, turns); →             const atWork = null;
 it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it and lists it again once the turn stops; breaks: the menu counts a Draft for the reader to accept while its card says its Mate is changing it", () => {
   const { turn, waiting } = wrenAsks();
   expect(waiting()).toEqual(["c:3", "c:4"]);
-  turn({ kind: "working", since: 0, waitsOnHelpers: false, about: [3] }, 1);
+  turn({ kind: "working", since: 0, waitsOnHelpers: false, about: [d(3)] }, 1);
   expect(waiting()).toEqual(["c:4"]);
   turn({ kind: "idle" }, 2);
   expect(waiting()).toEqual(["c:3", "c:4"]);
@@ -665,7 +667,7 @@ it("PJ-ATWORKROW: A Draft's Mate is at work on it while the run at work is about
       kind: "working",
       since: 0,
       waitsOnHelpers: false,
-      ...(about === undefined ? {} : { about }),
+      ...(about === undefined ? {} : { about: about.map(d) }),
     }) as const;
   turn(working([3]), 1);
   expect(waiting(), "aimed at #3").toEqual(["c:4"]);
@@ -673,18 +675,20 @@ it("PJ-ATWORKROW: A Draft's Mate is at work on it while the run at work is about
   expect(waiting(), "about #4").toEqual(["c:3"]);
   turn(working(), 3);
   expect(waiting(), "about none").toEqual(["c:3", "c:4"]);
+  turn({ ...working(), about: [{ appId: "another-app", number: 3 }] }, 4);
+  expect(waiting(), "about another application's #3").toEqual(["c:3", "c:4"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   return state?.kind === "queued" || conversationAtWork(state); →   return conversationAtWork(state);
 it("PJ-ATWORKQUEUED: A Draft's Mate is at work on it while its row is queued and says its runs at work are about it (the next message on its way, or waiting on a session, while a rework's work goes on); a queued row about none holds nothing; breaks: a Draft whose rework's job is running offers Accept for the moment a free message is on its way", () => {
   const { turn, waiting } = wrenAsks();
-  turn({ kind: "queued", since: 0, about: [3] }, 1);
+  turn({ kind: "queued", since: 0, about: [d(3)] }, 1);
   expect(waiting(), "queued, about #3").toEqual(["c:4"]);
   turn({ kind: "queued", since: 0 }, 2);
   expect(waiting(), "queued, about none").toEqual(["c:3", "c:4"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: runsOn ? listed(draftsHeld(lines, conversationId)) : [] }, → held: [] },
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [], → held: [],
 it("PJ-ATWORKCOPY: While a conversation's runs go on, each Draft whose copy HQ's report says it holds asks the reader nothing; a conversation not at work, or whose copy is bound to another Draft, leaves it asking, and a copy moved to a new Draft mid-turn takes the hold along; breaks: feedback typed after a hand-over lets a person accept a Draft its Mate's next edit lands in, or a free turn holds a Draft its copy left", () => {
   const { turn, copies, waiting, atWork } = wrenAsks();
   const free = { kind: "working", since: 0, waitsOnHelpers: false } as const;
@@ -710,7 +714,7 @@ it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says it 
     word: "Waits while Wren works",
     atWork: true,
   });
-  turn({ ...free, about: [3] }, 2);
+  turn({ ...free, about: [d(3)] }, 2);
   expect(marks()[0]?.word, "known to be about it").toBe("Wren is changing it");
 });
 
@@ -718,21 +722,21 @@ it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says it 
 it("PJ-ATWORKPAUSED: A Draft whose rework a usage limit paused asks the reader nothing until its Mate resumes, as the row's pause says the runs waiting it out are about, and says it waits until then; a pause about none holds nothing; breaks: a paused rework offers its Draft's Accept for the hours until it resumes", () => {
   const { turn, waiting, marks } = wrenAsks();
   const resetsAt = Date.parse("2026-12-06T19:00:00Z");
-  turn({ kind: "paused", resetsAt }, 1, { about: [3], resetsAt });
+  turn({ kind: "paused" }, 1, { about: [d(3)], resetsAt });
   expect(waiting(), "paused, about #3").toEqual(["c:4"]);
   expect(marks()[0], "waits until it resumes").toEqual({
     number: 3,
     word: "Waits until Wren resumes",
     atWork: true,
   });
-  turn({ kind: "paused", resetsAt: null }, 2, { about: [], resetsAt: null });
+  turn({ kind: "paused" }, 2, { about: [], resetsAt: null });
   expect(waiting(), "paused, about none").toEqual(["c:3", "c:4"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |     state?.kind === "waiting" || state?.kind === "paused" →     state?.kind === "paused"
 it("PJ-ATWORKWAITING: A Draft whose rework waits on the person's approval asks the reader nothing, and its Mate is changing it, as the waiting row says its runs at work are about it: the run waiting is still that run at work; breaks: an aimed rework that asks to run a command offers its Draft's Accept until the person answers", () => {
   const { turn, waiting, marks } = wrenAsks();
-  turn({ kind: "waiting", on: "approval", words: "pnpm build", about: [3] }, 1);
+  turn({ kind: "waiting", on: "approval", words: "pnpm build", about: [d(3)] }, 1);
   expect(waiting(), "waiting, about #3").toEqual(["c:4"]);
   expect(marks()[0]?.word).toBe("Wren is changing it");
 });
@@ -740,7 +744,7 @@ it("PJ-ATWORKWAITING: A Draft whose rework waits on the person's approval asks t
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts |     state?.kind === "waiting" || state?.kind === "paused" →     state?.kind === "waiting"
 it("PJ-PAUSEBUILD: A Draft whose rework's build still runs while a usage limit pauses the conversation is being changed, as the paused row says its runs at work are about it, while the pause names nothing for it; breaks: a Draft being built offers Accept through the pause, or reads as waiting on a resume that is not its own", () => {
   const { turn, waiting, marks } = wrenAsks();
-  turn({ kind: "paused", resetsAt: null, about: [3] }, 1, { about: [], resetsAt: null });
+  turn({ kind: "paused", about: [d(3)] }, 1, { about: [], resetsAt: null });
   expect(waiting(), "paused, its build on").toEqual(["c:4"]);
   expect(marks()[0]?.word).toBe("Wren is changing it");
 });
@@ -750,18 +754,18 @@ it("PJ-PAUSEUNDERASK: A Draft whose rework a usage limit paused keeps waiting un
   const { turn, waiting, marks } = wrenAsks();
   const resetsAt = Date.parse("2026-12-06T19:00:00Z");
   turn({ kind: "waiting", on: "vault", words: "Stripe charges cards." }, 1, {
-    about: [3],
+    about: [d(3)],
     resetsAt,
   });
   expect(waiting()).not.toContain("c:3");
   expect(marks()[0]?.word).toBe("Waits until Wren resumes");
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: runsOn ? listed(draftsHeld(lines, conversationId)) : [] }, → held: listed(draftsHeld(lines, conversationId)) },
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [], → held: listed(draftsHeld(lines, conversationId, appId)),
 it("PJ-NOCOPYHOLD: A conversation a usage limit paused, or waiting on the person, holds no Draft for its copy alone, since it edits nothing meanwhile; breaks: a free message paused for hours, or a plan waiting for the person, holds the Accept of the Draft its copy is bound to", () => {
   const { turn, copies, waiting, atWork } = wrenAsks();
   copies([3], 1);
-  turn({ kind: "paused", resetsAt: null }, 1, { about: [], resetsAt: null });
+  turn({ kind: "paused" }, 1, { about: [], resetsAt: null });
   expect([atWork(), waiting()], "paused").toEqual([
     [
       { known: [], held: [] },
@@ -771,14 +775,14 @@ it("PJ-NOCOPYHOLD: A conversation a usage limit paused, or waiting on the person
   ]);
   turn({ kind: "waiting", on: "plan", words: null }, 2);
   expect([atWork(), waiting()], "waiting").toEqual([[{ known: [], held: [] }], ["c:3", "c:4"]]);
-  turn({ kind: "paused", resetsAt: null }, 3, { about: [4], resetsAt: null });
+  turn({ kind: "paused" }, 3, { about: [d(4)], resetsAt: null });
   expect(waiting(), "a pause about #4").toEqual(["c:3"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts |     open === undefined ? drafts : drafts.filter((draft) => open.has(draft.number)); →     drafts;
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts | (draft) => draft.appId === appId && (open === undefined || open.has(draft.number)), → (draft) => draft.appId === appId,
 it("PJ-ATWORKOPEN: A Draft HQ's navigation no longer lists as open (merged or dropped) is never at work, though a run at work is about it, while the open Draft beside it is; breaks: the sheet of a Draft merged mid-rework says its Mate is changing it until the turn ends", () => {
   const { turn, atWork } = wrenAsks();
-  turn({ kind: "working", since: 0, waitsOnHelpers: false, about: [3, 9] }, 1);
+  turn({ kind: "working", since: 0, waitsOnHelpers: false, about: [d(3), d(9)] }, 1);
   expect(atWork()).toEqual([{ known: [3], held: [] }]);
 });
 

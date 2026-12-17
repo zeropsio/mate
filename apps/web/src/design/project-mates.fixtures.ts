@@ -76,7 +76,7 @@ const mateweb: MatesRecord = {
   add: true,
   cards: [
     mate("Bex", "coral", "pentagon", {
-      whose: "Lukáš’s",
+      whose: "Marta’s",
       work: "#86 Project page: Publishing, Previews, Mates and Access redesign",
       costCents: 4462,
     }),
@@ -86,9 +86,9 @@ const mateweb: MatesRecord = {
       costCents: 5526,
       reach: OPERATE,
     }),
-    mate("Fia", "sky", "gem", { whose: "Ales’s", costCents: 8068 }),
-    mate("Flo", "coral", "pentagon", { whose: "Ales’s", costCents: 2479 }),
-    mate("Uxui", "olive", "clover", { whose: "Petr’s", costCents: 1944 }),
+    mate("Fia", "sky", "gem", { whose: "Alex’s", costCents: 8068 }),
+    mate("Flo", "coral", "pentagon", { whose: "Alex’s", costCents: 2479 }),
+    mate("Uxui", "olive", "clover", { whose: "Ivan’s", costCents: 1944 }),
     mate(
       "Dax",
       "olive",
@@ -215,13 +215,13 @@ const xyzReader: MatesRecord = {
   whoseTogether: undefined,
   add: false,
   cards: [
-    mate("Mira", "violet", "gem", { whose: "Ales’s", reach: READ, costCents: 312 }),
-    mate("Ada", "sky", "squircle", { whose: "Karlos’s", reach: READ, costCents: 264 }),
+    mate("Mira", "violet", "gem", { whose: "Alex’s", reach: READ, costCents: 312 }),
+    mate("Ada", "sky", "squircle", { whose: "Viktor’s", reach: READ, costCents: 264 }),
     mate(
       "Emil",
       "amber",
       "clover",
-      { whose: "Petr’s", reach: READ, costCents: 98 },
+      { whose: "Ivan’s", reach: READ, costCents: 98 },
       workStopped("Emil restarted and lost its work in progress", false),
     ),
   ],

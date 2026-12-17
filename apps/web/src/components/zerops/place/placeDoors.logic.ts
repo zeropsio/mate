@@ -7,7 +7,6 @@
  * Pure: no React.
  */
 import type { PlaceLine } from "../projects/projectCard.logic";
-import { firstAddress } from "@t3tools/client-runtime/zerops/addressFirst";
 
 /** A place whose Sites a door opens: which of its project's places, by its Zerops project. */
 export interface PlaceSitesDoor {
@@ -28,7 +27,7 @@ export function placeSitesOf(
 ): PlaceSitesDoor | undefined {
   return line.projectId === undefined ||
     line.git !== undefined ||
-    firstAddress(line.addresses, { kind: "application" }) === undefined
+    !line.addresses.some(({ open }) => open)
     ? undefined
     : { groupId, kind: line.kind, projectId: line.projectId };
 }

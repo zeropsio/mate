@@ -41,7 +41,12 @@ export function PreviewRow({
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
           {preview.runs === undefined ? null : <span className="min-w-0">Runs {preview.runs}</span>}
           <AddressLink
-            address={{ url: preview.url, groupId, mateProjectId: preview.mate.projectId }}
+            address={{
+              url: preview.url,
+              place: "preview",
+              groupId,
+              mateProjectId: preview.mate.projectId,
+            }}
             host={preview.host}
           />
         </span>

@@ -148,8 +148,12 @@ const BASE = Date.parse("2026-09-29T07:00:00.000Z");
 const at = (minute: number, second = 0) =>
   new Date(BASE + minute * 60_000 + second * 1000).toISOString();
 
+/** The harness's application: its Drafts are numbered in it. */
+const HARNESS_APP = "application-harness";
 /** The change Nova's turn leaves. */
 const WORK_PULL: ZeropsOperationPullRequest = { number: 2 };
+/** The walk's change, as a run names the Draft it works on. */
+const WORK_DRAFT = { appId: HARNESS_APP, number: WORK_PULL.number };
 /** `&changing=1`: the person's feedback on Nova's Draft, aimed at it from its card. */
 const FEEDBACK = "The list flickers as it loads: keep the rows' height while they come in.";
 /** `&free=1`: a message about something else, aimed at nothing. */
@@ -640,7 +644,7 @@ const novaLanding = (createdAt: string): TimelineEntry => ({
     key: `landed:${LANDED_ID}`,
     phraseKey: "merged",
     changeRef: {
-      appId: "application-harness",
+      appId: HARNESS_APP,
       number: 42,
       title: "Show HQ's sign-in in the landing's card",
     },
@@ -749,7 +753,7 @@ function liveTurnEntries(
         streaming: false,
         // `&changing=1`: the person's feedback, aimed at the Draft from its card.
         ...(CHANGING && thread === "nova"
-          ? { about: { kind: "change", number: WORK_PULL.number } }
+          ? { about: { kind: "change", appId: HARNESS_APP, number: WORK_PULL.number } }
           : {}),
       },
     },
@@ -974,7 +978,7 @@ function liveCard(thread: HarnessThread): EngineRunCard {
           ? { endedAt: liveEndAt as RunRecord["queuedAt"] }
           : { state: "running", end: null, endedAt: null }),
         // `&changing=1`: the server's word that the run is about the Draft its message was aimed at.
-        ...(CHANGING && thread.key === "nova" ? { about: [WORK_PULL.number] } : {}),
+        ...(CHANGING && thread.key === "nova" ? { about: [WORK_DRAFT] } : {}),
         summary: {
           items: 0,
           calls: {},
@@ -994,11 +998,11 @@ function liveCard(thread: HarnessThread): EngineRunCard {
     ...((CHANGING || FREE) && !ended
       ? {
           atWork: true as const,
-          workingOn: CHANGING && thread.key === "nova" ? [WORK_PULL.number] : [],
+          workingOn: CHANGING && thread.key === "nova" ? [WORK_DRAFT] : [],
         }
       : {}),
     // `&changing=1`: what its run was about, as the card reads it once over (`EngineRunCard.about`).
-    ...(CHANGING && thread.key === "nova" ? { about: [WORK_PULL.number] } : {}),
+    ...(CHANGING && thread.key === "nova" ? { about: [WORK_DRAFT] } : {}),
   };
 }
 /**
@@ -2011,13 +2015,7 @@ function Harness() {
 /** The stand-in composer aimed at the walk's change until × clears it. */
 function HarnessAim() {
   const [aimed, setAimed] = useState(true);
-  return (
-    <ComposerAim
-      appId={undefined}
-      draft={aimed ? { number: WORK_PULL.number } : undefined}
-      onClear={() => setAimed(false)}
-    />
-  );
+  return <ComposerAim draft={aimed ? WORK_DRAFT : undefined} onClear={() => setAimed(false)} />;
 }
 
 const TITLE = "Add a /status page";
@@ -2131,10 +2129,10 @@ const WORK_STEPS: ReadonlyArray<WorkStep> = [
 function workFacts(step: number, ended: boolean): ResultFacts {
   const at = WORK_STEPS[Math.max(0, Math.min(WORK_STEPS.length - 1, step))]!;
   const changes = handedChanges({
-    groupId: "application-harness",
+    groupId: HARNESS_APP,
     rows: [at.row],
     // Its Work is its detail record's: navigation carries none.
-    ended: [changeDetailLiteral(at.row, "application-harness")],
+    ended: [changeDetailLiteral(at.row, HARNESS_APP)],
     mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
     userId: "dana",
     clock: () => "09:20",
@@ -2381,7 +2379,6 @@ function standingMenu(state: "M-rows" | "M-app") {
   const flow: SidebarProjectFlow = {
     changeStandings: changes,
     environments: new Map(),
-    releaseOffered: false,
   };
   const router = createRouter({
     routeTree: createRootRoute({

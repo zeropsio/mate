@@ -138,25 +138,25 @@ it("PJ325: A Preview of a many-part application names its part and what it runs;
   const work = devWorkOf(
     { mates: [ann], drafts: [], started: [] },
     ready([
-      address("deckstage-328a.zerops.app", {
+      address("deckstage-5fee.zerops.app", {
         place: "preview",
         kind: "preview",
         mate: ann,
         part: "deck",
         line: ["In review", "version 1"],
       }),
-      address("webstage-328a.zerops.app", {
+      address("webstage-5fee.zerops.app", {
         place: "preview",
         kind: "preview",
         mate: ann,
         part: "web",
-        line: ["In review", "Home page film", "version 1"],
+        line: ["In review", "Home page hero", "version 1"],
       }),
     ]),
   );
   expect(work?.previews.map(({ part, runs }) => [part, runs])).toEqual([
     ["deck", "version 1"],
-    ["web", "Home page film · version 1"],
+    ["web", "Home page hero · version 1"],
   ]);
 });
 

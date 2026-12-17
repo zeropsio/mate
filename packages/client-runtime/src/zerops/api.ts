@@ -133,7 +133,7 @@ export function zeropsClientsFromUser(user: ZeropsUser): ReadonlyArray<ZeropsOrg
 
 /**
  * Every organization whose invitation the account has not accepted yet: a `clientUserList` row
- * in `WAITING_AUTHORIZATION` (measured on test-ro's KRLS row, 2026-11-08). The row carries no
+ * in `WAITING_AUTHORIZATION` (measured on a test account's row, 2026-11-08). The row carries no
  * accept token. Only the invitation email has one (`PUT /user/authorize-client`), so Mate can
  * show the invitation but cannot accept it.
  */

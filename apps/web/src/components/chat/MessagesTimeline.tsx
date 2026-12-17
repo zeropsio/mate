@@ -182,7 +182,7 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 interface MessagesTimelineProps {
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
   changesLeft?: ReadonlySet<number>;
-  /** The changes each turn left, by turn (`changesLeftByTurn`): what a crew's report woke opened. */
+  /** The Drafts each turn left, by turn (`draftsLeftByTurn`): what a crew's report woke opened. */
   turnsLeft?: ReadonlyMap<string, ReadonlySet<number>>;
   agentPanelModel?: AgentPanelModel;
   helperGroups?: ReadonlyMap<string, HelperGroup>;
@@ -523,6 +523,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         cache: rowsCache,
         crewmate: inCrewmate,
         mate: mateName === undefined ? undefined : { name: mateName, projectId: mateProjectId },
+        appId,
         runCards,
         limit,
         away: away ?? null,
@@ -563,6 +564,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       leadHandOuts,
       draftlessWork,
       inCrewmate,
+      appId,
       mateName,
       mateProjectId,
       cardPaging,
@@ -825,7 +827,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   useTaskCardReveal(rows, listPlaced, revealRow, earlierRead);
   usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
-  // Where each card is drawn, a One draft reply's head included: a reveal lands on the drawn control.
+  // Where each card is drawn: a reveal lands on the drawn control.
   const { drawn: cardsDrawn, left: draftsLeft } = useDrawnWork(
     activeThreadEnvironmentId ?? null,
     mateProjectId,

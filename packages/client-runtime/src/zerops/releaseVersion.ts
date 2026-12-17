@@ -1,6 +1,6 @@
 /** Human release names and optional suggestions; HQ decides again under its release lock. */
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { compareReleaseTags, releaseTagOfVersion } from "@t3tools/shared/hqRelease";
 
 export function releaseVersionField(

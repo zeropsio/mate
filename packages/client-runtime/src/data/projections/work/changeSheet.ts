@@ -17,6 +17,8 @@ import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
 import { changeReviewLook } from "../../../zerops/draftLook.ts";
 import type { ChangeSites } from "../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../zerops/mainPreview.ts";
+import type { AppProduction } from "../../../zerops/phaseWords.ts";
+import { appProductionOf } from "../project/projectProduction.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { mirrorDivergedSince } from "../../../zerops/repoState.ts";
@@ -49,7 +51,7 @@ import { hqAppsScope } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
-import { mainPreviewFailed, mateRow } from "../mate/index.ts";
+import { mainPreviewBuilding, mainPreviewFailed, mateRow } from "../mate/index.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
@@ -84,8 +86,15 @@ export interface ChangeSheetSources {
   readonly releasesEnded: ReadonlyArray<ReleaseEndedEvent>;
   /** Its Mate is at work on it (`draftAtWork`): its steps say so and offer no Accept. */
   readonly atWork: DraftWork | null;
+  /**
+   * The application's Production as its environments say it (`appProductionOf`), which says where a
+   * merged setup change goes, as its card in the conversation says it.
+   */
+  readonly appProduction?: AppProduction | undefined;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
   readonly mainFailed: MainPreviewFailure | undefined;
+  /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
+  readonly mainBuilding?: boolean | undefined;
   /** Where it runs, part by part (`changeSitesOf`), as its card lists it. */
   readonly sites: ChangeSites | undefined;
   /** Production's doors, where it runs once released (`productionSitesOf`), as its card lists them. */
@@ -353,7 +362,9 @@ export function changeSheetSourcesOf(
   const detail = read.derived(hqAppDetail, { orgId, appId });
   // The Stages a merge feeds are the project's answer (`projectPlaces` view `delivered`).
   const { delivered } = projectPlacesOf(read, { orgId, appId });
-  const environments = read.derived(appEnvironments, { orgId, appId }).environments;
+  const told = read.derived(appEnvironments, { orgId, appId });
+  const environments = told.environments;
+  const appProduction = appProductionOf(told);
   const app = read.members(hqAppsScope(orgId)).ids.includes(appId)
     ? read.fact("hqApp", appId)
     : undefined;
@@ -379,9 +390,11 @@ export function changeSheetSourcesOf(
       environments: environments?.filter((environment) => environment.target.kind === "zerops"),
     },
     releasesEnded: read.derived(releasesEnded, { orgId, appId, viewer }),
-    atWork: draftAtWork({ number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
+    atWork: draftAtWork({ appId, number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
     ...(crew === undefined ? {} : { crew }),
+    ...(appProduction === undefined ? {} : { appProduction }),
     mainFailed: read.derived(mainPreviewFailed, mateProjectId),
+    mainBuilding: read.derived(mainPreviewBuilding, { orgId, appId, mateProjectId }),
     ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     pausedRepos: (detail.repos ?? []).flatMap((repo) =>
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],

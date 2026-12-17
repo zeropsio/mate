@@ -5,7 +5,7 @@ import {
   type RepoListEntry,
 } from "@t3tools/shared/hqChanges";
 import { HqGitBranch } from "@t3tools/shared/hqEnvironment";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import * as Schema from "effect/Schema";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 

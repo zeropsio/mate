@@ -92,7 +92,11 @@ export function stageStanding(
   if (setup.kind === "waiting") return { kind: "setup", waiting: setup.why };
   if (ladder.stageHeld === false) {
     if (setup.kind === "failed")
-      return { kind: "setup-failed", reason: operationFailureWords(setup.failure), count };
+      return {
+        kind: "setup-failed",
+        reason: operationFailureWords(setup.failure, "environment"),
+        count,
+      };
     return { kind: "none", count };
   }
   const [stage] = ladder.mainStages;

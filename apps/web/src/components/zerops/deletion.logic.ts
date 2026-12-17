@@ -15,7 +15,7 @@ import type {
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { SIDEBAR_ACCOUNT_DESTINATIONS } from "./SidebarZeropsAccount.logic";
 import { deleteMateConfirmed, lastMateGoes } from "./ZeropsDeleteMateDialog.logic";
@@ -260,7 +260,7 @@ export function firstMatesStanding(
     ) {
       const why =
         deletion.kind === "failed"
-          ? asSentence(operationFailureWords(deletion.failure))
+          ? asSentence(operationFailureWords(deletion.failure, "mate_deletion"))
           : deletion.line;
       return {
         kind: "failed",
@@ -1171,7 +1171,7 @@ export function deletionStandingWords(
     part.part === "mate" ? `${lowerFirst(part.label)}'s workspace` : lowerFirst(part.label);
   return {
     line: [
-      `${project.name} was not deleted · ${asSentence(operationFailureWords(deletion.failure))}`,
+      `${project.name} was not deleted · ${asSentence(operationFailureWords(deletion.failure, "app_deletion"))}`,
       ...(gone.length === 0 ? [] : [`Gone: ${listWords(gone.map(goneLabel))}.`]),
       ...(letGo.length === 0
         ? []

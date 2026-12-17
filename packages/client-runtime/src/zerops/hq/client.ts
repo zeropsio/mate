@@ -165,7 +165,6 @@ import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { BirthIntent } from "../birthIntent.ts";
-import type { TierProjectVariable } from "../recipeTier.ts";
 import {
   GIT_BROWSE_READS,
   gitBrowsePath,
@@ -589,10 +588,6 @@ export type HqCreateBirth = {
   readonly intent: BirthIntent;
   /** The persona its stand-up runs with; HQ keeps it only with a stand-up ask. */
   readonly standupPersona?: MatePersona;
-  /** Project variables for a tier birth, kept separately from the recipe HQ reads. */
-  readonly tier?: {
-    readonly variables?: ReadonlyArray<TierProjectVariable>;
-  };
 } & (
   | {
       readonly app: { readonly name: string };

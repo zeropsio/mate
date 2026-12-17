@@ -201,6 +201,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           state.runs[event.joins] === undefined
             ? []
             : runAbout(state.runs[event.joins]!),
+        wokeAbout: event.about === undefined ? [] : [event.about],
         folded: [],
         interactionMode: event.interactionMode ?? "default",
         ...(event.locale === undefined ? {} : { locale: event.locale }),
@@ -436,7 +437,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           aimed:
             named === undefined
               ? run.aimed
-              : [...run.aimed, { itemId: event.itemId, number: named }],
+              : [...run.aimed, { itemId: event.itemId, draft: named }],
           personBody: own ? body : run.personBody,
           taskId: own ? (taskIdFrom(body.from) ?? null) : run.taskId,
           // A person's message reached the sleeping turn: it no longer waits for one.
@@ -872,6 +873,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             principal: event.principal,
             joins: event.joins,
             text: event.text,
+            ...(event.about === undefined ? {} : { about: event.about }),
             armedSeq: event.seq,
           },
         },

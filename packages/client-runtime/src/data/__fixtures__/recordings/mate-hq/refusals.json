@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-12T11:17:31Z"
+    "recordedAt": "2026-12-17T07:50:26Z"
   },
   "value": {
     "refusals": {
@@ -53,8 +53,11 @@
       ],
       "conflict": [
         "",
+        "HQ could not tell which settings of the services Production runs this release changes, so nothing was released. Review it again in a minute.",
         "Only Zerops service creation has an infrastructure review.",
         "Production declarations could not be read.",
+        "This project's setup has no production tier.",
+        "This release changes the settings of a service Production runs, or cannot tell what the setup changed in them; review it, then release the reviewed plan.",
         "acceptance_open",
         "actions_not_granted",
         "already_member",
@@ -80,6 +83,7 @@
         "birth_exists",
         "birth_id_taken",
         "branch_in_other_repo",
+        "branch_protected",
         "branch_taken",
         "build_ended",
         "build_not_passed",
@@ -90,6 +94,7 @@
         "cannot_receive",
         "cap_below_usage",
         "change_has_mate",
+        "change_held",
         "change_merging",
         "change_not_open",
         "change_on_branch",
@@ -102,6 +107,7 @@
         "commands_refused",
         "conflict",
         "conflict_not_current",
+        "core_judging",
         "creation_not_granted",
         "creation_refused",
         "data_key_invalid",
@@ -159,6 +165,7 @@
         "mate_has_change",
         "mate_has_no_owner",
         "mate_needs_update",
+        "mate_repairs",
         "mate_service_unknown",
         "mate_unavailable",
         "may_release",
@@ -432,6 +439,7 @@
         "pull_requests_only",
         "push_not_granted",
         "rate_limited",
+        "repository_changed",
         "sso",
         "token_invalid",
         "unreachable"
@@ -509,6 +517,7 @@
         "public_key",
         "replaces",
         "repo",
+        "repository_without_id",
         "request_id",
         "revision",
         "selection",
@@ -664,6 +673,7 @@
         "app_ambiguous",
         "app_not_installed",
         "app_unavailable",
+        "archived",
         "bad_address",
         "bad_name",
         "bad_repo",
@@ -686,6 +696,7 @@
         "remote_refused",
         "remote_taken",
         "repository_changed",
+        "repository_without_id",
         "signature_mismatch",
         "signature_missing"
       ],

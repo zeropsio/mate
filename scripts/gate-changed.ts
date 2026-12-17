@@ -794,11 +794,12 @@ function baseEntries(listing: string): ReadonlyMap<string, string> {
   );
 }
 
-// The stages that cost seconds and fail most often: one ending red stops every stage still
-// running, so a ship reports a red already known in seconds, not after the slowest stage. A red
-// anywhere else lets the rest run to their end, so one run shows each heavy
-// stage's failure.
-const stopsTheRestWhenRed = new Set(["sentences", "check touched files"]);
+// The stages that cost seconds and fail most often: in a ship's gate one ending red stops every
+// stage still running, so a ship reports a red already known in seconds, not after the slowest
+// stage. A red anywhere else lets the rest run to their end, so one run shows each heavy stage's
+// failure. `--item` stops none (`selectGateSteps`): an agent fixes its reds between runs, and a
+// rerun to find the next kind of red costs far more than the seconds a stop saves.
+const stopsTheRestWhenRed: ReadonlySet<string> = new Set(["sentences", "check touched files"]);
 // A stopped stage gets SIGTERM, then SIGKILL after its grace. A signal to the gate gives the
 // shorter one so it can stop the stages' separate process groups within its supervisor's grace.
 const redStopGraceMs = 2_000;
@@ -1157,21 +1158,26 @@ const gateStageTable = {
       : [],
   typecheck: ciOnly((c): GateStage[] => typecheckStages(c.packages)),
   "server-build": ciOnly((): GateStage[] => [buildStages[1]!.stage]),
-  "workflow-schema": (c: StageContext): GateStage[] => [
-    {
-      name: "workflow schema",
-      command: "go",
-      args: [
-        "run",
-        "github.com/rhysd/actionlint/cmd/actionlint@v1.7.12",
-        "-shellcheck=",
-        "-pyflakes=",
-        ...NodeFS.readdirSync(NodePath.join(c.root, ".github/workflows"))
-          .filter((file) => /\.ya?ml$/u.test(file))
-          .map((file) => `.github/workflows/${file}`),
-      ],
-    },
-  ],
+  // The workflows' schema: CI's Check lints them always, a ship only when its diff touches one;
+  // no other file can break it, and a Mate's container has no Go to run it with.
+  "workflow-schema": (c: StageContext): GateStage[] =>
+    c.ci || c.existing.some((path) => path.startsWith(".github/workflows/"))
+      ? [
+          {
+            name: "workflow schema",
+            command: "go",
+            args: [
+              "run",
+              "github.com/rhysd/actionlint/cmd/actionlint@v1.7.12",
+              "-shellcheck=",
+              "-pyflakes=",
+              ...NodeFS.readdirSync(NodePath.join(c.root, ".github/workflows"))
+                .filter((file) => /\.ya?ml$/u.test(file))
+                .map((file) => `.github/workflows/${file}`),
+            ],
+          },
+        ]
+      : [],
   "release-smoke": ciOnly((): GateStage[] => [
     nodeCheck("release smoke", "scripts/release-smoke.ts"),
   ]),
@@ -1301,10 +1307,10 @@ export function selectGateSteps(
     ];
     if (touchedUnits.length)
       steps.push(nodeCheck(t1UnitsName, "scripts/t1.ts", ["units", ...touchedUnits]));
-    return { steps, ownedUnits: [] };
+    return { steps, ownedUnits: [], stopsTheRest: new Set<string>() };
   }
   const steps = Object.values(gateStageTable).flatMap((make) => make(context));
-  if (!tests) return { steps, ownedUnits: [] };
+  if (!tests) return { steps, ownedUnits: [], stopsTheRest: stopsTheRestWhenRed };
   // Explicit owned files avoid Vitest's manifest/lockfile fallback to full suites.
   const manifestPaths = new Set(paths.filter(packageManifest));
   // A lockfile has no package-local owner. It never promotes the entire workspace's units;
@@ -1340,7 +1346,7 @@ export function selectGateSteps(
       args: ["scripts/witness-replay.ts", "--changed", comparison],
     });
   steps.push(...testStages(ownedUnits, workspace));
-  return { steps, ownedUnits };
+  return { steps, ownedUnits, stopsTheRest: stopsTheRestWhenRed };
 }
 
 /** Run each unit under its package and Vitest config. */
@@ -1563,7 +1569,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   );
   const meaningful = meaningfulChanges(root, comparison, paths, baseTree);
   const graph = buildGateGraph(root, meaningful.previous, meaningful.paths);
-  const { steps } = selectGateSteps(graph, {
+  const { steps, stopsTheRest } = selectGateSteps(graph, {
     comparison,
     existing,
     paths: meaningful.paths,
@@ -1675,7 +1681,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       return status;
     };
     const pending = steps.map((step, index) => ({ index, step }));
-    // Every stage must pass. The first phase runs concurrently unless one of `stopsTheRestWhenRed`
+    // Every stage must pass. The first phase runs concurrently unless one of `stopsTheRest`
     // ends red. The exclusive sequence starts after it passes. A signal to the gate
     // stops the stages too: each runs in its own process group, out of reach
     // of a signal sent to the gate's. Only a SIGKILL of the gate leaves them running to their end.
@@ -1692,7 +1698,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
           .filter(({ step }) => !exclusiveStage(step.name))
           .map(async ({ index, step }) => {
             const code = await runStage(index, step);
-            if (code !== undefined && code !== 0 && stopsTheRestWhenRed.has(step.name))
+            if (code !== undefined && code !== 0 && stopsTheRest.has(step.name))
               stopRunning(`${step.name} is red`, redStopGraceMs);
             return code;
           }),

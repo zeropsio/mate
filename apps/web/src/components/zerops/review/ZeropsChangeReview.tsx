@@ -8,6 +8,7 @@ import {
   type ChangeSheetSources,
   type ChangeSheetWrite,
 } from "@t3tools/client-runtime/data/changeSheet";
+import type { ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
 import {
   UNREAD_CHANGE_SHEET,
   useChangeReviewRead,
@@ -226,6 +227,7 @@ function AdmittedChangeReview({
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
       sources={side.sources}
+      effectParts={side.effectParts}
       diffs={side.diffs}
       files={side.files}
       frame={frame}
@@ -393,6 +395,8 @@ export interface ChangeReviewViewProps {
   readonly detail?: ChangeSheetDetail | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
+  /** What the release it went live in did to Production besides its doors (`releaseEffectPartsOf`). */
+  readonly effectParts?: ReleaseEffectParts | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
@@ -549,22 +553,28 @@ export function ChangeReviewView({
       app: appName ?? detail?.change.repos[0]?.repo ?? "",
       production: detail?.change.work?.reach?.production === true,
       stage: false,
+      ...(sources.appProduction === undefined ? {} : { appProduction: sources.appProduction }),
       ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
+      ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
       ...(sources.sites === undefined ? {} : { sites: sources.sites }),
       ...(sources.productionSites === undefined
         ? {}
         : { productionSites: sources.productionSites }),
+      ...(props.effectParts === undefined ? {} : { effectParts: props.effectParts }),
     }),
     [
       appName,
       detail?.change.number,
       detail?.change.repos,
       detail?.change.work?.reach?.production,
+      sources.appProduction,
       sources.mainFailed,
+      sources.mainBuilding,
       sources.checkUsualMs,
       sources.sites,
       sources.productionSites,
+      props.effectParts,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);

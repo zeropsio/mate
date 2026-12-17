@@ -96,7 +96,7 @@ const PERSONA_PAGE_WORDS = {
   manage: "Manage templates",
   noOrgTemplatesLine: (org: string | null, mayWrite: boolean) => {
     const whose = org ?? "your organization";
-    // The name stays mid-sentence: "Mate s.r.o." ends in its own full stop.
+    // The name stays mid-sentence: "Acme s.r.o." ends in its own full stop.
     return mayWrite
       ? `Every Mate in ${whose} can start from the templates you add.`
       : `Owners and Admins of ${whose} add templates for every Mate.`;

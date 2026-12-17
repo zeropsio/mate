@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import type { RepositoryRole } from "@t3tools/client-runtime/data/projections/project";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
 import { landingAfterProjectDelete } from "./ZeropsDeleteMateDialog.logic.ts";

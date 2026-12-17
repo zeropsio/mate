@@ -17,7 +17,14 @@ export function environmentOffersOf(can: HqOffers | undefined): EnvironmentOffer
   if (can === undefined) return null;
   const offered = (verb: string) => hqOffer(can, verb).kind === "allowed";
   const zerops = { stage: offered("add_stage"), production: offered("add_production") };
+  // HQ's Put it live verdict words a refusal, its code beside the sentence (`HqDecision`); where it
+  // sends none, nothing is refused and no door offers production.
+  const production = can.add_production;
+  const refusal =
+    production?.allow === false && production.code !== undefined
+      ? { productionRefusal: { reason: production.reason, code: production.code } }
+      : {};
   return offered("add_git_environment")
-    ? { stage: true, production: true, git: true, zerops }
-    : zerops;
+    ? { stage: true, production: true, git: true, zerops, ...refusal }
+    : { ...zerops, ...refusal };
 }

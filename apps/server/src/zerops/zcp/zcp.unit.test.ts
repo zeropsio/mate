@@ -186,10 +186,10 @@ it.effect(
         ZCP_API_KEY: "mate-key",
         serviceId: "TEST000000000000000025",
         hostname: "zcp",
-        zeropsSubdomain: "https://zcp-3199-8080.prg1.zerops.app",
-        zeropsSubdomainString: "https://zcp-3199-${port}.prg1.zerops.app",
+        zeropsSubdomain: "https://zcp-56c3-8080.prg1.zerops.app",
+        zeropsSubdomainString: "https://zcp-56c3-${port}.prg1.zerops.app",
       });
-      expect(resolved.zerops?.publicOrigin).toBe("https://zcp-3199-8080.prg1.zerops.app");
+      expect(resolved.zerops?.publicOrigin).toBe("https://zcp-56c3-8080.prg1.zerops.app");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

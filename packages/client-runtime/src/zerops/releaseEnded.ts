@@ -98,11 +98,9 @@ export function releaseEndedEvents(input: {
     const failure = release.standing === "live" ? undefined : input.failureOf(release);
     const landed = landedByTag.get(tag);
     const older = live !== undefined && Date.parse(taggedAt) < Date.parse(live.taggedAt);
-    let historicalEnd: string | undefined;
+    // The latest end of its own live deploys, where they deployed every entry it lists.
+    let deploysEnd: string | undefined;
     if (
-      older &&
-      creation === undefined &&
-      failure === undefined &&
       release.verdict === "approved" &&
       landed !== undefined &&
       release.entries.length > 0 &&
@@ -110,18 +108,22 @@ export function releaseEndedEvents(input: {
     ) {
       for (const { service } of release.entries) {
         const at = landed.get(service)?.at;
-        if (at !== undefined && (historicalEnd === undefined || at > historicalEnd)) {
-          historicalEnd = at;
-        }
+        if (at !== undefined && (deploysEnd === undefined || at > deploysEnd)) deploysEnd = at;
       }
     }
+    const historicalEnd =
+      older && creation === undefined && failure === undefined ? deploysEnd : undefined;
     if (release.standing === "live" || historicalEnd !== undefined) {
+      // Known only from its own rollout's end, else its own deploys' ends: never another
+      // release's rollout, nor when HQ made it.
+      const liveAt = historicalEnd ?? rolloutEnd(tag) ?? deploysEnd;
       events.push({
         key: `release-ended:${tag}:live`,
         tag,
         outcome: "live",
         taggedAt,
-        endedAt: historicalEnd ?? rolloutEnd(tag) ?? taggedAt,
+        endedAt: liveAt ?? taggedAt,
+        ...(liveAt === undefined ? {} : { liveAt }),
         cause: undefined,
         stillRuns: undefined,
         ...(historicalEnd === undefined ? {} : { historical: true }),
@@ -152,4 +154,18 @@ export function releaseEndedEvents(input: {
   }
   // `toSorted` is not in Hermes, so the copy is explicit.
   return [...events].sort((left, right) => left.endedAt.localeCompare(right.endedAt));
+}
+
+/**
+ * When release `tag` went live in Production, the one answer every surface that says so reads (a
+ * live change's card, Production's row): its live outcome's known moment (`releaseEndedEvents`),
+ * none where the flow knows none.
+ */
+export function releaseLiveAt(
+  ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "liveAt">>,
+  tag: string | undefined,
+): string | undefined {
+  return tag === undefined
+    ? undefined
+    : ended.find((event) => event.tag === tag && event.outcome === "live")?.liveAt;
 }

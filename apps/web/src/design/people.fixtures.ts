@@ -33,7 +33,7 @@ const face = (
 });
 
 const ada = face("ada", "Ada Lovelace", "Ada L.", "AL", "Owner");
-const karel = face("karel", "Karel Novák", "Karel N.", "KN", "Admin");
+const pavel = face("pavel", "Pavel Novák", "Pavel N.", "PN", "Admin");
 const eva = face("eva", "Eva Dvořáková", "Eva D.", "ED", "Guest");
 const hana = face("hana", "Hana Veselá", "Hana V.", "HV", "Guest");
 const jan = face("jan", "Jan Svoboda", "Jan S.", "JS", "Guest");
@@ -65,7 +65,7 @@ const mate = (projectId: string, label: string, owner: Face | null): Column => (
   unread: false,
 });
 const rhea = mate("rhea", "Rhea", tomas);
-const otto = mate("otto", "Otto", karel);
+const otto = mate("otto", "Otto", pavel);
 const columns = [production, stage, rhea, otto] as const;
 const moreMates = [
   mate("nova", "Nova", milan),
@@ -189,9 +189,9 @@ const ownerRow = row(ada, "OWNER", [editableFull, editableFull, editableFull, ed
   everywhere: [read],
 });
 const adminRow = row(
-  karel,
+  pavel,
   "ADMIN",
-  [adminRead, editableFull, editableFull, placeLevel("owner", "Otto is Karel Novák’s Mate.")],
+  [adminRead, editableFull, editableFull, placeLevel("owner", "Otto is Pavel Novák’s Mate.")],
   { everywhere: [read, defaultFull] },
 );
 const evaRow = row(eva, "NO_ACCESS", [editableNone, guestFull, guestRead, editableNone], {
@@ -245,7 +245,7 @@ const readerTable: Table = {
   rows: [
     row(tomas, "BASIC_USER", [orgEdit, orgEdit, mateOwner, orgEdit], { you: true, self: true }),
     row(ada, "OWNER", [orgFull, orgFull, orgFull, orgFull]),
-    row(karel, "ADMIN", [givenRead, orgFull, orgFull, mateOwner]),
+    row(pavel, "ADMIN", [givenRead, orgFull, orgFull, mateOwner]),
     row(eva, "NO_ACCESS", [orgNone, givenFull, givenRead, orgNone]),
     row(hana, "NO_ACCESS", [givenRead, givenFull, orgNone, orgNone]),
     row(jan, "NO_ACCESS", [givenRead, givenFull, orgNone, givenFull]),
@@ -367,7 +367,7 @@ const ownerWithWrites = {
   ...editable,
   saving: new Set(["cu-milan:stage"]),
   troubles: {
-    "cu-karel:prod": "Only an organization owner can change an owner’s or admin’s access.",
+    "cu-pavel:prod": "Only an organization owner can change an owner’s or admin’s access.",
   },
 };
 

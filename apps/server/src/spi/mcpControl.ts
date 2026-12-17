@@ -18,6 +18,13 @@
  * `mcp_authenticate` takes the Mate's public sign-in page as its redirect;
  * Codex (`mcpServer/oauth/login`) and OpenCode (`/mcp/{name}/auth`) redirect
  * to their own listener inside the container, which the landing is relayed to.
+ * Each hook is one provider instance's (one login's): its token store is that
+ * login's own. A sign-in runs through one running session of the instance,
+ * the conversation's or any other, a crewmate's included: it writes only the
+ * login's token store, never the servers a session runs. The session that
+ * signs in reconnects the server itself; once the token is stored, every other
+ * running session of the instance is refreshed so it uses it, each on its own
+ * bound (`claudeRefreshOthers`, `codexReload`, `openCodeRefreshOthers`).
  *
  * One of the inbound SPI files (`spi.md` §1a): it imports nothing from
  * `provider/**`, so the drivers can import it.
@@ -25,6 +32,8 @@
  * @module spi/mcpControl
  */
 import type { McpServerState, McpServerTool, ThreadId } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -67,28 +76,64 @@ export class ProviderMcpError extends Schema.TaggedError<ProviderMcpError>()("Pr
  * holds the server's tokens.
  */
 export interface McpSignInStart {
+  readonly kind: "open";
   readonly url: string;
   readonly listener?: URL;
   readonly finish: (landed: URL) => Effect.Effect<void, ProviderMcpError>;
+  /** Whether the session it runs through still runs: a second press joins it only then. */
+  readonly live: Effect.Effect<boolean>;
+  /** Refreshes the instance's other running sessions, once `finish` stored the token. */
+  readonly refresh: McpRefresh;
+  /**
+   * Once `finish` stored the token, the signing session's own server came back from the sign-in
+   * (connected, or failed on something other than a sign-in), as the agent tells it: its status
+   * read after this shows the sign-in. Unbounded here; the service bounds the wait.
+   */
+  readonly settled: Effect.Effect<void>;
 }
 
-/** The hook a driver's adapter carries (`ProviderAdapterShape.mcp`). */
+/** A sign-in the agent held already: nothing for the person to do but refresh the others. */
+export interface McpSignedIn {
+  readonly kind: "signed-in";
+  readonly refresh: McpRefresh;
+}
+
+/**
+ * The instance's other running sessions taking a sign-in or sign-out, each on
+ * its own bound; it never fails, so a slow session never undoes a stored one.
+ */
+export type McpRefresh = Effect.Effect<void>;
+
+/** The hook a driver's adapter carries (`ProviderAdapterShape.mcp`), one per provider instance. */
 export interface ProviderAdapterMcp {
   /**
-   * Starts the agent's own OAuth sign-in for a server of the thread's running
-   * session. `redirectUri` is the Mate's public sign-in page, which an agent
+   * Starts the login's own OAuth sign-in for a server, through the thread's
+   * running session, or any running session of the instance when `threadId` is
+   * absent. `redirectUri` is the Mate's public sign-in page, which an agent
    * that can register its own redirect sends the browser to; the others keep
    * their listener inside the container. Absent: the agent has no sign-in.
    */
   readonly signIn?: (
-    threadId: ThreadId,
+    threadId: ThreadId | undefined,
     name: string,
     redirectUri: string | undefined,
-  ) => Effect.Effect<McpSignInStart | "signed-in", ProviderMcpError>;
-  /** Drops the agent's sign-in to a server; the server then asks for one again. */
-  readonly signOut?: (threadId: ThreadId, name: string) => Effect.Effect<void, ProviderMcpError>;
+  ) => Effect.Effect<McpSignInStart | McpSignedIn, ProviderMcpError>;
+  /**
+   * Drops the login's sign-in to a server; the server then asks for one again.
+   * Answers the refresh of the instance's other sessions, to run after.
+   */
+  readonly signOut?: (
+    threadId: ThreadId | undefined,
+    name: string,
+  ) => Effect.Effect<McpRefresh, ProviderMcpError>;
   /** The thread's running session's servers; `undefined` when it has none running. */
   readonly status: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<McpLiveServer> | undefined>;
+  /**
+   * The servers each running session of the adapter reports, a crewmate's
+   * included, once per shared connection; a session that doesn't answer is
+   * left out.
+   */
+  readonly statusAll: Effect.Effect<ReadonlyArray<ReadonlyArray<McpLiveServer>>>;
   readonly reconnect: (threadId: ThreadId, name: string) => Effect.Effect<void, ProviderMcpError>;
   readonly setEnabled: (
     threadId: ThreadId,
@@ -118,17 +163,44 @@ const asMcpError = <A>(effect: Effect.Effect<A, Error>): Effect.Effect<A, Provid
 
 /**
  * One running session as a hook sees it. A `profiled` one runs a thread tool
- * profile (a crewmate): its MCP servers are the profile's, so no MCP tab
- * press or config change ever reaches it — a Codex reload would re-read
- * `config.toml` and bring zcp's server back past the profile's override.
- * Sessions with one `shareKey` share their MCP connections (one OpenCode
- * server): a change reaches one of them.
+ * profile (a crewmate): its MCP servers are the profile's, so neither a
+ * Reconnect or a toggle pressed in the MCP tab nor a config change reaches
+ * it. A sign-in does: it writes only the agent's token store, and the
+ * session is refreshed to use the token, its own servers kept
+ * (`claudeRefreshOthers`, `codexReload`, `openCodeRefreshOthers`). Sessions with one `shareKey` share their MCP
+ * connections (one OpenCode server): a change reaches one of them.
  */
 export interface McpSession<R> {
+  /**
+   * The session's identity in its instance (`mcpSessionId`), the same on every read: a hook may
+   * hand out a new `runtime` object each time it is asked.
+   */
+  readonly id: string;
   readonly runtime: R;
   readonly profiled: boolean;
   readonly shareKey?: unknown;
 }
+
+const sessionGenerations = new WeakMap<object, number>();
+let lastSessionGeneration = 0;
+
+/**
+ * A session's `id`: the thread it runs and which start of it, `started` being the adapter's
+ * record of that start, a new one each time. A session restarted on the same thread is another
+ * session: a sign-in started through the one before can't take a landing any more.
+ */
+export function mcpSessionId(threadId: string, started: object): string {
+  let generation = sessionGenerations.get(started);
+  if (generation === undefined) {
+    lastSessionGeneration += 1;
+    generation = lastSessionGeneration;
+    sessionGenerations.set(started, generation);
+  }
+  return `${threadId}#${String(generation)}`;
+}
+
+/** One connection's key: sessions that share one have one. */
+const connectionOf = <R>(session: McpSession<R>): unknown => session.shareKey ?? session.id;
 
 /** A crewmate's conversation: the MCP tab neither reconnects nor toggles its servers. */
 export const CREW_KEEPS_MCP = new ProviderMcpError({
@@ -140,11 +212,119 @@ const unprofiled = <R>(sessions: ReadonlyArray<McpSession<R>>): ReadonlyArray<R>
   const reached = new Map<unknown, R>();
   for (const session of sessions) {
     if (session.profiled) continue;
-    const key = session.shareKey ?? session.runtime;
+    const key = connectionOf(session);
     if (!reached.has(key)) reached.set(key, session.runtime);
   }
   return [...reached.values()];
 };
+
+/** The sessions a sign-in reaches: every one, a crewmate's too, once per shared connection. */
+const everyConnection = <R>(sessions: ReadonlyArray<McpSession<R>>): ReadonlyArray<R> => {
+  const reached = new Map<unknown, R>();
+  for (const session of sessions) {
+    const key = connectionOf(session);
+    if (!reached.has(key)) reached.set(key, session.runtime);
+  }
+  return [...reached.values()];
+};
+
+/**
+ * The session a sign-in or sign-out runs through: the thread's, or, with no
+ * thread, any running session of the agent, one the person runs first. A
+ * crewmate's may: a sign-in changes no server a session runs.
+ */
+const signingSession = <R>(
+  sessions: {
+    readonly get: (threadId: ThreadId) => McpSession<R> | undefined;
+    readonly all: () => ReadonlyArray<McpSession<R>>;
+  },
+  threadId: ThreadId | undefined,
+): Effect.Effect<McpSession<R>, ProviderMcpError> => {
+  const session =
+    threadId !== undefined
+      ? sessions.get(threadId)
+      : sessions.all().toSorted((a, b) => Number(a.profiled) - Number(b.profiled))[0];
+  return session === undefined ? Effect.fail(NOT_RUNNING) : Effect.succeed(session);
+};
+
+/**
+ * The login a sign-in or sign-out runs through: `instanceId`'s, or the
+ * conversation's (`own`) where none is named. It goes through the
+ * conversation's own session only when that session runs on the login;
+ * otherwise through any running session of the login (`threadId` absent).
+ */
+export function signingLogin<I extends { readonly instanceId: string }>(
+  target: { readonly instanceId: string | undefined; readonly threadId: ThreadId | undefined },
+  own: I | undefined,
+  instances: ReadonlyArray<I>,
+): { readonly login: I; readonly threadId: ThreadId | undefined } | undefined {
+  const login =
+    target.instanceId === undefined || own?.instanceId === target.instanceId
+      ? own
+      : instances.find((instance) => instance.instanceId === target.instanceId);
+  if (login === undefined) return undefined;
+  return { login, threadId: login === own ? target.threadId : undefined };
+}
+
+/**
+ * The instance's other running sessions, once per shared connection: the ones to refresh. A
+ * session on the signing one's connection (one OpenCode server) took the sign-in with it.
+ */
+const othersThan = <R>(
+  sessions: ReadonlyArray<McpSession<R>>,
+  signing: McpSession<R>,
+): ReadonlyArray<R> =>
+  everyConnection(sessions.filter((session) => connectionOf(session) !== connectionOf(signing)));
+
+/** The states of a server still asking a session for a sign-in, or refusing the one it had. */
+const ASKING: ReadonlyArray<McpServerState> = ["needs-auth", "failed"];
+
+/**
+ * How long a call to a running agent (a sign-in's start, a reconnect, a toggle) may take before
+ * the press hears it failed.
+ */
+export const LIVE_CALL_TIMEOUT_SECONDS = 15;
+
+/** How long one session's refresh may take; past it the session is left as it is. */
+const REFRESH_TIMEOUT = "10 seconds";
+
+/**
+ * Each of `runtimes` refreshed by `one`, every one on its own bound, none failing: a session
+ * that doesn't take it is left as it is and named in the log.
+ */
+const refreshEach = <R, E>(
+  runtimes: ReadonlyArray<R>,
+  one: (runtime: R) => Effect.Effect<void, E>,
+  about: { readonly agent: string; readonly server: string },
+): McpRefresh =>
+  Effect.forEach(
+    runtimes,
+    (runtime) =>
+      one(runtime).pipe(
+        Effect.timeout(REFRESH_TIMEOUT),
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.logWarning("mcp.refresh.failed", { ...about, cause: Cause.pretty(cause) }),
+        ),
+      ),
+    { concurrency: "unbounded", discard: true },
+  );
+
+/** Whether `signing` is still one of the running sessions. */
+const stillRuns = <R>(sessions: () => ReadonlyArray<McpSession<R>>, signing: McpSession<R>) =>
+  Effect.sync(() => sessions().some((session) => session.id === signing.id));
+
+/** Each running session's servers, once per shared connection, as `read` answers in time. */
+const statusOfAll = <R>(
+  sessions: ReadonlyArray<McpSession<R>>,
+  read: (runtime: R) => Effect.Effect<ReadonlyArray<McpLiveServer> | undefined>,
+): Effect.Effect<ReadonlyArray<ReadonlyArray<McpLiveServer>>> =>
+  Effect.forEach(everyConnection(sessions), read, { concurrency: "unbounded" }).pipe(
+    Effect.map((answers) =>
+      answers.filter((servers): servers is ReadonlyArray<McpLiveServer> => servers !== undefined),
+    ),
+  );
 
 /** The thread's session for a press: none running, or a crewmate's, refuses. */
 const pressable = <R>(session: McpSession<R> | undefined): Effect.Effect<R, ProviderMcpError> =>
@@ -297,21 +477,53 @@ const claudeSetChanged = (
   );
 };
 
+/** A running query's servers; `undefined` when it can't say in time. */
+const claudeStatus = (
+  query: ClaudeMcpQuery | undefined,
+): Effect.Effect<ReadonlyArray<McpLiveServer> | undefined> => {
+  const read = query?.mcpServerStatus;
+  if (query === undefined || read === undefined) return Effect.undefined;
+  return fromPromise(() => read.call(query)).pipe(
+    Effect.map(claudeMcpLiveServers),
+    Effect.timeout(ALL_LIVE_TIMEOUT),
+    Effect.catch(() => Effect.undefined),
+  );
+};
+
+/**
+ * After a sign-in or sign-out through one query, each other query that lists
+ * the server in one of `states` reconnects that server alone, which dials it
+ * with the token store as it now stands. The query that signed in reconnects
+ * it itself once the OAuth flow completes (Claude Code 2.1.347: "OAuth
+ * complete, reconnected with …").
+ */
+const claudeRefreshOthers = (
+  others: ReadonlyArray<ClaudeMcpQuery>,
+  name: string,
+  states: ReadonlyArray<McpServerState>,
+): McpRefresh =>
+  refreshEach(
+    others,
+    (query) =>
+      claudeStatus(query).pipe(
+        Effect.flatMap((servers) => {
+          const reconnect = query.reconnectMcpServer;
+          const server = servers?.find((candidate) => candidate.name === name);
+          return reconnect === undefined || server === undefined || !states.includes(server.state)
+            ? Effect.void
+            : fromPromise(() => reconnect.call(query, name));
+        }),
+      ),
+    { agent: "claudeAgent", server: name },
+  );
+
 export function claudeMcpControl(sessions: {
   readonly get: (threadId: ThreadId) => McpSession<ClaudeMcpQuery> | undefined;
   readonly all: () => ReadonlyArray<McpSession<ClaudeMcpQuery>>;
 }): ProviderAdapterMcp {
   return {
-    status: (threadId) => {
-      const query = sessions.get(threadId)?.runtime;
-      const read = query?.mcpServerStatus;
-      if (read === undefined) return Effect.undefined;
-      return fromPromise(() => read.call(query)).pipe(
-        Effect.map(claudeMcpLiveServers),
-        Effect.timeout(ALL_LIVE_TIMEOUT),
-        Effect.catch(() => Effect.undefined),
-      );
-    },
+    status: (threadId) => claudeStatus(sessions.get(threadId)?.runtime),
+    statusAll: Effect.suspend(() => statusOfAll(sessions.all(), claudeStatus)),
     reconnect: (threadId, name) =>
       Effect.flatMap(pressable(sessions.get(threadId)), (query) => {
         const reconnect = query.reconnectMcpServer;
@@ -327,36 +539,54 @@ export function claudeMcpControl(sessions: {
           : fromPromise(() => toggle.call(query, name, enabled));
       }),
     signIn: (threadId, name, redirectUri) =>
-      Effect.flatMap(pressable(sessions.get(threadId)), (query) => {
+      Effect.flatMap(signingSession(sessions, threadId), (signing) => {
+        const query = signing.runtime;
         const authenticate = query.mcpAuthenticate;
         const submit = query.mcpSubmitOAuthCallbackUrl;
         if (authenticate === undefined || submit === undefined) return Effect.fail(NO_SIGN_IN);
+        const refresh = Effect.suspend(() =>
+          claudeRefreshOthers(othersThan(sessions.all(), signing), name, ASKING),
+        );
         return fromPromise(() => authenticate.call(query, name, redirectUri)).pipe(
           Effect.flatMap(
-            (answer): Effect.Effect<McpSignInStart | "signed-in", ProviderMcpError> => {
+            (answer): Effect.Effect<McpSignInStart | McpSignedIn, ProviderMcpError> => {
               const started = isRecord(answer) ? answer : {};
-              if (started["requiresUserAction"] !== true)
-                return Effect.succeed("signed-in" as const);
+              if (started["requiresUserAction"] !== true) {
+                return Effect.succeed({ kind: "signed-in", refresh } satisfies McpSignedIn);
+              }
               const url = optionalString(started["authUrl"]);
               // claude.ai's own connectors finish on claude.ai: no landing comes back here.
               if (url === undefined || started["callbackExpected"] !== true) {
                 return Effect.fail(NO_SIGN_IN);
               }
               return Effect.succeed({
+                kind: "open",
                 url,
                 finish: (landed: URL) =>
                   fromPromise(() => submit.call(query, name, landed.href)).pipe(Effect.asVoid),
+                live: stillRuns(sessions.all, signing),
+                refresh,
+                // The query reconnects the server itself once the flow completes; whether its
+                // answer to the landing waits for that reconnect, the CLI doesn't say.
+                settled: Effect.void,
               } satisfies McpSignInStart);
             },
           ),
         );
       }),
     signOut: (threadId, name) =>
-      Effect.flatMap(pressable(sessions.get(threadId)), (query) => {
+      Effect.flatMap(signingSession(sessions, threadId), (signing) => {
+        const query = signing.runtime;
         const clear = query.mcpClearAuth;
         return clear === undefined
           ? Effect.fail(NO_SIGN_IN)
-          : fromPromise(() => clear.call(query, name)).pipe(Effect.asVoid);
+          : fromPromise(() => clear.call(query, name)).pipe(
+              Effect.as(
+                Effect.suspend(() =>
+                  claudeRefreshOthers(othersThan(sessions.all(), signing), name, ["connected"]),
+                ),
+              ),
+            );
       }),
     configChanged: (change) =>
       Effect.forEach(
@@ -385,6 +615,65 @@ const CODEX_STATES: Readonly<Record<string, McpServerState>> = {
   cancelled: "failed",
   disabled: "disabled",
 };
+
+/**
+ * Whether a server's `mcpServer/startupStatus/updated` says it came back from a sign-in: ready.
+ * A failure doesn't: Codex sends one with no reason for a server still not signed in
+ * (rust-v0.177.1 codex-mcp/src/connection_manager/startup.rs 55–81), so it can't tell a sign-in
+ * still to come from another failure. The service's bound covers every other ending.
+ */
+export function codexMcpStartupSettled(update: { readonly status: string }): boolean {
+  return update.status === "ready";
+}
+
+/**
+ * A Codex session's waiters on a server's `mcpServer/startupStatus/updated` reading ready
+ * (`codexMcpStartupSettled`), by the server's name. A waiter is armed before the call that
+ * restarts the server, which answers before the server is rebuilt: a login restarts it before
+ * it says it completed, and `config/mcpServer/reload` only schedules the rebuild (rust-v0.177.1
+ * core/src/session/config_refresh.rs 290–320, `schedule_mcp_prewarm`).
+ */
+export interface CodexMcpReadiness {
+  /** A waiter on `name` from now: `ready` once it came back ready; `disarm` drops it. */
+  readonly arm: (name: string) => Effect.Effect<{
+    readonly ready: Effect.Effect<void>;
+    readonly disarm: Effect.Effect<void>;
+  }>;
+  /** One of the session's `mcpServer/startupStatus/updated`. */
+  readonly heard: (update: {
+    readonly name: string;
+    readonly status: string;
+  }) => Effect.Effect<void>;
+}
+
+export function makeCodexMcpReadiness(): CodexMcpReadiness {
+  const waiting = new Map<string, Set<Deferred.Deferred<void>>>();
+  return {
+    arm: (name) =>
+      Effect.sync(() => {
+        const receipt = Deferred.makeUnsafe<void>();
+        const waiters = waiting.get(name) ?? new Set();
+        waiters.add(receipt);
+        waiting.set(name, waiters);
+        return {
+          ready: Deferred.await(receipt),
+          disarm: Effect.sync(() => {
+            waiters.delete(receipt);
+            if (waiters.size === 0 && waiting.get(name) === waiters) waiting.delete(name);
+          }),
+        };
+      }),
+    heard: (update) =>
+      Effect.suspend(() => {
+        const waiters = waiting.get(update.name);
+        if (waiters === undefined || !codexMcpStartupSettled(update)) return Effect.void;
+        waiting.delete(update.name);
+        return Effect.forEach(waiters, (receipt) => Deferred.succeed(receipt, undefined), {
+          discard: true,
+        });
+      }),
+  };
+}
 
 /** `mcpServerStatus/list`'s `data` for a thread. */
 export function codexMcpLiveServers(response: unknown): McpLiveServer[] {
@@ -434,19 +723,28 @@ export interface CodexMcpRuntime {
   readonly listMcpServers?: Effect.Effect<unknown, Error> | undefined;
   readonly reloadMcpServers?: Effect.Effect<void, Error> | undefined;
   /**
-   * `mcpServer/oauth/login`: the authorization URL, and the app-server's
-   * `mcpServer/oauthLogin/completed` for that server as `completed`.
+   * `mcpServer/oauth/login`: the authorization URL, the app-server's
+   * `mcpServer/oauthLogin/completed` for that login as `completed`, and its
+   * `mcpServer/startupStatus/updated` for that server leaving the sign-in as
+   * `settled`. A login whose landing Codex already took is `landed`: no address, only its
+   * ending.
    */
   readonly loginMcpServer?:
-    | ((
-        name: string,
-      ) => Effect.Effect<
-        { readonly authorizationUrl: string; readonly completed: Effect.Effect<void, Error> },
+    | ((name: string) => Effect.Effect<
+        | {
+            readonly kind: "open";
+            readonly authorizationUrl: string;
+            readonly completed: Effect.Effect<void, Error>;
+            readonly settled: Effect.Effect<void>;
+          }
+        | { readonly kind: "landed"; readonly ended: Effect.Effect<void, Error> },
         Error
       >)
     | undefined;
   /** `codex mcp logout`, with the session's own binary and home. */
   readonly logoutMcpServer?: ((name: string) => Effect.Effect<void, Error>) | undefined;
+  /** The session's waiters on its servers coming back ready. */
+  readonly mcpReadiness?: CodexMcpReadiness | undefined;
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -469,6 +767,67 @@ export function loopbackRedirect(authorizationUrl: string): URL | undefined {
 /** How long Codex keeps a sign-in open for the person to finish. */
 export const CODEX_SIGN_IN_TIMEOUT_SECONDS = 600;
 
+/** A running session's servers; `undefined` when it can't say in time. */
+const codexStatus = (
+  runtime: CodexMcpRuntime | undefined,
+): Effect.Effect<ReadonlyArray<McpLiveServer> | undefined> => {
+  const listMcpServers = runtime?.listMcpServers;
+  if (listMcpServers === undefined) return Effect.undefined;
+  return listMcpServers.pipe(
+    Effect.map(codexMcpLiveServers),
+    Effect.timeout(ALL_LIVE_TIMEOUT),
+    Effect.catch(() => Effect.undefined),
+  );
+};
+
+/**
+ * Each of `runtimes` reloads its MCP servers (`config/mcpServer/reload`), a
+ * crewmate's too. Each session runs its own app-server. The reload re-reads
+ * `config.toml` and keeps each thread's session layer, where a crewmate's
+ * `thread/start` config lives (zcp's server off, the thread's own tools), so
+ * a crewmate keeps its servers. Codex rust-v0.177.1:
+ * app-server/src/mcp_refresh.rs `load_refresh_config` (lines 154–164) calls
+ * config_manager.rs `load_latest_config_with_session_layers` (360–384), whose
+ * core/src/config/mod.rs `layer_stack_preserving_session` (2272–2287) keeps
+ * the `SessionFlags` layers; `thread/start`'s `config` is that layer
+ * (config_manager.rs `load_with_validation` 797–815 merges it into the CLI
+ * overrides, config/src/loader/mod.rs 485–491 makes them `SessionFlags`).
+ */
+const codexReload = (runtimes: ReadonlyArray<CodexMcpRuntime>, name: string): McpRefresh =>
+  refreshEach(runtimes, (runtime) => runtime.reloadMcpServers ?? Effect.void, {
+    agent: "codex",
+    server: name,
+  });
+
+/**
+ * `codexReload` after a sign-in. A session whose server still asks for one (`ASKING`) answers once
+ * that server came back ready from the reload, armed before it, since the reload answers before
+ * the rebuild; until then its status still reads needs-auth. Any other session (the server off
+ * or missing there) is reloaded without a wait: its server never comes back ready from it.
+ */
+const codexReloadSignedIn = (runtimes: ReadonlyArray<CodexMcpRuntime>, name: string): McpRefresh =>
+  refreshEach(
+    runtimes,
+    (runtime) => {
+      const { reloadMcpServers: reload, mcpReadiness: readiness } = runtime;
+      if (reload === undefined) return Effect.void;
+      if (readiness === undefined) return reload;
+      return codexStatus(runtime).pipe(
+        Effect.flatMap((servers) => {
+          const server = servers?.find((candidate) => candidate.name === name);
+          return server === undefined || !ASKING.includes(server.state)
+            ? reload
+            : Effect.acquireUseRelease(
+                readiness.arm(name),
+                ({ ready }) => reload.pipe(Effect.andThen(ready)),
+                ({ disarm }) => disarm,
+              );
+        }),
+      );
+    },
+    { agent: "codex", server: name },
+  );
+
 export function codexMcpControl(sessions: {
   readonly get: (threadId: ThreadId) => McpSession<CodexMcpRuntime> | undefined;
   readonly all: () => ReadonlyArray<McpSession<CodexMcpRuntime>>;
@@ -480,41 +839,52 @@ export function codexMcpControl(sessions: {
         : asMcpError(runtime.reloadMcpServers),
     );
   return {
-    status: (threadId) => {
-      const listMcpServers = sessions.get(threadId)?.runtime.listMcpServers;
-      if (listMcpServers === undefined) return Effect.undefined;
-      return listMcpServers.pipe(
-        Effect.map(codexMcpLiveServers),
-        Effect.timeout(ALL_LIVE_TIMEOUT),
-        Effect.catch(() => Effect.undefined),
-      );
-    },
+    status: (threadId) => codexStatus(sessions.get(threadId)?.runtime),
+    statusAll: Effect.suspend(() => statusOfAll(sessions.all(), codexStatus)),
     signIn: (threadId, name) =>
-      Effect.flatMap(pressable(sessions.get(threadId)), (runtime) => {
-        const login = runtime.loginMcpServer;
+      Effect.flatMap(signingSession(sessions, threadId), (signing) => {
+        const login = signing.runtime.loginMcpServer;
         if (login === undefined) return Effect.fail(NO_SIGN_IN);
         return asMcpError(login(name)).pipe(
-          Effect.flatMap(({ authorizationUrl, completed }) => {
-            const listener = loopbackRedirect(authorizationUrl);
-            if (listener === undefined) return Effect.fail(NO_SIGN_IN);
-            return Effect.succeed({
-              url: authorizationUrl,
-              listener,
-              finish: () =>
-                asMcpError(completed).pipe(
-                  // The tokens are Codex's now; a reload connects the server with them.
-                  Effect.andThen(Effect.ignore(runtime.reloadMcpServers ?? Effect.void)),
+          Effect.flatMap(
+            (started): Effect.Effect<McpSignInStart | McpSignedIn, ProviderMcpError> => {
+              // A sign-in finishing already: the press hears how it ends, the address used up. Its
+              // landing's own settle refreshes the login's sessions.
+              if (started.kind === "landed") {
+                return asMcpError(started.ended).pipe(
+                  Effect.as({ kind: "signed-in", refresh: Effect.void } satisfies McpSignedIn),
+                );
+              }
+              const { authorizationUrl, completed, settled } = started;
+              const listener = loopbackRedirect(authorizationUrl);
+              if (listener === undefined) return Effect.fail(NO_SIGN_IN);
+              return Effect.succeed({
+                kind: "open",
+                url: authorizationUrl,
+                listener,
+                finish: () => asMcpError(completed),
+                live: stillRuns(sessions.all, signing),
+                // Its own app-server refreshes its threads on the completed login (rust-v0.177.1
+                // app-server/src/request_processors/mcp_processor.rs 366–369,
+                // `invalidate_mcp_runtimes_for`); every other session reloads to use the tokens.
+                refresh: Effect.suspend(() =>
+                  codexReloadSignedIn(othersThan(sessions.all(), signing), name),
                 ),
-            } satisfies McpSignInStart);
-          }),
+                // That refresh restarts the server asynchronously, after the token is stored: its
+                // status reads needs-auth until the startup status says it came back.
+                settled,
+              } satisfies McpSignInStart);
+            },
+          ),
         );
       }),
     signOut: (threadId, name) =>
-      Effect.flatMap(pressable(sessions.get(threadId)), (runtime) =>
+      Effect.flatMap(signingSession(sessions, threadId), ({ runtime }) =>
         runtime.logoutMcpServer === undefined
           ? Effect.fail(NO_SIGN_IN)
           : asMcpError(runtime.logoutMcpServer(name)).pipe(
-              Effect.andThen(Effect.ignore(runtime.reloadMcpServers ?? Effect.void)),
+              // A logout refreshes nothing by itself: every session reloads, the token gone.
+              Effect.as(Effect.suspend(() => codexReload(everyConnection(sessions.all()), name))),
             ),
       ),
     // Codex reconnects by re-reading its config; the config already holds `enabled`.
@@ -568,6 +938,47 @@ export interface OpenCodeMcpClient {
   readonly removeAuth?: (name: string) => Promise<unknown>;
 }
 
+/** A running server's servers; `undefined` when it can't say in time. */
+const openCodeStatus = (
+  client: OpenCodeMcpClient | undefined,
+): Effect.Effect<ReadonlyArray<McpLiveServer> | undefined> => {
+  if (client === undefined) return Effect.undefined;
+  return fromPromise(() => client.status()).pipe(
+    Effect.map(openCodeMcpLiveServers),
+    Effect.timeout(ALL_LIVE_TIMEOUT),
+    Effect.catch(() => Effect.undefined),
+  );
+};
+
+/**
+ * After a sign-in or sign-out through one OpenCode server, each other server
+ * that lists the server in one of `states` connects it again, alone, from the
+ * config it already holds (opencode v1.19.6 src/mcp/index.ts `connect`,
+ * 648–651); the one that signed in reconnected it in `finishAuth` (918–942).
+ * `connect` also turns it on, so one turned off is left alone.
+ */
+const openCodeRefreshOthers = (
+  others: ReadonlyArray<OpenCodeMcpClient>,
+  name: string,
+  states: ReadonlyArray<McpServerState>,
+): McpRefresh =>
+  refreshEach(
+    others,
+    (client) =>
+      openCodeStatus(client).pipe(
+        Effect.flatMap((servers) => {
+          const server = servers?.find((candidate) => candidate.name === name);
+          return server === undefined || !states.includes(server.state)
+            ? Effect.void
+            : fromPromise(async () => {
+                await client.disconnect(name).catch(() => undefined);
+                await client.connect(name);
+              });
+        }),
+      ),
+    { agent: "opencode", server: name },
+  );
+
 export function openCodeMcpControl(sessions: {
   readonly get: (threadId: ThreadId) => McpSession<OpenCodeMcpClient> | undefined;
   /** Sessions on one server (one `shareKey`) share its MCP connections. */
@@ -578,21 +989,16 @@ export function openCodeMcpControl(sessions: {
       fromPromise(() => run(client)).pipe(Effect.asVoid),
     );
   return {
-    status: (threadId) => {
-      const client = sessions.get(threadId)?.runtime;
-      if (client === undefined) return Effect.undefined;
-      return fromPromise(() => client.status()).pipe(
-        Effect.map(openCodeMcpLiveServers),
-        Effect.timeout(ALL_LIVE_TIMEOUT),
-        Effect.catch(() => Effect.undefined),
-      );
-    },
+    status: (threadId) => openCodeStatus(sessions.get(threadId)?.runtime),
+    statusAll: Effect.suspend(() => statusOfAll(sessions.all(), openCodeStatus)),
     signIn: (threadId, name) =>
-      Effect.flatMap(pressable(sessions.get(threadId)), (client) => {
+      Effect.flatMap(signingSession(sessions, threadId), (signing) => {
+        const client = signing.runtime;
         const { startAuth, finishAuth } = client;
         if (startAuth === undefined || finishAuth === undefined) return Effect.fail(NO_SIGN_IN);
         return fromPromise(() => startAuth.call(client, name)).pipe(
           Effect.map(({ authorizationUrl }): McpSignInStart => ({
+            kind: "open",
             url: authorizationUrl,
             finish: (landed) => {
               const code = landed.searchParams.get("code");
@@ -600,11 +1006,19 @@ export function openCodeMcpControl(sessions: {
                 ? Effect.fail(new ProviderMcpError({ detail: landingRefusal(landed) }))
                 : fromPromise(() => finishAuth.call(client, name, code)).pipe(Effect.asVoid);
             },
+            live: stillRuns(sessions.all, signing),
+            refresh: Effect.suspend(() =>
+              openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ASKING),
+            ),
+            // `finishAuth` answers once the server is connected again (v1.19.6
+            // src/mcp/index.ts 918–941 ends in `createAndStore`): nothing left to wait for.
+            settled: Effect.void,
           })),
         );
       }),
     signOut: (threadId, name) =>
-      Effect.flatMap(pressable(sessions.get(threadId)), (client) => {
+      Effect.flatMap(signingSession(sessions, threadId), (signing) => {
+        const client = signing.runtime;
         const removeAuth = client.removeAuth;
         if (removeAuth === undefined) return Effect.fail(NO_SIGN_IN);
         // The open connection still carries the old token: reconnect it without one.
@@ -612,7 +1026,13 @@ export function openCodeMcpControl(sessions: {
           await removeAuth.call(client, name);
           await client.disconnect(name).catch(() => undefined);
           await client.connect(name);
-        });
+        }).pipe(
+          Effect.as(
+            Effect.suspend(() =>
+              openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ["connected"]),
+            ),
+          ),
+        );
       }),
     reconnect: (threadId, name) =>
       withClient(threadId, async (client) => {

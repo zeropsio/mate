@@ -12,7 +12,7 @@ import { useMineMates } from "./mateScope";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { projectNameInApp, readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import { heldCandidates, listingSettled } from "@t3tools/client-runtime/zerops/projections";
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import { useMemo } from "react";
@@ -24,6 +24,7 @@ import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useZeropsSessionOptional } from "./sessionContext";
+import { useListingPatience } from "./useListingPatience";
 import { useZeropsCandidates } from "./useZeropsCandidates";
 
 const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
@@ -132,4 +133,16 @@ export function useFixMates(
       ? options
       : options.filter((option) => personFacts[option.mateProjectId]?.entry === "operates");
   }, [candidates, groupId, mine, only, personFacts, projectId, shells, signIns, visits]);
+}
+
+/**
+ * Whether `useFixMates` answers for good: the listing of the person's Mates has told what it will
+ * for now (`listingSettled`, which stops waiting once its patience runs out) and which of them are
+ * theirs is read, so none offered means they have none and the first offered stays the first.
+ */
+export function useFixMatesSettled(): boolean {
+  const { listing, isLoading } = useZeropsCandidates();
+  const patient = useListingPatience(listing);
+  const mine = useMineMates();
+  return listingSettled(listing, { loading: isLoading, patient }) && mine !== undefined;
 }

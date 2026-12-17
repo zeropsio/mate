@@ -109,9 +109,9 @@ function handover(
   turnId: TurnId,
   action: "open-change" | "describe-change",
   number: number,
+  createdAt = "2026-01-15T08:15:00.000Z",
 ): TimelineEntry {
   const id = `${turnId}:${number}:${action}`;
-  const createdAt = "2026-01-15T08:15:00.000Z";
   return {
     kind: "generic-call",
     id,
@@ -176,6 +176,7 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
     turns,
     () => false,
     () => undefined,
+    "project",
   );
   const drawn = (at: typeof turn, after: ReadonlyArray<typeof turn>) => {
     const outcome = deriveOutcome({ turn: at, landed: [], later: after, cards: cards.get(at.key) });
@@ -186,6 +187,114 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   expect({ first: drawn(turn, [later]), later: drawn(later, []) }).toEqual({
     first: [5],
     later: [6],
+  });
+});
+
+/** A turn's group-recipe call for `service`, completed with zcp's answer `answer`. */
+function proposal(
+  turnId: TurnId,
+  service: string,
+  answer: object,
+  createdAt = "2026-01-15T08:16:00.000Z",
+): TimelineEntry {
+  const id = `${turnId}:${service}:group-recipe`;
+  return {
+    kind: "generic-call",
+    id,
+    createdAt,
+    entry: {
+      id,
+      createdAt,
+      turnId,
+      label: "zerops_workflow",
+      tone: "tool",
+      toolInput: { action: "group-recipe", service },
+      toolLifecycleStatus: "completed",
+      detail: JSON.stringify(answer),
+    },
+  };
+}
+
+// witness: packages/shared/src/changeHandover.ts | return action !== undefined && (DRAFT_ACTIONS.has(action) || action === SETUP_ACTION); → return action !== undefined && DRAFT_ACTIONS.has(action);
+it("MN-SETUPLEFT: A turn whose group-recipe call zcp answers with the setup change it proposed holds that change's card, of the application its address names, beside the Draft it handed over; breaks: a setup change a Mate proposed has no card under its turn, though its words link it", () => {
+  const turnId = TurnId.make("adds-cache");
+  const { turns } = deriveConversationStructure({
+    runCards: {},
+    timelineEntries: [
+      handover(turnId, "describe-change", 33),
+      proposal(turnId, "cache", {
+        groupRepo: "group",
+        branch: "mate/shop/34",
+        tiers: ["AI Agent: adds cache", "Stage: adds cache"],
+        change: 34,
+        changeUrl: "https://hq.example.test/changes/setup-app/34",
+        message: 'Proposed cache to the recipe repository "group" as change #34.',
+      }),
+    ],
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const [turn] = turns;
+  assert(turn !== undefined);
+  const { cards } = conversationWorkPlacement(
+    turns,
+    () => false,
+    () => undefined,
+    "project",
+  );
+  expect(cards.get(turn.key)).toEqual([
+    { number: 33, appId: "project" },
+    { number: 34, appId: "setup-app", setup: true },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | (turn, index) => index < first && turn.left.some((change) => !setup.has(change)), → (turn, index) => index < first && turn.left.length > 0,
+it("MN-SETUPWORK: A setup change's card stands at the turn that proposed it, its work that turn's own, and it never ends a Draft's earlier work: a Draft described after it counts its work from the turn that changed the files; breaks: a Draft's Worked time and what it took start at a setup proposal, leaving out the turn that built it", () => {
+  const edit = TurnId.make("edits-files");
+  const propose = TurnId.make("proposes-cache");
+  const describe = TurnId.make("describes-draft");
+  const { turns } = deriveConversationStructure({
+    runCards: {},
+    timelineEntries: [
+      said(edit),
+      reading(edit),
+      proposal(
+        propose,
+        "cache",
+        {
+          groupRepo: "group",
+          change: 34,
+          changeUrl: "https://hq.example.test/changes/project/34",
+        },
+        "2026-01-15T08:22:00.000Z",
+      ),
+      handover(describe, "describe-change", 33, "2026-01-15T08:24:00.000Z"),
+    ],
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const keyOf = new Map(turns.map((turn) => [turn.turnId, turn.key]));
+  const { cards, since } = conversationWorkPlacement(
+    turns,
+    (turn) => turn.turnId === edit,
+    () => undefined,
+    "project",
+  );
+  const numbers = (turnId: TurnId) => cards.get(keyOf.get(turnId)!)?.map((card) => card.number);
+  expect({
+    proposed: numbers(propose),
+    described: numbers(describe),
+    proposedSince: since.get(keyOf.get(propose)!),
+    describedSince: since.get(keyOf.get(describe)!),
+  }).toEqual({
+    proposed: [34],
+    described: [33],
+    proposedSince: keyOf.get(propose),
+    describedSince: keyOf.get(edit),
   });
 });
 
@@ -208,6 +317,10 @@ function said(turnId: TurnId): TimelineEntry {
     },
   };
 }
+
+/** The Drafts numbered, of the application the hand-overs above name. */
+const inApp = (numbers: ReadonlyArray<number>) =>
+  numbers.map((number) => ({ appId: "project", number }));
 
 /**
  * The Drafts each turn names on its head, by turn: `about`, what the server says each turn's runs
@@ -236,11 +349,13 @@ function headDrafts(
     (turn) => {
       const working = given.workingOn?.[turn.turnId ?? ""];
       return {
-        about: given.about?.[turn.turnId ?? ""] ?? [],
-        helpersLeft: given.helpers?.[turn.turnId ?? ""] ?? [],
-        ...(working === undefined ? {} : { workingOn: working }),
+        about: inApp(given.about?.[turn.turnId ?? ""] ?? []),
+        // A helper's push names no application: the Mate's.
+        helpersLeft: (given.helpers?.[turn.turnId ?? ""] ?? []).map((number) => ({ number })),
+        ...(working === undefined ? {} : { workingOn: inApp(working) }),
       };
     },
+    "project",
   );
   return turns.map((turn) => drafts.get(turn.key)?.map((draft) => draft.number) ?? []);
 }
@@ -268,6 +383,31 @@ it("MN-HEADKNOWN: A turn names on its head only the Drafts it is known to work o
     working: [[5, 6], [6]],
     workingFree: [[5, 6], []],
   });
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |             ...(card?.about ?? []), →             ...(card?.about ?? []).map((d) => ({ ...d, appId: appId ?? d.appId })),
+it("MN-HEADAPP: A turn names on its head each Draft its runs were about in that Draft's own application, one of the application its Mate has since left included, beside the Draft it handed over in its Mate's application now; breaks: the chip of a turn that worked on the old application's #8 before its Mate moved presses this application's #8", () => {
+  const turn = TurnId.make("before-the-move");
+  const { turns } = deriveConversationStructure({
+    runCards: {},
+    timelineEntries: [said(turn), reading(turn), handover(turn, "describe-change", 9)],
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const { drafts } = conversationWorkPlacement(
+    turns,
+    () => false,
+    () => ({ about: [{ appId: "before-the-move", number: 8 }] }),
+    "project",
+  );
+  expect(turns.map((one) => drafts.get(one.key))).toEqual([
+    [
+      { appId: "before-the-move", number: 8 },
+      { appId: "project", number: 9 },
+    ],
+  ]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | if (opensNothing && service.word === DEV_SERVER_RUNS) continue; → if (opensNothing && service.word === "") continue;

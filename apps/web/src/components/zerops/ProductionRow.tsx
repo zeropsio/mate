@@ -9,16 +9,23 @@
  * The run belongs to the project: it is drawn wherever its production is, never in a Mate's
  * conversation.
  */
+import { OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useProductionSlot } from "~/zerops/putLive";
-import { PRODUCTION_SLOT_WORDS as WORDS, type ProductionSlot } from "~/zerops/putLive.logic";
+import {
+  PRODUCTION_SLOT_WORDS as WORDS,
+  waitsForReview,
+  waitsToContinue,
+  type ProductionSlot,
+} from "~/zerops/putLive.logic";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
+import { TooltipWhole } from "../ui/tooltip";
 import { Meter } from "../ui/meter";
 import { formatElapsed } from "../ui/progress.logic";
 import { Spinner } from "../ui/spinner";
@@ -29,15 +36,19 @@ import { ALREADY_LIVE_ELSEWHERE } from "./PutLiveSheet";
 export function ProductionRow({
   slot,
   density,
+  beside,
   onElsewhere,
 }: {
   readonly slot: ReturnType<typeof useProductionSlot>;
   readonly density: ProductionRowDensity;
+  /** It stands beside production's own line (`productionRowsOf`): it names the run. */
+  readonly beside: boolean;
   /** Opens *Already live elsewhere…*, where the reader may say so. */
   readonly onElsewhere?: (() => void) | undefined;
 }) {
   return (
     <ProductionRowView
+      beside={beside}
       density={density}
       onContinue={slot.onContinue}
       onElsewhere={onElsewhere}
@@ -52,12 +63,13 @@ export function ProductionRow({
 export type ProductionRowDensity = "card" | "page";
 
 /**
- * The row as it is drawn: its mark, its words, and the slot at its end. Under way or waiting on
- * its maker, the whole row opens the sheet, a chevron at its end on the page.
+ * The row as it is drawn: its mark, its words, and the slot at its end. Under way, waiting on
+ * its maker, or stopped where the reader may not put it live again, the whole row opens the sheet, a chevron at its end on the page.
  */
 export function ProductionRowView({
   slot,
   density,
+  beside = false,
   onOpen,
   onReview,
   onContinue,
@@ -65,14 +77,20 @@ export function ProductionRowView({
 }: {
   readonly slot: ProductionSlot;
   readonly density: ProductionRowDensity;
+  /**
+   * It stands beside production's own line, which names Production: the row names the run, Put it
+   * live, on both doors, so two rows never read as two productions.
+   */
+  readonly beside?: boolean;
   /** Opens the sheet: Put it live, again, or the run in it. */
   readonly onOpen: () => void;
   readonly onReview: (from: HTMLElement) => void;
   /** The maker's Continue of a run that waits for them; absent for anyone else. */
   readonly onContinue: (() => void) | undefined;
   /**
-   * Says production already runs elsewhere, while nothing is merged to put live: the sheet that
-   * offers it beside *Put it live* does not open then. Absent where the reader may not.
+   * Says production already runs elsewhere, where HQ refuses Put it live or nothing is merged to
+   * put live: the sheet that offers it beside *Put it live* does not open then. Absent where the
+   * reader may not.
    */
   readonly onElsewhere?: (() => void) | undefined;
 }) {
@@ -86,10 +104,13 @@ export function ProductionRowView({
       {label}
     </Button>
   );
+  // A note gives way before the row's words: HQ's sentence of who can is cut, never the state.
   const quiet = (words: string) => (
-    <Text render={<span />} variant="note">
-      {words}
-    </Text>
+    <TooltipWhole render={<span className="min-w-0 truncate" />}>
+      <Text render={<span />} variant="note">
+        {words}
+      </Text>
+    </TooltipWhole>
   );
   const view = rowParts(slot, page, {
     putLive: () => press(WORDS.putLive, onOpen),
@@ -105,19 +126,22 @@ export function ProductionRowView({
         ? undefined
         : () => <InlineButton onClick={onElsewhere}>{ALREADY_LIVE_ELSEWHERE}…</InlineButton>,
   });
-  const opens = slot.kind === "run" || slot.kind === "waiting";
+  // A stop the reader may not put live again opens the sheet, to read where it stopped.
+  const opens =
+    slot.kind === "run" || slot.kind === "waiting" || (slot.kind === "again" && !slot.may);
   const lead = (
     <>
       {/* A dot's width: the spinner overhangs it, so the words stand on one edge in every state. */}
       <span className="flex w-2 shrink-0 items-center justify-center">{view.mark}</span>
-      {page ? (
+      {page || beside ? (
         <span className="shrink-0 font-medium text-foreground" data-zerops-place-name="">
-          Production
+          {beside ? WORDS.putLive : "Production"}
         </span>
       ) : null}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate text-start",
+          "min-w-0 truncate text-start",
+          view.end === null ? "flex-1" : "flex-[1_0_auto]",
           slot.kind === "run" ? "text-status-busy-text" : "text-muted-foreground",
         )}
       >
@@ -127,7 +151,7 @@ export function ProductionRowView({
   );
   const end =
     view.end === null ? null : (
-      <span className="relative -my-1 flex shrink-0 items-center gap-2">{view.end}</span>
+      <span className="relative -my-1 flex min-w-0 items-center gap-2">{view.end}</span>
     );
   const row = cn(
     "flex min-w-0 items-center text-body",
@@ -148,7 +172,11 @@ export function ProductionRowView({
     <div className={cn(row, "relative w-full")}>
       <Button
         aria-label={`${view.words}: open its steps`}
-        className="static flex min-w-0 flex-1 after:absolute after:inset-0"
+        className={cn(
+          "static flex min-w-0 after:absolute after:inset-0",
+          // Its words keep their width beside a note at the end, which gives way instead.
+          end === null ? "flex-1" : "flex-[1_0_auto]",
+        )}
         data-zerops-place="production"
         data-zerops-production-slot={slot.kind}
         onClick={onOpen}
@@ -184,17 +212,31 @@ function rowParts(
   const hollow = <Badge aria-label={WORDS.notLive} dot hollow />;
   const waits = <Badge aria-label={WORDS.onHold} dot tone="warning" />;
   switch (slot.kind) {
-    case "offer":
-      return { mark: hollow, words: WORDS.notLive, end: presses.putLive() };
+    case "offer": {
+      // Beside a production outside Mate, which Put it live replaces: the row says where it runs.
+      const words = slot.outside === true ? OUTSIDE_MATE : WORDS.notLive;
+      return { mark: <Badge aria-label={words} dot hollow />, words, end: presses.putLive() };
+    }
     case "who-can":
-      return { mark: hollow, words: WORDS.notLive, end: presses.quiet(WORDS.whoCan) };
+      return {
+        mark: hollow,
+        words: WORDS.notLive,
+        end: (
+          <>
+            {/* HQ's own words: its Put it live verdict names who can, or why not. */}
+            {presses.quiet(slot.reason)}
+            {presses.elsewhere?.()}
+          </>
+        ),
+      };
     case "nothing-yet":
       return {
         mark: hollow,
         words: WORDS.notLive,
         end: (
           <>
-            {presses.quiet(WORDS.nothingYet)}
+            {/* HQ's own words: its Put it live verdict says nothing is merged. */}
+            {presses.quiet(slot.reason)}
             {presses.elsewhere?.()}
           </>
         ),
@@ -213,11 +255,25 @@ function rowParts(
         end: <RunMeter meter={slot.meter} since={slot.since} />,
       };
     case "review":
-      return { mark: waits, words: WORDS.review, end: presses.review() };
+      // Only its maker reviews it; anyone else reads whose review it waits for.
+      return slot.mine
+        ? { mark: waits, words: WORDS.review, end: presses.review() }
+        : { mark: waits, words: waitsForReview(slot.maker), end: null };
     case "waiting":
-      return { mark: waits, words: WORDS.onHold, end: presses.proceed?.() ?? null };
+      // Only its maker continues it; anyone else reads whose Continue it waits for.
+      return slot.press === undefined
+        ? { mark: waits, words: waitsToContinue(slot.maker), end: null }
+        : { mark: waits, words: WORDS.onHold, end: presses.proceed?.() ?? null };
     case "again":
-      return { mark: waits, words: WORDS.failed, end: slot.may ? presses.again() : null };
+      return {
+        mark: waits,
+        words: WORDS.failed,
+        end: slot.may
+          ? presses.again()
+          : slot.reason === undefined
+            ? null
+            : presses.quiet(slot.reason),
+      };
   }
 }
 

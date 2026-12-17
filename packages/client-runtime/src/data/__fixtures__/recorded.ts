@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 const schemas = {
   "scope-reset": HqScopeDelivery,
   "scope-values": HqScopeDelivery,
+  "WebSocket /api/structure/ws navigation scope-values": HqScopeDelivery,
   "scope-ready": HqScopeReady,
   "scope-changed": HqScopeChanged,
   "scope-error": HqScopeFailure,

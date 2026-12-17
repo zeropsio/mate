@@ -235,8 +235,14 @@ export function proposalOutcomeWords(
       const { title } = proposal.params.server;
       return running ? `Adding ${title}…` : `${title} is added.`;
     }
-    case "env.reveal":
-      return running ? "Revealing…" : `${proposal.params.key} was revealed.`;
+    case "env.reveal": {
+      // zcp titles a reveal "Show <what the value is>": the done line names that, never the key.
+      const what = proposal.summary.replace(/^Show /u, "");
+      if (running) return "Revealing…";
+      return what === proposal.summary
+        ? "Revealed."
+        : `${what.charAt(0).toUpperCase()}${what.slice(1)} was revealed.`;
+    }
     case "release.offer":
       return running
         ? productionStanding({ inFlight: proposal.params.suggestion }).text

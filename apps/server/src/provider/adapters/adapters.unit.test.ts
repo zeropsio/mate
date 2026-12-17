@@ -12,8 +12,15 @@ import {
 } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
+import * as Sink from "effect/Sink";
+import * as Stdio from "effect/Stdio";
 import * as Ref from "effect/Ref";
 import * as RegExpUtils from "effect/RegExp";
 import * as Result from "effect/Result";
@@ -26,7 +33,10 @@ import { ServerSettingsService } from "../../serverSettings.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
 
+import * as CodexClient from "effect-codex-app-server/client";
+
 import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
+import { makeCodexMcpLogins, type CodexMcpLoginStart } from "../Layers/codexMcpLogins.ts";
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
@@ -497,3 +507,239 @@ it("PA-COMPACTED: Right after a Claude compaction the context counts what Claude
   });
   expect(compactBoundaryTokenUsageSnapshot(boundary, undefined, 200_000)).toBeUndefined();
 });
+
+/**
+ * A Codex app-server over memory: what the client writes (`sent`, one message per line) and a
+ * `send` that hands it one chunk of lines, the logins a session keeps over that client, and its
+ * typed notifications drained as the runtime drains them.
+ */
+const codexLoginsOverMemory = Effect.gen(function* () {
+  const input = yield* Queue.unbounded<Uint8Array, Cause.Done<void>>();
+  const output = yield* Queue.unbounded<string>();
+  const stdio = Stdio.make({
+    args: Effect.succeed([]),
+    stdin: Stream.fromQueue(input),
+    stdout: () =>
+      Sink.forEach((chunk: string | Uint8Array) =>
+        Queue.offer(output, typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk)),
+      ),
+    stderr: () => Sink.drain,
+  });
+  const client = yield* CodexClient.make(stdio);
+  const scope = yield* Scope.Scope;
+  const logins = yield* makeCodexMcpLogins(client, scope);
+  const sent: Array<{ readonly id?: number; readonly method?: string }> = [];
+  const read = Effect.gen(function* () {
+    for (const chunk of yield* Queue.clear(output)) {
+      for (const line of chunk.split("\n")) if (line.trim() !== "") sent.push(JSON.parse(line));
+    }
+    return sent;
+  });
+  const send = (messages: ReadonlyArray<unknown>) =>
+    Queue.offer(
+      input,
+      new TextEncoder().encode(
+        `${messages.map((message) => JSON.stringify(message)).join("\n")}\n`,
+      ),
+    );
+  const settle = Effect.gen(function* () {
+    for (let turn = 0; turn < 40; turn += 1) yield* Effect.yieldNow;
+  });
+  return { client, logins, read, send, settle };
+});
+
+const loginParams = { name: "figma", threadId: "t", timeoutSecs: 600 };
+/** A press's login, expected open at its address. */
+const openLogin = <E>(start: Effect.Effect<CodexMcpLoginStart, E>) =>
+  Effect.flatMap(start, (login) =>
+    login.kind === "open" ? Effect.succeed(login) : Effect.die("the login had landed"),
+  );
+const loginAnswer = (id: number | undefined) => ({
+  id,
+  result: { authorizationUrl: "https://figma.example/oauth/authorize?state=s1" },
+});
+const delta = {
+  method: "item/commandExecution/outputDelta",
+  params: { delta: "building module 1234 of 5678 ...", itemId: "i", threadId: "t", turnId: "u" },
+};
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | const login = pending.get(payload.name); → const login = pending.get(payload.threadId ?? payload.name);
+it.effect(
+  "PA-LOGINCHUNK: A Codex MCP sign-in ends on its server's login completion even when a crewmate's stream sends 40 more notifications after it in the same chunk; breaks: the card says the sign-in didn't finish while Codex holds the token",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, send, settle } = yield* codexLoginsOverMemory;
+        const pressed = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
+        yield* send([loginAnswer(request?.id)]);
+        const { completed } = yield* Fiber.join(pressed);
+        const ending = yield* Effect.forkChild(completed);
+        yield* send([
+          {
+            method: "mcpServer/oauthLogin/completed",
+            params: { name: "figma", success: true, threadId: "t" },
+          },
+          ...Array.from({ length: 40 }, () => delta),
+        ]);
+        yield* settle;
+        expect(ending.pollUnsafe()?._tag).toBe("Success");
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | if (found !== undefined) return answer(params.name, found); → if (found === null) return answer(params.name, found);
+it.effect(
+  "PA-LOGINJOIN: A second Codex MCP sign-in press while that server's login is pending starts no second login and hears the first one's address and ending; breaks: the earlier login's timeout ends the newer one as failed",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, send, settle } = yield* codexLoginsOverMemory;
+        const first = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const second = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const requests = (yield* read).filter(
+          (message) => message.method === "mcpServer/oauth/login",
+        );
+        yield* send(requests.map((request) => loginAnswer(request.id)));
+        const answers = [yield* Fiber.join(first), yield* Fiber.join(second)];
+        const endings = yield* Effect.forEach(answers, (answer) =>
+          Effect.forkChild(answer.completed),
+        );
+        yield* send([
+          {
+            method: "mcpServer/oauthLogin/completed",
+            params: { name: "figma", success: false, error: "timed out", threadId: "t" },
+          },
+        ]);
+        yield* settle;
+        expect([
+          requests.length,
+          answers.map((answer) => answer.authorizationUrl),
+          endings.map((ending) => ending.pollUnsafe()?._tag),
+        ]).toEqual([
+          1,
+          [loginAnswer(1).result.authorizationUrl, loginAnswer(1).result.authorizationUrl],
+          ["Failure", "Failure"],
+        ]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | (exit._tag === "Failure" ? drop(params.name, login) : Effect.void).pipe( → (Effect.void).pipe(
+it.effect(
+  "PA-LOGINHUNG: A Codex MCP login whose request Codex never answers fails its press after 15 seconds, and the next press starts a fresh login; breaks: one hung login leaves every later Sign in for that server failing for the session's life",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, settle } = yield* codexLoginsOverMemory;
+        const hung = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        yield* TestClock.adjust("15 seconds");
+        yield* settle;
+        const firstEnded = hung.pollUnsafe()?._tag;
+        yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const requests = (yield* read).filter(
+          (message) => message.method === "mcpServer/oauth/login",
+        );
+        expect([firstEnded, requests.length]).toEqual(["Failure", 2]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | login.landed = true; → void login;
+it.effect(
+  "PA-LOGINLANDED: A Codex MCP sign-in press while the landing of that server's login is being exchanged gets no address, starts no login and hears that login's ending; breaks: the press hands out the used-up address, or a fresh login takes the landed one's completion",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, send, settle } = yield* codexLoginsOverMemory;
+        const first = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
+        yield* send([loginAnswer(request?.id)]);
+        const finishing = yield* Effect.forkChild((yield* Fiber.join(first)).completed);
+        yield* settle;
+        const again = yield* logins.login(loginParams);
+        const heard = yield* Effect.forkChild(again.kind === "landed" ? again.ended : Effect.void);
+        yield* settle;
+        yield* send([
+          {
+            method: "mcpServer/oauthLogin/completed",
+            params: { name: "figma", success: true, threadId: "t" },
+          },
+        ]);
+        yield* settle;
+        const requests = (yield* read).filter(
+          (message) => message.method === "mcpServer/oauth/login",
+        );
+        expect([
+          again.kind,
+          requests.length,
+          finishing.pollUnsafe()?._tag,
+          heard.pollUnsafe()?._tag,
+        ]).toEqual(["landed", 1, "Success", "Success"]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | return Deferred.await(login.ended).pipe(Effect.onInterrupt(() => drop(name, login))); → return Deferred.await(login.ended);
+it.effect(
+  "PA-LOGINGIVENUP: A Codex MCP sign-in whose finish stops waiting on its ending (the token exchange hangs past the landing's 45 seconds) is dropped, and the next press starts a fresh login; breaks: the login stays landed for the session's life and every later Sign in for that server fails",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, send, settle } = yield* codexLoginsOverMemory;
+        const first = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
+        yield* send([loginAnswer(request?.id)]);
+        yield* Effect.forkChild(
+          (yield* Fiber.join(first)).completed.pipe(Effect.timeout("45 seconds"), Effect.ignore),
+        );
+        yield* settle;
+        yield* TestClock.adjust("45 seconds");
+        yield* settle;
+        const again = yield* Effect.forkChild(logins.login(loginParams));
+        yield* settle;
+        const requests = (yield* read).filter(
+          (message) => message.method === "mcpServer/oauth/login",
+        );
+        yield* send([loginAnswer(requests.at(-1)?.id)]);
+        yield* settle;
+        const answered = again.pollUnsafe();
+        expect([
+          answered !== undefined && Exit.isSuccess(answered) ? answered.value.kind : answered,
+          requests.length,
+        ]).toEqual(["open", 2]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | const left = [...pending.values()]; → const left: Array<CodexMcpLogin> = [];
+it.effect(
+  "PA-LOGINSTOPPED: A Codex MCP sign-in whose session ends while its landing is being exchanged ends at once as failed, the agent stopped; breaks: the person's landing waits out the full 45 seconds for a session that is gone",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { client, read, send, settle } = yield* codexLoginsOverMemory;
+        const session = yield* Scope.make();
+        const logins = yield* makeCodexMcpLogins(client, session);
+        const pressed = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
+        yield* send([loginAnswer(request?.id)]);
+        const finishing = yield* Effect.forkChild((yield* Fiber.join(pressed)).completed);
+        yield* settle;
+        yield* Scope.close(session, Exit.void);
+        yield* settle;
+        const ended = finishing.pollUnsafe();
+        expect(
+          ended === undefined || Exit.isSuccess(ended) ? ended?._tag : Cause.squash(ended.cause),
+        ).toEqual(new Error("the agent stopped"));
+      }),
+    ),
+);

@@ -157,6 +157,17 @@ export const zeropsRefusedWords = (code: string, words: string | null): string =
   `Zerops refused: ${words ?? code}`;
 
 /**
+ * A release that changes a running service's settings, or of which HQ can't tell what the setup changed in them,
+ * asked without the plan a person reviewed.
+ */
+const SETTINGS_REVIEW =
+  "This release changes a setting of a service Production runs, or HQ can't tell what the setup changed. Review it, then release what you reviewed.";
+
+/** A release of which HQ could not tell whether it changes a running service's settings. */
+const SETTINGS_UNKNOWN =
+  "HQ couldn't tell which of Production's settings this release changes, so nothing went out. Review it again in a minute.";
+
+/**
  * Why HQ made no release or rollback (`RELEASE_REFUSALS`), in words: only a main or a plan that
  * moved, a newer release, a service production lacks, or production once it is set up, is helped by
  * reviewing it again. A refusal left out does not compile.
@@ -182,6 +193,8 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
     "Production lacks a service this release needs. Review the release, with that service's settings and cost, then approve it.",
   release_plan_changed:
     "What this release would change in production is not what was reviewed. Review it again.",
+  release_settings_review_required: SETTINGS_REVIEW,
+  release_settings_unknown: SETTINGS_UNKNOWN,
   release_setup_missing:
     "A service this release lists has no matching setup in its zerops.yaml at that commit; its finding names which.",
 };
@@ -299,6 +312,18 @@ const SIGN_IN_RAN_OUT = "Your Zerops sign-in ran out. Sign in again.";
  * and Mate observation) and its changes' (`mate-hq spec/protocol.md` § Changes) — in words.
  */
 const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
+  // Put it live's start where production's setup files hold no production (`release_tier_absent`),
+  // HQ's sentence as its reason.
+  "This project's setup has no production tier.":
+    "This project's setup doesn't describe production yet, so it can't go live. Ask your Mate to add it.",
+  // A release asked without its reviewed plan that changes a running service's settings, or can't tell what
+  // the setup changed in them, HQ's sentence as its reason beside `reasonCode` release_settings_review_required.
+  "This release changes the settings of a service Production runs, or cannot tell what the setup changed in them; review it, then release the reviewed plan.":
+    SETTINGS_REVIEW,
+  // A release whose effect on a running service's settings HQ could not tell, beside `reasonCode`
+  // release_settings_unknown.
+  "HQ could not tell which settings of the services Production runs this release changes, so nothing was released. Review it again in a minute.":
+    SETTINGS_UNKNOWN,
   // A write in a shape HQ no longer takes: the page is of an older build.
   client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
   mode_not_allowed: "This project no longer offers that mode.",
@@ -409,6 +434,8 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   build_open: "Its Preview is building already. Wait for it to finish.",
   change_merging: "It is being merged right now.",
   mate_gone: "Its Mate is gone, so nothing can build it.",
+  mate_repairs: "Its Mate is fixing it, so it cannot be merged yet.",
+  core_judging: "HQ is merging it by itself, so there is nothing to merge here yet.",
   mate_cannot_preview: "Its Mate does not build Previews, so it cannot be accepted here.",
   mate_needs_update: "Its Mate needs an update before it can take this change.",
   base_not_accepted: "Its base has not been accepted. Accept that change first.",
@@ -444,6 +471,11 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   session_required: "Your sign-in ran out. Sign in again.",
   app_not_found: "This project is gone, or you can no longer reach it.",
   change_not_found: "This change is gone, or you can no longer reach it.",
+  branch_protected:
+    "GitHub's rules keep this branch for pull requests, so HQ can't push to it. Use another branch.",
+  change_held: "Another open change carries this one: it lands and closes with that change.",
+  repository_without_id:
+    "GitHub named a repository without its id, so HQ couldn't tell which repository it was.",
 };
 
 /** What a refusal says when this build has no words for HQ's code or reason: never the bare code. */
@@ -595,6 +627,10 @@ const isMergeRefusal = (reason: string): reason is keyof typeof MERGE_WORDS =>
   Object.hasOwn(MERGE_WORDS, reason);
 const isReleaseRefusal = (reason: string): reason is ReleaseRefusal =>
   Object.hasOwn(RELEASE_WORDS, reason);
+
+/** A release refusal's words by its code, where a finding carries that code; else `undefined`. */
+export const releaseRefusalSaid = (code: string): string | undefined =>
+  isReleaseRefusal(code) ? RELEASE_WORDS[code] : undefined;
 
 const GIT_ENVIRONMENT_WORDS: Record<HqGitEnvironmentRefusalReason, string> = {
   forbidden:

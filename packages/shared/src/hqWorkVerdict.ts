@@ -65,6 +65,60 @@ export const HqWorkReach = Schema.Struct({
 });
 export type HqWorkReach = typeof HqWorkReach.Type;
 
+/**
+ * One setting of a service production runs, as HQ names it (HQ `spec/delivery.md`, settings of a
+ * running service): `field` is `profile`, `profileOverrides.<name>`, `verticalAutoscaling.<name>`,
+ * `minContainers` or `maxContainers` where a release carries it; `type`, `variables.<KEY>` or any
+ * other setup field where it cannot. `from` and `to` are the values, `null` unset. `owed` marks a
+ * setting Production's last release could not write, which this one carries again.
+ */
+export const HqSettingChange = Schema.Struct({
+  field: Schema.String,
+  from: Schema.Unknown,
+  to: Schema.Unknown,
+  owed: Schema.optionalKey(Schema.Boolean),
+});
+export type HqSettingChange = typeof HqSettingChange.Type;
+
+/**
+ * Why a release leaves a setting the setup changed as production runs it: a managed service made
+ * single-node or highly available (`variant`), moved to another version (`version`), a variable
+ * production holds in any case (`held-value`), any other field (`unsupported`), or a setting
+ * production runs otherwise than the setup asks where HQ can't tell whether the setup changed it, the
+ * setup production last took no longer reading (`unread`).
+ */
+export const NOT_CARRIED_WHYS = [
+  "variant",
+  "version",
+  "held-value",
+  "unsupported",
+  "unread",
+] as const;
+
+/** A setting the setup changed that a release leaves as production runs it, and why. */
+export const HqNotCarried = Schema.Struct({
+  service: Schema.String,
+  ...HqSettingChange.fields,
+  why: Schema.Literals(NOT_CARRIED_WHYS),
+});
+export type HqNotCarried = typeof HqNotCarried.Type;
+
+/**
+ * What a merged setup change does to Production, judged on the tier alone at its landing: the
+ * services it adds, which a release creates; the settings it changed that no release changes on a
+ * running service, which on the tier alone are only a variant or a version; `untouched` where it
+ * leaves the production tier as it was, so Production does not change. Absent from Work where HQ did
+ * not judge the change.
+ */
+export const HqWorkSetup = Schema.Struct({
+  adds: Schema.Array(Schema.String),
+  uncarried: Schema.Array(
+    Schema.Struct({ ...HqNotCarried.fields, why: Schema.Literals(["variant", "version"]) }),
+  ),
+  untouched: Schema.optionalKey(Schema.Boolean),
+});
+export type HqWorkSetup = typeof HqWorkSetup.Type;
+
 /** A standing named by its Work key: for Live work, the landed release whose membership brought it. */
 export const HqWorkKeyStands = Schema.Struct({
   ...HqWorkStands.fields,
@@ -98,5 +152,6 @@ export const HqWorkVerdict = Schema.Struct({
   acceptedBy: Schema.optionalKey(Schema.String),
   askedOf: Schema.optionalKey(Schema.String),
   reach: Schema.optionalKey(HqWorkReach),
+  setup: Schema.optionalKey(HqWorkSetup),
 });
 export type HqWorkVerdict = typeof HqWorkVerdict.Type;

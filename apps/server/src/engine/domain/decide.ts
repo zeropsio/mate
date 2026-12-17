@@ -19,7 +19,7 @@
  */
 import {
   type CommandId,
-  type MateSettledConflictNoticeItem,
+  type MateSettledNoticeItem,
   mateMessageNoticeHeading,
 } from "@t3tools/contracts";
 
@@ -67,9 +67,9 @@ export const decide = (state: ConversationState, envelope: Envelope, now: number
   };
 };
 
-const settledConflictBody = (
+const settledNoticeBody = (
   b: StepBuilder,
-  item: MateSettledConflictNoticeItem,
+  item: MateSettledNoticeItem,
   sendId: CommandId = b.envelope.commandId,
 ) =>
   ({
@@ -88,27 +88,27 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "ReleaseTaskTake":
       return releaseTaskTake(b, command);
     case "Stop": {
-      if (command.settledConflict !== undefined) {
+      if (command.settledNotice !== undefined) {
         const run = b.state.runs[command.runId];
         // HQ's read can finish after the queue moved. Only the actor can apply this Stop safely.
         if (run?.state !== "queued") throw new Rejected("run-not-running");
         if (
           run.trigger.kind !== "person" ||
           run.personBody?.from.kind !== "mate" ||
-          run.personBody.from.message.id !== command.settledConflict.id
+          run.personBody.from.message.id !== command.settledNotice.id
         )
           throw new Rejected("unknown-run");
         b.emit({
           _tag: "ItemUpdated",
           runId: run.id,
           itemId: run.trigger.itemId,
-          body: settledConflictBody(b, command.settledConflict, run.personBody.sendId),
+          body: settledNoticeBody(b, command.settledNotice, run.personBody.sendId),
         });
       }
       return stop(
         b,
         command.runId,
-        command.settledConflict === undefined ? command.expectTurnId : undefined,
+        command.settledNotice === undefined ? command.expectTurnId : undefined,
       );
     }
     case "Withdraw":
@@ -173,9 +173,9 @@ const handle = (b: StepBuilder, command: Command): void => {
       )
         b.emit({ _tag: "MateAnswerHeard", messageId: command.messageId });
       return;
-    case "RecordSettledConflictNotice":
+    case "RecordSettledNotice":
       if (b.state.archived) throw new Rejected("archived");
-      return recordLoose(b, settledConflictBody(b, command.item), {
+      return recordLoose(b, settledNoticeBody(b, command.item), {
         kind: "person",
         principal: b.envelope.principal,
       });

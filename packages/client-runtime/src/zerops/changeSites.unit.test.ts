@@ -5,11 +5,14 @@ import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
   changeSites,
+  mainPreviewBuilds,
   mateMainSites,
   partBuilds,
   placeLead,
+  releaseEffectParts,
   turnParts,
   withBuilds,
+  withEffectParts,
   type ChangePart,
   type ChangePlace,
 } from "./changeSites.ts";
@@ -24,7 +27,7 @@ const devCopy = Schema.decodeUnknownSync(HqRun)({
   host: "webpool-3",
   change: 15,
   commit: null,
-  address: "https://webpool-1df2-4003.prg1.zerops.app",
+  address: "https://webpool-a001-4003.prg1.zerops.app",
   state: "asleep",
 });
 /** A Mate's project with no public address on its way for any part. */
@@ -50,10 +53,10 @@ const shown = (open?: "dev" | "preview" | null) => {
 // witness: packages/client-runtime/src/zerops/changeSites.ts | (run.role === "caller" ? unchanged : changed) → changed
 it("ZV-TRYPARTS: A change lists the parts it runs on from its Mate's runs report, in the place HQ's open offers, the parts it changed apart from those that run as on main beside them, and none where HQ offers no address; breaks: an accepted change's card offers its Draft's copy, a part as on main reads as the change, or a merged change offers its deleted preview", () => {
   expect(shown("preview")).toEqual([
-    [["api", "running", "apic15-1df2-3000.prg1.zerops.app"]],
-    [["web", "running", "webc15-1df2.prg1.zerops.app"]],
+    [["api", "running", "apic15-a001-3000.prg1.zerops.app"]],
+    [["web", "running", "webc15-a001.prg1.zerops.app"]],
   ]);
-  expect(shown("dev")).toEqual([[["web", "asleep", "webpool-1df2-4003.prg1.zerops.app"]], []]);
+  expect(shown("dev")).toEqual([[["web", "asleep", "webpool-a001-4003.prg1.zerops.app"]], []]);
   expect(shown()).toEqual(shown("preview"));
   expect(shown(null)).toBeUndefined();
 });
@@ -65,7 +68,7 @@ const resetCopy = Schema.decodeUnknownSync(HqRun)({
   part: "webstage",
   host: "webpool-4",
   commit: null,
-  address: "https://webpool-1df2-4004.prg1.zerops.app",
+  address: "https://webpool-a001-4004.prg1.zerops.app",
   state: "asleep",
 });
 
@@ -80,9 +83,9 @@ it("ZV-TURNPARTS: A turn's report draws the services it left running as parts, e
   });
   const parts = turnParts(
     [
-      seen("apic15", "https://apic15-1df2-3000.prg1.zerops.app", "Deployed · 227b804"),
-      seen("webpool-3", "https://webpool-1df2-4003.prg1.zerops.app", "Dev server running"),
-      seen("webpool-4", "https://webpool-1df2-4004.prg1.zerops.app", "Dev server running"),
+      seen("apic15", "https://apic15-a001-3000.prg1.zerops.app", "Deployed · 227b804"),
+      seen("webpool-3", "https://webpool-a001-4003.prg1.zerops.app", "Dev server running"),
+      seen("webpool-4", "https://webpool-a001-4004.prg1.zerops.app", "Dev server running"),
       seen("appdev", null, "Deployed · 4b7e21a"),
     ],
     [...recorded, resetCopy],
@@ -90,8 +93,8 @@ it("ZV-TURNPARTS: A turn's report draws the services it left running as parts, e
     new Set(),
   );
   expect(parts.map((part) => [part.name, part.mark, part.words, part.address?.host])).toEqual([
-    ["web", "running", "Dev server running", "webpool-1df2-4003.prg1.zerops.app"],
-    ["web", "asleep", "Asleep", "webpool-1df2-4004.prg1.zerops.app"],
+    ["web", "running", "Dev server running", "webpool-a001-4003.prg1.zerops.app"],
+    ["web", "asleep", "Asleep", "webpool-a001-4004.prg1.zerops.app"],
     ["appdev", "running", "Deployed · 4b7e21a", undefined],
   ]);
 });
@@ -104,7 +107,7 @@ const mainRun = (commit: string | null, state: HqRun["state"]) =>
     part: "appstage",
     host: "appstage",
     commit,
-    address: "https://appstage-1df2-3000.prg1.zerops.app",
+    address: "https://appstage-a001-3000.prg1.zerops.app",
     state,
   });
 const landing = "d".repeat(40);
@@ -197,7 +200,7 @@ it("ZV-NOADDRESS: A merged change's part whose build finished with no address ke
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | return known.length > 0 && !known.includes(run.commit); → return known.length > 0 && known.includes(run.commit);
+// witness: packages/shared/src/hqChanges.ts | return known.length === 0 ? undefined : known.includes(run.commit); → return known.length === 0 ? undefined : !known.includes(run.commit);
 it("ZV-MAINBEHIND: A merged change's main's preview is building it while it still runs an older main, and runs it once it runs the change's landing or main's head since; one whose build failed stays failed; breaks: the card says a merged change runs on main's preview before that preview has built it", () => {
   const merged = {
     ...change,
@@ -227,7 +230,7 @@ it("ZV-OPENSNOW: A change's part opens only where it runs the change's code now:
       change: 15,
       role: "changed",
       commit: landing,
-      address: "https://appc22-1df2-3000.prg1.zerops.app",
+      address: "https://appc22-a001-3000.prg1.zerops.app",
       state,
     });
   const opens = (sites: ReturnType<typeof changeSites>) =>
@@ -260,7 +263,7 @@ it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never
   ]).toEqual([
     "main",
     [
-      ["api", "running", "apistage-1df2-3000.prg1.zerops.app"],
+      ["api", "running", "apistage-a001-3000.prg1.zerops.app"],
       ["web", "unknown", undefined],
     ],
   ]);
@@ -273,7 +276,7 @@ it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | return runStanding(run, runsOlderMain(run, [mainHeads.get(run.repo)])); → return runStanding(run, false);
+// witness: packages/client-runtime/src/zerops/changeSites.ts | return runStanding(run, runsMainSince(run, [mainHeads.get(run.repo)]) === false); → return runStanding(run, false);
 it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's head: one still on an older main is building, one whose build failed offers nothing to open; breaks: a Mate's stable link opens an older main's build while the new one builds", () => {
   const tile = (commit: string | null, state: HqRun["state"] = "running") => {
     const part = mateMainSites([mainRun(commit, state)], new Map([["app", later]]), mate)
@@ -288,6 +291,22 @@ it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's hea
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     builds: behind || run.state === "building", →     builds: run.state === "building",
+it("ZV-MAINBUILDS: A Mate's main's previews build main while one builds or still runs an older main than main's head, as its tile's building mark says, and not while each runs main's head, failed, or only another slot builds; breaks: a Draft's queued check says it waits for its turn while main's preview is about to build the merge", () => {
+  const heads = new Map([["app", later]]);
+  const asDev = { ...mainRun(later, "building"), slot: "dev" as const };
+  expect(
+    [
+      [mainRun(later, "building")],
+      [mainRun(older, "running")],
+      [mainRun(older, "asleep")],
+      [mainRun(later, "running")],
+      [mainRun(older, "failed")],
+      [asDev],
+    ].map((one) => mainPreviewBuilds(one, heads)),
+  ).toEqual([true, true, true, false, false, false]);
+});
+
 /** A monorepo's Draft #24: one dev copy runs its web part, and its Accept builds a preview of every part. */
 const monorepoRuns = [
   decodeRun({
@@ -297,7 +316,7 @@ const monorepoRuns = [
     host: "webpool-2",
     change: 24,
     commit: null,
-    address: "https://webpool-1df2-4002.prg1.zerops.app",
+    address: "https://webpool-a001-4002.prg1.zerops.app",
     state: "running",
   }),
   ...(
@@ -316,7 +335,7 @@ const monorepoRuns = [
       change: 24,
       role: "changed",
       commit: null,
-      address: `https://${host}-1df2.prg1.zerops.app`,
+      address: `https://${host}-a001.prg1.zerops.app`,
       state,
     }),
   ),
@@ -351,10 +370,10 @@ it("ZV-ACCEPTPARTS: While an Accept's Preview build runs and HQ still offers the
   ]);
   expect(drawn(accepting("failed", "dev"))).toEqual([
     "draft",
-    [["web", "running", "webpool-1df2-4002.prg1.zerops.app"]],
+    [["web", "running", "webpool-a001-4002.prg1.zerops.app"]],
   ]);
   expect(accepting("passed", "preview")?.changed[1]?.address?.host).toBe(
-    "adminc24-1df2.prg1.zerops.app",
+    "adminc24-a001.prg1.zerops.app",
   );
 });
 
@@ -372,7 +391,7 @@ it("ZV-REPORTGAP: A merged change keeps a tile for each of its parts while zcp's
       part: `${name}stage`,
       host: `${name}stage`,
       commit: gap ? null : landing,
-      ...(gap ? {} : { address: `https://${name}stage-1df2-3000.prg1.zerops.app` }),
+      ...(gap ? {} : { address: `https://${name}stage-a001-3000.prg1.zerops.app` }),
       state: gap ? "unknown" : "running",
     });
   const drawn = (gap: boolean) =>
@@ -454,7 +473,7 @@ it("ZV-PARTBUILD: A part on its way carries the build the platform runs on its o
       changed: [
         tile("apistage"),
         tile("webstage"),
-        tile("appstage", "appstage-1df2.prg1.zerops.app"),
+        tile("appstage", "appstage-a001.prg1.zerops.app"),
       ],
       unchanged: [],
     },
@@ -463,6 +482,64 @@ it("ZV-PARTBUILD: A part on its way carries the build the platform runs on its o
   expect(sites?.changed.map((part) => part.build)).toEqual([
     { since: "2026-12-12T18:31:00Z", at: 1, steps: 3, usualMs: 120_000 },
     undefined,
+    undefined,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | ? { mark: "busy", words: CHANGE_SITES_WORDS.creating } → ? platform(service)
+it("ZV-EFFECTPARTS: A release's parts besides its deploys are each service it creates, then each whose settings it changes, once, in its effects' order, a creation Creating while HQ says it is pending, Not created once it failed, and a created one HQ says is done or does not say, or a changed one, running where the platform runs it and quiet where it does not or is unread, none opening anything; breaks: the cache a release creates reads Running before it exists, a failed creation reads Running, or a service stands twice", () => {
+  const parts = releaseEffectParts({
+    effects: [
+      { kind: "create", service: "cache", state: "done" },
+      { kind: "create", service: "db", state: "pending" },
+      { kind: "create", service: "queue", state: "failed" },
+      { kind: "create", service: "mail" },
+      { kind: "settings", service: "search", state: "done" },
+      { kind: "settings", service: "api", state: "failed" },
+      { kind: "settings", service: "search", state: "done" },
+      { kind: "storage-move", service: "files", state: "done" },
+    ],
+    active: new Map([
+      ["cache", true],
+      ["db", true],
+      ["search", false],
+      ["api", true],
+    ]),
+  });
+  const rows = (each: ReadonlyArray<ChangePart>) =>
+    each.map(({ name, mark, words, address }) => [name, mark, words, address]);
+  expect({ created: rows(parts.created), changed: rows(parts.changed) }).toEqual({
+    created: [
+      ["cache", "running", "Running", undefined],
+      ["db", "busy", "Creating", undefined],
+      ["queue", "failed", "Not created", undefined],
+      ["mail", "unknown", undefined, undefined],
+    ],
+    changed: [
+      ["search", "unknown", undefined, undefined],
+      ["api", "running", "Running", undefined],
+    ],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   const added = parts.filter(({ name }) => !shown.has(name)); →   const added = parts;
+it("ZV-WITHEFFECTS: Production's tiles are its doors, then each part a release touches besides them that no door shows, and those parts alone as Production where it has no doors; breaks: the cache a release created appears nowhere because the app runs no door for it, or a service a door shows stands twice", () => {
+  const doors = {
+    place: "production" as const,
+    changed: [{ key: "s-app", name: "app", mark: "running" as const }],
+    unchanged: [],
+  };
+  const cache = { key: "effect:cache", name: "cache", mark: "busy" as const, words: "Creating" };
+  const app = { key: "effect:app", name: "app", mark: "running" as const };
+  expect([
+    withEffectParts(doors, [app, cache]),
+    withEffectParts(undefined, [cache]),
+    withEffectParts(doors, []),
+    withEffectParts(undefined, []),
+  ]).toEqual([
+    { place: "production", changed: [doors.changed[0], cache], unchanged: [] },
+    { place: "production", changed: [cache], unchanged: [] },
+    doors,
     undefined,
   ]);
 });

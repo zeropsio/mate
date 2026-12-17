@@ -1,11 +1,14 @@
 import { expect, it } from "vite-plus/test";
 
-import { firstAddress, placeAddress } from "./addressFirst.ts";
+import { firstAddress } from "./addressFirst.ts";
+import { reviewAddresses } from "./draftAddress.ts";
 import { isOpen } from "../data/projections/place/addressAnswers.ts";
 import type { AddressPlace, Answers, AppAddress } from "./placeAddresses.ts";
 
+/** An address of `place`; a Stage's or Production's is the one its people open (`frontDoor`). */
 function address(host: string, place: AddressPlace, answers: Answers = "serves"): AppAddress {
   return {
+    ...(place === "stage" || place === "production" ? { frontDoor: true as const } : {}),
     key: host,
     host,
     url: `https://${host}`,
@@ -68,8 +71,8 @@ it("ZV450: Opening Versions in a conversation prefers its Draft, then its Mate's
   ).toBe(production.host);
 });
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | placeAddress(list.filter((address) => address.place === "stage")) ?? → placeAddress(list.filter((address) => address.place === "production")) ??
-it("ZV451: Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.", () => {
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | doors.find(({ place }) => place === "stage") ?? → doors.find(({ place }) => place === "production") ??
+it("ZV451: Opening Versions for an application prefers offered Stage, then Production, and opens no Mate's preview or Draft in their place.", () => {
   const from = { kind: "application" } as const;
   const production = address("sprig.example", "production", "unknown");
   const stage = address("stage.sprig.example", "stage");
@@ -78,27 +81,53 @@ it("ZV451: Opening Versions for an application prefers offered Stage, then Produ
   const draft = address("draft.sprig.example", "draft");
   expect(firstAddress([production, emptyStage, stage, preview], from)?.host).toBe(stage.host);
   expect(firstAddress([production, emptyStage, preview], from)?.host).toBe(production.host);
-  expect(firstAddress([preview, draft], from)?.host).toBe(preview.host);
+  expect(firstAddress([preview, draft], from)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | openAddresses[0] → list[0]
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | place !== "stage" && place !== "production" && mate?.projectId === from.mateProjectId, → place !== "production" && mate?.projectId === from.mateProjectId,
 it("ZV452: Opening Versions selects no address when nothing is offered.", () => {
   const from = { kind: "application" } as const;
   const empty = address("empty.sprig.example", "stage", "empty");
   const stopped = address("sprig.example", "production", "stopped");
   expect(firstAddress([empty, stopped], from)).toBeUndefined();
   expect(firstAddress([], from)).toBeUndefined();
+  const mate = { projectId: "sprig-mate", name: "Sprig" };
+  const conversation = { kind: "conversation", mateProjectId: mate.projectId } as const;
+  const { frontDoor: _unmarked, ...api } = { ...address("api.sprig.example", "stage"), mate };
+  expect(firstAddress([api], conversation)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts |   return list.find(({ open }) => open); →   return list.findLast(({ open }) => open);
-it("ZV-PLACE-ADDRESS: A place is named at its first open address in its project's order, the one Open site opens and a release's Live step names, never the part that opened last; breaks: the release sheet's Live step names one address and Open site another, or the name follows whichever part finished last", () => {
-  // In its order, as `applicationPlaces` lists it; api's not open yet, mailpit opened last.
-  const list = [
-    address("api-9000.fernwood.example", "production", "empty"),
-    address("app.fernwood.example", "production"),
-    address("mailpit.fernwood.example", "production"),
-  ];
-  const live = placeAddress(list);
-  expect(live?.host).toBe("app.fernwood.example");
-  expect(firstAddress(list, { kind: "application" })).toBe(live);
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | place !== "stage" && place !== "production" && mate?.projectId === from.mateProjectId, → place !== "stage" && place !== "production",
+it("ZV-OWNMATE: With no Stage or Production to open, a conversation opens its own Mate's address and never a colleague's preview or Draft, and an application opens none; breaks: the Browser opens a colleague's Draft as the application's site", () => {
+  const mate = { projectId: "sprig-mate", name: "Sprig" };
+  const colleague = { projectId: "neighbor-mate", name: "Neighbor" };
+  const theirs = { ...address("draft.neighbor.example", "draft"), mate: colleague };
+  const theirPreview = { ...address("preview.neighbor.example", "preview"), mate: colleague };
+  const own = { ...address("draft.sprig.example", "draft"), mate };
+  const conversation = { kind: "conversation", mateProjectId: mate.projectId } as const;
+  expect(firstAddress([theirs, theirPreview, own], conversation)?.host).toBe(own.host);
+  expect(firstAddress([theirs, theirPreview], conversation)).toBeUndefined();
+  expect(firstAddress([theirs, own], { kind: "application" })).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | const doors = openAddresses.filter(({ frontDoor }) => frontDoor === true); → const doors = openAddresses;
+it("ZV-FRONTDOOR: An application opens at a Stage's or Production's address marked as where its people open it, and at no other part's: not while that address does not answer yet, and not where the place names no part; breaks: Stage's line and the Browser open the API while the shop builds", () => {
+  const from = { kind: "application" } as const;
+  const shop = address("shop.example", "production");
+  const { frontDoor: _shop, ...api } = address("api.shop.example", "production");
+  const building = { ...shop, state: "pending" as const, open: false, listed: false };
+  expect(firstAddress([api, shop], from)?.host).toBe(shop.host);
+  expect(firstAddress([api, building], from)).toBeUndefined();
+  expect(firstAddress([api], from)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | live: openFrontDoor(addresses.filter(({ place }) => place === "production")), → live: addresses.find(({ open, place }) => open && place === "production"),
+it("ZV-REVIEWLIVE: A change's review, once its work is live, opens Production at the address marked as where people open it, once it answers, and never at another part's; breaks: the change card's Open site opens the API server while the shop restarts", () => {
+  const change = { mateProjectId: "shop-mate", number: 54 };
+  const look = { draft: false };
+  const shop = address("shop.example", "production");
+  const { frontDoor: _unmarked, ...api } = address("api.shop.example", "production");
+  const restarting = { ...shop, answers: "stopped" as const, open: false, listed: false };
+  expect(reviewAddresses([api, shop], change, look).live?.host).toBe(shop.host);
+  expect(reviewAddresses([api, restarting], change, look).live).toBeUndefined();
 });

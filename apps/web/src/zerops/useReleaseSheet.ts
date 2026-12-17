@@ -23,6 +23,7 @@ import {
   type FlowRelease,
   deployedVersion,
   flowVerbKey,
+  frontDoorOf,
   holdReleaseFacts,
   movedCommits,
   movedCount,
@@ -100,7 +101,11 @@ import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsR
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
-import type { ReleaseProgress, ReleaseSheetServicePlan } from "./releaseSheet.logic";
+import {
+  pressedEffects,
+  type ReleaseProgress,
+  type ReleaseSheetServicePlan,
+} from "./releaseSheet.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 /** Where a change a release carries stands on the stage (`stageMarks`). */
@@ -170,7 +175,7 @@ export function changeParts(
  * parts from the change's own record.
  */
 export function releaseOfferRows(
-  work: ReturnType<typeof useAppWork>,
+  work: Pick<ReturnType<typeof useAppWork>, "answer" | "rows">,
   changes?:
     | ReadonlyArray<{
         readonly number: number;
@@ -632,7 +637,7 @@ export function useReleaseSheetData({
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const productionAddresses = usePlaceAddresses(productionProject).addresses;
+  const productionFrontDoor = frontDoorOf(usePlaceAddresses(productionProject).addresses);
   // Its Where row follows HQ's deploys of it: released is said with them, never before.
   const followed = useDeployAnswerFollowing(useReviewDeploys(press)).answer;
   const {
@@ -1045,7 +1050,7 @@ export function useReleaseSheetData({
         services: production === undefined ? NO_SERVICES : production.services,
         releasing: outcome.kind === "releasing",
       }),
-      addresses: productionAddresses,
+      ...(productionFrontDoor === undefined ? {} : { frontDoor: productionFrontDoor }),
     },
     permission: flow.release.permission,
     hasStage: stage !== undefined && stageRead(stage),
@@ -1077,6 +1082,11 @@ export function useReleaseSheetData({
     untold: flow.release.untold,
     services: facts.services,
     tag: facts.tag,
+    effects: pressedEffects({
+      tag: facts.tag,
+      recorded: flow.releases.find((entry) => entry.tag === facts.tag)?.effects,
+      pressed: made === undefined ? undefined : { tag: made, plan: heldPlan },
+    }),
     version: {
       value: versionValue,
       onChange: setTypedVersion,

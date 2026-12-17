@@ -14,6 +14,8 @@ import { Text } from "~/components/ui/text";
 import { MateGrid } from "~/components/zerops/primitives/MateCard";
 import { PlaceRow } from "~/components/zerops/primitives/PlaceRow";
 
+import { PlacePageLink } from "../SettingsSubPage";
+
 /** What a place's card says under it: its services, its Vault and what it cost. */
 export interface PlaceFooterFacts {
   /** "3 services", "4 Vault values": each only where it is read. */
@@ -88,6 +90,11 @@ export function PlacesView({
               tone={row.state?.tone === "danger" || row.cause !== undefined ? "failed" : undefined}
             >
               <PlaceRow
+                addressesDoor={
+                  row.page === undefined ? undefined : (
+                    <PlacePageLink groupId={groupId} place={row.page} sub="addresses" />
+                  )
+                }
                 door={
                   row.page === undefined ? undefined : (
                     <Link

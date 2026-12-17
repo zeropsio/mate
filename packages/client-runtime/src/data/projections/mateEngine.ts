@@ -44,8 +44,10 @@ import {
   type RequestAsk,
   type RuntimeMode,
   type ThreadCrewOrigin,
+  type RunDraft,
   type RunRecord,
   isCardAsk,
+  sameRunDraft,
   type ThreadMessagePreview,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -76,11 +78,12 @@ import {
   type MateMessageSent,
 } from "../../zerops/model/mateMessage.ts";
 import { collectZeropsCalls } from "../../zerops/model/calls.ts";
-import { draftLeftByCall } from "../../zerops/model/handedChange.ts";
+import { draftLeftByCall, type LeftDraft } from "../../zerops/model/handedChange.ts";
 import {
   conversationAtWork,
   conversationRunsOn,
   pausedOn,
+  turnSubject,
   workingOn,
   type TurnDraft,
 } from "../../zerops/work/turnSubject.ts";
@@ -198,8 +201,8 @@ interface EngineMessage extends OrchestrationMessage {
 }
 
 /**
- * A Mate and its application named as the person's menu names them: "Sage" under "Ahmad Tea". HQ
- * names a Mate by its project's whole Zerops name ("Ahmad Tea - Sage") and no application, so the
+ * A Mate and its application named as the person's menu names them: "Sage" under "Acme Tea". HQ
+ * names a Mate by its project's whole Zerops name ("Acme Tea - Sage") and no application, so the
  * rows take the menu's names wherever the navigation knows the project, and HQ's elsewhere.
  */
 type MateNamesOf = (
@@ -1761,15 +1764,19 @@ export interface EngineRunCard {
    * The Drafts the server says its runs are about (`Run.about`, what the runs they join are about
    * included), each once in order: what its head names first once it is over.
    */
-  readonly about?: ReadonlyArray<number>;
+  readonly about?: ReadonlyArray<RunDraft>;
   /**
    * While its own run runs, waits on the person, or its own work goes on after it, what its head
    * names: the Drafts its own runs are about among those its conversation works on as the row says
    * (`workingOn`, the answer every Draft's card reads), never one only another card's work is for.
    */
-  readonly workingOn?: ReadonlyArray<number>;
-  /** The Drafts its runs' helpers pushed to, handed over or were refused on (`draftLeftByCall`). */
-  readonly helpersLeft?: ReadonlyArray<number>;
+  readonly workingOn?: ReadonlyArray<RunDraft>;
+  /**
+   * The changes its runs' helpers left (`draftLeftByCall`): the Drafts they pushed to, handed over
+   * or were refused on, and the setup changes they proposed, with their application where the call
+   * named one.
+   */
+  readonly helpersLeft?: ReadonlyArray<LeftDraft>;
   /** Whether it holds any of its runs' background work: then that work says what it waits on. */
   readonly holdsWork?: true;
   /**
@@ -1788,9 +1795,9 @@ export interface EngineCardWait {
 /** An engine conversation whose record has not come yet: it holds no runs. */
 const NO_CARDS: Readonly<Record<string, EngineRunCard>> = Object.freeze({});
 
-/** Each helper call's Draft left (`draftLeftByCall`), decoded once per item as the fact holds it. */
-const helperDraftsLeft = new WeakMap<Item, number | null>();
-const helperDraftLeft = (item: Extract<Item, { kind: "call" }>): number | null => {
+/** Each helper call's change left (`draftLeftByCall`), decoded once per item as the fact holds it. */
+const helperDraftsLeft = new WeakMap<Item, LeftDraft | null>();
+const helperDraftLeft = (item: Extract<Item, { kind: "call" }>): LeftDraft | null => {
   const known = helperDraftsLeft.get(item);
   if (known !== undefined) return known;
   const [call] = collectZeropsCalls(
@@ -1830,9 +1837,9 @@ export const engineRunCards: Projection<
         agent?: string;
         state?: ConversationRow["state"];
         atWork?: true;
-        about?: ReadonlyArray<number>;
-        workingOn?: ReadonlyArray<number>;
-        helpersLeft?: number[];
+        about?: ReadonlyArray<RunDraft>;
+        workingOn?: ReadonlyArray<RunDraft>;
+        helpersLeft?: LeftDraft[];
         holdsWork?: true;
         waitsOn?: EngineCardWait;
       }
@@ -1843,7 +1850,7 @@ export const engineRunCards: Projection<
       );
     for (const card of Object.values(cards)) {
       card.limitWaits = limitWaitsOf(card.runs);
-      const about = [...new Set(card.runs.flatMap((run) => run.about ?? []))];
+      const about = turnSubject(card.runs.flatMap((run) => run.about ?? []));
       if (about.length > 0) card.about = about;
       // What its runs left running in the background, once they are over (a monitor watches for
       // hours: never waited on).
@@ -1864,7 +1871,10 @@ export const engineRunCards: Projection<
             item.value.tool.name.startsWith("zerops_")
           ) {
             const left = helperDraftLeft(item.value);
-            if (left !== null && !(card.helpersLeft ??= []).includes(left))
+            if (
+              left !== null &&
+              !(card.helpersLeft ??= []).some((held) => sameRunDraft(held, left))
+            )
               card.helpersLeft.push(left);
           }
           if (item.value.kind !== "work") continue;
@@ -1920,8 +1930,10 @@ export const engineRunCards: Projection<
           (atWork || row.value.state.kind === "waiting") &&
           (card.runs.at(-1)?.state !== "ended" || card.waitsOn !== undefined)
         ) {
-          const rowWorksOn = new Set(workingOn(row.value.state).map((draft) => draft.number));
-          card.workingOn = (card.about ?? []).filter((number) => rowWorksOn.has(number));
+          const rowWorksOn = workingOn(row.value.state);
+          card.workingOn = (card.about ?? []).filter((draft) =>
+            rowWorksOn.some((held) => sameRunDraft(held, draft)),
+          );
         }
       }
     }

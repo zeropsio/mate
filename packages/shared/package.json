@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./changeHandover": {
+      "types": "./src/changeHandover.ts",
+      "import": "./src/changeHandover.ts"
+    },
     "./engineItems": {
       "types": "./src/engineItems.ts",
       "import": "./src/engineItems.ts"
@@ -202,6 +206,10 @@
     "./hqRecipe": {
       "types": "./src/hqRecipe.ts",
       "import": "./src/hqRecipe.ts"
+    },
+    "./recipeRepo": {
+      "types": "./src/recipeRepo.ts",
+      "import": "./src/recipeRepo.ts"
     },
     "./hqDeploys": {
       "types": "./src/hqDeploys.ts",
@@ -454,6 +462,10 @@
     "./listWords": {
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"
+    },
+    "./mcpCredential": {
+      "types": "./src/mcpCredential.ts",
+      "import": "./src/mcpCredential.ts"
     },
     "./failureWords": {
       "types": "./src/failureWords.ts",

@@ -297,8 +297,8 @@ const PARTS: ChangeSites = {
       mark: "running",
       words: "Running",
       address: {
-        url: "https://webstage-1df2.prg1.zerops.app",
-        host: "webstage-1df2.prg1.zerops.app",
+        url: "https://webstage-a001.prg1.zerops.app",
+        host: "webstage-a001.prg1.zerops.app",
         ...AT,
       },
     },
@@ -308,8 +308,8 @@ const PARTS: ChangeSites = {
       mark: "asleep",
       words: "Asleep",
       address: {
-        url: "https://apistage-1df2-3000.prg1.zerops.app",
-        host: "apistage-1df2-3000.prg1.zerops.app",
+        url: "https://apistage-a001-3000.prg1.zerops.app",
+        host: "apistage-a001-3000.prg1.zerops.app",
         ...AT,
       },
     },

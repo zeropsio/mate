@@ -34,7 +34,8 @@ import {
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { RECIPE_PROPOSAL_TITLE, RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
@@ -174,9 +175,10 @@ export interface FlowPullRequest extends ChangeStandingRecord {
 }
 
 /**
- * A Mate's proposal of the application's recipe: the recipe repository's change of zcp's title
- * (`RECIPE_PROPOSAL_TITLE`), the tiers `main` lacks, which Core lands by itself when it only adds
- * files. A new Mate waits on it while `main` has no recipe.
+ * A Mate's proposal of the tiers `main` lacks: the recipe repository's change of zcp's title
+ * (`RECIPE_PROPOSAL_TITLE`), never a part or scale proposal, which Core lands by itself when it
+ * only adds files. A new Mate waits on it while `main` has no recipe, a new Stage while `main` has
+ * no Stage tier.
  */
 export function isRecipeProposal(pull: Pick<FlowPullRequest, "kind" | "title">): boolean {
   return pull.kind === "recipe" && pull.title === RECIPE_PROPOSAL_TITLE;
@@ -385,12 +387,18 @@ export type MateFlowChange = HqNavigationChange & {
 /** One of a Mate's open Drafts, as HQ lists it. */
 export type MateOpenDraft = Pick<HqNavigationChange, "repos" | "number" | "title">;
 
-/** A Mate's open Drafts, as HQ's navigation lists its application's changes. */
+/**
+ * A Mate's open Drafts, as HQ's navigation lists its application's changes: its open setup
+ * changes are no Draft a crew builds in.
+ */
 export const mateOpenDrafts = (
   changes: ReadonlyArray<HqNavigationChange>,
   mateProjectId: string,
 ): ReadonlyArray<MateOpenDraft> =>
-  changes.filter((change) => change.mateProjectId === mateProjectId && change.state === "open");
+  changes.filter(
+    (change) =>
+      change.mateProjectId === mateProjectId && change.state === "open" && !isRecipeChange(change),
+  );
 
 /**
  * One of a Mate's changes landing, as a conversation places it.
@@ -537,8 +545,13 @@ export interface ReleaseEndedEvent {
   readonly rollbackOf?: string;
   /** When HQ made the release. */
   readonly taggedAt: string;
-  /** When it ended, as far as the flow says: its deploy's end, else when HQ made it. */
+  /** When it ended, as far as the flow says, to place it: its deploy's end, else when HQ made it. */
   readonly endedAt: string;
+  /**
+   * A live one: when it went live, only where the flow knows it (its own rollout's or deploys'
+   * end); absent where `endedAt` is a placement only.
+   */
+  readonly liveAt?: string;
   /** A failed one's cause in a clause, where the flow knows it: "db could not be created". */
   readonly cause: string | undefined;
   /** A failed one: the release production still runs, where an earlier one does. */

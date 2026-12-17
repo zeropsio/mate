@@ -4,6 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   applicationEnvironments,
   environmentSlots,
+  NO_PRODUCTION_OFFER,
   productionRunsOf,
   releaseContentsSummary,
 } from "@t3tools/client-runtime/zerops";
@@ -63,6 +64,7 @@ import {
 } from "./project/ProjectPageBody";
 import { SetupRow } from "./project/SetupCard";
 import { liveBrought, mateSpent } from "./project/projectPage.logic";
+import { releaseOfferRows } from "~/zerops/useReleaseSheet";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -164,7 +166,7 @@ function ProjectPage<T>({
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
   const addMateDoor = useAddMateDoor();
-  // *Add a Mate* asks which kind: one door for both (Aleš 12-10), read from the first frame.
+  // *Add a Mate* asks which kind: one door for both, read from the first frame.
   const addAutomatedMates = useAddAutomatedMates();
   const automated = useProjectAutomated(groupId);
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
@@ -299,7 +301,7 @@ function useProjectPageFacts(
   const production = environments.find((entry) => entry.tier === "production");
   const productionOffer =
     flow === undefined
-      ? "none"
+      ? NO_PRODUCTION_OFFER
       : applicationEnvironments(environmentFacts(groupId, flow)).production;
   const slots =
     flow === undefined || !flow.declarationsRead
@@ -340,6 +342,11 @@ function useProjectPageFacts(
       { answer: workAnswer, rows: workRows },
       flow?.releases.find((entry) => entry.standing === "live")?.tag,
     ),
+    carries:
+      releaseOfferRows({
+        rows: workRows,
+        ...(workAnswer === undefined ? {} : { answer: workAnswer }),
+      }) ?? [],
     repos: flow?.repos,
     environments,
     nextRelease,

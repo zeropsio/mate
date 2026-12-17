@@ -151,6 +151,13 @@ const DEPLOY_TOKEN_STOPPED = new Map<string, string>([
   ["deploy_token_keep_failed", "HQ could not keep the deploy token and deleted it in Platform."],
 ]);
 
+/**
+ * The operations a deploy-token stop leaves to a new start: a `deploy_key` sets up or renews the
+ * key afresh. An `environment` or `put_live` stops there with its environment already held, so a
+ * second start is refused; the environment's own deploy key goes on from its place.
+ */
+const DEPLOY_TOKEN_RESTARTS: ReadonlySet<string> = new Set(["deploy_key"]);
+
 /** The refused id precedes the remaining ids when HQ sends a list. */
 function deployTokenIds(failure: HqOperationFailure): readonly string[] {
   if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds;
@@ -238,9 +245,10 @@ const HQ_STOPPED = new Map<string, string>([
 /**
  * The failure in words, one form per origin: Zerops' refusal with Zerops' own sentence as sent (its
  * code where it gave none), a failed Zerops process and HQ's own stop each as their sentence, and a
- * code or origin this build does not know as the code.
+ * code or origin this build does not know as the code, for the kind of operation it ended (HQ's
+ * `kind`): a deploy-token stop says to start it again only where a new start can follow.
  */
-export function operationFailureWords(failure: HqOperationFailure): string {
+export function operationFailureWords(failure: HqOperationFailure, kind: string): string {
   if (failure.origin === "zerops" && failure.code === OBSERVATION_REFUSED)
     return "Zerops would not let HQ check how this went, so its result may still change.";
   if (failure.origin === "zerops")
@@ -253,7 +261,10 @@ export function operationFailureWords(failure: HqOperationFailure): string {
     const deployTokenWords = DEPLOY_TOKEN_STOPPED.get(failure.code);
     const words =
       deployTokenWords ?? HQ_STOPPED.get(failure.code) ?? `HQ stopped it: ${failure.code}`;
-    const restart = deployTokenWords !== undefined && failure.code !== TOKEN_DELETE_REFUSED;
+    const restart =
+      deployTokenWords !== undefined &&
+      failure.code !== TOKEN_DELETE_REFUSED &&
+      DEPLOY_TOKEN_RESTARTS.has(kind);
     const ids = deployTokenIds(failure);
     if (ids.length > 0) {
       const token = oneOrMany(ids.length, "token", "tokens");

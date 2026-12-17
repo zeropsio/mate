@@ -3,8 +3,8 @@ import { expect, it } from "vite-plus/test";
 import { partTileWords } from "./addresses/partMark.logic";
 
 const address = {
-  url: "https://appstage-1df2.prg1.zerops.app",
-  host: "appstage-1df2.prg1.zerops.app",
+  url: "https://appstage-a001.prg1.zerops.app",
+  host: "appstage-a001.prg1.zerops.app",
   groupId: "shop",
 };
 

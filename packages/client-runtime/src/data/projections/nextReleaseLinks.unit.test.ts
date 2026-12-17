@@ -13,7 +13,7 @@ const main = {
   part: "appstage",
   host: "appstage",
   commit: null,
-  address: "https://appstage-1df2-3000.prg1.zerops.app",
+  address: "https://appstage-a001-3000.prg1.zerops.app",
   state: "running",
 } as const;
 const lark = {

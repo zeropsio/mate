@@ -452,7 +452,7 @@ const deleteBirth: OperationKind<"delete-birth"> = {
     }
     const { operation, outcome } = fact.value;
     if (operation.failure !== undefined && operation.continueBy === undefined)
-      return { kind: "failed", reason: operationFailureWords(operation.failure) };
+      return { kind: "failed", reason: operationFailureWords(operation.failure, "birth_deletion") };
     return outcome === "done" || outcome === "unconfirmed_setup" ? { kind: "succeeded" } : null;
   },
   effectHandles: (read, intent) => {

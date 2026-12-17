@@ -895,11 +895,11 @@ it("PJ-CARDDRAFTS: A card names the Drafts the server says its runs are about, t
     } as never);
   const state = held({
     runs: [
-      engineRun("thread-ada", 1, { about: [5] }),
+      engineRun("thread-ada", 1, { about: [{ appId: "app-a", number: 5 }] }),
       engineRun("thread-ada", 2, {
         trigger: { kind: "wake", cause: "self", wakeId: null },
         joins: run1 as RunRecord["joins"],
-        about: [5],
+        about: [{ appId: "app-a", number: 5 }],
       }),
     ],
     items: [
@@ -909,5 +909,8 @@ it("PJ-CARDDRAFTS: A card names the Drafts the server says its runs are about, t
     ],
   });
   const card = engineRunCards.derive(readsOfState(state), key)?.[run1];
-  expect([card?.about, card?.helpersLeft]).toEqual([[5], [6]]);
+  expect([card?.about, card?.helpersLeft]).toEqual([
+    [{ appId: "app-a", number: 5 }],
+    [{ appId: "project", number: 6 }],
+  ]);
 });
