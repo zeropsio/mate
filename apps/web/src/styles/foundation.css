@@ -423,7 +423,19 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-review-what-gap: review-what-gap var(--duration-base) var(--ease-out-strong) forwards;
   /* The conversation header's Review and Release pill: arriving, each half coming and going,
      its count rolling, a change opening its place in the popover. */
-  --animate-slide-dot: slide-dot 1.4s var(--ease-in-out-strong) infinite;
+  --animate-slide-dot: slide-dot 1.4s var(--ease-in-out-strong) 12;
+  /* The way drawn over a Mate's tasks: a press's way drawn ahead of it while the pointer rests on
+     the press (a few times, then it stands drawn), what was sent going half way and then the rest,
+     and the step it arrives in (`motion-panels.css`). */
+  --animate-way-route: way-route 2s cubic-bezier(0.45, 0, 0.2, 1) 6;
+  --animate-way-tip: way-tip 2s cubic-bezier(0.45, 0, 0.2, 1) 6;
+  --animate-way-half: way-half 500ms cubic-bezier(0.45, 0, 0.2, 1) backwards;
+  --animate-way-wait: zerops-appear var(--duration-base) var(--ease-out-strong) 450ms backwards;
+  --animate-way-token-half: way-token-half 500ms cubic-bezier(0.45, 0, 0.2, 1) backwards;
+  --animate-way-token-finish: way-token-finish 450ms cubic-bezier(0.45, 0, 0.2, 1);
+  --animate-way-token: way-token 500ms cubic-bezier(0.45, 0, 0.2, 1);
+  --animate-way-bump: way-bump 450ms ease 350ms;
+  --animate-way-number: way-number var(--duration-base) var(--ease-out-strong) backwards;
   --animate-review-arrive: review-arrive var(--duration-slow) var(--ease-out-strong) both;
   --animate-tag-in: tag-in var(--duration-base) var(--ease-out-strong);
   --animate-tag-out: tag-out var(--duration-quick) var(--ease-out-strong) forwards;

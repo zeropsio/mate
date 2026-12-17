@@ -11,18 +11,19 @@ import {
   type MateBarRow,
   type MateTaskGroup,
 } from "@t3tools/client-runtime/zerops/mateBar";
+import { ChevronRightIcon, GitBranchIcon, SquareKanbanIcon, XIcon } from "lucide-react";
 import {
-  ChevronRightIcon,
-  GitBranchIcon,
-  GitMergeIcon,
-  RocketIcon,
-  SquareKanbanIcon,
-  XIcon,
-} from "lucide-react";
-import { Fragment, useId, useLayoutEffect, useState, type ReactNode } from "react";
+  createContext,
+  use,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
@@ -30,9 +31,9 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
-import { cn } from "~/lib/utils";
-
 import type { TasksPanelView } from "./tasksPanel.logic";
+import { TasksWay } from "./TasksWay";
+import { useTasksWay } from "./useTasksWay";
 import { WorkLead, WorkRowEnd, type MatePopoverRow } from "./AppBarPopovers";
 
 /** What the panel lists and where its presses go; the bar it stands in gives the counts. */
@@ -72,6 +73,8 @@ export function TaskPress({
   readonly said: string | undefined;
   readonly onPress: () => void;
 }) {
+  const way = use(RowWayContext);
+  useEffect(() => way?.onPending(pending), [pending, way]);
   if (pending)
     return (
       <Text
@@ -88,7 +91,11 @@ export function TaskPress({
   const button = (
     <Button
       aria-disabled={held === undefined ? undefined : true}
+      onBlur={() => way?.onPressPoint(false)}
       onClick={held === undefined ? onPress : undefined}
+      onFocus={() => way?.onPressPoint(held === undefined)}
+      onPointerEnter={() => way?.onPressPoint(held === undefined)}
+      onPointerLeave={() => way?.onPressPoint(false)}
       size="xs"
       variant="secondary"
     >
@@ -104,125 +111,45 @@ export function TaskPress({
   );
 }
 
-/** A faint dotted ground, as a drawing board's. */
-const DOTTED = {
-  backgroundImage:
-    "radial-gradient(color-mix(in oklab, var(--foreground) 12%, transparent) 1px, transparent 1px)",
-  backgroundSize: "10px 10px",
-} as const;
-
-/** One step of the way: its mark, its name and what it means under the pointer. */
-function WayStep({
-  mark,
-  name,
-  said,
-  lit,
-}: {
-  readonly mark: ReactNode;
-  readonly name: string;
-  readonly said: string;
-  /** Something of the reader's stands here. */
-  readonly lit: boolean;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <li
-            aria-label={`${name}. ${said}`}
-            className="relative flex w-13 flex-none flex-col items-center gap-1.5"
-          />
-        }
-      >
-        <span
-          className={cn(
-            "flex size-7 items-center justify-center rounded-full text-caption font-semibold tabular-nums",
-            lit
-              ? "bg-foreground text-background"
-              : "bg-card text-muted-foreground inset-ring-1 inset-ring-foreground/14",
-          )}
-        >
-          {mark}
-        </span>
-        <span
-          className={cn(
-            "max-w-full truncate text-2xs font-medium",
-            lit ? "text-foreground" : "text-muted-foreground",
-          )}
-        >
-          {name}
-        </span>
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">{said}</TooltipPopup>
-    </Tooltip>
-  );
+/** What a row's press tells the drawing over the list: pointed at, and on its way. */
+interface RowWay {
+  readonly onPressPoint: (on: boolean) => void;
+  readonly onPending: (pending: boolean) => void;
 }
-
-/** The way every task goes, from the Mate to live, with how many wait at the reader's two steps. */
-export function TasksWay({
-  face,
-  mateName,
-  working,
-  drafts,
-  ready,
-}: {
-  readonly face: ReactNode;
-  readonly mateName: string;
-  readonly working: boolean;
-  readonly drafts: number;
-  readonly ready: number;
-}) {
-  const words = MATE_BAR_WORDS.way;
-  const steps = [
-    {
-      name: "Branch",
-      said: words.works(mateName),
-      mark: <GitBranchIcon aria-hidden="true" className="size-3.5" />,
-      lit: working,
-    },
-    { name: "Drafts", said: words.drafts, mark: String(drafts), lit: drafts > 0 },
-    { name: "Ready", said: words.ready, mark: String(ready), lit: ready > 0 },
-    {
-      name: "Merged",
-      said: words.merged,
-      mark: <GitMergeIcon aria-hidden="true" className="size-3.5" />,
-      lit: false,
-    },
-    {
-      name: "Live",
-      said: words.live,
-      mark: <RocketIcon aria-hidden="true" className="size-3.5" />,
-      lit: false,
-    },
-  ];
-  return (
-    <Card style={DOTTED} variant="well">
-      <ol className="m-0 flex list-none items-start px-3 py-4">
-        <li aria-hidden="true" className="flex h-7 flex-none items-center">
-          {face}
-        </li>
-        {steps.map((step) => (
-          <Fragment key={step.name}>
-            <li aria-hidden="true" className="mt-3.5 -mx-2 h-px min-w-0 flex-1 bg-foreground/16" />
-            <WayStep {...step} />
-          </Fragment>
-        ))}
-      </ol>
-    </Card>
-  );
-}
+const RowWayContext = createContext<RowWay | undefined>(undefined);
 
 function TaskRow({
   row,
   press,
   onOpen,
+  onPoint,
+  onPressPoint,
+  onPending,
 }: {
   readonly row: MatePopoverRow;
   readonly press: ReactNode;
   readonly onOpen: () => void;
+  /** The pointer or the focus is on it. */
+  readonly onPoint: (key: string, on: boolean) => void;
+  readonly onPressPoint: (key: string, on: boolean) => void;
+  readonly onPending: (key: string, pending: boolean) => void;
 }) {
+  const { key } = row;
+  const way = useMemo<RowWay>(
+    () => ({
+      onPressPoint: (on) => onPressPoint(key, on),
+      onPending: (pending) => onPending(key, pending),
+    }),
+    [key, onPending, onPressPoint],
+  );
   return (
-    <li className="group/row relative flex min-h-10 min-w-0 items-center gap-2 rounded-control pe-1.5 pointer-fine:hover:bg-item-hover">
+    <li
+      onBlur={() => onPoint(key, false)}
+      onFocus={() => onPoint(key, true)}
+      onPointerEnter={() => onPoint(key, true)}
+      onPointerLeave={() => onPoint(key, false)}
+      className="group/row relative flex min-h-10 min-w-0 items-center gap-2 rounded-control pe-1.5 pointer-fine:hover:bg-item-hover"
+    >
       <Button
         className="flex min-w-0 flex-1 text-start"
         data-release-row={row.key}
@@ -237,7 +164,7 @@ function TaskRow({
           ) : (
             <WorkLead row={row} />
           )}
-          <Text className="min-w-0 flex-1" render={<span />} truncate variant="heading">
+          <Text className="min-w-0 flex-1 font-normal" render={<span />} truncate variant="heading">
             {row.title}
           </Text>
           {press === null ? (
@@ -247,7 +174,7 @@ function TaskRow({
           ) : null}
         </span>
       </Button>
-      {press}
+      {press === null ? null : <RowWayContext value={way}>{press}</RowWayContext>}
       <ChevronRightIcon
         aria-hidden="true"
         className="pointer-events-none size-4 shrink-0 text-muted-foreground"
@@ -259,12 +186,12 @@ function TaskRow({
 /** A group's name; what is ready names where its Merge takes it. */
 function GroupName({ id }: { readonly id: MateTaskGroup["id"] }) {
   return (
-    <Text className="flex items-center gap-1.5 px-2" render={<h3 />} variant="label">
+    <Text className="flex items-center gap-1.5 px-2" render={<h3 />} variant="heading">
       {id === "merge" ? `${MATE_BAR_WORDS.taskGroup[id]} to` : MATE_BAR_WORDS.taskGroup[id]}
       {id === "merge" ? (
         <>
-          <span className="inline-flex items-center gap-1 text-foreground">
-            <GitBranchIcon aria-hidden="true" className="size-3" />
+          <span className="inline-flex items-center gap-1">
+            <GitBranchIcon aria-hidden="true" className="size-3.5" />
             main
           </span>
         </>
@@ -293,7 +220,8 @@ export function TasksList({
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
 }) {
-  const { groups, drafts, ready, working, queued, unread } = view;
+  const { groups, drafts, ready, queued, unread } = view;
+  const way = useTasksWay(groups);
   const { hold } = content;
   return (
     <div className="flex min-h-0 flex-auto flex-col">
@@ -320,13 +248,7 @@ export function TasksList({
         className="grid min-h-0 auto-rows-max gap-5 overflow-y-auto px-3 pb-4"
         data-review-body=""
       >
-        <TasksWay
-          drafts={drafts}
-          face={face}
-          mateName={mateName}
-          ready={ready}
-          working={working > 0}
-        />
+        <TasksWay drafts={drafts} face={face} mateName={mateName} ready={ready} shown={way.shown} />
         {hold === undefined ? null : (
           <p className="flex items-center justify-between gap-3 px-2">
             <Text render={<span />} variant="remark">
@@ -346,6 +268,9 @@ export function TasksList({
                 return (
                   <TaskRow
                     key={row.key}
+                    onPending={way.onPending}
+                    onPoint={way.onPoint}
+                    onPressPoint={way.onPressPoint}
                     onOpen={() => {
                       if (row.open.kind === "change")
                         return onOpenDraft({ key: row.key, number: row.open.number });

@@ -14,7 +14,6 @@ export interface TasksPanelView {
   /** How many stand at each step of the way. */
   readonly drafts: number;
   readonly ready: number;
-  readonly working: number;
   /** Taken tasks that wait their turn. */
   readonly queued: number;
   /** Why the list is not whole, where HQ sent changes this build could not read. */
@@ -34,7 +33,6 @@ export function tasksPanelView(
     waits: rows.some((row) => row.waits),
     drafts: count("accept"),
     ready: count("merge"),
-    working: count("working"),
     queued: bar.queued,
     unread: bar.unread,
   };

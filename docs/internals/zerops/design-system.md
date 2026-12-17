@@ -172,7 +172,7 @@ One word for each thing:
 
 Source words and the product words that replace them:
 
-- pull request, PR → **change**
+- pull request, PR → **change**; one exception: the drawing over a Mate's tasks names its second step **PRs**
 - Working on, Checked, Not started (as stops) → **In progress**, **In review**, **Backlog**
 - Waits for you, Waiting for you, Up next (as a list's name) → **Needs you**
 - Approve, Add it, Try, Ready to try → **Accept**, **Ready to accept**

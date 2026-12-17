@@ -533,7 +533,7 @@ export function AppBarView({
             <TasksPanel
               view={tasksView}
               content={tasks}
-              face={<BarMateFace face={mate} size={24} />}
+              face={<BarMateFace face={mate} size={20} />}
               from={tasksFrom}
               mateName={mate.name}
               onBoard={onBoard}

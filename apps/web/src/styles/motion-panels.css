@@ -82,4 +82,100 @@
   }
 }
 
+/* A way drawn from its start with its arrow ahead, held, then gone (`TasksWay`). */
+@keyframes way-route {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  50%,
+  80% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  95%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes way-tip {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  50%,
+  80% {
+    offset-distance: 100%;
+    opacity: 1;
+  }
+  95%,
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+/* What was sent goes half way and waits there; answered, it runs the rest. */
+@keyframes way-half {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes way-token-half {
+  from {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+@keyframes way-token-finish {
+  from {
+    offset-distance: var(--way-half);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes way-token {
+  from {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes way-bump {
+  50% {
+    scale: 1.2;
+  }
+}
+
+@keyframes way-number {
+  from {
+    opacity: 0;
+    translate: 4px;
+  }
+}
+
 /* ==== end of the panels' keyframes ==== */
