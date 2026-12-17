@@ -1,5 +1,7 @@
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import type { ReviewFix } from "../reviewVerdict.ts";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { settingsSetSaid } from "../phaseWords.ts";
 import { releaseRefusalSaid } from "./refusals.ts";
 
 /** Render HQ's finding without deriving a second classification or remedy. */
@@ -25,7 +27,10 @@ export function problemPresentation(problem: HqProblem) {
       evidence === undefined
         ? undefined
         : Object.entries(evidence)
-            .map(([key, value]) => `${key}: ${value}`)
+            .map(
+              ([key, value]) =>
+                `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`,
+            )
             .join(" · "),
   };
 }
@@ -48,10 +53,41 @@ const MATE_ACTORS: ReadonlySet<string> = new Set(["author", "application-mate"])
 
 /** What a person reads of a finding HQ codes, and what they do next; `next` absent where the Mate acts. */
 interface PersonWords {
-  /** By the service HQ names, and the tier it judged (`stage`, `production`) where it names one. */
-  readonly what: (service: string, tier: string | undefined) => string;
-  readonly next?: string;
+  /**
+   * By the service HQ names, and the tier it judged (`stage`, `production`) where it names one; the
+   * finding itself where its words read more of it.
+   */
+  readonly what: (service: string, tier: string | undefined, problem: HqProblem) => string;
+  readonly next?: string | ((problem: HqProblem) => string);
 }
+
+/** The settings a release could not write, by service, as HQ's finding lists them. */
+const unwrittenSettings = (problem: HqProblem) => {
+  const byService = new Map<string, Array<{ field: string; to: unknown }>>();
+  for (const { service, field, to } of problem.evidence?.settings ?? [])
+    byService.set(service, [...(byService.get(service) ?? []), { field, to }]);
+  return byService;
+};
+
+/**
+ * A settings write HQ could not make, in a sentence per service that names each setting and the value
+ * the release carries, so a person whose next release never comes knows what to set.
+ */
+const settingsUnwritten = (service: string, problem: HqProblem): string => {
+  const byService = unwrittenSettings(problem);
+  if (byService.size === 0) return `This release couldn't change ${service}'s settings.`;
+  return [...byService]
+    .map(([each, changes]) => `This release couldn't change ${settingsSetSaid(each, changes)}.`)
+    .join(" ");
+};
+
+/** What a person does about settings a release could not write: they were never changed. */
+const settingsAgain = (problem: HqProblem): string => {
+  const byService = unwrittenSettings(problem);
+  const it = oneOrMany([...byService.values()].flat().length, "it", "them");
+  const where = byService.size > 1 ? listWords([...byService.keys()]) : "the service";
+  return `The next release tries again; to have ${it} now, set ${it} on ${where} in the Platform.`;
+};
 
 const AGAIN = "Review the release again.";
 
@@ -117,8 +153,8 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
     next: AGAIN,
   },
   service_settings_unverified: {
-    what: (s) => `This release couldn't change ${s}'s settings as it carries them.`,
-    next: "The next release changes them again. To have them now, change them on the service in the Platform.",
+    what: (s, _tier, problem) => settingsUnwritten(s, problem),
+    next: settingsAgain,
   },
 };
 
@@ -138,18 +174,19 @@ export function problemSaid(problem: HqProblem) {
     (refusal === undefined ? undefined : { what: () => refusal, next: "" });
   const asksMate = MATE_ACTORS.has(next.actor);
   const what =
-    words?.what(problem.where.service ?? "a service", problem.where.tier) ?? problem.what;
+    words?.what(problem.where.service ?? "a service", problem.where.tier, problem) ?? problem.what;
   const actor = NEXT_ACTOR[next.actor] ?? next.actor;
   const action = `${next.action}${next.target === undefined ? "" : ` (${next.target})`}`;
   const hqNext = `${actor}: ${action}`;
   // What the reader does next: nothing said where the Mate's press stands or the words name it;
   // else the product's words, else HQ's.
+  const wordsNext = typeof words?.next === "function" ? words.next(problem) : words?.next;
   const said =
-    asksMate || words?.next === ""
+    asksMate || wordsNext === ""
       ? undefined
-      : (words?.next ?? (next.action === "" ? undefined : `Next, for ${actor}: ${action}`));
+      : (wordsNext ?? (next.action === "" ? undefined : `Next, for ${actor}: ${action}`));
   // HQ's instruction is folded wherever the body says something else: the Mate's press, or words.
-  const folded = next.action !== "" && (said === undefined || words?.next !== undefined);
+  const folded = next.action !== "" && (said === undefined || wordsNext !== undefined);
   const details: ReadonlyArray<{ readonly label: string; readonly value: string }> = [
     ...(what === problem.what ? [] : [{ label: "HQ said", value: problem.what }]),
     ...(folded ? [{ label: "Next", value: hqNext }] : []),

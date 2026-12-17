@@ -37,6 +37,12 @@ export const HqProblem = Schema.Struct({
       processId: Schema.optionalKey(Schema.String),
       appVersionId: Schema.optionalKey(Schema.String),
       logUrl: Schema.optionalKey(Schema.String),
+      /** The settings of production services a release could not write, and the value it carries. */
+      settings: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({ service: Schema.String, field: Schema.String, to: Schema.Unknown }),
+        ),
+      ),
     }),
   ),
 });
