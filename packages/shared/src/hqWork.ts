@@ -7,14 +7,18 @@ import {
   HqWorkFailures,
   HqWorkHolder,
   HqWorkReach,
+  HqWorkSetup,
   HqWorkStands,
   HqWorkState,
 } from "./hqWorkVerdict.ts";
 
 export {
+  HqNotCarried,
+  HqSettingChange,
   HqWorkAsk,
   HqWorkAskKind,
   HqWorkReach,
+  HqWorkSetup,
   HqWorkState,
   HqWorkVerdict,
 } from "./hqWorkVerdict.ts";
@@ -39,6 +43,7 @@ export const HqWorkRow = Schema.Struct({
   failed: HqWorkFailures,
   stands: Schema.NullOr(HqWorkStands),
   reach: Schema.optionalKey(HqWorkReach),
+  setup: Schema.optionalKey(HqWorkSetup),
 });
 export type HqWorkRow = typeof HqWorkRow.Type;
 

@@ -59,6 +59,7 @@ const REASON_CODES = [
   "release_plan_changed",
   "release_setup_missing",
   "release_creation_review_required",
+  "release_settings_review_required",
 ];
 
 /** A table's keys as the formatted source spells them: its entries at the first indent, to its closing line. */

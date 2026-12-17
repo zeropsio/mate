@@ -182,6 +182,8 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
     "Production lacks a service this release needs. Review the release, with that service's settings and cost, then approve it.",
   release_plan_changed:
     "What this release would change in production is not what was reviewed. Review it again.",
+  release_settings_review_required:
+    "This release changes a setting of a service Production runs. Review it, then release what you reviewed.",
   release_setup_missing:
     "A service this release lists has no matching setup in its zerops.yaml at that commit; its finding names which.",
 };

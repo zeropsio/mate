@@ -65,6 +65,45 @@ export const HqWorkReach = Schema.Struct({
 });
 export type HqWorkReach = typeof HqWorkReach.Type;
 
+/**
+ * One setting of a service production runs, as HQ names it (HQ `spec/delivery.md`, settings of a
+ * running service): `field` is `profile`, `profileOverrides.<name>`, `verticalAutoscaling.<name>`,
+ * `minContainers` or `maxContainers` where a release carries it; `type`, `variables.<KEY>` or any
+ * other setup field where it cannot. `from` and `to` are the values, `null` unset.
+ */
+export const HqSettingChange = Schema.Struct({
+  field: Schema.String,
+  from: Schema.Unknown,
+  to: Schema.Unknown,
+});
+export type HqSettingChange = typeof HqSettingChange.Type;
+
+/**
+ * Why a release leaves a setting the setup changed as production runs it: a managed service made
+ * single-node or highly available (`variant`), moved to another version (`version`), a variable
+ * production holds in any case (`held-value`), or any other field (`unsupported`).
+ */
+export const NOT_CARRIED_WHYS = ["variant", "version", "held-value", "unsupported"] as const;
+
+/** A setting the setup changed that a release leaves as production runs it, and why. */
+export const HqNotCarried = Schema.Struct({
+  service: Schema.String,
+  ...HqSettingChange.fields,
+  why: Schema.Literals(NOT_CARRIED_WHYS),
+});
+export type HqNotCarried = typeof HqNotCarried.Type;
+
+/**
+ * What a merged setup change does to Production, judged on the tier alone at its landing: the
+ * services it adds, which a release creates, and the settings it changed that no release changes on
+ * a running service.
+ */
+export const HqWorkSetup = Schema.Struct({
+  adds: Schema.Array(Schema.String),
+  uncarried: Schema.Array(HqNotCarried),
+});
+export type HqWorkSetup = typeof HqWorkSetup.Type;
+
 /** A standing named by its Work key: for Live work, the landed release whose membership brought it. */
 export const HqWorkKeyStands = Schema.Struct({
   ...HqWorkStands.fields,
@@ -98,5 +137,6 @@ export const HqWorkVerdict = Schema.Struct({
   acceptedBy: Schema.optionalKey(Schema.String),
   askedOf: Schema.optionalKey(Schema.String),
   reach: Schema.optionalKey(HqWorkReach),
+  setup: Schema.optionalKey(HqWorkSetup),
 });
 export type HqWorkVerdict = typeof HqWorkVerdict.Type;

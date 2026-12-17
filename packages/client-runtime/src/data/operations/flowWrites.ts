@@ -38,7 +38,7 @@ import type {
   ReleaseServicePlan,
 } from "@t3tools/shared/hqRelease";
 import {
-  releasePlanCreates,
+  releasePlanBinds,
   type ProductionShape,
   type ReleaseAskAnswer,
   type RollbackAskAnswer,
@@ -235,7 +235,7 @@ export function releaseRequestOf(
     return { refused: offer.gate.reason, says: false };
   if (offer.git === undefined && candidateKey !== undefined && plan?.candidateKey !== candidateKey)
     return { refused: "Review this release candidate before releasing.", says: false };
-  const creates = offer.git === undefined && plan !== undefined && releasePlanCreates(plan);
+  const binds = offer.git === undefined && plan !== undefined && releasePlanBinds(plan);
   const groupHead = reviewed?.groupHead ?? offer.groupHead;
   const productionShape = reviewed?.productionShape ?? shape;
   const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;
@@ -254,7 +254,7 @@ export function releaseRequestOf(
     entries:
       reviewed?.entries ?? offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
     // A plan reviewed before production existed binds nothing (`hash` `""`): it approves nothing.
-    ...((creates || candidateKey !== undefined) && plan !== undefined && plan.hash !== ""
+    ...((binds || candidateKey !== undefined) && plan !== undefined && plan.hash !== ""
       ? {
           planHash: plan.hash,
           ...(productionShape === undefined ? {} : { productionShape }),
