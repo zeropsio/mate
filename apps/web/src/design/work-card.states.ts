@@ -10,6 +10,10 @@ export default {
     { id: "p52-draft", label: "A builder's piece, its Draft opened by the Mate (P52)" },
     { id: "p76-folded", label: "Older chapters folded to one row" },
     {
+      id: "merged-live",
+      label: "Merged and live: one line, Merged #N · Live, above a ready Draft",
+    },
+    {
       id: "hq-broken-on-main",
       label: "Broken against main: HQ's verdict, its chapter by HQ's link",
     },

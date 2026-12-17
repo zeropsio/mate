@@ -5,6 +5,7 @@ import type { WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard
 import type { ReactElement } from "react";
 
 import { HandedPieceCard } from "~/components/chat/BuilderPieceRow";
+import { MergedLiveLine } from "~/components/chat/ChangeWorkCard";
 import { DraftlessLeftLine } from "~/components/chat/DraftlessWorkRow";
 import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
@@ -186,6 +187,17 @@ const draft = {
 } as const;
 
 export const workCardStates = {
+  // #10 merged and live in an earlier turn folds to its chapter break; #15 below it is ready.
+  "merged-live": {
+    rows: [
+      { key: "live", element: <MergedLiveLine number={10} onOpen={nothing} /> },
+      card("pot", {
+        title: "Pot size on plant cards",
+        draft: 15,
+        process: { ...draft, tookMs: 365_000, draft: 15 },
+      }),
+    ],
+  },
   "p2-asked": { rows: [card("footer", building(footer, 40_000), "request")] },
   "p7-taken": {
     rows: [

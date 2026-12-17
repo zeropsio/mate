@@ -191,7 +191,7 @@ export function ChangeWorkCard({
   if (card.process.at === "live")
     return (
       <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
-        <MergedLiveLine change={change} />
+        <MergedLiveLine number={link.number} onOpen={() => openReview(targetOf(change))} />
       </SightedCard>
     );
   const props = { card, change, mateProjectId, reader };
@@ -448,14 +448,17 @@ function ChatChangeCard({
  * A merged and live change: one labelled rule, "Merged #N · Live", a chapter break; pressed, the
  * change's sheet.
  */
-function MergedLiveLine({ change }: { readonly change: ChangeOfRow }) {
-  const openReview = useOpenReview();
+export function MergedLiveLine({
+  number,
+  onOpen,
+}: {
+  readonly number: number;
+  readonly onOpen: () => void;
+}) {
   return (
-    <div data-merged-live={change.link.number}>
+    <div data-merged-live={number}>
       <Separator>
-        <InlineButton onClick={() => openReview(targetOf(change))}>
-          {`Merged #${String(change.link.number)} · Live`}
-        </InlineButton>
+        <InlineButton onClick={onOpen}>{`Merged #${String(number)} · Live`}</InlineButton>
       </Separator>
     </div>
   );
