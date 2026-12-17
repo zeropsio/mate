@@ -406,6 +406,31 @@ it("HO-STAGECHECK: The overview says the Mate builds previews at protocol 4 only
   }).toStrictEqual({ check: 4, pools: 3 });
 });
 
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | if (pools && capabilities.includes("previews-handover")) return MATE_PREVIEWS_PROTOCOL.handover; → if (pools) return MATE_PREVIEWS_PROTOCOL.handover;
+it("HO-HANDOVER: The overview says the Mate builds previews at protocol 5 only while its zcp lists previews-handover beside previews, previews-wake and pools-sleep; breaks: HQ holds every Draft of an updated Mate as needing a Mate update, or takes a handover from a Mate whose zcp still describes on every note", () => {
+  const protocolOf = (capabilities: ReadonlyArray<string>) =>
+    zcpPreviewsProtocol({
+      installed: "1.0.0",
+      latest: "1.0.0",
+      contract: 2,
+      updateAvailable: false,
+      checkedAt: "2026-12-17T10:00:00Z",
+      capabilities,
+    });
+  expect({
+    handover: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-handover"]),
+    withCheck: protocolOf([
+      "previews",
+      "previews-wake",
+      "pools-sleep",
+      "previews-check",
+      "previews-handover",
+    ]),
+    check: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-check"]),
+    noPools: protocolOf(["previews", "previews-wake", "previews-handover"]),
+  }).toStrictEqual({ handover: 5, withCheck: 5, check: 4, noPools: 2 });
+});
+
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ({ role, count }) → ({ role, count: 1 })
 it("HO39: HQ is told how many connections are open in the Mate by the role each holds and how many entries the Mate itself refused by code with the last one's time, eight rows of each at most, and never who; breaks: HQ's operator cannot see that people are in a Mate or that it turns them away, or a person's id leaves the Mate in a report", () => {
   const cases = [
