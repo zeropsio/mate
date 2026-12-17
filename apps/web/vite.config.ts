@@ -261,6 +261,55 @@ function bundledDevRefreshGlobalsPlugin(): Plugin {
   };
 }
 
+/**
+ * The workspace packages the app imports (`@t3tools/client-runtime/data`, ...), for the dev server to
+ * bundle once. Served as source they were about 940 of a page load's 2,300 modules, one request each,
+ * while the hosting balancer closes an HTTP/2 connection after 1,000 requests and fails those still
+ * queued on it; and they cost a third of the dev server's CPU for a first load.
+ */
+function workspaceImports(directory: string): string[] {
+  const found = new Set<string>();
+  const imports = /(?:from|import\()\s*["'](@t3tools\/[^"']+)["']/gu;
+  for (const entry of NodeFS.readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/\.tsx?$/u.test(entry.name) || /\.test\.tsx?$/u.test(entry.name))
+      continue;
+    const text = NodeFS.readFileSync(NodePath.join(entry.parentPath, entry.name), "utf8");
+    for (const match of text.matchAll(imports)) found.add(match[1]!);
+  }
+  return [...found].sort();
+}
+
+/**
+ * The dev server bundles the workspace packages once (`workspaceImports`), so an edit to one has no
+ * module to update: the server bundles them again and the page reloads. The app's own files keep HMR.
+ */
+function workspacePackagesPlugin(): Plugin {
+  const packages = NodePath.resolve(import.meta.dirname, "../../packages");
+  return {
+    name: "mate:workspace-packages",
+    apply: "serve",
+    configureServer(server) {
+      let pending: ReturnType<typeof setTimeout> | undefined;
+      const changed = (file: string) => {
+        if (
+          !file.startsWith(packages + NodePath.sep) ||
+          !file.includes(`${NodePath.sep}src${NodePath.sep}`)
+        )
+          return;
+        clearTimeout(pending);
+        // A checkout or a formatter writes many files at once: one bundle after the last.
+        pending = setTimeout(() => void server.restart(true), 300);
+      };
+      server.watcher.add(
+        NodeFS.readdirSync(packages, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => NodePath.join(packages, entry.name, "src")),
+      );
+      server.watcher.on("change", changed).on("add", changed).on("unlink", changed);
+    },
+  };
+}
+
 function devCompressionPlugin(): Plugin {
   return {
     name: "t3code:dev-compression",
@@ -464,6 +513,7 @@ function bootEntryPlugin(): Plugin {
   /** The app's build values (`define`): the boot entry names the client as the app does. */
   let define: Record<string, unknown> | undefined;
   let mode: string | undefined;
+  let serving = false;
   /** A dev server's last build and the files it read, until one of them changes. */
   let served: { readonly code: string; readonly files: ReadonlySet<string> } | undefined;
   const buildBootEntry = async () => {
@@ -500,6 +550,7 @@ function bootEntryPlugin(): Plugin {
     name: "mate:boot-entry",
     configResolved(config) {
       ({ define, mode } = config);
+      serving = config.command === "serve";
     },
     configureServer(server) {
       server.watcher.on("change", (changed) => {
@@ -519,7 +570,12 @@ function bootEntryPlugin(): Plugin {
       // release); and after the head's `<meta charset>`, which must stay in the page's first
       // 1024 bytes. It depends on nothing else in the page.
       const stylesheet = html.search(/<link\b[^>]*\brel="stylesheet"/u);
-      if (stylesheet < 0) throw new Error("The boot entry found no stylesheet link to run before");
+      if (stylesheet < 0) {
+        // A dev server that bundles the app (`experimental.bundledDev`) links no stylesheet in the
+        // page: its styles come with its script, which the head's end still runs ahead of.
+        if (!serving) throw new Error("The boot entry found no stylesheet link to run before");
+        return html.replace("</head>", `<script>${code}</script>\n  </head>`);
+      }
       return `${html.slice(0, stylesheet)}<script>${code}</script>\n    ${html.slice(stylesheet)}`;
     },
   };
@@ -809,6 +865,7 @@ export default defineConfig(({ command, mode }) => {
       preconnectPlugin(),
       devCompressionPlugin(),
       realConfigChangesPlugin(),
+      workspacePackagesPlugin(),
       ...(process.env.T3CODE_WEB_ANALYZE === "1" ? [bundleCompositionPlugin()] : []),
       ...(designHarness === undefined
         ? []
@@ -847,7 +904,16 @@ export default defineConfig(({ command, mode }) => {
         "effect/Array",
         "effect/Order",
         "react-dom/client",
+        ...(command === "serve" && !process.env.VITEST
+          ? workspaceImports(NodePath.join(import.meta.dirname, "src"))
+          : []),
       ],
+      rolldownOptions: {
+        // The workspace packages export their TypeScript source.
+        moduleTypes: { ".ts": "ts", ".tsx": "tsx" },
+        // One chunk beside the entries, where the optimizer would split hundreds.
+        output: { codeSplitting: { groups: [{ name: "shared", test: /./u }] } },
+      },
     },
     define: {
       // In dev mode, tell the web app where the WebSocket server lives

@@ -43,25 +43,27 @@ markOpens(router);
 // the project's Board and settings, which every conversation's pill opens in one press: without their code here the
 // press shows an empty pane while it loads (637 ms on production, t1 chat -> Board). The route
 // chunks carry no Mate data; their guards and loaders still run only when a person navigates there.
-window.requestAnimationFrame(() => {
+// A dev server serves that code as about 700 modules, one request each: there they load when used.
+if (!import.meta.env.DEV)
   window.requestAnimationFrame(() => {
-    const preload = () => {
-      preloadChatView();
-      for (const id of [
-        "/_chat",
-        "/_chat/draft/$draftId",
-        "/_chat/mate/$projectId",
-        "/_chat/group/$groupId/board",
-        "/_chat/group/$groupId/settings",
-      ] as const) {
-        void router.loadRouteChunk(router.routesById[id])?.catch(() => undefined);
-      }
-    };
-    if (typeof window.requestIdleCallback === "function")
-      window.requestIdleCallback(preload, { timeout: 2_000 });
-    else window.setTimeout(preload, 0);
+    window.requestAnimationFrame(() => {
+      const preload = () => {
+        preloadChatView();
+        for (const id of [
+          "/_chat",
+          "/_chat/draft/$draftId",
+          "/_chat/mate/$projectId",
+          "/_chat/group/$groupId/board",
+          "/_chat/group/$groupId/settings",
+        ] as const) {
+          void router.loadRouteChunk(router.routesById[id])?.catch(() => undefined);
+        }
+      };
+      if (typeof window.requestIdleCallback === "function")
+        window.requestIdleCallback(preload, { timeout: 2_000 });
+      else window.setTimeout(preload, 0);
+    });
   });
-});
 
 if (isElectron) {
   syncDocumentElectronPlatformClasses(navigator.platform);
