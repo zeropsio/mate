@@ -766,7 +766,17 @@ export default defineConfig(({ command, mode }) => {
     // The sidebar regression reads the same compiled preference hook in its Node render test.
     ...(unitTest
       ? { include: /\/src\/zerops\/mutedMates\.ts$/u, presets: [compilerPreset.preset] }
-      : { presets: [compilerPreset] }),
+      : {
+          presets: [compilerPreset],
+          exclude: [
+            // The plugin's own default, which a given list replaces.
+            /[/\\]node_modules[/\\]|^\0rolldown\/runtime\.js$/u,
+            // The compiler rejects every component of these files, after its longest analyses
+            // (ChatView 8 s on a laptop, 59-67 s on a 2-core dev pool), so the app ships them
+            // uncompiled either way. Remove a file once its components follow React's rules.
+            /\/src\/components\/(ChatView|zerops\/ZeropsDataPanel)\.tsx$/u,
+          ],
+        }),
   });
   const compilerCacheDirectory = process.env.MATE_REACT_COMPILER_CACHE?.trim();
   const compilerCache =
