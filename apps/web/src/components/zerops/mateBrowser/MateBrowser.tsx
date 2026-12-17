@@ -158,7 +158,8 @@ export function MateBrowser({
       : previewFrameNavigation({ ...view.target, url: shownUrl }, revision);
   // A Draft or Preview whose page refuses to be framed says so instead of Chrome's broken page.
   const asked = useFrameRefusal(
-    view.kind === "target" ? view.target : undefined,
+    // Asked only of the page the pane frames.
+    frame !== undefined && view.kind === "target" ? view.target : undefined,
     shownUrl,
     revision,
   );

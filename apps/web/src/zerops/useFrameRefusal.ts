@@ -1,8 +1,9 @@
 /**
  * Whether the page the pane is about to frame refuses to be shown inside Mate, as the address's own
- * Mate answers when the pane opens it (Karel 12-17 #904, `zerops.frame.check`). Asked for a Draft
- * or a Preview, the copies a Mate runs; asked again on Reload. The pane frames the page until the
- * Mate says it refuses, and wherever it cannot say.
+ * Mate answers when the pane opens it (Karel 12-17 #904, `zerops.frame.check`). One rule for every
+ * page the pane frames: the Mate whose project runs it is asked (a Draft, a Preview, the Stage), and
+ * again on Reload. The pane frames the page until the Mate says it refuses, and wherever no Mate
+ * runs it or none can say.
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
@@ -32,15 +33,11 @@ export function useFrameRefusal(
   url: string | undefined,
   revision: number,
 ): string | undefined {
-  const copy =
-    address !== undefined && (address.place === "draft" || address.place === "preview")
-      ? address
-      : undefined;
-  // A Mate's copy names its Mate's project, not the environment that answers for it.
-  const mateEnvironment = useAtomValue(
-    copy?.mate === undefined ? nothing : mateEnvironmentOf(copy.mate.projectId),
+  // The Mate of the project the page runs in: a copy names it, a Stage names its project only.
+  const projectId = address?.mate?.projectId ?? address?.projectId;
+  const environmentId = useAtomValue(
+    projectId === undefined ? nothing : mateEnvironmentOf(projectId),
   );
-  const environmentId = copy?.environmentId ?? mateEnvironment;
   const atom = useMemo(
     () =>
       environmentId === undefined || url === undefined || typeof window === "undefined"
