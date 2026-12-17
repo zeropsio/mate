@@ -129,9 +129,14 @@ export function changePressWords(
       return { label: "Then it merges", sentence: `Then it merges${mergeEnd}` };
     case "rebuild":
       return {
-        label: "Update to latest main",
+        label: "Update Preview",
         sentence:
-          "Builds this change again, joined with today’s main. Merge waits until it passes.",
+          "Builds the Preview again on today’s main; the code is not changed. Merge waits until it passes.",
+      };
+    case "rebuild-merge":
+      return {
+        label: "Update and merge",
+        sentence: `Builds the Preview again on today’s main, then adds it to main by itself when it passes${mergeEnd}`,
       };
     case "stop":
       return {

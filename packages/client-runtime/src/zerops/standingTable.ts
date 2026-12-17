@@ -202,6 +202,7 @@ const READER_MOVES = [
   "try-again",
   "stop",
   "rebuild",
+  "rebuild-merge",
   "merge",
   "ask",
   "take-back",

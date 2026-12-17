@@ -56,7 +56,7 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     conflictAuthor: ["C8", "Clashes with main"],
     conflictWith: ["C8", "Clashes with #12"],
     notMergedConflict: ["C8", "Clashes with main"],
-    rebuildFailedAuthor: ["C10", "Doesn’t build on latest main"],
+    rebuildFailedAuthor: ["C10", "Doesn’t build on today’s main"],
     baseDropped: ["C6c", "Base was dropped"],
     baseFirst: ["C6c", "Waits for another work"],
     mergeWaitsBase: ["C6c", "Waits for another work"],

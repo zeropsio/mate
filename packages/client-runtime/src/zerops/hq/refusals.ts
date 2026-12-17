@@ -97,7 +97,7 @@ const MERGE_WORDS: { readonly [R in (typeof MERGE_REFUSALS)[number]]: string } =
   no_change: "Nothing was pushed to it yet.",
   unknown:
     "Git could not check whether it merges into main: nothing was pushed to it, or it is too large to check.",
-  main_moved: "Main moved since its Preview was built. Update it to latest main first.",
+  main_moved: "Main moved since its Preview was built. Update its Preview first.",
   change_not_open: "This change is merged or closed already.",
   github_blocked:
     "GitHub won't merge its pull request yet: the repository's rules or required checks hold it back. See its pull request on GitHub.",

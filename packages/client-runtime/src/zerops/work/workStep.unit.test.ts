@@ -1032,3 +1032,26 @@ it("WSA-REVIEW-TO-MATE: The Mate's ask for a change a GitHub reviewer asked to c
     ),
   ).toBeUndefined();
 });
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |         writesWith(both ?? write("rebuild"), both === undefined ? undefined : write("rebuild")), →         writesWith(write("rebuild")),
+it("WSA-UPDATE-MERGE: A change behind main offers a merger Update and merge first, carrying the merge wish, with plain Update Preview beside it for looking, and the author Update Preview alone; breaks: a merger presses Update, waits, and comes back to press Merge", () => {
+  const merger = { ...accepted, ...standingLiterals.mainMovedMerger };
+  const step = workStep(
+    { ...change, detail: merger, standing: merger.standing, ask: null },
+    reader,
+  );
+  expect(step.primary?.action).toMatchObject({
+    write: {
+      kind: "rebuild-version",
+      expectedVersion: merger.acceptedVersion!.number,
+      wish: "merge",
+    },
+  });
+  expect(step.primary?.label).toBe("Update and merge");
+  expect(step.secondary?.label).toBe("Update Preview");
+  const author = { ...accepted, ...standingLiterals.mainMoved };
+  expect(
+    workStep({ ...change, detail: author, standing: author.standing, ask: null }, reader).primary
+      ?.label,
+  ).toBe("Update Preview");
+});

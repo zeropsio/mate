@@ -913,9 +913,9 @@ export const WORK_CELLS = {
     running(
       checking(progress),
       (moved !== undefined
-        ? `Updating to latest main: other work reached ${moved} since it was built.`
+        ? `Updating Preview to today’s main: other work reached ${moved} since it was built.`
         : rebuilding
-          ? `${mate} builds it again, joined with today’s main.`
+          ? `${mate} builds the Preview again on today’s main.`
           : `${mate} checks the accepted version with a clean build.`) +
         " Main is untouched until you merge.",
     ),
@@ -1039,8 +1039,8 @@ export const WORK_CELLS = {
     ),
   C10: () =>
     failed(
-      "doesn’t build on latest main",
-      "This change no longer builds joined with today’s main. Main is untouched.",
+      "doesn’t build on today’s main",
+      "This change no longer builds on today’s main. Main is untouched.",
     ),
   /** Brought over before the Preview existed: no version of it was ever built there. */
   "C10-not-yet": ({ mate }) =>
@@ -1050,12 +1050,12 @@ export const WORK_CELLS = {
     ),
   /**
    * Built on a `main` that moved since, and no build runs again: Merge waits for one, which the
-   * card's Update to latest main starts where HQ offers it to the reader.
+   * card's Update Preview starts where HQ offers it to the reader.
    */
   "C10-main-moved": ({ moved }) =>
     quiet(
       "behind main",
-      `Other work reached ${moved ?? "main"} since this Preview was built. Update it to latest main before it merges.`,
+      `Other work reached ${moved ?? "main"} since this Preview was built. Update its Preview before it merges.`,
     ),
   "C10-unavailable": () =>
     failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),

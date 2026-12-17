@@ -67,6 +67,10 @@ function reviewWrite(
     }
     case "rebuild":
       return version === undefined ? undefined : { kind: "rebuild-version" as const, ...version };
+    case "rebuild-merge":
+      return version === undefined
+        ? undefined
+        : { kind: "rebuild-version" as const, ...version, wish: "merge" as const };
     case "merge": {
       const pin = version ?? (recipeHead == null ? undefined : { expectedHead: recipeHead });
       return pin === undefined ? undefined : { kind: "merge-reviewed-change" as const, ...pin };

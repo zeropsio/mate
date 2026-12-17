@@ -156,10 +156,10 @@ it("ZV-ACT-HEADMOVED: A change press HQ refuses with conflict (head_moved) is sa
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | main_moved: "Main moved since its Preview was built. Update it to latest main first.", → main_moved_unsaid: "Main moved since its Preview was built. Update it to latest main first.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | main_moved: "Main moved since its Preview was built. Update its Preview first.", → main_moved_unsaid: "Main moved since its Preview was built. Update its Preview first.",
 it("ZV-ACT-MAINMOVED: A change press HQ refuses with conflict (main_moved) is said in its words; breaks: the card says HQ refused the request with HQ's bare code main_moved", () => {
   expect(said("conflict", "main_moved")).toBe(
-    "Main moved since its Preview was built. Update it to latest main first.",
+    "Main moved since its Preview was built. Update its Preview first.",
   );
 });
 

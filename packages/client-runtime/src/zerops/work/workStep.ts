@@ -37,6 +37,25 @@ import { workAftermath, type ChangeWrite } from "./workDrop.ts";
  * their words here. `phrase` says the act on the work it waits for, where a list leads with it;
  * `cause`, where one press frees every work the ask holds, names what holds them all.
  */
+/** A Draft its Mate pushed since Accept that stands ready, or whose Accept runs: the way on. */
+const NEWER_DRAFT_STANDS: ReadonlySet<string> = new Set(["ready", "accepting", "checking"]);
+
+/**
+ * How an accepted change's two copies stand, for the lead before each copy's tiles
+ * (`changeCopyLeads`): its Draft is newer than the accepted version where HQ stands it again,
+ * and its Preview behind main in the repository whose main moved since it was built.
+ */
+export function copyStanding(change: { readonly standing?: HqChange["standing"] | undefined }): {
+  readonly ahead: boolean;
+  readonly behind?: string | undefined;
+} {
+  const moved = change.standing?.change;
+  return {
+    ahead: change.standing?.draft != null,
+    ...(moved?.kind === "main-moved" ? { behind: moved.repo } : {}),
+  };
+}
+
 export const WORK_ASK_PRESSES = {
   fix: {
     word: NEED_WORDS.fix,
@@ -104,7 +123,7 @@ export const WORK_ASK_PRESSES = {
   rebuild: {
     word: changePressWords("rebuild").label,
     label: () => changePressWords("rebuild").label,
-    phrase: (what: string) => `Update ${what} to latest main`,
+    phrase: (what: string) => `Update the Preview of ${what}`,
   },
   reconnect: {
     word: RECONNECT_GITHUB,
@@ -643,8 +662,16 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (row.selectedVersion !== undefined && look?.draft !== true && draft != null)
       return checked();
 
-    if (change?.kind === "main-moved")
-      return cell("C10-main-moved", { moved: change.repo }, writesWith(write("rebuild")));
+    // Behind main: a merger updates and merges in one press, plain Update is for looking. A Draft
+    // its Mate pushed since and that stands ready is the way on instead, as after a failed update.
+    if (change?.kind === "main-moved" && !NEWER_DRAFT_STANDS.has(draft?.kind ?? "none")) {
+      const both = write("rebuild-merge");
+      return cell(
+        "C10-main-moved",
+        { moved: change.repo },
+        writesWith(both ?? write("rebuild"), both === undefined ? undefined : write("rebuild")),
+      );
+    }
     // A failed recheck holds the accepted version; a Draft its Mate pushed since and described
     // stands ready on its own, and HQ offers its Accept: the new version is the way out, and its
     // Accept under way is the check that stands now.
@@ -682,7 +709,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         index < 0 || build?.steps === undefined
           ? undefined
           : workStepWords(index + 1, build.steps.length, true);
-      const automatic = draft?.kind === "accepting" && draft.note !== undefined;
+      // An update that carries a waiting merge: HQ offers Not now only while that merge waits.
+      const automatic =
+        (draft?.kind === "accepting" && draft.note !== undefined) ||
+        (change?.kind === "rebuilding" && write("not-now") !== undefined);
       return cell(
         automatic ? "C2" : "C1",
         {
