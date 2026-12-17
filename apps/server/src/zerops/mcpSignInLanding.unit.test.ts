@@ -334,7 +334,7 @@ const settling = (withCrew: boolean) =>
       for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
       return done;
     });
-    return { signedIn, receipt, refreshed, report };
+    return { mcp, signedIn, receipt, refreshed, report };
   });
 
 /** The Codex login's verdict on the server in a list the service returned. */
@@ -386,6 +386,27 @@ it.effect(
       for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
       yield* Deferred.succeed(refreshed, undefined);
       expect(verdictOf(yield* Fiber.join(done))).toEqual([
+        { instanceId: codexLogin, signIn: "signed-in" },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | Effect.andThen(settle(flow)), → Effect.andThen(restore(settle(flow))),
+it.effect(
+  "RH-SIGNINHELD: A landing dropped (the tab closed, the connection lost) after the agent stored the token still lets the login's other sessions take it and tells the client waiting on the sign-in that it signed in; breaks: the card reports a stored sign-in as failed and a crewmate keeps asking for one",
+  () =>
+    Effect.gen(function* () {
+      const { mcp, signedIn, receipt, refreshed, report } = yield* settling(true);
+      const done = yield* signedIn;
+      const waiter = yield* Effect.forkChild(mcp.awaitSignIn({ name, flow: "flow-1" }));
+      yield* Effect.forkChild(Fiber.interrupt(done));
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      report.state = "connected";
+      report.signedIn = true;
+      yield* Deferred.succeed(receipt, undefined);
+      yield* Deferred.succeed(refreshed, undefined);
+      const heard = yield* Fiber.await(waiter);
+      expect(Exit.isSuccess(heard) ? verdictOf(heard.value) : Cause.pretty(heard.cause)).toEqual([
         { instanceId: codexLogin, signIn: "signed-in" },
       ]);
     }),

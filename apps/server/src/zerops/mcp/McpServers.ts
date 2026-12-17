@@ -714,18 +714,25 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
     who: { readonly session: ThreadId | undefined; readonly instanceId: ProviderInstanceId },
   ) =>
     Effect.gen(function* () {
-      const { started } = yield* live
-        .signIn({ name, threadId: who.session, instanceId: who.instanceId }, options.signInPage)
-        .pipe(
-          Effect.mapError((error) =>
-            fail(operation, `${name} can't sign in: ${error.detail}`, error),
+      // Held already, the login's other sessions take the token before the answer, as after a
+      // landing, and a press gone meanwhile still leaves each of them refreshed.
+      const { started } = yield* Effect.uninterruptibleMask((restore) =>
+        restore(
+          live.signIn(
+            { name, threadId: who.session, instanceId: who.instanceId },
+            options.signInPage,
           ),
-        );
-      if (started.kind === "signed-in") {
-        // Held already: the login's other sessions take it before the answer, as after a landing.
-        yield* started.refresh;
-        return { kind: "signed-in" } as const;
-      }
+        ).pipe(
+          Effect.tap(({ started }) =>
+            started.kind === "signed-in" ? started.refresh : Effect.void,
+          ),
+        ),
+      ).pipe(
+        Effect.mapError((error) =>
+          fail(operation, `${name} can't sign in: ${error.detail}`, error),
+        ),
+      );
+      if (started.kind === "signed-in") return { kind: "signed-in" } as const;
       // The server names its own sign-in page: only a web address is handed to a browser.
       const refused = mcpSignInPageRefusal(started.url);
       if (refused !== null) {
@@ -763,13 +770,19 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         return yield* refuse("that address belongs to a different sign-in.");
       }
       flows.delete(flow.id);
-      yield* land(flow, landed, refuse).pipe(
-        Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
+      // Once the token is stored nothing stops the rest: a closed landing tab or a dropped
+      // connection still lets every session take it and the waiter hear the sign-in done. Each
+      // step after the token is bounded.
+      yield* Effect.uninterruptibleMask((restore) =>
+        restore(handOver(flow, landed, refuse)).pipe(
+          Effect.andThen(settle(flow)),
+          Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
+        ),
       );
     });
 
-  /** The landing handed to the agent, and the sign-in done once it holds the token. */
-  const land = (flow: SignInFlow, landed: URL, refuse: (detail: string) => McpServersError) =>
+  /** The landing handed to the agent, until it holds the token. */
+  const handOver = (flow: SignInFlow, landed: URL, refuse: (detail: string) => McpServersError) =>
     Effect.gen(function* () {
       if (!landed.searchParams.has("code")) return yield* refuse(`${landingRefusal(landed)}.`);
       const listener = flow.start.listener;
@@ -789,10 +802,16 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         }),
         Effect.mapError((error) => refuse(`${error.detail}.`)),
       );
-      // The token is stored: the sign-in is done. Before the list is read, the login's other
-      // sessions take the token and the signing session's server comes back from it, side by side
-      // and each on its own bound, so the card never offers this login Sign in again. Past a
-      // bound the list is read as it stands, the sign-in done all the same.
+    });
+
+  /**
+   * The token is stored: the sign-in is done. Before the list is read, the login's other
+   * sessions take the token and the signing session's server comes back from it, side by side
+   * and each on its own bound, so the card never offers this login Sign in again. Past a bound
+   * the list is read as it stands, the sign-in done all the same.
+   */
+  const settle = (flow: SignInFlow) =>
+    Effect.gen(function* () {
       const settled = flow.start.settled.pipe(
         Effect.timeout(SIGN_IN_SETTLE_TIMEOUT_MS),
         Effect.ignore,
@@ -918,15 +937,17 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
           "Open a conversation with this Mate first: its agent is the one that signs out.",
         );
       }
-      const refresh = yield* live
-        .signOut({ name: input.name, threadId: session, instanceId: input.instanceId })
-        .pipe(
-          Effect.mapError((error) =>
-            fail(operation, `${input.name} can't sign out: ${error.detail}`, error),
-          ),
-        );
-      // The login's other sessions drop the token before the list is read, each on its bound.
-      yield* refresh;
+      // The login's other sessions drop the token before the list is read, each on its bound,
+      // and a press gone meanwhile still leaves each of them refreshed.
+      yield* Effect.uninterruptibleMask((restore) =>
+        restore(
+          live.signOut({ name: input.name, threadId: session, instanceId: input.instanceId }),
+        ).pipe(Effect.flatMap((refresh) => refresh)),
+      ).pipe(
+        Effect.mapError((error) =>
+          fail(operation, `${input.name} can't sign out: ${error.detail}`, error),
+        ),
+      );
       return yield* list(operation, input.threadId);
     });
 
