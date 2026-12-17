@@ -10,6 +10,7 @@ import {
   mateMainSites,
   partBuilds,
   placeLead,
+  previewCopyLead,
   releaseEffectParts,
   turnParts,
   withBuilds,
@@ -629,4 +630,13 @@ it("ZV-DRAFT-WAKES: An asleep Draft copy beside a running Preview opens where HQ
   expect(sites === undefined ? undefined : changeCopyLeads(sites, "Wren")?.draft).toBe(
     "Draft · Wren’s current work; asleep, opening it wakes it",
   );
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | ...(accepted === undefined ? {} : { accepted }), → ...{},
+it("ZV-PREVIEW-COPY: An accepted change's sheet names its Preview by change and version, as the address menu does, whether or not newer work builds in its Draft; nothing names a Draft's copy or a Preview that builds the Accept; breaks: while its Mate makes a newer version the sheet says Changes web and never says the link opens Preview #15 v1", () => {
+  const lead = (open: "dev" | "preview") =>
+    previewCopyLead(
+      changeSites(runs, { ...change, open: offering(open) }, undefined, NO_ADDRESS_COMING),
+    );
+  expect([lead("preview"), lead("dev")]).toEqual(["Preview #15 v1", undefined]);
 });

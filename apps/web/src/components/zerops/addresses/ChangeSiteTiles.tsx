@@ -1,6 +1,7 @@
 import {
   CHANGE_SITES_WORDS,
   changeCopyLeads,
+  previewCopyLead,
   partStandingWords,
   placeLead,
   type ChangePart,
@@ -411,7 +412,10 @@ export function ChangeHeadMeta({
         </Text>
       )}
       {sites === undefined ? null : (
-        <ChangeParts lead={copies ? COPY_WORDS.preview : undefined} sites={sites} />
+        <ChangeParts
+          lead={previewCopyLead(sites) ?? (copies ? COPY_WORDS.preview : undefined)}
+          sites={sites}
+        />
       )}
       {!copies || sites?.draft === undefined ? null : (
         <>

@@ -78,6 +78,11 @@ export interface ChangeSites {
    * dev copy runs now. Absent before Accept, once merged, and from an HQ that names none.
    */
   readonly draft?: DraftCopySites;
+  /**
+   * The accepted version its Preview runs, as the Browser's address menu names it (Preview #14 v1):
+   * only where the place is an accepted change's Preview.
+   */
+  readonly accepted?: { readonly change: number; readonly version: number };
 }
 
 export interface DraftCopySites {
@@ -122,6 +127,17 @@ export function changeCopyLeads(
           : `; asleep, it wakes when ${mate} works on it again`,
     ].join(""),
   };
+}
+
+/**
+ * The word before an accepted change's Preview parts on its sheet's line: the copy by its change and
+ * version, as the address menu names it, so the Preview stays named while newer work builds in its
+ * Draft. None where its place is no accepted Preview.
+ */
+export function previewCopyLead(sites: ChangeSites | undefined): string | undefined {
+  return sites?.place !== "preview" || sites.accepted === undefined
+    ? undefined
+    : COPY_WORDS.previewOf(sites.accepted.change, sites.accepted.version);
 }
 
 export const CHANGE_SITES_WORDS = {
@@ -339,11 +355,16 @@ export function changeSites(
     slot === "preview" && !previewing && change.acceptedVersion !== undefined
       ? draftCopySites(runs, change, place, awaitsAddress, change.acceptedVersion.number)
       : undefined;
+  const accepted =
+    slot === "preview" && !previewing && change.acceptedVersion !== undefined
+      ? { change: change.number, version: change.acceptedVersion.number }
+      : undefined;
   return {
     place: slot === "dev" ? "draft" : slot,
     changed,
     unchanged,
     ...(draft === undefined ? {} : { draft }),
+    ...(accepted === undefined ? {} : { accepted }),
   };
 }
 

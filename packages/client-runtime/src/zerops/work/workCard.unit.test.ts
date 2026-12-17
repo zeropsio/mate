@@ -619,6 +619,54 @@ it("WSA177: A running Preview check names each part as people read it, its stage
   ]).toEqual([["Building the Preview"], ["Building api · 1 of 2", "Building web · 2 of 2"]]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | const merges = process.step.cell === "C2"; → const merges = false;
+it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and merge started says the merge that follows on each step; one with no merge after it says none; breaks: Accept and merge reads Building the Preview and the person cannot tell it merges on its own", () => {
+  const runOf = (
+    cell: "C1" | "C2",
+    steps: ReadonlyArray<{
+      readonly part: string;
+      readonly phase: "build" | "deploy";
+      readonly state: "started" | "passed";
+    }>,
+  ) => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },
+      previewBuild: {
+        id: "b",
+        number: 7,
+        repos: [{ repo: "shop", head: "a".repeat(40) }],
+        origin: "accept",
+        at: "2026-12-09T21:45:16Z",
+        state: "building",
+        steps,
+      },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 7,
+        step: hq("checked", "", { cell }),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return changeCard(process, reader(dana), { number: 7, app: "shop", production: true }).run
+      ?.steps;
+  };
+  const one = [{ part: "appstage", phase: "build", state: "started" }] as const;
+  const two = [
+    { part: "apistage", phase: "deploy", state: "passed" },
+    { part: "webstage", phase: "build", state: "started" },
+  ] as const;
+  expect([runOf("C2", one), runOf("C2", two), runOf("C1", one)]).toEqual([
+    ["Building the Preview, then it merges"],
+    ["Building api · 1 of 2, then it merges", "Building web · 2 of 2, then it merges"],
+    ["Building the Preview"],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number }; →     : undefined;
 it("WSA130: An accepted change's card carries the pull request its Accept opened on GitHub as a done row named by its number, with no time where HQ gives none, and none once GitHub closed it; breaks: the card goes from Accepted straight to Checked over an open pull request", () => {
   const facts = {

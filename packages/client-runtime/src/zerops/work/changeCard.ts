@@ -242,12 +242,13 @@ export const CHANGE_CARD_WORDS = {
    * by name, counted, only where there are several to tell apart. A recheck HQ started because a
    * repository's main moved says so in its place.
    */
-  checkStep: (part: string, index: number, total: number, mainMoved?: string) =>
-    total === 1
+  checkStep: (part: string, index: number, total: number, mainMoved?: string, merges = false) =>
+    (total === 1
       ? mainMoved === undefined
         ? `Building the ${PLACE_WORDS.preview}`
         : `Updating Preview to today’s main: other work reached ${mainMoved}`
-      : `${mainMoved === undefined ? "Building" : "Updating Preview to today’s main ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
+      : `${mainMoved === undefined ? "Building" : "Updating Preview to today’s main ·"} ${part} · ${String(index + 1)} of ${String(total)}`) +
+    (merges ? ", then it merges" : ""),
   /**
    * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
    * build main before it (zcp takes a build after a merge only then), else to be taken.
@@ -892,8 +893,10 @@ export function changeCard(
         }
         const total = process.check.length;
         const running = process.check.findIndex((part) => part.state !== "done");
+        // Accept and merge, or Update and merge (C2): its build says the merge that follows.
+        const merges = process.step.cell === "C2";
         const steps = process.check.map((part, index) =>
-          CHANGE_CARD_WORDS.checkStep(part.name, index, total, process.mainMoved),
+          CHANGE_CARD_WORDS.checkStep(part.name, index, total, process.mainMoved, merges),
         );
         const index = running === -1 ? Math.max(0, total - 1) : running;
         const step = steps[index];

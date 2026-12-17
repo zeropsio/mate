@@ -1211,6 +1211,8 @@ export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string
 export const COPY_WORDS = {
   preview: "Preview",
   draft: "Draft",
+  /** An accepted change's Preview by its change and version, as the address menu's tab says it. */
+  previewOf: (change: number, version: number) => `Preview #${change} v${version}`,
   onTodaysMain: "on today’s main",
   onMainBefore: (repo: string) => `on main as it was before ${repo} moved`,
   newerThan: (version: number) => `newer than version ${version}`,
