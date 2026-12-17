@@ -118,6 +118,7 @@ export const MATE_PREVIEWS_PROTOCOL = {
   pools: 3,
   check: 4,
   handover: 5,
+  draftWake: 6,
 } as const;
 /**
  * The changes protocols of the Mate's server and its zcp: `numbers` (1) while they name a change by its
@@ -1005,6 +1006,11 @@ export const KeyLinkDown = Schema.Union([
     number: Schema.Number,
     previews: Schema.optionalKey(Schema.String),
     branch: Schema.optionalKey(Schema.String),
+    /**
+     * Which copy a person woke beside the other (previews protocol 6): `draft` the Draft's dev
+     * copies on its branch whatever `previews` reads, `preview` or none what `open` is.
+     */
+    copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
     delivery: DeliveryId,
   }),
   /**

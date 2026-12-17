@@ -15,7 +15,14 @@ const MateStateDocument = Schema.Struct({
   ended: Schema.Array(Schema.String),
   closed: Schema.Array(Schema.String),
   /** Written always, empty or not: zcp puts previews to sleep only while the key is there. */
-  wake: Schema.Array(Schema.Struct({ delivery: Schema.String, number: Schema.Number })),
+  wake: Schema.Array(
+    Schema.Struct({
+      delivery: Schema.String,
+      number: Schema.Number,
+      /** The Draft's dev copies (`draft`) or the previews; absent the previews, as before it. */
+      copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
+    }),
+  ),
   /**
    * Every delivery the lists above name, with the value HQ delivered it with, in the order they
    * arrived: zcp acts on each value in this order and reads nothing from HQ for it.
@@ -47,6 +54,7 @@ const MateStateDocument = Schema.Struct({
         number: Schema.Number,
         previews: Schema.optionalKey(Schema.String),
         branch: Schema.optionalKey(Schema.String),
+        copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
       }),
     ]),
   ),
@@ -263,7 +271,11 @@ export const makeMateStateFile = (
         replace(() => {
           wake = [
             ...wake.filter(({ delivery }) => delivery !== delivered.delivery),
-            { delivery: delivered.delivery, number: delivered.number },
+            {
+              delivery: delivered.delivery,
+              number: delivered.number,
+              ...(delivered.copy === undefined ? {} : { copy: delivered.copy }),
+            },
           ].slice(-IDS_NAMED);
           deliveries = carried(deliveries, { type: "wake", ...delivered });
         }),

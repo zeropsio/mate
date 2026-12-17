@@ -1178,13 +1178,14 @@ export const makeZeropsHqLink = (
             // Named in the file first: zcp's preview pass, woken by the new delivery, starts the
             // change's asleep previews or its Draft's asleep dev pools; one the file could not name
             // is told again.
-            const { number, delivery, previews, branch } = frame;
+            const { number, delivery, previews, branch, copy } = frame;
             return (
               options.mateState?.wake({
                 delivery,
                 number,
                 ...(previews === undefined ? {} : { previews }),
                 ...(branch === undefined ? {} : { branch }),
+                ...(copy === undefined ? {} : { copy }),
               }) ?? Effect.succeed(true)
             ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)));
           }
