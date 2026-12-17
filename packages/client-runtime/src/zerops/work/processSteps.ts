@@ -621,6 +621,8 @@ export interface ProcessPress {
   readonly choice?: string | undefined;
   /** The page on GitHub an open press opens in a new tab: the review that asked for changes. */
   readonly url?: string | undefined;
+  /** Its act is on its way: the press holds until it answers (*Running again…*). */
+  readonly disabled?: boolean | undefined;
 }
 
 export type ProcessStepMark = "done" | "running" | "waiting" | "yours" | "failed" | "stopped";

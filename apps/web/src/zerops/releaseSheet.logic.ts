@@ -520,6 +520,7 @@ export function wayOutStepPresses(
                 label: flowVerbLabel("redeploy", input.runAgain.running),
                 tip: RUN_AGAIN_TIP,
                 look,
+                disabled: input.runAgain.running,
               },
             ];
       case "ask-to-fix":
