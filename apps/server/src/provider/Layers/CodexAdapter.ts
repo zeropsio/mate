@@ -2389,12 +2389,16 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         const session = sessions.get(threadId);
         return session === undefined || session.stopped
           ? undefined
-          : { runtime: session.runtime, profiled: session.profiled };
+          : { id: threadId, runtime: session.runtime, profiled: session.profiled };
       },
       all: () =>
-        [...sessions.values()]
-          .filter((session) => !session.stopped)
-          .map((session) => ({ runtime: session.runtime, profiled: session.profiled })),
+        [...sessions.entries()]
+          .filter(([, session]) => !session.stopped)
+          .map(([threadId, session]) => ({
+            id: threadId,
+            runtime: session.runtime,
+            profiled: session.profiled,
+          })),
     }),
     get streamEvents() {
       return Stream.fromQueue(runtimeEventQueue);
