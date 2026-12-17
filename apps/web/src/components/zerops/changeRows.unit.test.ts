@@ -457,3 +457,59 @@ it("MN-DEVLOGS: A dev server's log read in a turn says nothing about whether it 
   ]);
   expect(report([call("logs", "logs")])).toEqual([]);
 });
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |   return status !== null && status >= 400 && status < 500; →   return status !== null && status >= 400 && status < 600;
+it("MN-ANSWERED4XX: A health check whose addresses the running server answered with a 4xx, as an API with no home page answers `/` 404, reports the service healthy; one answered with a server error, or refused, reports it not healthy; breaks: an API stage whose every request works reads Not healthy with Ask its Mate to fix it, or a stage answering 502 reads Healthy", () => {
+  const check = (id: string, note?: string) => ({
+    id,
+    label: id,
+    state: note === undefined ? "done" : "failed",
+    stateLabel: note === undefined ? "Passed" : "Failed",
+    ...(note === undefined ? {} : { note }),
+  });
+  const verify = (answer: string) =>
+    ({
+      kind: "operation",
+      operation: {
+        key: `verify:${answer}`,
+        kind: "verify",
+        phase: "failed",
+        anchorAt: "2026-12-17T13:00:00Z",
+        settledAt: "2026-12-17T13:00:00Z",
+        target: { hostname: "apistage" },
+        subject: "apistage",
+        statusWord: "Failed",
+        closing: "2 of 4 checks failed.",
+        steps: [
+          check("service_running"),
+          check("error_logs"),
+          check("http_internal", answer),
+          check("http_public", answer),
+        ],
+        links: [],
+      },
+    }) as const;
+  const report = (answer: string) => {
+    const turn = {
+      key: "t1",
+      live: false,
+      limitOnly: false,
+      span: { opener: null },
+      stretches: [{ entries: [verify(answer)] }],
+    } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
+    return deriveOutcome({ turn, landed: [] })?.live.map((service) => service.word) ?? [];
+  };
+  expect({
+    noHomePage: report(
+      "404 · HTTP 404: 404 page not found (server reachable but / not serving a 2xx/3xx — verify a real endpoint or accept as cosmetic)",
+    ),
+    signInFirst: report("401 · HTTP 401: Unauthorized"),
+    serverError: report("502 · HTTP 502: Bad Gateway"),
+    refused: report("request failed: dial tcp 10.0.0.5:8080: connect: connection refused"),
+  }).toEqual({
+    noHomePage: ["Healthy"],
+    signInFirst: ["Healthy"],
+    serverError: ["Not healthy"],
+    refused: ["Not healthy"],
+  });
+});
