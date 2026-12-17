@@ -279,10 +279,19 @@ export const RELEASE_NOTHING_MERGED = RELEASE_GATE_WORDS["nothing-merged"];
  * where *nothing* moved is not a release.
  */
 export const RELEASE_NOTHING_NEW_ON_MAIN = RELEASE_GATE_WORDS["nothing-new"];
+/**
+ * What is merged since the last release changes only recipe tiers other than Production's (a
+ * `nothing-new` gate with the offer's `otherTiers`): nothing to release now, and the next release
+ * takes it along.
+ */
+export const RELEASE_OTHER_TIERS =
+  "What's merged since the last release changes nothing Production runs; the next release takes it along.";
 /** The owner's nothing-to-release verdict, in its existing words, for every review surface. */
 export function releaseNothingReason(gate: ReleaseGate | undefined): string | undefined {
   if (gate === undefined || gate.allowed) return undefined;
-  return gate.reason === RELEASE_NOTHING_MERGED || gate.reason === RELEASE_NOTHING_NEW_ON_MAIN
+  return gate.reason === RELEASE_NOTHING_MERGED ||
+    gate.reason === RELEASE_NOTHING_NEW_ON_MAIN ||
+    gate.reason === RELEASE_OTHER_TIERS
     ? gate.reason
     : undefined;
 }
