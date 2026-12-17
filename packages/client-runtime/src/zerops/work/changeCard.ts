@@ -243,8 +243,8 @@ export const CHANGE_CARD_WORDS = {
     total === 1
       ? mainMoved === undefined
         ? `Building the ${PLACE_WORDS.preview}`
-        : `Checking again: other work reached ${mainMoved}`
-      : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
+        : `Updating to latest main: other work reached ${mainMoved}`
+      : `${mainMoved === undefined ? "Building" : "Updating to latest main ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
   /**
    * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
    * build main before it (zcp takes a build after a merge only then), else to be taken.

@@ -8,7 +8,7 @@ type TitleOf = (number: number) => string | undefined;
 /** HQ's merge reasons (its protocol, Merge), each said once. */
 const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => string>> = {
   change_not_open: () => "The change is no longer open.",
-  main_moved: () => "Other work reached main since its check.",
+  main_moved: () => "Main moved since its Preview was built. Update it to latest main first.",
   build_not_passed: () => "Its Preview build has not passed.",
   conflict: () => "It conflicts with main.",
   empty: () => "It adds nothing to main.",

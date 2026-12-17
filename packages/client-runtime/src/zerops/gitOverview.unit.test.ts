@@ -172,7 +172,7 @@ it("ZV184: A repository's open changes are said as their count, each status with
     gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))]),
   ).toEqual({
     open: 3,
-    words: "2 ready to merge, 1 no longer builds on main",
+    words: "2 ready to merge, 1 doesn’t build on latest main",
     tone: "attention",
   });
 });

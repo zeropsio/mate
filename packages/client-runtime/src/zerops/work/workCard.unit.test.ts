@@ -189,13 +189,13 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
   const cases = [
     {
       ask: "fix" as const,
-      word: "No longer builds on main",
+      word: "Doesn’t build on latest main",
       press: "Ask Opal to fix it",
       check: "failed",
     },
     {
       ask: null,
-      word: "No longer builds on main",
+      word: "Doesn’t build on latest main",
       press: undefined,
       check: "failed",
     },

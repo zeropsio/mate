@@ -12,7 +12,7 @@ export const BUILD_SUMMARY_WORDS = {
     building: "on its way to the Preview",
     failed: {
       accept: "did not pass on the Preview",
-      rebuild: "did not pass on the current main",
+      rebuild: "did not pass on latest main",
       describe: "did not pass its stage check",
     },
   },

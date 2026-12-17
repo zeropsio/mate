@@ -129,8 +129,9 @@ export function changePressWords(
       return { label: "Then it merges", sentence: `Then it merges${mergeEnd}` };
     case "rebuild":
       return {
-        label: "Check again",
-        sentence: "Checks this version again; Merge waits until it passes.",
+        label: "Update to latest main",
+        sentence:
+          "Builds this change again, joined with today’s main. Merge waits until it passes.",
       };
     case "stop":
       return {
