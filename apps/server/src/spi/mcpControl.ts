@@ -33,6 +33,7 @@
  */
 import type { McpServerState, McpServerTool, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -601,6 +602,45 @@ export function codexMcpStartupSettled(update: { readonly status: string }): boo
   return update.status === "ready";
 }
 
+/**
+ * A Codex session's MCP sign-ins in flight, by the login id `mcpServer/oauth/login` answered
+ * with, until `mcpServer/oauthLogin/completed` with that id says how it ended. Matched on the id,
+ * never on the server's name: an earlier sign-in to the same server that timed out never ends a
+ * later one (rust-v0.177.1 app-server/src/request_processors/mcp_processor.rs 351–387).
+ */
+export interface CodexMcpLogins {
+  /** Waits from now on the login `loginId`: the effect it answers with is its ending. */
+  readonly started: (loginId: string) => Effect.Effect<Effect.Effect<void, Error>>;
+  /** An `mcpServer/oauthLogin/completed`'s params, as the app-server sent them. */
+  readonly completed: (params: unknown) => Effect.Effect<void>;
+}
+
+export function makeCodexMcpLogins(): CodexMcpLogins {
+  const pending = new Map<string, Deferred.Deferred<void, Error>>();
+  return {
+    started: (loginId) =>
+      Effect.sync(() => {
+        const ending = Deferred.makeUnsafe<void, Error>();
+        pending.set(loginId, ending);
+        return Deferred.await(ending);
+      }),
+    completed: (params) =>
+      Effect.suspend(() => {
+        if (!isRecord(params)) return Effect.void;
+        const loginId = optionalString(params["loginId"]);
+        const ending = loginId === undefined ? undefined : pending.get(loginId);
+        if (loginId === undefined || ending === undefined) return Effect.void;
+        pending.delete(loginId);
+        return params["success"] === true
+          ? Deferred.succeed(ending, undefined)
+          : Deferred.fail(
+              ending,
+              new Error(optionalString(params["error"]) ?? "the sign-in did not finish"),
+            );
+      }).pipe(Effect.asVoid),
+  };
+}
+
 /** `mcpServerStatus/list`'s `data` for a thread. */
 export function codexMcpLiveServers(response: unknown): McpLiveServer[] {
   const data = isRecord(response) && Array.isArray(response["data"]) ? response["data"] : [];
@@ -650,7 +690,7 @@ export interface CodexMcpRuntime {
   readonly reloadMcpServers?: Effect.Effect<void, Error> | undefined;
   /**
    * `mcpServer/oauth/login`: the authorization URL, the app-server's
-   * `mcpServer/oauthLogin/completed` for that server as `completed`, and its
+   * `mcpServer/oauthLogin/completed` for that login as `completed`, and its
    * `mcpServer/startupStatus/updated` for that server leaving the sign-in as
    * `settled`.
    */
