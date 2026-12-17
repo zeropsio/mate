@@ -63,7 +63,9 @@ export function isSetupHandoverCall(
   input: Readonly<Record<string, unknown>> | undefined,
 ): boolean {
   const action = actionOf(toolName, input);
-  return action !== undefined && DRAFT_ACTIONS.has(action) && input?.repository === RECIPE_REPO;
+  if (action === undefined || !DRAFT_ACTIONS.has(action)) return false;
+  // zcp's target is `service`; agents also write `repository`, which zcp's input carries too.
+  return input?.service === RECIPE_REPO || input?.repository === RECIPE_REPO;
 }
 
 /**

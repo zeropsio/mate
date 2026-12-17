@@ -578,7 +578,7 @@ it("ZV-DRAFTTAKEN: a description HQ answers as ready or under its stage check is
   ).toEqual([true, true, false, false]);
 });
 
-// witness: packages/shared/src/changeHandover.ts | return action !== undefined && DRAFT_ACTIONS.has(action) && input?.repository === RECIPE_REPO; → return false;
+// witness: packages/shared/src/changeHandover.ts | return input?.service === RECIPE_REPO || input?.repository === RECIPE_REPO; → return false;
 it("ZV-SETUPHANDOVER: An open-change or describe-change aimed at the setup repository hands over no Draft: its refusal is no Draft's and its row names the setup change; breaks: a setup change's needless describe stands as Draft needs attention under its Live card, with a press asking the Mate to fix nothing, and its row says it described a Draft", () => {
   const refused = (input: Record<string, unknown>) =>
     refusedChangeOfCall({
@@ -593,7 +593,15 @@ it("ZV-SETUPHANDOVER: An open-change or describe-change aimed at the setup repos
   const setup = { action: "describe-change", repository: "group", branch: "setup/cache" };
   expect(refused(setup)).toBeUndefined();
   expect(refused({ ...setup, action: "open-change" })).toBeUndefined();
+  expect(
+    refused({ action: "open-change", service: "group", branch: "setup/cache" }),
+  ).toBeUndefined();
   expect(refused({ ...setup, repository: "shop" })).toMatchObject({ error: expect.any(String) });
+  expect(
+    refused({ action: "describe-change", service: "shop", branch: "setup/cache" }),
+  ).toMatchObject({
+    error: expect.any(String),
+  });
   expect(workflowActionWords(setup)?.done).toBe("Checked the setup change");
   expect(workflowActionWords({ ...setup, repository: "shop" })?.done).toBe("Described the Draft");
 });
