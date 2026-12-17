@@ -392,6 +392,7 @@ export function flowReleaseOf(release: Release): FlowRelease {
     taggedAt: release.at,
     by: release.by,
     ...(release.history === undefined ? {} : { history: release.history }),
+    ...(release.effects === undefined ? {} : { effects: release.effects }),
     ...(release.rollbackOf === null ? {} : { rollbackOf: release.rollbackOf }),
   };
 }
@@ -400,6 +401,8 @@ export function flowReleaseOf(release: Release): FlowRelease {
 export interface FlowRelease {
   readonly problems?: Release["problems"] | undefined;
   readonly history?: Release["history"];
+  /** What it does to its production besides its deploys (`Release.effects`); absent: not known. */
+  readonly effects?: Release["effects"];
   readonly tag: string;
   readonly verdict: ReleaseVerdict;
   /** Why HQ refused it, when it did. */

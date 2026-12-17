@@ -186,6 +186,20 @@ export const ReleaseHistory = Schema.Struct({
 export type ReleaseHistory = typeof ReleaseHistory.Type;
 
 /**
+ * One thing the plan a release was approved with does to its production besides its deploys
+ * (`Release.effects`): a creation, by its service and the type it runs, or a settings change of a
+ * service production runs. `kind` is read as a word, so a kind a later HQ adds decodes and is left
+ * unsaid rather than failing the whole release.
+ */
+export const ReleaseEffect = Schema.Struct({
+  kind: Schema.String,
+  service: Schema.String,
+  type: Schema.optionalKey(Schema.String),
+  changes: Schema.optionalKey(Schema.Array(HqSettingChange)),
+});
+export type ReleaseEffect = typeof ReleaseEffect.Type;
+
+/**
  * A release as HQ records it: its name, the recipe repository's `main` head it tags, what it lists,
  * who asked for it and when, HQ's verdict — the reason beside a refusal, none beside an approval —
  * and, for a rollback, the release it goes back to.
@@ -203,6 +217,11 @@ export const Release = Schema.Struct({
   rollbackOf: Schema.NullOr(ReleaseTag),
   /** Older releases have no recorded membership; absence does not trigger a Git read. */
   history: Schema.optionalKey(ReleaseHistory),
+  /**
+   * What the plan it was approved with does to its production besides its deploys, creations
+   * first; `[]` for none. Absent from an HQ before it: not known, never none.
+   */
+  effects: Schema.optionalKey(Schema.Array(ReleaseEffect)),
 }).check(Schema.makeFilter(releaseTargetMatches));
 export type Release = typeof Release.Type;
 
