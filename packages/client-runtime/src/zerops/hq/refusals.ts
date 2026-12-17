@@ -413,6 +413,8 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   build_open: "Its Preview is building already. Wait for it to finish.",
   change_merging: "It is being merged right now.",
   mate_gone: "Its Mate is gone, so nothing can build it.",
+  mate_repairs: "Its Mate is fixing it, so it cannot be merged yet.",
+  core_judging: "HQ is merging it by itself, so there is nothing to merge here yet.",
   mate_cannot_preview: "Its Mate does not build Previews, so it cannot be accepted here.",
   mate_needs_update: "Its Mate needs an update before it can take this change.",
   base_not_accepted: "Its base has not been accepted. Accept that change first.",
