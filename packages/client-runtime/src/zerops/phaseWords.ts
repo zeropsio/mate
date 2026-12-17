@@ -640,16 +640,31 @@ export function notCarriedLines(left: ReadonlyArray<SettingLeft>): ReadonlyArray
           key,
           words: `${service} keeps its own ${names(({ field }) => field.replace(/^variables\./u, ""))}: a release never replaces a value Production holds.`,
         };
-      case "unsupported":
+      case "unsupported": {
+        // A variable Production lacks is one no release adds; every other field one no release changes.
+        const added = entries.filter(({ field }) => field.startsWith("variables."));
+        const changed = entries.filter(({ field }) => !field.startsWith("variables."));
+        const label = ({ field }: SettingLeft) => settingLabel(field);
+        const unique = (some: ReadonlyArray<SettingLeft>) =>
+          listWords([...new Set(some.map(label))]);
         return {
           key,
-          words: `A release doesn't change ${service}'s ${names(({ field }) => settingLabel(field))}.`,
+          words: [
+            changed.length > 0 ? `A release doesn't change ${service}'s ${unique(changed)}.` : "",
+            added.length > 0
+              ? `${service}'s ${unique(added)} ${oneOrMany(new Set(added.map(label)).size, "isn't", "aren't")} added by a release.`
+              : "",
+          ]
+            .filter((words) => words !== "")
+            .join(" "),
         };
+      }
       case "unread": {
         const them = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "them");
+        const they = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "they");
         return {
           key,
-          words: `HQ can't tell whether the setup changed ${service}'s ${names(({ field }) => settingLabel(field))}, so this release leaves ${them} as Production runs ${them}.`,
+          words: `HQ can't tell whether the setup changed ${service}'s ${names(({ field }) => settingLabel(field))}, so this release leaves ${them} as Production runs ${them}. If ${they} should change, set ${them} on ${service} in the Platform.`,
         };
       }
     }

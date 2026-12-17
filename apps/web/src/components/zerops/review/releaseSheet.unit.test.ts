@@ -450,7 +450,7 @@ it("RV-UNTOLD-SAID: A sheet says its parts that run a version no release made wh
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |     const key = `left:${entry.service}:${entry.why}`; →     const key = `left:${entry.service}:${entry.why}:${entry.field}`;
-it("RV-NOTCARRIED: A reviewed release's sheet names before its press each setting it changes on a service Production runs, then what the setup changed that it leaves as Production runs it, and why, in one line per service and reason, keyed by that, naming each variable a service holds by its key and every other field by a person's name for it, never by its path or code spelling; breaks: two variables of one service print the same line twice under one key, a merged setup change's setting never reaches Production and nothing says so before Release, or the sheet speaks in field paths", () => {
+it("RV-NOTCARRIED: A reviewed release's sheet names before its press each setting it changes on a service Production runs, then what the setup changed that it leaves as Production runs it, and why, in one line per service and reason, keyed by that, naming each variable a service holds by its key, a variable Production lacks as one no release adds, and every other field by a person's name for it, never by its path or code spelling; breaks: two variables of one service print the same line twice under one key, a merged setup change's setting never reaches Production and nothing says so before Release, or the sheet speaks in field paths", () => {
   const sha = "a".repeat(40);
   const said = releaseSettingsSaid({
     hash: "b".repeat(64),
@@ -484,14 +484,14 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
     "queue stays as it runs: a release can't make a running service highly available.",
     "search stays on version 8.1: a release can't move a running service to version 9.0.",
     "api keeps its own STRIPE_KEY and DATABASE_URL: a release never replaces a value Production holds.",
-    "A release doesn't change api's ports, secret variables, nfs mount path and SENTRY_DSN variable.",
+    "A release doesn't change api's ports, secret variables and nfs mount path. api's SENTRY_DSN variable isn't added by a release.",
   ]);
   expect(new Set(said.map(({ key }) => key)).size).toBe(said.length);
   expect(releaseSettingsSaid(undefined)).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |         const them = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "them"); →         const them = "it";
-it("RV-UNREAD: A reviewed release that can't tell what the setup changed, because the setup Production last took no longer reads, names on its sheet, one line per service, each setting it leaves as Production runs it, and says so; breaks: the sheet throws on the reason, or a person releases believing the setup's settings went out", () => {
+it("RV-UNREAD: A reviewed release that can't tell what the setup changed, because the setup Production last took no longer reads, names on its sheet, one line per service, each setting it leaves as Production runs it, says so, and where the person sets it if it should change; breaks: the sheet throws on the reason, or a person releases believing the setup's settings went out", () => {
   const said = releaseSettingsSaid({
     hash: "b".repeat(64),
     vault: { state: "known", gaps: [] },
@@ -509,8 +509,8 @@ it("RV-UNREAD: A reviewed release that can't tell what the setup changed, becaus
     ],
   });
   expect(said.map(({ words }) => words)).toEqual([
-    "HQ can't tell whether the setup changed api's minimum containers and maximum containers, so this release leaves them as Production runs them.",
-    "HQ can't tell whether the setup changed cache's eviction policy, so this release leaves it as Production runs it.",
+    "HQ can't tell whether the setup changed api's minimum containers and maximum containers, so this release leaves them as Production runs them. If they should change, set them on api in the Platform.",
+    "HQ can't tell whether the setup changed cache's eviction policy, so this release leaves it as Production runs it. If it should change, set it on cache in the Platform.",
   ]);
 });
 
