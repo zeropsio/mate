@@ -832,6 +832,10 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       } catch {
         return yield* fail(operation, "Paste the whole address from the browser's address bar.");
       }
+      // An address with no code is no landing: the sign-in waits on, for the person to paste again.
+      if (!landed.searchParams.has("code")) {
+        return yield* fail(operation, `${flow.name} didn't sign in: ${landingRefusal(landed)}.`);
+      }
       yield* complete(operation, flow, landed);
       return yield* list(operation, input.threadId);
     });

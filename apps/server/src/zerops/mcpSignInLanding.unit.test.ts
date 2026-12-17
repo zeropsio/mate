@@ -229,6 +229,38 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/mcp/McpServers.ts | if (!landed.searchParams.has("code")) { → if (false) {
+it.effect(
+  "RH-PASTEAGAIN: A pasted address that carries the sign-in's state but no code is refused and leaves the sign-in waiting, so the address pasted next signs in; breaks: one wrong paste ends the sign-in and the person must start over at the provider",
+  () =>
+    Effect.gen(function* () {
+      const { mcp, release } = yield* signingIn;
+      const started = yield* mcp.signIn({ name, threadId });
+      if (started.kind !== "open") return yield* Effect.die("no page");
+      const waiter = yield* Effect.forkChild(
+        mcp.awaitSignIn({ name, flow: started.flow, threadId }),
+      );
+      const wrong = yield* Effect.flip(
+        mcp.finishSignIn({ name, flow: started.flow, landed: landing("s1", {}).href, threadId }),
+      );
+      yield* Deferred.succeed(release, undefined);
+      const right = yield* Effect.exit(
+        mcp.finishSignIn({
+          name,
+          flow: started.flow,
+          landed: landing("s1", { code: "c1" }).href,
+          threadId,
+        }),
+      );
+      const heard = yield* Fiber.await(waiter);
+      expect([wrong.detail, Exit.isSuccess(right), Exit.isSuccess(heard)]).toEqual([
+        "figma didn't sign in: that address carries no sign-in code.",
+        true,
+        true,
+      ]);
+    }),
+);
+
 const codexLogin = ProviderInstanceId.make("codex");
 const codexConfig = "/home/.codex/config.toml";
 
