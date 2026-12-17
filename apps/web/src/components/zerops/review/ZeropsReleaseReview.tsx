@@ -1384,7 +1384,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       <>
         <HqProblems asked={asksMate} problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
-        {offered ? settings.map((words) => <SheetLine key={words} words={words} />) : null}
+        {offered ? settings.map(({ key, words }) => <SheetLine key={key} words={words} />) : null}
         {offered ? <ReleaseAskFoot view={props.ask} /> : null}
         {/* A step that failed says why itself: said here only where none did. */}
         {stopped === undefined || stoppedAt !== undefined ? null : (

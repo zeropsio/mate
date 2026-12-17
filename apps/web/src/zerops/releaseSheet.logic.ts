@@ -22,10 +22,11 @@ import type {
 
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
-  notCarriedSaid,
+  notCarriedLines,
   owedSettingsSaid,
   settingsChangeSaid,
   type NamingWords,
+  type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
@@ -82,7 +83,7 @@ export function wordsNaming(sentence: string): Words {
  */
 export function releaseSettingsSaid(
   plan: ReleaseSheetServicePlan | undefined,
-): ReadonlyArray<string> {
+): ReadonlyArray<SettingLine> {
   if (plan === undefined) return [];
   return [
     ...plan.operations.flatMap((operation) => {
@@ -90,11 +91,25 @@ export function releaseSettingsSaid(
       const fresh = operation.changes.filter((change) => change.owed !== true);
       const owed = operation.changes.filter((change) => change.owed === true);
       return [
-        ...(fresh.length > 0 ? [`${settingsChangeSaid(operation.service, fresh)}.`] : []),
-        ...(owed.length > 0 ? [`${owedSettingsSaid(operation.service, owed)}.`] : []),
+        ...(fresh.length > 0
+          ? [
+              {
+                key: `changes:${operation.service}`,
+                words: `${settingsChangeSaid(operation.service, fresh)}.`,
+              },
+            ]
+          : []),
+        ...(owed.length > 0
+          ? [
+              {
+                key: `owed:${operation.service}`,
+                words: `${owedSettingsSaid(operation.service, owed)}.`,
+              },
+            ]
+          : []),
       ];
     }),
-    ...(plan.notCarried ?? []).map(notCarriedSaid),
+    ...notCarriedLines(plan.notCarried ?? []),
   ];
 }
 

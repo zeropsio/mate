@@ -527,18 +527,34 @@ const SETTING_LABELS: {
   minContainers: { label: "minimum containers" },
   maxContainers: { label: "maximum containers" },
   ports: { label: "ports" },
+  envSecrets: { label: "secret variables" },
+  mode: { label: "mode" },
+  priority: { label: "start order" },
+  enableSubdomainAccess: { label: "subdomain access" },
+  buildFromGit: { label: "repository it builds from" },
+  zeropsSetup: { label: "build setup" },
+  envIsolation: { label: "variable isolation" },
+  sshIsolation: { label: "SSH isolation" },
+  objectStorageSize: { label: "storage size", unit: "GB" },
+  objectStoragePolicy: { label: "storage policy" },
+  objectStorageRawPolicy: { label: "storage policy" },
 };
 
+/** A field's own name as words: `minFreeRamGB` reads "min free ram gb". */
+const spoken = (name: string): string => name.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase();
+
 /**
- * A setup field's name for a person: its label; another of the scaling profile's settings, or of its
- * scaling, by what it is; any other field as a setting of the service's setup, never by its name.
+ * A setup field's name for a person: its label; another of the scaling profile's settings by the name
+ * the service gives it ("maxmemory-samples setting"), a variable by its key; any other field by its own
+ * name in words, never by its path or its code spelling.
  */
 const settingLabel = (field: string): string => {
   const known = SETTING_LABELS[field]?.label;
   if (known !== undefined) return known;
-  if (field.startsWith("profileOverrides.")) return "profile settings";
-  if (field.startsWith("verticalAutoscaling.")) return "scaling";
-  return "setup settings";
+  if (field.startsWith("profileOverrides."))
+    return `${field.slice("profileOverrides.".length)} setting`;
+  if (field.startsWith("variables.")) return `${field.slice("variables.".length)} variable`;
+  return spoken(field.slice(field.lastIndexOf(".") + 1));
 };
 
 /** A setting's value for a person, in its field's unit: unset is the default, a switch on or off. */
@@ -570,27 +586,67 @@ export function settingsChangeSaid(service: string, changes: ReadonlyArray<Setti
   )}`;
 }
 
-/** The settings a release carries again because Production's last release could not write them. */
-export function owedSettingsSaid(service: string, changes: ReadonlyArray<SettingChange>): string {
-  return `Changes ${service}'s ${listWords(
+/** One service's settings and the values a release sets them to: "cache's eviction policy to noeviction". */
+export function settingsSetSaid(
+  service: string,
+  changes: ReadonlyArray<Pick<SettingChange, "field" | "to">>,
+): string {
+  return `${service}'s ${listWords(
     changes.map(({ field, to }) => `${settingLabel(field)} to ${settingValue(to, field)}`),
-  )} (the last release couldn't)`;
+  )}`;
 }
 
-/** A setting the setup changed that a release leaves as Production runs it, and why, before its press. */
-export function notCarriedSaid({ service, field, from, to, why }: SettingLeft): string {
-  switch (why) {
-    case "variant": {
-      const runs = variantWords(from);
-      return `${service} stays ${runs ?? "as it runs"}: a release can't make a running service ${variantWords(to) ?? "another kind"}.`;
-    }
-    case "version":
-      return `${service} stays on ${versionWords(from)}: a release can't move a running service to ${versionWords(to)}.`;
-    case "held-value":
-      return `${service} keeps the values it holds: a release never replaces a value Production holds.`;
-    case "unsupported":
-      return `A release doesn't change ${service}'s ${settingLabel(field)}.`;
+/** The settings a release carries again because Production's last release could not write them. */
+export function owedSettingsSaid(service: string, changes: ReadonlyArray<SettingChange>): string {
+  return `Changes ${settingsSetSaid(service, changes)} (the last release couldn't)`;
+}
+
+/** A line of the release sheet, keyed by what it says of which service, never by its words. */
+export interface SettingLine {
+  readonly key: string;
+  readonly words: string;
+}
+
+/**
+ * What the setup changed that a release leaves as Production runs it, and why, before its press: one
+ * line per service and reason, naming each variable a service holds by its key and each other field
+ * by its label, each once.
+ */
+export function notCarriedLines(left: ReadonlyArray<SettingLeft>): ReadonlyArray<SettingLine> {
+  const groups = new Map<string, Array<SettingLeft>>();
+  for (const entry of left) {
+    const key = `left:${entry.service}:${entry.why}`;
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
+  return [...groups].map(([key, entries]) => {
+    const { service, from, to, why } = entries[0]!;
+    const names = (each: (entry: SettingLeft) => string) =>
+      listWords([...new Set(entries.map(each))]);
+    switch (why) {
+      case "variant": {
+        const runs = variantWords(from);
+        return {
+          key,
+          words: `${service} stays ${runs ?? "as it runs"}: a release can't make a running service ${variantWords(to) ?? "another kind"}.`,
+        };
+      }
+      case "version":
+        return {
+          key,
+          words: `${service} stays on ${versionWords(from)}: a release can't move a running service to ${versionWords(to)}.`,
+        };
+      case "held-value":
+        return {
+          key,
+          words: `${service} keeps its own ${names(({ field }) => field.replace(/^variables\./u, ""))}: a release never replaces a value Production holds.`,
+        };
+      case "unsupported":
+        return {
+          key,
+          words: `A release doesn't change ${service}'s ${names(({ field }) => settingLabel(field))}.`,
+        };
+    }
+  });
 }
 
 /** What no release changes on Production's running service, as a merged setup change says it. */

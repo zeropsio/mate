@@ -449,8 +449,8 @@ it("RV-UNTOLD-SAID: A sheet says its parts that run a version no release made wh
   ).toEqual([true, true, false, false, false, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/phaseWords.ts |       return `${service} stays ${runs ?? "as it runs"}: a release can't make a running service ${variantWords(to) ?? "another kind"}.`; →       return `${service} stays ${String(from)}: a release can't make a running service ${String(to)}.`;
-it("RV-NOTCARRIED: A reviewed release's sheet names before its press each setting it changes on a service Production runs, then each setting the setup changed that it leaves as Production runs it, and why, in a person's words, never by a setting's or a variable's own name; breaks: a merged setup change's setting never reaches Production and nothing says so before Release", () => {
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |     const key = `left:${entry.service}:${entry.why}`; →     const key = `left:${entry.service}:${entry.why}:${entry.field}`;
+it("RV-NOTCARRIED: A reviewed release's sheet names before its press each setting it changes on a service Production runs, then what the setup changed that it leaves as Production runs it, and why, in one line per service and reason, keyed by that, naming each variable a service holds by its key and every other field by a person's name for it, never by its path or code spelling; breaks: two variables of one service print the same line twice under one key, a merged setup change's setting never reaches Production and nothing says so before Release, or the sheet speaks in field paths", () => {
   const sha = "a".repeat(40);
   const said = releaseSettingsSaid({
     hash: "b".repeat(64),
@@ -471,20 +471,45 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
       { service: "queue", field: "type", from: null, to: "ha", why: "variant" },
       { service: "search", field: "type", from: "8.1", to: "9.0", why: "version" },
       { service: "api", field: "variables.STRIPE_KEY", from: null, to: null, why: "held-value" },
+      { service: "api", field: "variables.DATABASE_URL", from: null, to: null, why: "held-value" },
       { service: "api", field: "ports", from: null, to: [{ port: 8080 }], why: "unsupported" },
       { service: "api", field: "envSecrets", from: null, to: {}, why: "unsupported" },
+      { service: "api", field: "nfsMountPath", from: null, to: "/data", why: "unsupported" },
+      { service: "api", field: "variables.SENTRY_DSN", from: null, to: "x", why: "unsupported" },
     ],
   });
-  expect(said).toEqual([
+  expect(said.map(({ words }) => words)).toEqual([
     "Changes cache's eviction policy from allkeys-lru to noeviction and maximum containers from the default to 3.",
     "db stays single-node: a release can't make a running service highly available.",
     "queue stays as it runs: a release can't make a running service highly available.",
     "search stays on version 8.1: a release can't move a running service to version 9.0.",
-    "api keeps the values it holds: a release never replaces a value Production holds.",
-    "A release doesn't change api's ports.",
-    "A release doesn't change api's setup settings.",
+    "api keeps its own STRIPE_KEY and DATABASE_URL: a release never replaces a value Production holds.",
+    "A release doesn't change api's ports, secret variables, nfs mount path and SENTRY_DSN variable.",
   ]);
+  expect(new Set(said.map(({ key }) => key)).size).toBe(said.length);
   expect(releaseSettingsSaid(undefined)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |   return unit === "%" ? `${String(value)}%` : `${String(value)} ${unit}`; →   return String(value);
+it("RV-UNITS: A reviewed release's sheet says a setting's value in the unit it is set in, a percentage with its sign; breaks: the sheet reads that a release sets a service's minimum RAM from 0.5 to 1, of nothing", () => {
+  const said = releaseSettingsSaid({
+    hash: "b".repeat(64),
+    vault: { state: "known", gaps: [] },
+    operations: [
+      {
+        kind: "settings",
+        service: "api",
+        changes: [
+          { field: "verticalAutoscaling.minRam", from: 0.5, to: 1 },
+          { field: "verticalAutoscaling.minFreeRamPercent", from: null, to: 20 },
+        ],
+      },
+    ],
+    notCarried: [],
+  });
+  expect(said.map(({ words }) => words)).toEqual([
+    "Changes api's minimum RAM from 0.5 GB to 1 GB and free RAM kept from the default to 20%.",
+  ]);
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |       const fresh = operation.changes.filter((change) => change.owed !== true); →       const fresh = operation.changes;
@@ -509,7 +534,7 @@ it("RV-OWED: A reviewed release's sheet says in a line of its own each setting i
     ],
     notCarried: [],
   });
-  expect(said).toEqual([
+  expect(said.map(({ words }) => words)).toEqual([
     "Changes cache's maximum containers from the default to 3.",
     "Changes cache's eviction policy to noeviction (the last release couldn't).",
   ]);
