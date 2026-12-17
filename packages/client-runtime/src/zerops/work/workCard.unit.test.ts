@@ -2199,7 +2199,7 @@ it("WSA-BEHIND-MAIN-CARD: A change behind main holds its card with Update and me
   expect(hold?.also).toEqual({ act: "update-preview", label: "Update Preview", look: "secondary" });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | ...(change.live === undefined ? {} : { live: change.live }), → ...(change.live === undefined ? { live: null } : { live: change.live }),
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | ...(change.live === undefined ? {} : { live: change.live }), → ...(change.live === undefined ? { live: { tag: "" } } : { live: change.live }),
 it("WSA-LIVE-UNTAGGED: Work HQ calls live whose release HQ does not name stands live and folds to Merged #N · Live, its card saying its users have it; breaks: live work without a tag draws the ended card", () => {
   const process = workMoment(
     { mate: lark, owner: dana },
