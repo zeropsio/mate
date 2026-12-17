@@ -603,6 +603,55 @@ export function codexMcpStartupSettled(update: { readonly status: string }): boo
 }
 
 /**
+ * A Codex session's waiters on a server's `mcpServer/startupStatus/updated` reading ready
+ * (`codexMcpStartupSettled`), by the server's name. A waiter is armed before the call that
+ * restarts the server, which answers before the server is rebuilt: a login restarts it before
+ * it says it completed, and `config/mcpServer/reload` only schedules the rebuild (rust-v0.177.1
+ * core/src/session/config_refresh.rs 290–320, `schedule_mcp_prewarm`).
+ */
+export interface CodexMcpReadiness {
+  /** A waiter on `name` from now: `ready` once it came back ready; `disarm` drops it. */
+  readonly arm: (name: string) => Effect.Effect<{
+    readonly ready: Effect.Effect<void>;
+    readonly disarm: Effect.Effect<void>;
+  }>;
+  /** One of the session's `mcpServer/startupStatus/updated`. */
+  readonly heard: (update: {
+    readonly name: string;
+    readonly status: string;
+  }) => Effect.Effect<void>;
+}
+
+export function makeCodexMcpReadiness(): CodexMcpReadiness {
+  const waiting = new Map<string, Set<Deferred.Deferred<void>>>();
+  return {
+    arm: (name) =>
+      Effect.sync(() => {
+        const receipt = Deferred.makeUnsafe<void>();
+        const waiters = waiting.get(name) ?? new Set();
+        waiters.add(receipt);
+        waiting.set(name, waiters);
+        return {
+          ready: Deferred.await(receipt),
+          disarm: Effect.sync(() => {
+            waiters.delete(receipt);
+            if (waiters.size === 0 && waiting.get(name) === waiters) waiting.delete(name);
+          }),
+        };
+      }),
+    heard: (update) =>
+      Effect.suspend(() => {
+        const waiters = waiting.get(update.name);
+        if (waiters === undefined || !codexMcpStartupSettled(update)) return Effect.void;
+        waiting.delete(update.name);
+        return Effect.forEach(waiters, (receipt) => Deferred.succeed(receipt, undefined), {
+          discard: true,
+        });
+      }),
+  };
+}
+
+/**
  * A Codex session's MCP sign-ins in flight, by the login id `mcpServer/oauth/login` answered
  * with, until `mcpServer/oauthLogin/completed` with that id says how it ended. Matched on the id,
  * never on the server's name: an earlier sign-in to the same server that timed out never ends a
@@ -706,6 +755,8 @@ export interface CodexMcpRuntime {
     | undefined;
   /** `codex mcp logout`, with the session's own binary and home. */
   readonly logoutMcpServer?: ((name: string) => Effect.Effect<void, Error>) | undefined;
+  /** The session's waiters on its servers coming back ready. */
+  readonly mcpReadiness?: CodexMcpReadiness | undefined;
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -760,6 +811,25 @@ const codexReload = (runtimes: ReadonlyArray<CodexMcpRuntime>, name: string): Mc
     server: name,
   });
 
+/**
+ * `codexReload` after a sign-in: each session answers once its server `name` came back ready
+ * from the reload, armed before it, since the reload answers before the rebuild. Until then the
+ * session's status still reads needs-auth.
+ */
+const codexReloadSignedIn = (runtimes: ReadonlyArray<CodexMcpRuntime>, name: string): McpRefresh =>
+  refreshEach(
+    runtimes,
+    ({ reloadMcpServers: reload, mcpReadiness: readiness }) =>
+      reload === undefined || readiness === undefined
+        ? (reload ?? Effect.void)
+        : Effect.acquireUseRelease(
+            readiness.arm(name),
+            ({ ready }) => reload.pipe(Effect.andThen(ready)),
+            ({ disarm }) => disarm,
+          ),
+    { agent: "codex", server: name },
+  );
+
 export function codexMcpControl(sessions: {
   readonly get: (threadId: ThreadId) => McpSession<CodexMcpRuntime> | undefined;
   readonly all: () => ReadonlyArray<McpSession<CodexMcpRuntime>>;
@@ -790,7 +860,9 @@ export function codexMcpControl(sessions: {
               // Its own app-server refreshes its threads on the completed login (rust-v0.177.1
               // app-server/src/request_processors/mcp_processor.rs 366–369,
               // `invalidate_mcp_runtimes_for`); every other session reloads to use the tokens.
-              refresh: Effect.suspend(() => codexReload(othersThan(sessions.all(), signing), name)),
+              refresh: Effect.suspend(() =>
+                codexReloadSignedIn(othersThan(sessions.all(), signing), name),
+              ),
               // That refresh restarts the server asynchronously, after the token is stored: its
               // status reads needs-auth until the startup status says it came back.
               settled,

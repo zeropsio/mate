@@ -101,7 +101,7 @@ const signInAndRefresh = (control: ProviderAdapterMcp, threadId: ThreadId) =>
     yield* started.refresh;
   });
 
-// witness: apps/server/src/spi/mcpControl.ts | refresh: Effect.suspend(() => codexReload(othersThan(sessions.all(), signing), name)), → refresh: Effect.suspend(() => codexReload(unprofiled(sessions.all()), name)),
+// witness: apps/server/src/spi/mcpControl.ts | codexReloadSignedIn(othersThan(sessions.all(), signing), name), → codexReloadSignedIn(unprofiled(sessions.all()), name),
 it.effect(
   "SP-CREWREFRESH: A sign-in finished in one Codex session reloads every other running session of that login, a crewmate's included, so each uses the new sign-in; breaks: the crew's builders keep asking to sign in after the person did",
   () =>

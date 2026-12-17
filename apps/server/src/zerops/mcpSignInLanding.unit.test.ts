@@ -4,7 +4,6 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
-  type McpServerState,
   type McpServersList,
 } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -22,7 +21,14 @@ import * as ServerConfig from "../config.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { McpLive, type McpSignInTarget } from "../spi/mcpLive.ts";
+import {
+  codexMcpControl,
+  makeCodexMcpReadiness,
+  McpLive,
+  type CodexMcpReadiness,
+  type CodexMcpRuntime,
+  type McpSignInTarget,
+} from "../spi/mcpLive.ts";
 import * as McpServers from "./mcp/McpServers.ts";
 import type { McpFileStore } from "./mcp/mcpFileStore.ts";
 import { resolveZeropsEnvironment } from "./ZeropsEnvironment.ts";
@@ -264,67 +270,72 @@ it.effect(
 const codexLogin = ProviderInstanceId.make("codex");
 const codexConfig = "/home/.codex/config.toml";
 
-/** How a running session reports the server, until a test changes it. */
-interface Report {
-  state: McpServerState;
-  signedIn: boolean;
+/** A running session of the Codex login: its server signed in once it came back ready. */
+interface CodexSession {
+  ready: boolean;
+  readonly readiness: CodexMcpReadiness;
 }
 
 /**
- * The service over a Codex login whose config has the server and whose running session asks for
- * a sign-in, as `report` says. Its sign-in's token is stored when `finished` is, and the session's
- * server comes back from it on `receipt`. With `crew`, a crewmate's session of the login asks too
- * until the sign-in's refresh reaches it, once `refreshed` lets it.
+ * The service over a Codex login whose config has the server, the login's sessions run by its
+ * own MCP control: the signing session and, with `crew`, a crewmate's. Each session's server
+ * asks for a sign-in until `cameBack` says it restarted ready, as Codex's startup status does
+ * once the server took the token. The sign-in's token is stored when `finished` is.
  */
 const settling = (withCrew: boolean) =>
   Effect.gen(function* () {
     const finished = yield* Deferred.make<void>();
-    const receipt = yield* Deferred.make<void>();
-    const refreshed = yield* Deferred.make<void>();
-    const report: Report = { state: "needs-auth", signedIn: false };
-    const crew: Report = { state: "needs-auth", signedIn: false };
-    const sessions = () =>
-      [report, ...(withCrew ? [crew] : [])].map((each) => [
-        { name, state: each.state, signedIn: each.signedIn },
-      ]);
+    const signing: CodexSession = { ready: false, readiness: makeCodexMcpReadiness() };
+    const crew: CodexSession = { ready: false, readiness: makeCodexMcpReadiness() };
+    const runtime = (session: CodexSession): CodexMcpRuntime => ({
+      listMcpServers: Effect.sync(() => ({
+        data: [
+          {
+            name,
+            runtimeStatus: session.ready ? "connected" : "authenticationRequired",
+            authStatus: session.ready ? "oAuth" : "notLoggedIn",
+          },
+        ],
+      })),
+      reloadMcpServers: Effect.void,
+      mcpReadiness: session.readiness,
+      loginMcpServer: () =>
+        Effect.gen(function* () {
+          const settle = yield* session.readiness.arm(name);
+          const authorize = new URL("https://figma.example/oauth/authorize");
+          authorize.searchParams.set("redirect_uri", "http://127.0.0.1:40123/callback");
+          authorize.searchParams.set("state", "s1");
+          return {
+            authorizationUrl: authorize.href,
+            completed: Deferred.succeed(finished, undefined).pipe(Effect.asVoid),
+            settled: settle.ready,
+          };
+        }),
+    });
+    const sessions = [
+      { id: threadId, runtime: runtime(signing), profiled: false },
+      ...(withCrew ? [{ id: "thread-crew", runtime: runtime(crew), profiled: true }] : []),
+    ];
+    const control = codexMcpControl({
+      get: (id) => sessions.find((session) => session.id === id),
+      all: () => sessions,
+    });
+    const signInThrough = control.signIn;
+    if (signInThrough === undefined) return yield* Effect.die("Codex has no sign-in");
     const live = yield* McpLive.pipe(
       Effect.provide(
         Layer.mock(McpLive)({
           installedDrivers: Effect.succeed([ProviderDriverKind.make("codex")]),
           status: () => Effect.succeed(undefined),
-          statusAll: Effect.sync(() => [
-            {
-              instanceId: codexLogin,
-              driver: ProviderDriverKind.make("codex"),
-              sessions: sessions(),
-            },
+          statusAll: Effect.map(control.statusAll, (servers) => [
+            { instanceId: codexLogin, driver: ProviderDriverKind.make("codex"), sessions: servers },
           ]),
           instanceOf: () => Effect.succeed(codexLogin),
-          signIn: () => {
-            const authorize = new URL("https://figma.example/oauth/authorize");
-            authorize.searchParams.set("redirect_uri", page);
-            authorize.searchParams.set("state", "s1");
-            return Effect.succeed({
-              instanceId: codexLogin,
-              started: {
-                kind: "open" as const,
-                url: authorize.href,
-                finish: () => Deferred.succeed(finished, undefined),
-                live: Effect.succeed(true),
-                refresh: withCrew
-                  ? Deferred.await(refreshed).pipe(
-                      Effect.andThen(
-                        Effect.sync(() => {
-                          crew.state = "connected";
-                          crew.signedIn = true;
-                        }),
-                      ),
-                    )
-                  : Effect.void,
-                settled: Deferred.await(receipt),
-              },
-            });
-          },
+          signIn: () =>
+            signInThrough(threadId, name, page).pipe(
+              Effect.map((started) => ({ instanceId: codexLogin, started })),
+              Effect.orDie,
+            ),
         }),
       ),
     );
@@ -342,6 +353,7 @@ const settling = (withCrew: boolean) =>
       files,
       live,
       signInPage: page,
+      relay: () => Effect.void,
       newId: Effect.succeed("flow-1"),
       paths: Effect.succeed({
         cwd: "/work",
@@ -359,14 +371,20 @@ const settling = (withCrew: boolean) =>
     const signedIn = Effect.gen(function* () {
       const started = yield* mcp.signIn({ name, instanceId: codexLogin });
       if (started.kind !== "open") return yield* Effect.die("the sign-in didn't open");
-      const done = yield* Effect.forkChild(
+      // Detached: what follows the token can't be interrupted, so a case's end never waits on it.
+      const done = yield* Effect.forkDetach(
         mcp.finishSignIn({ name, flow: started.flow, landed: landing("s1", { code: "c1" }).href }),
       );
       yield* Deferred.await(finished);
       for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
       return done;
     });
-    return { mcp, signedIn, receipt, refreshed, report };
+    const cameBack = (session: CodexSession) =>
+      Effect.suspend(() => {
+        session.ready = true;
+        return session.readiness.heard({ name, status: "ready" });
+      });
+    return { mcp, signedIn, signing, crew, cameBack };
   });
 
 /** The Codex login's verdict on the server in a list the service returned. */
@@ -378,11 +396,9 @@ it.effect(
   "RH-SIGNINSETTLE: After a sign-in stores the token, the list it answers with is read once the signing session's server came back from the sign-in, so a server that asked for one until then reads signed in; breaks: right after a Codex sign-in the card and Tools offer Sign in again",
   () =>
     Effect.gen(function* () {
-      const { signedIn, receipt, report } = yield* settling(false);
+      const { signedIn, signing, cameBack } = yield* settling(false);
       const done = yield* signedIn;
-      report.state = "connected";
-      report.signedIn = true;
-      yield* Deferred.succeed(receipt, undefined);
+      yield* cameBack(signing);
       expect(verdictOf(yield* Fiber.join(done))).toEqual([
         { instanceId: codexLogin, signIn: "signed-in" },
       ]);
@@ -405,20 +421,20 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/mcp/McpServers.ts | yield* Effect.all([flow.start.refresh, settled], { concurrency: 2, discard: true }); → yield* Effect.all([Effect.forkDetach(flow.start.refresh), settled], { concurrency: 2, discard: true });
+// witness: apps/server/src/spi/mcpControl.ts | ({ ready }) => reload.pipe(Effect.andThen(ready)), → () => reload,
 it.effect(
-  "RH-SIGNINCREW: After a sign-in stores the token, the list it answers with is read once the login's other sessions, a crewmate's included, took the token, so the whole login reads signed in; breaks: after signing in for a Codex crew the card offers Sign in again for the login just signed in",
+  "RH-SIGNINCREW: After a sign-in stores the token, the list it answers with is read once each of the login's other sessions, a crewmate's included, reloaded and its server came back ready with the token, so the whole login reads signed in; breaks: after signing in for a Codex crew the card offers Sign in again for the login just signed in",
   () =>
     Effect.gen(function* () {
-      const { signedIn, receipt, refreshed, report } = yield* settling(true);
+      const { signedIn, signing, crew, cameBack } = yield* settling(true);
       const done = yield* signedIn;
-      report.state = "connected";
-      report.signedIn = true;
-      yield* Deferred.succeed(receipt, undefined);
+      yield* cameBack(signing);
       for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
-      yield* Deferred.succeed(refreshed, undefined);
-      expect(verdictOf(yield* Fiber.join(done))).toEqual([
-        { instanceId: codexLogin, signIn: "signed-in" },
+      const beforeCrew = done.pollUnsafe();
+      yield* cameBack(crew);
+      expect([beforeCrew, verdictOf(yield* Fiber.join(done))]).toEqual([
+        undefined,
+        [{ instanceId: codexLogin, signIn: "signed-in" }],
       ]);
     }),
 );
@@ -428,15 +444,13 @@ it.effect(
   "RH-SIGNINHELD: A landing dropped (the tab closed, the connection lost) after the agent stored the token still lets the login's other sessions take it and tells the client waiting on the sign-in that it signed in; breaks: the card reports a stored sign-in as failed and a crewmate keeps asking for one",
   () =>
     Effect.gen(function* () {
-      const { mcp, signedIn, receipt, refreshed, report } = yield* settling(true);
+      const { mcp, signedIn, signing, crew, cameBack } = yield* settling(true);
       const done = yield* signedIn;
       const waiter = yield* Effect.forkChild(mcp.awaitSignIn({ name, flow: "flow-1" }));
       yield* Effect.forkChild(Fiber.interrupt(done));
       for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
-      report.state = "connected";
-      report.signedIn = true;
-      yield* Deferred.succeed(receipt, undefined);
-      yield* Deferred.succeed(refreshed, undefined);
+      yield* cameBack(signing);
+      yield* cameBack(crew);
       const heard = yield* Fiber.await(waiter);
       expect(Exit.isSuccess(heard) ? verdictOf(heard.value) : Cause.pretty(heard.cause)).toEqual([
         { instanceId: codexLogin, signIn: "signed-in" },
