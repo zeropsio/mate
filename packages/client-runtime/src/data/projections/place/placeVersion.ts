@@ -89,8 +89,8 @@ export function placeVersion(
       ...(change?.mergedAt == null ? {} : { at: change.mergedAt }),
     };
   }
-  // Since HQ ended the release it runs live (`releaseLiveAt`), never since a deploy of it: a
-  // release that changed no code reuses the deploy before it.
+  // Since the release it runs went live (`releaseLiveAt`), never since a deploy of it: a release
+  // that changed no code reuses the deploy before it.
   const at = label === undefined ? undefined : of.since;
   return {
     role: "production",

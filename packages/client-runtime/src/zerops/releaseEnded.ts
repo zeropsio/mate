@@ -153,3 +153,17 @@ export function releaseEndedEvents(input: {
   // `toSorted` is not in Hermes, so the copy is explicit.
   return [...events].sort((left, right) => left.endedAt.localeCompare(right.endedAt));
 }
+
+/**
+ * When release `tag` went live in Production, the one answer every surface that says so reads (a
+ * live change's card, Production's row): its live outcome's end (`releaseEndedEvents`), none where
+ * the flow knows it ended no other way.
+ */
+export function releaseLiveAt(
+  ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "endedAt">>,
+  tag: string | undefined,
+): string | undefined {
+  return tag === undefined
+    ? undefined
+    : ended.find((event) => event.tag === tag && event.outcome === "live")?.endedAt;
+}

@@ -8,6 +8,7 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { ReleaseEndedEvent } from "./projectFlow.ts";
+import { releaseLiveAt } from "./releaseEnded.ts";
 
 /** The recorded release that brought a change to production, and when it landed there. */
 export interface ChangeLiveRelease {
@@ -23,7 +24,7 @@ export function changeLiveRelease(
 ): ChangeLiveRelease | undefined {
   const tag = work?.stands?.liveIn;
   if (work?.state !== "live" || tag == null) return undefined;
-  const at = ended.find((event) => event.tag === tag && event.outcome === "live")?.endedAt;
+  const at = releaseLiveAt(ended, tag);
   return at === undefined ? { tag } : { tag, at };
 }
 

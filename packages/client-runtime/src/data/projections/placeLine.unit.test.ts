@@ -123,3 +123,56 @@ it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it 
     ["unknown", "unknown · app HIBERNATING"],
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | releaseLiveAt(input.ended ?? [], prodStop.served?.label), → deployActivatedAt(deploymentOf(prodStop.id)) ?? prodItem?.services?.deployedAt,
+it("PJ-LIVESINCE: Production runs the release it serves since that release went live, as a live change's card says it (`releaseLiveAt`), and since no moment where the flow knows none, never since a deploy an earlier release made; a Stage runs what it serves since its last deploy; breaks: the project page says Production runs v0.1.9 since yesterday's deploy of v0.1.8 because v0.1.9 changed no code", () => {
+  const live = {
+    id: "prod",
+    name: "Production",
+    state: "deployed",
+    version: version("v0.1.9"),
+    served: version("v0.1.9"),
+    source: "release",
+    addresses: [],
+  } satisfies GroupFlowStop;
+  const stage = { ...live, id: "stage", name: "Stage", source: "merge" } satisfies GroupFlowStop;
+  const deployedYesterday = {
+    ...SERVING,
+    services: { ...SERVING.services, deployedAt: "2026-12-16T19:27:00.000Z" },
+  };
+  const since = (ended: ReadonlyArray<{ readonly tag: string; readonly endedAt: string }>) => {
+    const read = applicationPlaceFacts({
+      flow: {
+        production: { kind: "live", stop: live, line: "" },
+        stages: [stage],
+        creatingStages: [],
+        main: NO_MAIN,
+      },
+      itemOf: () => deployedYesterday,
+      nameOf: (stop) => stop.name,
+      deploymentOf: () => undefined,
+      releases: { releasesRead: "answered", releases: [] },
+      releaseFailed: false,
+      untold: [],
+      ended: ended.map(({ tag, endedAt }) => ({
+        key: `release-ended:${tag}:live`,
+        tag,
+        outcome: "live",
+        taggedAt: endedAt,
+        endedAt,
+        cause: undefined,
+        stillRuns: undefined,
+      })),
+    });
+    return [read.places.prod?.since, read.places.stage?.since];
+  };
+  expect([
+    since([{ tag: "v0.1.9", endedAt: "2026-12-17T10:26:52.500Z" }]),
+    since([{ tag: "v0.1.8", endedAt: "2026-12-16T19:27:00.000Z" }]),
+    since([]),
+  ]).toEqual([
+    ["2026-12-17T10:26:52.500Z", "2026-12-16T19:27:00.000Z"],
+    [undefined, "2026-12-16T19:27:00.000Z"],
+    [undefined, "2026-12-16T19:27:00.000Z"],
+  ]);
+});
