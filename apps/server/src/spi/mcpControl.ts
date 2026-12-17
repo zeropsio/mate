@@ -720,15 +720,18 @@ export interface CodexMcpRuntime {
    * `mcpServer/oauth/login`: the authorization URL, the app-server's
    * `mcpServer/oauthLogin/completed` for that login as `completed`, and its
    * `mcpServer/startupStatus/updated` for that server leaving the sign-in as
-   * `settled`.
+   * `settled`. A login whose landing Codex already took is `landed`: no address, only its
+   * ending.
    */
   readonly loginMcpServer?:
     | ((name: string) => Effect.Effect<
-        {
-          readonly authorizationUrl: string;
-          readonly completed: Effect.Effect<void, Error>;
-          readonly settled: Effect.Effect<void>;
-        },
+        | {
+            readonly kind: "open";
+            readonly authorizationUrl: string;
+            readonly completed: Effect.Effect<void, Error>;
+            readonly settled: Effect.Effect<void>;
+          }
+        | { readonly kind: "landed"; readonly ended: Effect.Effect<void, Error> },
         Error
       >)
     | undefined;
@@ -837,26 +840,36 @@ export function codexMcpControl(sessions: {
         const login = signing.runtime.loginMcpServer;
         if (login === undefined) return Effect.fail(NO_SIGN_IN);
         return asMcpError(login(name)).pipe(
-          Effect.flatMap(({ authorizationUrl, completed, settled }) => {
-            const listener = loopbackRedirect(authorizationUrl);
-            if (listener === undefined) return Effect.fail(NO_SIGN_IN);
-            return Effect.succeed({
-              kind: "open",
-              url: authorizationUrl,
-              listener,
-              finish: () => asMcpError(completed),
-              live: stillRuns(sessions.all, signing),
-              // Its own app-server refreshes its threads on the completed login (rust-v0.177.1
-              // app-server/src/request_processors/mcp_processor.rs 366–369,
-              // `invalidate_mcp_runtimes_for`); every other session reloads to use the tokens.
-              refresh: Effect.suspend(() =>
-                codexReloadSignedIn(othersThan(sessions.all(), signing), name),
-              ),
-              // That refresh restarts the server asynchronously, after the token is stored: its
-              // status reads needs-auth until the startup status says it came back.
-              settled,
-            } satisfies McpSignInStart);
-          }),
+          Effect.flatMap(
+            (started): Effect.Effect<McpSignInStart | McpSignedIn, ProviderMcpError> => {
+              // A sign-in finishing already: the press hears how it ends, the address used up. Its
+              // landing's own settle refreshes the login's sessions.
+              if (started.kind === "landed") {
+                return asMcpError(started.ended).pipe(
+                  Effect.as({ kind: "signed-in", refresh: Effect.void } satisfies McpSignedIn),
+                );
+              }
+              const { authorizationUrl, completed, settled } = started;
+              const listener = loopbackRedirect(authorizationUrl);
+              if (listener === undefined) return Effect.fail(NO_SIGN_IN);
+              return Effect.succeed({
+                kind: "open",
+                url: authorizationUrl,
+                listener,
+                finish: () => asMcpError(completed),
+                live: stillRuns(sessions.all, signing),
+                // Its own app-server refreshes its threads on the completed login (rust-v0.177.1
+                // app-server/src/request_processors/mcp_processor.rs 366–369,
+                // `invalidate_mcp_runtimes_for`); every other session reloads to use the tokens.
+                refresh: Effect.suspend(() =>
+                  codexReloadSignedIn(othersThan(sessions.all(), signing), name),
+                ),
+                // That refresh restarts the server asynchronously, after the token is stored: its
+                // status reads needs-auth until the startup status says it came back.
+                settled,
+              } satisfies McpSignInStart);
+            },
+          ),
         );
       }),
     signOut: (threadId, name) =>

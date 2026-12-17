@@ -361,6 +361,7 @@ const settling = (withCrew: boolean) =>
           authorize.searchParams.set("redirect_uri", "http://127.0.0.1:40123/callback");
           authorize.searchParams.set("state", "s1");
           return {
+            kind: "open" as const,
             authorizationUrl: authorize.href,
             completed: Deferred.succeed(finished, undefined).pipe(Effect.asVoid),
             settled: settle.ready,

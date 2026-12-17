@@ -35,7 +35,7 @@ import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts
 import * as CodexClient from "effect-codex-app-server/client";
 
 import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
-import { makeCodexMcpLogins } from "../Layers/codexMcpLogins.ts";
+import { makeCodexMcpLogins, type CodexMcpLoginStart } from "../Layers/codexMcpLogins.ts";
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
@@ -548,6 +548,11 @@ const codexLoginsOverMemory = Effect.gen(function* () {
 });
 
 const loginParams = { name: "figma", threadId: "t", timeoutSecs: 600 };
+/** A press's login, expected open at its address. */
+const openLogin = <E>(start: Effect.Effect<CodexMcpLoginStart, E>) =>
+  Effect.flatMap(start, (login) =>
+    login.kind === "open" ? Effect.succeed(login) : Effect.die("the login had landed"),
+  );
 const loginAnswer = (id: number | undefined) => ({
   id,
   result: { authorizationUrl: "https://figma.example/oauth/authorize?state=s1" },
@@ -564,7 +569,7 @@ it.effect(
     Effect.scoped(
       Effect.gen(function* () {
         const { logins, read, send, settle } = yield* codexLoginsOverMemory;
-        const pressed = yield* Effect.forkChild(logins.login(loginParams));
+        const pressed = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
         yield* settle;
         const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
         yield* send([loginAnswer(request?.id)]);
@@ -590,9 +595,9 @@ it.effect(
     Effect.scoped(
       Effect.gen(function* () {
         const { logins, read, send, settle } = yield* codexLoginsOverMemory;
-        const first = yield* Effect.forkChild(logins.login(loginParams));
+        const first = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
         yield* settle;
-        const second = yield* Effect.forkChild(logins.login(loginParams));
+        const second = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
         yield* settle;
         const requests = (yield* read).filter(
           (message) => message.method === "mcpServer/oauth/login",
@@ -629,17 +634,53 @@ it.effect(
     Effect.scoped(
       Effect.gen(function* () {
         const { logins, read, settle } = yield* codexLoginsOverMemory;
-        const hung = yield* Effect.forkChild(logins.login(loginParams));
+        const hung = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
         yield* settle;
         yield* TestClock.adjust("15 seconds");
         yield* settle;
         const firstEnded = hung.pollUnsafe()?._tag;
-        yield* Effect.forkChild(logins.login(loginParams));
+        yield* Effect.forkChild(openLogin(logins.login(loginParams)));
         yield* settle;
         const requests = (yield* read).filter(
           (message) => message.method === "mcpServer/oauth/login",
         );
         expect([firstEnded, requests.length]).toEqual(["Failure", 2]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | login.landed = true; → void login;
+it.effect(
+  "PA-LOGINLANDED: A Codex MCP sign-in press while the landing of that server's login is being exchanged gets no address, starts no login and hears that login's ending; breaks: the press hands out the used-up address, or a fresh login takes the landed one's completion",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, send, settle } = yield* codexLoginsOverMemory;
+        const first = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
+        yield* send([loginAnswer(request?.id)]);
+        const finishing = yield* Effect.forkChild((yield* Fiber.join(first)).completed);
+        yield* settle;
+        const again = yield* logins.login(loginParams);
+        const heard = yield* Effect.forkChild(again.kind === "landed" ? again.ended : Effect.void);
+        yield* settle;
+        yield* send([
+          {
+            method: "mcpServer/oauthLogin/completed",
+            params: { name: "figma", success: true, threadId: "t" },
+          },
+        ]);
+        yield* settle;
+        const requests = (yield* read).filter(
+          (message) => message.method === "mcpServer/oauth/login",
+        );
+        expect([
+          again.kind,
+          requests.length,
+          finishing.pollUnsafe()?._tag,
+          heard.pollUnsafe()?._tag,
+        ]).toEqual(["landed", 1, "Success", "Success"]);
       }),
     ),
 );

@@ -239,11 +239,13 @@ export interface CodexSessionRuntimeShape {
    * ready (`mcpReadiness`).
    */
   readonly loginMcpServer?: (name: string) => Effect.Effect<
-    {
-      readonly authorizationUrl: string;
-      readonly completed: Effect.Effect<void, Error>;
-      readonly settled: Effect.Effect<void>;
-    },
+    | {
+        readonly kind: "open";
+        readonly authorizationUrl: string;
+        readonly completed: Effect.Effect<void, Error>;
+        readonly settled: Effect.Effect<void>;
+      }
+    | { readonly kind: "landed"; readonly ended: Effect.Effect<void, Error> },
     CodexSessionRuntimeError | ProviderMcpError
   >;
   /** Drops a server's OAuth sign-in: `codex mcp logout`, with this session's binary and home. */
@@ -2942,18 +2944,18 @@ export const makeCodexSessionRuntime = (
         Effect.gen(function* () {
           const providerThreadId = yield* readProviderThreadId;
           const settle = yield* mcpReadiness.arm(name);
-          const { authorizationUrl, completed } = yield* mcpLogins
+          const started = yield* mcpLogins
             .login({
               name,
               threadId: providerThreadId,
               timeoutSecs: CODEX_SIGN_IN_TIMEOUT_SECONDS,
             })
             .pipe(Effect.onError(() => settle.disarm));
-          return {
-            authorizationUrl,
-            completed,
-            settled: settle.ready.pipe(Effect.ensuring(settle.disarm)),
-          };
+          if (started.kind === "landed") {
+            yield* settle.disarm;
+            return started;
+          }
+          return { ...started, settled: settle.ready.pipe(Effect.ensuring(settle.disarm)) };
         }),
       logoutMcpServer: (name) =>
         Effect.scoped(

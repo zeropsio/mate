@@ -7,11 +7,26 @@ import type * as CodexErrors from "effect-codex-app-server/errors";
 
 import { ProviderMcpError } from "../../spi/mcpControl.ts";
 
-/** A login to one server under way in a Codex session: its address, then how it ended. */
+/**
+ * A login to one server under way in a Codex session: its address, then how it ended. `landed`
+ * once Mate handed Codex its landing: the address is used up.
+ */
 interface CodexMcpLogin {
-  readonly started: Deferred.Deferred<string, CodexErrors.CodexAppServerError | ProviderMcpError>;
+  readonly started: Deferred.Deferred<string, LoginStartError>;
   readonly ended: Deferred.Deferred<void, Error>;
+  landed: boolean;
 }
+
+/** A press's login: open at its address, or landed, its ending all that is left. */
+export type CodexMcpLoginStart =
+  | {
+      readonly kind: "open";
+      readonly authorizationUrl: string;
+      readonly completed: Effect.Effect<void, Error>;
+    }
+  | { readonly kind: "landed"; readonly ended: Effect.Effect<void, Error> };
+
+type LoginStartError = CodexErrors.CodexAppServerError | ProviderMcpError;
 
 /**
  * How long Codex may take to answer a login request: a press's own limit (`LIVE_CALL_TIMEOUT` in
@@ -24,7 +39,9 @@ const LOGIN_START_TIMEOUT_SECONDS = 15;
 /**
  * A Codex session's MCP sign-ins, at most one login per server at a time. The app-server's
  * `mcpServer/oauthLogin/completed` names the server, so the login under way is the one it ends.
- * A press while a login is pending joins it: same address, same ending. Codex itself starts
+ * A press while a login is pending joins it: same address, same ending. Once its landing is
+ * handed over (the finish starts, after the relay), a press joins only its ending: the address
+ * is used up, and a fresh login meanwhile would take the landed one's completion. Codex itself starts
  * another login for a server whose login is pending, with its own listener, and ends each on its
  * own, a login timed out included (rust-v0.177.1 app-server/src/request_processors/mcp_processor.rs
  * 327–381; rmcp-client/src/perform_oauth_login.rs 747–748, 813–816), so a second Codex login
@@ -53,11 +70,19 @@ export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
     Effect.sync(() => {
       if (pending.get(name) === login) pending.delete(name);
     });
-  const answer = (name: string, login: CodexMcpLogin) =>
+  const answer = (
+    name: string,
+    login: CodexMcpLogin,
+  ): Effect.Effect<CodexMcpLoginStart, LoginStartError> =>
     Effect.map(Deferred.await(login.started), (authorizationUrl) => ({
+      kind: "open" as const,
       authorizationUrl,
-      // A finish that gave up on the ending leaves the login to Codex: the next press starts anew.
-      completed: Deferred.await(login.ended).pipe(Effect.onInterrupt(() => drop(name, login))),
+      // The finish, after the relay. One that gave up on the ending leaves the login to Codex:
+      // the next press starts anew.
+      completed: Effect.suspend(() => {
+        login.landed = true;
+        return Deferred.await(login.ended).pipe(Effect.onInterrupt(() => drop(name, login)));
+      }),
     }));
   return {
     /** `mcpServer/oauth/login` for `params.name`, or the login to it already under way. */
@@ -65,13 +90,17 @@ export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
       readonly name: string;
       readonly threadId: string;
       readonly timeoutSecs: number;
-    }) =>
-      Effect.suspend(() => {
+    }): Effect.Effect<CodexMcpLoginStart, LoginStartError> =>
+      Effect.suspend((): Effect.Effect<CodexMcpLoginStart, LoginStartError> => {
         const found = pending.get(params.name);
+        if (found?.landed === true) {
+          return Effect.succeed({ kind: "landed" as const, ended: Deferred.await(found.ended) });
+        }
         if (found !== undefined) return answer(params.name, found);
         const login: CodexMcpLogin = {
           started: Deferred.makeUnsafe(),
           ended: Deferred.makeUnsafe(),
+          landed: false,
         };
         pending.set(params.name, login);
         return client.request("mcpServer/oauth/login", params).pipe(

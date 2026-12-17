@@ -52,6 +52,7 @@ const codexSession = (threadId: string, profiled: boolean) => {
       Effect.sync(() => {
         seen.logins += 1;
         return {
+          kind: "open" as const,
           authorizationUrl: signIn("http://127.0.0.1:40123/callback"),
           completed: Effect.void,
           settled: Effect.void,
@@ -318,6 +319,7 @@ it.effect(
           mcpReadiness: readiness,
           loginMcpServer: () =>
             Effect.succeed({
+              kind: "open" as const,
               authorizationUrl: signIn("http://127.0.0.1:40123/callback"),
               completed: Effect.void,
               settled: Effect.void,
