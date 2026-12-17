@@ -23,7 +23,13 @@ import {
   usageWakeResumes,
 } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
-import { stoppedWorkWakeId, HELD_FOR_SEND, runPending, rearmLostWork } from "./decide.lostWork.ts";
+import {
+  stoppedWorkWakeId,
+  HELD_FOR_SEND,
+  MCP_READY,
+  runPending,
+  rearmLostWork,
+} from "./decide.lostWork.ts";
 import { idleWakeId, closeSession } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
 import {
@@ -136,6 +142,15 @@ export const wakeFired = (
       startFromWake(b, wake.kind, id, wake);
       return;
     }
+    case MCP_READY:
+      if (b.state.archived || crewCarriesOn(b.state)) return;
+      // At work, or a message on its way: the note goes with the next message, never a turn of
+      // its own beside the person's; it fires again once the conversation is at rest.
+      if (b.state.activeRunId !== null || runPending(b.state)) {
+        return rearmLostWork(b, wake, HELD_FOR_SEND);
+      }
+      startFromWake(b, wake.kind, id, wake);
+      return;
     case "usage-resume":
     case "usage-probe":
       // A crewmate's limit only held the queue: its crew decides how it goes on.

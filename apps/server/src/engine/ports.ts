@@ -49,7 +49,8 @@ export type WakeKind =
   | "report"
   | "self"
   | "crew"
-  | "draft-merged";
+  | "draft-merged"
+  | "mcp-ready";
 
 /** A run its principal may not start, in the sentence the person reads, and whose login it was. */
 export class RunRefused extends Data.TaggedError("RunRefused")<{
