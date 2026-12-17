@@ -12,12 +12,12 @@ export default {
     { id: "changing", label: "Its Mate is changing it: no press" },
     { id: "working-draft", label: "Working, its Draft's copy opens: Open, no Accept" },
     { id: "mate-update", label: "Ready, HQ withholds Accept until its Mate is updated: no Accept" },
-    { id: "stage-check", label: "HQ checks how its stage builds: each part at its step" },
+    { id: "stage-check", label: "HQ checks it builds: each part at its step" },
     {
       id: "stage-check-waiting",
-      label: "HQ's stage check waits: its Mate offline or Zerops not answering",
+      label: "HQ's build check waits: its Mate offline or Zerops not answering",
     },
-    { id: "stage-check-failed", label: "HQ's stage check failed: its Mate told, Accept waits" },
+    { id: "stage-check-failed", label: "HQ's build check failed: its Mate told, Accept waits" },
     { id: "at-work", label: "Ready, its Mate at work on it: no Accept until it stops" },
     { id: "at-work-other", label: "Ready, its Mate at work on another Draft: Accept stays" },
     {
