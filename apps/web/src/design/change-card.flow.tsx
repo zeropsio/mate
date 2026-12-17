@@ -260,6 +260,51 @@ const failed = {
   },
 } as const satisfies WorkProcess;
 
+/** Accepted, its Preview beside its Draft: each part where it runs, the Draft's as the Mate's work. */
+const twoCopies = ({
+  ahead = false,
+  asleep = false,
+  wakes = true,
+  behind,
+}: {
+  readonly ahead?: boolean;
+  readonly asleep?: boolean;
+  readonly wakes?: boolean;
+  readonly behind?: string;
+} = {}): ChangeSites => ({
+  ...inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")),
+  draft: {
+    changed: [
+      asleep
+        ? part("web", wakes ? "webpool-2-a001-3000.prg1.zerops.app" : undefined, ASLEEP)
+        : part("web", "webpool-2-a001-3000.prg1.zerops.app"),
+    ],
+    unchanged: [],
+    ahead,
+    asleep,
+    wakes,
+    version: 1,
+    ...(behind === undefined ? {} : { behind }),
+  },
+});
+
+/** Behind main: Update and merge with Update Preview beside it for a merger, Update Preview alone for its author. */
+const behindMain = (merger: boolean): WorkProcess => ({
+  ...checked,
+  step: hqStep("checked", "behind main", { summary: "behind main", waits: true }),
+  hold: {
+    word: "behind main",
+    failed: false,
+    who: you,
+    press: merger
+      ? { act: "update-merge", label: "Update and merge", look: "primary" }
+      : { act: "update-preview", label: "Update Preview", look: "primary" },
+    ...(merger
+      ? { also: { act: "update-preview", label: "Update Preview", look: "secondary" } }
+      : {}),
+  },
+});
+
 export default defineFlow(states, {
   view: ChangeCardView,
   frame: "conversation",
@@ -464,6 +509,28 @@ export default defineFlow(states, {
           part("api", undefined, FAILED),
         ),
       }),
+    }),
+    // After Accept: the Preview (version 1 on main) and beside it the Draft, Lark's current work.
+    "two-copies": signedIn({
+      process: checked,
+      facts: facts({ sites: twoCopies() }),
+    }),
+    "two-copies-ahead-asleep": signedIn({
+      process: ready,
+      facts: facts({ sites: twoCopies({ ahead: true, asleep: true, wakes: true }) }),
+    }),
+    "two-copies-asleep-no-wake": signedIn({
+      process: checked,
+      facts: facts({ sites: twoCopies({ asleep: true, wakes: false }) }),
+    }),
+    // Main moved since its Preview was built: a merger updates and merges in one press.
+    "behind-main": signedIn({
+      process: behindMain(true),
+      facts: facts({ sites: twoCopies({ behind: "app" }) }),
+    }),
+    "behind-main-author": signedIn({
+      process: behindMain(false),
+      facts: facts({ sites: twoCopies({ behind: "app" }) }),
     }),
     "try-ten": signedIn({
       process: { ...checked, checkParts: 10 },

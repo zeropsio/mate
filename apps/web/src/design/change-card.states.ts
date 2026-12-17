@@ -59,6 +59,20 @@ export default {
     { id: "try-preview-many", label: "Checked: three changed parts of ten, seven unchanged" },
     { id: "try-waking", label: "Ready, its Draft's copy waking: a breathing dot" },
     { id: "try-failed", label: "Checked: one part of its preview didn't build, flat" },
+    {
+      id: "two-copies",
+      label: "Accepted: its Preview and beside it its Draft, the Mate's current work",
+    },
+    {
+      id: "two-copies-ahead-asleep",
+      label: "Accepted: its Draft newer and asleep, opening it wakes it",
+    },
+    {
+      id: "two-copies-asleep-no-wake",
+      label: "Accepted: its Draft asleep, a Mate that cannot wake it by name",
+    },
+    { id: "behind-main", label: "Behind main for a merger: Update and merge, Update Preview" },
+    { id: "behind-main-author", label: "Behind main for its author: Update Preview" },
     { id: "try-ten", label: "Checked: ten changed parts in two rows, one building, one asleep" },
     {
       id: "checked-colleague",
