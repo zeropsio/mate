@@ -458,7 +458,8 @@ export function changeSheetVerdict(
       return sheet({ body: undescribed, ...(describer === undefined ? {} : { whySaid: true }) });
     case "D3":
     case "D4":
-    case "D9": {
+    case "D9":
+    case "D12": {
       const ready = draftSide?.kind === "ready" ? draftSide.note : undefined;
       if (draftSide?.kind !== "ready") return sheet({ body: step.explain ?? "" });
       if (ready === "stopped") return sheet({ body: PREVIEW_BUILD_MAY_FINISH });
@@ -712,6 +713,7 @@ const MOMENT_SAYS: ReadonlySet<WorkCellId> = new Set<WorkCellId>([
   "D3",
   "D4",
   "D9",
+  "D12",
   "C1",
   "C2",
   "C3",

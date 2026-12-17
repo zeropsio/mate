@@ -23,6 +23,7 @@ import {
   type McpServerFinishSignInInput,
   type McpServerSignIn,
   type McpServerSignInInput,
+  type McpServerSignOutInput,
   type McpSignInLanding,
   type McpServerAgent,
   type McpServerEntry,
@@ -32,6 +33,7 @@ import {
   type McpServerTargetInput,
   type McpServerUpdateInput,
   type ProviderDriverKind,
+  type ProviderInstanceId,
   type ThreadId,
 } from "@t3tools/contracts";
 import { listWords } from "@t3tools/shared/listWords";
@@ -52,10 +54,12 @@ import * as McpLiveModule from "../../spi/mcpLive.ts";
 import {
   landingRefusal,
   McpLive,
+  type McpLoginLive,
   type McpConfigChange,
   type McpLiveServer,
   type McpSignInStart,
 } from "../../spi/mcpLive.ts";
+import { mcpLoginSignIn, mcpServerSignsIn } from "./mcpSignIn.ts";
 import { resolveMcpAgentPaths } from "./mcpAgentPaths.ts";
 import {
   MANAGED_MCP_SERVER,
@@ -146,8 +150,15 @@ function redirectOf(url: string): string | undefined {
 const SIGN_IN_TTL_MS = 10 * 60 * 1000;
 /** How long the agent's listener may take to answer a relayed landing. */
 const RELAY_TIMEOUT_MS = 10_000;
-/** How long the agent may take to exchange the code once it has the landing. */
-const SIGN_IN_FINISH_TIMEOUT_MS = 60_000;
+/**
+ * How long the agent may take to exchange the code once it has the landing. With the relay
+ * before it, the refreshes and the wait after it (10 s each, side by side) and the list read
+ * (5 s), a finish answers within 70 s, well inside the client's 100 s
+ * (`WORKSPACE_MUTATION_DEADLINE_MS` in client-runtime).
+ */
+const SIGN_IN_FINISH_TIMEOUT_MS = 45_000;
+/** How long a sign-in waits for the signing session's server to come back from it. */
+const SIGN_IN_SETTLE_TIMEOUT_MS = 10_000;
 
 /** The landing's query carried to the listener: only the listener's own address is ever asked. */
 /**
@@ -195,7 +206,7 @@ export class McpServers extends Context.Service<
     readonly reconnect: (
       input: McpServerTargetInput,
     ) => Effect.Effect<McpServersList, McpServersError>;
-    /** Starts the conversation's agent's sign-in to a server that needs one. */
+    /** Starts an agent's sign-in to a server: `driver`'s, or the conversation's agent's. */
     readonly signIn: (
       input: McpServerSignInInput,
     ) => Effect.Effect<McpServerSignIn, McpServersError>;
@@ -203,9 +214,9 @@ export class McpServers extends Context.Service<
     readonly update: (
       input: McpServerUpdateInput,
     ) => Effect.Effect<McpServersList, McpServersError>;
-    /** Drops the conversation's agent's sign-in to a server. */
+    /** Drops an agent's sign-in to a server: `driver`'s, or the conversation's agent's. */
     readonly signOut: (
-      input: McpServerTargetInput,
+      input: McpServerSignOutInput,
     ) => Effect.Effect<McpServersList, McpServersError>;
     /** Finishes a `paste` sign-in with the address the browser landed on. */
     readonly finishSignIn: (
@@ -231,7 +242,8 @@ export class McpServers extends Context.Service<
 interface SignInFlow {
   readonly id: string;
   readonly name: string;
-  readonly threadId: ThreadId | undefined;
+  /** The login signing in: one sign-in per login and server at a time. */
+  readonly instanceId: ProviderInstanceId;
   readonly landing: McpSignInLanding;
   /** The authorization URL's `state`, which the landing must carry back. */
   readonly state: string | undefined;
@@ -250,12 +262,17 @@ interface AgentServers {
   readonly servers: ReadonlyArray<McpConfigServer>;
 }
 
-/** One entry per name across the agents, zcp's first, the rest by name. */
+/**
+ * One entry per name across the agents, zcp's first, the rest by name. `live` is the
+ * conversation's session, whose agent's state each entry carries; `running` is every agent's
+ * logins' running sessions, which say each login's sign-in (`mcpLoginSignIn`).
+ */
 export function mergeMcpServers(
   agents: ReadonlyArray<AgentServers>,
   live:
     | { readonly driver: ProviderDriverKind; readonly servers: ReadonlyArray<McpLiveServer> }
     | undefined,
+  running: ReadonlyArray<McpLoginLive> = [],
 ): McpServerEntry[] {
   const byName = new Map<
     string,
@@ -302,7 +319,24 @@ export function mergeMcpServers(
     }
   }
   return [...byName.values()]
-    .map(({ first, scopes, secretNames, auth, agents: serverAgents }) => {
+    .map(({ first, scopes, secretNames, auth, agents: listed }) => {
+      const signing = {
+        remote: first.transport.type !== "stdio",
+        auth,
+        headers: secretNames.size > 0 && first.transport.type !== "stdio",
+      };
+      const reportsOf = (login: McpLoginLive) =>
+        login.sessions.flatMap((servers) => servers.filter((server) => server.name === first.name));
+      const signsIn = mcpServerSignsIn(signing, running.flatMap(reportsOf));
+      const serverAgents = listed.map((agent): McpServerAgent => {
+        // A login with no running session has no say.
+        const signIns = running.flatMap((login) => {
+          if (login.driver !== agent.driver) return [];
+          const signIn = mcpLoginSignIn(signsIn, reportsOf(login));
+          return signIn === undefined ? [] : [{ instanceId: login.instanceId, signIn }];
+        });
+        return signIns.length === 0 ? agent : { ...agent, signIns };
+      });
       // An installed agent without it, that couldn't take it as it is set up, says why.
       const cannot = agents.flatMap(({ store }) => {
         if (serverAgents.some((agent) => agent.driver === store.driver)) return [];
@@ -336,7 +370,8 @@ type Planned =
   | { readonly store: McpAgentStore; readonly edits: ReadonlyArray<McpFileEdit> }
   | { readonly store: McpAgentStore; readonly refused: string };
 
-const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions) {
+/** The service over its sources: `layer` wires them from the server's config. */
+export const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions) {
   const { files, live } = options;
   const sessionThread = yield* currentProviderThread;
   const writes = yield* Semaphore.make(1);
@@ -394,9 +429,13 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
       const loaded = yield* loadStores;
       const agents = yield* readAgents(loaded);
       const session = yield* sessionThread(threadId);
-      const liveState = session === undefined ? undefined : yield* live.status(session);
+      // Side by side: each bounds itself, and a sign-in's answer waits on both.
+      const [liveState, running] = yield* Effect.all(
+        [session === undefined ? Effect.undefined : live.status(session), live.statusAll],
+        { concurrency: 2 },
+      );
       return {
-        servers: mergeMcpServers(agents, liveState),
+        servers: mergeMcpServers(agents, liveState, running),
         agents: loaded.installed,
       } satisfies McpServersList;
     }).pipe(Effect.withSpan(`McpServers.${operation}`));
@@ -601,56 +640,125 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
     });
 
   const newId = options.newId ?? Effect.die("No sign-in names here.");
-  /** Sign-ins waiting for their landing. */
+  const ended = (name: string) =>
+    `This sign-in to ${name} has ended. Press Sign in to start again.`;
+  /**
+   * The sign-ins still waiting for their landing, whose outcome is pending: one leaves it the
+   * moment it ends (landed, refused, replaced or expired), so a press only ever joins one that
+   * can still take a landing.
+   */
   const flows = new Map<string, SignInFlow>();
   /** Every sign-in started, landed or not, until it expires: what a waiter finds. */
   const startedFlows = new Map<string, SignInFlow>();
-  const liveFlows = Effect.map(Clock.currentTimeMillis, (now) => {
+  const liveFlows = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
     for (const [id, flow] of startedFlows) if (flow.expiresAt <= now) startedFlows.delete(id);
-    for (const [id, flow] of flows) if (flow.expiresAt <= now) flows.delete(id);
+    for (const [id, flow] of flows) {
+      if (flow.expiresAt > now) continue;
+      flows.delete(id);
+      yield* Deferred.fail(flow.outcome, fail("mcp.servers.signIn", ended(flow.name)));
+    }
     return flows;
   });
-  const ended = (name: string) =>
-    `This sign-in to ${name} has ended. Press Sign in to start again.`;
+
+  /**
+   * The press under way for each login and server, until it answers: a press meanwhile hears its
+   * answer rather than queuing behind it, so two presses at once answer as fast as one.
+   */
+  const pressing = new Map<string, Deferred.Deferred<McpServerSignIn, McpServersError>>();
+  const pressOnce = (
+    instanceId: ProviderInstanceId,
+    name: string,
+    press: Effect.Effect<McpServerSignIn, McpServersError>,
+  ) =>
+    Effect.suspend(() => {
+      const key = `${instanceId}\u0000${name}`;
+      const first = pressing.get(key);
+      if (first !== undefined) return Deferred.await(first);
+      const answer = Deferred.makeUnsafe<McpServerSignIn, McpServersError>();
+      pressing.set(key, answer);
+      // Whole, so a press that joined always hears an answer, and a sign-in started or a held
+      // one's refresh is never cut off; bounded by the agent's start (15 s) and the refresh (10 s).
+      return Effect.uninterruptible(
+        press.pipe(
+          Effect.onExit((exit) => {
+            pressing.delete(key);
+            return Deferred.done(answer, exit);
+          }),
+        ),
+      );
+    });
 
   const signIn: McpServers["Service"]["signIn"] = (input) =>
     Effect.gen(function* () {
       const operation = "mcp.servers.signIn";
       const session = yield* sessionThread(input.threadId);
-      if (session === undefined) {
+      const instanceId =
+        input.instanceId ?? (session === undefined ? undefined : yield* live.instanceOf(session));
+      if (instanceId === undefined) {
         return yield* fail(
           operation,
           "Open a conversation with this Mate first: its agent is the one that signs in.",
         );
       }
+      return yield* pressOnce(
+        instanceId,
+        input.name,
+        Effect.gen(function* () {
+          const open = yield* liveFlows;
+          const waiting = [...open.values()].find(
+            (flow) => flow.name === input.name && flow.instanceId === instanceId,
+          );
+          // A sign-in whose session ended can't take a landing any more: a new one replaces it.
+          if (waiting !== undefined && (yield* waiting.start.live)) {
+            return {
+              kind: "open",
+              url: waiting.start.url,
+              landing: waiting.landing,
+              flow: waiting.id,
+            } as const;
+          }
+          if (waiting !== undefined) {
+            open.delete(waiting.id);
+            yield* Deferred.fail(waiting.outcome, fail(operation, ended(input.name)));
+          }
+          return yield* startSignIn(operation, input.name, { session, instanceId });
+        }),
+      );
+    });
+
+  const startSignIn = (
+    operation: string,
+    name: McpServerSignInInput["name"],
+    who: { readonly session: ThreadId | undefined; readonly instanceId: ProviderInstanceId },
+  ) =>
+    Effect.gen(function* () {
       const { started } = yield* live
-        .signIn(session, input.name, options.signInPage)
+        .signIn({ name, threadId: who.session, instanceId: who.instanceId }, options.signInPage)
         .pipe(
           Effect.mapError((error) =>
-            fail(operation, `${input.name} can't sign in: ${error.detail}`, error),
+            fail(operation, `${name} can't sign in: ${error.detail}`, error),
           ),
         );
-      if (started === "signed-in") return { kind: "signed-in" } as const;
+      if (started.kind === "signed-in") {
+        // Held already: the login's other sessions take it before the answer, as after a landing.
+        yield* started.refresh;
+        return { kind: "signed-in" } as const;
+      }
       // The server names its own sign-in page: only a web address is handed to a browser.
       const refused = mcpSignInPageRefusal(started.url);
       if (refused !== null) {
-        return yield* fail(operation, `${input.name} can't sign in: ${refused}.`);
+        return yield* fail(operation, `${name} can't sign in: ${refused}.`);
       }
       const page = options.signInPage === undefined ? undefined : new URL(options.signInPage).href;
       const landing: McpSignInLanding =
         page !== undefined && redirectOf(started.url) === page ? "mate" : "paste";
       const open = yield* liveFlows;
-      // A newer sign-in to the same server replaces the one it abandoned.
-      for (const [id, flow] of open) {
-        if (flow.name !== input.name || flow.threadId !== input.threadId) continue;
-        open.delete(id);
-        yield* Deferred.fail(flow.outcome, fail(operation, ended(input.name)));
-      }
       const id = yield* newId;
       const flow: SignInFlow = {
         id,
-        name: input.name,
-        threadId: input.threadId,
+        name,
+        instanceId: who.instanceId,
         landing,
         state: new URL(started.url).searchParams.get("state") ?? undefined,
         start: started,
@@ -662,15 +770,33 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
       return { kind: "open", url: started.url, landing, flow: id } as const;
     });
 
-  /** One landing, once: the flow is spent whether the agent takes it or not. */
+  /**
+   * One landing, once: the sign-in ends with it whether the agent takes it or not, and a client
+   * waiting on it (`awaitSignIn`) hears how. An address from another sign-in is not this one's
+   * landing: this one waits on.
+   */
   const complete = (operation: string, flow: SignInFlow, landed: URL) =>
     Effect.gen(function* () {
       const refuse = (detail: string) => fail(operation, `${flow.name} didn't sign in: ${detail}`);
       if (flow.state !== undefined && landed.searchParams.get("state") !== flow.state) {
         return yield* refuse("that address belongs to a different sign-in.");
       }
-      if (!landed.searchParams.has("code")) return yield* refuse(`${landingRefusal(landed)}.`);
       flows.delete(flow.id);
+      // Once the landing is taken nothing stops the rest: a closed landing tab or a dropped
+      // connection still lets the agent store the token, every session take it and the waiter
+      // hear how the sign-in ended. Each step is bounded (relay 10 s, finish 45 s, settle 10 s).
+      yield* Effect.uninterruptible(
+        handOver(flow, landed, refuse).pipe(
+          Effect.andThen(settle(flow)),
+          Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
+        ),
+      );
+    });
+
+  /** The landing handed to the agent, until it holds the token. */
+  const handOver = (flow: SignInFlow, landed: URL, refuse: (detail: string) => McpServersError) =>
+    Effect.gen(function* () {
+      if (!landed.searchParams.has("code")) return yield* refuse(`${landingRefusal(landed)}.`);
       const listener = flow.start.listener;
       if (listener !== undefined) {
         if (options.relay === undefined) return yield* refuse("this Mate can't reach the agent.");
@@ -681,10 +807,28 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
       yield* flow.start.finish(landed).pipe(
         Effect.timeoutOrElse({
           duration: SIGN_IN_FINISH_TIMEOUT_MS,
-          orElse: () => Effect.fail({ detail: "the agent did not finish in 60 seconds" }),
+          orElse: () =>
+            Effect.fail({
+              detail: `the agent did not finish in ${String(SIGN_IN_FINISH_TIMEOUT_MS / 1000)} seconds`,
+            }),
         }),
         Effect.mapError((error) => refuse(`${error.detail}.`)),
       );
+    });
+
+  /**
+   * The token is stored: the sign-in is done. Before the list is read, the login's other
+   * sessions take the token and the signing session's server comes back from it, side by side
+   * and each on its own bound, so the card never offers this login Sign in again. Past a bound
+   * the list is read as it stands, the sign-in done all the same.
+   */
+  const settle = (flow: SignInFlow) =>
+    Effect.gen(function* () {
+      const settled = flow.start.settled.pipe(
+        Effect.timeout(SIGN_IN_SETTLE_TIMEOUT_MS),
+        Effect.ignore,
+      );
+      yield* Effect.all([flow.start.refresh, settled], { concurrency: 2, discard: true });
     });
 
   const finishSignIn: McpServers["Service"]["finishSignIn"] = (input) =>
@@ -699,6 +843,10 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
         landed = new URL(input.landed);
       } catch {
         return yield* fail(operation, "Paste the whole address from the browser's address bar.");
+      }
+      // An address with no code is no landing: the sign-in waits on, for the person to paste again.
+      if (!landed.searchParams.has("code")) {
+        return yield* fail(operation, `${flow.name} didn't sign in: ${landingRefusal(landed)}.`);
       }
       yield* complete(operation, flow, landed);
       return yield* list(operation, input.threadId);
@@ -715,9 +863,7 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
         return yield* fail(operation, "This Mate isn't waiting for this sign-in any more.");
       }
       // The client that started it waits on this (`awaitSignIn`), as the page's reader does.
-      yield* complete(operation, flow, url).pipe(
-        Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
-      );
+      yield* complete(operation, flow, url);
     });
 
   const awaitSignIn: McpServers["Service"]["awaitSignIn"] = (input) =>
@@ -732,7 +878,11 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
       const left = flow.expiresAt - (yield* Clock.currentTimeMillis);
       yield* Deferred.await(flow.outcome).pipe(
         Effect.timeoutOrElse({
-          duration: Math.max(0, left) + RELAY_TIMEOUT_MS + SIGN_IN_FINISH_TIMEOUT_MS,
+          duration:
+            Math.max(0, left) +
+            RELAY_TIMEOUT_MS +
+            SIGN_IN_FINISH_TIMEOUT_MS +
+            SIGN_IN_SETTLE_TIMEOUT_MS,
           orElse: () => Effect.fail(fail(operation, ended(input.name))),
         }),
       );
@@ -797,19 +947,23 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
     Effect.gen(function* () {
       const operation = "mcp.servers.signOut";
       const session = yield* sessionThread(input.threadId);
-      if (session === undefined) {
+      if (session === undefined && input.instanceId === undefined) {
         return yield* fail(
           operation,
           "Open a conversation with this Mate first: its agent is the one that signs out.",
         );
       }
-      yield* live
-        .signOut(session, input.name)
-        .pipe(
-          Effect.mapError((error) =>
-            fail(operation, `${input.name} can't sign out: ${error.detail}`, error),
-          ),
-        );
+      // The login's other sessions drop the token before the list is read, each on its bound,
+      // and a press gone meanwhile still leaves each of them refreshed.
+      yield* Effect.uninterruptibleMask((restore) =>
+        restore(
+          live.signOut({ name: input.name, threadId: session, instanceId: input.instanceId }),
+        ).pipe(Effect.flatMap((refresh) => refresh)),
+      ).pipe(
+        Effect.mapError((error) =>
+          fail(operation, `${input.name} can't sign out: ${error.detail}`, error),
+        ),
+      );
       return yield* list(operation, input.threadId);
     });
 

@@ -592,11 +592,9 @@ function Report({
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
   // What it left running or created outside any change, as parts: a part a change runs on is its
   // card's.
-  // Where the reply's head carries its Draft, the parts it ran on are the Draft's, said by Try.
-  const headed = rows.some((row) => row.change?.head !== undefined);
   const services = useMemo(
     () =>
-      part === "work" || headed
+      part === "work"
         ? []
         : rows.flatMap((row): ReadonlyArray<TurnService> =>
             row.service === undefined || row.change !== undefined || isBox(row) || isWrong(row)
@@ -611,7 +609,7 @@ function Report({
                   },
                 ],
           ),
-    [headed, part, rows],
+    [part, rows],
   );
   // A part a change's card in the conversation draws is that card's alone: its own, and those of
   // the changes the conversation's other turns left.
@@ -728,7 +726,7 @@ function Report({
             ))}
             {parts.length === 0 ? null : (
               <div className="flex min-w-0 flex-wrap items-center gap-2" data-turn-parts="">
-                <PartTiles parts={parts} />
+                <PartTiles parts={parts} place="draft" />
               </div>
             )}
             {lines.map((row) => (

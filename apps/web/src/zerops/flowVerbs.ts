@@ -15,7 +15,7 @@ import {
   type AppDeployRollout,
 } from "@t3tools/client-runtime/zerops/hq";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 

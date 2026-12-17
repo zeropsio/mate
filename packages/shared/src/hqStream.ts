@@ -732,6 +732,11 @@ export const HqNavigationReleaseOffer = Schema.Struct({
    */
   runs: Schema.optionalKey(Schema.Array(Schema.String)),
   elsewhere: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * With a `nothing-new` gate whose merged recipe commits change only tiers other than Production's:
+   * the next release takes them along; absent otherwise.
+   */
+  otherTiers: Schema.optionalKey(Schema.Boolean),
   /** The ask to release this candidate (`POST /api/apps/:appId/release/ask`); `null` for none. */
   asked: Schema.optionalKey(Schema.NullOr(HqReleaseAsk)),
   /**

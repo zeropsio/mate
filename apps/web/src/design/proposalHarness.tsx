@@ -20,7 +20,8 @@
  * route imports this module.
  */
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import type { McpAgentSignIn } from "~/components/mcp/mcpSignIns";
 import { McpProposalCard } from "~/components/zerops/proposal/McpProposalCard";
 import {
   mcpAskFace,
@@ -99,10 +100,18 @@ const SENTRY: McpProposal = {
   },
 };
 
+const CODEX_SIGNER = {
+  instanceId: ProviderInstanceId.make("codex"),
+  driver: ProviderDriverKind.make("codex"),
+  agent: "Codex",
+};
+
 const MCP_CARDS: ReadonlyArray<{
   readonly id: string;
   readonly proposal: McpProposal;
   readonly status: McpProposalStatus;
+  /** Each agent's sign-in as a Mate that says it would. */
+  readonly signIns?: ReadonlyArray<McpAgentSignIn>;
 }> = [
   { id: "sentry-proposed", proposal: SENTRY, status: { kind: "proposed" } },
   {
@@ -138,7 +147,35 @@ const MCP_CARDS: ReadonlyArray<{
     proposal: { ...LINEAR, params: { ...LINEAR.params, scope: "project" } },
     status: { kind: "proposed" },
   },
-  { id: "linear-sign-in", proposal: LINEAR, status: { kind: "needs-sign-in", agent: "Claude" } },
+  {
+    id: "linear-sign-in",
+    proposal: LINEAR,
+    status: { kind: "needs-sign-in", agent: "Claude", signer: null },
+  },
+  {
+    id: "linear-sign-in-each",
+    proposal: LINEAR,
+    status: { kind: "needs-sign-in", agent: "Codex", signer: CODEX_SIGNER },
+    signIns: [
+      {
+        signer: {
+          instanceId: ProviderInstanceId.make("claudeAgent"),
+          driver: ProviderDriverKind.make("claudeAgent"),
+          agent: "Claude",
+        },
+        signIn: "signed-in",
+      },
+      { signer: CODEX_SIGNER, signIn: "needed" },
+      {
+        signer: {
+          instanceId: ProviderInstanceId.make("opencode"),
+          driver: ProviderDriverKind.make("opencode"),
+          agent: "OpenCode",
+        },
+        signIn: "needed",
+      },
+    ],
+  },
   {
     id: "linear-connected",
     proposal: LINEAR,
@@ -177,6 +214,7 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
         busy: false,
         title: card.proposal.params.server.title,
         signsIn: auth === "oauth" || auth === "oauth-app",
+        signInsTold: (card.signIns ?? []).length > 0,
         keyed: card.proposal.params.credentials.length > 0,
         by: "Ada",
         at: "15:20",
@@ -190,6 +228,7 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
         card.proposal,
         card.status,
         card.status.kind === "needs-sign-in" ? card.status.agent : null,
+        card.signIns ?? [],
       )}
       view={view}
     />

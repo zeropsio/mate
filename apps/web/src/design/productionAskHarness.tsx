@@ -71,6 +71,7 @@ const ended = (
     outcome,
     taggedAt: "2026-11-08T14:30:00.000Z",
     endedAt: "2026-11-08T14:34:00.000Z",
+    ...(outcome === "live" ? { liveAt: "2026-11-08T14:34:00.000Z" } : {}),
     cause: undefined,
     stillRuns: outcome === "failed" ? "v0.1.3" : undefined,
     ...more,

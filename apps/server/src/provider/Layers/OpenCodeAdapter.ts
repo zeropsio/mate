@@ -86,7 +86,7 @@ import {
   toOpenCodeQuestionAnswers,
   type OpenCodeServerConnection,
 } from "../opencodeRuntime.ts";
-import { openCodeMcpControl, type OpenCodeMcpClient } from "../../spi/mcpControl.ts";
+import { mcpSessionId, openCodeMcpControl, type OpenCodeMcpClient } from "../../spi/mcpControl.ts";
 import * as Option from "effect/Option";
 
 const PROVIDER = ProviderDriverKind.make("opencode");
@@ -3257,8 +3257,12 @@ export function makeOpenCodeAdapter(
         Effect.ignore,
       );
 
-    /** A session as the MCP tab's hook sees it: sessions on one server share its connections. */
-    const openCodeMcpSession = (context: OpenCodeSessionContext) => ({
+    /**
+     * A session as the MCP tab's hook sees it: sessions on one server share its connections. Its
+     * client is made anew on each read, so the thread it runs is its identity.
+     */
+    const openCodeMcpSession = (threadId: string, context: OpenCodeSessionContext) => ({
+      id: mcpSessionId(threadId, context),
       runtime: openCodeMcpClient(context.client),
       profiled: context.threadSetup !== undefined,
       shareKey: context.server,
@@ -4287,9 +4291,12 @@ export function makeOpenCodeAdapter(
       mcp: openCodeMcpControl({
         get: (threadId) => {
           const context = sessions.get(threadId);
-          return context === undefined ? undefined : openCodeMcpSession(context);
+          return context === undefined ? undefined : openCodeMcpSession(threadId, context);
         },
-        all: () => [...sessions.values()].map(openCodeMcpSession),
+        all: () =>
+          [...sessions.entries()].map(([threadId, context]) =>
+            openCodeMcpSession(threadId, context),
+          ),
       }),
       get streamEvents() {
         return Stream.fromQueue(runtimeEvents);

@@ -1,6 +1,6 @@
 /**
  * Where a conversation draws its runs' changes: the work cards a run's report draws under its
- * answer, and the Drafts its reply's head decides. One answer for the report, which draws exactly
+ * answer. One answer for the report, which draws exactly
  * these cards, and for the conversation's rows, which claim a change's card only where it is drawn
  * (`rowCardAnchors`), so a press on a change's number never lands on a row that draws nothing.
  */
@@ -12,7 +12,6 @@ import { Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
 
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
-import { useMateDrafts } from "../../zerops/mateDrafts";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
@@ -20,19 +19,16 @@ import { changeRows, type ResultFacts, type ResultRow } from "./runResult.logic"
 import { HandedResultFactsContext, useMateGroup } from "./runResultFacts";
 
 /**
- * Whether a run's change draws its work card (`ChangeWorkCard`): a reply head that decides is its
- * control instead, and a change HQ gives no moment draws nothing, or its ended row where it ended.
+ * Whether a run's change draws its work card (`ChangeWorkCard`): a change HQ gives no moment
+ * draws nothing, or its ended row where it ended.
  */
 export function drawsChangeCard(change: NonNullable<ResultRow["change"]>): boolean {
-  return (
-    change.head?.decides !== true && (change.work.process !== null || change.ended !== undefined)
-  );
+  return change.work.process !== null || change.ended !== undefined;
 }
 
-/** Where a run's changes are drawn: its work cards, and the Drafts its reply's head decides. */
+/** Where a run's changes are drawn: its work cards. */
 export interface DrawnChanges {
   readonly cards: ReadonlyArray<DrawnLink>;
-  readonly heads: ReadonlyArray<DrawnLink>;
 }
 
 /** A change as its card is anchored: its application and its number. */
@@ -40,7 +36,7 @@ type DrawnLink = NonNullable<ResultRow["change"]>["link"];
 
 /**
  * Where each run's changes are drawn (`drawnWork`), by its outcome, read from the HQ reading its
- * cards and head are drawn from. Absent while HQ is unread: no card is drawn, and none is claimed.
+ * cards are drawn from. Absent while HQ is unread: no card is drawn, and none is claimed.
  */
 export type DrawnWork = (outcome: OutcomeModel) => DrawnChanges;
 
@@ -54,7 +50,6 @@ function drawnWork(
     cards: rows.flatMap(({ change }) =>
       change !== undefined && drawsChangeCard(change) ? [change.link] : [],
     ),
-    heads: rows.flatMap(({ change }) => (change?.head?.decides === true ? [change.link] : [])),
   };
 }
 
@@ -66,7 +61,6 @@ interface DrawnTurn {
 
 interface DrawnKey {
   readonly work: WorkKey;
-  readonly oneDraft: boolean;
   readonly turns: ReadonlyArray<DrawnTurn>;
 }
 
@@ -107,12 +101,11 @@ const drawnChanges: Projection<DrawnKey, ConversationDrawn> = {
   name: "drawnChanges",
   keyOf: JSON.stringify,
   equals: sameValue,
-  derive: (read, { work, oneDraft, turns }) => {
+  derive: (read, { work, turns }) => {
     const reading = read.derived(workReading, work);
     if (reading === undefined) return UNREAD;
     // Only where a card goes is read here: its words are its report's, told by the reader's clock.
     const facts: ResultFacts = {
-      ...(oneDraft ? { oneDraft: true } : {}),
       changes: { groupId: work.appId, reading, clock: (at) => at },
     };
     return {
@@ -127,7 +120,7 @@ const drawnChanges: Projection<DrawnKey, ConversationDrawn> = {
 
 const UNREAD: ConversationDrawn = { byTurn: undefined, unread: "all" };
 const UNREAD_DRAWN = Atom.make(UNREAD);
-const NO_DRAWN: DrawnChanges = { cards: [], heads: [] };
+const NO_DRAWN: DrawnChanges = { cards: [] };
 
 /** The outcome a row draws a run's changes under: its answer's, its result row's, its line's. */
 function rowOutcome(row: MessagesTimelineRow): OutcomeModel | null {
@@ -170,7 +163,6 @@ export function useDrawnWork(
   rows: ReadonlyArray<MessagesTimelineRow>,
 ): { readonly drawn: DrawnWork | undefined; readonly left: ReadonlyArray<LeftChange> } {
   const handed = useContext(HandedResultFactsContext);
-  const oneDraft = useMateDrafts(environmentId) === "one-draft";
   const { groupId } = useMateGroup(projectId);
   const orgId = useAccountOrgId();
   const session = useZeropsSessionOptional();
@@ -184,10 +176,9 @@ export function useDrawnWork(
     const changes = [...new Set(turns.flatMap(({ cards }) => cards.map(({ number }) => number)))];
     return {
       work: { orgId, appId: groupId, mateProjectId: projectId, changes, userId, viewer },
-      oneDraft,
       turns,
     };
-  }, [groupId, handed, oneDraft, orgId, projectId, turnsKey, userId, viewer]);
+  }, [groupId, handed, orgId, projectId, turnsKey, userId, viewer]);
   const { byTurn, unread } = useProjection(drawnChanges, key, UNREAD_DRAWN);
   const drawn = useMemo((): DrawnWork | undefined => {
     if (handed !== null) return (outcome) => drawnWork(outcome, handed);

@@ -1,6 +1,6 @@
 /**
  * An application's releases to production in HQ (SPEC §3.2d). A release is an annotated tag
- * `v{x.y.z}` on the `main` of the application's recipe repository (`hqRecipe.ts` `RECIPE_REPO`),
+ * `v{x.y.z}` on the `main` of the application's recipe repository (`recipeRepo.ts` `RECIPE_REPO`),
  * the head read with the offer, whose message lists the commit each production service runs:
  * {@link releaseMessage}, read strictly by {@link parseReleaseMessage}. HQ judges a release before
  * it tags: a release it refuses is only an answer, never a tag nor a record; one it makes, Core tags
@@ -35,6 +35,7 @@ import * as Schema from "effect/Schema";
 import { HqRepoRemote, RepoName, Sha } from "./hqChanges.ts";
 import { HqEnvironmentAttachment, HqTargetTimestamp } from "./hqEnvironment.ts";
 import { HqPushRef } from "./hqDeploys.ts";
+import { HqNotCarried, HqSettingChange } from "./hqWorkVerdict.ts";
 
 /** How many releases the history shows, as main's did (`RELEASES_SHOWN`). */
 export const RELEASES_SHOWN = 10;
@@ -185,6 +186,22 @@ export const ReleaseHistory = Schema.Struct({
 export type ReleaseHistory = typeof ReleaseHistory.Type;
 
 /**
+ * One thing the plan a release was approved with does to its production besides its deploys
+ * (`Release.effects`): a creation, by its service and the type it runs, or a settings change of a
+ * service production runs, and how it went there as HQ derives it (`state`: `pending`, `done` or
+ * `failed`). `kind` and `state` are read as words, so one a later HQ adds decodes: an unknown kind is
+ * left unsaid, an unknown or absent state is not known, rather than failing the whole release.
+ */
+export const ReleaseEffect = Schema.Struct({
+  kind: Schema.String,
+  service: Schema.String,
+  type: Schema.optionalKey(Schema.String),
+  changes: Schema.optionalKey(Schema.Array(HqSettingChange)),
+  state: Schema.optionalKey(Schema.String),
+});
+export type ReleaseEffect = typeof ReleaseEffect.Type;
+
+/**
  * A release as HQ records it: its name, the recipe repository's `main` head it tags, what it lists,
  * who asked for it and when, HQ's verdict — the reason beside a refusal, none beside an approval —
  * and, for a rollback, the release it goes back to.
@@ -202,6 +219,11 @@ export const Release = Schema.Struct({
   rollbackOf: Schema.NullOr(ReleaseTag),
   /** Older releases have no recorded membership; absence does not trigger a Git read. */
   history: Schema.optionalKey(ReleaseHistory),
+  /**
+   * What the plan it was approved with does to its production besides its deploys, creations
+   * first; `[]` for none. Absent from an HQ before it: not known, never none.
+   */
+  effects: Schema.optionalKey(Schema.Array(ReleaseEffect)),
 }).check(Schema.makeFilter(releaseTargetMatches));
 export type Release = typeof Release.Type;
 
@@ -341,9 +363,10 @@ export const ReleaseVault = Schema.Struct({
 });
 
 /**
- * HQ's persisted exact production effects, reviewed before service creation. A review of a first
- * release before production exists stores nothing and binds nothing: its `hash` is `""`, and its
- * plan is never approved (S18a).
+ * HQ's persisted exact production effects, reviewed before service creation: the creations, the
+ * settings it changes on a service production runs, then the deploys; `notCarried` the setup's
+ * changes it leaves. A review of a first release before production exists stores nothing and binds
+ * nothing: its `hash` is `""`, and its plan is never approved (S18a).
  */
 export const ReleaseServicePlan = Schema.Struct({
   candidateKey: Schema.optionalKey(Schema.String),
@@ -357,15 +380,17 @@ export const ReleaseServicePlan = Schema.Struct({
         settings: Schema.Record(Schema.String, Schema.Unknown),
         cost: Schema.String,
       }),
+      Schema.Struct({
+        kind: Schema.Literal("settings"),
+        service: Schema.String,
+        changes: Schema.Array(HqSettingChange),
+      }),
       Schema.Struct({ kind: Schema.Literal("deploy"), service: Schema.String, sha: Sha }),
     ]),
   ),
+  notCarried: Schema.optionalKey(Schema.Array(HqNotCarried)),
 });
 export type ReleaseServicePlan = typeof ReleaseServicePlan.Type;
-
-/** Whether the reviewed release creates a production service: its approval then carries `planHash`. */
-export const releasePlanCreates = (plan: ReleaseServicePlan): boolean =>
-  plan.operations.some((operation) => operation.kind === "create");
 
 /**
  * Who a Zerops production is for, as the person answered it (HQ `spec/protocol.md`, production
@@ -437,8 +462,9 @@ export type RollbackRequest = typeof RollbackRequest.Type;
  * without a ready preflight of what it lists, or while its previous push is still under way;
  * production is still being set up (a Put it live or an environment's setup holds it), its deploy
  * token not kept yet; production's review blocks it (its finding beside the refusal says what),
- * lacks a service the release needs and no reviewed plan creates it, or the reviewed plan is no
- * longer the one the current facts make; an entry's commit has no setup for its service's tier (its
+ * lacks a service the release needs and no reviewed plan creates it, changes a running service's
+ * settings with no reviewed plan or cannot tell whether it does, or the reviewed plan is no longer
+ * the one the current facts make; an entry's commit has no setup for its service's tier (its
  * finding beside the refusal names which).
  */
 export const RELEASE_REFUSALS = [
@@ -457,6 +483,8 @@ export const RELEASE_REFUSALS = [
   "release_review_blocked",
   "release_creation_review_required",
   "release_plan_changed",
+  "release_settings_review_required",
+  "release_settings_unknown",
   "release_setup_missing",
 ] as const;
 

@@ -12,12 +12,11 @@ import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/cha
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { cardStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { revisionKey } from "@t3tools/client-runtime/zerops/model";
 import { handedChanges } from "../../design/handed-work.fixtures";
 import { drawsChangeCard } from "./drawnWork";
 import type { OutcomeModel } from "./conversation.logic";
@@ -691,84 +690,6 @@ it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep st
   expect(asleep).toMatchObject({ mark: "asleep", words: "Asleep", action: null, url: null });
   const [broken] = resultRows(outcome, stopped(false)).filter((row) => row.service === "webpool");
   expect(broken).toMatchObject({ group: "broken", action: { kind: "fix" } });
-});
-
-// witness: apps/web/src/components/chat/runResult.logic.ts |     if (facts.oneDraft !== true) return [row]; →     if (facts.oneDraft === true) return [row];
-it("CS-ONEDRAFT-HEAD: Under a One draft Mate the author's ready Draft rides its reply's head, whose Accept decides only while HQ's revision is the one that reply saved, and a Step by step Mate's reply keeps its card as on main; breaks: a Step by step Mate loses its card, or an older reply's head accepts a later revision", () => {
-  const revision = { heads: { web: "b".repeat(40) }, text: "phone taps", state: "ready" as const };
-  const record = {
-    ...navigationStandingLiteral(2, "Phone taps", standingLiterals.readyAcceptFirst),
-    authorUserId: "ada",
-    revision,
-  };
-  // The author comes from the detail HQ answers for the Drafts a conversation shows.
-  const read = handedOf([record], [{ ...changeDetailLiteral(record), revision }]);
-  const saved = revisionKey(revision.heads, revision.text);
-  const head = (oneDraft: boolean, own: string) =>
-    resultRows(
-      {
-        live: [],
-        created: [],
-        notDone: [],
-        planLeft: [],
-        changes: [],
-        activity: [],
-        later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
-        cards: [{ number: 2, revision: own }],
-      } as unknown as OutcomeModel,
-      { changes: read, ...(oneDraft ? { oneDraft: true as const } : {}) },
-    ).flatMap((row) => (row.change?.head === undefined ? [] : [row.change.head]));
-  expect({
-    stepByStep: head(false, saved),
-    current: head(true, saved).map(({ offer, decides }) => [offer, decides]),
-    older: head(true, revisionKey(revision.heads, "earlier")).map(({ decides }) => decides),
-  }).toEqual({ stepByStep: [], current: [["accept", true]], older: [false] });
-});
-
-// witness: apps/web/src/components/chat/runResult.logic.ts |       process.changing === true || →       process.changing === false ||
-it("CS-ONEDRAFT-HEADCARD: Under One draft a Draft its Mate is changing keeps its card, so no head offers Accept on the save being replaced, and a combined Draft's head says what it includes beside the press; breaks: Accept on a reply head merges the previous save while the card says the Mate is editing, or merges the Drafts combined into it unseen", () => {
-  const revision = {
-    heads: { web: "c".repeat(40) },
-    text: "phone polish",
-    state: "ready" as const,
-  };
-  const record = {
-    ...navigationStandingLiteral(25, "Phone polish", standingLiterals.readyAcceptFirst),
-    holds: [{ number: 21, admitted: "combined" as const }],
-    authorUserId: "ada",
-    revision,
-  };
-  const read = handedOf([record], [{ ...changeDetailLiteral(record), revision }]);
-  const saved = revisionKey(revision.heads, revision.text);
-  const rows = (atWork: boolean) =>
-    resultRows(
-      {
-        live: [],
-        created: [],
-        notDone: [],
-        planLeft: [],
-        changes: [],
-        activity: [],
-        later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
-        cards: [{ number: 25, revision: saved }],
-      } as unknown as OutcomeModel,
-      {
-        changes: {
-          ...read,
-          reading: {
-            ...read.reading,
-            changes: read.reading.changes.map((change) =>
-              atWork ? { ...change, atWork: "changing" as const } : change,
-            ),
-          },
-        },
-        oneDraft: true as const,
-      },
-    ).flatMap((row) => (row.change === undefined ? [] : [row.change.head ?? "card"]));
-  expect({ idle: rows(false), editing: rows(true) }).toEqual({
-    idle: [expect.objectContaining({ decides: true, includes: [21] })],
-    editing: ["card"],
-  });
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |   for (const name of outcome.created.flatMap((subject) => subject.split(/,\s*/u))) { →   for (const name of outcome.created) {

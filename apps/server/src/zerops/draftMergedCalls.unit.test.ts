@@ -43,7 +43,7 @@ it.effect(
           yield* provider.zerops(
             thread,
             "zerops_workflow",
-            { action: "describe-change" },
+            { action: "describe-change", handover: true },
             "describe-change",
             answer(12),
           );

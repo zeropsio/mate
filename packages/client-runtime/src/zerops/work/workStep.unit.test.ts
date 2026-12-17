@@ -12,7 +12,6 @@ import {
 } from "../standingLiterals.ts";
 import {
   changeWorkStep,
-  headOffer,
   previewFailedRepo,
   workNeedWord,
   workStep,
@@ -1032,71 +1031,4 @@ it("WSA-REVIEW-TO-MATE: The Mate's ask for a change a GitHub reviewer asked to c
       undefined,
     ),
   ).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (readerId === undefined || change.authorUserId !== readerId) return undefined; → if (readerId === undefined) return undefined;
-it("WSA-HEAD-OFFER: a reply's head carries only its author's ready Draft HQ offers them to Accept, its first offer by HQ's order; breaks: a colleague's Draft, an Accepted version under newer work's card, a running check or a Draft HQ offers no Accept would get a head instead of main's card", () => {
-  const ready = { draft: { kind: "ready" as const }, change: null };
-  const rows: ReadonlyArray<
-    [string, Parameters<typeof headOffer>[0], string | undefined, ReturnType<typeof headOffer>]
-  > = [
-    [
-      "author, ready, Accept first",
-      { standing: ready, may: ["review", "accept", "accept-merge"], authorUserId: "u-1" },
-      "u-1",
-      "accept",
-    ],
-    [
-      "author, ready, Accept and merge first",
-      { standing: ready, may: ["accept-merge", "accept"], authorUserId: "u-1" },
-      "u-1",
-      "merge",
-    ],
-    [
-      "a colleague's Draft",
-      { standing: ready, may: ["accept"], authorUserId: "u-2" },
-      "u-1",
-      undefined,
-    ],
-    [
-      "author unread",
-      { standing: ready, may: ["accept"], authorUserId: undefined },
-      "u-1",
-      undefined,
-    ],
-    [
-      "reader unread",
-      { standing: ready, may: ["accept"], authorUserId: "u-1" },
-      undefined,
-      undefined,
-    ],
-    [
-      "no Accept offered",
-      { standing: ready, may: ["review"], authorUserId: "u-1" },
-      "u-1",
-      undefined,
-    ],
-    [
-      "an Accepted version under it",
-      {
-        standing: { draft: { kind: "ready" as const }, change: { kind: "mergeable" } as never },
-        may: ["accept"],
-        authorUserId: "u-1",
-      },
-      "u-1",
-      undefined,
-    ],
-    [
-      "checking",
-      {
-        standing: { draft: { kind: "checking" } as never, change: null },
-        may: ["accept"],
-        authorUserId: "u-1",
-      },
-      "u-1",
-      undefined,
-    ],
-  ];
-  for (const [name, change, reader, want] of rows)
-    expect([name, headOffer(change, reader)]).toEqual([name, want]);
 });

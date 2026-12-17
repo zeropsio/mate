@@ -794,7 +794,7 @@ it("OP133: A base repair reaches the Mate once before HQ first answers and is re
   expect(requests).toEqual(["mate-1/web#7"]);
 });
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | const refusal = hqWriteRefusal(intent.orgId); → const refusal = intent.kind === "set-draft-mode" ? undefined : hqWriteRefusal(intent.orgId);
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | const refusal = hqWriteRefusal(intent.orgId); → const refusal = intent.kind === "set-new-work-start" ? undefined : hqWriteRefusal(intent.orgId);
 it.effect(
   "OP134: Each draft settings choice sends one value before HQ first answers and is refused without a write when HQ is away",
   () =>
@@ -802,19 +802,14 @@ it.effect(
       const target = { orgId: ORG, appId: shop.id };
       for (const [intent, path, body] of [
         [
-          { kind: "set-draft-mode", ...target, mode: "step-by-step" },
-          "draft-mode",
-          { mode: "step-by-step" },
-        ],
-        [
-          { kind: "set-automatic-steps", ...target, value: "off" },
-          "automatic-steps",
-          { value: "off" },
-        ],
-        [
           { kind: "set-new-work-start", ...target, value: "main" },
           "new-work-start",
           { value: "main" },
+        ],
+        [
+          { kind: "set-drop-deletes-branch", ...target, value: true },
+          "drop-deletes-branch",
+          { value: true },
         ],
       ] as const) {
         const puts: unknown[] = [];

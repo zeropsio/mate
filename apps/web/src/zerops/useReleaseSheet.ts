@@ -101,7 +101,11 @@ import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsR
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
-import type { ReleaseProgress, ReleaseSheetServicePlan } from "./releaseSheet.logic";
+import {
+  pressedEffects,
+  type ReleaseProgress,
+  type ReleaseSheetServicePlan,
+} from "./releaseSheet.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 /** Where a change a release carries stands on the stage (`stageMarks`). */
@@ -1078,6 +1082,11 @@ export function useReleaseSheetData({
     untold: flow.release.untold,
     services: facts.services,
     tag: facts.tag,
+    effects: pressedEffects({
+      tag: facts.tag,
+      recorded: flow.releases.find((entry) => entry.tag === facts.tag)?.effects,
+      pressed: made === undefined ? undefined : { tag: made, plan: heldPlan },
+    }),
     version: {
       value: versionValue,
       onChange: setTypedVersion,

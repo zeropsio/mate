@@ -8,6 +8,7 @@ import {
   type ChangeSheetSources,
   type ChangeSheetWrite,
 } from "@t3tools/client-runtime/data/changeSheet";
+import type { ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
 import {
   UNREAD_CHANGE_SHEET,
   useChangeReviewRead,
@@ -39,7 +40,7 @@ import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMate
 import { useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Stops } from "~/components/ui/stops";
@@ -226,21 +227,12 @@ function AdmittedChangeReview({
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
       sources={side.sources}
+      effectParts={side.effectParts}
       diffs={side.diffs}
       files={side.files}
       frame={frame}
       repoChoice={
         change.repos.length < 2 ? undefined : { value: side.files.shown.repo, onChange: onRepo }
-      }
-      modeHintLink={
-        side.modeHint ? (
-          <InlineButton
-            onClick={props.onClose}
-            render={<Link params={{ groupId: change.appId }} to="/group/$groupId/settings" />}
-          >
-            Choose how
-          </InlineButton>
-        ) : undefined
       }
       mateNameOf={side.mateNameOf}
       githubSettingsOf={(each) => githubSettingsOf(githubRepos, each)}
@@ -393,6 +385,8 @@ export interface ChangeReviewViewProps {
   readonly detail?: ChangeSheetDetail | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
+  /** What the release it went live in did to Production besides its doors (`releaseEffectPartsOf`). */
+  readonly effectParts?: ReleaseEffectParts | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
@@ -404,7 +398,6 @@ export interface ChangeReviewViewProps {
   readonly known?: { readonly appId: string; readonly face: ChangeTokenFace } | undefined;
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
-  readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly mateNameOf?: ConversationReader["mateNameOf"] | undefined;
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
@@ -549,6 +542,7 @@ export function ChangeReviewView({
       app: appName ?? detail?.change.repos[0]?.repo ?? "",
       production: detail?.change.work?.reach?.production === true,
       stage: false,
+      ...(sources.appProduction === undefined ? {} : { appProduction: sources.appProduction }),
       ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
@@ -556,17 +550,20 @@ export function ChangeReviewView({
       ...(sources.productionSites === undefined
         ? {}
         : { productionSites: sources.productionSites }),
+      ...(props.effectParts === undefined ? {} : { effectParts: props.effectParts }),
     }),
     [
       appName,
       detail?.change.number,
       detail?.change.repos,
       detail?.change.work?.reach?.production,
+      sources.appProduction,
       sources.mainFailed,
       sources.mainBuilding,
       sources.checkUsualMs,
       sources.sites,
       sources.productionSites,
+      props.effectParts,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
@@ -889,11 +886,6 @@ export function ChangeReviewView({
           {note}
         </Text>
       ))}
-      {props.modeHintLink === undefined ? null : (
-        <Text render={<p />} variant="remark">
-          You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
-        </Text>
-      )}
       {dropConfirmation !== undefined ? (
         <Alert surface="tint" variant="warning">
           <AlertTitle>{dropConfirmation.question}</AlertTitle>

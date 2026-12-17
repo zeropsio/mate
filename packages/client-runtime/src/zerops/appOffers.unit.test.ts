@@ -88,3 +88,12 @@ it("ZV-GATE-CODE: A release HQ refuses reads in the web's words from the code HQ
     }),
   ).toBe("Production already runs what is merged.");
 });
+
+// witness: packages/client-runtime/src/zerops/appOffers.ts |   if (code === "nothing-new" && offer.otherTiers === true) return RELEASE_OTHER_TIERS; →   if (code === "nothing-new" && offer.otherTiers === false) return RELEASE_OTHER_TIERS;
+it("ZV-GATE-OTHER-TIERS: A release gate closed because what is merged since the last release changes only other tiers than Production's says the next release takes it along, never that Production already runs it; breaks: a merged Stage-only setup change reads as running in Production", () => {
+  const gate = { allow: false, reason: "HQ's sentence.", code: "nothing-new" } as const;
+  expect([releaseOfferWords({ gate, otherTiers: true }), releaseOfferWords({ gate })]).toEqual([
+    "What's merged since the last release changes nothing Production runs; the next release takes it along.",
+    "Production already runs what is merged.",
+  ]);
+});

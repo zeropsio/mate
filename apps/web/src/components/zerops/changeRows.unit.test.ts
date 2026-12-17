@@ -122,7 +122,7 @@ function handover(
       turnId,
       label: "zerops_workflow",
       tone: "tool",
-      toolInput: { action },
+      toolInput: action === "describe-change" ? { action, handover: true } : { action },
       toolLifecycleStatus: "completed",
       detail: JSON.stringify({
         pullRequest: number,
@@ -215,7 +215,7 @@ function proposal(
   };
 }
 
-// witness: packages/shared/src/changeHandover.ts | return action !== undefined && (DRAFT_ACTIONS.has(action) || action === SETUP_ACTION); → return action !== undefined && DRAFT_ACTIONS.has(action);
+// witness: packages/shared/src/changeHandover.ts | return action !== undefined && (isDraftAction(action, input) || action === SETUP_ACTION); → return action !== undefined && isDraftAction(action, input);
 it("MN-SETUPLEFT: A turn whose group-recipe call zcp answers with the setup change it proposed holds that change's card, of the application its address names, beside the Draft it handed over; breaks: a setup change a Mate proposed has no card under its turn, though its words link it", () => {
   const turnId = TurnId.make("adds-cache");
   const { turns } = deriveConversationStructure({

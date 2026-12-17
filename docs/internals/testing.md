@@ -5,7 +5,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
 (`AGENTS.md`).
 
 - T1 is `node scripts/t1.ts`, which runs every unit's cases in CI's `T1` job on every push to
-  `main`, never on the laptop's ship, one Vitest run per workspace package, the packages at once,
+  `main` and pull request, never in the gate, one Vitest run per workspace package, the packages at once,
   sharing the host's cores but one by their file counts.
   The summary reports the Vitest workers' user and system CPU time and the wall time; neither
   blocks, since on a shared runner both measure the runner (the same cases took 42 to 100 CPU-s
@@ -13,19 +13,18 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   case is retired forward: one commit naming its id deletes the case; it is never skipped or retried.
 - `vp test run <file> -t <pattern>` (Vitest's `--testNamePattern`) takes a regular expression:
   escape a case title's `(`, `[` and `.`, or give only its id, as in `-t 'GA-WORDED-IDS:'`.
-- The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. A ship's
-  gate runs only the cheap checks scoped to its diff that catch what CI would otherwise turn red
+- The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. The gate
+  runs only the cheap checks scoped to its diff that catch what CI would otherwise turn red
   for everyone: the sentence check, the touched files, the owner map, guard and data-path ledgers,
   the repository's static guards and the replay of new or changed witnesses. T1, typecheck, the web
   build, the server pack, kit render, the runtime cycle ratchet, the lockfile policy, release smoke
-  and the resource monitor's checks run only in CI on `main`, and the change that broke one fixes it
+  and the resource monitor's checks run only in CI, on every pull request and push to `main` (the
+  resource monitor's tests on a manual dispatch), and the change that broke one fixes it
   forward. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
-  diff reaches (`t1.ts units`); the whole's ship and CI run the rest. A red `--item` stage stops none
-  of the others, so one run names every red; a ship's gate stops at a red sentence check or
-  touched-files check. Before its gate, the landing
-  runs `--fix` and amends what it wrote into the branch's last commit: the formatter on the touched
-  files. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
+  diff reaches (`t1.ts units`); the whole's gate and CI run the rest. A red `--item` stage stops none
+  of the others, so one run names every red; the gate stops at a red sentence check or
+  touched-files check. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
 - A check is quiet when green and precise when red. The gate, a package's `typecheck` script

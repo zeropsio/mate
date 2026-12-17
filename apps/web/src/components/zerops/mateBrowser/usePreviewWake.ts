@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { randomUUID } from "~/lib/utils";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
+import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { previewWakeView, WAKE_WAIT_MS, type WakePress } from "./mateBrowser.logic";
 
 const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
@@ -30,7 +31,8 @@ function refusalOf(progress: OperationProgress): string | undefined {
  * A person's wake of an asleep preview or Draft its Mate wakes (`AppAddress.sleep`): sent once
  * while it is shown asleep, through the account's operations to HQ, for the change it serves. Whether it woke is the Mate's runs value's
  * to say, arriving as the address's `sleep`, never HQ's answer; one timer from HQ's take says it
- * late after `WAKE_WAIT_MS`. `again` sends a refused or late wake anew.
+ * late after `WAKE_WAIT_MS`. Waking… counts from when it first showed (the send, or a wake someone
+ * else began), on the shared second clock. `again` sends a refused or late wake anew.
  */
 export function usePreviewWake(
   appId: string | undefined,
@@ -52,7 +54,13 @@ export function usePreviewWake(
       : sent === attempt
         ? { kind: "sent", late }
         : { kind: "none" };
-  const view = previewWakeView(address.sleep, press);
+  const shown = previewWakeView(address.sleep, press).kind;
+  const counting = shown === "wake" || shown === "waking";
+  // The clock Waking…'s count reads, ticking while it wakes, and when the wake began: when the
+  // address showed asleep or waking, or Try again was pressed.
+  const now = useSecondsNowMs(counting);
+  const [wakeAt, setWakeAt] = useState(now);
+  const view = previewWakeView(address.sleep, press, now - wakeAt);
   const { change } = address;
 
   useEffect(() => {
@@ -82,6 +90,7 @@ export function usePreviewWake(
     view,
     again: () => {
       setLate(false);
+      setWakeAt(now);
       setAttempt(randomUUID());
     },
   };

@@ -184,8 +184,8 @@ change, live journeys run after a release and hold nothing, and no new blocking 
 ## 5. Verify and deliver
 
 - **Exercise the changed behaviour once** when the work is finished and write what you saw. The
-  repository's gate (its `AGENTS.md` names it) then holds the whole change: run it once, to the
-  end, before pushing. `main` feeds production, so a red gate is never passed by `--no-verify`,
+  repository's gate (its `AGENTS.md` names it and where it runs) then holds the whole change
+  before it reaches `main`. `main` feeds production, so a red gate is never passed by `--no-verify`,
   `--force`, or a skipped or disabled check.
 - **A refusal is not routed around.** Use the identity, credential, organisation, infrastructure
   and target authorised for the task; when one refuses, stop the dependent step and ask.

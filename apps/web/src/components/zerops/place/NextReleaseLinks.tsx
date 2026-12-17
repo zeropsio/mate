@@ -8,10 +8,15 @@
 import {
   nextReleaseLinksOf,
   productionSitesOf,
+  releaseEffectPartsOf,
   type NextReleaseLinks,
   type NextReleaseStanding,
 } from "@t3tools/client-runtime/data/projections/work";
-import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
+import {
+  withEffectParts,
+  type ChangeSites,
+  type ReleaseEffectParts,
+} from "@t3tools/client-runtime/zerops/changeSites";
 import {
   LINK_WORDS,
   matePreviewWords,
@@ -346,26 +351,43 @@ export function NextReleaseTiles({
 const placeLabel = (place: string) => <Text variant="label">{place}</Text>;
 
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
+const NO_EFFECT_PARTS = Atom.make<ReleaseEffectParts | undefined>(undefined);
 
 /**
  * A release's links, one row of tiles under its sheet's title, each row led by its place. Until
  * the press, where what goes out can be tried: the next release's Stage, else each Mate's main's
- * previews (`NextReleaseTiles`). From the press on, Production's alone (`productionSitesOf`): the
+ * previews (`NextReleaseTiles`). From the press on, Production's alone (`productionSitesOf`), with
+ * each service the release creates or changes there beside them (`releaseEffectPartsOf`): the
  * release is Production's, so a Stage building a later merge is no step of it.
  */
 export function ReleaseSites({
   groupId,
   inProduction,
+  tag,
 }: {
   readonly groupId: string;
   readonly inProduction: boolean;
+  /** The release the sheet follows. */
+  readonly tag: string;
 }) {
   const orgId = useAccountOrgId();
   const next = useNextReleaseLinks(groupId, null);
-  const live = useProjection(
+  const doors = useProjection(
     productionSitesOf,
     orgId === null ? null : { orgId, appId: groupId, mateProjectId: null },
     NO_SITES,
+  );
+  const effects = useProjection(
+    releaseEffectPartsOf,
+    orgId === null ? null : { orgId, appId: groupId, tag },
+    NO_EFFECT_PARTS,
+  );
+  const live = useMemo(
+    () =>
+      effects === undefined
+        ? doors
+        : withEffectParts(doors, [...effects.created, ...effects.changed]),
+    [doors, effects],
   );
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-release-sites="">

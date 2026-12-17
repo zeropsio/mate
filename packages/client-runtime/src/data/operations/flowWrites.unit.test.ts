@@ -119,6 +119,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const planHash = "c".repeat(64);
+      const candidateKey = "d".repeat(64);
       const entries = [{ service: "api", sha: SHA }];
       const made: Release = {
         tag: "v1.0.1",
@@ -149,10 +150,12 @@ it.effect(
         made.tag,
         {
           hash: planHash,
+          candidateKey,
           vault: { state: "known", gaps: [] },
           operations: [{ kind: "create", service: "api", settings: {}, cost: "" }],
         },
         "available",
+        candidateKey,
       );
       if ("refused" in request) throw new Error(request.refused);
       yield* operations.submit({ ...request, orgId: ORG, appId: "shop" });
@@ -160,6 +163,7 @@ it.effect(
         [
           "shop",
           {
+            candidateKey,
             tag: made.tag,
             groupHead: HEAD,
             entries,

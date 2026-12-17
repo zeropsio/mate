@@ -59,12 +59,6 @@ const TONE_GLYPH: Record<ServiceStatusToneId, string> = {
   off: "text-muted-foreground",
 };
 
-/**
- * The Drafts the reply's head carries (`appId#number`): its words name them plainly, the head is
- * their one control (product.md, One draft).
- */
-export const ReplyOwnDraftsContext = createContext<ReadonlySet<string>>(new Set());
-
 export function ZeropsChangeLinkChip(props: {
   readonly href: string | undefined;
   /** In a Mate's answer in its conversation: a press goes where every press on a Draft goes. */
@@ -72,14 +66,11 @@ export function ZeropsChangeLinkChip(props: {
   readonly words?: ReactNode;
   readonly children: ReactNode;
 }) {
-  const own = useContext(ReplyOwnDraftsContext);
   const hqAddress = useHqAddress();
   const link =
     props.href === undefined || hqAddress === undefined
       ? null
       : parseChangeUrl(props.href, hqAddress);
-  if (link !== null && own.has(`${link.appId}#${String(link.number)}`))
-    return <>{props.words ?? `#${String(link.number)}`}</>;
   return <ChangeLinkChip {...props} link={link} />;
 }
 

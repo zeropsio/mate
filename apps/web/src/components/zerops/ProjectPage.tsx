@@ -204,7 +204,7 @@ function ProjectPage<T>({
       </>
     ),
     access: <ProjectAccess groupId={groupId} />,
-    merging: <ProjectMerging ladder={flow?.ladder} merging={merging} open={openOnGithub} />,
+    merging: <ProjectMerging merging={merging} open={openOnGithub} />,
   };
   return (
     <ProjectPageBody

@@ -312,7 +312,7 @@ export interface BoardRow {
     readonly href: string;
     readonly external: boolean;
     /** Its change in Mate, which its sheet is: absent for a pull request on GitHub alone. */
-    readonly work?: { readonly number: number } | undefined;
+    readonly work?: { readonly number: number; readonly appId?: string } | undefined;
   } | null;
   /** Its change's pull request on GitHub, where GitHub mirrors it ("PR #386"); `null`: none. */
   readonly pullRequest: SheetFacts["pullRequest"];
@@ -426,7 +426,7 @@ function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] 
     said: `#${String(change)}`,
     href: changeRoutePath(context.appId ?? "", change),
     external: false,
-    work: { number: change },
+    work: { number: change, ...(context.appId === undefined ? {} : { appId: context.appId }) },
   };
 }
 

@@ -305,15 +305,15 @@ export const SITES = {
   /** Before Accept: its Draft's dev copy. */
   dev: {
     place: "draft",
-    changed: [part("web", "webpool-2-1df2-3000.prg1.zerops.app")],
+    changed: [part("web", "webpool-2-a001-3000.prg1.zerops.app")],
     unchanged: [],
   },
   /** After a passing Accept: its preview. */
   preview: {
     place: "preview",
     changed: [
-      part("api", "apic12-1df2-3000.prg1.zerops.app"),
-      part("web", "webc12-1df2-3000.prg1.zerops.app"),
+      part("api", "apic12-a001-3000.prg1.zerops.app"),
+      part("web", "webc12-a001-3000.prg1.zerops.app"),
     ],
     unchanged: [],
   },

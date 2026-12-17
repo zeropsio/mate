@@ -190,12 +190,28 @@ it("CM-SHIPSHOOT: A finished run's report for work pushed to a branch of its own
   ]).toEqual([true, true]);
 });
 
+// witness: apps/server/src/zerops/crew/crewCards.ts | ? 'action="describe-change" handover=true' → ? 'action="describe-change"'
+it("CM-HANDOVERONCE: A finished run's report has the Mate hand its Draft over with handover=true, and a stopped run's report asks only a working note; breaks: a stopped crew's partial work reaches the person's automatic policy as finished, or a finished run's Draft is never handed over", () => {
+  const branch = "crew/footer-line";
+  const report = (ended: "finished" | "stopped") =>
+    crewRunReport({
+      run: "run-1",
+      crew: "main",
+      ended,
+      end: { kind: "draft", drafts: [{ host: "appdev", branch, head: "abc" }], holding: [] },
+      landed: ["Footer line"],
+      shippedTo: branch,
+    }).text.includes('action="describe-change" handover=true');
+  expect([report("finished"), report("stopped")]).toEqual([true, false]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/cards.ts |         'landed work in shoot=[{"path":"/…","caption":"what it shows"}]: zcp pictures them where ' + →         "landed work: zcp pictures them where " +
-it("CM77: The lead's turn to describe its run's Draft names the describe-change call on the Mate's copy at the Draft's head with `shoot`, the pages zcp pictures where the Draft runs, since the lead has no browser; breaks: the lead is refused a description for want of a picture it has no way to take", () => {
+it("CM77: The lead's turn to rewrite its run's Draft's working note names the describe-change call on the Mate's copy at the Draft's head, without handover, with `shoot`, the pages zcp pictures where the Draft runs, since the lead has no browser; breaks: the lead is refused a description for want of a picture it has no way to take, or a landing as the run goes hands the Draft over", () => {
   const head = "4f1c2a9e0b7d3c5a8e6f1b2d4c7a9e0f3b5d8c1a";
   const { text } = describeCard({ title: "Draft #3", head, copy: "apppool-9" }, ["Endpoint"]);
   expect([
     text.includes(`action="describe-change" service="apppool-9" expectedHead="${head}"`),
     text.includes("shoot=[{"),
-  ]).toEqual([true, true]);
+    text.includes("handover=true"),
+  ]).toEqual([true, true, false]);
 });

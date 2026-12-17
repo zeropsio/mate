@@ -10,6 +10,8 @@ export default {
     { id: "changed-after-accept", label: "Changed after your Accept: Accept again" },
     { id: "includes", label: "Includes another Draft: a note that opens it" },
     { id: "changing", label: "Its Mate is changing it: no press" },
+    { id: "working-draft", label: "Working, its Draft's copy opens: Open, no Accept" },
+    { id: "mate-update", label: "Ready, HQ withholds Accept until its Mate is updated: no Accept" },
     { id: "stage-check", label: "HQ checks how its stage builds: each part at its step" },
     {
       id: "stage-check-waiting",

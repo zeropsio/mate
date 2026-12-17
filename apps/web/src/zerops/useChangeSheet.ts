@@ -7,20 +7,23 @@
  *
  * @module zerops/useChangeSheet
  */
-import { useAtomValue } from "@effect/atom-react";
 import {
   changeReadOwner,
-  draftModeHintWrite,
   hqChangeMetadata,
-  shownHqNavigationAtom,
   type HqChangeMetadata,
 } from "@t3tools/client-runtime/data";
 import type { ChangeSheetDetail, ChangeSheetLink } from "@t3tools/client-runtime/data/changeSheet";
 import {
   changeSheet,
+  releaseEffectPartsOf,
   type ChangeSheetSources,
 } from "@t3tools/client-runtime/data/projections/work";
-import { changeReadoutOfCompare, changeReadoutOfRecord } from "@t3tools/client-runtime/zerops";
+import {
+  changeLiveRelease,
+  changeReadoutOfCompare,
+  changeReadoutOfRecord,
+} from "@t3tools/client-runtime/zerops";
+import type { ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
@@ -84,6 +87,7 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   related: [],
 };
 const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_CHANGE_SHEET);
+const NO_EFFECT_PARTS = Atom.make<ReleaseEffectParts | undefined>(undefined);
 
 /** The sheet's identity: a new organization or change opens a new sheet. */
 export function useChangeSheetKey(target: ChangeSheetTarget): string {
@@ -159,7 +163,7 @@ export interface ChangeSheetSideAsk {
 /**
  * Everything a read sheet draws beside its record: its files and their diffs, its commits, its
  * discussion, the work door's `changeSheet`, its Mates' names, the reader and whether they only
- * watch its Mate, the draft mode hint, the review queue and where each press leads.
+ * watch its Mate, the review queue and where each press leads.
  */
 export function useChangeSheetSide({
   target,
@@ -185,22 +189,10 @@ export function useChangeSheetSide({
   const session = useZeropsSessionOptional();
   const orgId = useAccountDataOptional()?.orgId;
   const operations = useAccountOperationsOptional();
-  const hint = useAtomValue(
-    shownHqNavigationAtom,
-    (read) => read.structure?.apps.find((app) => app.id === change.appId)?.draftMode?.hint === true,
-  );
-  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const person = useHqProjectPerson(change.mateProjectId);
   const signIn = useMateSignIn(change.mateProjectId);
   const conversation = useMateConversationOffers(null, person?.entry);
   const watching = conversation.read && !conversation.write;
-  const showHint = !watching && hint && look.draft && change.standing?.draft?.kind === "ready";
-  useEffect(() => {
-    if (!hqLive || !showHint || orgId == null || operations === null) return;
-    const seen = draftModeHintWrite({ orgId, appId: change.appId });
-    // The account coordinator folds every showing of this application hint into one send.
-    void operations.submit(seen.intent, seen.requestId).catch(() => undefined);
-  }, [change.appId, hqLive, operations, orgId, showHint]);
   const viewer = session?.activeOrganization ?? undefined;
   const mates = useZeropsReviewMates(change.appId);
   const sheetKey = useMemo(
@@ -218,6 +210,13 @@ export function useChangeSheetSide({
   );
   // What its sheet reads beside its record, as its card in the conversation reads it.
   const sources = useProjection(changeSheet, sheetKey, UNREAD_SHEET);
+  // What the release it went live in created or changed in Production, as its card reads it.
+  const liveTag = changeLiveRelease(change.work, sources.releasesEnded)?.tag;
+  const effectParts = useProjection(
+    releaseEffectPartsOf,
+    orgId == null || liveTag === undefined ? null : { orgId, appId: change.appId, tag: liveTag },
+    NO_EFFECT_PARTS,
+  );
   const mainFailed = sources.mainFailed;
   // HQ chooses the working discussion until the reader explicitly selects a version.
   const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
@@ -337,6 +336,7 @@ export function useChangeSheetSide({
     link,
     files,
     sources,
+    effectParts,
     comments,
     commits: shownCommits,
     retryCommits: commits.retry,
@@ -345,8 +345,6 @@ export function useChangeSheetSide({
     previewVersions: reviewPreviewOf(change),
     viewerId: session?.user?.id,
     watching,
-    /** The draft mode hint stands under its standing: the reader may choose how its Drafts merge. */
-    modeHint: showHint,
     mateNameOf: (id: string) => mates.get(id)?.name,
     queue: queueLine,
     onAskMate:

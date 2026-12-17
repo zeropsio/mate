@@ -11,9 +11,11 @@ import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
   changeSites,
   placeSites,
+  releaseEffectParts,
   turnParts,
   type ChangePart,
   type ChangeSites,
+  type ReleaseEffectParts,
   type AwaitsAddress,
   type TurnService,
 } from "../../../zerops/changeSites.ts";
@@ -58,6 +60,7 @@ import { addressesOfPlace as placePage, placeDoors } from "../place/applicationP
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { releaseCreationsFailed } from "../../../zerops/releaseEnded.ts";
+import { projectServices } from "../services.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
@@ -514,6 +517,54 @@ export const productionSitesOf: Projection<
   },
 };
 
+/** One release of an application, by its tag. */
+export interface ReleaseEffectsKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly tag: string;
+}
+
+/**
+ * What one release does to Production besides its deploys, as parts (`releaseEffectParts`): the
+ * services its record names it creates or changes (`Release.effects`), each creation standing as HQ
+ * says it went, and else as Production's platform answers for the service. Every surface that says
+ * where a release went live reads it beside Production's doors (`withEffectParts`): the release's
+ * sheet, and a released change's card and sheet (`changeEffectParts`). None where HQ's record says
+ * none or is not read.
+ */
+export const releaseEffectPartsOf: Projection<ReleaseEffectsKey, ReleaseEffectParts | undefined> = {
+  name: "releaseEffectPartsOf",
+  keyOf: ({ orgId, appId, tag }) => JSON.stringify([orgId, appId, tag]),
+  derive: (read, { orgId, appId, tag }) => {
+    const effects = read
+      .derived(hqAppDetail, { orgId, appId })
+      .releases?.find((release) => release.tag === tag)?.effects;
+    if (effects === undefined || effects.length === 0) return undefined;
+    const production = read.derived(productionPlace, { orgId, appId });
+    const services =
+      production?.target.kind === "zerops"
+        ? read.derived(projectServices, { orgId, projectId: production.target.projectId }).services
+        : undefined;
+    return releaseEffectParts({
+      effects,
+      active: new Map(
+        (services ?? []).map((service) => [service.name, service.status === "ACTIVE"] as const),
+      ),
+    });
+  },
+  equals: sameValue,
+  // The application's releases, with Production's services (`placePage`).
+  demand: (read, { orgId, appId }) => {
+    const production = read.derived(productionPlace, { orgId, appId });
+    return [
+      { family: "hqAppDetail", ownerId: appId },
+      ...(production?.target.kind !== "zerops"
+        ? []
+        : (placePage.demand?.(read, { orgId, projectId: production.target.projectId }) ?? [])),
+    ];
+  },
+};
+
 /** One Mate's changes in its application, as a reader asks for them. */
 export interface WorkKey {
   readonly orgId: string;
@@ -846,6 +897,11 @@ export interface DraftMark {
   readonly word?: string;
   /** Its Mate is at work on it (`draftAtWork`): its card holds its Accept until the turn stops. */
   readonly atWork?: true;
+  /**
+   * HQ withholds its Accept until its Mate is updated (the step's `D12`): its word says so, and
+   * it asks nobody, so neither Needs you nor its task's line offers an Accept.
+   */
+  readonly mateUpdate?: true;
   /**
    * What holds it where the reader's one press frees every Draft the same hold holds
    * (`SharedHold`): a list of several says it once, and their rows keep their mark alone.

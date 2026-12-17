@@ -1,5 +1,5 @@
 import type { HqGitAdoption, RepoListEntry } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 import {
   gitSetupBranchValid,

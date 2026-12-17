@@ -38,7 +38,7 @@ const main = (repo: string, part: string, state: HqRun["state"], commit = MAIN):
   part,
   host: part,
   commit,
-  address: `https://${part}-1df2-3000.prg1.zerops.app`,
+  address: `https://${part}-a001-3000.prg1.zerops.app`,
   state,
 });
 
@@ -50,7 +50,7 @@ const devCopy: HqRun = {
   host: "appdev",
   change: 12,
   commit: null,
-  address: "https://appdev-1df2-3000.prg1.zerops.app",
+  address: "https://appdev-a001-3000.prg1.zerops.app",
   state: "running",
 };
 

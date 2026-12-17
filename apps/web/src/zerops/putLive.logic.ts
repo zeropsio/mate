@@ -21,7 +21,7 @@ import {
   recipeTierRunning,
   recipeTierServiceTypes,
   type ZeropsCorePackage,
-  serviceTypeWords,
+  serviceKindWords,
 } from "@t3tools/client-runtime/zerops";
 
 /** Why a setup waits while another environment of the application is being set up. */
@@ -759,7 +759,7 @@ export interface PutLiveService {
 export function putLiveServices(yaml: string): ReadonlyArray<PutLiveService> {
   return (recipeTierServiceTypes(yaml) ?? []).map(({ hostname, type }) => ({
     hostname,
-    kind: type === undefined ? hostname : putLiveServiceKind(type),
+    kind: type === undefined ? hostname : serviceKindWords(type),
   }));
 }
 
@@ -809,9 +809,3 @@ export const putLiveCorePackage = (shape: ProductionShape): ZeropsCorePackage =>
   shape === "available" ? "SERIOUS" : "LIGHT";
 
 const copies = (count: number) => `${count} ${oneOrMany(count, "copy", "copies")}`;
-
-function putLiveServiceKind(type: string): string {
-  const words = serviceTypeWords(type.replace(/^(?:alpine|ubuntu)\//u, ""));
-  const at = words.indexOf(" · ");
-  return (at === -1 ? words : words.slice(at + 3)).replace(/ app\b/u, "");
-}

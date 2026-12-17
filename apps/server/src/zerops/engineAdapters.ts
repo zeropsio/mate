@@ -42,8 +42,6 @@ import {
 } from "../engine/ports.ts";
 import { ProviderInstances, layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import { CrewWorkspaceDirectory } from "./crew/engine/CrewWorkspaceDirectory.ts";
-import { ServerSettingsService } from "../serverSettings.ts";
-import { oneDraftWhere } from "./oneDraft.ts";
 import { ZeropsCli } from "./ZeropsCli.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { restartCause, ZeropsRestartRead } from "./ZeropsRestartRead.ts";
@@ -227,28 +225,10 @@ export const zeropsLeaseRelease = Layer.effect(
   Effect.map(ZeropsCli, (cli) => LeaseRelease.of({ release: cli.leaseRelease })),
 );
 
-/** zcp's where, and under One draft (`ServerSettings.drafts`) its continuation and reply lines. */
+/** zcp's where for a run's leases. */
 const zeropsWorkWhere = Layer.effect(
   WorkWhere,
-  Effect.gen(function* () {
-    const cli = yield* ZeropsCli;
-    const settings = yield* Effect.serviceOption(ServerSettingsService);
-    return WorkWhere.of({
-      read: (leases, continues) =>
-        Effect.gen(function* () {
-          const text = yield* cli.where(leases);
-          if (Option.isNone(settings)) return text;
-          // Settings that cannot be read tell nothing: the run goes as Step by step.
-          const read = yield* settings.value.getSettings.pipe(Effect.result);
-          if (read._tag === "Failure") {
-            yield* Effect.logWarning("Drafts setting unread for the where line");
-            return text;
-          }
-          if (read.success.drafts !== "one-draft") return text;
-          return oneDraftWhere(text, continues);
-        }),
-    });
-  }),
+  Effect.map(ZeropsCli, (cli) => WorkWhere.of({ read: (leases) => cli.where(leases) })),
 );
 
 const zeropsAdapters = Layer.mergeAll(

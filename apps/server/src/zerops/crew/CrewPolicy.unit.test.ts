@@ -496,3 +496,19 @@ it("CM72: The lead describes its run's Draft only on a copy of it the crew broug
     describe(writer, { service: "apppool-9", description: "…" }),
   ]).toEqual(["allow", "deny", "deny", "deny", "deny", "deny", "deny"]);
 });
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts |   if (args.handover !== undefined) { →   if (false) {
+it("CM-LEADNOTE: The lead's describe of its run's Draft is a working note: one that passes handover is refused, so only the Mate hands the Draft over once the run's work is complete; breaks: a landing as the run goes hands a partly built Draft to the person's automatic policy", () => {
+  const describing: LiveGateContext = {
+    ...lead,
+    member: { ...lead.member, describes: ["apppool-9"] },
+  };
+  const describe = (handover?: boolean) =>
+    decision(describing, "mcp__zerops__zerops_workflow", {
+      action: "describe-change",
+      service: "apppool-9",
+      description: "…",
+      ...(handover === undefined ? {} : { handover }),
+    }).kind;
+  expect([describe(), describe(true)]).toEqual(["allow", "deny"]);
+});

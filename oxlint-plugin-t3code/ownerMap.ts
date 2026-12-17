@@ -174,6 +174,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A Mate's MCP servers as the Mate says them, and each login's sign-in to one: the Mate works
+    // out whether a login needs one from that login's running sessions; Tools, the proposal card
+    // and Mate settings read its answer here, with the logins that name it, and never from the
+    // agents' states.
+    concept: "a Mate's MCP servers and each login's sign-in",
+    owner: [`${WEB}/components/mcp/useMcpServers.ts`, `${WEB}/components/mcp/mcpSignIns.ts`],
+    answer: [
+      "useMcpServers",
+      "McpSigner",
+      "McpSignInVerdict",
+      "McpAgentSignIn",
+      "mcpAgentSignIns",
+      "mcpServerSignIns",
+      "mcpSignInWaits",
+      "McpLogins",
+    ],
+    derive: [],
+  },
+  {
     // Whether a Mate's terminals are listed for a new terminal to take an id beside them, or were
     // waited for long enough: the list's reader alone says so.
     concept: "terminal list standing",
@@ -228,14 +247,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
-    answer: [
-      "workStep",
-      "WORK_CELLS",
-      "workBuildFailed",
-      "withWorkBuilds",
-      "headOffer",
-      "HeadOffer",
-    ],
+    answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds"],
     derive: [],
     inputs: {
       reader: `${RUNTIME}/work/workStep.ts`,
@@ -453,6 +465,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ReleaseSheetServicePlan",
       "ReleaseSheetChangeRow",
       "ReleaseSheetDataProps",
+      "ReleaseSheetEffects",
       "ReleaseSheetPlanWait",
       "ReleaseSheetProject",
       "ReleaseSheetValues",
@@ -464,6 +477,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "changeTitles",
       "productionBefore",
       "releaseChangeRows",
+      "releaseEffectsSaid",
       "releaseOfferRows",
       "releasePlanned",
       "releaseProcessOf",
@@ -1129,28 +1143,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`foldLead` and `foldedStop` from `@t3tools/client-runtime/zerops/work/changeFold`: a Draft chip, a link chip and a carried change's ended row lead a press there and stand where its work went; the folds themselves ride on the work reading (`WorkChange.fold`) and `appChangeFolds`, which `changeFolds` derives",
   },
   {
-    concept: "a reply's head under One draft",
-    owner: [`${WEB}/components/chat/replyHeads.ts`],
-    answer: [
-      "useReplyHeads",
-      "useReplyOwnDrafts",
-      "useReplyHeadDraft",
-      "HeadedDraft",
-      "ReplyHeadDraftRead",
-      "ReplyHeadChoice",
-      "ReplyConversation",
-    ],
-    derive: [],
-    read: "`useReplyHeads` and `useReplyHeadDraft` from `components/chat/replyHeads.ts`: the reply's head carries its ready Draft's Try and Accept ▾ from the card's own HQ read; `useReplyOwnDrafts` names the Drafts its words say plainly",
-  },
-  {
-    concept: "a Mate's drafts setting",
-    owner: [`${WEB}/zerops/mateDrafts.ts`],
-    answer: ["useMateDrafts", "useMateDraftsSetting"],
-    derive: [],
-    read: "`useMateDrafts` from `zerops/mateDrafts.ts`: whether the Mate's replies carry heads; its How it works changes it with `useMateDraftsSetting`",
-  },
-  {
     concept: "an answer's Try it line",
     owner: [`${WEB}/components/chat/answerTry.logic.ts`],
     answer: ["answerTryOf", "AnswerTry"],
@@ -1279,11 +1271,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "HqActivityActor",
       "HqActivityEntry",
       "HqAiKeyView",
-      "HqAutomaticSteps",
       "HqChannelView",
       "HqDiscordChannelView",
       "HqDiscordView",
-      "HqDraftMode",
       "HqGitAdoption",
       "HqGithubApp",
       "HqGithubManifestView",

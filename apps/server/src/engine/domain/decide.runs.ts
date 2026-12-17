@@ -252,31 +252,14 @@ const askAdmission = (b: StepBuilder, run: RunRecord): void => {
     instanceId: b.state.agent?.instanceId ?? null,
     principal: run.principal,
     trigger: run.trigger,
-    ...(told.hearsWhere(run) ? { where: whereAsk(b.state, run) } : {}),
+    ...(told.hearsWhere(run) ? { where: whereAsk(b.state) } : {}),
   });
 };
 
-/**
- * What a run's where read is asked with: the conversation's leases and, outside a task and its
- * chapter, the Draft branches they hold, which One draft offers the agent to go on with. A message
- * aimed at a Draft names its own target: no branch is offered beside it.
- */
-const whereAsk = (state: ConversationState, run: RunRecord) => {
-  const leases = state.leases.map(({ lease }) => lease.alias);
-  const inTask = run.principal.kind === "task" || chapterTask(state, run) !== null;
-  const from = run.personBody?.from;
-  const aimed = from?.kind === "aimed" && from.about !== undefined;
-  const continues =
-    inTask || aimed
-      ? []
-      : // One Draft's leases in several pools share its branch: each branch is one Draft.
-        [
-          ...new Set(
-            state.leases.flatMap(({ lease }) => (lease.branch === null ? [] : [lease.branch])),
-          ),
-        ];
-  return continues.length === 0 ? { leases } : { leases, continues };
-};
+/** What a run's where read is asked with: the conversation's leases. */
+const whereAsk = (state: ConversationState) => ({
+  leases: state.leases.map(({ lease }) => lease.alias),
+});
 
 /** The model selection a send carries, so a session applies the options it takes per turn. */
 const selectionOf = (state: ConversationState) =>

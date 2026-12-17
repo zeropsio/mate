@@ -207,6 +207,10 @@
       "types": "./src/hqRecipe.ts",
       "import": "./src/hqRecipe.ts"
     },
+    "./recipeRepo": {
+      "types": "./src/recipeRepo.ts",
+      "import": "./src/recipeRepo.ts"
+    },
     "./hqDeploys": {
       "types": "./src/hqDeploys.ts",
       "import": "./src/hqDeploys.ts"
@@ -458,6 +462,10 @@
     "./listWords": {
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"
+    },
+    "./mcpCredential": {
+      "types": "./src/mcpCredential.ts",
+      "import": "./src/mcpCredential.ts"
     },
     "./failureWords": {
       "types": "./src/failureWords.ts",

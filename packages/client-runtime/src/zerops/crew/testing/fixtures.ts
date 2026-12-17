@@ -94,7 +94,7 @@ const backend: Crewmate = {
     state: "ready",
     detail: null,
   },
-  app: { state: "running", port: 3001, url: "https://appdev-1df2-3001.prg1.zerops.app" },
+  app: { state: "running", port: 3001, url: "https://appdev-a001-3001.prg1.zerops.app" },
 };
 
 const frontend: Crewmate = {
@@ -127,7 +127,7 @@ const frontend: Crewmate = {
     state: "ready",
     detail: null,
   },
-  app: { state: "stopped", port: 3002, url: "https://appdev-1df2-3002.prg1.zerops.app" },
+  app: { state: "stopped", port: 3002, url: "https://appdev-a001-3002.prg1.zerops.app" },
 };
 
 const erik: Crewmate = {
@@ -160,7 +160,7 @@ const erik: Crewmate = {
     state: "ready",
     detail: null,
   },
-  app: { state: "none", port: 3003, url: "https://appdev-1df2-3003.prg1.zerops.app" },
+  app: { state: "none", port: 3003, url: "https://appdev-a001-3003.prg1.zerops.app" },
 };
 
 const task = (

@@ -11,17 +11,14 @@
  * line, and in the section while a limit is chosen.
  */
 import type { MergersPeople, MembersRead } from "@t3tools/client-runtime/data";
-import type { ApplicationLadder } from "@t3tools/client-runtime/zerops";
 import { MERGERS_WRITERS } from "@t3tools/client-runtime/zerops/hq";
 import { TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { ACT_CUE_MS } from "~/zerops/act";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { SETTING_SAVING } from "~/zerops/useAppDraftModes";
+import { SETTING_SAVING } from "~/zerops/useAppDraftSettings";
 import { useMergingMembers, type AppMergers, type MergingPress } from "~/zerops/useAppMergers";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../../ui/alert";
 import { Button } from "../../ui/button";
@@ -32,7 +29,7 @@ import { Radio, RadioGroup } from "../../ui/radio-group";
 import { Skeleton } from "../../ui/skeleton";
 import { Spinner } from "../../ui/spinner";
 import { SetupRow } from "../project/SetupCard";
-import { ProjectDraftModes } from "./ProjectDraftModes";
+import { ProjectDraftSettings } from "./ProjectDraftSettings";
 import {
   draftPicked,
   draftSends,
@@ -62,14 +59,14 @@ export function ProjectMergingRow({
   onManage,
 }: {
   readonly merging: Pick<AppMergers, "people" | "editable"> & {
-    readonly modes: Pick<AppMergers["modes"], "rows">;
+    readonly drafts: Pick<AppMergers["drafts"], "rows">;
   };
   /** The project's repositories whose `main` is open on GitHub (`openMains`). */
   readonly open?: ReadonlyArray<OpenMain> | undefined;
   readonly onManage: (from: HTMLElement) => void;
 }) {
-  const { people, editable, modes } = merging;
-  const hasDraftModes = modes.rows !== undefined;
+  const { people, editable, drafts } = merging;
+  const hasDraftSettings = drafts.rows !== undefined;
   // Said to whoever can close it, and only where a limit stands for it to undo.
   const stillOpen = editable === true && people != null && open.length > 0;
   return (
@@ -77,7 +74,7 @@ export function ProjectMergingRow({
       action={
         // Where nothing is limited the line is all a reader's section would say.
         people === undefined ||
-        (!hasDraftModes && editable === false && people === null) ? undefined : (
+        (!hasDraftSettings && editable === false && people === null) ? undefined : (
           <Button
             onClick={(event) => {
               onManage(event.currentTarget);
@@ -85,7 +82,7 @@ export function ProjectMergingRow({
             size="sm"
             variant="secondary"
           >
-            {editable === false && !hasDraftModes ? "View merging" : "Manage merging"}
+            {editable === false && !hasDraftSettings ? "View merging" : "Manage merging"}
           </Button>
         )
       }
@@ -133,25 +130,16 @@ function mergingPeopleView(
 export function ProjectMerging({
   merging,
   open,
-  ladder,
 }: {
   readonly merging: AppMergers;
-  readonly ladder?: ApplicationLadder | undefined;
   /** The project's repositories whose `main` is open on GitHub (`openMains`). */
   readonly open?: ReadonlyArray<OpenMain> | undefined;
 }) {
-  const nameOf = useHqPersonNames(useZeropsSessionOptional()?.activeOrganization?.id);
-  const { people, modes } = merging;
+  const { people, drafts } = merging;
   return (
     <ProjectMergingLimit merging={merging} open={open}>
-      {people === undefined || modes.rows === undefined ? null : (
-        <ProjectDraftModes
-          controls={modes.controls}
-          ladder={ladder}
-          mergers={people}
-          modes={modes.rows}
-          nameOf={nameOf}
-        />
+      {people === undefined || drafts.rows === undefined ? null : (
+        <ProjectDraftSettings drafts={drafts} />
       )}
     </ProjectMergingLimit>
   );

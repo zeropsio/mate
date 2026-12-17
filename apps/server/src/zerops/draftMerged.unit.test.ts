@@ -64,7 +64,7 @@ const handed = (
   conversationId,
   principal,
   toolName: "zerops_workflow",
-  shows: { input: { action } },
+  shows: { input: action === "describe-change" ? { action, handover: true } : { action } },
   resultText: JSON.stringify({
     pullRequest: number,
     pullRequestUrl: `https://hq.test/changes/app/${String(number)}`,

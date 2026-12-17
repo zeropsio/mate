@@ -29,10 +29,10 @@ it("CDS17: A press repeated after its answer was lost goes under the same reques
     hq: { ...kitExecutors.hq, submit },
   });
   const intent = {
-    kind: "set-draft-mode",
+    kind: "set-new-work-start",
     orgId: "example",
     appId: "shop",
-    mode: "step-by-step",
+    value: "main",
   } as const;
 
   const first = await operations.press(intent);

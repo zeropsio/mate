@@ -157,6 +157,17 @@ export const zeropsRefusedWords = (code: string, words: string | null): string =
   `Zerops refused: ${words ?? code}`;
 
 /**
+ * A release that changes a running service's settings, or of which HQ can't tell what the setup changed in them,
+ * asked without the plan a person reviewed.
+ */
+const SETTINGS_REVIEW =
+  "This release changes a setting of a service Production runs, or HQ can't tell what the setup changed. Review it, then release what you reviewed.";
+
+/** A release of which HQ could not tell whether it changes a running service's settings. */
+const SETTINGS_UNKNOWN =
+  "HQ couldn't tell which of Production's settings this release changes, so nothing went out. Review it again in a minute.";
+
+/**
  * Why HQ made no release or rollback (`RELEASE_REFUSALS`), in words: only a main or a plan that
  * moved, a newer release, a service production lacks, or production once it is set up, is helped by
  * reviewing it again. A refusal left out does not compile.
@@ -182,6 +193,8 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
     "Production lacks a service this release needs. Review the release, with that service's settings and cost, then approve it.",
   release_plan_changed:
     "What this release would change in production is not what was reviewed. Review it again.",
+  release_settings_review_required: SETTINGS_REVIEW,
+  release_settings_unknown: SETTINGS_UNKNOWN,
   release_setup_missing:
     "A service this release lists has no matching setup in its zerops.yaml at that commit; its finding names which.",
 };
@@ -303,6 +316,14 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // HQ's sentence as its reason.
   "This project's setup has no production tier.":
     "This project's setup doesn't describe production yet, so it can't go live. Ask your Mate to add it.",
+  // A release asked without its reviewed plan that changes a running service's settings, or can't tell what
+  // the setup changed in them, HQ's sentence as its reason beside `reasonCode` release_settings_review_required.
+  "This release changes the settings of a service Production runs, or cannot tell what the setup changed in them; review it, then release the reviewed plan.":
+    SETTINGS_REVIEW,
+  // A release whose effect on a running service's settings HQ could not tell, beside `reasonCode`
+  // release_settings_unknown.
+  "HQ could not tell which settings of the services Production runs this release changes, so nothing was released. Review it again in a minute.":
+    SETTINGS_UNKNOWN,
   // A write in a shape HQ no longer takes: the page is of an older build.
   client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
   mode_not_allowed: "This project no longer offers that mode.",

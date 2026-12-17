@@ -9,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { workPhase, type WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
 import { HqChange, type ChangeLink } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 import { changeSheetVerdict } from "@t3tools/client-runtime/zerops/work/changeSheetWords";

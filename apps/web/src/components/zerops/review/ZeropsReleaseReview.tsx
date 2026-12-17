@@ -84,6 +84,8 @@ import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
 import {
   inProductionWords,
   releaseNoteSaid,
+  releaseEffectsSaid,
+  type ReleaseSheetEffects,
   releasePlanned,
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
@@ -256,7 +258,11 @@ function ReleaseData({
       onRollBack={(tag) => openReview({ kind: "rollback", groupId: props.flow.groupId, tag })}
       project={project}
       sites={
-        <ReleaseSites groupId={props.flow.groupId} inProduction={data.outcome.kind !== "offered"} />
+        <ReleaseSites
+          groupId={props.flow.groupId}
+          inProduction={data.outcome.kind !== "offered"}
+          tag={data.tag}
+        />
       }
     />
   );
@@ -351,6 +357,11 @@ export interface ReleaseReviewViewProps {
     | undefined;
   /** Read from HQ for these exact immutable release inputs, never reconstructed in the browser. */
   readonly servicePlan?: ReleaseSheetServicePlan | undefined;
+  /**
+   * What the release does to Production besides its deploys once pressed, each as HQ says it went
+   * (`Release.effects`); none where that is not known.
+   */
+  readonly effects?: ReleaseSheetEffects;
   readonly servicePlanPending?: boolean | undefined;
   /** How long that read has been waited for, as the person saw it wait; just begun where unsaid. */
   readonly servicePlanWait?: ReleaseSheetPlanWait | undefined;
@@ -1172,6 +1183,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // HQ's plan not said, or not read: what the release lists is known all the same, and stands.
   const unread = offered && (reading || props.servicePlanFailure !== undefined);
   const plan = unread ? undefined : props.servicePlan;
+  // Before the press, HQ's review; once pressed, what the release records.
+  const effects = releaseEffectsSaid(offered ? { plan } : { effects: props.effects });
   const services = unread ? (props.listed ?? props.services) : props.services;
   const refused = press.kind === "refused" ? press.reason : undefined;
   const problems =
@@ -1382,6 +1395,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       <>
         <HqProblems asked={asksMate} problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
+        {effects.map(({ key, words }) => (
+          <SheetLine key={key} words={words} />
+        ))}
         {offered ? <ReleaseAskFoot view={props.ask} /> : null}
         {/* A step that failed says why itself: said here only where none did. */}
         {stopped === undefined || stoppedAt !== undefined ? null : (

@@ -330,8 +330,19 @@ const AGENT_AUTH_SURFACE: KnownSurface<ZeropsAgentAuthSnapshot> = {
   negative: null,
 };
 
+/** Each feed snapshot's reading, made once: a reader keeps one identity while the feed does. */
+const mateReadings = new WeakMap<ZeropsAgentAuthSnapshot, ZeropsAgentAuthSnapshot>();
+
 /** Personal credentials without a signer enter the sign-in surfaces as signed out. */
 export function mateAgentAuthSnapshot(snapshot: ZeropsAgentAuthSnapshot): ZeropsAgentAuthSnapshot {
+  const known = mateReadings.get(snapshot);
+  if (known !== undefined) return known;
+  const read = readMateAgentAuth(snapshot);
+  mateReadings.set(snapshot, read);
+  return read;
+}
+
+function readMateAgentAuth(snapshot: ZeropsAgentAuthSnapshot): ZeropsAgentAuthSnapshot {
   const agents = snapshot.agents.map<ZeropsAgentAuth>((agent) => {
     const auth = classifyZeropsAgentAuth(agent).kind;
     const state = mateLoginState(auth, agent.flagToken, agent.authorizedBy?.subject);

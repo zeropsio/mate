@@ -11,9 +11,9 @@
  */
 import type { MergersPeople } from "@t3tools/client-runtime/data";
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
-import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
-import { draftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
-import type { HqApplicationModes, HqDraftModeValue } from "@t3tools/shared/hqModes";
+import { draftSettingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftSettings";
+import { draftSettingRows } from "@t3tools/client-runtime/zerops/draftSettings";
+import type { HqApplicationModes } from "@t3tools/shared/hqModes";
 import { useState, type ReactNode } from "react";
 
 import {
@@ -21,7 +21,7 @@ import {
   ProjectMergingView,
   type MergingPeopleView,
 } from "~/components/zerops/projectMerging/ProjectMerging";
-import { ProjectDraftModes } from "~/components/zerops/projectMerging/ProjectDraftModes";
+import { ProjectDraftSettings } from "~/components/zerops/projectMerging/ProjectDraftSettings";
 import {
   MERGING_TITLE,
   mergingDraft,
@@ -56,11 +56,6 @@ const MEMBERS = [
 ];
 
 const TWO_NAMED: MergersPeople = ["u-ada", "u-sam"];
-const MODE_NAMES: Readonly<Record<string, string>> = {
-  "u-ada": "Ada K.",
-  "u-sam": "Sam R.",
-  owner: "The Owner",
-};
 
 /** A repository on GitHub through the organization's app, as GitHub's rules on its main stand. */
 const onGithub = (governance: "no_ruleset" | "permission_not_approved") =>
@@ -97,16 +92,15 @@ interface MergingState {
   /** The project's repositories whose main is open on GitHub. */
   readonly open?: ReadonlyArray<OpenMain>;
   readonly modes?: HqApplicationModes;
-  readonly confirmMode?: HqDraftModeValue;
   /** A draft setting HQ is answering, as its line says it. */
   readonly modeWorking?: {
-    readonly setting: "mode" | "switch" | "new-work-start" | "drop-branch";
+    readonly setting: "new-work-start" | "drop-branch";
     readonly word: string;
     readonly cue: boolean;
   };
   /** A draft setting HQ refused, its words under it. */
   readonly modeRefusal?: {
-    readonly setting: "mode" | "switch" | "new-work-start" | "drop-branch";
+    readonly setting: "new-work-start" | "drop-branch";
     readonly words: string;
   };
 }
@@ -182,55 +176,24 @@ const MERGING_STATES = {
 } satisfies Readonly<Record<string, MergingState>>;
 
 const MODE_STATES = {
-  "G-modes": {
-    title: "Draft modes",
-    current: null,
-    editable: true,
-    modes: draftModeLiterals.all,
-  },
-  "G-modes-limited": {
-    title: "Draft modes, merge rights limited",
-    current: TWO_NAMED,
-    editable: false,
-    modes: draftModeLiterals.limited,
-  },
-  "G-modes-off": {
-    title: "Draft modes, automatic steps off",
-    current: null,
-    editable: false,
-    modes: draftModeLiterals.off,
-  },
-  "G-lower": {
-    title: "Lower a mode while merges wait",
-    current: null,
-    editable: true,
-    modes: draftModeLiterals.waiting,
-    confirmMode: "step-by-step",
-  },
-  "G-switch": {
-    title: "Automatic steps",
-    current: null,
-    editable: true,
-    modes: draftModeLiterals.off,
-  },
   "G-base": {
-    title: "Where new work starts",
+    title: "Where new work starts, and what Drop does to the branch",
     current: null,
     editable: true,
-    modes: { ...draftModeLiterals.all, newWorkStart: { value: "ask" } },
+    modes: draftSettingLiterals.all,
   },
   "G-saving": {
     title: "A draft setting saving, past a second",
     current: null,
     editable: true,
-    modes: draftModeLiterals.all,
-    modeWorking: { setting: "mode", word: "Saving…", cue: true },
+    modes: draftSettingLiterals.all,
+    modeWorking: { setting: "new-work-start", word: "Saving…", cue: true },
   },
   "G-refused": {
     title: "A draft setting HQ refused",
     current: null,
     editable: true,
-    modes: draftModeLiterals.all,
+    modes: draftSettingLiterals.all,
     modeRefusal: { setting: "drop-branch", words: "HQ did not confirm the setting." },
   },
 } satisfies Readonly<Record<string, MergingState>>;
@@ -259,12 +222,7 @@ function Section({ children }: { readonly children: ReactNode }) {
 /** The section's body in one state; where it can be edited, the draft is live. */
 function MergingBody({ state }: { readonly state: MergingState }) {
   const [draft, setDraft] = useState(state.draft ?? mergingDraft(state.current));
-  const modes = draftModeRows(
-    state.modes?.draftMode,
-    state.modes?.automaticSteps,
-    state.modes?.newWorkStart,
-    state.modes?.dropDeletesBranch,
-  );
+  const settings = draftSettingRows(state.modes?.newWorkStart, state.modes?.dropDeletesBranch);
   const choices: MergingPeopleView =
     state.reading === true
       ? { kind: "reading" }
@@ -285,23 +243,18 @@ function MergingBody({ state }: { readonly state: MergingState }) {
       open={state.open}
       press={state.press ?? { kind: "idle" }}
     >
-      {modes === undefined ? null : (
-        <ProjectDraftModes
-          controls={{
+      <ProjectDraftSettings
+        drafts={{
+          rows: settings,
+          controls: {
             blocked: state.modeWorking !== undefined,
             working: state.modeWorking,
             refusal: state.modeRefusal,
-            choose: nothing,
-            setAutomatic: nothing,
             setNewWorkStart: nothing,
             setDropDeletesBranch: nothing,
-          }}
-          initialConfirmation={state.confirmMode}
-          mergers={state.current}
-          modes={modes}
-          nameOf={(id) => MODE_NAMES[id]}
-        />
-      )}
+          },
+        }}
+      />
     </ProjectMergingView>
   );
 }
@@ -319,7 +272,9 @@ function MergingRow({
       merging={{
         people: state.current,
         editable: state.editable,
-        modes: { rows: draftModeRows(state.modes?.draftMode, state.modes?.automaticSteps) },
+        drafts: {
+          rows: draftSettingRows(state.modes?.newWorkStart, state.modes?.dropDeletesBranch),
+        },
       }}
       onManage={onManage}
       open={state.open}

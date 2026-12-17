@@ -9,7 +9,7 @@ import type {
   HqRun,
   RepoListEntry,
 } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMateWork, HqNavigationChange, HqNavigationMate } from "@t3tools/shared/hqStream";
 
@@ -523,7 +523,7 @@ const sitesRebuild = {
       setup: "web",
       role: "changed",
       service: "webc7",
-      address: "https://webc7-1df2-3000.prg1.zerops.app",
+      address: "https://webc7-a001-3000.prg1.zerops.app",
       outcome: "ok",
     },
   ],
@@ -569,7 +569,7 @@ const sitesPreviewRun = {
   change: sitesChange.number,
   role: "changed",
   commit: sitesChange.acceptedVersion.heads.web,
-  address: "https://webc7-1df2-3000.prg1.zerops.app",
+  address: "https://webc7-a001-3000.prg1.zerops.app",
   state: "running",
 } as const satisfies HqRun;
 

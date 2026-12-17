@@ -12,7 +12,13 @@ import { DateTime } from "effect";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
-import { CHANGE_SITES_WORDS, type ChangeSites } from "../changeSites.ts";
+import {
+  CHANGE_SITES_WORDS,
+  withEffectParts,
+  type ChangePart,
+  type ChangeSites,
+  type ReleaseEffectParts,
+} from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
   CHECK_NOT_PASSED_WORD,
@@ -24,6 +30,7 @@ import {
   STOP_WORDS,
   STOPPED_WORD,
   type AppProduction,
+  type SetupMerged,
   type WorkStop,
 } from "../phaseWords.ts";
 import {
@@ -191,6 +198,11 @@ export interface ChangeCardFacts {
   readonly sites?: ChangeSites | undefined;
   /** Production's doors (`productionSitesOf`), where it runs once released; none before read. */
   readonly productionSites?: ChangeSites | undefined;
+  /**
+   * What the release it went live in created or changed in Production besides its doors
+   * (`releaseEffectPartsOf`): what of it is this change's stands beside them (`changeEffectParts`).
+   */
+  readonly effectParts?: ReleaseEffectParts | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -351,14 +363,17 @@ export const CHANGE_CARD_WORDS = {
     word: "Automatic Accept stopped",
   },
   tipTryAgain: "Lets its rule try the automatic Accept again",
-  /** A setup change's Merge, and where it goes once merged (`setupMergedWhere`). */
-  tipMergeSetup: (production: AppProduction | undefined) => {
-    const where = setupMergedWhere(production);
+  /**
+   * A setup change's Merge, and where it goes once merged (`setupMergedWhere`), by HQ's reach of it:
+   * nothing of a Production no release carries setup to.
+   */
+  tipMergeSetup: (production: AppProduction | undefined, reach?: SetupMerged["reach"]) => {
+    const where = setupMergedWhere(production, reach === undefined ? undefined : { reach });
     return where === undefined ? "Adds it to main" : `Adds it to main: ${where}`;
   },
   /** A merged setup change, as every surface says it (`setupMergedWhere`). */
-  setupMerged: (production: AppProduction | undefined) => {
-    const where = setupMergedWhere(production);
+  setupMerged: (production: AppProduction | undefined, merged?: SetupMerged | undefined) => {
+    const where = setupMergedWhere(production, merged);
     return where === undefined ? "Merged." : `${where}.`;
   },
   /** A setup change HQ lets nobody merge. */
@@ -430,7 +445,8 @@ export function phaseTips(
             : (bringer(stop) ?? otherwise),
     };
   };
-  if (process.setup === true) return setupTips(tip, { Mate, mate, n, facts, at });
+  if (process.setup === true)
+    return setupTips(tip, { Mate, mate, n, facts, at, setup: process.setupVerdict });
   const draftMeans = `Only people in ${facts.app} see it. Ask for a change and ${mate} makes a new version.`;
   const checkMeans = `Nothing changes for your users. If the check fails, the card says why and ${mate} can fix it.`;
   const mergedMeans = "Your users see nothing yet. It goes out with the next version you put live.";
@@ -514,18 +530,20 @@ function setupTips(
     n,
     facts,
     at,
+    setup,
   }: {
     readonly Mate: string;
     readonly mate: string;
     readonly n: string;
     readonly facts: ChangeCardFacts;
     readonly at: PathStop | -1;
+    readonly setup: SetupMerged | undefined;
   },
 ): ReadonlyArray<PhaseTip> {
   const workMeans = "Nothing is built from its setup files until they are in main.";
   const reviewMeans =
     "HQ merges it by itself, unless it changes how Stage or Production is built: then someone who may merge it does.";
-  const mergedMeans = CHANGE_CARD_WORDS.setupMerged(facts.appProduction);
+  const mergedMeans = CHANGE_CARD_WORDS.setupMerged(facts.appProduction, setup);
   const liveMeans =
     facts.appProduction === "none"
       ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
@@ -927,7 +945,11 @@ export function changeCard(
               ...(process.mayMerge === true
                 ? [
                     mergeOffer(
-                      process.mergeSays ?? CHANGE_CARD_WORDS.tipMergeSetup(facts.appProduction),
+                      process.mergeSays ??
+                        CHANGE_CARD_WORDS.tipMergeSetup(
+                          facts.appProduction,
+                          process.setupVerdict?.reach,
+                        ),
                     ),
                   ]
                 : []),
@@ -943,7 +965,10 @@ export function changeCard(
         // Its tiles say where it runs; its line, what goes out with it.
         if (process.setup === true && process.outsideProduction !== true)
           return own(
-            said(CHANGE_CARD_WORDS.setupMerged(facts.appProduction), LINK_WORDS.inNext(undefined)),
+            said(
+              CHANGE_CARD_WORDS.setupMerged(facts.appProduction, process.setupVerdict),
+              LINK_WORDS.inNext(undefined),
+            ),
           );
         const words =
           process.outsideProduction === true
@@ -983,8 +1008,31 @@ export function changeSitesNow(
   process: WorkProcess,
   facts: ChangeCardFacts,
 ): ChangeSites | undefined {
-  if (process.at === "live") return facts.productionSites;
+  if (process.at === "live")
+    return withEffectParts(facts.productionSites, changeEffectParts(process, facts.effectParts));
   return facts.sites ?? previewToCome(process);
+}
+
+/**
+ * Of what its release created or changed in Production (`releaseEffectParts`), what a live
+ * change's card shows beside the doors: a setup change's alone, as a code change creates and
+ * changes nothing there. Of the creations, those HQ's verdict on its merge says it adds
+ * (`setup.adds`), every one where HQ did not judge it, none where HQ judged it to leave Production
+ * as it was. HQ does not say which setup change of a release changed which settings, so each setup
+ * change of a release shows every service whose settings it changed.
+ */
+export function changeEffectParts(
+  process: WorkProcess,
+  parts: ReleaseEffectParts | undefined,
+): ReadonlyArray<ChangePart> {
+  if (parts === undefined || process.setup !== true) return [];
+  const verdict = process.setupVerdict?.setup;
+  if (verdict?.untouched === true) return [];
+  const created =
+    verdict === undefined
+      ? parts.created
+      : parts.created.filter(({ name }) => verdict.adds.includes(name));
+  return [...created, ...parts.changed];
 }
 
 /**

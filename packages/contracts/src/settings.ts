@@ -594,10 +594,6 @@ export type BackgroundActivitySettings = typeof BackgroundActivitySettings.Type;
 export const ResponseStreamingMode = Schema.Literals(["turn", "paragraph", "token"]);
 export type ResponseStreamingMode = typeof ResponseStreamingMode.Type;
 
-/** The Mate's drafts setting (`ServerSettings.drafts`). */
-export const MateDrafts = Schema.Literals(["step-by-step", "one-draft"]);
-export type MateDrafts = typeof MateDrafts.Type;
-
 export const ServerSettings = Schema.Struct({
   // How assistant text reaches clients during a turn. Deliberately a fresh
   // key (was `enableLegacyTokenStreaming`, before that
@@ -634,12 +630,6 @@ export const ServerSettings = Schema.Struct({
    * `null`: nothing written. Absent: a Mate older than this field, which has no such slot.
    */
   writtenPersona: Schema.optionalKey(WrittenMatePersona),
-  /**
-   * How this Mate's work reaches Drafts (product.md, One draft): `step-by-step` as always;
-   * `one-draft` tells each ask of a conversation holding a Draft's branch to go on there, and the
-   * stream shows only the reply head. Nothing is enforced: another Draft opened anyway shows as usual.
-   */
-  drafts: MateDrafts.pipe(Schema.withDecodingDefault(Effect.succeed("step-by-step" as const))),
 
   // Legacy single-instance-per-driver settings. Continues to be the source
   // of truth until `providerInstances` (below) lands per-driver migration
@@ -838,7 +828,6 @@ export const ServerSettingsPatch = Schema.Struct({
   backgroundActivityProfile: Schema.optionalKey(BackgroundActivityProfile),
   /** Replaces the whole persona; `null` removes it. */
   persona: Schema.optionalKey(Schema.NullOr(MatePersona)),
-  drafts: Schema.optionalKey(MateDrafts),
   observability: Schema.optionalKey(
     Schema.Struct({
       otlpTracesUrl: Schema.optionalKey(TrimmedString),

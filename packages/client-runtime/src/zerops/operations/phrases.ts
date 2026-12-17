@@ -11,6 +11,7 @@
  */
 import { unknownSaying, type ProcessStatus } from "../platformStatus.ts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+import { isSetupHandoverCall } from "@t3tools/shared/changeHandover";
 import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 
 import type {
@@ -123,8 +124,23 @@ const WORKFLOW_ACTION_WORDS: Readonly<Record<string, WorkflowActionWords>> = {
   },
 };
 
-/** What a `zerops_workflow` call's action says, or undefined for an action with no words here. */
-export function workflowActionWords(action: unknown): WorkflowActionWords | undefined {
+/** A hand-over aimed at the setup repository: a setup change takes none, so nothing is a Draft's. */
+const SETUP_HANDOVER_WORDS: WorkflowActionWords = {
+  running: "Checking the setup change",
+  done: "Checked the setup change",
+  refused: "Couldn't check the setup change",
+};
+
+/**
+ * What a `zerops_workflow` call says by its input's action, or undefined for an action with no
+ * words here. An open or describe aimed at the setup repository names the setup change, never a
+ * Draft.
+ */
+export function workflowActionWords(
+  input: Readonly<Record<string, unknown>> | undefined,
+): WorkflowActionWords | undefined {
+  if (isSetupHandoverCall("zerops_workflow", input)) return SETUP_HANDOVER_WORDS;
+  const action = input?.action;
   return typeof action === "string" ? WORKFLOW_ACTION_WORDS[action] : undefined;
 }
 

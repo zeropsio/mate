@@ -1,10 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { draftModeWrite, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
-import { draftModeRows, type DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
+import { shownHqNavigationAtom } from "@t3tools/client-runtime/data";
+import { draftSettingRows } from "@t3tools/client-runtime/zerops/draftSettings";
 import type {
-  HqAutomaticSteps,
-  HqAutomaticStepsValue,
-  HqDraftMode,
   HqDropDeletesBranch,
   HqNewWorkStart,
   HqNewWorkStartValue,
@@ -16,31 +13,26 @@ import { useAccountOperationsOptional } from "./accountOperations";
 import { useSecondsNowMs } from "./useNowMs";
 import { failureWords } from "@t3tools/shared/failureWords";
 
-type Setting = "mode" | "switch" | "new-work-start" | "drop-branch";
-type ModeRow = DraftModeRows["rows"][number];
+type Setting = "new-work-start" | "drop-branch";
 type Answer<Value> = { readonly over: Value | undefined; readonly now: Value };
 
 /** A setting saved on choice, said while HQ answers it (§9 Answered). */
 export const SETTING_SAVING = "Saving…";
 
-export interface AppDraftModeControls {
+export interface AppDraftSettingControls {
   readonly blocked: boolean;
   /** The setting HQ is answering: its working word, and past a second the wait cue. */
   readonly working?:
     | { readonly setting: Setting; readonly word: string; readonly cue: boolean }
     | undefined;
   readonly refusal?: { readonly setting: Setting; readonly words: string } | undefined;
-  readonly choose: (row: ModeRow, answer?: "confirm" | "cancel") => void;
-  readonly setAutomatic: (value: HqAutomaticStepsValue) => void;
   readonly setNewWorkStart: (value: HqNewWorkStartValue) => void;
   readonly setDropDeletesBranch: (value: boolean) => void;
 }
 
 /** Each write's answer is visible until HQ sends the next value of that setting. */
-export function useAppDraftModes(
+export function useAppDraftSettings(
   appId: string,
-  heldMode: HqDraftMode | undefined,
-  heldAutomatic: HqAutomaticSteps | undefined,
   heldStart: HqNewWorkStart | undefined,
   heldDrop: HqDropDeletesBranch | undefined,
 ) {
@@ -52,18 +44,12 @@ export function useAppDraftModes(
     readonly sinceMs: number;
   } | null>(null);
   const nowMs = useSecondsNowMs(saving !== null);
-  const [refusal, setRefusal] = useState<AppDraftModeControls["refusal"]>();
-  const [draft, setDraft] = useState<Answer<HqDraftMode> | null>(null);
-  const [automatic, setAutomatic] = useState<Answer<HqAutomaticSteps> | null>(null);
+  const [refusal, setRefusal] = useState<AppDraftSettingControls["refusal"]>();
   const [start, setStart] = useState<Answer<HqNewWorkStart> | null>(null);
-  if (draft !== null && draft.over !== heldMode) setDraft(null);
-  if (automatic !== null && automatic.over !== heldAutomatic) setAutomatic(null);
   if (start !== null && start.over !== heldStart) setStart(null);
   const [drop, setDrop] = useState<Answer<HqDropDeletesBranch> | null>(null);
   if (drop !== null && drop.over !== heldDrop) setDrop(null);
-  const rows = draftModeRows(
-    draft !== null && draft.over === heldMode ? draft.now : heldMode,
-    automatic !== null && automatic.over === heldAutomatic ? automatic.now : heldAutomatic,
+  const rows = draftSettingRows(
     start !== null && start.over === heldStart ? start.now : heldStart,
     drop !== null && drop.over === heldDrop ? drop.now : heldDrop,
   );
@@ -100,35 +86,13 @@ export function useAppDraftModes(
       setSaving(null);
     }
   };
-  const controls: AppDraftModeControls = {
+  const controls: AppDraftSettingControls = {
     blocked,
     refusal,
     working:
       saving === null || savingView === null
         ? undefined
         : { setting: saving.setting, word: savingView.word, cue: savingView.cue },
-    choose: (row, confirm) => {
-      if (orgId === null || operations === null) return;
-      const intent = draftModeWrite({ orgId, appId }, row, confirm);
-      if (intent === undefined) return;
-      void save("mode", async () => {
-        const { draftMode } = await operations.run(intent, {
-          orgId,
-          unobserved: "HQ did not confirm your draft mode. Check it when HQ returns.",
-        });
-        setDraft({ over: heldMode, now: draftMode });
-      });
-    },
-    setAutomatic: (value) => {
-      if (orgId === null || operations === null) return;
-      void save("switch", async () => {
-        const { automaticSteps } = await operations.run(
-          { kind: "set-automatic-steps", orgId, appId, value },
-          { orgId, unobserved: "HQ did not confirm automatic steps. Check it when HQ returns." },
-        );
-        setAutomatic({ over: heldAutomatic, now: automaticSteps });
-      });
-    },
     setNewWorkStart: (value) => {
       if (orgId === null || operations === null) return;
       void save("new-work-start", async () => {

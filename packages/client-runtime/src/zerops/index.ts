@@ -184,6 +184,7 @@ export {
 export {
   MANAGED_WORDS,
   RUNTIME_WORDS,
+  serviceKindWords,
   serviceTypeWords,
   typeWord,
   type VaultServiceKind,
@@ -402,7 +403,8 @@ export {
 export { reviewAddresses } from "./draftAddress.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
-export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
+export { framedPlace, type OpeningPlace } from "./addressFirst.ts";
+export { releaseCreationsFailed, releaseEndedEvents, releaseLiveAt } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {
   changeCommitRows,
@@ -452,7 +454,6 @@ export {
   baseRepairWords,
   repairRelated,
   changeReviewActions,
-  replyHeadActions,
   changeReviewReceipt,
   reviewChangeVersion,
   type ReviewAction,

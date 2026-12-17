@@ -7,7 +7,7 @@
       "name": "web",
       "port": 5733,
       "healthPath": "/",
-      "command": "T3CODE_BUNDLED_DEV=1 node_modules/.bin/vp dev --host 0.0.0.0",
+      "command": "MATE_DEV_REACT_COMPILER=off node_modules/.bin/vp dev --host 0.0.0.0",
       "cwd": "apps/web"
     }
   ]

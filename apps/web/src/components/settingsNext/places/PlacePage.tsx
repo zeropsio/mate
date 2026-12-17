@@ -39,6 +39,7 @@ import { bandServiceRows, placeRowOf, type BandServiceRow } from "./places.logic
 import { PlaceWork, type PlaceWorkParts } from "./PlaceWork";
 import type { PlaceRouteLine } from "./PlaceServiceWork";
 import { PlaceFooterLine } from "./PlacesView";
+import type { OpeningPlace } from "@t3tools/client-runtime/zerops";
 
 const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
 
@@ -275,6 +276,7 @@ export function PlacePageView({
         <PlaceAddressesSection
           addresses={addresses}
           groupId={groupId}
+          place={row.kind}
           open={addressesLink}
           routeOf={work?.routeOf}
           running={row.state?.tone === "success"}
@@ -315,6 +317,7 @@ export function PlacePageView({
 function PlaceAddressesSection({
   addresses,
   groupId,
+  place,
   open,
   routeOf,
   running,
@@ -323,6 +326,8 @@ function PlaceAddressesSection({
 }: {
   readonly addresses: PlaceAddresses;
   readonly groupId: string;
+  /** Where its addresses open: Production only in a new tab (`framedPlace`). */
+  readonly place: OpeningPlace;
   readonly open: ReactElement | undefined;
   /** An address's service that answers only inside: its row says so and opens it (`routeOffer`). */
   readonly routeOf: ((serviceId: string) => PlaceRouteLine | undefined) | undefined;
@@ -374,7 +379,7 @@ function PlaceAddressesSection({
                     size="sm"
                     title={
                       <AddressLink
-                        address={{ url: address.url, groupId, mateProjectId: undefined }}
+                        address={{ url: address.url, place, groupId, mateProjectId: undefined }}
                         host={address.host}
                       />
                     }

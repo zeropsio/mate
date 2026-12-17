@@ -342,8 +342,6 @@ function structureOf(
         ...(app.releaseOffer === undefined ? {} : { releaseOffer: app.releaseOffer }),
         ...(app.intake === undefined ? {} : { intake: app.intake }),
         ...(app.mergers == null ? {} : { mergers: app.mergers }),
-        ...(app.draftMode === undefined ? {} : { draftMode: app.draftMode }),
-        ...(app.automaticSteps === undefined ? {} : { automaticSteps: app.automaticSteps }),
         ...(app.newWorkStart === undefined ? {} : { newWorkStart: app.newWorkStart }),
         ...(app.dropDeletesBranch === undefined
           ? {}

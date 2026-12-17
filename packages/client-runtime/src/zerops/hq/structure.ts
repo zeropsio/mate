@@ -72,8 +72,6 @@ function appOf(value: HqApp): HqApp {
     environments: sent,
     births: told,
     contents: held,
-    draftMode: _draftMode,
-    automaticSteps: _automaticSteps,
     newWorkStart: _newWorkStart,
     dropDeletesBranch: _dropDeletesBranch,
     ...app

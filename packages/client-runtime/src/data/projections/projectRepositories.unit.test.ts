@@ -1,4 +1,4 @@
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";

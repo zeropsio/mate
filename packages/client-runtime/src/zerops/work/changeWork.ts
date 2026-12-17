@@ -188,11 +188,13 @@ export function changeWorkProcess(
     change.repos?.find((entry) => entry.pullRequest !== undefined)?.pullRequest,
   );
   const reach = change.work?.reach;
+  const setupVerdict = change.work?.setup;
   const facts: WorkChangeFacts = {
     number: change.number,
     builtMs: local.builtMs,
     step,
     ...(reach === undefined ? {} : { reach }),
+    ...(setupVerdict === undefined ? {} : { setupVerdict }),
     record: change,
     person: reader.person,
     picture: reader.picture,

@@ -94,8 +94,8 @@ function evidence(
     projects: [
       {
         ...zeropsProject(WREN, "Wren", ["mate"]),
-        publicZone: "1df2.prg1-zerops.zone",
-        zeropsSubdomainHost: "1df2",
+        publicZone: "a001.prg1-zerops.zone",
+        zeropsSubdomainHost: "a001",
       },
     ],
     commits: [
@@ -213,7 +213,7 @@ export const draftlessDeployReport: EvidenceFixture<ComponentProps<typeof TurnRe
       run("apistage", "apidev", {
         slot: "dev",
         state: "running",
-        address: "https://apidev-1df2-3000.prg1.zerops.app",
+        address: "https://apidev-a001-3000.prg1.zerops.app",
       }),
     ],
     ["appdev"],
@@ -227,7 +227,7 @@ export const draftlessDeployReport: EvidenceFixture<ComponentProps<typeof TurnRe
       turnKey: "draftless-deploy",
       live: [
         deploying("appdev"),
-        { ...deploying("apidev"), url: "https://apidev-1df2-3000.prg1.zerops.app" },
+        { ...deploying("apidev"), url: "https://apidev-a001-3000.prg1.zerops.app" },
       ],
     },
   },
@@ -242,7 +242,7 @@ const STAGE_FACINGS: Readonly<Record<string, Facing>> = {
   apistage: { ports: [{ port: 3000, scheme: "http" }], subdomainAccess: false },
 };
 
-const APP_ADDRESS = "https://appstage-1df2-3000.prg1.zerops.app";
+const APP_ADDRESS = "https://appstage-a001-3000.prg1.zerops.app";
 
 /** The turn merged Draft #5 and its builds ended, the app's address `reported` or not yet. */
 function mergedBuilt(

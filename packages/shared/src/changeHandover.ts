@@ -6,11 +6,18 @@
  * @module changeHandover
  */
 
+import { RECIPE_REPO } from "./recipeRepo.ts";
+
 /** zcp's tool whose actions open, describe and close a change, and propose the setup's. */
 const ZCP_CHANGE_TOOL = "zerops_workflow";
 
-/** Its actions whose answer hands the person a Draft; close-change names one it ends. */
-const DRAFT_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]);
+/**
+ * Whether the action hands the person a Draft: open-change always, describe-change only as the
+ * agent's explicit handover (`handover: true`); without it describe-change is a working note on a
+ * Draft still being worked on, which hands nothing over. close-change names one it ends.
+ */
+const isDraftAction = (action: string, input: Readonly<Record<string, unknown>> | undefined) =>
+  action === "open-change" || (action === "describe-change" && input?.handover === true);
 
 /**
  * Its action that proposes a part, a scale or the front door to the setup repository, or opens the
@@ -39,7 +46,7 @@ const actionOf = (toolName: string, input: Readonly<Record<string, unknown>> | u
 
 /**
  * Whether a call of `toolName` (bare, as zcp's result names it) with `input` hands a change over
- * once its answer names one: zcp's open-change or describe-change naming the Draft, or its
+ * once its answer names one: zcp's open-change or its describe-change handover naming the Draft, or its
  * group-recipe naming the setup change. Every reader of a handover (a turn's change, the
  * conversation a merged change wakes) asks this one question.
  */
@@ -48,18 +55,35 @@ export function isHandoverCall(
   input: Readonly<Record<string, unknown>> | undefined,
 ): boolean {
   const action = actionOf(toolName, input);
-  return action !== undefined && (DRAFT_ACTIONS.has(action) || action === SETUP_ACTION);
+  return action !== undefined && (isDraftAction(action, input) || action === SETUP_ACTION);
 }
 
 /**
- * Whether the call hands a Draft over (open-change, describe-change): whose failure is a Draft's
- * refusal, and whose labels say whether HQ took the Draft. A setup proposal zcp refused is no
- * Draft's.
+ * Whether an open-change or describe-change is aimed at the setup repository. A setup change takes
+ * no hand-over: HQ judges it on each push to its branch (`zeropsio/zcp:docs/spec-mate.md`, a
+ * change's description), so such a call hands over no Draft, and its refusal is no Draft's.
+ */
+export function isSetupHandoverCall(
+  toolName: string,
+  input: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  const action = actionOf(toolName, input);
+  if (action !== "open-change" && action !== "describe-change") return false;
+  // zcp's target is `service`; agents also write `repository`, which zcp's input carries too.
+  return input?.service === RECIPE_REPO || input?.repository === RECIPE_REPO;
+}
+
+/**
+ * Whether the call hands a Draft over (open-change, describe-change with `handover`): whose failure
+ * is a Draft's refusal, and whose labels say whether HQ took the Draft. A setup proposal zcp
+ * refused, and a hand-over aimed at the setup repository, are no Draft's.
  */
 export function isDraftHandoverCall(
   toolName: string,
   input: Readonly<Record<string, unknown>> | undefined,
 ): boolean {
   const action = actionOf(toolName, input);
-  return action !== undefined && DRAFT_ACTIONS.has(action);
+  return (
+    action !== undefined && isDraftAction(action, input) && !isSetupHandoverCall(toolName, input)
+  );
 }

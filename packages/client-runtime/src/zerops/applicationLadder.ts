@@ -1,7 +1,6 @@
 import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import type { HqChangePress, HqMergeRoute } from "@t3tools/shared/hqChanges";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
-import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
 import type { UnreadEnvironment } from "./hq/environments.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
@@ -45,12 +44,7 @@ export function applicationLadder<Environment extends LadderEnvironment>({
   };
 }
 
-type DescribedPress =
-  | HqChangePress
-  | HqDraftModeValue
-  | "accept-only"
-  | "merge-after-preview"
-  | "release";
+type DescribedPress = HqChangePress | "accept-only" | "merge-after-preview" | "release";
 
 export interface PressContext {
   /** The Stage environments a merge feeds: Merge's words say Stage follows where there is one. */
@@ -191,25 +185,5 @@ export function changePressWords(
               : `Puts ${tag} on production: ${String(carries)} merged ${oneOrMany(carries, "change", "changes")}.`,
       };
     }
-    case "step-by-step":
-      return {
-        label: "Step by step",
-        sentence: "You accept each draft. You or a colleague can then merge the change.",
-      };
-    case "accept-and-merge":
-      return {
-        label: "Accept and merge",
-        sentence: `You accept each draft. Mate merges the change when it is ready${mergeEnd}`,
-      };
-    case "changes-by-themselves":
-      return {
-        label: "Changes by themselves",
-        sentence: "Finished drafts go on the Preview and become changes. You merge them yourself.",
-      };
-    case "straight-to-main":
-      return {
-        label: "Straight to main",
-        sentence: `Finished drafts go on the Preview and merge by themselves when ready${mergeEnd}`,
-      };
   }
 }

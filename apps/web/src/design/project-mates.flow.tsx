@@ -1,7 +1,5 @@
-import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { ComponentProps } from "react";
 
-import { MatesDraftRule } from "~/components/settingsNext/mates/MatesDraftRule";
 import { MatesView } from "~/components/settingsNext/mates/MatesView";
 import { AddCard } from "~/components/ui/add-card";
 import { Page } from "~/components/ui/page";
@@ -12,37 +10,6 @@ import { matesFixtures, type MatesRecord, type MatesRecordKey } from "./project-
 import states from "./project-mates.states";
 
 const noop = () => undefined;
-
-const draftRows: DraftModeRows = {
-  rows: [
-    { mode: "step-by-step", chosen: true, offered: true, lowering: false },
-    { mode: "accept-and-merge", chosen: false, offered: true, lowering: false },
-  ],
-  newWorkStart: "ask",
-  switch: undefined,
-  dropBranch: undefined,
-};
-type DraftRule = ComponentProps<typeof MatesDraftRule>["app"]["modes"]["rule"];
-const draftsChangeable: DraftRule = {
-  kind: "known",
-  mode: "step-by-step",
-  rows: draftRows,
-  changeable: true,
-};
-function drafts(rule: DraftRule = draftsChangeable) {
-  const controls = {
-    blocked: false,
-    choose: noop,
-    setAutomatic: noop,
-    setNewWorkStart: noop,
-    setDropDeletesBranch: noop,
-  };
-  const rows = rule.kind === "known" ? rule.rows : undefined;
-  const modes = { controls, rows, rule };
-  return (
-    <MatesDraftRule app={{ people: null, modes }} ladder={undefined} nameOf={() => undefined} />
-  );
-}
 
 export function MatesFlowView({ record }: { readonly record: MatesRecord }) {
   return (
@@ -81,7 +48,6 @@ export function MatesFlowView({ record }: { readonly record: MatesRecord }) {
             />
           ) : undefined
         }
-        drafts={drafts()}
       />
     </Page>
   );

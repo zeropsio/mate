@@ -1,3 +1,4 @@
+import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useContext, type ReactNode } from "react";
@@ -18,14 +19,16 @@ export const ADDRESS_LINK_WORDS = {
 } as const;
 
 /**
- * How a press opens an address: beside the chat, or, where the conversation's browser would not
- * show it (`ServiceBrowserScope`'s one rule), in a new tab, its only outcome. Outside a
- * conversation it opens where `useOpenAddress` says.
+ * How a press opens an address: beside the chat, or, where the browser never frames its place
+ * (Production, `framedPlace`) or the conversation's browser would not show it
+ * (`ServiceBrowserScope`'s one rule), in a new tab, its only outcome. Outside a conversation it
+ * opens where `useOpenAddress` says.
  */
 function useAddressOpening(address: AddressToOpen): (() => void) | null {
   const conversation = useContext(ServiceBrowserLinkContext);
   const openBeside = useOpenAddress();
   const leave = useContext(LeaveDialogContext);
+  if (!framedPlace(address.place)) return null;
   const open = conversation === null ? () => openBeside(address) : conversation(address.url);
   if (open === null) return null;
   // Beside the chat is under a sheet or dialog standing over it: it leaves, so the press is seen.
@@ -255,8 +258,9 @@ export function AddressWord({
  * Where hosts would be plumbing (a change's parts, each on a long generated host), the address is
  * drawn as a tile instead (`AddressTile`).
  *
- * Where the conversation's browser would not show the address (`useAddressOpening`), its one press
- * opens it in a new tab and says so, and no ↗ repeats it.
+ * Where the browser would not show the address (`useAddressOpening`: Production, or one the
+ * conversation's browser does not list), its one press opens it in a new tab and its ↗ rides on the
+ * host, said as a link out, with no second ↗ beside it.
  */
 export function AddressLink({
   address,
@@ -289,6 +293,7 @@ export function AddressLink({
           }
         >
           <RealName className="min-w-0 [overflow-wrap:anywhere]">{host}</RealName>
+          {beside === null ? <ArrowUpRightIcon aria-hidden="true" /> : null}
         </TooltipTrigger>
         <TooltipPopup>
           {beside === null ? ADDRESS_LINK_WORDS.window : ADDRESS_LINK_WORDS.beside}

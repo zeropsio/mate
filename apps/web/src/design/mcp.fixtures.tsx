@@ -1,4 +1,4 @@
-import { ProviderDriverKind, type McpServersList } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId, type McpServersList } from "@t3tools/contracts";
 import type { ComponentProps } from "react";
 
 import type { McpPanelBody } from "~/components/mcp/McpPanel";
@@ -9,6 +9,7 @@ import type states from "./mcp.states";
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const CODEX = ProviderDriverKind.make("codex");
 const OPENCODE = ProviderDriverKind.make("opencode");
+const GROK = ProviderDriverKind.make("grok");
 
 const zerops = {
   name: "zerops",
@@ -129,6 +130,48 @@ export const mcpFixtures = {
   offline: { ...settings, offline: true },
   empty: { ...settings, state: { ...idle, list: { agents: servers.agents, servers: [zerops] } } },
   "signed-in": { ...conversation, driver: CODEX },
+  // A Mate that says each login's sign-in: the conversation's Claude holds one, its second
+  // Claude login and Codex (the crew's) still need one; Grok Build says none.
+  "sign-in-each": {
+    ...conversation,
+    focus: { server: "Figma" },
+    logins: [
+      { id: "claudeAgent", agent: "claude-code", label: "" },
+      { id: "claude-work", agent: "claude-code", label: "Work" },
+      { id: "codex", agent: "codex", label: "" },
+    ],
+    state: {
+      ...idle,
+      list: {
+        agents: [CLAUDE, CODEX, GROK],
+        servers: [
+          {
+            name: "Figma",
+            managed: false,
+            transport: { type: "http", url: "https://mcp.figma.com/mcp" },
+            agents: [
+              {
+                driver: CLAUDE,
+                state: "connected",
+                signIns: [
+                  { instanceId: ProviderInstanceId.make("claudeAgent"), signIn: "signed-in" },
+                  { instanceId: ProviderInstanceId.make("claude-work"), signIn: "needed" },
+                ],
+              },
+              {
+                driver: CODEX,
+                state: "needs-auth",
+                signedIn: false,
+                signIns: [{ instanceId: ProviderInstanceId.make("codex"), signIn: "needed" }],
+              },
+              { driver: GROK, state: "configured" },
+            ],
+          },
+          zerops,
+        ],
+      },
+    },
+  },
   proposal: {
     ...conversation,
     focus: { server: "proposal:" + proposal.id },
@@ -148,6 +191,7 @@ export const mcpFixtures = {
             onAdd={ignore}
             onDecline={ignore}
             proposal={proposal}
+            signIns={[]}
             status={{ kind: "proposed" }}
           />
         ),

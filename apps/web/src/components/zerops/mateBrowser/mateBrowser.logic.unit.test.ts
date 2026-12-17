@@ -17,6 +17,7 @@ import { legacyStateElement } from "~/design/mount";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import { BrowserOverAppHost } from "./MateBrowser";
 
+import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { previewFrameNavigation } from "~/zerops/previewFrame";
 import {
   browserShows,
@@ -24,6 +25,7 @@ import {
   browserView,
   deviceWidthsFor,
   previewWakeView,
+  wakeElapsed,
 } from "./mateBrowser.logic";
 
 const production: AppAddress = {
@@ -69,7 +71,7 @@ const stageApi: AppAddress = {
 const addresses = [production, stage, stageApi];
 const application = { kind: "application" } satisfies VersionsFrom;
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = host === undefined ? firstAddress(addresses, from) : undefined; → const target = firstAddress(addresses, from);
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = host === undefined ? firstAddress(framed, from) : undefined; → const target = firstAddress(framed, from);
 it("MB1: The browser refuses an explicit host outside the application's known addresses instead of showing another address.", () => {
   expect(browserView(addresses, "elsewhere.example", "ready", application)).toEqual({
     kind: "unknown-host",
@@ -116,7 +118,7 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
   }
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return address !== undefined && addressView(address).kind !== "closed-address"; → return address !== undefined;
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | addressView(address).kind !== "closed-address" → true
 it("MB-SHOWS: A press offers to open an address beside the chat only where the browser shows it, a page of it or its wake, and an address the browser does not list or that serves nothing opens in a new tab; breaks: a part's tile opens beside the chat onto a browser that shows only why it cannot", () => {
   const preview: AppAddress = {
     key: "mika.sprig.example",
@@ -150,8 +152,21 @@ it("MB-SHOWS: A press offers to open an address beside the chat only where the b
       asleep.url,
       preview.url,
       "https://appdev-205b-3000.prg1.zerops.app",
+      `${production.url}/shop`,
     ].map((url) => browserShows(listed, url)),
-  ).toEqual([true, true, false, false]);
+  ).toEqual([true, true, false, false, false]);
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const framed = addresses.filter(({ place }) => framedPlace(place)); → const framed = addresses;
+it("MB-PROD: Mate's browser frames Draft, Preview and Stage beside the chat and never Production: a link to it says it opens only at its own address in a new tab, and opened on no address it never lands on it; breaks: Production loads framed and an app keeping its strict framing reads refused to connect", () => {
+  expect(
+    (["draft", "preview", "main", "stage", "dev", "production"] as const).map(framedPlace),
+  ).toEqual([true, true, true, true, true, false]);
+  expect(browserView(addresses, production.host, "ready", application)).toEqual({
+    kind: "own-tab",
+    target: production,
+  });
+  expect(browserView([production], undefined, "ready", application)).toEqual({ kind: "pick" });
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (!address.listed) continue; → if (!address.open) continue;
@@ -180,7 +195,7 @@ it("MB8: An asleep Preview its Mate wakes stays among the Mate bar's versions, a
   }).toEqual({ versions: ["production", "stage", "preview"], view: "asleep" });
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return press.late ? { kind: "late" } : { kind: "waking" }; → return { kind: "waking" };
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return press.late ? { kind: "late" } : waking; → return waking;
 it("MB9: An asleep Preview is woken when it is shown, reads Waking… while the wake has its time or its run says waking whoever woke it, says it has not woken yet once the wake outlasts its time, says HQ's refusal, and opens once its run says it runs; breaks: a person waits on Waking… for ever, or a refusal reads as waking", () => {
   const none = { kind: "none" } as const;
   const sent = { kind: "sent", late: false } as const;
@@ -197,6 +212,22 @@ it("MB9: An asleep Preview is woken when it is shown, reads Waking… while the 
       previewWakeView(undefined, sent),
     ].map((view) => view.kind),
   ).toEqual(["wake", "waking", "late", "refused", "waking", "waking", "open"]);
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | : `${Math.floor(seconds / 60)} min ${seconds % 60} s so far`; → : `${seconds} s so far`;
+it("MB-WAKE-TIME: Waking… says how long the wake has taken in zcp's starting page's form, seconds then minutes and seconds, and nothing before it knows when the wake began; breaks: a person on a long wake cannot tell slow from stuck, or the count changes form when zcp's page takes over", () => {
+  const sent = { kind: "sent", late: false } as const;
+  expect([
+    previewWakeView("asleep", sent, 27_400),
+    previewWakeView("waking", { kind: "none" }, 245_000),
+    previewWakeView("asleep", sent),
+    wakeElapsed(-5),
+  ]).toEqual([
+    { kind: "waking", elapsed: "27 s so far" },
+    { kind: "waking", elapsed: "4 min 5 s so far" },
+    { kind: "waking", elapsed: undefined },
+    "0 s so far",
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return fits.length < 2 ? [] : fits; → return fits;

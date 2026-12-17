@@ -5,14 +5,13 @@
  *
  * Pure.
  */
-import { oneOrMany, listWords } from "@t3tools/shared/listWords";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   peopleOfMembers,
   sameMergers,
   type MergersPeople,
   type RepoGovernanceProjection,
 } from "@t3tools/client-runtime/data";
-import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
@@ -24,29 +23,6 @@ import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 
 /** What the section is called, above its card and as its choice's name. */
 export const MERGING_TITLE = "Who can merge and release";
-export const DRAFT_MODE_HASH = "draft-mode";
-
-export function draftModeReason(
-  reason: DraftModeRows["rows"][number]["reasonKey"],
-  mergers: MergersPeople,
-  nameOf: (id: string) => string | undefined,
-  setBy: string | undefined,
-) {
-  switch (reason) {
-    case "not-merger": {
-      const names = mergers?.map(nameOf);
-      return names !== undefined && names.length > 0 && names.every((name) => name !== undefined)
-        ? `${listWords(names, "or")} ${oneOrMany(names.length, "merges", "merge")} here.`
-        : "Only this project's mergers can choose this mode.";
-    }
-    case "automatic-off":
-      return setBy === undefined
-        ? "Automatic steps are off for this project."
-        : `${setBy} turned automatic steps off for this project.`;
-    case undefined:
-      return undefined;
-  }
-}
 
 /**
  * A connected repository whose `main`, on GitHub, takes a push or a merge nobody merged in Mate: a

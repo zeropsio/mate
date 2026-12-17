@@ -1,6 +1,7 @@
 /**
  * A Mate's proposal to connect an MCP server. It takes any keys needed to add the tool.
- * The Sign in press opens the tool in the conversation's Tools.
+ * A Sign in press for an agent the Mate names signs that agent in; one for no agent opens the tool
+ * in the conversation's Tools.
  */
 import { CircleAlertIcon } from "lucide-react";
 import { use, useState } from "react";
@@ -9,7 +10,8 @@ import { AskCard, AskFacts, AskFooter, AskSteps } from "../../ask/AskCard";
 import { AskSecretField } from "../../ask/AskSecret";
 import { NOT_NOW } from "../../ask/ask.logic";
 import { ConversationWatchContext } from "../../chat/conversationWatch";
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
+import type { McpSigner } from "../../mcp/mcpSignIns";
 import { Input } from "../../ui/input";
 import type {
   McpAskFace,
@@ -31,7 +33,8 @@ interface McpProposalCardProps {
   /** Adds it with the values the person typed, by field key. */
   readonly onAdd?: (values: Readonly<Record<string, string>>) => void;
   readonly onDecline?: () => void;
-  readonly onSignIn?: () => void;
+  /** Signs in `signer`; `null`: the conversation's agent. */
+  readonly onSignIn?: (signer: McpSigner | null) => void;
   /** Replaces the key it was added with, by field key; resolves once the Mate took it. */
   readonly onChangeKey?: (values: Readonly<Record<string, string>>) => Promise<boolean>;
   /** Starts it again after a failure. */
@@ -80,7 +83,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
         props.onAdd?.(values);
         return;
       case "signIn":
-        props.onSignIn?.();
+        props.onSignIn?.(face.main.signer ?? null);
         return;
     }
   };
@@ -92,7 +95,12 @@ export function McpProposalCard(props: McpProposalCardProps) {
 
   const action =
     face.action === "signInAgain" ? (
-      <Button onClick={props.onSignIn} disabled={props.disabled} size="md" variant="secondary">
+      <Button
+        onClick={() => props.onSignIn?.(null)}
+        disabled={props.disabled}
+        size="md"
+        variant="secondary"
+      >
         Sign in again
       </Button>
     ) : face.action === "changeKey" ? (
@@ -197,6 +205,20 @@ export function McpProposalCard(props: McpProposalCardProps) {
             ...(step.detail === null ? {} : { detail: step.detail }),
             state: step.state,
             end: step.end,
+            ...(step.signer === null
+              ? {}
+              : {
+                  action: (
+                    <InlineButton
+                      disabled={held}
+                      onClick={() => {
+                        if (step.signer !== null) props.onSignIn?.(step.signer);
+                      }}
+                    >
+                      Sign in
+                    </InlineButton>
+                  ),
+                }),
           }))}
         />
       )}

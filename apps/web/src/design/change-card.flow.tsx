@@ -290,6 +290,15 @@ export default defineFlow(states, {
     changing: {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
     },
+    // Not handed over yet: its Mate shows the working copy, which opens; nothing to accept.
+    "working-draft": signedIn({
+      process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+      facts: facts({ sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app")) }),
+    }),
+    // Ready, but HQ withholds its Accept until its Mate is updated (`D12`): it says so, no Accept.
+    "mate-update": {
+      process: { ...ready, step: hqStep("making", "needs a Mate update"), accepts: [] },
+    },
     "stage-check": {
       // HQ checks that the described revision still builds on its stage: Accept waits for it.
       process: {
@@ -367,12 +376,12 @@ export default defineFlow(states, {
     checked: { process: checked },
     "try-draft": signedIn({
       process: ready,
-      facts: facts({ sites: inDraft(part("web", "webpool-2-1df2-3000.prg1.zerops.app")) }),
+      facts: facts({ sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app")) }),
     }),
     "try-draft-asleep": signedIn({
       process: ready,
       facts: facts({
-        sites: inDraft(part("web", "webpool-2-1df2-3000.prg1.zerops.app", ASLEEP)),
+        sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", ASLEEP)),
       }),
     }),
     "try-checking": signedIn({
@@ -404,8 +413,8 @@ export default defineFlow(states, {
       facts: facts({
         sites: placedSites(
           "preview",
-          [part("api", "apic2-1df2-8080.prg1.zerops.app")],
-          [part("web", "webc2-1df2-3000.prg1.zerops.app", ASLEEP)],
+          [part("api", "apic2-a001-8080.prg1.zerops.app")],
+          [part("web", "webc2-a001-3000.prg1.zerops.app", ASLEEP)],
         ),
       }),
     }),
@@ -415,7 +424,7 @@ export default defineFlow(states, {
         sites: placedSites(
           "preview",
           [part("api", undefined, BUILDING)],
-          [part("web", "webc2-1df2-3000.prg1.zerops.app")],
+          [part("web", "webc2-a001-3000.prg1.zerops.app")],
         ),
       }),
     }),
@@ -425,18 +434,18 @@ export default defineFlow(states, {
         sites: placedSites(
           "preview",
           [
-            part("api", "apic2-1df2-8080.prg1.zerops.app"),
-            part("worker", "workerc2-1df2.prg1.zerops.app"),
+            part("api", "apic2-a001-8080.prg1.zerops.app"),
+            part("worker", "workerc2-a001.prg1.zerops.app"),
             part("billing", undefined, BUILDING),
           ],
           [
-            part("web", "webc2-1df2-3000.prg1.zerops.app"),
-            part("admin", "adminc2-1df2-3000.prg1.zerops.app", ASLEEP),
-            part("auth", "authc2-1df2-8080.prg1.zerops.app"),
-            part("search", "searchc2-1df2-7700.prg1.zerops.app", ASLEEP),
-            part("mail", "mailc2-1df2-8025.prg1.zerops.app"),
-            part("docs", "docsc2-1df2.prg1.zerops.app", ASLEEP),
-            part("cron", "cronc2-1df2.prg1.zerops.app"),
+            part("web", "webc2-a001-3000.prg1.zerops.app"),
+            part("admin", "adminc2-a001-3000.prg1.zerops.app", ASLEEP),
+            part("auth", "authc2-a001-8080.prg1.zerops.app"),
+            part("search", "searchc2-a001-7700.prg1.zerops.app", ASLEEP),
+            part("mail", "mailc2-a001-8025.prg1.zerops.app"),
+            part("docs", "docsc2-a001.prg1.zerops.app", ASLEEP),
+            part("cron", "cronc2-a001.prg1.zerops.app"),
           ],
         ),
       }),
@@ -444,14 +453,14 @@ export default defineFlow(states, {
     "try-waking": signedIn({
       process: ready,
       facts: facts({
-        sites: inDraft(part("web", "webpool-2-1df2-3000.prg1.zerops.app", WAKING)),
+        sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", WAKING)),
       }),
     }),
     "try-failed": signedIn({
       process: checked,
       facts: facts({
         sites: inPreview(
-          part("web", "webc2-1df2-3000.prg1.zerops.app"),
+          part("web", "webc2-a001-3000.prg1.zerops.app"),
           part("api", undefined, FAILED),
         ),
       }),
@@ -460,16 +469,16 @@ export default defineFlow(states, {
       process: { ...checked, checkParts: 10 },
       facts: facts({
         sites: inPreview(
-          part("web", "webc2-1df2-3000.prg1.zerops.app"),
-          part("admin", "adminc2-1df2-3000.prg1.zerops.app"),
-          part("api", "apic2-1df2-8080.prg1.zerops.app"),
-          part("auth", "authc2-1df2-8080.prg1.zerops.app"),
-          part("billing", "billingc2-1df2-8080.prg1.zerops.app"),
+          part("web", "webc2-a001-3000.prg1.zerops.app"),
+          part("admin", "adminc2-a001-3000.prg1.zerops.app"),
+          part("api", "apic2-a001-8080.prg1.zerops.app"),
+          part("auth", "authc2-a001-8080.prg1.zerops.app"),
+          part("billing", "billingc2-a001-8080.prg1.zerops.app"),
           part("search", undefined, BUILDING),
-          part("notify", "notifyc2-1df2-8080.prg1.zerops.app", ASLEEP),
-          part("docs", "docsc2-1df2.prg1.zerops.app"),
-          part("status", "statusc2-1df2.prg1.zerops.app"),
-          part("gateway", "gatewayc2-1df2-8080.prg1.zerops.app"),
+          part("notify", "notifyc2-a001-8080.prg1.zerops.app", ASLEEP),
+          part("docs", "docsc2-a001.prg1.zerops.app"),
+          part("status", "statusc2-a001.prg1.zerops.app"),
+          part("gateway", "gatewayc2-a001-8080.prg1.zerops.app"),
         ),
       }),
     }),
@@ -480,7 +489,7 @@ export default defineFlow(states, {
         merger: { kind: "person", person: jana },
         mayMerge: undefined,
       },
-      facts: facts({ sites: inPreview(part("web", "webc2-1df2-3000.prg1.zerops.app")) }),
+      facts: facts({ sites: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
     }),
     "main-failed": { process: checked, facts: facts({ mainFailed: { parts: ["api"] } }) },
     "main-failed-draft": {
@@ -535,7 +544,7 @@ export default defineFlow(states, {
     },
     "merged-main-runs": signedIn({
       process: noProduction,
-      facts: facts({ sites: onMain(part("app", "appstage-1df2-3000.prg1.zerops.app")) }),
+      facts: facts({ sites: onMain(part("app", "appstage-a001-3000.prg1.zerops.app")) }),
     }),
     "merged-main-failed": {
       process: noProduction,
@@ -573,9 +582,9 @@ export default defineFlow(states, {
       facts: facts({
         production: true,
         sites: onMain(
-          part("app", "appstage-1df2-3000.prg1.zerops.app"),
+          part("app", "appstage-a001-3000.prg1.zerops.app"),
           part("api", undefined, FAILED),
-          part("admin", "adminstage-1df2-3000.prg1.zerops.app"),
+          part("admin", "adminstage-a001-3000.prg1.zerops.app"),
         ),
       }),
     }),
@@ -584,17 +593,17 @@ export default defineFlow(states, {
       facts: facts({
         production: true,
         sites: onMain(
-          part("app", "appstage-1df2-3000.prg1.zerops.app"),
+          part("app", "appstage-a001-3000.prg1.zerops.app"),
           part("admin", undefined, DEPLOYING),
           part("api", undefined, BUILT_SO_FAR),
-          part("web", "webstage-1df2-3000.prg1.zerops.app"),
+          part("web", "webstage-a001-3000.prg1.zerops.app"),
         ),
       }),
       arrives: onMain(
-        part("app", "appstage-1df2-3000.prg1.zerops.app"),
-        { ...part("admin", "adminstage-1df2-3000.prg1.zerops.app"), key: "admin:none" },
+        part("app", "appstage-a001-3000.prg1.zerops.app"),
+        { ...part("admin", "adminstage-a001-3000.prg1.zerops.app"), key: "admin:none" },
         part("api", undefined, BUILT_SO_FAR),
-        part("web", "webstage-1df2-3000.prg1.zerops.app"),
+        part("web", "webstage-a001-3000.prg1.zerops.app"),
       ),
     }),
     "merged-built": signedIn({
@@ -608,7 +617,7 @@ export default defineFlow(states, {
         ),
       }),
       arrives: onMain(
-        { ...part("app", "appstage-1df2-3000.prg1.zerops.app"), key: "app:none" },
+        { ...part("app", "appstage-a001-3000.prg1.zerops.app"), key: "app:none" },
         part("worker", undefined),
         part("api", undefined),
       ),
@@ -626,33 +635,33 @@ export default defineFlow(states, {
       },
       facts: facts({
         production: true,
-        productionSites: placedSites("production", [part("app", "app-1df2.prg1.zerops.app")], []),
+        productionSites: placedSites("production", [part("app", "app-a001.prg1.zerops.app")], []),
       }),
     }),
     "stops-progress-one": signedIn({
       process: ready,
-      facts: facts({ sites: inDraft(part("app", "appdev-1df2-3000.prg1.zerops.app")) }),
+      facts: facts({ sites: inDraft(part("app", "appdev-a001-3000.prg1.zerops.app")) }),
     }),
     "stops-progress-three": signedIn({
       process: ready,
       facts: facts({
         sites: inDraft(
-          part("app", "appdev-1df2-3000.prg1.zerops.app"),
-          part("api", "apidev-1df2-8080.prg1.zerops.app"),
-          part("admin", "admindev-1df2-3000.prg1.zerops.app"),
+          part("app", "appdev-a001-3000.prg1.zerops.app"),
+          part("api", "apidev-a001-8080.prg1.zerops.app"),
+          part("admin", "admindev-a001-3000.prg1.zerops.app"),
         ),
       }),
     }),
     "stops-review-one": signedIn({
       process: checked,
-      facts: facts({ sites: inPreview(part("app", "appc23-1df2-3000.prg1.zerops.app")) }),
+      facts: facts({ sites: inPreview(part("app", "appc23-a001-3000.prg1.zerops.app")) }),
     }),
     "stops-review-three": signedIn({
       process: checked,
       facts: facts({
         sites: inPreview(
-          part("app", "appc23-1df2-3000.prg1.zerops.app"),
-          part("api", "apic23-1df2-8080.prg1.zerops.app"),
+          part("app", "appc23-a001-3000.prg1.zerops.app"),
+          part("api", "apic23-a001-8080.prg1.zerops.app"),
           part("admin", undefined, BUILDING),
         ),
       }),
@@ -661,7 +670,7 @@ export default defineFlow(states, {
       process: { ...mergedWith, others: 2 },
       facts: facts({
         production: true,
-        sites: onMain(part("app", "appstage-1df2-3000.prg1.zerops.app")),
+        sites: onMain(part("app", "appstage-a001-3000.prg1.zerops.app")),
       }),
     }),
     "stops-merged-three": signedIn({
@@ -669,8 +678,8 @@ export default defineFlow(states, {
       facts: facts({
         production: true,
         sites: onMain(
-          part("app", "appstage-1df2-3000.prg1.zerops.app"),
-          part("api", "apistage-1df2-8080.prg1.zerops.app"),
+          part("app", "appstage-a001-3000.prg1.zerops.app"),
+          part("api", "apistage-a001-8080.prg1.zerops.app"),
           part("admin", undefined, BUILT_SO_FAR),
         ),
       }),
