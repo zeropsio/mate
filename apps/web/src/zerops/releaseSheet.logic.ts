@@ -18,6 +18,7 @@ import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessPerson,
+  ProcessPress,
   ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
@@ -27,10 +28,13 @@ import {
   notCarriedLines,
   owedSettingsSaid,
   settingsChangeSaid,
+  PROCESS_PRESS_WORDS,
   PROCESS_STEP_WORDS,
   type NamingWords,
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
+import { flowVerbLabel } from "@t3tools/client-runtime/zerops";
+import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
 import { serviceKindWords } from "@t3tools/client-runtime/zerops";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
@@ -471,6 +475,67 @@ export const RELEASE_SHEET_WORDS = {
       : `Saved as ${tag}. ${named} ${oneOrMany(left.length, "goes", "go")} out again with the next release.`;
   },
 } as const;
+
+/** What a production release that failed asks the reader's Mate: where it failed, and why. */
+export const releaseFailureFix = (
+  tag: string,
+  service: string | undefined,
+  reason: string | undefined,
+): FixProblem => ({
+  what: `Production's release ${tag} failed${service === undefined ? "" : ` at ${service}`}.`,
+  ...(reason === undefined ? {} : { error: reason }),
+  ask: "Find out why, fix it, and release again.",
+});
+
+/** What Run again says it does, on a release's failed step. */
+const RUN_AGAIN_TIP = "Builds and deploys the same commit again.";
+
+/**
+ * A failed deploy's way out (`failedDeployWayOut`) as the presses of the step that failed, on a
+ * release's sheet and a Put it live's alike: Run again says Running again… and holds while asked;
+ * Renew key stands where the key's state is said, never on the step.
+ */
+export function wayOutStepPresses(
+  wayOut: WayOut,
+  input: {
+    /** *Run again*, asked and not yet answered where `running`. */
+    readonly runAgain: { readonly running: boolean } | undefined;
+    /** The reader's own Mate asked to fix it. */
+    readonly fixer: string | undefined;
+    /** The release offered next where the stop's go-on press reviews it (`stoppedPressOf`). */
+    readonly next?: string | undefined;
+  },
+): ReadonlyArray<ProcessPress> {
+  return wayOut.presses.flatMap(({ act, look }): ReadonlyArray<ProcessPress> => {
+    switch (act) {
+      case "run-again":
+        return input.runAgain === undefined
+          ? []
+          : [
+              {
+                act: "run-again",
+                label: flowVerbLabel("redeploy", input.runAgain.running),
+                tip: RUN_AGAIN_TIP,
+                look,
+              },
+            ];
+      case "ask-to-fix":
+        return input.fixer === undefined
+          ? []
+          : [{ act: "ask-to-fix", ...PROCESS_PRESS_WORDS.askToFix(input.fixer), look }];
+      case "open-log":
+        return [{ act: "open-log", ...PROCESS_PRESS_WORDS.openLog, look }];
+      case "release-again":
+        return [{ act: "release-again", ...PROCESS_PRESS_WORDS.releaseAgain, look }];
+      case "review-next":
+        return input.next === undefined
+          ? []
+          : [{ act: "release-again", ...PROCESS_PRESS_WORDS.reviewNext(input.next), look }];
+      case "renew-key":
+        return [];
+    }
+  });
+}
 
 /** The quiet press on a stopped release that copies what support needs (`releaseSupportDetails`). */
 export const SUPPORT_DETAILS_WORDS = {

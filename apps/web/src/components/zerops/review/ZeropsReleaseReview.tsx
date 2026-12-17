@@ -41,7 +41,6 @@ import {
   type ReleaseReplaces,
   type ReleaseVersionSuggestion,
   type ReviewPress,
-  flowVerbLabel,
 } from "@t3tools/client-runtime/zerops";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
@@ -93,7 +92,9 @@ import {
   releaseSheetOffers,
   stoppedPressOf,
   releaseStopReason,
+  releaseFailureFix,
   releaseSupportDetails,
+  wayOutStepPresses,
   SUPPORT_DETAILS_WORDS,
   untoldSaid,
   valuesAdded,
@@ -110,8 +111,8 @@ import {
   type ReleaseValueStep,
 } from "~/zerops/releaseSheet.logic";
 import { outsideCommitsWords, rollbackListNote, type RollbackSide } from "./ZeropsReview.logic";
-import type { ReleaseWayOutFacts } from "~/zerops/useReleaseWayOut";
-import { failedDeployWayOut, type WayOutPress } from "@t3tools/client-runtime/zerops/flow";
+import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
+import { failedDeployWayOut, wayOutInputOf } from "@t3tools/client-runtime/zerops/flow";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import {
   ReviewSection,
@@ -377,7 +378,7 @@ export interface ReleaseReviewViewProps {
   /** What HQ does in production for the release, as its jobs there stand. */
   readonly progress?: ReleaseProgress | undefined;
   /** What its failed step's way out is read from, as production's Work page reads it. */
-  readonly wayOut?: ReleaseWayOutFacts | undefined;
+  readonly wayOut?: ReleaseWayOut | undefined;
   /** Production's Zerops project, by its id, for support. */
   readonly zeropsProject?: string | undefined;
   /** HQ's id of its rollout in production, for support; none before production's rollout is its. */
@@ -979,8 +980,8 @@ function AnotherVersion({ onPress }: { readonly onPress: () => void }) {
   );
 }
 
-/** What Run again says it does, on a release's failed step. */
-const RUN_AGAIN_TIP = "Builds and deploys the same commit again.";
+/** No way out: a sheet that reads none (`ReleaseReviewViewProps.wayOut`). */
+const NO_WAY_OUT = { presses: [], heldBy: undefined } as const;
 
 /**
  * The quiet press on a stopped release that copies its details for support
@@ -1275,57 +1276,23 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const renewal = props.keyRenewal?.run ?? NOT_RENEWING;
   const onRenew = props.keyRenewal?.onRenew;
   const fixProblem = (stoppedAt: StoppedStep | undefined): ReleaseSheetFix =>
-    fix?.problem ?? {
-      what: `Production's release ${tag} failed${stoppedAt?.service === undefined ? "" : ` at ${stoppedAt.service}`}.`,
-      ...(stoppedAt?.reason === undefined ? {} : { error: stoppedAt.reason }),
-      ask: "Find out why, fix it, and release again.",
-    };
+    fix?.problem ?? releaseFailureFix(tag, stoppedAt?.service, stoppedAt?.reason);
   const asksMate = mateFixes(problems, props.fixer);
   const runAgain = props.wayOut?.runAgain;
-  // Stopped on production's deploy key: releasing again cannot help, renewing the key does.
-  const keyStopOf = (stoppedAt: StoppedStep | undefined) =>
-    stoppedAt === undefined ? undefined : stop?.deployKey;
-  // The stopped release's way out, the one production's Work page offers (`failedDeployWayOut`).
+  // The stopped release's way out, the one production's Work page offers, from the same facts
+  // (`wayOutInputOf`, `failedDeployWayOut`); this sheet adds what only it knows.
   const wayOutOf = (stoppedAt: StoppedStep | undefined) =>
-    failedDeployWayOut({
-      busy: props.wayOut?.busy === true,
-      notCreated: props.wayOut?.notCreated === true,
-      keyGap: keyStopOf(stoppedAt) === undefined ? undefined : { mayRenew: onRenew !== undefined },
-      cause: props.wayOut?.cause,
-      runAgain: runAgain === undefined ? undefined : { heldBy: runAgain.held },
-      fixer: props.fixer !== undefined && props.fixer !== "",
-      log: stoppedAt?.service !== undefined && props.logOf?.(stoppedAt.service) !== undefined,
-      goOn: goOn?.kind,
-    });
-  const wayOutPress = (press: WayOutPress): ReadonlyArray<ProcessPress> => {
-    const look = press.look;
-    switch (press.act) {
-      case "run-again":
-        return runAgain === undefined
-          ? []
-          : [
-              {
-                act: "run-again",
-                label: flowVerbLabel("redeploy", runAgain.running),
-                tip: RUN_AGAIN_TIP,
-                look,
-              },
-            ];
-      case "ask-to-fix":
-        return [{ act: "ask-to-fix", ...PROCESS_PRESS.askToFix(props.fixer ?? ""), look }];
-      case "open-log":
-        return [{ act: "open-log", ...PROCESS_PRESS.openLog, look }];
-      case "release-again":
-        return [{ act: "release-again", ...PROCESS_PRESS.releaseAgain, look }];
-      case "review-next":
-        return goOn?.kind === "review-next"
-          ? [{ act: "release-again", ...PROCESS_PRESS.reviewNext(goOn.tag), look }]
-          : [];
-      case "renew-key":
-        // Renewed from the foot, where the key's state is said.
-        return [];
-    }
-  };
+    props.wayOut === undefined
+      ? undefined
+      : failedDeployWayOut(
+          wayOutInputOf({
+            ...props.wayOut.facts,
+            mayRenewKey: onRenew !== undefined,
+            fixer: props.fixer !== undefined && props.fixer !== "",
+            log: stoppedAt?.service !== undefined && props.logOf?.(stoppedAt.service) !== undefined,
+            goOn: goOn?.kind,
+          }),
+        );
   const presses = (stoppedAt: StoppedStep | undefined): ReadonlyArray<ProcessPress> =>
     offered
       ? asksMate
@@ -1341,7 +1308,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               },
             ]
       : stops
-        ? wayOutOf(stoppedAt).presses.flatMap(wayOutPress)
+        ? wayOutStepPresses(wayOutOf(stoppedAt) ?? NO_WAY_OUT, {
+            runAgain,
+            fixer: props.fixer === "" ? undefined : props.fixer,
+            next: goOn?.kind === "review-next" ? goOn.tag : undefined,
+          })
         : [];
   const onPress = (pressed: ProcessPress, stoppedAt: StoppedStep | undefined) => {
     switch (pressed.act) {

@@ -26,6 +26,7 @@ import {
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
+import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
 import { Text } from "~/components/ui/text";
 import { organizationEvidence } from "./add-mate.fixtures";
@@ -634,13 +635,49 @@ const FAILED_STEPS = {
   rollout: "157",
   zeropsProject: "project-production",
 } satisfies Partial<ReleaseProps>;
-/** Production's Run again of api's failed deploy, offered to the reader. */
-const RUN_AGAIN = {
-  service: "api",
-  running: false,
-  held: undefined,
-  refused: null,
-  onRunAgain: noop,
+/** What production's way out reads (`useReleaseWayOut`): HQ's `cause` of api's job, its key now. */
+const wayOutOf = (
+  cause: string | undefined,
+  options: {
+    readonly job?: string;
+    readonly running?: boolean;
+    readonly keyInvalid?: boolean;
+  } = {},
+): ReleaseWayOut => {
+  const job = options.job ?? "1570";
+  return {
+    facts: {
+      production: true,
+      inFlight: undefined,
+      releasing: false,
+      deploying: false,
+      notCreated: false,
+      key: { keyHeld: true, keyInvalid: options.keyInvalid === true, mayKeep: true },
+      problems:
+        cause === undefined
+          ? []
+          : [
+              {
+                code: cause,
+                what: "",
+                where: { appId: "app-fernwood", operationId: `deploy:${job}` },
+                rule: { source: "hq", code: cause },
+                next: { actor: "person", action: "" },
+              },
+            ],
+      job,
+      again: { label: "v0.1.57" },
+      tag: "v0.1.57",
+      mayRunAgain: true,
+      runAgainHeld: undefined,
+    },
+    runAgain: {
+      service: "api",
+      running: options.running === true,
+      refused: null,
+      onRunAgain: noop,
+    },
+  };
 };
 /** The log the sheet opens for api's job, at its Zerops process (`deployLogTarget`). */
 const API_LOG = () => ({
@@ -1108,6 +1145,7 @@ const RELEASE_SHEETS = [
           deploys: KEY_DEPLOYS,
         },
         keyRenewal: { run: { kind: "none" }, onRenew: noop },
+        wayOut: wayOutOf(undefined, { keyInvalid: true }),
       },
     },
   },
@@ -1137,6 +1175,7 @@ const RELEASE_SHEETS = [
         steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(40)),
         environmentName: KEY_ENVIRONMENT,
         keyRenewal: { run: { kind: "none" }, onRenew: noop },
+        wayOut: wayOutOf(undefined, { keyInvalid: true }),
         progress: {
           creation: undefined,
           deploys: [
@@ -1261,7 +1300,7 @@ const RELEASE_SHEETS = [
       press: { kind: "done" },
       over: {
         ...FAILED_STEPS,
-        wayOut: { runAgain: RUN_AGAIN, notCreated: false, busy: false, cause: "deploy_not_built" },
+        wayOut: wayOutOf("deploy_not_built"),
         // Its job has a version and no process: `deployLogTarget` gives it no log to open.
         logOf: () => undefined,
         progress: {
@@ -1294,7 +1333,7 @@ const RELEASE_SHEETS = [
       press: { kind: "done" },
       over: {
         ...FAILED_STEPS,
-        wayOut: { runAgain: RUN_AGAIN, notCreated: false, busy: false, cause: "deploy_failed" },
+        wayOut: wayOutOf("deploy_failed"),
         logOf: API_LOG,
         progress: {
           creation: undefined,
@@ -1323,7 +1362,7 @@ const RELEASE_SHEETS = [
       over: {
         ...FAILED_STEPS,
         rollout: "157",
-        wayOut: { runAgain: RUN_AGAIN, notCreated: false, busy: false, cause: "deploy_failed" },
+        wayOut: wayOutOf("deploy_failed", { job: "1574" }),
         logOf: API_LOG,
         progress: {
           creation: undefined,
@@ -1349,12 +1388,7 @@ const RELEASE_SHEETS = [
       press: { kind: "done" },
       over: {
         ...FAILED_STEPS,
-        wayOut: {
-          runAgain: { ...RUN_AGAIN, running: true },
-          notCreated: false,
-          busy: false,
-          cause: "deploy_not_built",
-        },
+        wayOut: wayOutOf("deploy_not_built", { running: true }),
         progress: {
           creation: undefined,
           deploys: [

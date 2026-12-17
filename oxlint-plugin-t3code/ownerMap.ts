@@ -478,6 +478,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "productionBefore",
       "releaseChangeRows",
       "releaseEffectsSaid",
+      "releaseFailureFix",
       "releaseOfferRows",
       "releasePlanned",
       "releaseProcessOf",
@@ -491,6 +492,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useReleaseSheetRead",
       "useReleaseSheetReader",
       "useRollbackSheetData",
+      "wayOutStepPresses",
     ],
     derive: [],
     read: "the web release and rollback surfaces read their application, flow, operations and prepared view through `useReleaseSheetRead`, `useReleaseSheetData` and `useRollbackSheetData`",
@@ -787,13 +789,28 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // What a person may press on a failed deploy, wherever the failure is said: a place's Work
-    // page and a release's failed step in its sheet read this one decision, over HQ's finding on
-    // the job (its cause), HQ's offer of Run again, and the person's own Mate.
+    // page, a release's failed step in its sheet and Put it live's read this one decision, over
+    // facts each reads from the same sources and `wayOutInputOf` alone turns into its input: HQ's
+    // finding on the job the step draws (its cause), the key as it is now, what is on its way,
+    // HQ's offer of Run again, and the person's own Mate. A release's step reads its facts
+    // through `useReleaseWayOut`.
     concept: "a failed deploy's way out",
-    owner: [`${RUNTIME}/flow/wayOut.ts`],
-    answer: ["failedDeployWayOut", "deployCauseOf", "WayOut", "WayOutPress"],
+    owner: [`${RUNTIME}/flow/wayOut.ts`, `${WEB}/zerops/useReleaseWayOut.ts`],
+    answer: [
+      "failedDeployWayOut",
+      "deployCauseOf",
+      "wayOutInputOf",
+      "releaseFailedJob",
+      "WayOut",
+      "WayOutFacts",
+      "WayOutPress",
+      "useReleaseWayOut",
+      "ReleaseWayOut",
+      "ReleaseRunAgain",
+      "ReleaseWayOutFacts",
+    ],
     derive: [],
-    read: "`failedDeployWayOut` (with `deployCauseOf` for its cause) from `@t3tools/client-runtime/zerops/flow`",
+    read: "`failedDeployWayOut(wayOutInputOf(facts))` from `@t3tools/client-runtime/zerops/flow`, a release's facts from `useReleaseWayOut`",
   },
   {
     concept: "release steps",

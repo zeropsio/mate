@@ -42,8 +42,8 @@ import {
   rowsRunningAgain,
   stopFailedDeploys,
   stopRunAgain,
-  deployCauseOf,
   failedDeployWayOut,
+  wayOutInputOf,
   type WayOutPress,
   stopKeyGap,
   stopTierStops,
@@ -496,7 +496,8 @@ function usePlaceWork({
   // One failed part is asked again from the verdict; several, each from its own row. None of a
   // release whose services were not created: HQ would deploy the part without them.
   const askedAgain = notCreated === undefined ? failedDeploys : NO_FAILED_DEPLOYS;
-  const redeploy = stopRunAgain(failedDeploys, notCreated !== undefined)?.redeploy;
+  const again = stopRunAgain(failedDeploys, notCreated !== undefined);
+  const redeploy = again?.redeploy;
   // How many changes production lacks, at least that many where HQ stopped counting.
   const notLive =
     flow.release.summary === undefined
@@ -574,17 +575,31 @@ function usePlaceWork({
           held: runAgainHeld,
           onRunAgain: () => said(verbs.redeploy(flow, projectId, redeploy)),
         };
-  // The failure's presses, as a release's failed step offers them (`failedDeployWayOut`).
-  const wayOut = failedDeployWayOut({
-    busy: (production && releasingTag !== undefined) || view.tone === "pending",
-    notCreated: notCreated !== undefined,
-    keyGap: keyGap === undefined ? undefined : { mayRenew: keyGap.mayRenew === true },
-    cause: deployCauseOf(appProblems, redeploy?.after),
-    runAgain: runAgain === undefined ? undefined : { heldBy: runAgain.held },
-    fixer: fixer !== undefined,
-    // Each failed part's log is on its own row.
-    log: false,
-  });
+  // The failure's presses, as a release's failed step offers them, from the same facts
+  // (`wayOutInputOf`, `failedDeployWayOut`).
+  const wayOut = failedDeployWayOut(
+    wayOutInputOf({
+      production,
+      inFlight: flow.release.inFlight,
+      releasing: verbs.pending.has(flowVerbKey({ kind: "release", groupId })),
+      deploying: view.tone === "pending",
+      notCreated: notCreated !== undefined,
+      key: {
+        keyHeld: declared?.keyHeld ?? true,
+        keyInvalid: declared?.keyInvalid ?? false,
+        mayKeep: mayKeepKey(projectId),
+      },
+      mayRenewKey: renewKey.onRenew !== undefined,
+      problems: appProblems,
+      job: redeploy?.after,
+      again,
+      mayRunAgain,
+      runAgainHeld,
+      fixer: fixer !== undefined,
+      // Each failed part's log is on its own row.
+      log: false,
+    }),
+  );
   const wayOutPress = (act: WayOutPress["act"]) =>
     wayOut.presses.find((press) => press.act === act);
   // The code services as HQ deploys them, once the recipe and the whole platform listing are read.
