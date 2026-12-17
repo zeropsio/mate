@@ -151,35 +151,56 @@ async function scanCommit(root: string, commit: string) {
   }
 }
 
+/**
+ * A commit's cyclic components, scanned by a child process of this script, so the scans of the tree
+ * and of its comparisons run at once rather than one after another.
+ */
+function scanCommitApart(commit: string): Promise<string[][]> {
+  return new Promise((resolve, reject) => {
+    NodeChildProcess.execFile(
+      process.execPath,
+      [...process.execArgv, NodeURL.fileURLToPath(import.meta.url), "--commit", commit],
+      { cwd: ROOT, maxBuffer: 1 << 26 },
+      (error, stdout, stderr) =>
+        error
+          ? reject(new Error(`Scanning ${commit} failed:\n${stderr}`))
+          : resolve(JSON.parse(stdout) as string[][]),
+    );
+  });
+}
+
 if (
   process.argv[1] &&
   NodePath.resolve(process.argv[1]) === NodeURL.fileURLToPath(import.meta.url)
 ) {
   const args = process.argv.slice(2);
-  if (args.length !== 0 && !(args.length === 2 && args[0] === "--base"))
+  if (args.length !== 0 && !(args.length === 2 && (args[0] === "--base" || args[0] === "--commit")))
     throw new Error("Usage: node scripts/check-runtime-cycles.ts [--base <ref>]");
-  const scan = await scanRuntimeCycles(ROOT);
-  console.log(
-    `Runtime cycles: ${scan.components.length} components, ${scan.nodes} nodes; ${scan.skipped.length} external/bundler targets skipped.`,
-  );
-  for (const component of scan.components) console.log(component.join(" ↔ "));
-  // The comparison is the same scan of the merge base's tree: nothing is stored. A Ratchet-grows
-  // commit's tree is the comparison instead, and the tree before it may not grow on the base, so
-  // the trailer lets only its own commit's growth through.
-  const base = ratchetBase(ROOT, args[1] ?? "origin/main");
-  const grownAt = ratchetGrownAt(ROOT, base, "HEAD", CHECK);
-  const baseScan = await scanCommit(ROOT, base);
-  const problems = [
-    cycleGrowth(
-      scan.components,
-      (grownAt === undefined ? baseScan : await scanCommit(ROOT, grownAt)).components,
-    ),
-    grownAt === undefined
-      ? undefined
-      : cycleGrowth((await scanCommit(ROOT, `${grownAt}^`)).components, baseScan.components),
-  ].filter((problem) => problem !== undefined);
-  if (problems.length) {
-    console.error(problems.join("\n"));
-    process.exitCode = 1;
+  if (args[0] === "--commit") {
+    console.log(JSON.stringify((await scanCommit(ROOT, args[1]!)).components));
+  } else {
+    // The comparison is the same scan of the merge base's tree: nothing is stored. A Ratchet-grows
+    // commit's tree is the comparison instead, and the tree before it may not grow on the base, so
+    // the trailer lets only its own commit's growth through.
+    const base = ratchetBase(ROOT, args[1] ?? "origin/main");
+    const grownAt = ratchetGrownAt(ROOT, base, "HEAD", CHECK);
+    const [scan, baseComponents, grownComponents, beforeGrown] = await Promise.all([
+      scanRuntimeCycles(ROOT),
+      scanCommitApart(base),
+      grownAt === undefined ? undefined : scanCommitApart(grownAt),
+      grownAt === undefined ? undefined : scanCommitApart(`${grownAt}^`),
+    ]);
+    console.log(
+      `Runtime cycles: ${scan.components.length} components, ${scan.nodes} nodes; ${scan.skipped.length} external/bundler targets skipped.`,
+    );
+    for (const component of scan.components) console.log(component.join(" ↔ "));
+    const problems = [
+      cycleGrowth(scan.components, grownComponents ?? baseComponents),
+      beforeGrown === undefined ? undefined : cycleGrowth(beforeGrown, baseComponents),
+    ].filter((problem) => problem !== undefined);
+    if (problems.length) {
+      console.error(problems.join("\n"));
+      process.exitCode = 1;
+    }
   }
 }

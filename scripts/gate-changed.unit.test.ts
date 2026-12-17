@@ -36,7 +36,7 @@ function stageFixture() {
 }
 
 // witness: scripts/gate-changed.ts | context.ci ? make(context) : []; → make(context);
-it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, typecheck, the builds, kit render, the runtime cycle ratchet, release smoke, the lockfile policy and the resource monitor's checks to CI on main; breaks: a ship runs a CI stage on the laptop again, so every landing pays for what CI runs anyway", () => {
+it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, the builds, kit render, release smoke, the lockfile policy and the resource monitor's checks to CI on main; breaks: a ship runs a CI stage on the laptop again, so every landing pays for what CI runs anyway", () => {
   const { root, select } = stageFixture();
   try {
     const names = select(["scripts/gate-changed.ts"]).steps.map((stage) => stage.name);
@@ -51,18 +51,57 @@ it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, 
     );
     for (const ciStage of [
       "t1",
-      "typecheck scripts",
-      "typecheck app",
       "build web client",
       "kit render",
       "pack server",
-      "runtime cycle ratchet",
       "release smoke",
       "lockfile policy",
       "resource monitor formatting",
       "resource monitor tests",
     ])
       expect(names).not.toContain(ciStage);
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-changed.ts | typecheckPackages(c.paths, c.packages) → []
+it("GA-TYPES: A ship's gate typechecks the packages its diff touches and leaves the others; breaks: a type error in a changed package's file, a test file's too, lands, and main's Check Types turns red for every release behind it", () => {
+  const { root, select } = stageFixture();
+  try {
+    const names = select(["apps/app/src/view.ts"]).steps.map((stage) => stage.name);
+    expect(names).toContain("typecheck app");
+    expect(names).not.toContain("typecheck scripts");
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-changed.ts | [...now].some((request) => !before.has(request)) → [...now].some((request) => before.has(request))
+it("GA-CYCLES: A ship's gate runs the runtime cycle ratchet when its diff gives a source file a runtime import its base lacks, and leaves it to CI for a change that adds none; breaks: a ship lands the import that closes a cycle, and main's runtime cycle ratchet turns red for every release behind it", () => {
+  const { root } = stageFixture();
+  try {
+    const path = "apps/web/src/b.ts";
+    NodeFS.mkdirSync(NodePath.join(root, "apps/web/src"), { recursive: true });
+    const names = (text: string) => {
+      NodeFS.writeFileSync(NodePath.join(root, path), text);
+      const graph = buildGateGraph(
+        root,
+        new Map([[path, 'import type { A } from "./a";\nexport const b = 1;\n']]),
+      );
+      return selectGateSteps(graph, {
+        comparison: "base",
+        existing: [path],
+        paths: [path],
+        tests: false,
+      }).steps.map((stage) => stage.name);
+    };
+    expect(names('import type { A } from "./a";\nexport const b = 2;\n')).not.toContain(
+      "runtime cycle ratchet",
+    );
+    expect(names('import { a } from "./a";\nexport const b = a;\n')).toContain(
+      "runtime cycle ratchet",
+    );
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }

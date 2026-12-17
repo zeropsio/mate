@@ -46,10 +46,14 @@ or test machinery.
   never edited.
 - **Where checks run.** The repository's gate runs the cheap checks scoped to its diff that catch
   what CI would otherwise turn red for everyone (sentences, touched files, ownership and guard
-  ledgers, replay of new or changed witnesses). A cheap local check that catches bugs stays even
+  ledgers, typecheck of the touched packages and their dependents, replay of new or changed
+  witnesses). A cheap local check that catches bugs stays even
   when CI repeats it; per-repo placement lives in that repo's testing contract (its `AGENTS.md`
   and testing guide). The whole suite, the builds, whole-tree static analysis, the lockfile policy
-  and release smoke run in CI, fixed forward by whoever broke them. While developing, run
+  and release smoke run in CI, fixed forward by whoever broke them. A whole-tree ratchet runs in
+  the gate too, only when the diff can grow what it counts (the runtime cycle ratchet: a new
+  runtime import, a removed source file or a changed manifest), because a red main blocks every
+  release. While developing, run
   the cases of the units the change reaches, not the whole suite, whose cost belongs to CI.
 - **A bug** first fixes the missing or wrong sentence. Replace a wrong test; add a distinct missing
   behaviour as its own case.

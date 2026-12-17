@@ -16,9 +16,10 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. The gate
   runs only the cheap checks scoped to its diff that catch what CI would otherwise turn red
   for everyone: the sentence check, the touched files, the owner map, guard and data-path ledgers,
-  the repository's static guards and the replay of new or changed witnesses. T1, typecheck, the web
-  build, the server pack, kit render, the runtime cycle ratchet, the lockfile policy, release smoke
-  and the resource monitor's checks run only in CI, on every pull request and push to `main` (the
+  the repository's static guards, typecheck of the touched packages and their dependents, the
+  runtime cycle ratchet when the diff gives a source file a new runtime import (the scans of the tree and
+  of its merge base run at once) and the replay of new or changed witnesses. T1, the web build, the server pack,
+  kit render, the lockfile policy, release smoke and the resource monitor's checks run only in CI, on every pull request and push to `main` (the
   resource monitor's tests on a manual dispatch), and the change that broke one fixes it
   forward. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
