@@ -25,6 +25,7 @@ import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
 import { describeMcpFailure, mcpRunKey, type McpTabState } from "./McpServers.logic";
 import { useThreadShell } from "../../state/entities";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { McpLogins, McpSigner } from "./mcpSignIns";
 
@@ -82,9 +83,22 @@ interface UseMcpServers {
   readonly awaitSignIn: ((name: string, flow: string) => Promise<McpActionResult>) | null;
 }
 
+/** A conversation's run as `mcpRunKey` reads it; none for a conversation not known. */
+function shellRunKey(shell: EnvironmentThreadShell | null): string {
+  return shell === null
+    ? ""
+    : mcpRunKey({
+        phase: shell.session?.status ?? "",
+        turnId: shell.latestTurn?.turnId ?? null,
+        completedAt: shell.latestTurn?.completedAt ?? null,
+      });
+}
+
 /**
  * Reads again whenever `key` changes after the first paint (the conversation's session and turns,
  * `mcpRunKey`): the agent's own events say when its tools may stand differently, so nothing polls.
+ * Every view of one conversation asks on the same change; the workspace reads share one read of
+ * it (`makeWorkspaceReads.refresh`).
  */
 function useReadAgainWhen(key: string, read: () => void): void {
   const last = useRef(key);
@@ -107,15 +121,8 @@ export function useMcpServers(input: {
     () => (threadId === undefined ? null : scopeThreadRef(environmentId, threadId)),
     [environmentId, threadId],
   );
-  const shell = useThreadShell(threadRef);
-  const runKey =
-    shell === null
-      ? ""
-      : mcpRunKey({
-          phase: shell.session?.status ?? "",
-          turnId: shell.latestTurn?.turnId ?? null,
-          completedAt: shell.latestTurn?.completedAt ?? null,
-        });
+  // Only the key, so a card renders again when its conversation's run moves, not on every change.
+  const runKey = useThreadShell(threadRef, shellRunKey);
   const registry = useContext(RegistryContext);
   const target = useMemo(
     () => ({ environmentId, input: threadId === undefined ? {} : { threadId } }),

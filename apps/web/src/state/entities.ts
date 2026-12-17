@@ -106,9 +106,18 @@ export function useProject(ref: ScopedProjectRef | null): EnvironmentProject | n
   return useAtomValue(ref === null ? EMPTY_PROJECT_ATOM : environmentProjects.projectAtom(ref));
 }
 
-export function useThreadShell(ref: ScopedThreadRef | null): EnvironmentThreadShell | null {
-  return useAtomValue(
+export function useThreadShell(ref: ScopedThreadRef | null): EnvironmentThreadShell | null;
+export function useThreadShell<A>(
+  ref: ScopedThreadRef | null,
+  select: (shell: EnvironmentThreadShell | null) => A,
+): A;
+export function useThreadShell<A>(
+  ref: ScopedThreadRef | null,
+  select?: (shell: EnvironmentThreadShell | null) => A,
+): A | EnvironmentThreadShell | null {
+  return useAtomValue<EnvironmentThreadShell | null, A | EnvironmentThreadShell | null>(
     ref === null ? EMPTY_THREAD_SHELL_ATOM : environmentThreadShells.threadShellAtom(ref),
+    select ?? identity,
   );
 }
 

@@ -226,7 +226,7 @@ it("MN-MCPCHECKING: A card for a server that signs in, added while a session of 
 });
 
 // witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | reportsState: agent?.reportsState, → reportsState: undefined,
-it("MN-MCPUNREPORTED: A card for a server that signs in, added for an agent that reports no server state (Grok Build), is done at once and says that agent doesn't report its sign-in here, its sign-in step never marked signed in; breaks: Grok Build's card waits forever on a sign-in it can never show", () => {
+it("MN-MCPUNREPORTED: A card for a server that signs in, added for an agent that reports no server state (Grok Build), is done at once and says that agent doesn't report its sign-in here; breaks: Grok Build's card waits forever on a sign-in it can never show", () => {
   const GROK = ProviderDriverKind.make("grok");
   expect(
     card(
@@ -234,14 +234,23 @@ it("MN-MCPUNREPORTED: A card for a server that signs in, added for an agent that
       "done",
       listWith({ driver: GROK, state: "configured", running: true, reportsState: false }),
       GROK,
-    ),
+    ).state,
   ).toEqual({
-    steps: [ADDED, ["Sign in to Linear", "done", "as you", null]],
-    main: null,
-    state: {
-      kind: "done",
-      words: "Linear is added for Grok Build; Grok Build doesn't report its sign-in here",
-      told: null,
-    },
+    kind: "done",
+    words: "Linear is added for Grok Build; Grok Build doesn't report its sign-in here",
+    told: null,
   });
+});
+
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | if (status.kind === "set-up" && status.unreported !== null) return [addStep]; → if (status.kind === "set-up" && status.unreported === "") return [addStep];
+it("MN-MCPUNTRACKED: A card for an agent that reports no server state draws Add alone, never a sign-in step Mate can't follow; breaks: Grok Build's card ticks a sign-in nobody saw happen", () => {
+  const GROK = ProviderDriverKind.make("grok");
+  expect(
+    card(
+      LINEAR,
+      "done",
+      listWith({ driver: GROK, state: "configured", running: true, reportsState: false }),
+      GROK,
+    ).steps,
+  ).toEqual([ADDED]);
 });

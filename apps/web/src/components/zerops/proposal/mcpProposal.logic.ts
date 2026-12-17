@@ -694,6 +694,8 @@ export function mcpProgress(
     end: added ? "Added" : undefined,
     signer: null,
   };
+  // An agent that reports no sign-in has no step Mate could follow: Add alone, the line says the rest.
+  if (status.kind === "set-up" && status.unreported !== null) return [addStep];
   if (added && signIns.length > 0) {
     const now = signIns.find((item) => item.signIn === "needed");
     return [
@@ -724,11 +726,7 @@ export function mcpProgress(
       label: `Sign in to ${server.title}`,
       detail: agent === null ? "as you" : `as you; ${agent} uses your access`,
       state: signedIn ? "done" : added ? "now" : "next",
-      // An agent that reports no sign-in is never said to have signed in.
-      end:
-        signedIn && !(status.kind === "set-up" && status.unreported !== null)
-          ? "Signed in"
-          : undefined,
+      end: signedIn ? "Signed in" : undefined,
       signer: null,
     },
   ];
