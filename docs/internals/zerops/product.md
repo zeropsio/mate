@@ -31,7 +31,9 @@ this page adds only what a design needs on top. User-facing words are the
   out of the way where it is not needed and is exactly where it is needed when the person may want
   it. What people want first is to see and try whether the result is what they asked for.
 - One model, no modes: nothing accepts a Draft but a person's Accept, and it merges only by their
-  Merge or the merge their Accept asked for. Copy never splits the world into "mine" and "ours".
+  Merge or the merge their Accept asked for. The one exception, until the core-model review
+  decides it: an automated Mate's Draft with no author is accepted by HQ's Rule without a press.
+  Copy never splits the world into "mine" and "ours".
 - Work shows your own things and your own crew first.
 - Access: what a person's Zerops role can do, they can do in Mate. Access to a Mate opens
   everything in it. A read-only colleague cannot start a run. A person without a Production token
