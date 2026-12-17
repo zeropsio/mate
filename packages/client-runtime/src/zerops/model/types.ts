@@ -137,13 +137,6 @@ export interface ZeropsOperationPullRequest {
   readonly appId?: string;
   /** zcp's group-recipe named it: the Mate's setup change, no Draft. */
   readonly setup?: true;
-  /** The pushed commit the handover described, whole; absent where zcp names none. */
-  readonly head?: string;
-  /**
-   * HQ's whole revision the handover saved (`revisionKey` of its heads and text); absent where zcp
-   * names none (an older zcp, a push).
-   */
-  readonly revision?: string;
 }
 
 export interface ZeropsOperationLink {

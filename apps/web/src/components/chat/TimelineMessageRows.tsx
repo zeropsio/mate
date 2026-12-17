@@ -45,8 +45,7 @@ import {
   QueuedMessageLine,
   UnconfirmedMessageLine,
 } from "./ConversationRows";
-import { ChangeChipMomentContext, ReplyOwnDraftsContext } from "../zerops/ZeropsChangeLinkChip";
-import { useReplyHeads, useReplyOwnDrafts } from "./replyHeads";
+import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
 import { ChapterTaskContext, WordsItemContext } from "./chapterTask";
 import type { CrewTaskOutcome, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
@@ -642,11 +641,6 @@ function MateProse({
   // Its Try it line is a press that opens what was built: the address it names, else the service
   // its turn left running; a line that opens nothing stays in the words.
   const tried = message.streaming ? null : answerTryOf(messageText, report, ctx.threadRef);
-  // Where the reply's head carries its Draft, the head's Try is the one press: no line under the
-  // words, and the words name the Draft plainly (product.md, One draft).
-  const heads = useReplyHeads(report ?? null);
-  const ownDrafts = useReplyOwnDrafts(report ?? null);
-  const tryIt = heads.length > 0 ? null : tried;
   const words = (
     <MateProseWords
       at={message.createdAt}
@@ -683,7 +677,7 @@ function MateProse({
           >
             {/* Its answer to another Mate's message went to that Mate: its name line says to whom
                 (`RunStatus.answerTo`), and its words read as any of its answers. */}
-            <ReplyOwnDraftsContext value={ownDrafts}>{words}</ReplyOwnDraftsContext>
+            {words}
           </div>
           {report === null ? null : (
             <AnswerReport
@@ -692,7 +686,7 @@ function MateProse({
               wordsShowPictures={wordsShowPicture(messageText)}
             />
           )}
-          {tryIt === null ? null : <TryItLine tried={tryIt} />}
+          {tried === null ? null : <TryItLine tried={tried} />}
           {/* What became of the crew task this turn worked: the card's last line, under a rule. */}
           {taskOutcomes.length === 0 ? null : (
             <>

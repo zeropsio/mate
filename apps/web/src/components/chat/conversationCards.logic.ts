@@ -100,11 +100,6 @@ export function rowCardAnchors(row: MessagesTimelineRow, drawn?: DrawnWork): Rea
     case "outcome":
       // A run that said nothing: its result row draws them.
       return carded(row.outcome, drawn);
-    case "record":
-      // Its settled line draws the reply's head (`NowLine`): the Drafts that head decides.
-      return drawn === undefined || row.outcome === null || row.status === null || row.live
-        ? []
-        : drawn(row.outcome).heads.map(changeAnchor);
     case "start-request":
       return [row.ask.requestId];
     case "task-ask":

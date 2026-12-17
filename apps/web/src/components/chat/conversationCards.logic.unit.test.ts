@@ -104,7 +104,7 @@ it("CS13: A turn's change card is anchored to the row that draws it, the answer 
     mate: { name: "Lark", projectId: "p-lark" },
     timelineEntries,
   });
-  const drawn: DrawnWork = () => ({ cards: [eight], heads: [] });
+  const drawn: DrawnWork = () => ({ cards: [eight] });
   const holding = rows.filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(eight)));
   expect(holding.map((row) => row.id)).toEqual(["answer-filter"]);
 });
@@ -123,31 +123,9 @@ it("CS-ANCHORAPP: A change's card is anchored by its application and its number,
     mate: { name: "Lark", projectId: "p-lark" },
     timelineEntries,
   });
-  const drawn: DrawnWork = () => ({ cards: [eight], heads: [] });
+  const drawn: DrawnWork = () => ({ cards: [eight] });
   const elsewhere = changeAnchor({ appId: "before-the-move", number: 8 });
   expect(rows.filter((row) => rowCardAnchors(row, drawn).includes(elsewhere))).toEqual([]);
-});
-
-// witness: apps/web/src/components/chat/conversationCards.logic.ts |         : drawn(row.outcome).heads.map(changeAnchor); →         : [];
-it("CS-ONEDRAFT-HEADROW: Under One draft, a Draft whose reply head decides is claimed by the turn's record row, whose line draws that head, and no longer by its answer, which drops the card; a Draft its head does not decide stays with the answer; breaks: pressing the Draft's number lands at the answer's foot, where nothing is drawn, and Try and Accept stay out of view", () => {
-  const timelineEntries = [
-    said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
-    opened,
-    said("answer-filter", "10:05", "assistant", "The shop lists only what is in stock now."),
-  ];
-  const rows = deriveMessagesTimelineRows({
-    runCards: turnRunCards(timelineEntries),
-    isWorking: false,
-    activeTurnStartedAt: null,
-    mate: { name: "Lark", projectId: "p-lark" },
-    timelineEntries,
-  });
-  const holding = (drawn: DrawnWork) =>
-    rows
-      .filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(eight)))
-      .map((row) => row.kind);
-  expect(holding(() => ({ cards: [], heads: [eight] }))).toEqual(["record"]);
-  expect(holding(() => ({ cards: [eight], heads: [] }))).toEqual(["message"]);
 });
 
 /** A push of the turn's that left a change: of this application, or of another one's. */

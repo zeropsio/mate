@@ -4,7 +4,6 @@ import {
   changeRefusalNotice,
   changesLeftIn,
   handedChangeOfCall,
-  revisionKey,
   refusedChangeOfCall,
   takenDraftOfCall,
 } from "./model/handedChange.ts";
@@ -560,48 +559,6 @@ it("ZV-SETUPNODRAFT: A Draft's refusal that names no Draft, in a turn whose only
     builds: () => "unobservable",
   }).operations.flatMap(({ changeRefused }) => (changeRefused == null ? [] : [changeRefused.work]));
   expect(works).toEqual([undefined]);
-});
-
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts |       ? (readRecord(handover.answer.description) ?? handover.answer) →       ? handover.answer
-it("ZV-HANDOVER-REVISION: a One draft handover hands HQ's whole revision it saved, heads and words, also from open-change whose describe answer is nested under description; breaks: the reply's head holds no saved head or revision and its Accept would take whatever HQ takes next", () => {
-  const head = "a".repeat(40);
-  const revision = { heads: { web: head, api: "b".repeat(40) }, text: "words-1", state: "draft" };
-  const base = JSON.parse(answer(7)) as Record<string, unknown>;
-  const described = handedChangeOfCall({
-    toolName: "zerops_workflow",
-    input: { action: "describe-change" },
-    completed: true,
-    resultText: JSON.stringify({ ...base, head, revision }),
-  });
-  const want = {
-    number: 7,
-    appId: "app-1",
-    head,
-    revision: revisionKey(revision.heads, "words-1"),
-  };
-  expect(described).toEqual(want);
-  const opened = handedChangeOfCall({
-    toolName: "zerops_workflow",
-    input: { action: "open-change" },
-    completed: true,
-    resultText: JSON.stringify({ ...base, description: { ...base, head, revision } }),
-  });
-  expect(opened).toEqual(want);
-});
-
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts |   return heads.length === 1 ? readString(heads[0]) : undefined; →   return undefined;
-it("ZV-HANDOVER-SOLEHEAD: a handover whose revision names one repository's head, as zcp answers, hands that head as the saved commit, and none for two; breaks: the reply's number never says which commit it saved", () => {
-  const sha = "c".repeat(40);
-  const base = JSON.parse(answer(7)) as Record<string, unknown>;
-  const handed = (heads: Record<string, string>) =>
-    handedChangeOfCall({
-      toolName: "zerops_workflow",
-      input: { action: "describe-change" },
-      completed: true,
-      resultText: JSON.stringify({ ...base, revision: { heads, text: "w", state: "draft" } }),
-    });
-  expect(handed({ app: sha })?.head).toBe(sha);
-  expect(handed({ app: sha, api: "d".repeat(40) })).not.toHaveProperty("head");
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | const TAKEN_DRAFT_LABELS = ["draft ready", "draft checking"] as const; → const TAKEN_DRAFT_LABELS = ["draft ready"] as const;

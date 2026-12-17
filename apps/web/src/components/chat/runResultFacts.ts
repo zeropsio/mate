@@ -42,7 +42,6 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
-import { useMateDrafts } from "../../zerops/mateDrafts";
 import type { OutcomeModel } from "./conversation.logic";
 import { changeRow, runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
@@ -218,10 +217,8 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
         : undefined,
     [askRecords, asked, vault],
   );
-  const oneDraft = useMateDrafts(environmentId) === "one-draft";
   const read = useMemo(
     () => ({
-      ...(oneDraft ? { oneDraft: true as const } : {}),
       ...readRunResultFacts({
         projectId,
         groupId,
@@ -234,7 +231,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
       }),
       ...(asks === undefined ? {} : { asks }),
     }),
-    [asks, changes, crewId, environmentId, groupId, oneDraft, projectId, services, tasks],
+    [asks, changes, crewId, environmentId, groupId, projectId, services, tasks],
   );
   return handed ?? read;
 }

@@ -228,14 +228,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
-    answer: [
-      "workStep",
-      "WORK_CELLS",
-      "workBuildFailed",
-      "withWorkBuilds",
-      "headOffer",
-      "HeadOffer",
-    ],
+    answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds"],
     derive: [],
     inputs: {
       reader: `${RUNTIME}/work/workStep.ts`,
@@ -1128,28 +1121,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["changeFolds", "foldLead", "foldedStop", "ChangeFold"],
     derive: [],
     read: "`foldLead` and `foldedStop` from `@t3tools/client-runtime/zerops/work/changeFold`: a Draft chip, a link chip and a carried change's ended row lead a press there and stand where its work went; the folds themselves ride on the work reading (`WorkChange.fold`) and `appChangeFolds`, which `changeFolds` derives",
-  },
-  {
-    concept: "a reply's head under One draft",
-    owner: [`${WEB}/components/chat/replyHeads.ts`],
-    answer: [
-      "useReplyHeads",
-      "useReplyOwnDrafts",
-      "useReplyHeadDraft",
-      "HeadedDraft",
-      "ReplyHeadDraftRead",
-      "ReplyHeadChoice",
-      "ReplyConversation",
-    ],
-    derive: [],
-    read: "`useReplyHeads` and `useReplyHeadDraft` from `components/chat/replyHeads.ts`: the reply's head carries its ready Draft's Try and Accept ▾ from the card's own HQ read; `useReplyOwnDrafts` names the Drafts its words say plainly",
-  },
-  {
-    concept: "a Mate's drafts setting",
-    owner: [`${WEB}/zerops/mateDrafts.ts`],
-    answer: ["useMateDrafts", "useMateDraftsSetting"],
-    derive: [],
-    read: "`useMateDrafts` from `zerops/mateDrafts.ts`: whether the Mate's replies carry heads; its How it works changes it with `useMateDraftsSetting`",
   },
   {
     concept: "an answer's Try it line",

@@ -50,7 +50,6 @@ import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
 import { useChangeReviewPress } from "../../zerops/changeActs";
 import { openSiteInPanel } from "../../zerops/openInMatePanel";
-import { useMateDrafts } from "../../zerops/mateDrafts";
 import { InlineButton } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
@@ -139,7 +138,6 @@ export function ChangeWorkCard({
   const now = useNowMs(false);
   const session = useZeropsSessionOptional();
   const { work, link } = change;
-  const oneDraft = useMateDrafts(timeline?.threadRef?.environmentId ?? null) === "one-draft";
   const title = workTitleOf(link, useWorkChange(link.appId, link));
   const card = useMemo((): WorkCardInput | null => {
     const moment = work.process;
@@ -189,9 +187,8 @@ export function ChangeWorkCard({
         />
       </SightedCard>
     );
-  // Merged and live under One draft, the card folds to its chapter break (product.md, One draft);
-  // a Step by step Mate keeps main's settled card.
-  if (card.process.at === "live" && oneDraft)
+  // Merged and live, the card folds to its chapter break (product.md, Work card).
+  if (card.process.at === "live")
     return (
       <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
         <MergedLiveLine change={change} />

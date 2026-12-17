@@ -24,12 +24,9 @@ const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
 /** A Draft's number in its stop's ink, with its title as its tooltip; pressed, it goes to its card. */
 export function DraftChip({
   draft,
-  saved,
 }: {
   /** The Draft, in its application. */
   readonly draft: TurnDraft;
-  /** On a reply head: what the reply saved ("Saved in commit …"), said as its tooltip. */
-  readonly saved?: string | undefined;
 }) {
   const orgId = useAccountOrgId();
   const openReview = useOpenReview();
@@ -44,14 +41,13 @@ export function DraftChip({
   ]
     .filter(Boolean)
     .join(" · ");
-  const said = saved === undefined ? titled : `${titled} · ${saved}`;
   const leads = foldLead(number, fold);
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
-            aria-label={said}
+            aria-label={titled}
             className="shrink-0"
             onClick={(press) =>
               pressDraft({ appId, number: leads, openReview, from: press.currentTarget })
@@ -71,7 +67,7 @@ export function DraftChip({
           {WORK_CARD_WORDS.number(number)}
         </Chip>
       </TooltipTrigger>
-      <TooltipPopup>{saved ?? said}</TooltipPopup>
+      <TooltipPopup>{titled}</TooltipPopup>
     </Tooltip>
   );
 }
