@@ -123,7 +123,6 @@ function Change({
         mainFailed: undefined,
         sites,
         productionSites: undefined,
-        effectSites: {},
         pausedRepos: [],
         dropDeletesBranch: false,
         related: [],

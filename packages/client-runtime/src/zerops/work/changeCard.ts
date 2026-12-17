@@ -17,6 +17,7 @@ import {
   withEffectParts,
   type ChangePart,
   type ChangeSites,
+  type ReleaseEffectParts,
 } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
@@ -198,10 +199,10 @@ export interface ChangeCardFacts {
   /** Production's doors (`productionSitesOf`), where it runs once released; none before read. */
   readonly productionSites?: ChangeSites | undefined;
   /**
-   * What each release created or changed in Production besides its doors, by tag
-   * (`releaseEffectSitesOf`): its own release's stand beside them once it is live.
+   * What the release it went live in created or changed in Production besides its doors
+   * (`releaseEffectPartsOf`): what of it is this change's stands beside them (`changeEffectParts`).
    */
-  readonly effectSites?: Readonly<Record<string, ReadonlyArray<ChangePart>>> | undefined;
+  readonly effectParts?: ReleaseEffectParts | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -1008,8 +1009,30 @@ export function changeSitesNow(
   facts: ChangeCardFacts,
 ): ChangeSites | undefined {
   if (process.at === "live")
-    return withEffectParts(facts.productionSites, facts.effectSites?.[process.live.tag]);
+    return withEffectParts(facts.productionSites, changeEffectParts(process, facts.effectParts));
   return facts.sites ?? previewToCome(process);
+}
+
+/**
+ * Of what its release created or changed in Production (`releaseEffectParts`), what a live
+ * change's card shows beside the doors: a setup change's alone, as a code change creates and
+ * changes nothing there. Of the creations, those HQ's verdict on its merge says it adds
+ * (`setup.adds`), every one where HQ did not judge it, none where HQ judged it to leave Production
+ * as it was. HQ does not say which setup change of a release changed which settings, so each setup
+ * change of a release shows every service whose settings it changed.
+ */
+export function changeEffectParts(
+  process: WorkProcess,
+  parts: ReleaseEffectParts | undefined,
+): ReadonlyArray<ChangePart> {
+  if (parts === undefined || process.setup !== true) return [];
+  const verdict = process.setupVerdict?.setup;
+  if (verdict?.untouched === true) return [];
+  const created =
+    verdict === undefined
+      ? parts.created
+      : parts.created.filter(({ name }) => verdict.adds.includes(name));
+  return [...created, ...parts.changed];
 }
 
 /**

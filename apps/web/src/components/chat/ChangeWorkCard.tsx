@@ -22,8 +22,7 @@ import {
   changeSitesOf,
   previewCheckUsual,
   productionSitesOf,
-  releaseEffectSitesOf,
-  type ReleaseEffectSites,
+  releaseEffectPartsOf,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -31,7 +30,7 @@ import {
   MAIN_PREVIEW_WORDS,
   type MainPreviewFailure,
 } from "@t3tools/client-runtime/zerops/mainPreview";
-import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
+import type { ChangeSites, ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
@@ -95,7 +94,7 @@ const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
-const NO_EFFECT_SITES = Atom.make<ReleaseEffectSites>({});
+const NO_EFFECT_PARTS = Atom.make<ReleaseEffectParts | undefined>(undefined);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
@@ -528,12 +527,16 @@ function useChangeCardFacts(
     change.work.process?.at === "live" ? sitesKey : null,
     NO_SITES,
   );
-  // And what its release created or changed there besides them.
-  const effectSites = useProjection(
-    releaseEffectSitesOf,
-    change.work.process?.at === "live" && orgId !== null ? { orgId, appId: link.appId } : null,
-    NO_EFFECT_SITES,
+  // And what the release it went live in created or changed there, for a setup change alone: a
+  // code change creates and changes nothing there (`changeEffectParts`).
+  const process = change.work.process;
+  const liveTag = process?.at === "live" && process.setup === true ? process.live.tag : undefined;
+  const effectsKey = useMemo(
+    () =>
+      orgId === null || liveTag === undefined ? null : { orgId, appId: link.appId, tag: liveTag },
+    [link.appId, liveTag, orgId],
   );
+  const effectParts = useProjection(releaseEffectPartsOf, effectsKey, NO_EFFECT_PARTS);
   return useMemo(
     () => ({
       number: link.number,
@@ -545,11 +548,11 @@ function useChangeCardFacts(
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(sites === undefined ? {} : { sites }),
       ...(productionSites === undefined ? {} : { productionSites }),
-      effectSites,
+      ...(effectParts === undefined ? {} : { effectParts }),
     }),
     [
       app,
-      effectSites,
+      effectParts,
       appProduction,
       checkUsualMs,
       link.number,

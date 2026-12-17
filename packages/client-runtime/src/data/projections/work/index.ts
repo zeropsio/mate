@@ -10,11 +10,12 @@ import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
   changeSites,
-  effectParts,
   placeSites,
+  releaseEffectParts,
   turnParts,
   type ChangePart,
   type ChangeSites,
+  type ReleaseEffectParts,
   type AwaitsAddress,
   type TurnService,
 } from "../../../zerops/changeSites.ts";
@@ -59,8 +60,6 @@ import { addressesOfPlace as placePage, placeDoors } from "../place/applicationP
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { releaseCreationsFailed } from "../../../zerops/releaseEnded.ts";
-import { releaseCreationsOf } from "../../../zerops/groupDeploys.ts";
-import type { CanonicalHqEnvironment } from "../../../zerops/hq/environments.ts";
 import { projectServices } from "../services.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
@@ -193,7 +192,6 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
       appId: key.appId,
       mateProjectId: key.mateProjectId,
     }),
-    effectSites: read.derived(releaseEffectSitesOf, { orgId: key.orgId, appId: key.appId }),
   }),
   equals: sameValue,
   // What its card holds too, so the sheet and the card say the same of its parts.
@@ -201,7 +199,6 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     ...(nextRelease.demand?.(read, { orgId, appId }) ?? []),
     ...(changeSitesOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
     ...(productionSitesOf.demand?.(read, { orgId, appId, mateProjectId }) ?? []),
-    ...(releaseEffectSitesOf.demand?.(read, { orgId, appId }) ?? []),
   ],
 };
 
@@ -520,57 +517,43 @@ export const productionSitesOf: Projection<
   },
 };
 
-/** The parts each release touches in Production besides its doors, by the release's tag. */
-export type ReleaseEffectSites = Readonly<Record<string, ReadonlyArray<ChangePart>>>;
-
-const NO_EFFECT_SITES: ReleaseEffectSites = {};
+/** One release of an application, by its tag. */
+export interface ReleaseEffectsKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly tag: string;
+}
 
 /**
- * What each release did to Production besides its deploys, as parts (`effectParts`): the services
- * its record names it created or changed (`Release.effects`), standing as HQ's creation of them
- * does while it runs or once it failed, and else as Production's platform answers for them. Every
- * surface that says where a release went live reads it beside Production's doors
- * (`withEffectParts`): the release's sheet, a released change's card and its sheet.
+ * What one release does to Production besides its deploys, as parts (`releaseEffectParts`): the
+ * services its record names it creates or changes (`Release.effects`), each creation standing as HQ
+ * says it went, and else as Production's platform answers for the service. Every surface that says
+ * where a release went live reads it beside Production's doors (`withEffectParts`): the release's
+ * sheet, and a released change's card and sheet (`changeEffectParts`). None where HQ's record says
+ * none or is not read.
  */
-export const releaseEffectSitesOf: Projection<
-  { readonly orgId: string; readonly appId: string },
-  ReleaseEffectSites
-> = {
-  name: "releaseEffectSitesOf",
-  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
-  derive: (read, { orgId, appId }) => {
+export const releaseEffectPartsOf: Projection<ReleaseEffectsKey, ReleaseEffectParts | undefined> = {
+  name: "releaseEffectPartsOf",
+  keyOf: ({ orgId, appId, tag }) => JSON.stringify([orgId, appId, tag]),
+  derive: (read, { orgId, appId, tag }) => {
+    const effects = read
+      .derived(hqAppDetail, { orgId, appId })
+      .releases?.find((release) => release.tag === tag)?.effects;
+    if (effects === undefined || effects.length === 0) return undefined;
     const production = read.derived(productionPlace, { orgId, appId });
-    if (production?.target.kind !== "zerops") return NO_EFFECT_SITES;
-    const { projectId } = production.target;
-    const environment = read
-      .derived(appEnvironments, { orgId, appId })
-      .environments?.find(
-        (each): each is CanonicalHqEnvironment =>
-          each.target.kind === "zerops" && each.target.projectId === projectId,
-      );
-    const creations = environment === undefined ? [] : releaseCreationsOf(environment.jobs);
-    const active = new Map(
-      (read.derived(projectServices, { orgId, projectId }).services ?? []).map(
-        (service) => [service.name, service.status === "ACTIVE"] as const,
+    const services =
+      production?.target.kind === "zerops"
+        ? read.derived(projectServices, { orgId, projectId: production.target.projectId }).services
+        : undefined;
+    return releaseEffectParts({
+      effects,
+      active: new Map(
+        (services ?? []).map((service) => [service.name, service.status === "ACTIVE"] as const),
       ),
-    );
-    const releases = read.derived(hqAppDetail, { orgId, appId }).releases ?? [];
-    const tags = [
-      ...new Set([...releases.map(({ tag }) => tag), ...creations.map(({ tag }) => tag)]),
-    ];
-    const out: Record<string, ReadonlyArray<ChangePart>> = {};
-    for (const tag of tags) {
-      const parts = effectParts({
-        effects: releases.find((release) => release.tag === tag)?.effects,
-        creations: creations.filter((creation) => creation.tag === tag),
-        active,
-      });
-      if (parts.length > 0) out[tag] = parts;
-    }
-    return Object.keys(out).length === 0 ? NO_EFFECT_SITES : out;
+    });
   },
   equals: sameValue,
-  // The application's releases, with Production's services and doors (`placePage`).
+  // The application's releases, with Production's services (`placePage`).
   demand: (read, { orgId, appId }) => {
     const production = read.derived(productionPlace, { orgId, appId });
     return [

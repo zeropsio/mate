@@ -5,11 +5,11 @@ import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
   changeSites,
-  effectParts,
   mainPreviewBuilds,
   mateMainSites,
   partBuilds,
   placeLead,
+  releaseEffectParts,
   turnParts,
   withBuilds,
   withEffectParts,
@@ -486,48 +486,60 @@ it("ZV-PARTBUILD: A part on its way carries the build the platform runs on its o
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |         ? { mark: "busy" as const, words: CHANGE_SITES_WORDS.creating } →         ? MARK.running
-it("ZV-EFFECTPARTS: A release's parts besides its deploys are each service it creates or whose settings it changes, once, in its effects' order, then a service only HQ's creation names, each Creating while HQ creates it, Not created once that failed, else running where the platform runs it and quiet where it does not or is unread, opening nothing, and a service Production's doors show stands only as its door; breaks: the cache a release creates appears nowhere, reads Running before it exists, or stands twice", () => {
-  const parts = effectParts({
+// witness: packages/client-runtime/src/zerops/changeSites.ts | ? { mark: "busy", words: CHANGE_SITES_WORDS.creating } → ? platform(service)
+it("ZV-EFFECTPARTS: A release's parts besides its deploys are each service it creates, then each whose settings it changes, once, in its effects' order, a creation Creating while HQ says it is pending, Not created once it failed, and a created one HQ says is done or does not say, or a changed one, running where the platform runs it and quiet where it does not or is unread, none opening anything; breaks: the cache a release creates reads Running before it exists, a failed creation reads Running, or a service stands twice", () => {
+  const parts = releaseEffectParts({
     effects: [
-      { kind: "create", service: "cache" },
-      { kind: "create", service: "db" },
-      { kind: "settings", service: "search" },
-      { kind: "settings", service: "cache" },
-      { kind: "storage-move", service: "files" },
-      { kind: "create", service: "app" },
-    ],
-    creations: [
-      { state: "creating", services: ["db"] },
-      { state: "failed", services: ["queue"] },
-      { state: "created", services: ["cache"] },
+      { kind: "create", service: "cache", state: "done" },
+      { kind: "create", service: "db", state: "pending" },
+      { kind: "create", service: "queue", state: "failed" },
+      { kind: "create", service: "mail" },
+      { kind: "settings", service: "search", state: "done" },
+      { kind: "settings", service: "api", state: "failed" },
+      { kind: "settings", service: "search", state: "done" },
+      { kind: "storage-move", service: "files", state: "done" },
     ],
     active: new Map([
       ["cache", true],
       ["db", true],
       ["search", false],
-      ["app", true],
+      ["api", true],
     ]),
   });
-  expect(parts.map(({ name, mark, words, address }) => [name, mark, words, address])).toEqual([
-    ["cache", "running", "Running", undefined],
-    ["db", "busy", "Creating", undefined],
-    ["search", "unknown", undefined, undefined],
-    ["app", "running", "Running", undefined],
-    ["queue", "failed", "Not created", undefined],
-  ]);
+  const rows = (each: ReadonlyArray<ChangePart>) =>
+    each.map(({ name, mark, words, address }) => [name, mark, words, address]);
+  expect({ created: rows(parts.created), changed: rows(parts.changed) }).toEqual({
+    created: [
+      ["cache", "running", "Running", undefined],
+      ["db", "busy", "Creating", undefined],
+      ["queue", "failed", "Not created", undefined],
+      ["mail", "unknown", undefined, undefined],
+    ],
+    changed: [
+      ["search", "unknown", undefined, undefined],
+      ["api", "running", "Running", undefined],
+    ],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   const added = parts.filter(({ name }) => !shown.has(name)); →   const added = parts;
+it("ZV-WITHEFFECTS: Production's tiles are its doors, then each part a release touches besides them that no door shows, and those parts alone as Production where it has no doors; breaks: the cache a release created appears nowhere because the app runs no door for it, or a service a door shows stands twice", () => {
   const doors = {
     place: "production" as const,
     changed: [{ key: "s-app", name: "app", mark: "running" as const }],
     unchanged: [],
   };
-  expect(withEffectParts(doors, parts)?.changed.map(({ name }) => name)).toEqual([
-    "app",
-    "cache",
-    "db",
-    "search",
-    "queue",
+  const cache = { key: "effect:cache", name: "cache", mark: "busy" as const, words: "Creating" };
+  const app = { key: "effect:app", name: "app", mark: "running" as const };
+  expect([
+    withEffectParts(doors, [app, cache]),
+    withEffectParts(undefined, [cache]),
+    withEffectParts(doors, []),
+    withEffectParts(undefined, []),
+  ]).toEqual([
+    { place: "production", changed: [doors.changed[0], cache], unchanged: [] },
+    { place: "production", changed: [cache], unchanged: [] },
+    doors,
+    undefined,
   ]);
-  expect(withEffectParts(undefined, parts)?.changed.length).toBe(5);
-  expect(withEffectParts(doors, [])).toBe(doors);
 });

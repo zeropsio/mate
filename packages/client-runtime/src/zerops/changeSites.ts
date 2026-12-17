@@ -382,63 +382,77 @@ export function placeSites(
   return { place, changed: parts, unchanged: [] };
 }
 
-/** HQ's creation of services for a release (`ReleaseCreation`), as a part's mark reads it. */
-export interface PartCreation {
-  readonly state: "creating" | "created" | "failed";
-  readonly services: ReadonlyArray<string> | undefined;
-}
-
 /**
- * The parts a release touches in production besides its deploys (`Release.effects`): each service
- * it creates or whose settings it changes, once, in the effects' order, then a service only HQ's
- * creation of it names (an HQ that records no effects). Each stands as its creation does while HQ
- * creates it ("Creating") or once that failed ("Not created"); otherwise as the platform answers
- * for it, running where it is active and quiet where it is not or is not read, as a door is
- * (`placeSites`). None opens: a managed service has no page of its own to open.
+ * The parts a release touches in Production besides its deploys (`releaseEffectParts`): the
+ * services it creates, and the services Production runs whose settings it changes.
  */
-export function effectParts(input: {
-  readonly effects: ReadonlyArray<{ readonly kind: string; readonly service: string }> | undefined;
-  /** HQ's creations for the release, as navigation lists them (newest first). */
-  readonly creations: ReadonlyArray<PartCreation>;
-  /** Whether the platform runs each production service, by hostname; absent while unread. */
-  readonly active: ReadonlyMap<string, boolean>;
-}): ReadonlyArray<ChangePart> {
-  const created = [...input.creations].reverse();
-  const services = [
-    ...(input.effects ?? []).flatMap(({ kind, service }) =>
-      kind === "create" || kind === "settings" ? [service] : [],
-    ),
-    ...created.flatMap(({ services }) => services ?? []),
-  ];
-  return [...new Set(services)].map((service): ChangePart => {
-    const creation = input.creations.find(({ services }) => services?.includes(service) === true);
-    const standing =
-      creation?.state === "creating"
-        ? { mark: "busy" as const, words: CHANGE_SITES_WORDS.creating }
-        : creation?.state === "failed"
-          ? { mark: "failed" as const, words: CHANGE_SITES_WORDS.notCreated }
-          : input.active.get(service) === true
-            ? MARK.running
-            : MARK.unknown;
-    return { key: `effect:${service}`, name: service, ...standing };
-  });
+export interface ReleaseEffectParts {
+  readonly created: ReadonlyArray<ChangePart>;
+  readonly changed: ReadonlyArray<ChangePart>;
 }
 
 /**
- * Production's doors with the parts a release touches besides them (`effectParts`), so a service
- * it created or changed stands beside what users open: one a door already shows is the door's.
+ * Each service a release creates or whose settings it changes (`Release.effects`), once, in the
+ * effects' order, as a part. A creation stands as HQ says it went (`state`): "Creating" while it is
+ * pending, "Not created" once it failed; once done, where HQ does not say, and for a service whose
+ * settings it changes, the part stands as the platform answers for it, running where it is active
+ * and quiet where it is not or is not read, as a door is (`placeSites`). None opens: a managed
+ * service has no page of its own to open.
+ */
+export function releaseEffectParts(input: {
+  readonly effects:
+    | ReadonlyArray<{ readonly kind: string; readonly service: string; readonly state?: string }>
+    | undefined;
+  /** Whether the platform runs each Production service, by hostname; absent while unread. */
+  readonly active: ReadonlyMap<string, boolean>;
+}): ReleaseEffectParts {
+  const platform = (service: string) =>
+    input.active.get(service) === true ? MARK.running : MARK.unknown;
+  const part = (
+    service: string,
+    standing: { readonly mark: ChangePartMark; readonly words?: string },
+  ) => ({
+    key: `effect:${service}`,
+    name: service,
+    ...standing,
+  });
+  const created = new Map<string, ChangePart>();
+  const changed = new Map<string, ChangePart>();
+  for (const { kind, service, state } of input.effects ?? []) {
+    if (kind === "create" && !created.has(service))
+      created.set(
+        service,
+        part(
+          service,
+          state === "pending"
+            ? { mark: "busy", words: CHANGE_SITES_WORDS.creating }
+            : state === "failed"
+              ? { mark: "failed", words: CHANGE_SITES_WORDS.notCreated }
+              : platform(service),
+        ),
+      );
+    if (kind === "settings" && !changed.has(service))
+      changed.set(service, part(service, platform(service)));
+  }
+  return { created: [...created.values()], changed: [...changed.values()] };
+}
+
+/**
+ * Production's doors with the parts a release touches besides them (`releaseEffectParts`), so a
+ * service it created or changed stands beside what users open: one a door already shows is the
+ * door's.
  */
 export function withEffectParts(
   sites: ChangeSites | undefined,
-  parts: ReadonlyArray<ChangePart> | undefined,
+  parts: ReadonlyArray<ChangePart>,
 ): ChangeSites | undefined {
-  if (parts === undefined || parts.length === 0) return sites;
   const shown = new Set(
     [...(sites?.changed ?? []), ...(sites?.unchanged ?? [])].map(({ name }) => name),
   );
   const added = parts.filter(({ name }) => !shown.has(name));
+  if (added.length === 0) return sites;
   if (sites === undefined) return { place: "production", changed: added, unchanged: [] };
-  return added.length === 0 ? sites : { ...sites, changed: [...sites.changed, ...added] };
+  return { ...sites, changed: [...sites.changed, ...added] };
 }
 
 /** A service a turn left running, as its report hands it over. */

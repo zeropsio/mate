@@ -98,39 +98,6 @@ export interface ReleaseCreation {
   readonly endedAt: string | null;
 }
 
-/**
- * Each release's creation of services in a production, from its jobs there (newest first, as HQ
- * lists them): its `delta` jobs of a release, in whatever state HQ lists each. One HQ skipped or
- * replaced created nothing and failed at nothing: it says nothing.
- */
-export function releaseCreationsOf(jobs: ReadonlyArray<HqJob>): ReadonlyArray<ReleaseCreation> {
-  return jobs.flatMap((job): ReadonlyArray<ReleaseCreation> => {
-    if (job.kind !== "delta" || job.cause !== "release" || job.ref === null) return [];
-    const state =
-      job.state === "live"
-        ? "created"
-        : jobInFlight(job)
-          ? "creating"
-          : jobFailed(job) || job.state === "unresolved"
-            ? "failed"
-            : undefined;
-    return state === undefined
-      ? []
-      : [
-          {
-            tag: job.ref,
-            state,
-            ...(job.state === "refused" ? { refused: true } : {}),
-            reason: creationReason(job.reason),
-            ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }),
-            services: job.services,
-            at: job.at,
-            endedAt: job.endedAt,
-          },
-        ];
-  });
-}
-
 /** What one environment's row is built from, before the row itself. */
 export interface GroupEnvironmentRowInput {
   readonly git?: GitDelivery | undefined;
@@ -332,7 +299,34 @@ export function canonicalEnvironmentRowInputsOf(input: {
                 : [],
             );
       const releaseCreations =
-        environment.tier !== "production" ? [] : releaseCreationsOf(environment.jobs);
+        environment.tier !== "production"
+          ? []
+          : environment.jobs.flatMap((job): ReadonlyArray<ReleaseCreation> => {
+              if (job.kind !== "delta" || job.cause !== "release" || job.ref === null) return [];
+              // One HQ skipped or replaced created nothing and failed at nothing: it says nothing.
+              const state =
+                job.state === "live"
+                  ? "created"
+                  : jobInFlight(job)
+                    ? "creating"
+                    : jobFailed(job) || job.state === "unresolved"
+                      ? "failed"
+                      : undefined;
+              return state === undefined
+                ? []
+                : [
+                    {
+                      tag: job.ref,
+                      state,
+                      ...(job.state === "refused" ? { refused: true } : {}),
+                      reason: creationReason(job.reason),
+                      ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }),
+                      services: job.services,
+                      at: job.at,
+                      endedAt: job.endedAt,
+                    },
+                  ];
+            });
       return {
         id: environment.id,
         target: environment.target,
