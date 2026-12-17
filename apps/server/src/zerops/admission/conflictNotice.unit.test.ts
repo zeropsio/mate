@@ -21,7 +21,11 @@ import {
 } from "../../engine/testing/fixtures.ts";
 import { makeRecords } from "../../engine/wire/records.ts";
 import { stopSettledNotice } from "../work/MessageWork.ts";
-import { conflictNoticeDelivery, refusalNoticeDelivery } from "./conflictNotice.ts";
+import {
+  checkNoticeDelivery,
+  conflictNoticeDelivery,
+  refusalNoticeDelivery,
+} from "./conflictNotice.ts";
 
 const notice = {
   id: "notice-11",
@@ -348,4 +352,88 @@ it("TA-REFUSALGATE: A refusal notice runs only while its open change stands at t
       refusalNoticeDelivery("r", about, null, ended("closed")),
     ].map(settled),
   ).toEqual(["run", "wait", "wait", "obsolete", "obsolete", "merged", "closed"]);
+});
+
+// witness: apps/server/src/zerops/admission/conflictNotice.ts | (build.id === about.buildId && build.state === "failed")); → true);
+it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is the change's own: the change at the notice's head and, for a preview build, HQ's change still answering that build failed, whoever HQ names next; it waits while HQ cannot say or merges it, and a later build, a push, a merge or a close settles it without a run; breaks: an Accept's failure told while its author holds the next move is dropped, or a failure a Retry already replaced spends a turn repairing what is gone", () => {
+  const head = "b".repeat(40);
+  const preview = {
+    appId: "app",
+    repo: "group",
+    number: 12,
+    branch: "setup-api",
+    head,
+    failed: ["preview-build"],
+    buildId: "build-a",
+  } as const;
+  const { buildId: _, ...unnamed } = preview;
+  const github = { ...unnamed, failed: ["github"] } as const;
+  type Branch = NonNullable<Parameters<typeof checkNoticeDelivery>[2]>;
+  const open = (
+    at: string,
+    build: { id: string; state: "failed" | "building" } | undefined,
+    who: "mate" | "author",
+    standing: NonNullable<Branch["standing"]>["change"] = null,
+  ): Branch => ({
+    appId: "app",
+    number: 12,
+    standing: { draft: null, change: standing },
+    repos: [{ repo: "group", head: at }],
+    ...(build === undefined ? {} : { previewBuild: build }),
+    next:
+      who === "mate" ? { who: "mate", move: "describe" } : { who: ["author-1"], move: "describe" },
+  });
+  const ended = (state: "merged" | "closed"): Parameters<typeof checkNoticeDelivery>[3] => ({
+    appId: "app",
+    changes: [{ number: 12, state }],
+  });
+  const settled = (verdict: ReturnType<typeof checkNoticeDelivery>) =>
+    typeof verdict === "string" ? verdict : verdict.settled;
+  const failedA = { id: "build-a", state: "failed" } as const;
+  expect(
+    [
+      checkNoticeDelivery("c", preview, open(head, failedA, "author"), undefined),
+      checkNoticeDelivery("c", preview, open(head, failedA, "mate"), undefined),
+      checkNoticeDelivery(
+        "c",
+        preview,
+        open(head, { id: "build-b", state: "building" }, "mate"),
+        undefined,
+      ),
+      checkNoticeDelivery("c", preview, open("c".repeat(40), failedA, "mate"), undefined),
+      checkNoticeDelivery("c", preview, open(head, undefined, "mate"), undefined),
+      checkNoticeDelivery(
+        "c",
+        unnamed,
+        open(head, { id: "build-b", state: "building" }, "mate"),
+        undefined,
+      ),
+      checkNoticeDelivery("c", github, open(head, undefined, "author"), undefined),
+      checkNoticeDelivery("c", github, open("c".repeat(40), undefined, "author"), undefined),
+      checkNoticeDelivery("c", preview, undefined, undefined),
+      checkNoticeDelivery(
+        "c",
+        preview,
+        open(head, failedA, "mate", { kind: "merging", reason: "claimed" }),
+        undefined,
+      ),
+      checkNoticeDelivery("c", preview, null, ended("merged")),
+      checkNoticeDelivery("c", preview, null, ended("closed")),
+      checkNoticeDelivery("c", preview, null, undefined),
+    ].map(settled),
+  ).toEqual([
+    "run",
+    "run",
+    "obsolete",
+    "obsolete",
+    "run",
+    "run",
+    "run",
+    "obsolete",
+    "wait",
+    "wait",
+    "merged",
+    "closed",
+    "obsolete",
+  ]);
 });

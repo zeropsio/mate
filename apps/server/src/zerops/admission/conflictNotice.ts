@@ -1,4 +1,5 @@
 import type {
+  MateCheckNotice,
   MateConflictNotice,
   MateNoticeSettlement,
   MateRefusalNotice,
@@ -15,6 +16,7 @@ import * as ServerConfig from "../../config.ts";
 import { requestWithMateKey, ZeropsMateKey } from "../ZeropsMateKey.ts";
 
 type OpenChange = Pick<HqChange, "appId" | "number" | "standing"> & {
+  readonly previewBuild?: Pick<NonNullable<HqChange["previewBuild"]>, "id" | "state">;
   readonly acceptedVersion?: Pick<NonNullable<HqChange["acceptedVersion"]>, "number">;
   readonly repos?: ReadonlyArray<Pick<HqChange["repos"][number], "repo" | "head">>;
   readonly next?: HqChange["next"];
@@ -82,6 +84,48 @@ export function refusalNoticeDelivery(
     )
       return "wait";
     if (own?.next?.who === "mate") return "run";
+  }
+  return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };
+}
+
+/**
+ * A check notice's run starts only while the failure it tells is still the change's own: the change
+ * stands at the notice's head in its repository and, for a failed preview build, HQ's change still
+ * answers that build, failed (HQ answering none leaves the head to say). A later build, a push, a
+ * merge or a close ends it; HQ silent, merging or sending it, it waits. Who acts next is not
+ * asked: HQ tells an Accept's failure to the Mate while its author holds the next move.
+ */
+export function checkNoticeDelivery(
+  id: string,
+  about: MateCheckNotice,
+  branch: OpenChange | null | undefined,
+  linked: ChangeOutcome | undefined,
+): "run" | "wait" | MateSettledNoticeItem {
+  // HQ's silence admits nothing yet; a branch without this change says it moved on.
+  const own =
+    branch === undefined
+      ? undefined
+      : branch?.appId === about.appId && branch.number === about.number
+        ? branch
+        : null;
+  if (own === undefined) return "wait";
+  const standing = own?.standing?.change;
+  if (own !== null) {
+    if (
+      standing?.kind === "unknown" ||
+      standing?.kind === "merging" ||
+      standing?.kind === "sending"
+    )
+      return "wait";
+    const build = own.previewBuild;
+    const head = own.repos?.find((entry) => entry.repo === about.repo)?.head;
+    const current =
+      head === about.head &&
+      (!about.failed.includes("preview-build") ||
+        about.buildId === undefined ||
+        build === undefined ||
+        (build.id === about.buildId && build.state === "failed"));
+    if (current && standing?.kind !== "merged" && standing?.kind !== "dropped") return "run";
   }
   return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };
 }

@@ -89,6 +89,7 @@ import { ProviderInstances } from "../../spi/providerInstances.ts";
 import { mateMessageAgent } from "../admission/mateMessageAgent.ts";
 import {
   bestAnswer,
+  checkOf,
   conflictOf,
   limitedAnswer,
   refusalOf,
@@ -96,6 +97,7 @@ import {
   messageClass,
 } from "../admission/admissionVerdict.ts";
 import {
+  checkNoticeDelivery,
   conflictNoticeDelivery,
   makeNoticeChangeRead,
   refusalNoticeDelivery,
@@ -245,7 +247,7 @@ export const stopSettledNotice = Effect.fnUntraced(function* (
 ) {
   if (
     message === undefined ||
-    (conflictOf(message) === undefined && refusalOf(message) === undefined) ||
+    messageClass(message) === "peer" ||
     run.message?.opened !== true ||
     run.message.reached ||
     !view.queued.some((queued) => queued.id === run.runId)
@@ -301,7 +303,8 @@ export const makeMessageWork = Effect.gen(function* () {
   const deliveryOf: ReadNoticeDelivery = Effect.fnUntraced(function* (message) {
     const conflict = conflictOf(message);
     const refusal = refusalOf(message);
-    const about = conflict ?? refusal;
+    const check = checkOf(message);
+    const about = conflict ?? refusal ?? check;
     if (about === undefined) return "run" as const;
     const standing = (yield* linkUp) ? yield* readNoticeChange(about) : undefined;
     const delivered = (linked: Parameters<typeof conflictNoticeDelivery>[3]) =>
@@ -309,7 +312,9 @@ export const makeMessageWork = Effect.gen(function* () {
         ? conflictNoticeDelivery(message.id, conflict, standing, linked)
         : refusal !== undefined
           ? refusalNoticeDelivery(message.id, refusal, standing, linked)
-          : ("run" as const);
+          : check !== undefined
+            ? checkNoticeDelivery(message.id, check, standing, linked)
+            : ("run" as const);
     const verdict = delivered(undefined);
     if (typeof verdict === "string") return verdict;
     // A settled notice is worded by how its change ended, which HQ's state says; silent, it waits.

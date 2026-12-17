@@ -100,7 +100,7 @@ export type MateRefusalNotice = typeof MateRefusalNotice.Type;
 export const MateMessageAbout = Schema.Union([CheckNotice, MateConflictNotice, MateRefusalNotice]);
 
 /**
- * Why a change's notice (a conflict or a refusal) closed before opening a run. This is part of the
+ * Why a change's notice (a conflict, a refusal or a failed check) closed before opening a run. This is part of the
  * timeline item only.
  */
 export const MateNoticeSettlement = Schema.Literals(["merged", "closed", "obsolete"]);
@@ -150,8 +150,10 @@ export const MateMessageItem = Schema.Union([
 ]);
 export type MateMessageItem = typeof MateMessageItem.Type;
 
+export type MateCheckNotice = typeof CheckNotice.Type;
+
 export type MateSettledNoticeItem = Extract<MateMessageItem, { kind: "notice" }> & {
-  readonly about: MateConflictNotice | MateRefusalNotice;
+  readonly about: MateCheckNotice | MateConflictNotice | MateRefusalNotice;
   readonly settled: MateNoticeSettlement;
 };
 
@@ -214,7 +216,9 @@ export const mateMessageNoticeHeading = (
   if (settled === "obsolete")
     return "refused" in about
       ? `HQ’s refusal of ${change} is no longer current`
-      : `Conflict notice for ${change} is no longer current`;
+      : "conflict" in about
+        ? `Conflict notice for ${change} is no longer current`
+        : `Failed checks on ${change} are no longer current`;
   if ("conflict" in about) return `${change} conflicts with main`;
   if ("refused" in about) return `HQ couldn’t merge ${change}`;
   const previewBuild = about.failed.includes("preview-build");

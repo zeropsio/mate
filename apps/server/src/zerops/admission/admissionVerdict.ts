@@ -1,5 +1,6 @@
 import type {
   AgentAdmissionRefusal,
+  MateCheckNotice,
   MateConflictNotice,
   MateMessage,
   MateRefusalNotice,
@@ -127,6 +128,10 @@ const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]
 /** The change a conflict notice is about; none for any other message. */
 export const conflictOf = (message: MateMessage | undefined): MateConflictNotice | undefined =>
   message?.kind === "notice" && "conflict" in message.about ? message.about : undefined;
+
+/** The change a check notice (a failed preview build or GitHub check) is about; none for any other message. */
+export const checkOf = (message: MateMessage | undefined): MateCheckNotice | undefined =>
+  message?.kind === "notice" && "failed" in message.about ? message.about : undefined;
 
 /** The change a refusal notice is about; none for any other message. */
 export const refusalOf = (message: MateMessage | undefined): MateRefusalNotice | undefined =>
