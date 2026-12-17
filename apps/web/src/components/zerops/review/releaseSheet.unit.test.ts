@@ -17,6 +17,7 @@ import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
 import { historyReleases } from "../projects/projectHistory.logic.ts";
 import {
   releaseProcessOf,
+  releaseSettingsSaid,
   releaseSheetOffers,
   releaseStopReason,
   stoppedPressOf,
@@ -446,4 +447,38 @@ it("RV-UNTOLD-SAID: A sheet says its parts that run a version no release made wh
       untoldSaid,
     ),
   ).toEqual([true, true, false, false, false, false]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |     ...(plan.notCarried ?? []).map(notCarriedSaid), →     ...[],
+it("RV-NOTCARRIED: A reviewed release's sheet names before its press each setting it changes on a service Production runs, then each setting the setup changed that it leaves as Production runs it, and why, in a person's words; breaks: a merged setup change's setting never reaches Production and nothing says so before Release", () => {
+  const sha = "a".repeat(40);
+  const said = releaseSettingsSaid({
+    hash: "b".repeat(64),
+    vault: { state: "known", gaps: [] },
+    operations: [
+      {
+        kind: "settings",
+        service: "cache",
+        changes: [
+          { field: "profileOverrides.maxmemory-policy", from: "allkeys-lru", to: "noeviction" },
+          { field: "maxContainers", from: null, to: 3 },
+        ],
+      },
+      { kind: "deploy", service: "api", sha },
+    ],
+    notCarried: [
+      { service: "db", field: "type", from: "single", to: "ha", why: "variant" },
+      { service: "search", field: "type", from: "8.1", to: "9.0", why: "version" },
+      { service: "api", field: "variables.STRIPE_KEY", from: null, to: null, why: "held-value" },
+      { service: "api", field: "ports", from: null, to: [{ port: 8080 }], why: "unsupported" },
+    ],
+  });
+  expect(said).toEqual([
+    "Changes cache's eviction policy from allkeys-lru to noeviction and most containers from Zerops' default to 3.",
+    "db stays single-node: a release can't make a running service highly available.",
+    "search stays on 8.1: a release can't move a running service to 9.0.",
+    "api keeps its own STRIPE_KEY: a release never replaces a value Production holds.",
+    "A release doesn't change api's ports.",
+  ]);
+  expect(releaseSettingsSaid(undefined)).toEqual([]);
 });

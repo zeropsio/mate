@@ -465,6 +465,82 @@ const inMain = "not live yet";
  */
 export type AppProduction = "stands" | "none" | "outside";
 
+/** One setting of a service Production runs, as HQ names it (`HqSettingChange`). */
+export interface SettingChange {
+  readonly field: string;
+  readonly from: unknown;
+  readonly to: unknown;
+}
+
+/** A setting the setup changed that a release leaves as Production runs it, and why (`HqNotCarried`). */
+export interface SettingLeft extends SettingChange {
+  readonly service: string;
+  readonly why: "variant" | "version" | "held-value" | "unsupported";
+}
+
+/** A setup field as a person reads it, by the name HQ gives it (`SettingChange.field`). */
+const SETTING_LABELS: { readonly [field: string]: string } = {
+  profile: "scaling profile",
+  "profileOverrides.maxmemory-policy": "eviction policy",
+  "verticalAutoscaling.minCpu": "fewest CPU cores",
+  "verticalAutoscaling.maxCpu": "most CPU cores",
+  "verticalAutoscaling.minRam": "least RAM (GB)",
+  "verticalAutoscaling.maxRam": "most RAM (GB)",
+  "verticalAutoscaling.minDisk": "least disk (GB)",
+  "verticalAutoscaling.maxDisk": "most disk (GB)",
+  "verticalAutoscaling.cpuMode": "CPU mode",
+  "verticalAutoscaling.startCpuCoreCount": "CPU cores at start",
+  "verticalAutoscaling.swapEnabled": "swap",
+  "verticalAutoscaling.minFreeRamGB": "free RAM kept (GB)",
+  "verticalAutoscaling.minFreeRamPercent": "free RAM kept (%)",
+  "verticalAutoscaling.minFreeCpuCores": "free CPU cores kept",
+  "verticalAutoscaling.minFreeCpuPercent": "free CPU kept (%)",
+  minContainers: "fewest containers",
+  maxContainers: "most containers",
+};
+
+/** A setup field's name for a person: its label, else the setting's own name. */
+const settingLabel = (field: string): string =>
+  SETTING_LABELS[field] ?? field.replace(/^(?:profileOverrides|verticalAutoscaling)\./u, "");
+
+/** A setting's value for a person: unset is Zerops' own, a switch is on or off. */
+const settingValue = (value: unknown): string => {
+  if (value === null || value === undefined) return "Zerops' default";
+  if (typeof value === "boolean") return value ? "on" : "off";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+};
+
+const VARIANT_WORDS = { single: "single-node", ha: "highly available" } as const;
+const variantWords = (value: unknown): string =>
+  value === "single" || value === "ha" ? VARIANT_WORDS[value] : settingValue(value);
+
+/**
+ * What a release changes on one service production runs, before its press: "Changes cache's
+ * eviction policy from allkeys-lru to noeviction".
+ */
+export function settingsChangeSaid(service: string, changes: ReadonlyArray<SettingChange>): string {
+  return `Changes ${service}'s ${listWords(
+    changes.map(
+      ({ field, from, to }) =>
+        `${settingLabel(field)} from ${settingValue(from)} to ${settingValue(to)}`,
+    ),
+  )}`;
+}
+
+/** A setting the setup changed that a release leaves as Production runs it, and why, before its press. */
+export function notCarriedSaid({ service, field, from, to, why }: SettingLeft): string {
+  switch (why) {
+    case "variant":
+      return `${service} stays ${variantWords(from)}: a release can't make a running service ${variantWords(to)}.`;
+    case "version":
+      return `${service} stays on ${from === null ? "its version" : settingValue(from)}: a release can't move a running service to ${settingValue(to)}.`;
+    case "held-value":
+      return `${service} keeps its own ${field.replace(/^variables\./u, "")}: a release never replaces a value Production holds.`;
+    case "unsupported":
+      return `A release doesn't change ${service}'s ${settingLabel(field)}.`;
+  }
+}
+
 /**
  * Where a merged setup change goes, on every surface that says it: only what holds for every merge
  * of one, whether HQ lands it or a person merges one that changes environments. A production's

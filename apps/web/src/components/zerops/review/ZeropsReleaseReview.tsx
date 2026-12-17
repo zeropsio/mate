@@ -85,6 +85,7 @@ import {
   inProductionWords,
   releaseNoteSaid,
   releasePlanned,
+  releaseSettingsSaid,
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
   releaseSheetOffers,
@@ -1172,6 +1173,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // HQ's plan not said, or not read: what the release lists is known all the same, and stands.
   const unread = offered && (reading || props.servicePlanFailure !== undefined);
   const plan = unread ? undefined : props.servicePlan;
+  const settings = releaseSettingsSaid(plan);
   const services = unread ? (props.listed ?? props.services) : props.services;
   const refused = press.kind === "refused" ? press.reason : undefined;
   const problems =
@@ -1382,6 +1384,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       <>
         <HqProblems asked={asksMate} problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
+        {offered ? settings.map((words) => <SheetLine key={words} words={words} />) : null}
         {offered ? <ReleaseAskFoot view={props.ask} /> : null}
         {/* A step that failed says why itself: said here only where none did. */}
         {stopped === undefined || stoppedAt !== undefined ? null : (

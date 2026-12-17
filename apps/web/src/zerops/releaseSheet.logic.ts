@@ -21,7 +21,11 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
-import type { NamingWords } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  notCarriedSaid,
+  settingsChangeSaid,
+  type NamingWords,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
 import type { FixProblem } from "./fixRequest";
@@ -68,6 +72,24 @@ export function wordsNaming(sentence: string): Words {
     .split(VERSION)
     .filter((part) => part !== "")
     .map((part) => (VERSION.test(part) ? code(part.replace(/\.$/u, "")) : part));
+}
+
+/**
+ * What the reviewed release does to the settings of services Production runs, before its press:
+ * each it changes, then each the setup changed that it leaves as Production runs it, and why.
+ */
+export function releaseSettingsSaid(
+  plan: ReleaseSheetServicePlan | undefined,
+): ReadonlyArray<string> {
+  if (plan === undefined) return [];
+  return [
+    ...plan.operations.flatMap((operation) =>
+      operation.kind === "settings"
+        ? [`${settingsChangeSaid(operation.service, operation.changes)}.`]
+        : [],
+    ),
+    ...(plan.notCarried ?? []).map(notCarriedSaid),
+  ];
 }
 
 /** The services a plan deploys to, in HQ's order. */
