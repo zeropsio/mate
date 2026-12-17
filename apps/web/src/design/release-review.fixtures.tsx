@@ -587,15 +587,18 @@ export function PlantReleaseCard({
   state,
   onClose,
   onRelease = noop,
+  onOpenChange = noop,
 }: {
   readonly state: PlantRelease;
   readonly onClose: () => void;
+  /** Opens a change it lists, as the app does. */
+  readonly onOpenChange?: ReleaseProps["onOpenChange"];
   readonly onRelease?: () => void;
 }) {
   const { over, ...props } = PLANT_CARD[state]();
   return (
     <ReleaseLookContext value={CARD_LOOK}>
-      <Release {...props} over={{ ...over, onClose, onRelease }} />
+      <Release {...props} onOpenChange={onOpenChange} over={{ ...over, onClose, onRelease }} />
     </ReleaseLookContext>
   );
 }

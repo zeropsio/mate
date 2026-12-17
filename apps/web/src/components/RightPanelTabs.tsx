@@ -25,6 +25,7 @@ import {
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -57,7 +58,14 @@ import {
   TooltipWhole,
 } from "~/components/ui/tooltip";
 import { Kbd } from "~/components/ui/kbd";
-import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "~/components/ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuShortcut,
+  MenuTrigger,
+} from "~/components/ui/menu";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { useTheme } from "~/hooks/useTheme";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
@@ -314,6 +322,28 @@ export function surfaceActions(input: {
   });
 }
 
+/** Which of the menu's groups a page stands in: the app on show, the work itself, who does it. */
+function surfaceMenuGroup(kind: RightPanelLauncherKind): "show" | "work" | "mate" {
+  switch (kind) {
+    case "overview":
+    case "browser":
+    case "mac":
+      return "show";
+    case "git":
+    case "files":
+    case "data":
+    case "vault":
+    case "terminal":
+      return "work";
+    case "mcp":
+    case "persona":
+    case "agents":
+    case "crew":
+    case "express":
+      return "mate";
+  }
+}
+
 /** How long the pointer rests on a page before the menu says what it opens. */
 const PAGE_SAID_MS = 700;
 
@@ -321,7 +351,8 @@ const PAGE_SAID_MS = 700;
  * The pages a conversation can open, one menu row each; `open` checks those standing open in the
  * panel. The tab strip's "+" and the app bar's side panel press list them; `letters` shows each
  * page's letter, where the menu opens a page by it. A page is explained only to a pointer that
- * rests on it: every row waits its own delay, never opening at once after another's.
+ * rests on it: every row waits its own delay, never opening at once after another's. A line parts
+ * the groups (`surfaceMenuGroup`) that have a page to list.
  */
 export function SurfaceMenuItems(props: {
   readonly actions: readonly SurfaceAction[];
@@ -331,23 +362,28 @@ export function SurfaceMenuItems(props: {
   return (
     <TooltipProvider delay={PAGE_SAID_MS} timeout={0}>
       <div className="grid gap-0.5">
-        {props.actions.map((action) => {
+        {props.actions.map((action, index) => {
           const Icon = action.icon;
+          const above = props.actions[index - 1];
+          const startsGroup =
+            above !== undefined && surfaceMenuGroup(above.kind) !== surfaceMenuGroup(action.kind);
           return (
-            <SurfaceMenuItem
-              key={action.label}
-              available={action.available}
-              disabledReason={
-                action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
-              }
-              open={props.open?.has(action.kind) === true}
-              shortcut={props.letters === true ? action.shortcut : null}
-              onClick={action.onClick}
-              // A product's mark is a picture: it takes the glyphs' own inset, so the names line up.
-              icon={<Icon className="-mx-0.5" />}
-              label={action.label}
-              description={action.description}
-            />
+            <Fragment key={action.label}>
+              {startsGroup ? <MenuSeparator className="my-0.5" /> : null}
+              <SurfaceMenuItem
+                available={action.available}
+                disabledReason={
+                  action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
+                }
+                open={props.open?.has(action.kind) === true}
+                shortcut={props.letters === true ? action.shortcut : null}
+                onClick={action.onClick}
+                // A product's mark is a picture: it takes the glyphs' own inset, so the names line up.
+                icon={<Icon className="-mx-0.5" />}
+                label={action.label}
+                description={action.description}
+              />
+            </Fragment>
           );
         })}
       </div>

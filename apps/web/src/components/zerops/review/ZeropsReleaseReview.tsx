@@ -692,7 +692,12 @@ function ReleaseChangeRow({
   const parts = (
     <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
       {row.change === undefined ? <span /> : <ReleaseChangeChip number={row.change.number} />}
-      <Text render={<span />} truncate variant="heading">
+      <Text
+        className={card ? "font-normal" : undefined}
+        render={<span />}
+        truncate
+        variant="heading"
+      >
         {row.title}
       </Text>
       <span className="flex justify-end">{end}</span>
