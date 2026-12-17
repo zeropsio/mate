@@ -686,6 +686,39 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | return Deferred.await(login.ended).pipe(Effect.onInterrupt(() => drop(name, login))); → return Deferred.await(login.ended);
+it.effect(
+  "PA-LOGINGIVENUP: A Codex MCP sign-in whose finish stops waiting on its ending (the token exchange hangs past the landing's 45 seconds) is dropped, and the next press starts a fresh login; breaks: the login stays landed for the session's life and every later Sign in for that server fails",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, send, settle } = yield* codexLoginsOverMemory;
+        const first = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
+        yield* send([loginAnswer(request?.id)]);
+        yield* Effect.forkChild(
+          (yield* Fiber.join(first)).completed.pipe(Effect.timeout("45 seconds"), Effect.ignore),
+        );
+        yield* settle;
+        yield* TestClock.adjust("45 seconds");
+        yield* settle;
+        const again = yield* Effect.forkChild(logins.login(loginParams));
+        yield* settle;
+        const requests = (yield* read).filter(
+          (message) => message.method === "mcpServer/oauth/login",
+        );
+        yield* send([loginAnswer(requests.at(-1)?.id)]);
+        yield* settle;
+        const answered = again.pollUnsafe();
+        expect([
+          answered !== undefined && Exit.isSuccess(answered) ? answered.value.kind : answered,
+          requests.length,
+        ]).toEqual(["open", 2]);
+      }),
+    ),
+);
+
 // witness: apps/server/src/provider/Layers/codexMcpLogins.ts | const left = [...pending.values()]; → const left: Array<CodexMcpLogin> = [];
 it.effect(
   "PA-LOGINSTOPPED: A Codex MCP sign-in whose session ends while its landing is being exchanged ends at once as failed, the agent stopped; breaks: the person's landing waits out the full 45 seconds for a session that is gone",
