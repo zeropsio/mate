@@ -634,13 +634,15 @@ function standingSheetWords(
           button: "View",
         };
       }
+      // HQ calls a change mergeable only with its required checks passed, so a check still running
+      // or failed here is an optional one and holds nothing.
       const checks = pullRequestChecks(change);
       const checkWords =
         checks === undefined
           ? "no checks"
-          : checks === "pending"
-            ? "checks running"
-            : `checks ${checks === "passing" ? "passing" : "failed"}`;
+          : checks === "passing"
+            ? "checks passing"
+            : `an optional check ${checks === "pending" ? "running" : "failed"}`;
       return {
         title,
         detail: someoneElses
@@ -661,11 +663,9 @@ function standingSheetWords(
         return { title, detail: pr(statusDetail), statusDetail, button: "Not now" };
       }
       if (step.cell === "C6b") return { title, detail: pr() };
+      // Only a required check HQ names as failed fails the wait; an optional one never does.
       const required = requiredChecksOf(side);
-      const failed =
-        required === undefined
-          ? pullRequestChecks(change) === "failing"
-          : required.failed.length > 0;
+      const failed = required !== undefined && required.failed.length > 0;
       const handoff = change.checksGivenUp != null && readerWords.isAuthor;
       return failed
         ? {
@@ -673,20 +673,16 @@ function standingSheetWords(
             detail: pr(
               handoff
                 ? `Tell ${mateName} what to change`
-                : required === undefined
-                  ? undefined
-                  : `${repoListWords(required.failed)} failed`,
+                : `${repoListWords(required.failed)} failed`,
             ),
             ...(handoff ? { button: "Review" as const } : {}),
           }
         : {
             title,
             detail: pr(
-              required !== undefined
-                ? `waiting for ${repoListWords(required.waiting)}`
-                : pullRequestChecks(change) === "pending"
-                  ? "required checks running"
-                  : "required checks have not passed",
+              required === undefined
+                ? "required checks have not passed"
+                : `waiting for ${repoListWords(required.waiting)}`,
             ),
           };
     }

@@ -1030,6 +1030,8 @@ it("WSA-REQUIRED-CHECKS: A wait for GitHub checks reads as failed only when a re
   );
   expect({ cell: failing.cell, tone: failing.tone }).toEqual({ cell: "C6", tone: "failed" });
   expect(failing.explain).toContain(never.name);
+  const unnamed = stepOf(waitingOnGithub({ kind: "github-wait", reason: "checks" }, "failing"));
+  expect(unnamed.tone).not.toBe("failed");
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | const requested = requestedChangesOf(change); → const requested = undefined;

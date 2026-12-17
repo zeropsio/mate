@@ -17,7 +17,7 @@ const waitSide = (side: Side | null | undefined) =>
 /**
  * The required checks a wait for checks names, by name (with its repository where the change
  * lands in several): those GitHub reports failed, and those running or never reported. Undefined
- * where HQ names none, so a reader falls back to the pull request's aggregate.
+ * where HQ names none: the pull requests' aggregate holds optional checks too, so it decides nothing.
  */
 export function requiredChecksOf(side: Side | null | undefined) {
   const wait = waitSide(side);
