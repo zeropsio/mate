@@ -84,8 +84,13 @@ export interface DraftCopySites {
   readonly changed: ReadonlyArray<ChangePart>;
   readonly unchanged: ReadonlyArray<ChangePart>;
   readonly ahead: boolean;
-  /** Its parts sleep: opening wakes the Preview, never this copy, so they open nothing. */
+  /** Its parts sleep. */
   readonly asleep: boolean;
+  /**
+   * Opening an asleep part wakes this copy by name (HQ names no `wakeDraftRefusal`); without it
+   * a wake would reach the Preview instead, so its asleep parts open nothing.
+   */
+  readonly wakes: boolean;
   readonly version: number;
   /** The repository whose main moved since the Preview was built (`main-moved`). */
   readonly behind?: string | undefined;
@@ -110,7 +115,11 @@ export function changeCopyLeads(
     draft: [
       `Draft · ${mate}’s current work`,
       draft.ahead ? `, newer than version ${draft.version}` : "",
-      draft.asleep ? `; asleep, it wakes when ${mate} works on it again` : "",
+      !draft.asleep
+        ? ""
+        : draft.wakes
+          ? "; asleep, opening it wakes it"
+          : `; asleep, it wakes when ${mate} works on it again`,
     ].join(""),
   };
 }
@@ -274,6 +283,7 @@ export function changeSites(
   runs: ReadonlyArray<HqRun> | undefined,
   change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open" | "previewBuild"> & {
     readonly draftCopy?: HqChange["draftCopy"];
+    readonly wakeDraftRefusal?: HqChange["wakeDraftRefusal"];
     readonly standing?: HqChange["standing"] | undefined;
     readonly acceptedVersion?: { readonly number: number } | undefined;
     readonly mergedAt?: HqChange["mergedAt"] | undefined;
@@ -346,6 +356,7 @@ function draftCopySites(
   runs: ReadonlyArray<HqRun> | undefined,
   change: Pick<HqChange, "number"> & {
     readonly draftCopy?: HqChange["draftCopy"];
+    readonly wakeDraftRefusal?: HqChange["wakeDraftRefusal"];
     readonly standing?: HqChange["standing"] | undefined;
   },
   place: PartPlace,
@@ -353,6 +364,7 @@ function draftCopySites(
   version: number,
 ): ChangeSites["draft"] {
   if (change.draftCopy == null) return undefined;
+  const wakes = change.wakeDraftRefusal === undefined;
   const changed: Array<ChangePart> = [];
   const unchanged: Array<ChangePart> = [];
   for (const run of runs ?? []) {
@@ -360,7 +372,7 @@ function draftCopySites(
     const standing = runStanding(run, false);
     const part = runPart(
       run,
-      standing.mark === "asleep" ? { ...standing, serves: false } : standing,
+      standing.mark === "asleep" && !wakes ? { ...standing, serves: false } : standing,
       place,
       awaitsAddress,
     );
@@ -374,6 +386,7 @@ function draftCopySites(
     unchanged,
     ahead,
     asleep: change.draftCopy.state === "asleep",
+    wakes,
     version,
     ...(behind === undefined ? {} : { behind }),
   };

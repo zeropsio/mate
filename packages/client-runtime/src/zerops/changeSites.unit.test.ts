@@ -546,7 +546,7 @@ it("ZV-WITHEFFECTS: Production's tiles are its doors, then each part a release t
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |       ? draftCopySites(runs, change, place, awaitsAddress, change.acceptedVersion.number) →       ? undefined
-it("ZV-TWO-COPIES: An accepted change whose Draft copy HQ names beside its Preview shows both, each saying what it shows, the Draft newer than the accepted version where HQ stands its Draft again, and an asleep Draft copy opens nothing; breaks: after Accept the Mate's current work is reachable only from the Browser's address menu", () => {
+it("ZV-TWO-COPIES: An accepted change whose Draft copy HQ names beside its Preview shows both, each saying what it shows, the Draft newer than the accepted version where HQ stands its Draft again, and an asleep Draft copy its Mate cannot wake by name opens nothing; breaks: after Accept the Mate's current work is reachable only from the Browser's address menu", () => {
   const preview = Schema.decodeUnknownSync(HqRun)({
     slot: "preview",
     repo: "app",
@@ -573,6 +573,7 @@ it("ZV-TWO-COPIES: An accepted change whose Draft copy HQ names beside its Previ
   };
   const ahead = {
     ...accepted,
+    wakeDraftRefusal: "Its Mate can't wake its Draft beside its Preview yet.",
     standing: {
       draft: { kind: "ready" as const },
       change: { kind: "main-moved" as const, repo: "app" },
@@ -594,4 +595,38 @@ it("ZV-TWO-COPIES: An accepted change whose Draft copy HQ names beside its Previ
     NO_ADDRESS_COMING,
   );
   expect(none?.draft).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |       standing.mark === "asleep" && !wakes ? { ...standing, serves: false } : standing, →       standing.mark === "asleep" ? { ...standing, serves: false } : standing,
+it("ZV-DRAFT-WAKES: An asleep Draft copy beside a running Preview opens where HQ would take its wake by name, and says opening it wakes it; breaks: a person cannot reach the Mate's current work after Accept until the Mate works on it again", () => {
+  const preview = Schema.decodeUnknownSync(HqRun)({
+    slot: "preview",
+    repo: "app",
+    part: "web",
+    host: "webc15",
+    change: 15,
+    commit: null,
+    address: "https://webc15-a001-3000.prg1.zerops.app",
+    state: "running",
+  });
+  const accepted = {
+    ...change,
+    open: {
+      slot: "preview" as const,
+      address: "https://webc15-a001-3000.prg1.zerops.app",
+      state: "running" as const,
+    },
+    draftCopy: {
+      slot: "dev" as const,
+      address: "https://webpool-a001-4003.prg1.zerops.app",
+      state: "asleep" as const,
+    },
+  };
+  const sites = changeSites([preview, devCopy], accepted as never, undefined, NO_ADDRESS_COMING);
+  expect(
+    sites?.draft?.changed.map((part) => [part.name, part.mark, part.address !== undefined]),
+  ).toEqual([["web", "asleep", true]]);
+  expect(sites === undefined ? undefined : changeCopyLeads(sites, "Wren")?.draft).toBe(
+    "Draft · Wren’s current work; asleep, opening it wakes it",
+  );
 });

@@ -297,7 +297,7 @@ function flowWrite(
       );
     case "wake-previews":
       return Effect.map(
-        write(() => api.wakePreviews(intent.link)),
+        write(() => api.wakePreviews(intent.link, intent.copy)),
         () => answered(requestId, changeHandle(intent.link)),
       );
   }

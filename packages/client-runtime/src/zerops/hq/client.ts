@@ -1325,11 +1325,12 @@ export interface HqApi {
   ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
   /**
    * Wakes a change's asleep previews, or its Draft's asleep dev copies where its `open` is the dev
-   * copy (`POST …/changes/:n/wake`), allowed to every reader of the change; HQ answers `202` once
+   * copy (`POST …/changes/:n/wake`), allowed to every reader of the change; `copy: "draft"` wakes
+   * the Draft's dev copies beside a running Preview (`draftCopy`). HQ answers `202` once
    * it delivered the wake to the change's Mate. Whether they woke is the Mate's runs value to say
    * (`waking`, then `running`), never this answer.
    */
-  readonly wakePreviews: (link: ChangeLink) => Promise<void>;
+  readonly wakePreviews: (link: ChangeLink, copy?: "draft") => Promise<void>;
   readonly mergeReviewedChange: (
     link: ChangeLink,
     request: ChangePressRequest<MergeChangePin>,
@@ -2690,8 +2691,16 @@ export function makeHqApi(input: {
     stopPreviewBuild: (link, request) =>
       changePress(link, "stop", request, decodeChangeWrite(StopBuildReceipt, "a Stop receipt")),
     rebuildVersion: (link, request) => changePress(link, "rebuild", request, readRebuiltVersion),
-    wakePreviews: async (link) => {
-      await authorized(`${changePath(link)}/wake`, { method: "POST" }, true, false, "no-retry");
+    wakePreviews: async (link, copy) => {
+      await authorized(
+        `${changePath(link)}/wake`,
+        copy === undefined
+          ? { method: "POST" }
+          : { method: "POST", body: JSON.stringify({ copy }) },
+        true,
+        false,
+        "no-retry",
+      );
     },
     mergeReviewedChange: (link, request) =>
       "expectedVersion" in request

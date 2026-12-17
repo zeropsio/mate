@@ -945,6 +945,11 @@ export const HqChangeLifecycleFields = {
    * Mate released it, or it never ran); absent from an HQ that names none.
    */
   draftCopy: Schema.optionalKey(Schema.NullOr(HqOpen)),
+  /**
+   * Why HQ would refuse a wake of the asleep Draft copy beside a running Preview (its Mate cannot
+   * wake it by name yet); absent where it would take one.
+   */
+  wakeDraftRefusal: Schema.optionalKey(Schema.String),
 };
 
 export function withoutUnknownStandingOffers<
