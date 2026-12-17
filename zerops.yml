@@ -224,6 +224,11 @@ zerops:
   # under zcp's dev-server supervisor as `.zcp/dev-servers.json` declares it,
   # and each lease answers on its own preview port (`previewPortBase` + the
   # container's number), against the shared Mate HQ like the hosted client.
+  # A pool's wake restarts that server cold, so it runs plain `vp dev` with the
+  # React Compiler's cache in the lease's node_modules: measured on this pool's
+  # 2-core, 4 GB container, a restart answers the app in 3-6 s at 1-1.5 GB,
+  # while bundled dev (`T3CODE_BUNDLED_DEV`) served its fallback page for
+  # 127 s and was oom-killed at 4.9 GB.
   - setup: webpool
     build:
       base: ubuntu/nodejs@24

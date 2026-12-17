@@ -769,12 +769,14 @@ export default defineConfig(({ command, mode }) => {
       : { presets: [compilerPreset] }),
   });
   const compilerCacheDirectory = process.env.MATE_REACT_COMPILER_CACHE?.trim();
+  // A unit test compiles one file under other options, and keeps nothing.
   const compilerCache =
-    command === "build" && compilerCacheDirectory
+    compilerCacheDirectory && !unitTest
       ? cacheReactCompiler(
           compiler,
           NodePath.resolve(import.meta.dirname, "../..", compilerCacheDirectory),
           NodePath.join(import.meta.dirname, "vite.config.ts"),
+          command,
         )
       : undefined;
   const compiling = compilerCache?.compiler ?? compiler;

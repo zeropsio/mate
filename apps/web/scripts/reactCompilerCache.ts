@@ -1,12 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Vite's build runs outside Effect.
 /**
- * The React Compiler's output kept between builds, so a build compiles only the files that changed
- * (`MATE_REACT_COMPILER_CACHE`, a directory relative to the repository root). The Babel pass costs
- * about 95 s of each hosted build pass and is pure: its output follows from the file's id and code,
- * the Babel options the config gives it, and the versions of the code that compiles. The key holds
- * all of them, so a changed input misses and compiles again. The hosted build keeps the directory in
- * Zerops' build cache (`zerops.yml`); its harness pass reuses the app pass's output for every file
- * the two share. An entry unused for two weeks is removed when a build starts.
+ * The React Compiler's output kept between builds and dev server starts, so a pass compiles only the
+ * files that changed (`MATE_REACT_COMPILER_CACHE`, a directory relative to the repository root). The
+ * Babel pass costs about 95 s of each hosted build pass and is pure: its output follows from the
+ * file's id and code, the command (build or serve), the Babel options the config gives it, and the
+ * versions of the code that compiles. The key holds all of them, so a changed input misses and
+ * compiles again. The hosted build keeps the directory in Zerops' build cache (`zerops.yml`); its
+ * harness pass reuses the app pass's output for every file the two share. The dev pool's dev server
+ * keeps it in the lease's `node_modules` (`.zcp/dev-servers.json`), so its start after a pool's wake
+ * compiles nothing. An entry unused for two weeks is removed when a pass starts.
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -31,17 +33,20 @@ function compilerInstalls() {
 
 /**
  * Wraps the Babel plugin's transform with the cache in `directory`. `config` is the source the Babel
- * options are written in (`vite.config.ts`), so a change to them misses every entry.
+ * options are written in (`vite.config.ts`), so a change to them misses every entry; `command` keeps
+ * a build's entries apart from a dev server's.
  */
 export function cacheReactCompiler<Compiler extends ReturnType<typeof babel>>(
   compiler: Compiler,
   directory: string,
   config: string,
+  command: "build" | "serve",
 ): { compiler: Compiler; plugin: Plugin } {
   const salt = NodeCrypto.createHash("sha256")
     .update(compilerInstalls())
     .update("\0")
     .update(NodeFS.readFileSync(config))
+    .update(`\0${command}`)
     .digest("hex");
   NodeFS.mkdirSync(directory, { recursive: true });
   let hits = 0;
