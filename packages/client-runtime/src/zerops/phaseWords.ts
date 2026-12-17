@@ -1192,3 +1192,14 @@ export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string
       return undefined;
   }
 }
+
+/**
+ * An accepted change's two copies, in the words its card, its sheet and the Browser's address menu
+ * all say (`changeCopyLeads`, `yourAppHas`): the main its Preview was built on, and its Draft newer
+ * than the accepted version.
+ */
+export const COPY_WORDS = {
+  onTodaysMain: "on today’s main",
+  onMainBefore: (repo: string) => `on main as it was before ${repo} moved`,
+  newerThan: (version: number) => `newer than version ${version}`,
+} as const;

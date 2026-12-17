@@ -18,7 +18,7 @@ import { type HqChange, type HqRun, runsMainSince } from "@t3tools/shared/hqChan
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
-import { LINK_WORDS } from "./phaseWords.ts";
+import { COPY_WORDS, LINK_WORDS } from "./phaseWords.ts";
 import { copyStanding } from "./work/workStep.ts";
 import { partName } from "./recipeTier.ts";
 
@@ -110,11 +110,11 @@ export function changeCopyLeads(
   return {
     preview:
       draft.behind === undefined
-        ? `Preview · version ${draft.version} on today’s main`
-        : `Preview · version ${draft.version} on main as it was before ${draft.behind} moved`,
+        ? `Preview · version ${draft.version} ${COPY_WORDS.onTodaysMain}`
+        : `Preview · version ${draft.version} ${COPY_WORDS.onMainBefore(draft.behind)}`,
     draft: [
       `Draft · ${mate}’s current work`,
-      draft.ahead ? `, newer than version ${draft.version}` : "",
+      draft.ahead ? `, ${COPY_WORDS.newerThan(draft.version)}` : "",
       !draft.asleep
         ? ""
         : draft.wakes

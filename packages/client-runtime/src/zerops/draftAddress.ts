@@ -4,7 +4,7 @@ import { addressAt, openFrontDoor } from "./addressFirst.ts";
 import type { AppAddress } from "./placeAddresses.ts";
 import { readRecord, readStringArray, readZeropsCardSource } from "./cards/decode.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
-import { PHASE_WORDS } from "./phaseWords.ts";
+import { COPY_WORDS, PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsCall } from "./model/types.ts";
 
 type HandedDraft = { readonly change: ChangeLink; readonly at: number };
@@ -132,6 +132,8 @@ export function draftAddress(input: {
 export interface DraftAddressVersion {
   readonly title?: string | undefined;
   readonly number?: number;
+  /** The accepted version its Draft is newer than, while its Preview runs that version. */
+  readonly newerThan?: number;
 }
 
 /**
@@ -169,8 +171,14 @@ export function reviewAddresses(
 export function draftVersionParts({
   title,
   number,
+  newerThan,
 }: DraftAddressVersion): ReadonlyArray<string | undefined> {
-  return [title, number === undefined ? undefined : `#${number}`, "temporary"];
+  return [
+    title,
+    number === undefined ? undefined : `#${number}`,
+    newerThan === undefined ? undefined : COPY_WORDS.newerThan(newerThan),
+    "temporary",
+  ];
 }
 
 const hasWord = (word: string | undefined): word is string => word !== undefined && word !== "";
