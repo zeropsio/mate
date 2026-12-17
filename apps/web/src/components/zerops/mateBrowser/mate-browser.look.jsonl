@@ -4,3 +4,5 @@
 ["/design-mate-browser.html?state=stage",".logs/look/mate-browser-menu-390.png","--width","390","--touch","--click","button[data-mate-bar-address]","--wait","a[data-mate-bar-version=production][target=_blank]"]
 ["/design-mate-browser.html?state=waking-preview",".logs/look/mate-browser-waking-1440.png","--width","1440","--wait","[data-mate-wake-elapsed]"]
 ["/design-mate-browser.html?state=waking-preview",".logs/look/mate-browser-waking-390.png","--width","390","--touch","--wait","[data-mate-wake-elapsed]"]
+["/design-mate-browser.html?state=refused-preview",".logs/look/mate-browser-refused-1440.png","--width","1440","--wait","[data-mate-browser-state=refused]"]
+["/design-mate-browser.html?state=refused-preview",".logs/look/mate-browser-refused-390.png","--width","390","--touch","--wait","[data-mate-browser-state=refused]"]
