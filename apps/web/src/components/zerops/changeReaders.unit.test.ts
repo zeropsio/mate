@@ -738,8 +738,8 @@ it("MN-RECIPECARD: The projects page lists every open setup change under its Mat
   expect(numbers(recipe)).toHaveLength(navigationStandingLiterals.length);
 });
 
-// witness: packages/client-runtime/src/zerops/phaseWords.ts |       ? [`Production gets ${listWords(adds)} with its next release`] →       ? ["Production takes it with its next release"]
-it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production and by HQ's verdict on its merge, on the project card, on its card in the conversation and in its merge tip: with one, Production takes it with its next release, gets the services it adds with its next release, and hears what no release changes on its running services; with none, Production starts with it at its first release; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card has no Live stop where HQ's Work says no release carries it; breaks: a merge that adds a cache or makes a database highly available reads that Production takes it with its next release, an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |       ? `Production gets ${listWords(adds)} with its next release` →       ? "Production takes it with its next release"
+it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production and by HQ's verdict on its merge, on the project card, on its card in the conversation and in its merge tip: with one, Production takes it with its next release, gets the services it adds with its next release, and hears beside it what no release changes on its running services; with none, Production starts with it at its first release; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card has no Live stop where HQ's Work says no release carries it; breaks: a merge that adds a cache reads that Production takes it with its next release, one that makes a database highly available drops that it goes out or never says no release can make it so, an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
   // HQ's navigation record of the application, as far as its environments go.
   const told = (environments: ReadonlyArray<{ tier: string; target: { kind: string } }>) =>
     projectProduction.derive(
@@ -759,19 +759,21 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     outside: told([{ tier: "production", target: { kind: "outside" } }]),
   };
   // HQ's verdicts on a merge: one adding a cache, one making the database highly available.
-  const adds = { adds: ["cache"], uncarried: [] };
+  const adds = { setup: { adds: ["cache"], uncarried: [] } };
   const ha = {
-    adds: [],
-    uncarried: [
-      { service: "db", field: "type", from: "single", to: "ha", why: "variant" as const },
-    ],
+    setup: {
+      adds: [],
+      uncarried: [
+        { service: "db", field: "type", from: "single", to: "ha", why: "variant" as const },
+      ],
+    },
   };
   const surfaces = (
     app: (typeof reads)[keyof typeof reads],
-    setup?: Parameters<typeof CHANGE_CARD_WORDS.setupMerged>[1],
+    merged?: Parameters<typeof CHANGE_CARD_WORDS.setupMerged>[1],
   ) => ({
-    project: mergedChangeWords({ kind: "setup", production: app, setup }),
-    card: CHANGE_CARD_WORDS.setupMerged(app, setup),
+    project: mergedChangeWords({ kind: "setup", production: app, merged }),
+    card: CHANGE_CARD_WORDS.setupMerged(app, merged),
     tip: CHANGE_CARD_WORDS.tipMergeSetup(app),
   });
   const steps = [workCellText("S5", { mate: "Wren" }), workCellText("S3", { mate: "Wren" })].map(
@@ -782,7 +784,9 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     stands: surfaces(reads.stands),
     adds: surfaces(reads.stands, adds),
     ha: surfaces(reads.stands, ha),
-    both: surfaces(reads.stands, { adds: ["cache", "queue"], uncarried: ha.uncarried }).card,
+    both: surfaces(reads.stands, {
+      setup: { adds: ["cache", "queue"], uncarried: ha.setup.uncarried },
+    }).card,
     none: surfaces(reads.none, adds),
     untold: surfaces(reads.untold),
     outside: surfaces(reads.outside, adds),
@@ -801,11 +805,12 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
       tip: "Adds it to main: Production takes it with its next release",
     },
     ha: {
-      project: "A release can't make Production's running db highly available",
-      card: "A release can't make Production's running db highly available.",
+      project:
+        "Production takes it with its next release; a release can't make its running db highly available",
+      card: "Production takes it with its next release; a release can't make its running db highly available.",
       tip: "Adds it to main: Production takes it with its next release",
     },
-    both: "Production gets cache and queue with its next release; a release can't make Production's running db highly available.",
+    both: "Production gets cache and queue with its next release; a release can't make its running db highly available.",
     none: {
       project: "Production starts with it at its first release",
       card: "Production starts with it at its first release.",
@@ -817,4 +822,32 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     stage: false,
     live: false,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |   if (setup?.untouched === true) return "Production doesn't change"; →   if (setup?.untouched === false) return "Production doesn't change";
+it("MN-SETUP-UNTOUCHED: A merged setup change HQ judged to leave the production tier as it was says on every surface that Production doesn't change, while one HQ did not judge says Production takes it with its next release; breaks: a change to Stage's setup alone reads that Production takes it with its next release", () => {
+  const stands = "stands" as const;
+  const untouched = { setup: { adds: [], uncarried: [], untouched: true } };
+  expect({
+    project: mergedChangeWords({ kind: "setup", production: stands, merged: untouched }),
+    card: CHANGE_CARD_WORDS.setupMerged(stands, untouched),
+    unjudged: CHANGE_CARD_WORDS.setupMerged(stands, {}),
+  }).toEqual({
+    project: "Production doesn't change",
+    card: "Production doesn't change.",
+    unjudged: "Production takes it with its next release.",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |   if (production !== "stands" || merged?.reach?.production === false) return undefined; →   if (production !== "stands") return undefined;
+it("MN-SETUP-REACH: A merged setup change whose Production no release carries setup to (a Git production, as HQ's reach says) promises Production nothing, not even the services HQ's verdict says it adds; breaks: a Git production's card says it gets a cache no release there ever creates", () => {
+  const stands = "stands" as const;
+  const git = {
+    setup: { adds: ["cache"], uncarried: [] },
+    reach: { production: false, reason: "not-production" as const },
+  };
+  expect({
+    project: mergedChangeWords({ kind: "setup", production: stands, merged: git }),
+    card: CHANGE_CARD_WORDS.setupMerged(stands, git),
+  }).toEqual({ project: "Merged", card: "Merged." });
 });

@@ -24,7 +24,7 @@ import {
   STOP_WORDS,
   STOPPED_WORD,
   type AppProduction,
-  type MergedSetup,
+  type SetupMerged,
   type WorkStop,
 } from "../phaseWords.ts";
 import {
@@ -358,8 +358,8 @@ export const CHANGE_CARD_WORDS = {
     return where === undefined ? "Adds it to main" : `Adds it to main: ${where}`;
   },
   /** A merged setup change, as every surface says it (`setupMergedWhere`). */
-  setupMerged: (production: AppProduction | undefined, setup?: MergedSetup | undefined) => {
-    const where = setupMergedWhere(production, setup);
+  setupMerged: (production: AppProduction | undefined, merged?: SetupMerged | undefined) => {
+    const where = setupMergedWhere(production, merged);
     return where === undefined ? "Merged." : `${where}.`;
   },
   /** A setup change HQ lets nobody merge. */
@@ -523,7 +523,7 @@ function setupTips(
     readonly n: string;
     readonly facts: ChangeCardFacts;
     readonly at: PathStop | -1;
-    readonly setup: MergedSetup | undefined;
+    readonly setup: SetupMerged | undefined;
   },
 ): ReadonlyArray<PhaseTip> {
   const workMeans = "Nothing is built from its setup files until they are in main.";

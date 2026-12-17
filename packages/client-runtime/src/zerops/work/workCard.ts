@@ -33,8 +33,8 @@ import {
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
   WORK_PHASE,
-  WORK_PHASE_WORDS,
   type MergedSetup,
+  WORK_PHASE_WORDS,
   type WorkState,
   type WorkStop,
   WORK_CARD_WORDS,
@@ -599,7 +599,7 @@ export interface WorkChangeFacts {
   readonly step: Omit<ProcessWorkStep, "state"> & { readonly state: WorkStep["state"] };
   /** Whether HQ says its work can reach Production (`reach`): its line's Live stop. */
   readonly reach?: HqWorkReach | undefined;
-  /** HQ's verdict on its merge, where it is a setup change that changed Production's tier. */
+  /** HQ's verdict on its merge, where it is a setup change HQ judged. */
   readonly setupVerdict?: MergedSetup | undefined;
   /** How long its Mate built it, where the conversation knows. */
   readonly builtMs?: number | undefined;
@@ -697,7 +697,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     ...frame,
     liveStop: workLiveStop(state, change.reach),
     ...(change.setup === true ? { setup: true as const } : {}),
-    ...(change.setupVerdict === undefined ? {} : { setupVerdict: change.setupVerdict }),
+    ...(change.setup === true
+      ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }
+      : {}),
   } as const;
   const record = change.record ?? {};
   const accepted = acceptedOf(record, change);

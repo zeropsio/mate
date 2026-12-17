@@ -764,7 +764,7 @@ export function cardChanges(input: {
           ? {
               kind: "setup",
               production: input.production,
-              ...(pull.work?.setup === undefined ? {} : { setup: pull.work.setup }),
+              merged: { setup: pull.work?.setup, reach: pull.work?.reach },
             }
           : placed;
       return {

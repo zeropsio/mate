@@ -97,12 +97,17 @@ export type HqNotCarried = typeof HqNotCarried.Type;
 
 /**
  * What a merged setup change does to Production, judged on the tier alone at its landing: the
- * services it adds, which a release creates, and the settings it changed that no release changes on
- * a running service.
+ * services it adds, which a release creates; the settings it changed that no release changes on a
+ * running service, which on the tier alone are only a variant or a version; `untouched` where it
+ * leaves the production tier as it was, so Production does not change. Absent from Work where HQ did
+ * not judge the change.
  */
 export const HqWorkSetup = Schema.Struct({
   adds: Schema.Array(Schema.String),
-  uncarried: Schema.Array(HqNotCarried),
+  uncarried: Schema.Array(
+    Schema.Struct({ ...HqNotCarried.fields, why: Schema.Literals(["variant", "version"]) }),
+  ),
+  untouched: Schema.optionalKey(Schema.Boolean),
 });
 export type HqWorkSetup = typeof HqWorkSetup.Type;
 

@@ -465,6 +465,12 @@ const inMain = "not live yet";
  */
 export type AppProduction = "stands" | "none" | "outside";
 
+/*
+ * The setting words take their own shapes of HQ's (`HqSettingChange`, `HqNotCarried`, `HqWorkSetup`,
+ * `HqWorkReach`), never the wire's types: the surfaces read these words, and a surface reads no wire
+ * name (the owner map). HQ's answers fit them as they are.
+ */
+
 /** One setting of a service Production runs, as HQ names it (`HqSettingChange`). */
 export interface SettingChange {
   readonly field: string;
@@ -480,47 +486,76 @@ export interface SettingLeft extends SettingChange {
   readonly why: "variant" | "version" | "held-value" | "unsupported";
 }
 
-/** HQ's verdict on a merged setup change (`HqWorkSetup`): what it adds and what no release carries. */
+/**
+ * HQ's verdict on a merged setup change (`HqWorkSetup`): what it adds, what no release carries,
+ * which on the tier alone is only a variant or a version, and whether it leaves Production as it is.
+ */
 export interface MergedSetup {
   readonly adds: ReadonlyArray<string>;
-  readonly uncarried: ReadonlyArray<SettingLeft>;
+  readonly uncarried: ReadonlyArray<SettingLeft & { readonly why: "variant" | "version" }>;
+  readonly untouched?: boolean | undefined;
 }
 
-/** A setup field as a person reads it, by the name HQ gives it (`SettingChange.field`). */
-const SETTING_LABELS: { readonly [field: string]: string } = {
-  profile: "scaling profile",
-  "profileOverrides.maxmemory-policy": "eviction policy",
-  "verticalAutoscaling.minCpu": "fewest CPU cores",
-  "verticalAutoscaling.maxCpu": "most CPU cores",
-  "verticalAutoscaling.minRam": "least RAM (GB)",
-  "verticalAutoscaling.maxRam": "most RAM (GB)",
-  "verticalAutoscaling.minDisk": "least disk (GB)",
-  "verticalAutoscaling.maxDisk": "most disk (GB)",
-  "verticalAutoscaling.cpuMode": "CPU mode",
-  "verticalAutoscaling.startCpuCoreCount": "CPU cores at start",
-  "verticalAutoscaling.swapEnabled": "swap",
-  "verticalAutoscaling.minFreeRamGB": "free RAM kept (GB)",
-  "verticalAutoscaling.minFreeRamPercent": "free RAM kept (%)",
-  "verticalAutoscaling.minFreeCpuCores": "free CPU cores kept",
-  "verticalAutoscaling.minFreeCpuPercent": "free CPU kept (%)",
-  minContainers: "fewest containers",
-  maxContainers: "most containers",
+/** What HQ's Work says of a merged setup change: its verdict on the merge, and HQ's reach of it. */
+export interface SetupMerged {
+  readonly setup?: MergedSetup | undefined;
+  readonly reach?: { readonly production: boolean } | undefined;
+}
+
+/**
+ * A setup field as a person reads it, by the name HQ gives it (`HqSettingChange.field`), and the unit
+ * its value is in.
+ */
+const SETTING_LABELS: {
+  readonly [field: string]: { readonly label: string; readonly unit?: string };
+} = {
+  profile: { label: "scaling profile" },
+  "profileOverrides.maxmemory-policy": { label: "eviction policy" },
+  "verticalAutoscaling.minCpu": { label: "minimum CPU cores" },
+  "verticalAutoscaling.maxCpu": { label: "maximum CPU cores" },
+  "verticalAutoscaling.minRam": { label: "minimum RAM", unit: "GB" },
+  "verticalAutoscaling.maxRam": { label: "maximum RAM", unit: "GB" },
+  "verticalAutoscaling.minDisk": { label: "minimum disk", unit: "GB" },
+  "verticalAutoscaling.maxDisk": { label: "maximum disk", unit: "GB" },
+  "verticalAutoscaling.cpuMode": { label: "CPU mode" },
+  "verticalAutoscaling.startCpuCoreCount": { label: "CPU cores at start" },
+  "verticalAutoscaling.swapEnabled": { label: "swap" },
+  "verticalAutoscaling.minFreeRamGB": { label: "free RAM kept", unit: "GB" },
+  "verticalAutoscaling.minFreeRamPercent": { label: "free RAM kept", unit: "%" },
+  "verticalAutoscaling.minFreeCpuCores": { label: "free CPU cores kept" },
+  "verticalAutoscaling.minFreeCpuPercent": { label: "free CPU kept", unit: "%" },
+  minContainers: { label: "minimum containers" },
+  maxContainers: { label: "maximum containers" },
+  ports: { label: "ports" },
 };
 
-/** A setup field's name for a person: its label, else the setting's own name. */
-const settingLabel = (field: string): string =>
-  SETTING_LABELS[field] ?? field.replace(/^(?:profileOverrides|verticalAutoscaling)\./u, "");
+/**
+ * A setup field's name for a person: its label; another of the scaling profile's settings, or of its
+ * scaling, by what it is; any other field as a setting of the service's setup, never by its name.
+ */
+const settingLabel = (field: string): string => {
+  const known = SETTING_LABELS[field]?.label;
+  if (known !== undefined) return known;
+  if (field.startsWith("profileOverrides.")) return "profile settings";
+  if (field.startsWith("verticalAutoscaling.")) return "scaling";
+  return "setup settings";
+};
 
-/** A setting's value for a person: unset is Zerops' own, a switch is on or off. */
-const settingValue = (value: unknown): string => {
-  if (value === null || value === undefined) return "Zerops' default";
+/** A setting's value for a person, in its field's unit: unset is the default, a switch on or off. */
+const settingValue = (value: unknown, field?: string): string => {
+  if (value === null || value === undefined) return "the default";
   if (typeof value === "boolean") return value ? "on" : "off";
-  return typeof value === "object" ? JSON.stringify(value) : String(value);
+  if (typeof value === "object") return JSON.stringify(value);
+  const unit = field === undefined ? undefined : SETTING_LABELS[field]?.unit;
+  if (unit === undefined) return String(value);
+  return unit === "%" ? `${String(value)}%` : `${String(value)} ${unit}`;
 };
 
 const VARIANT_WORDS = { single: "single-node", ha: "highly available" } as const;
-const variantWords = (value: unknown): string =>
-  value === "single" || value === "ha" ? VARIANT_WORDS[value] : settingValue(value);
+const variantWords = (value: unknown): string | undefined =>
+  value === "single" || value === "ha" ? VARIANT_WORDS[value] : undefined;
+const versionWords = (value: unknown): string =>
+  value === null || value === undefined ? "its version" : `version ${String(value)}`;
 
 /**
  * What a release changes on one service production runs, before its press: "Changes cache's
@@ -530,7 +565,7 @@ export function settingsChangeSaid(service: string, changes: ReadonlyArray<Setti
   return `Changes ${service}'s ${listWords(
     changes.map(
       ({ field, from, to }) =>
-        `${settingLabel(field)} from ${settingValue(from)} to ${settingValue(to)}`,
+        `${settingLabel(field)} from ${settingValue(from, field)} to ${settingValue(to, field)}`,
     ),
   )}`;
 }
@@ -538,57 +573,62 @@ export function settingsChangeSaid(service: string, changes: ReadonlyArray<Setti
 /** The settings a release carries again because Production's last release could not write them. */
 export function owedSettingsSaid(service: string, changes: ReadonlyArray<SettingChange>): string {
   return `Changes ${service}'s ${listWords(
-    changes.map(({ field, to }) => `${settingLabel(field)} to ${settingValue(to)}`),
+    changes.map(({ field, to }) => `${settingLabel(field)} to ${settingValue(to, field)}`),
   )} (the last release couldn't)`;
 }
 
 /** A setting the setup changed that a release leaves as Production runs it, and why, before its press. */
 export function notCarriedSaid({ service, field, from, to, why }: SettingLeft): string {
   switch (why) {
-    case "variant":
-      return `${service} stays ${variantWords(from)}: a release can't make a running service ${variantWords(to)}.`;
+    case "variant": {
+      const runs = variantWords(from);
+      return `${service} stays ${runs ?? "as it runs"}: a release can't make a running service ${variantWords(to) ?? "another kind"}.`;
+    }
     case "version":
-      return `${service} stays on ${from === null ? "its version" : settingValue(from)}: a release can't move a running service to ${settingValue(to)}.`;
+      return `${service} stays on ${versionWords(from)}: a release can't move a running service to ${versionWords(to)}.`;
     case "held-value":
-      return `${service} keeps its own ${field.replace(/^variables\./u, "")}: a release never replaces a value Production holds.`;
+      return `${service} keeps the values it holds: a release never replaces a value Production holds.`;
     case "unsupported":
       return `A release doesn't change ${service}'s ${settingLabel(field)}.`;
   }
 }
 
 /** What no release changes on Production's running service, as a merged setup change says it. */
-const uncarriedWhere = ({ service, to, why }: SettingLeft): string =>
-  why === "version"
-    ? `a release can't move Production's running ${service} to ${settingValue(to)}`
-    : `a release can't make Production's running ${service} ${variantWords(to)}`;
+const uncarriedWhere = ({ service, to, why }: MergedSetup["uncarried"][number]): string => {
+  switch (why) {
+    case "variant":
+      return `a release can't make its running ${service} ${variantWords(to) ?? "another kind"}`;
+    case "version":
+      return `a release can't move its running ${service} to ${versionWords(to)}`;
+  }
+};
 
 /**
  * Where a merged setup change goes, on every surface that says it: only what holds for every merge
  * of one, whether HQ lands it or a person merges one that changes environments. A production's
  * tier is the release it deploys, so its next release takes it, or its first where none stands yet;
- * HQ's verdict on the merge (`setup`) names the services the next release creates and what no
- * release changes on a running service. What a stage does with it depends on how the change
- * merged, which the web is not told, so no surface says it. Nothing while the environments are
- * untold, or for a production outside Mate, which no release here deploys.
+ * HQ's verdict on the merge (`setup`) names the services the next release creates, what no release
+ * changes on a running service, or that it leaves Production as it is; a merge HQ did not judge
+ * still goes out with the next release. Where HQ's reach says no release carries it to Production
+ * (a Git production), it says nothing of Production. What a stage does with it depends on how the
+ * change merged, which the web is not told, so no surface says it. Nothing while the environments
+ * are untold, or for a production outside Mate, which no release here deploys.
  */
 export function setupMergedWhere(
   production: AppProduction | undefined,
-  setup?: MergedSetup | undefined,
+  merged?: SetupMerged | undefined,
 ): string | undefined {
   if (production === "none") return "Production starts with it at its first release";
-  if (production !== "stands") return undefined;
+  if (production !== "stands" || merged?.reach?.production === false) return undefined;
+  const setup = merged?.setup;
+  if (setup?.untouched === true) return "Production doesn't change";
   const adds = setup?.adds ?? [];
-  const uncarried = (setup?.uncarried ?? []).map(uncarriedWhere);
-  const parts = [
-    ...(adds.length > 0
-      ? [`Production gets ${listWords(adds)} with its next release`]
-      : uncarried.length === 0
-        ? ["Production takes it with its next release"]
-        : []),
-    ...uncarried,
-  ];
-  const said = parts.join("; ");
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}`;
+  return [
+    adds.length > 0
+      ? `Production gets ${listWords(adds)} with its next release`
+      : "Production takes it with its next release",
+    ...(setup?.uncarried ?? []).map(uncarriedWhere),
+  ].join("; ");
 }
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";

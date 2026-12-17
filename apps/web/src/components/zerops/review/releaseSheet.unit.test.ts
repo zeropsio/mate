@@ -449,8 +449,8 @@ it("RV-UNTOLD-SAID: A sheet says its parts that run a version no release made wh
   ).toEqual([true, true, false, false, false, false]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |     ...(plan.notCarried ?? []).map(notCarriedSaid), →     ...[],
-it("RV-NOTCARRIED: A reviewed release's sheet names before its press each setting it changes on a service Production runs, then each setting the setup changed that it leaves as Production runs it, and why, in a person's words; breaks: a merged setup change's setting never reaches Production and nothing says so before Release", () => {
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |       return `${service} stays ${runs ?? "as it runs"}: a release can't make a running service ${variantWords(to) ?? "another kind"}.`; →       return `${service} stays ${String(from)}: a release can't make a running service ${String(to)}.`;
+it("RV-NOTCARRIED: A reviewed release's sheet names before its press each setting it changes on a service Production runs, then each setting the setup changed that it leaves as Production runs it, and why, in a person's words, never by a setting's or a variable's own name; breaks: a merged setup change's setting never reaches Production and nothing says so before Release", () => {
   const sha = "a".repeat(40);
   const said = releaseSettingsSaid({
     hash: "b".repeat(64),
@@ -468,22 +468,26 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
     ],
     notCarried: [
       { service: "db", field: "type", from: "single", to: "ha", why: "variant" },
+      { service: "queue", field: "type", from: null, to: "ha", why: "variant" },
       { service: "search", field: "type", from: "8.1", to: "9.0", why: "version" },
       { service: "api", field: "variables.STRIPE_KEY", from: null, to: null, why: "held-value" },
       { service: "api", field: "ports", from: null, to: [{ port: 8080 }], why: "unsupported" },
+      { service: "api", field: "envSecrets", from: null, to: {}, why: "unsupported" },
     ],
   });
   expect(said).toEqual([
-    "Changes cache's eviction policy from allkeys-lru to noeviction and most containers from Zerops' default to 3.",
+    "Changes cache's eviction policy from allkeys-lru to noeviction and maximum containers from the default to 3.",
     "db stays single-node: a release can't make a running service highly available.",
-    "search stays on 8.1: a release can't move a running service to 9.0.",
-    "api keeps its own STRIPE_KEY: a release never replaces a value Production holds.",
+    "queue stays as it runs: a release can't make a running service highly available.",
+    "search stays on version 8.1: a release can't move a running service to version 9.0.",
+    "api keeps the values it holds: a release never replaces a value Production holds.",
     "A release doesn't change api's ports.",
+    "A release doesn't change api's setup settings.",
   ]);
   expect(releaseSettingsSaid(undefined)).toEqual([]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |         ...(owed.length > 0 ? [`${owedSettingsSaid(operation.service, owed)}.`] : []), →         ...[],
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |       const fresh = operation.changes.filter((change) => change.owed !== true); →       const fresh = operation.changes;
 it("RV-OWED: A reviewed release's sheet says in a line of its own each setting it carries again because Production's last release could not write it, apart from the settings the setup changed; breaks: a release quietly retries a setting Production refused, or the person reads it as a new change", () => {
   const said = releaseSettingsSaid({
     hash: "b".repeat(64),
@@ -506,7 +510,7 @@ it("RV-OWED: A reviewed release's sheet says in a line of its own each setting i
     notCarried: [],
   });
   expect(said).toEqual([
-    "Changes cache's most containers from Zerops' default to 3.",
+    "Changes cache's maximum containers from the default to 3.",
     "Changes cache's eviction policy to noeviction (the last release couldn't).",
   ]);
 });

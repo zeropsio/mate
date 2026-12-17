@@ -104,6 +104,13 @@ One word for each thing:
   A change that reached main is **merged**. Its merge says **Adds this change to main**. Squash and commit counts
   belong in the Commits fold. A Board task whose change merged says **Merged** until a production runs it, then
   **Live**; never "On main".
+- A merged **setup change** says where it goes in one set of words: **Production takes it with its next
+  release**, or **Production gets ‹services› with its next release** where it adds them, then what no release
+  changes on a running service ("a release can't make its running db highly available"); **Production doesn't
+  change** where HQ judged it to leave Production's setup as it was; nothing of Production where no release
+  carries setup there. A release's sheet names each setting by a person's name for it (eviction policy,
+  maximum containers), never a setting's or a variable's own name. One owner: `setupMergedWhere` and the
+  setting words in client-runtime's `zerops/phaseWords.ts`.
 - **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
 - **In progress**, **In review**, **Merged**, **Live** — the four ladder stops, in that order; **Backlog** is a
   lane, not a stop. HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in

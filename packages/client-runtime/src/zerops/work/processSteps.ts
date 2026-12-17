@@ -22,7 +22,7 @@ import {
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   STOPPED_WORD,
-  type MergedSetup,
+  type SetupMerged,
   type NamingWords,
   type WorkCellId,
 } from "../phaseWords.ts";
@@ -378,8 +378,8 @@ export type WorkProcess = {
    * where HQ says a release carries it to Production (`reach`).
    */
   readonly setup?: true | undefined;
-  /** HQ's verdict on a merged setup change: what it adds and what no release carries. */
-  readonly setupVerdict?: MergedSetup | undefined;
+  /** What HQ's Work says of a merged setup change: its verdict on the merge and its reach. */
+  readonly setupVerdict?: SetupMerged | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */
