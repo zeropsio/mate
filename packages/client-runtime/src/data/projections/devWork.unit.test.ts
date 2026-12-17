@@ -150,13 +150,13 @@ it("PJ325: A Preview of a many-part application names its part and what it runs;
         kind: "preview",
         mate: ann,
         part: "web",
-        line: ["In review", "Home page film", "version 1"],
+        line: ["In review", "Home page hero", "version 1"],
       }),
     ]),
   );
   expect(work?.previews.map(({ part, runs }) => [part, runs])).toEqual([
     ["deck", "version 1"],
-    ["web", "Home page film · version 1"],
+    ["web", "Home page hero · version 1"],
   ]);
 });
 
