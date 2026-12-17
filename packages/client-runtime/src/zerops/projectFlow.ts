@@ -838,7 +838,7 @@ export function flowVerbLabel(
     case "roll-back":
       return running ? "Rolling back…" : "Roll back to this";
     case "redeploy":
-      return running ? "Redeploying…" : "Run again";
+      return running ? "Running again…" : "Run again";
     case "add-service":
       return running ? "Adding…" : "Add";
   }
