@@ -135,6 +135,7 @@ import {
 import { type ComposerFileAttachment, composerAttachmentRoute } from "../../lib/composerFiles";
 import {
   attachmentUploadKeys,
+  retryFailedAttachmentUploads,
   startAttachmentUpload,
   startFileUpload,
   useAttachmentUploadStore,
@@ -2306,13 +2307,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       if (refusal !== null) {
         event?.preventDefault();
-        // Pictures on their way are no reason to press Send again: the send waits for them.
-        const waitsOnPictures =
-          refusal === "compressing" ||
-          (!noProviderAvailable &&
-            attachmentBlockReason !== null &&
-            sendDisabledReason === attachmentBlockReason &&
-            !attachmentUploadFailed);
+        // Pictures on their way are no reason to press Send again: the send waits for them. Send
+        // over a failed upload tries it again and waits for it, unless another try cannot mend it.
+        const waitsOnUploads =
+          !noProviderAvailable &&
+          attachmentBlockReason !== null &&
+          sendDisabledReason === attachmentBlockReason &&
+          (!attachmentUploadFailed ||
+            retryFailedAttachmentUploads({
+              environmentId,
+              images: composerImages,
+              files: composerFiles,
+            }));
+        const waitsOnPictures = refusal === "compressing" || waitsOnUploads;
         if (activeThreadId !== null && waitsOnPictures) {
           setHeldSend({ threadId: activeThreadId, intent, settingsKey: sendSettingsKey });
         }
@@ -2343,6 +2350,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       attachmentBlockReason,
       attachmentUploadFailed,
       blurMobileComposerAfterSend,
+      composerFiles,
+      composerImages,
+      environmentId,
       isSendDisabled,
       leaveFullComposer,
       noProviderAvailable,

@@ -1526,6 +1526,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       fields: ["WaitingMate.signInNeed", "WaitingMate.reviewCounts"],
     },
   },
+  {
+    // A message's uploads: each picture's and file's state, what a failure says, and which failures
+    // Send tries again before it goes. The composer and the send read these answers.
+    concept: "attachment upload",
+    owner: [`${WEB}/lib/attachmentUploadQueue.ts`, `${WEB}/lib/attachmentUploadState.ts`],
+    answer: ["retryFailedAttachmentUploads", "uploadsSendRetries"],
+    derive: [],
+  },
 ];
 
 export const WIRE_TYPES = OWNER_MAP.flatMap((row) => row.wireTypes ?? []);

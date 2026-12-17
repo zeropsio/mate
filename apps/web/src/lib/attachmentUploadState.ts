@@ -18,6 +18,8 @@ export type AttachmentUploadState =
       readonly status: "failed";
       readonly environmentId: EnvironmentId;
       readonly reason: string;
+      /** Another try cannot mend it (the Mate's disk is full, the file is gone): Send does not retry it. */
+      readonly lasting?: true;
       readonly attachmentId?: string;
       readonly previous?: ReadyAttachmentUpload;
     };
@@ -74,6 +76,25 @@ export function attachmentUploadBlockReason(input: {
     return `${word.charAt(0).toUpperCase()}${word.slice(1)} still uploading`;
   }
   return null;
+}
+
+/**
+ * The failed uploads a press of Send tries again before it goes, or null when one of them another
+ * try cannot mend, so the send stays refused until the person removes it.
+ */
+export function uploadsSendRetries(input: {
+  readonly ids: ReadonlyArray<string>;
+  readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
+  readonly environmentId: EnvironmentId;
+}): string[] | null {
+  const retries: string[] = [];
+  for (const id of input.ids) {
+    const upload = input.uploadsByImageId[id];
+    if (upload?.status !== "failed" || upload.environmentId !== input.environmentId) continue;
+    if (upload.lasting) return null;
+    retries.push(id);
+  }
+  return retries;
 }
 
 export function formatAttachmentUploadProgress(progress: number): string {
