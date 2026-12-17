@@ -18,14 +18,12 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   for everyone: the sentence check, the touched files, the owner map, guard and data-path ledgers,
   the repository's static guards and the replay of new or changed witnesses. T1, typecheck, the web
   build, the server pack, kit render, the runtime cycle ratchet, the lockfile policy, release smoke
-  and the resource monitor's checks run only in CI on `main`, and the change that broke one fixes it
+  and the resource monitor's checks run only in CI, on every pull request and push to `main`, and the change that broke one fixes it
   forward. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
   diff reaches (`t1.ts units`); the whole's gate and CI run the rest. A red `--item` stage stops none
   of the others, so one run names every red; the gate stops at a red sentence check or
-  touched-files check. Before its gate, the landing
-  runs `--fix` and amends what it wrote into the branch's last commit: the formatter on the touched
-  files. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
+  touched-files check. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
 - A check is quiet when green and precise when red. The gate, a package's `typecheck` script

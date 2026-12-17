@@ -49,7 +49,7 @@ or test machinery.
   ledgers, replay of new or changed witnesses). A cheap local check that catches bugs stays even
   when CI repeats it; per-repo placement lives in that repo's testing contract (its `AGENTS.md`
   and testing guide). The whole suite, the builds, whole-tree static analysis, the lockfile policy
-  and release smoke run in CI on `main`, fixed forward by whoever broke them. While developing, run
+  and release smoke run in CI, fixed forward by whoever broke them. While developing, run
   the cases of the units the change reaches, not the whole suite, whose cost belongs to CI.
 - **A bug** first fixes the missing or wrong sentence. Replace a wrong test; add a distinct missing
   behaviour as its own case.

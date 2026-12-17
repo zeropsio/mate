@@ -18,8 +18,9 @@ before the first edit: they bind every change. Claude Code loads them through `C
   [shared testing rules](docs/testing-rules.md) and the [repository testing guide](docs/internals/testing.md).
 - **Main:** a change reaches `main` green and as a working whole: every move of `main` runs the
   hosted web's release, and one that changes what the web is built from deploys it and rebuilds
-  every Mate's web stage. Without permission to push to `main`, open a pull request following
-  [CONTRIBUTING.md](CONTRIBUTING.md).
+  every Mate's web stage. A direct push to `main` runs the gate green first, on the commit rebased
+  onto `origin/main`; on a pull request CI runs it. Without permission to push to `main`, open a
+  pull request following [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Release:** [Release and deploy](docs/operations/release-and-deploy.md).
 
 ## Rules that hold everywhere
