@@ -39,7 +39,7 @@ const check = (http: HttpClient.HttpClient, url: string) =>
 
 // witness: apps/server/src/zerops/frameCheck.logic.ts | return first === "DENY" || first === "SAMEORIGIN" ? `X-Frame-Options: ${options}` : null; → return first === "DENY" ? `X-Frame-Options: ${options}` : null;
 it.effect(
-  "FC-REFUSES: The pane's check GETs the exact address of the Mate's own app, follows its redirects within the project, and answers refuses with the header when the final page sends X-Frame-Options DENY or SAMEORIGIN, frames when it sends neither; breaks: Django's default SAMEORIGIN page reads framed and the pane shows Chrome's broken page",
+  "RH-FRAMEREFUSES: The pane's check GETs the exact address of the Mate's own app, follows its redirects within the project, and answers refuses with the header when the final page sends X-Frame-Options DENY or SAMEORIGIN, frames when it sends neither; breaks: Django's default SAMEORIGIN page reads framed and the pane shows Chrome's broken page",
   () =>
     Effect.gen(function* () {
       const preview = "https://app-2fa4.prg1.zerops.app/";
@@ -68,7 +68,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsFrameCheck.ts | if (next === undefined || own === undefined || !isOwnAddress(next, own)) → if (next === undefined || own === undefined)
 it.effect(
-  "FC-OWN: The check fetches only the Mate's own project's addresses: another host, another project's subdomain, plain http, a port or a redirect out of the project is answered unchecked without (further) fetching; breaks: the Mate server fetches any address a client names, an open fetch into its network",
+  "RH-FRAMEOWN: The check fetches only the Mate's own project's addresses: another host, another project's subdomain, plain http, a port or a redirect out of the project is answered unchecked without (further) fetching; breaks: the Mate server fetches any address a client names, an open fetch into its network",
   () =>
     Effect.gen(function* () {
       const { asked, http } = pages({
@@ -102,7 +102,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/frameCheck.logic.ts | if (ancestors.length > 0) { → if (ancestors.length > 99) {
-it("FC-ANCESTORS: A frame-ancestors directive decides alone: a list naming the pane's origin, its wildcard host or its scheme frames though X-Frame-Options says DENY, while 'self', 'none' or another host refuses with the policy; a report-only policy and a non-HTML answer limit nothing; breaks: a page allowing Mate by CSP reads refused because of a stale X-Frame-Options", () => {
+it("RH-FRAMEANCESTORS: A frame-ancestors directive decides alone: a list naming the pane's origin, its wildcard host or its scheme frames though X-Frame-Options says DENY, while 'self', 'none' or another host refuses with the policy; a report-only policy and a non-HTML answer limit nothing; breaks: a page allowing Mate by CSP reads refused because of a stale X-Frame-Options", () => {
   const csp = (policy: string, xfo: Array<string> = []) =>
     framingRefusal({ ...html, xFrameOptions: xfo, contentSecurityPolicy: [policy] }, MATE);
   assert.strictEqual(

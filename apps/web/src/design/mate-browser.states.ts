@@ -23,7 +23,7 @@ export default {
     {
       id: "frame-refused",
       label: "A Preview whose page refuses to be shown inside Mate",
-      shows: "frame-refused",
+      shows: "target",
     },
     { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },
     { id: "reading", label: "Addresses arriving", shows: "reading" },
