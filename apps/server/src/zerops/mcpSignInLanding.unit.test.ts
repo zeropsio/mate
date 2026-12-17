@@ -300,6 +300,28 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/mcp/McpServers.ts | handOver(flow, landed, refuse).pipe( → Effect.interruptible(handOver(flow, landed, refuse)).pipe(
+it.effect(
+  "RH-SIGNINFINISHING: A landing dropped (the tab closed, the connection lost) while the agent still exchanges its code lets the agent finish, and the client waiting on the sign-in hears that it signed in; breaks: the card reports a sign-in as failed that the agent completed a moment later",
+  () =>
+    Effect.gen(function* () {
+      const { mcp, entered, release } = yield* signingIn;
+      const started = yield* mcp.signIn({ name, threadId });
+      if (started.kind !== "open") return yield* Effect.die("no page");
+      const waiter = yield* Effect.forkChild(
+        mcp.awaitSignIn({ name, flow: started.flow, threadId }),
+      );
+      const shown = yield* Effect.forkChild(mcp.landed(landing("s1", { code: "c1" })));
+      yield* Deferred.await(entered);
+      yield* Effect.forkChild(Fiber.interrupt(shown));
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      yield* Deferred.succeed(release, undefined);
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      const heard = waiter.pollUnsafe();
+      expect(heard === undefined ? "still waiting" : heard._tag).toBe("Success");
+    }),
+);
+
 const codexLogin = ProviderInstanceId.make("codex");
 const codexConfig = "/home/.codex/config.toml";
 
@@ -472,7 +494,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/mcp/McpServers.ts | Effect.andThen(settle(flow)), → Effect.andThen(restore(settle(flow))),
+// witness: apps/server/src/zerops/mcp/McpServers.ts | Effect.andThen(settle(flow)), → Effect.andThen(Effect.interruptible(settle(flow))),
 it.effect(
   "RH-SIGNINHELD: A landing dropped (the tab closed, the connection lost) after the agent stored the token still lets the login's other sessions take it and tells the client waiting on the sign-in that it signed in; breaks: the card reports a stored sign-in as failed and a crewmate keeps asking for one",
   () =>

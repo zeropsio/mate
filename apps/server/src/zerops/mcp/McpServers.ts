@@ -782,11 +782,11 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         return yield* refuse("that address belongs to a different sign-in.");
       }
       flows.delete(flow.id);
-      // Once the token is stored nothing stops the rest: a closed landing tab or a dropped
-      // connection still lets every session take it and the waiter hear the sign-in done. Each
-      // step after the token is bounded.
-      yield* Effect.uninterruptibleMask((restore) =>
-        restore(handOver(flow, landed, refuse)).pipe(
+      // Once the landing is taken nothing stops the rest: a closed landing tab or a dropped
+      // connection still lets the agent store the token, every session take it and the waiter
+      // hear how the sign-in ended. Each step is bounded (relay 10 s, finish 45 s, settle 10 s).
+      yield* Effect.uninterruptible(
+        handOver(flow, landed, refuse).pipe(
           Effect.andThen(settle(flow)),
           Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
         ),
