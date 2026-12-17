@@ -13,14 +13,15 @@ before the first edit: they bind every change. Claude Code loads them through `C
   green; one run names every red. The commit hook formats the staged files.
 - **The gate:** `node scripts/gate-changed.ts` runs the cheap checks scoped to the diff. CI runs
   its stages, T1, typecheck and the builds on every pull request and every push to `main`;
-  running the gate locally before pushing is optional. Other suites and test machinery run only at
+  running it locally before pushing a pull request's branch is optional. Other suites and test machinery run only at
   a maintainer's request (`--tests`). Before test work, read the
   [shared testing rules](docs/testing-rules.md) and the [repository testing guide](docs/internals/testing.md).
 - **Main:** a change reaches `main` green and as a working whole: every move of `main` runs the
   hosted web's release, and one that changes what the web is built from deploys it and rebuilds
-  every Mate's web stage. A direct push to `main` runs the gate green first, on the commit rebased
-  onto `origin/main`; on a pull request CI runs it. Without permission to push to `main`, open a
-  pull request following [CONTRIBUTING.md](CONTRIBUTING.md).
+  every Mate's web stage. A pull request's CI runs the gate; a direct push to `main` goes through
+  the repository's landing, `node scripts/land.ts`, which checks the mate-hq pin and runs the gate
+  ([Release and deploy](docs/operations/release-and-deploy.md)). Without permission to push to
+  `main`, open a pull request following [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Release:** [Release and deploy](docs/operations/release-and-deploy.md).
 
 ## Rules that hold everywhere
