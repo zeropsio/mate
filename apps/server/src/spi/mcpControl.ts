@@ -448,14 +448,32 @@ const NO_SIGN_IN = new ProviderMcpError({
   detail: "This agent can't sign in to MCP servers from Mate.",
 });
 
+/** Servers by name, in the shape a Claude query takes them. */
+type ClaudeServers = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
 /**
- * The servers the MCP tab added to each running Claude query since it started:
- * `setMcpServers` replaces the whole set, so each call carries the earlier ones.
+ * The servers each running Claude query started with (its `mcpServers`: zcp's `zerops`, the
+ * thread's own in-process tools) and the ones the MCP tab added since. `setMcpServers` replaces
+ * every server handed to the query, an in-process one it does not name included, so each call
+ * carries both.
  */
-const claudeAddedServers = new WeakMap<
-  ClaudeMcpQuery,
-  Record<string, Readonly<Record<string, unknown>>>
->();
+const claudeStartServers = new WeakMap<ClaudeMcpQuery, ClaudeServers>();
+const claudeAddedServers = new WeakMap<ClaudeMcpQuery, ClaudeServers>();
+
+/** A Claude query started with these servers: every later change hands them to it again. */
+export const claudeQueryStarted = (query: ClaudeMcpQuery, servers: ClaudeServers): void => {
+  claudeStartServers.set(query, servers);
+};
+
+/**
+ * What a running query is handed: what it started with and what the tab added. A started server
+ * keeps its name: an added one of the same name reaches the next session, which reads it from the
+ * config.
+ */
+const claudeServerSet = (started: ClaudeServers, added: ClaudeServers): ClaudeServers => ({
+  ...added,
+  ...started,
+});
 
 /** One running query hears an added or removed server; one it started with stays to the next. */
 const claudeSetChanged = (
@@ -471,7 +489,8 @@ const claudeSetChanged = (
   const next = { ...added };
   if (change.kind === "removed") delete next[change.name];
   else next[change.name] = change.entry;
-  return fromPromise(() => set.call(query, next)).pipe(
+  const servers = claudeServerSet(claudeStartServers.get(query) ?? {}, next);
+  return fromPromise(() => set.call(query, servers)).pipe(
     Effect.tap(() => Effect.sync(() => claudeAddedServers.set(query, next))),
     Effect.ignore,
   );
