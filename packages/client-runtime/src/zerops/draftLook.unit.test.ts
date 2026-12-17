@@ -402,10 +402,13 @@ it("ZV-DROP-VERSIONVIEW: Drop pressed on the Accepted version's view of a change
   const look = changeReviewLook(record, accepted.number);
   expect(look.revision).toBeUndefined();
   const drop = changeReviewActions(record, look).find(({ press }) => press === "drop");
-  expect(drop?.write).toMatchObject({
-    kind: "close-reviewed-change",
-    expectedVersion: accepted.number,
-    expectedHeads: revision.heads,
-    expectedText: revision.text,
+  expect(drop).toMatchObject({
+    press: "drop",
+    write: {
+      kind: "close-reviewed-change",
+      expectedVersion: accepted.number,
+      expectedHeads: revision.heads,
+      expectedText: revision.text,
+    },
   });
 });
