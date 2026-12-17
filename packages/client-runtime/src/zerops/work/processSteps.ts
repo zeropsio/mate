@@ -15,6 +15,7 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
+import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
@@ -408,6 +409,8 @@ export interface ReleaseProcess {
     | undefined;
   /** Why its failed step failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
+  /** HQ's cause of the failed job its steps draw (`deployCauseOf`): it names the failed step. */
+  readonly finding?: string | undefined;
   /**
    * The surface offers the reader a way out on its failed step (`failedDeployWayOut`): the step is
    * theirs, its presses the surface's own (`ProcessLine`'s `yours`); otherwise a failed step alike
@@ -449,6 +452,8 @@ export interface PutLiveProcess {
   readonly site?: { readonly host: string; readonly url: string } | undefined;
   /** Why a step of its release failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
+  /** HQ's cause of the failed job its release's steps draw (`deployCauseOf`): it names the step. */
+  readonly finding?: string | undefined;
 }
 
 /**
@@ -1381,7 +1386,7 @@ function releaseStepViews(
     const time = fact.at === null ? undefined : reader.clock(fact.at);
     const act =
       fact.name !== "live"
-        ? PROCESS_STEP.rolloutStep(fact.name, fact.state)
+        ? rolloutStepAct(fact.name, fact.state, release.finding)
         : fact.state === "failed"
           ? PROCESS_STEP.notLive
           : release.frontDoor === undefined || release.frontDoor.open
@@ -1439,6 +1444,21 @@ const PUT_LIVE_STEP = {
 } as const;
 
 /**
+ * A release's build, deploy or check step as every surface heads it: by its name and state, but a
+ * build HQ's cause says Zerops never started (`deploy_not_built`) reads Didn't build, never a
+ * build of the person's that failed.
+ */
+function rolloutStepAct(
+  name: "build" | "deploy" | "check",
+  state: RolloutStep["state"],
+  finding: string | undefined,
+): string {
+  return state === "failed" && name === "build" && finding === DEPLOY_NOT_BUILT
+    ? PROCESS_STEP.notBuilt
+    : PROCESS_STEP.rolloutStep(name, state);
+}
+
+/**
  * A first Put it live's steps as its sheet draws them: the reader's press (theirs while it is not
  * pressed, or once it stopped) or who started it, or where it went live once it did; production
  * set up; then its first release's steps in production (`releaseStepViews`' words), its deploy
@@ -1478,7 +1498,7 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
         : fact.state === "done"
           ? step(fact.name, "done", PUT_LIVE_STEP.live, { time })
           : step(fact.name, "waiting", PUT_LIVE_STEP.liveAhead);
-    const act = PROCESS_STEP.rolloutStep(fact.name, fact.state);
+    const act = rolloutStepAct(fact.name, fact.state, run.finding);
     if (fact.state === "failed") return step(fact.name, "failed", act, { cause: run.cause });
     return step(
       fact.name,

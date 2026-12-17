@@ -373,6 +373,8 @@ export const PROCESS_STEP_WORDS = {
   /** A release's step in production before it answers, as HQ names it (`ReleaseStep`). */
   rolloutStep: (name: "build" | "deploy" | "check", state: "done" | "now" | "next" | "failed") =>
     ROLLOUT_STEP_WORDS[name][state],
+  /** A release's build Zerops never started (HQ's `deploy_not_built`): none of its code ran. */
+  notBuilt: "Didn't build",
 } as const;
 
 const ROLLOUT_STEP_WORDS = {

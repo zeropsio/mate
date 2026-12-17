@@ -386,6 +386,8 @@ export function releaseProcessOf(input: {
   readonly failedYours: boolean;
   /** Why it stopped: HQ's reason on what failed, else the release's own. */
   readonly why: string | undefined;
+  /** HQ's cause of the failed job its steps draw (`ReleaseProcess.finding`). */
+  readonly finding?: string | undefined;
   /** The keys added to production's vault for it (`valuesAdded`). */
   readonly added?: ReadonlyArray<string> | undefined;
 }): ReleaseProcess {
@@ -410,6 +412,7 @@ export function releaseProcessOf(input: {
     steps: input.steps,
     ...(input.frontDoor === undefined ? {} : { frontDoor: input.frontDoor }),
     ...(input.why === undefined ? {} : { cause: input.why }),
+    ...(input.finding === undefined ? {} : { finding: input.finding }),
     ...(input.failedYours ? { failedYours: true } : {}),
     ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
   };

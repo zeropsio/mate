@@ -1069,6 +1069,8 @@ function ReleaseSheet(props: {
   readonly rollback?: true;
   /** Why it stopped, where no step says it. */
   readonly why: string | undefined;
+  /** HQ's cause of the failed job its steps draw, which heads the failed step. */
+  readonly finding?: string | undefined;
   readonly reader: ProcessReader;
   /** A write of its own on its way, or the press held: its presses stand disabled. */
   readonly writing: boolean;
@@ -1113,6 +1115,7 @@ function ReleaseSheet(props: {
     // Its failed step is the reader's where they have a way out of it: its presses stand there.
     failedYours: stopped !== undefined && presses.length > 0,
     why: props.why,
+    finding: props.finding,
     added: props.added,
   });
   const onPress = (press: ProcessPress) => props.onPress(press, stopped);
@@ -1566,6 +1569,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       tag={tag}
       titleId={props.titleId}
       why={stops ? (stopReason ?? model.verdict.why) : undefined}
+      finding={props.wayOut?.finding}
       writing={offered && !mayRelease && !asksMate}
     >
       {!listsOut ? null : (

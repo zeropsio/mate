@@ -61,6 +61,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { releaseOfferRows, reviewRowsOf, useReleaseSheetReader } from "~/zerops/useReleaseSheet";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
+import { useReleaseFinding } from "~/zerops/useReleaseWayOut";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 
@@ -161,6 +162,7 @@ export function usePutLiveSheet(groupId: string) {
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
   const site = openFrontDoor(usePlaceAddresses(productionProject).addresses);
   const version = useAtomValue(placeLineAtom(groupId)).production?.version;
+  const finding = useReleaseFinding(flow, production?.release?.tag);
   const placed = environments.tiers.production || release?.releaseTarget !== undefined;
   // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
   const otherSetup =
@@ -341,6 +343,7 @@ export function usePutLiveSheet(groupId: string) {
     parts: creates?.map(({ hostname }) => hostname) ?? [],
     steps: steps.length > 0 ? steps : RELEASE_STEPS_AHEAD,
     tag: production?.release?.tag ?? release?.suggestion,
+    ...(finding === undefined ? {} : { finding }),
     ...(view.at === "live" && site !== undefined
       ? { site: { host: site.host, url: site.url } }
       : {}),

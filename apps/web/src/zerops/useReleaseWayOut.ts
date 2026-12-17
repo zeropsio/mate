@@ -10,6 +10,7 @@
 import { hqNavigation } from "@t3tools/client-runtime/data";
 import { flowVerbKey } from "@t3tools/client-runtime/zerops";
 import {
+  deployCauseOf,
   failedDeployOf,
   notInZerops,
   releaseFailedJob,
@@ -50,6 +51,8 @@ export type ReleaseWayOutFacts = Omit<WayOutFacts, "fixer" | "log" | "mayRenewKe
 /** What a release's failed step reads for its way out. */
 export interface ReleaseWayOut {
   readonly facts: ReleaseWayOutFacts;
+  /** HQ's cause of the failed job its step draws, which heads the step (`useReleaseFinding`). */
+  readonly finding: string | undefined;
   /** *Run again* of its failed deploy, where there is one to ask again. */
   readonly runAgain: ReleaseRunAgain | undefined;
 }
@@ -84,6 +87,17 @@ function useAppProblems(groupId: string | undefined) {
   )?.problems;
 }
 
+/**
+ * HQ's cause of the failed job the release `tag`'s steps draw (`deployCauseOf`): what heads its
+ * failed step (`ReleaseProcess.finding`), on every surface that draws it.
+ */
+export function useReleaseFinding(
+  flow: ZeropsProjectFlow | undefined,
+  tag: string | undefined,
+): string | undefined {
+  return deployCauseOf(useAppProblems(flow?.groupId), failedJobOf(flow, tag));
+}
+
 /** The way out's facts for the release `tag`'s failed step in production. */
 export function useReleaseWayOut(
   flow: ZeropsProjectFlow | undefined,
@@ -103,9 +117,10 @@ export function useReleaseWayOut(
       : null,
   );
   const problems = useAppProblems(flow?.groupId);
+  const finding = useReleaseFinding(flow, tag);
   const [outcome, setOutcome] = useState<FlowVerbOutcome>();
   if (flow === undefined || production === undefined || projectId === undefined)
-    return { facts: NO_FACTS, runAgain: undefined };
+    return { facts: NO_FACTS, finding, runAgain: undefined };
   const notCreated = releaseNotCreated({
     tier: "production",
     releases: flow.releases,
@@ -145,10 +160,11 @@ export function useReleaseWayOut(
     mayRunAgain,
     runAgainHeld,
   };
-  if (again === undefined) return { facts, runAgain: undefined };
+  if (again === undefined) return { facts, finding, runAgain: undefined };
   const { redeploy } = again;
   return {
     facts,
+    finding,
     runAgain: {
       service: redeploy.service,
       running: verbs.pending.has(

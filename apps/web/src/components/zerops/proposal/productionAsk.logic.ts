@@ -238,9 +238,15 @@ export function releaseOfferProcess(input: {
   readonly git: boolean;
   /** Read in someone else's conversation: nothing there is the reader's to press. */
   readonly watching: boolean;
+  /** HQ's cause of the failed job its steps draw (`useReleaseFinding`): it heads the failed step. */
+  readonly finding?: string | undefined;
 }): ReleaseProcess | undefined {
   const { state, steps } = input;
-  const base = { process: "release", tag: input.tag } as const;
+  const base = {
+    process: "release",
+    tag: input.tag,
+    ...(input.finding === undefined ? {} : { finding: input.finding }),
+  } as const;
   const pressed = {
     mayRelease: false,
     released: { by: input.released?.by ?? NOBODY, at: input.released?.at ?? "" },

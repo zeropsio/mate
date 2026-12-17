@@ -394,6 +394,67 @@ it("WSA-PUTLIVE-STEPS: A first Put it live keeps the same rows from ready to its
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   return state === "failed" && name === "build" && finding === DEPLOY_NOT_BUILT →   return state === "failed" && name === "build" && finding !== undefined
+it("WSA-NOTBUILT: A release's failed build step reads Didn't build where HQ's cause of its job says Zerops never started it, and Build failed otherwise, on a release's steps, whoever's they are, and a Put it live's alike, while a failed deploy step keeps its own words; breaks: a build the platform paused is headed Build failed in red, as if the person's code broke it", () => {
+  const failedAt = (step: "build" | "deploy") =>
+    (["build", "deploy", "check", "live"] as const).map((name) => ({
+      name,
+      state: name === step ? ("failed" as const) : ("next" as const),
+      at: name === step ? minutesAgo(1) : null,
+    }));
+  const release = (step: "build" | "deploy", finding: string | undefined, yours: boolean) =>
+    ({
+      process: "release",
+      tag: "v0.4.2",
+      at: "failed",
+      released: { by: dana, at: minutesAgo(3) },
+      mayRelease: true,
+      steps: failedAt(step),
+      finding,
+      failedYours: yours,
+    }) satisfies ReleaseProcess;
+  const putLive = (step: "build" | "deploy", finding: string | undefined) =>
+    ({
+      process: "put-live",
+      mayPress: false,
+      setup: { state: "done" },
+      parts: ["app"],
+      steps: failedAt(step),
+      tag: "v0.1.0",
+      finding,
+    }) satisfies PutLiveProcess;
+  const heading = (process: ReleaseProcess | PutLiveProcess, step: string) => {
+    const view = processSteps(process, reader(dana)).steps.find(({ key }) => key === step);
+    return view?.kind === "person" ? view.title : view?.kind === "step" ? view.act : undefined;
+  };
+  const cases = [
+    [
+      "release, not built",
+      heading(release("build", "deploy_not_built", false), "build"),
+      "Didn't build",
+    ],
+    [
+      "release, theirs, not built",
+      heading(release("build", "deploy_not_built", true), "build"),
+      "Didn't build",
+    ],
+    ["release, code", heading(release("build", "deploy_failed", false), "build"), "Build failed"],
+    ["release, no cause", heading(release("build", undefined, false), "build"), "Build failed"],
+    [
+      "release, deploy",
+      heading(release("deploy", "deploy_not_built", false), "deploy"),
+      "Deploy failed",
+    ],
+    [
+      "Put it live, not built",
+      heading(putLive("build", "deploy_not_built"), "build"),
+      "Didn't build",
+    ],
+    ["Put it live, code", heading(putLive("build", "deploy_failed"), "build"), "Build failed"],
+  ] as const;
+  for (const [name, got, want] of cases) expect([name, got]).toEqual([name, want]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (run.waitsOnReader !== true || !run.mayPress) return steps; →   return steps;
 it("WSA-PUTLIVE-WAITS: A Put it live that stopped at its release's review or for the reader's Continue holds the reader's own step, where the run stopped, before the first step still ahead; breaks: the sheet says it waits for the person and offers nothing to press", () => {
   const ahead = (["build", "deploy", "check", "live"] as const).map((name) => ({

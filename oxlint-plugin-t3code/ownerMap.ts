@@ -793,7 +793,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // facts each reads from the same sources and `wayOutInputOf` alone turns into its input: HQ's
     // finding on the job the step draws (its cause), the key as it is now, what is on its way,
     // HQ's offer of Run again, and the person's own Mate. A release's step reads its facts
-    // through `useReleaseWayOut`.
+    // through `useReleaseWayOut`, and its heading's cause through `useReleaseFinding`.
     concept: "a failed deploy's way out",
     owner: [`${RUNTIME}/flow/wayOut.ts`, `${WEB}/zerops/useReleaseWayOut.ts`],
     answer: [
@@ -801,10 +801,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "deployCauseOf",
       "wayOutInputOf",
       "releaseFailedJob",
+      "DEPLOY_NOT_BUILT",
       "WayOut",
       "WayOutFacts",
       "WayOutPress",
       "useReleaseWayOut",
+      "useReleaseFinding",
       "ReleaseWayOut",
       "ReleaseRunAgain",
       "ReleaseWayOutFacts",

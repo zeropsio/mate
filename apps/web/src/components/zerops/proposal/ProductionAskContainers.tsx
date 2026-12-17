@@ -1,5 +1,6 @@
 import { useAppWork } from "~/zerops/useAppWork";
 import { useProjectRelease } from "~/zerops/projectDoor";
+import { useReleaseFinding } from "~/zerops/useReleaseWayOut";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
 /**
  * The release offer reads HQ's offer, the releases made since the ask with how they ended, and
@@ -158,6 +159,7 @@ export function ReleaseOfferAsk({
   const steps = rolloutStepsOf(production?.release, view.suggestion);
   const { personOf, readerAt } = useReleaseSheetReader();
   const watching = use(ConversationWatchContext);
+  const finding = useReleaseFinding(flow, view.suggestion);
   const process = releaseOfferProcess({
     state: view.state,
     tag: view.suggestion,
@@ -169,6 +171,7 @@ export function ReleaseOfferAsk({
     frontDoor: site && { host: site.host, part: site.service, open: site.open },
     git: offer?.git !== undefined,
     watching,
+    finding,
   });
 
   return (
