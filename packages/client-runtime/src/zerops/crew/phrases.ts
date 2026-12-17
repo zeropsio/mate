@@ -1531,7 +1531,7 @@ export function crewDeliverAsk(
       ...targets,
       "Verify that each named branch is still at the recorded head. Use the existing Draft branch or, for main, create a named Draft branch at that head.",
       edits,
-      'Push the Draft branch to origin. Use zerops_workflow with action="open-change" and then action="describe-change" for the same branch and service. Report the resulting Draft link or the reason you could not open or describe it.',
+      'Push the Draft branch to origin. Use zerops_workflow with action="open-change" and then action="describe-change" handover=true for the same branch and service, since you ship it for my review. Report the resulting Draft link or the reason you could not open or describe it.',
     ].join("\n\n"),
     count: delivery.targets.reduce((count, target) => count + target.pieces.length, 0),
   };
