@@ -1308,6 +1308,76 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     ...(sites === undefined ? {} : { sites }), →     ...(sites === undefined || process.changing === true ? {} : { sites }),
+it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its running copy's Open on its card for its author and a colleague alike and offers no Accept; once handed over it offers its author HQ's Accept beside Open, and while its stage check builds nobody accepts; breaks: a working Draft can be accepted before its Mate hands it over, or the person cannot open what the Mate already shows", () => {
+  const sites = {
+    place: "draft" as const,
+    changed: [
+      {
+        key: "webdev",
+        name: "web",
+        mark: "running" as const,
+        address: {
+          url: "https://webdev-3000.prg1.zerops.app",
+          host: "webdev-3000.prg1.zerops.app",
+          groupId: "app",
+          mateProjectId: "mate",
+        },
+      },
+    ],
+    unchanged: [],
+  };
+  const seen = (
+    answer: Parameters<typeof navigationStandingLiteral>[2],
+    may: Parameters<typeof changeWorkProcess>[1]["presses"],
+    who: ProcessPerson,
+  ) => {
+    const change = { ...navigationStandingLiteral(16, "Weather", answer), authorUserId: "dana" };
+    const standingReader = { mateName: "Lark", userId: who.id, person: () => who.name };
+    const step = changeWorkStep(change, standingReader);
+    const people = changeWorkPeople(
+      change,
+      { accept: who.id === "dana", merge: false, waits: step.waits },
+      standingReader,
+    );
+    const { process } = changeWorkProcess(
+      change,
+      // HQ offers its writes to the reader it answers: a colleague's answer carries no Accept.
+      { step, people, presses: who.id === "dana" ? may : [] },
+      { ...standingReader, mate: lark },
+      { atWork: null },
+    );
+    if (process === null) return "no moment";
+    const card = changeCard(process, reader(who), {
+      number: 16,
+      app: "web",
+      production: false,
+      sites,
+    });
+    const accept = card.presses.some(({ act }) => act === "accept-draft" || act === "accept-merge");
+    return `${card.sites?.changed[0]?.address === undefined ? "no open" : "open"}, ${accept ? "accept" : "no accept"}`;
+  };
+  const ready: Parameters<typeof navigationStandingLiteral>[2] = {
+    ...standingLiterals.ready,
+    next: { who: ["dana"], move: "accept" },
+  };
+  const rows = [
+    [standingLiterals.working, ["drop"]],
+    [ready, ["accept", "drop"]],
+    [standingLiterals.checkingBuilding, ["stop", "drop"]],
+  ] as const;
+  expect(
+    rows.flatMap(([answer, may]) => [dana, rhea].map((who) => seen(answer, may, who))),
+  ).toEqual([
+    "open, no accept",
+    "open, no accept",
+    "open, accept",
+    "open, no accept",
+    "open, no accept",
+    "open, no accept",
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | const tried = process.at === "draft" || process.at === "checking" || process.at === "checked"; → const tried = process.at !== "planning";
 it("WSA205: A change's card says its Mate's main's preview did not build while it is a Draft or accepted short of its merge, never once merged where a Production follows, and offers its Mate's fix only to the person whose Mate it is; breaks: merged work keeps a broken-main line no press of its own can act on, or a colleague is offered to write in a conversation that is not theirs", () => {
   const facts = { number: 11, app: "web", production: true, mainFailed: { parts: ["api"] } };
