@@ -783,6 +783,10 @@ interface CellEvidence {
   readonly refusedIn?: string | undefined;
   /** The repositories of a change touching several already in their `main`. */
   readonly mergedIn?: ReadonlyArray<string> | undefined;
+  /** The repositories of such a change its Merge did not try, behind the refused one. */
+  readonly notTriedIn?: ReadonlyArray<string> | undefined;
+  /** The repositories of such a change whose merge HQ has not learned yet. */
+  readonly unknownIn?: ReadonlyArray<string> | undefined;
   readonly count?: number | undefined;
   readonly progress?: string | undefined;
   readonly stage?:
@@ -1028,14 +1032,20 @@ export const WORK_CELLS = {
               : `${clash} merged into main and clashes with it. Ask ${mate} to bring main in.`,
         );
   },
-  C9: ({ reason, refusedIn, mergedIn }) =>
+  C9: ({ reason, refusedIn, mergedIn, notTriedIn, unknownIn }) =>
     failed(
       "didn’t merge",
       (refusedIn === undefined ? "" : `${refusedIn} didn’t merge. `) +
         (reason ?? "It hasn’t merged.") +
         (mergedIn === undefined
           ? ""
-          : ` ${repoListWords(mergedIn)} ${oneOrMany(mergedIn.length, "is", "are")} already in main.`),
+          : ` ${repoListWords(mergedIn)} ${oneOrMany(mergedIn.length, "is", "are")} already in main.`) +
+        (unknownIn === undefined
+          ? ""
+          : ` Whether ${repoListWords(unknownIn)} merged isn’t known yet.`) +
+        (notTriedIn === undefined
+          ? ""
+          : ` ${repoListWords(notTriedIn)} ${oneOrMany(notTriedIn.length, "wasn’t", "weren’t")} tried; the next Merge takes ${oneOrMany(notTriedIn.length, "it", "them")}.`),
     ),
   C10: () =>
     failed(
