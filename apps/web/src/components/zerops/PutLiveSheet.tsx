@@ -16,6 +16,7 @@ import type {
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useState, type ReactNode, type Ref } from "react";
 
+import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 import type { ElsewhereRepositories, usePutLiveSheet } from "./usePutLiveSheet";
 
@@ -33,9 +34,6 @@ import type { OutsideControl } from "./project/OutsideProduction";
 import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
 import { WorkCardSheet } from "./review/WorkSheet";
 import type { ReviewReleaseRow } from "./review/ZeropsReviewSurface";
-
-/** The sheet's one other answer, beside its press. */
-export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
 
 /** Its project over its title, which opens the project's page. */
 export function ProjectTrail({

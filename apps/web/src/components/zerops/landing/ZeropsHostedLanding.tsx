@@ -1,9 +1,9 @@
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/spinner";
-import { useSyncExternalStore } from "react";
+import { Suspense, useSyncExternalStore } from "react";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { zeropsHqLoginUrl, type ZeropsHqPrompt, type ZeropsHqPrompts } from "~/zerops/zeropsHq";
-import { ZeropsProjectsPage } from "../ZeropsProjectsPage";
+import { appLazy } from "~/lib/appChunks";
 import { ZeropsDeviceLoginWait } from "./ZeropsDeviceLoginWait";
 import {
   ZeropsFrameWait,
@@ -19,6 +19,11 @@ import { Text } from "~/components/ui/text";
  */
 const HQ_FIRST_HEIGHT = { login: 726, register: 936 } as const;
 
+/** The projects page's code loads once signed in: the signed-out landing never draws it. */
+const ZeropsProjectsPage = appLazy(() =>
+  import("../ZeropsProjectsPage").then((module) => ({ default: module.ZeropsProjectsPage })),
+);
+
 const TITLE = "Sign in to Mate";
 const DESCRIPTION = "Mates are coding agents that build and ship your apps on Zerops.";
 
@@ -27,7 +32,12 @@ export function ZeropsHostedLanding() {
   const { status, signOut, verifyAgain, retrying, zeropsHq } = useZeropsSession();
   // A server render reads the prompt as the browser would: nothing differs before hydration.
   const prompt = useSyncExternalStore(zeropsHq.subscribe, zeropsHq.state, zeropsHq.state);
-  if (status === "signed-in") return <ZeropsProjectsPage />;
+  if (status === "signed-in")
+    return (
+      <Suspense fallback={<ZeropsFrameWait label="Reading your projects" signedIn />}>
+        <ZeropsProjectsPage />
+      </Suspense>
+    );
   if (status === "loading")
     return <ZeropsFrameWait label="Checking your Zerops account…" signedIn={false} />;
   if (status === "unavailable")

@@ -53,7 +53,7 @@ import {
 } from "./WorkSheet";
 import { pipelineOfSearch } from "~/zerops/pipelineSearch";
 
-import { isField, keyStaysInReview, pressesPrimary, reviewOrigin } from "./ZeropsReview.logic";
+import { isField, keyStaysInReview, pressesPrimary, reviewOrigin } from "./reviewKeys.logic";
 
 const ReviewPortal = gatedPortal(DialogPrimitive.Portal);
 

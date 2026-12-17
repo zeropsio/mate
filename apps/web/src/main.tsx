@@ -76,8 +76,9 @@ window.addEventListener("vite:preloadError", (event) => {
 });
 
 // The surfaces of what the person opened load once the page settles (`appChunks.ts`). A desktop
-// window's bundle is its own files, never replaced under it.
-if (!isElectron) warmAppChunksAfterSettling();
+// window's bundle is its own files, never replaced under it. A dev server serves each surface as
+// its modules, one request each, on the page's one connection: there a surface loads when opened.
+if (!isElectron && !import.meta.env.DEV) warmAppChunksAfterSettling();
 
 // The hosted client's worker keeps its page for offline loads and its chunks for open tabs
 // (`appShell/appShellClient.ts`).

@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import type { OpenCommandPaletteDialog } from "~/components/CommandPalette";
+import type { OpenCommandPaletteDialog } from "~/components/CommandPaletteDialog";
 import type { EvidenceFixture } from "./mount";
 
 export type CommandPaletteProps = ComponentProps<typeof OpenCommandPaletteDialog>;

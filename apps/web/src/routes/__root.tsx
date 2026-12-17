@@ -38,7 +38,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppDisplayName } from "../branding.logic";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
-import { BrowserOverAppHost } from "../components/zerops/mateBrowser/MateBrowser";
+import { BrowserOverAppHost } from "../components/zerops/mateBrowser/BrowserOverAppHost";
 import { Loading } from "../components/ui/loading";
 import { CommandPalette } from "../components/CommandPalette";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
@@ -87,7 +87,7 @@ import {
   useRouteGateInputs,
 } from "./-environmentTargets";
 import { mateNoticeVoice, settlesQuietly } from "../zerops/mateNoticeVoice";
-import { MateLinkStage } from "../components/zerops/MateLinkStage";
+import { LazyLinkStage } from "../components/zerops/MateLinkStageLazy";
 import { RouteStandIn } from "../components/zerops/RouteStandIn";
 import { OpenMateRouteProvider, useOpenMate } from "../threadRoutes";
 import { RouteGateView } from "./-routeGate";
@@ -97,7 +97,7 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { validatePipelineSearch } from "~/zerops/pipelineSearch";
-import { PipelineDialogHost } from "~/components/zerops/pipeline/PipelineDialog";
+import { PipelineDialogHost } from "~/components/zerops/pipeline/PipelineDialogHost";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { Text } from "~/components/ui/text";
@@ -356,7 +356,7 @@ function SignedInRootRouteView() {
                 stage={
                   gate.kind === "wait" ||
                   (gate.kind === "unavailable" && gate.reachability !== null) ? (
-                    <MateLinkStage
+                    <LazyLinkStage
                       readPending={!gateInputs.conversationHeld}
                       threadKey={
                         routeThreadRef === null ? undefined : scopedThreadKey(routeThreadRef)

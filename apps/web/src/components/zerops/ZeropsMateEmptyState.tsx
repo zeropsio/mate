@@ -33,6 +33,7 @@ import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { KnownMessage } from "@t3tools/client-runtime/zerops/knowledge";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
+  Suspense,
   Fragment,
   useEffect,
   useCallback,
@@ -81,7 +82,13 @@ import { restartLine } from "~/zerops/restartLine";
 import { ArrivalSwap } from "./ArrivalSwap";
 import { ArrivalRuntimesLine } from "./ZeropsArrivalSteps";
 import { MateFace, type MateFaceProps } from "./primitives";
-import { ZeropsAgentSignIn } from "./ZeropsAgentSignIn";
+import { appLazy } from "~/lib/appChunks";
+import { Loading } from "~/components/ui/loading";
+
+/** The agents' sign-in (`ZeropsAgentSignIn.tsx`) loads where a Mate offers it. */
+const ZeropsAgentSignIn = appLazy(() =>
+  import("./ZeropsAgentSignIn").then((module) => ({ default: module.ZeropsAgentSignIn })),
+);
 
 export function ZeropsMateEmptyState({
   environmentId,
@@ -241,7 +248,9 @@ export function useMateEmptyState({
           : { state: waiting ? "starting" : "ready", addedBy: nameOf(stoppedBy) ?? null },
     signIn:
       agentAuth === null || !offersSignIn ? null : (
-        <ZeropsAgentSignIn environmentId={environmentId} mateName={mate.name} />
+        <Suspense fallback={<Loading label="The sign-in" />}>
+          <ZeropsAgentSignIn environmentId={environmentId} mateName={mate.name} />
+        </Suspense>
       ),
     signInStanding: standing,
     agentReady,

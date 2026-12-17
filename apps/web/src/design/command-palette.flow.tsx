@@ -1,4 +1,4 @@
-import { OpenCommandPaletteDialog } from "~/components/CommandPalette";
+import { OpenCommandPaletteDialog } from "~/components/CommandPaletteDialog";
 
 import { commandPaletteFixtures, type CommandPaletteProps } from "./command-palette.fixtures";
 import states from "./command-palette.states";
