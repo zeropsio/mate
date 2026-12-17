@@ -33,18 +33,22 @@ type LoginStartError = CodexErrors.CodexAppServerError | ProviderMcpError;
  * `mcpServer/oauthLogin/completed` names the server, so the login under way is the one it ends.
  * A press while a login is pending joins it: same address, same ending. Once its landing is
  * handed over (the finish starts, after the relay), a press joins only its ending: the address
- * is used up, and a fresh login meanwhile would take the landed one's completion. Codex itself starts
- * another login for a server whose login is pending, with its own listener, and ends each on its
- * own, a login timed out included (rust-v0.177.1 app-server/src/request_processors/mcp_processor.rs
- * 327–381; rmcp-client/src/perform_oauth_login.rs 747–748, 813–816), so a second Codex login
- * would let the first one's ending answer the second.
+ * is used up, and a fresh login meanwhile would take the landed one's completion. Codex itself
+ * starts another login for a server whose login is pending, with its own listener, and ends each
+ * on its own, a login timed out included (rust-v0.177.1
+ * app-server/src/request_processors/mcp_processor.rs 327–381;
+ * rmcp-client/src/perform_oauth_login.rs 747–748, 813–816), so a second Codex login would let the
+ * first one's ending answer the second.
  *
  * A login's request runs in `scope`, past a press that stops waiting: the login it starts is
  * still known by its address when the next press comes. Codex bounds only the wait for the
  * browser, not the setup before it (rmcp-client/src/perform_oauth_login.rs 236–283) nor the token
  * exchange after it (826–853): a login whose request runs past a press's limit, or whose finish
- * gives up on its ending, is dropped, so the next press starts a fresh one. When the session
- * ends, every login still pending ends as failed: nothing will complete it.
+ * gives up on its ending, is dropped, so the next press starts a fresh one. One limit stays: a
+ * login dropped after a hang may still end inside Codex, and since its completion names only the
+ * server, it can end a fresh login started meanwhile; only a `loginId`, absent from the imported
+ * package's generated schema, would make the match exact. When the session ends, every login
+ * still pending ends as failed: nothing will complete it.
  */
 export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
   client: CodexClient.CodexAppServerClient["Service"],
