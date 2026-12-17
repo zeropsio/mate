@@ -545,8 +545,13 @@ export interface ReleaseEndedEvent {
   readonly rollbackOf?: string;
   /** When HQ made the release. */
   readonly taggedAt: string;
-  /** When it ended, as far as the flow says: its deploy's end, else when HQ made it. */
+  /** When it ended, as far as the flow says, to place it: its deploy's end, else when HQ made it. */
   readonly endedAt: string;
+  /**
+   * A live one: when it went live, only where the flow knows it (its own rollout's or deploys'
+   * end); absent where `endedAt` is a placement only.
+   */
+  readonly liveAt?: string;
   /** A failed one's cause in a clause, where the flow knows it: "db could not be created". */
   readonly cause: string | undefined;
   /** A failed one: the release production still runs, where an earlier one does. */

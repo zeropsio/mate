@@ -13,14 +13,14 @@ import { releaseLiveAt } from "./releaseEnded.ts";
 /** The recorded release that brought a change to production, and when it landed there. */
 export interface ChangeLiveRelease {
   readonly tag: string;
-  /** When its deploy there ended; absent where HQ said no time. */
+  /** When it went live there (`releaseLiveAt`); absent where the flow knows no moment. */
   readonly at?: string;
 }
 
 /** Attach a recorded deploy time to the release HQ names in the Work verdict. */
 export function changeLiveRelease(
   work: HqChange["work"],
-  ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "endedAt">>,
+  ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "liveAt">>,
 ): ChangeLiveRelease | undefined {
   const tag = work?.stands?.liveIn;
   if (work?.state !== "live" || tag == null) return undefined;

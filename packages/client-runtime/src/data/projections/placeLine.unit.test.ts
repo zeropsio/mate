@@ -160,6 +160,7 @@ it("PJ-LIVESINCE: Production runs the release it serves since that release went 
         outcome: "live",
         taggedAt: endedAt,
         endedAt,
+        liveAt: endedAt,
         cause: undefined,
         stillRuns: undefined,
       })),
