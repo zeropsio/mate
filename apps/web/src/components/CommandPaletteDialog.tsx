@@ -124,7 +124,7 @@ import {
 import type { Project } from "../types";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
-import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "./CommandPalette";
+import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "./appearanceOptions";
 
 const selectCommandPaletteSortOrders = (settings: ClientSettings) => ({
   sidebarProjectSortOrder: settings.sidebarProjectSortOrder,

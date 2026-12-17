@@ -2,7 +2,6 @@
 
 import { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import {
   Suspense,
   useCallback,
@@ -30,27 +29,12 @@ import { CommandDialog } from "./ui/command";
 import { ComposerHandleContext } from "../composerHandleContext";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
 import { noticeDoor } from "~/lib/notices";
+import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "./appearanceOptions";
 
 /** The palette itself (`CommandPaletteDialog.tsx`): its code loads on its first opening. */
 const CommandPaletteDialog = appLazy(() =>
   import("./CommandPaletteDialog").then((module) => ({ default: module.CommandPaletteDialog })),
 );
-
-export const APPEARANCE_OPTIONS = [
-  { mode: "system", label: "System", icon: MonitorIcon },
-  { mode: "light", label: "Light", icon: SunIcon },
-  { mode: "dark", label: "Dark", icon: MoonIcon },
-] as const;
-
-export function notifyThemeSaveFailure(): void {
-  noticeDoor.add(
-    noticeDoor.stacked({
-      type: "error",
-      title: "Couldn't save the appearance",
-      description: "Try again.",
-    }),
-  );
-}
 
 const OVERLAY_MODE_BY_COMMAND = {
   "commandPalette.toggle": "command",
