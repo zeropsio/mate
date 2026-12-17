@@ -791,21 +791,31 @@ const codexReload = (runtimes: ReadonlyArray<CodexMcpRuntime>, name: string): Mc
   });
 
 /**
- * `codexReload` after a sign-in: each session answers once its server `name` came back ready
- * from the reload, armed before it, since the reload answers before the rebuild. Until then the
- * session's status still reads needs-auth.
+ * `codexReload` after a sign-in. A session whose server still asks for one (`ASKING`) answers once
+ * that server came back ready from the reload, armed before it, since the reload answers before
+ * the rebuild; until then its status still reads needs-auth. Any other session (the server off
+ * or missing there) is reloaded without a wait: its server never comes back ready from it.
  */
 const codexReloadSignedIn = (runtimes: ReadonlyArray<CodexMcpRuntime>, name: string): McpRefresh =>
   refreshEach(
     runtimes,
-    ({ reloadMcpServers: reload, mcpReadiness: readiness }) =>
-      reload === undefined || readiness === undefined
-        ? (reload ?? Effect.void)
-        : Effect.acquireUseRelease(
-            readiness.arm(name),
-            ({ ready }) => reload.pipe(Effect.andThen(ready)),
-            ({ disarm }) => disarm,
-          ),
+    (runtime) => {
+      const { reloadMcpServers: reload, mcpReadiness: readiness } = runtime;
+      if (reload === undefined) return Effect.void;
+      if (readiness === undefined) return reload;
+      return codexStatus(runtime).pipe(
+        Effect.flatMap((servers) => {
+          const server = servers?.find((candidate) => candidate.name === name);
+          return server === undefined || !ASKING.includes(server.state)
+            ? reload
+            : Effect.acquireUseRelease(
+                readiness.arm(name),
+                ({ ready }) => reload.pipe(Effect.andThen(ready)),
+                ({ disarm }) => disarm,
+              );
+        }),
+      );
+    },
     { agent: "codex", server: name },
   );
 

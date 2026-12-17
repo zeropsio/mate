@@ -9,6 +9,7 @@ import {
   codexMcpControl,
   codexMcpStartupSettled,
   loopbackRedirect,
+  makeCodexMcpReadiness,
   mcpSessionId,
   openCodeMcpControl,
   signingLogin,
@@ -298,5 +299,52 @@ it.effect(
       running.record = {};
       running.session = codexSession(threadId, false).session;
       expect([whileRunning, yield* started.live]).toEqual([true, false]);
+    }),
+);
+
+// witness: apps/server/src/spi/mcpControl.ts | return server === undefined || !ASKING.includes(server.state) → return server === undefined
+it.effect(
+  "SP-CODEXOFFWAIT: After a Codex sign-in, a session of the login whose server is off is reloaded without waiting for that server to come back, while one whose server still asks for a sign-in is waited on; breaks: every sign-in on a login with a crewmate that has the server off answers 10 seconds late",
+  () =>
+    Effect.gen(function* () {
+      const reloads: string[] = [];
+      const session = (id: string, runtimeStatus: string) => {
+        const readiness = makeCodexMcpReadiness();
+        const runtime: CodexMcpRuntime = {
+          listMcpServers: Effect.succeed({ data: [{ name: "figma", runtimeStatus }] }),
+          reloadMcpServers: Effect.sync(() => {
+            reloads.push(id);
+          }),
+          mcpReadiness: readiness,
+          loginMcpServer: () =>
+            Effect.succeed({
+              authorizationUrl: signIn("http://127.0.0.1:40123/callback"),
+              completed: Effect.void,
+              settled: Effect.void,
+            }),
+        };
+        return { id, runtime, profiled: id !== "signing", readiness };
+      };
+      const sessions = [
+        session("signing", "authenticationRequired"),
+        session("off", "disabled"),
+        session("asking", "authenticationRequired"),
+      ];
+      const control = codexMcpControl({
+        get: (id) => sessions.find((each) => each.id === id),
+        all: () => sessions,
+      });
+      const started = yield* control.signIn!(ThreadId.make("signing"), "figma", undefined);
+      if (started.kind === "signed-in") return yield* Effect.die("no sign-in to finish");
+      const refreshed = yield* Effect.forkChild(started.refresh);
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      const beforeAsking = refreshed.pollUnsafe();
+      yield* sessions[2]!.readiness.heard({ name: "figma", status: "ready" });
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      expect([reloads.toSorted(), beforeAsking, refreshed.pollUnsafe()?._tag]).toEqual([
+        ["asking", "off"],
+        undefined,
+        "Success",
+      ]);
     }),
 );
