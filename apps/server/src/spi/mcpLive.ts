@@ -18,7 +18,7 @@
  *
  * @module spi/mcpLive
  */
-import type { ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,14 +28,45 @@ import { ProviderRegistry } from "../provider/Services/ProviderRegistry.ts";
 import {
   type McpConfigChange,
   type McpLiveServer,
+  type McpRefresh,
+  type McpSignedIn,
   type McpSignInStart,
   NOT_RUNNING,
+  type ProviderAdapterMcp,
   ProviderMcpError,
+  signingLogin,
 } from "./mcpControl.ts";
 
 export * from "./mcpControl.ts";
 
 // ── Routing ──────────────────────────────────────────────────────────────
+
+/**
+ * Whose sign-in: the login (provider instance) `instanceId`'s, through the
+ * conversation's session when it runs on that login and through any running
+ * session of it otherwise; with no `instanceId`, the conversation's login's.
+ */
+export interface McpSignInTarget {
+  readonly name: string;
+  readonly threadId: ThreadId | undefined;
+  readonly instanceId: ProviderInstanceId | undefined;
+}
+
+/**
+ * What one login's running sessions report. Each login keeps its own token
+ * store: a Claude login its own `CLAUDE_CONFIG_DIR`, OpenCode its own home,
+ * a Codex login a shadow home whose `.credentials.json` is linked to the
+ * shared home's only when that file existed as the shadow was laid
+ * (`materializeCodexShadowHome`), so no two logins are known to share one.
+ */
+export interface McpLoginLive {
+  readonly instanceId: ProviderInstanceId;
+  readonly driver: ProviderDriverKind;
+  /** Whether it signs in to a server from Mate (`ProviderAdapterMcp.signIn`). */
+  readonly signs: boolean;
+  /** Each running session's servers, once per shared connection. */
+  readonly sessions: ReadonlyArray<ReadonlyArray<McpLiveServer>>;
+}
 
 /** The live side of the MCP tab, across every configured provider instance. */
 export class McpLive extends Context.Service<
@@ -54,17 +85,26 @@ export class McpLive extends Context.Service<
       name: string,
       enabled: boolean,
     ) => Effect.Effect<void, ProviderMcpError>;
-    /** Starts the thread's agent's sign-in to a server (`ProviderAdapterMcp.signIn`). */
+    /** Every login with a running session here, each with what its sessions report. */
+    readonly statusAll: Effect.Effect<ReadonlyArray<McpLoginLive>>;
+    /** The login the thread's running session runs on; `undefined` when none runs. */
+    readonly instanceOf: (threadId: ThreadId) => Effect.Effect<ProviderInstanceId | undefined>;
+    /** Starts a login's own sign-in to a server (`ProviderAdapterMcp.signIn`). */
     readonly signIn: (
-      threadId: ThreadId,
-      name: string,
+      target: McpSignInTarget,
       redirectUri: string | undefined,
     ) => Effect.Effect<
-      { readonly driver: ProviderDriverKind; readonly started: McpSignInStart | "signed-in" },
+      {
+        readonly instanceId: ProviderInstanceId;
+        readonly started: McpSignInStart | McpSignedIn;
+      },
       ProviderMcpError
     >;
-    /** Drops the thread's agent's sign-in to a server (`ProviderAdapterMcp.signOut`). */
-    readonly signOut: (threadId: ThreadId, name: string) => Effect.Effect<void, ProviderMcpError>;
+    /**
+     * Drops a login's sign-in to a server (`ProviderAdapterMcp.signOut`): the
+     * refresh of its other sessions, to run after.
+     */
+    readonly signOut: (target: McpSignInTarget) => Effect.Effect<McpRefresh, ProviderMcpError>;
     /** The drivers installed here, each once: the agents an added server is written for. */
     readonly installedDrivers: Effect.Effect<ReadonlyArray<ProviderDriverKind>>;
     /** Every running session of every instance of `driver`, best effort. */
@@ -98,6 +138,27 @@ export const layer = Layer.effect(
       }
       return undefined;
     });
+    /**
+     * Runs `act` through the login the target names: the conversation's
+     * session where it runs on that login, else any running session of it.
+     */
+    const throughLogin = <A>(
+      target: McpSignInTarget,
+      act: (
+        hook: ProviderAdapterMcp,
+        threadId: ThreadId | undefined,
+      ) => Effect.Effect<A, ProviderMcpError>,
+    ) =>
+      Effect.gen(function* () {
+        const own = target.threadId === undefined ? undefined : yield* running(target.threadId);
+        const signing = signingLogin(target, own, yield* registry.listInstances);
+        const hook = signing?.login.adapter.mcp;
+        if (signing === undefined || hook === undefined) return yield* NOT_RUNNING;
+        return {
+          instanceId: signing.login.instanceId,
+          value: yield* act(hook, signing.threadId),
+        };
+      });
     const hookOf = (threadId: ThreadId) =>
       running(threadId).pipe(
         Effect.flatMap((instance) =>
@@ -123,33 +184,53 @@ export const layer = Layer.effect(
         hookOf(threadId).pipe(
           Effect.flatMap((hook) => answeredInTime(hook.setEnabled(threadId, name, enabled))),
         ),
-      signIn: (threadId, name, redirectUri) =>
-        Effect.gen(function* () {
-          const instance = yield* running(threadId);
-          const signIn = instance?.adapter.mcp?.signIn;
-          if (instance === undefined || instance.adapter.mcp === undefined) {
-            return yield* NOT_RUNNING;
-          }
-          if (signIn === undefined) {
-            return yield* new ProviderMcpError({
-              detail: "This agent can't sign in to MCP servers from Mate.",
-            });
-          }
-          const started = yield* answeredInTime(signIn(threadId, name, redirectUri));
-          return { driver: instance.driverKind, started };
-        }),
-      signOut: (threadId, name) =>
-        hookOf(threadId).pipe(
-          Effect.flatMap((hook) =>
-            hook.signOut === undefined
-              ? Effect.fail(
-                  new ProviderMcpError({
-                    detail: "This agent can't sign out of MCP servers from Mate.",
-                  }),
-                )
-              : answeredInTime(hook.signOut(threadId, name)),
+      statusAll: registry.listInstances.pipe(
+        Effect.flatMap((instances) =>
+          Effect.forEach(
+            instances,
+            (instance) => {
+              const hook = instance.adapter.mcp;
+              if (hook === undefined) return Effect.succeed<McpLoginLive[]>([]);
+              return Effect.map(hook.statusAll, (sessions): McpLoginLive[] =>
+                sessions.length === 0
+                  ? []
+                  : [
+                      {
+                        instanceId: instance.instanceId,
+                        driver: instance.driverKind,
+                        signs: hook.signIn !== undefined,
+                        sessions,
+                      },
+                    ],
+              );
+            },
+            { concurrency: "unbounded" },
           ),
         ),
+        Effect.map((logins) => logins.flat()),
+      ),
+      instanceOf: (threadId) =>
+        running(threadId).pipe(Effect.map((instance) => instance?.instanceId)),
+      signIn: (target, redirectUri) =>
+        throughLogin(target, (hook, threadId) =>
+          hook.signIn === undefined
+            ? Effect.fail(
+                new ProviderMcpError({
+                  detail: "This agent can't sign in to MCP servers from Mate.",
+                }),
+              )
+            : answeredInTime(hook.signIn(threadId, target.name, redirectUri)),
+        ).pipe(Effect.map(({ instanceId, value }) => ({ instanceId, started: value }))),
+      signOut: (target) =>
+        throughLogin(target, (hook, threadId) =>
+          hook.signOut === undefined
+            ? Effect.fail(
+                new ProviderMcpError({
+                  detail: "This agent can't sign out of MCP servers from Mate.",
+                }),
+              )
+            : answeredInTime(hook.signOut(threadId, target.name)),
+        ).pipe(Effect.map(({ value }) => value)),
       installedDrivers: providers.getProviders.pipe(
         Effect.map((snapshots) => [
           ...new Set(snapshots.filter((snapshot) => snapshot.installed).map((s) => s.driver)),

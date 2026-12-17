@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { McpServerName, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import { McpServerName, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -15,7 +15,7 @@ import * as ServerConfig from "../config.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { McpLive } from "../spi/mcpLive.ts";
+import { McpLive, type McpSignInTarget } from "../spi/mcpLive.ts";
 import * as McpServers from "./mcp/McpServers.ts";
 import { resolveZeropsEnvironment } from "./ZeropsEnvironment.ts";
 
@@ -24,26 +24,49 @@ const page = `${origin}/mcp/oauth/callback`;
 const name = McpServerName.make("figma");
 const threadId = ThreadId.make("thread-1");
 
-/** The service on a Zerops container with a public origin, its agent's sign-in held open. */
+const mainLogin = ProviderInstanceId.make("claudeAgent");
+
+/**
+ * The service on a Zerops container with a public origin, its agent's sign-in held open at its
+ * landing (`entered`, `release`), and the start of the `held` login's sign-in held until `started`.
+ */
 const signingIn = Effect.gen(function* () {
   const entered = yield* Deferred.make<void>();
   const release = yield* Deferred.make<void>();
+  const starting = yield* Deferred.make<void>();
+  const started = yield* Deferred.make<void>();
   let state = 0;
+  /** Whether the session each sign-in runs through still runs. */
+  const session = { runs: true };
+  /** Each sign-in the service asked an agent to start. */
+  const targets: McpSignInTarget[] = [];
+  /** The login whose sign-in start is held. */
+  const held: { instanceId: ProviderInstanceId | undefined } = { instanceId: undefined };
   const live = Layer.mock(McpLive)({
     installedDrivers: Effect.succeed([]),
     status: () => Effect.succeed(undefined),
-    signIn: () =>
-      Effect.sync(() => {
+    statusAll: Effect.succeed([]),
+    instanceOf: () => Effect.succeed(mainLogin),
+    signIn: (target) =>
+      Effect.gen(function* () {
+        targets.push(target);
+        if (held.instanceId !== undefined && target.instanceId === held.instanceId) {
+          yield* Deferred.succeed(starting, undefined);
+          yield* Deferred.await(started);
+        }
         state += 1;
         const authorize = new URL("https://figma.example/oauth/authorize");
         authorize.searchParams.set("redirect_uri", page);
         authorize.searchParams.set("state", `s${String(state)}`);
         return {
-          driver: ProviderDriverKind.make("claudeAgent"),
+          instanceId: target.instanceId ?? mainLogin,
           started: {
+            kind: "open" as const,
             url: authorize.href,
             finish: () =>
               Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release))),
+            live: Effect.sync(() => session.runs),
+            refresh: Effect.void,
           },
         };
       }),
@@ -74,7 +97,7 @@ const signingIn = Effect.gen(function* () {
       ),
     ),
   );
-  return { mcp, entered, release };
+  return { mcp, entered, release, targets, session, held, starting, started };
 });
 
 const landing = (state: string, query: Readonly<Record<string, string>>) => {
@@ -111,5 +134,45 @@ it.effect(
       yield* TestClock.adjust("12 minutes");
       const heard = yield* Fiber.await(refusedWaiter);
       expect(Exit.isFailure(heard) ? Cause.squash(heard.cause) : heard).toBe(refused);
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | (flow) => flow.name === input.name && flow.instanceId === instanceId, → (flow) => flow.name === input.name && flow.instanceId !== instanceId,
+it.effect(
+  "RH-SIGNINJOIN: Sign in for a login no conversation runs signs that login in, a second press while its sign-in waits answers with the same page rather than starting another, and a press after the session it ran through ended starts a new one; breaks: the first page's landing is refused as another sign-in's, a crew's login can't be signed in, or a press keeps handing out a dead page",
+  () =>
+    Effect.gen(function* () {
+      const { mcp, targets, session } = yield* signingIn;
+      const crew = ProviderInstanceId.make("codex-crew");
+      const first = yield* mcp.signIn({ name, instanceId: crew });
+      const again = yield* mcp.signIn({ name, instanceId: crew });
+      expect(again).toEqual(first);
+      expect(targets).toEqual([{ name, threadId: undefined, instanceId: crew }]);
+      session.runs = false;
+      const fresh = yield* mcp.signIn({ name, instanceId: crew });
+      expect([fresh.kind === "open" && first.kind === "open" && fresh.flow !== first.flow]).toEqual(
+        [true],
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | const key = `${instanceId}\u0000${name}`; → const key = name;
+it.effect(
+  "RH-SIGNINLOCK: A press for a login and server made while that sign-in still starts waits for it and joins it, while a press for another login of the same server goes ahead; breaks: two sign-ins race and the first page's landing is refused, or one login's slow start holds every other",
+  () =>
+    Effect.gen(function* () {
+      const { mcp, targets, held, starting, started } = yield* signingIn;
+      const crew = ProviderInstanceId.make("codex-crew");
+      held.instanceId = crew;
+      const other = ProviderInstanceId.make("codex-other");
+      const first = yield* Effect.forkChild(mcp.signIn({ name, instanceId: crew }));
+      yield* Deferred.await(starting);
+      const second = yield* Effect.forkChild(mcp.signIn({ name, instanceId: crew }));
+      const elsewhere = yield* Effect.forkChild(mcp.signIn({ name, instanceId: other }));
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      expect(elsewhere.pollUnsafe()?._tag).toBe("Success");
+      yield* Deferred.succeed(started, undefined);
+      expect(yield* Fiber.join(second)).toEqual(yield* Fiber.join(first));
+      expect(targets.map((target) => target.instanceId)).toEqual([crew, other]);
     }),
 );

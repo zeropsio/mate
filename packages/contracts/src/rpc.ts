@@ -194,6 +194,7 @@ import {
   McpServerAwaitSignInInput,
   McpServerSignIn,
   McpServerSignInInput,
+  McpServerSignOutInput,
   McpServerUpdateInput,
   McpServersError,
   McpServersList,
@@ -559,7 +560,7 @@ const WsMcpServersUpdateRpc = Rpc.make(WS_METHODS.mcpServersUpdate, {
 });
 
 const WsMcpServersSignOutRpc = Rpc.make(WS_METHODS.mcpServersSignOut, {
-  payload: McpServerTargetInput,
+  payload: McpServerSignOutInput,
   success: McpServersList,
   error: McpServersRpcError,
 });
