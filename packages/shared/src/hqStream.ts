@@ -1,6 +1,7 @@
 import { MateHealth, ZeropsUserId } from "@t3tools/contracts";
 import { MateAttention as HqAttentionValue } from "@t3tools/contracts";
 import { HqProblem } from "./hqProblems.ts";
+import { HqZeropsAnswer } from "./hqOperationFailure.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -554,6 +555,12 @@ export const HqNavigationJob = Schema.Struct({
    * on every other job, and on one that ended before HQ said it.
    */
   deployKey: Schema.optionalKey(Schema.Literals(["missing", "dead", "widened"])),
+  /**
+   * Zerops' own answer to one of the job's asks where Zerops gave a code (a refusal, a 429 or a
+   * 5xx), from the moment HQ heard it: for a person and support to read, never to decide on.
+   * Absent on every other job.
+   */
+  zerops: Schema.optionalKey(HqZeropsAnswer),
   sourceArchiveBytes: HqDeployOutcome.fields.sourceArchiveBytes,
   /** The platform's version and job it is followed by: its log. */
   appVersionId: Schema.NullOr(Schema.String),
