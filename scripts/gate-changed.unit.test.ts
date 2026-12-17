@@ -29,6 +29,10 @@ function stageFixture() {
     NodePath.join(root, "apps/app/package.json"),
     JSON.stringify({ name: "app", scripts: { typecheck: "tsc" } }),
   );
+  NodeFS.writeFileSync(
+    NodePath.join(root, "apps/app/tsconfig.json"),
+    '{\n  // the app compiles a shared script too\n  "include": ["src", "../../scripts/lib/shared.ts"]\n}\n',
+  );
   const graph = buildGateGraph(root);
   const select = (paths: string[]) =>
     selectGateSteps(graph, { comparison: "base", existing: paths, paths, tests: false });
@@ -65,13 +69,62 @@ it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, 
   }
 });
 
-// witness: scripts/gate-changed.ts | typecheckPackages(c.paths, c.packages) → []
+// witness: scripts/gate-changed.ts | typecheckPackages(c.changed, c.packages) → []
 it("GA-TYPES: A ship's gate typechecks the packages its diff touches and leaves the others; breaks: a type error in a changed package's file, a test file's too, lands, and main's Check Types turns red for every release behind it", () => {
   const { root, select } = stageFixture();
   try {
     const names = select(["apps/app/src/view.ts"]).steps.map((stage) => stage.name);
     expect(names).toContain("typecheck app");
     expect(names).not.toContain("typecheck scripts");
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-changed.ts | typecheckPackages(c.changed, c.packages) → typecheckPackages(c.paths, c.packages)
+it("GA-TYPES-COMMENTS: A ship's gate typechecks a package whose diff changes only comments; breaks: a removed @ts-expect-error lands unchecked, and main's Check Types turns red for every release behind it", () => {
+  const { root } = stageFixture();
+  try {
+    const names = selectGateSteps(buildGateGraph(root), {
+      comparison: "base",
+      existing: ["apps/app/src/view.ts"],
+      paths: [],
+      changed: ["apps/app/src/view.ts"],
+      tests: false,
+    }).steps.map((stage) => stage.name);
+    expect(names).toContain("typecheck app");
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-changed.ts | paths.some((path) => path === entry || path.startsWith(`${entry}/`)), → false,
+it("GA-TYPES-COMPILES: A ship's gate typechecks a package whose tsconfig compiles a changed file outside it; breaks: a changed signature in a shared script lands, its caller in another package no longer compiles, and main's Check Types turns red", () => {
+  const { root, select } = stageFixture();
+  try {
+    const names = select(["scripts/lib/shared.ts"]).steps.map((stage) => stage.name);
+    expect(names).toContain("typecheck app");
+    expect(names).toContain("typecheck scripts");
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-changed.ts | !/^(?:apps|packages)\/[^/]+\/src\//u.test(path) || → !path.startsWith("apps/web/src/") ||
+it("GA-CYCLES-PACKAGES: A ship's gate runs the runtime cycle ratchet when a workspace package outside the ratchet's roots gains a runtime import, since the ratchet follows its aliases there; breaks: a re-export closes a cycle through that package, lands, and main's ratchet turns red", () => {
+  const { root } = stageFixture();
+  try {
+    const path = "packages/lib/src/shared.ts";
+    NodeFS.mkdirSync(NodePath.join(root, "packages/lib/src"), { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(root, path), 'export { id } from "../protocol";\n');
+    const graph = buildGateGraph(root, new Map([[path, "export const id = 1;\n"]]));
+    const names = selectGateSteps(graph, {
+      comparison: "base",
+      existing: [path],
+      paths: [path],
+      tests: false,
+    }).steps.map((stage) => stage.name);
+    expect(names).toContain("runtime cycle ratchet");
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }

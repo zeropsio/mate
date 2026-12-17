@@ -24,7 +24,7 @@ import { unitReplaySelection } from "./t1.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { stageCpuSeconds, stageCpuVariable } from "./lib/worker-cpu.ts";
 import { parseSync, Visitor } from "oxc-parser";
-import { runtimeCycleExcludes, runtimeCycleSourceRoots } from "./gate-input-scopes.ts";
+import { runtimeCycleExcludes } from "./gate-input-scopes.ts";
 import { transform as parseCss } from "lightningcss";
 import { parse as parseHtml, type DefaultTreeAdapterMap } from "parse5";
 import { parse as parseYaml } from "yaml";
@@ -647,6 +647,8 @@ export interface GatePackage {
   readonly name: string;
   readonly typecheck: boolean;
   readonly dependencies?: ReadonlyArray<string>;
+  /** Files and directories outside the package that its `tsconfig.json` compiles, from the root. */
+  readonly compiles?: ReadonlyArray<string>;
 }
 
 export function touchedPackages(
@@ -736,11 +738,21 @@ export function workspacePackages(root: string): GatePackage[] {
       peerDependencies?: Record<string, string>;
       optionalDependencies?: Record<string, string>;
     };
+    const tsconfig = NodePath.join(root, directory, "tsconfig.json");
+    const config = NodeFS.existsSync(tsconfig)
+      ? (getOrThrow(Jsonc.parse(NodeFS.readFileSync(tsconfig, "utf8"))) as {
+          include?: string[];
+          files?: string[];
+        })
+      : {};
     return [
       {
         directory,
         name: pkg.name,
         typecheck: Boolean(pkg.scripts?.typecheck),
+        compiles: [...(config.include ?? []), ...(config.files ?? [])]
+          .map((entry) => NodePath.posix.normalize(NodePath.posix.join(directory, entry)))
+          .filter((entry) => !entry.startsWith(`${directory}/`) && !entry.startsWith("..")),
         dependencies: Object.keys({
           ...pkg.dependencies,
           ...pkg.devDependencies,
@@ -754,7 +766,17 @@ export function workspacePackages(root: string): GatePackage[] {
 
 // Transitive consumers are checked by their package's typecheck, not promoted to unit suites.
 function typecheckPackages(paths: ReadonlyArray<string>, packages: ReadonlyArray<GatePackage>) {
-  const affected = new Set(touchedPackages(paths, packages).map((pkg) => pkg.name));
+  // A package also checks the files its tsconfig compiles from outside it (the web's scripts/lib).
+  const affected = new Set(
+    [
+      ...touchedPackages(paths, packages),
+      ...packages.filter((pkg) =>
+        pkg.compiles?.some((entry) =>
+          paths.some((path) => path === entry || path.startsWith(`${entry}/`)),
+        ),
+      ),
+    ].map((pkg) => pkg.name),
+  );
   let expanded = true;
   while (expanded) {
     expanded = false;
@@ -896,7 +918,7 @@ const runtimeCycleStage = "runtime cycle ratchet";
 
 /**
  * Whether the diff can give the runtime import graph an edge its base lacks, the only way the cycle
- * ratchet's count grows: a source file in its roots that gains a runtime import (each import of a
+ * ratchet's count grows: a workspace package's source file that gains a runtime import (each import of a
  * new file is new), one that leaves (an import may then resolve to another file), or a package
  * manifest (the workspace aliases the ratchet resolves through). A file that does not parse counts,
  * so the ratchet decides it.
@@ -929,9 +951,10 @@ export function runtimeEdgesMayGrow(
   };
   return paths.some((path) => {
     if (/^(?:apps|packages)\/[^/]+\/package\.json$/u.test(path)) return true;
+    // The ratchet's graph reaches every workspace source its aliases resolve to, beyond its roots.
     if (
       !sourceFile.test(path) ||
-      !runtimeCycleSourceRoots.some((source) => path.startsWith(`${source}/`)) ||
+      !/^(?:apps|packages)\/[^/]+\/src\//u.test(path) ||
       runtimeCycleExcludes.some((pattern) => pattern.test(path))
     )
       return false;
@@ -1112,6 +1135,8 @@ type StageContext = {
   readonly existing: ReadonlyArray<string>;
   /** The diff's meaningful paths, deleted ones too; CI's whole-tree stages get none. */
   readonly paths: ReadonlyArray<string>;
+  /** Every changed path, a comment-only edit too: a compiler directive lives in a comment. */
+  readonly changed: ReadonlyArray<string>;
   /** Each changed path's text at the comparison, for a path the comparison holds. */
   readonly previous: ReadonlyMap<string, string>;
   readonly packages: ReadonlyArray<GatePackage>;
@@ -1223,7 +1248,7 @@ const gateStageTable = {
       : [],
   // A ship typechecks the packages its diff touches and those that depend on them.
   typecheck: (c: StageContext): GateStage[] =>
-    typecheckStages(c.ci ? c.packages : typecheckPackages(c.paths, c.packages)),
+    typecheckStages(c.ci ? c.packages : typecheckPackages(c.changed, c.packages)),
   "server-build": ciOnly((): GateStage[] => [buildStages[1]!.stage]),
   // The workflows' schema: CI's Check lints them always, a ship only when its diff touches one;
   // no other file can break it, and a Mate's container has no Go to run it with.
@@ -1325,6 +1350,7 @@ export function ciStageSteps(
     comparison: id === "sentences" ? process.env.PR_BASE || undefined : undefined,
     existing: tracked,
     paths: [],
+    changed: [],
     previous: new Map(),
     packages: workspacePackages(root),
     ci: true,
@@ -1338,6 +1364,7 @@ export function selectGateSteps(
     comparison,
     existing,
     paths,
+    changed = paths,
     tests,
     unitReplays = [],
     item,
@@ -1345,6 +1372,8 @@ export function selectGateSteps(
     readonly comparison: string;
     readonly existing: ReadonlyArray<string>;
     readonly paths: ReadonlyArray<string>;
+    /** Every changed path, comment-only edits too (the typecheck's selection); `paths` by default. */
+    readonly changed?: ReadonlyArray<string>;
     /** Test suites and test machinery run only when asked (`--tests`). */
     readonly tests: boolean;
     /** Unit files whose witnesses the gate replays (`unitReplaySelection` in `t1.ts`). */
@@ -1362,6 +1391,7 @@ export function selectGateSteps(
     comparison,
     existing,
     paths,
+    changed,
     previous: graph.previous,
     packages: workspace,
     ci: false,
@@ -1642,6 +1672,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     comparison,
     existing,
     paths: meaningful.paths,
+    changed: paths,
     tests,
     // Every change against the base counts, a comment-only owner edit too.
     unitReplays: unitReplaySelection(root, paths),

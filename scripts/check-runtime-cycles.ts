@@ -111,6 +111,12 @@ export function cycleGrowth(
 /** A commit's source roots and package manifests, written into a temporary directory and scanned. */
 async function scanCommit(root: string, commit: string) {
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "runtime-cycles-"));
+  // A gate that stops this scan (another stage went red) sends SIGTERM: the extracted tree goes too.
+  const removeOnStop = () => {
+    NodeFS.rmSync(directory, { recursive: true, force: true });
+    process.exit(143);
+  };
+  process.once("SIGTERM", removeOnStop);
   try {
     const archive = NodeChildProcess.spawnSync(
       "git",
@@ -147,6 +153,7 @@ async function scanCommit(root: string, commit: string) {
       SOURCE_ROOTS.filter((source) => NodeFS.existsSync(NodePath.join(directory, source))),
     );
   } finally {
+    process.off("SIGTERM", removeOnStop);
     NodeFS.rmSync(directory, { recursive: true, force: true });
   }
 }
