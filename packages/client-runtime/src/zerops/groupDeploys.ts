@@ -118,6 +118,11 @@ export interface GroupEnvironmentRowInput {
   readonly recipeServices?: ReadonlyArray<string> | undefined;
   /** A production's newest release as HQ's rollout of it stands there (`HqEnvironment.release`). */
   readonly release?: ReleaseRollout | null | undefined;
+  /**
+   * The jobs its newest release reads there, as HQ names them (`ReleaseRollout.jobs`), each as
+   * the environment lists it; a named job the environment no longer lists is left out.
+   */
+  readonly releaseJobs?: ReadonlyArray<HqJob>;
   /** Failed release jobs HQ still lists, including those a newer service job replaced. */
   readonly releaseFailures?: ReadonlyArray<ReleaseDeployFailure>;
   /** The releases whose services HQ could not create here first (`ReleaseCreationFailure`). */
@@ -281,6 +286,8 @@ export function canonicalEnvironmentRowInputsOf(input: {
                   ]
                 : [],
             );
+      const named = new Set(environment.release?.jobs ?? []);
+      const releaseJobs = environment.jobs.filter((job) => named.has(job.id));
       const creationFailures =
         environment.tier !== "production"
           ? []
@@ -345,6 +352,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
         ],
         ...(recipeServices === undefined ? {} : { recipeServices }),
         ...(environment.release === undefined ? {} : { release: environment.release }),
+        ...(releaseJobs.length === 0 ? {} : { releaseJobs }),
         ...(releaseFailures.length === 0 ? {} : { releaseFailures }),
         ...(creationFailures.length === 0 ? {} : { creationFailures }),
         ...(releaseCreations.length === 0 ? {} : { releaseCreations }),

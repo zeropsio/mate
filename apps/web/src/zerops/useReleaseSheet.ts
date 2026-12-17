@@ -921,17 +921,15 @@ export function useReleaseSheetData({
   };
 
   // What HQ does in production for the followed release, as its jobs there stand: the steps'
-  // marks, clocks and words (`releaseSheetSteps`).
+  // marks, clocks and words (`releaseSheetSteps`). The jobs are those HQ names for the release
+  // (`ReleaseRollout.jobs`), a Run again it reads in place of a failed one included.
   const jobs = useMemo(
     () =>
-      production === undefined
+      production === undefined || production.release?.tag !== follows.tag
         ? NO_JOBS
-        : production.services.flatMap((service) => {
-            const latest = service.deploy?.latest;
-            return latest !== undefined && latest.cause === "release" && latest.ref === follows.tag
-              ? [{ service: service.hostname, job: latest }]
-              : [];
-          }),
+        : (production.releaseJobs ?? []).flatMap((job) =>
+            job.kind === "deploy" && job.service !== null ? [{ service: job.service, job }] : [],
+          ),
     [follows.tag, production],
   );
   // Until HQ's navigation carries a job, the press's own answer says where it stands.
