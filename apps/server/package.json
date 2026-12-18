@@ -33,14 +33,11 @@
     "effect": "catalog:",
     "jpeg-js": "0.4.4",
     "jsonc-parser": "3.3.1",
-    "mdast-util-from-markdown": "2.0.2",
     "msgpackr-extract": "3.0.4",
     "node-addon-api": "^7.1.0",
     "node-pty": "^1.1.0",
     "pngjs": "7.0.0",
     "sharp": "^0.35.5",
-    "stream-chain": "^4.2.6",
-    "stream-json": "3.7.0",
     "yaml": "catalog:"
   },
   "devDependencies": {
