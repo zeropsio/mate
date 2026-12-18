@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   draftChoose,
+  draftReach,
   draftView,
   searchEnterPick,
   type DraftInput,
@@ -65,4 +66,22 @@ it("MN-SEARCH-ENTER: Enter in Add people's search gives Read to the first person
   expect(searchEnterPick(found, { "cu-rex": "full" })).toBe("cu-sal");
   expect(searchEnterPick(found, { "cu-rex": "read", "cu-sal": "read" })).toBeUndefined();
   expect(searchEnterPick([], {})).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/projects/accessDraft.logic.ts | const openers = view.people.filter((person) => person.level !== "hidden").length; → const openers = view.people.length;
+it("MN-DRAFTREACH: New project's shut access line counts only the people who will open the project: its creator and the roles that reach every project, and whoever is added; breaks: the line counts people the project stays hidden from", () => {
+  const reach = (list: DraftInput["list"]) => draftReach(draftView({ ...DRAFT, list }), "Acme");
+  expect(reach([])).toEqual({
+    who: "3 people from the Acme",
+    rest: " organization can access it.",
+  });
+  expect(reach(draftChoose([], MEMBERS, "cu-sal", "read"))).toEqual({
+    who: "4 people from the Acme",
+    rest: " organization can access it.",
+  });
+  expect(reach(draftChoose([], MEMBERS, "cu-rex", "none"))).toEqual({
+    who: "2 people from the Acme",
+    rest: " organization can access it.",
+  });
+  expect(draftReach({ kind: "reading" }, "Acme")).toBeNull();
 });
