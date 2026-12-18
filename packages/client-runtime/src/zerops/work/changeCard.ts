@@ -261,7 +261,8 @@ export const CHANGE_CARD_WORDS = {
   /** Its copy's conversation goes on: true without claiming the change. */
   waitsWhile: (mate: string) => ({
     line: `Waits while ${mate} works.`,
-    word: `Waits while ${mate} works`,
+    // A row's end draws it beside a spinner, as a build says Building.
+    word: "Working",
   }),
   /** The rework known to work on it waits out a usage limit, until `at` where it is known. */
   waitsResume: (mate: string, at: string | null) => ({
