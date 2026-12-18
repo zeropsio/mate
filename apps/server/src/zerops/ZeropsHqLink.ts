@@ -241,6 +241,8 @@ const SUPERSEDED = 4409;
 const PLANNED_HANDOVER: ReadonlySet<number> = new Set([1001, 1012]);
 /** `1006`: the socket went away without a close frame (a dropped network); the code is the Mate's own, never HQ's. */
 const ABNORMAL = 1006;
+/** `4012`: the Mate closes its link for its release loader's switch in place; HQ says it is updating. */
+const HQ_LINK_UPDATE_CLOSE = 4012;
 
 const decodeClosed = Schema.decodeUnknownOption(MateLinkClosed);
 
@@ -336,8 +338,10 @@ interface ZeropsHqLinkOptions {
   readonly keyStore?: Pick<ZeropsMateKeyReader, "revision" | "changedSince">;
   readonly connect: ConnectLinkSocket;
   /**
-   * Whether the process was told to stop (`ZeropsToldToStop`): the link then closes `1012`
-   * `restart`, so HQ reads a restart; otherwise (the Mate's own reconnect) it closes bare.
+   * Whether the process was told to stop, and why (`ZeropsToldToStop`): the link then closes `1012`
+   * `restart`, so HQ reads a restart, or `4012` `update` for the release loader's switch in place,
+   * so HQ says the Mate is updating (`restartFor: "update"`); otherwise (the Mate's own reconnect)
+   * it closes bare.
    */
   readonly toldToStop?: Effect.Effect<StopCause | null>;
   /** The Mate's report as it stands now; none when it cannot be read, tried again at the next change. */
@@ -767,7 +771,8 @@ export const makeZeropsHqLink = (
           Effect.flatMap(options.toldToStop ?? Effect.succeed(null), (toldToStop) =>
             Effect.sync(() => {
               try {
-                if (toldToStop !== null) socket.close(1012, "restart");
+                if (toldToStop !== null)
+                  socket.close(toldToStop === "update" ? HQ_LINK_UPDATE_CLOSE : 1012, toldToStop);
                 else socket.close();
               } catch {
                 // Gone already.
