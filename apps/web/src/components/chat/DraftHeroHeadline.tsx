@@ -38,26 +38,17 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { MateMark } from "../MateMark";
 import { MateFace } from "../zerops/primitives";
-import { PersonaFailure, PersonaWay, personaWayWords } from "../persona/PersonaAsk";
-import type { MatePersonaView } from "../persona/useMatePersonaAsk";
 import { mateFaceFor } from "@t3tools/client-runtime/data";
-import { draftHeroHeadlineKind, draftHeroProjectName } from "./DraftHeroHeadline.logic";
-import { useProjectNamesById } from "~/zerops/projectDoor";
+import { draftHeroHeadlineKind } from "./DraftHeroHeadline.logic";
 
 interface DraftHeroHeadlineProps {
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectTitle: string | null;
-  /**
-   * How the Mate works with its person, where it may be chosen here: the Mate's question ends
-   * with it ("…, its own way?"), its words the choice.
-   */
-  readonly persona?: MatePersonaView | null;
 }
 
 export function DraftHeroHeadline({
   activeProjectRef,
   activeProjectTitle,
-  persona = null,
 }: DraftHeroHeadlineProps) {
   const allProjects = useProjects();
   const directory = useAtomValue(shownHqMateDirectoryAtom);
@@ -76,17 +67,19 @@ export function DraftHeroHeadline({
   // the workspace folder, which is "www" in every container.
   const zeropsEnvironmentNames = useZeropsEnvironmentNames();
   // Where a Mate lives, the draft is the Mate's: its own face, and the
-  // question is what it should do on its project.
+  // question is what to build with it, its project unnamed.
   const mates = useZeropsMateDirectory();
   const whoLivesHere =
     activeProjectRef === null ? null : zeropsMateAt(mates, activeProjectRef.environmentId);
   const mate = whoLivesHere?.kind === "mate" ? whoLivesHere.mate : undefined;
-  // The Mate's project as HQ names its application; unread until HQ's navigation is.
-  const projectNames = useProjectNamesById();
-  const mateProject = mate?.groupId === undefined ? undefined : projectNames[mate.groupId];
   // A Chief's question is the organization's, never its own project's.
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
-  const chiefAsks = mate?.chief === true ? chiefQuestion(mate.name, organization) : undefined;
+  const mateAsks =
+    mate === undefined
+      ? undefined
+      : mate.chief === true
+        ? chiefQuestion(mate.name, organization)
+        : `What do you want to build with ${mate.name}?`;
   const nowMs = useNowMs();
   const navigate = useNavigate();
   const newProject = useNewProjectDoor();
@@ -154,19 +147,16 @@ export function DraftHeroHeadline({
   // Zerops project's own name over the workspace folder); the logical
   // group's name is the fallback, not the other way round.
   const activeProjectDisplayName = activeProjectTitle ?? activeProjectGroup?.displayName ?? null;
-  const projectName = draftHeroProjectName({ mateProject, activeProjectTitle });
-  const hasResolvedProject = projectName !== null;
+  const hasResolvedProject = activeProjectTitle !== null;
   const canChooseProject = projectPickerEntries.length > 0;
+  // A Mate's question names no project: it waits for none to be read.
   const kind = draftHeroHeadlineKind({
-    hasResolvedProject,
+    hasResolvedProject: hasResolvedProject || mateAsks !== undefined,
     inEnvironment: activeProjectRef !== null,
     canChooseProject,
   });
-  const selectorLabel = mateProject ?? activeProjectDisplayName;
-  const questionNamesProject =
-    kind === "question" &&
-    chiefAsks === undefined &&
-    (whoLivesHere?.kind === "unknown" || mate === undefined || mateProject !== undefined);
+  const selectorLabel = activeProjectDisplayName;
+  const questionNamesProject = kind === "question" && mateAsks === undefined;
   const inlineNewProject =
     !canChooseProject &&
     ((kind === "no-project" && showsNewProject) ||
@@ -255,16 +245,16 @@ export function DraftHeroHeadline({
   ) : inlineNewProject ? (
     <InlineButton
       aria-describedby={newProjectWhy === undefined ? undefined : newProjectWhyId}
-      aria-label={projectName === null ? undefined : "New project"}
+      aria-label={activeProjectTitle === null ? undefined : "New project"}
       className="pointer-events-auto"
       disabled={newProjectWhy !== undefined}
       onClick={onNewProject}
       tone="picker"
     >
-      {projectName ?? addProjectLabel}
+      {activeProjectTitle ?? addProjectLabel}
     </InlineButton>
   ) : (
-    <span>{projectName}</span>
+    <span>{activeProjectTitle}</span>
   );
 
   // The composer hero is a sentence, so the heading's accessible name must be
@@ -273,39 +263,27 @@ export function DraftHeroHeadline({
   // announced phrase.
   const projectSelectorText = canChooseProject
     ? (selectorLabel ?? "Choose a project")
-    : (projectName ?? addProjectLabel);
-  // The Mate's question ends with how it works with its person, the words its choice.
-  const wayLabel = persona === null ? "" : `, ${personaWayWords(persona)}`;
-  const way =
-    persona === null ? null : (
-      <>
-        , <PersonaWay align="center" view={persona} />
-      </>
-    );
+    : (activeProjectTitle ?? addProjectLabel);
   const headingLabel =
-    kind === "reading"
+    mateAsks ??
+    (kind === "reading"
       ? undefined
       : hasResolvedProject
-        ? chiefAsks !== undefined
-          ? chiefAsks
-          : whoLivesHere?.kind === "unknown"
-            ? projectSelectorText
-            : mate === undefined
-              ? `What should we build in ${projectSelectorText}?`
-              : mateProject === undefined
-                ? `What should ${mate.name} do${wayLabel}?`
-                : `What should ${mate.name} do on ${mateProject}${wayLabel}?`
+        ? whoLivesHere?.kind === "unknown"
+          ? projectSelectorText
+          : `What should we build in ${projectSelectorText}?`
         : canChooseProject || inlineNewProject
           ? `${projectSelectorText} to start`
-          : noProjectHeading;
+          : noProjectHeading);
 
   return (
     <div className="flex flex-col items-center gap-5">
       {mate === undefined ? (
         <MateMark playful className="h-16 w-auto sm:h-[72px]" />
       ) : (
-        // The mark's height, so the headline stays put when the Mate is known.
+        // As large as through its arrival, so it hands over in place; smaller in a short window.
         <MateFace
+          className="size-draft-face"
           shape={mate.shape}
           size={64}
           state={mateFaceFor(mate.connected, undefined, mateIdentityPose(mate, nowMs))}
@@ -319,28 +297,16 @@ export function DraftHeroHeadline({
           aria-hidden={kind === "reading" ? true : undefined}
           className="mx-auto w-full max-w-5xl text-center font-normal text-title text-foreground tracking-tight sm:text-display"
         >
-          {kind === "reading" ? (
+          {mateAsks !== undefined ? (
+            mateAsks
+          ) : kind === "reading" ? (
             "\u00a0"
           ) : hasResolvedProject ? (
-            chiefAsks !== undefined ? (
-              chiefAsks
-            ) : whoLivesHere?.kind === "unknown" ? (
-              // Neither question while who lives here is not known: the
-              // project alone, which both of them name.
+            whoLivesHere?.kind === "unknown" ? (
+              // Neither question while who lives here is not known: the project alone.
               projectSelector
-            ) : mate === undefined ? (
-              <>What should we build in {projectSelector}?</>
-            ) : mateProject === undefined ? (
-              <>
-                What should {mate.name} do{way}?
-              </>
             ) : (
-              // The Mate's own project, named: the conversation is the Mate's, so there is no
-              // other project to move it to from here.
-              <>
-                What should {mate.name} do on {mateProject}
-                {way}?
-              </>
+              <>What should we build in {projectSelector}?</>
             )
           ) : canChooseProject || inlineNewProject ? (
             <>{projectSelector} to start</>
@@ -358,11 +324,6 @@ export function DraftHeroHeadline({
             {newProjectWhy}
           </Text>
         ) : null}
-        {persona === null || persona.failure === null ? null : (
-          <div className="mt-2 flex justify-center text-center">
-            <PersonaFailure view={persona} />
-          </div>
-        )}
       </div>
     </div>
   );

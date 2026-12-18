@@ -7,6 +7,7 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { FailureDetails } from "./failure";
 import { Meter } from "./meter";
 import { progressClock, progressFraction, type ProgressState } from "./progress.logic";
+import { Spinner } from "./spinner";
 import { useForwardOnly } from "./useForwardOnly";
 
 export type ProgressView =
@@ -50,6 +51,7 @@ function Progress({
   label,
   renderSurface,
   size = "md",
+  look = "row",
   glyph = true,
   meter: drawsMeter = true,
 }: {
@@ -85,6 +87,8 @@ function Progress({
    * check), a short meter between its words and its clock.
    */
   readonly size?: "md" | "sm" | "inline";
+  /** `page`: the one thing on its page, its mark a turning spinner; mark and bar in the page's ink. */
+  readonly look?: "row" | "page" | undefined;
   /** Its state's mark before its words; none where the row stands in a list whose marks say it. */
   readonly glyph?: boolean | undefined;
   /** No meter where it could not move: one step, with no estimate or pace to move it by. */
@@ -121,10 +125,11 @@ function Progress({
   const attached = renderSurface !== undefined;
   const inline = size === "inline";
   const line = size !== "md";
+  const page = look === "page";
   const meter = !drawsMeter ? null : (
     <Meter
       className={attached ? "h-[3px]" : inline ? "w-28 shrink-0" : undefined}
-      color={attached && state === "running" ? "var(--foreground)" : undefined}
+      color={(attached || page) && state === "running" ? "var(--foreground)" : undefined}
       label={label}
       role="progressbar"
       tone={state === "failed" ? "danger" : state === "done" ? "success" : "primary"}
@@ -154,7 +159,7 @@ function Progress({
           className={cn(
             "flex shrink-0 items-center justify-center *:size-full",
             line ? "size-3.5" : "size-4",
-            state === "running" && "text-primary",
+            state === "running" && (page ? "text-foreground" : "text-primary"),
             state === "done" && "text-success",
             state === "failed" && "text-status-failed-text",
           )}
@@ -163,6 +168,8 @@ function Progress({
             <CheckIcon />
           ) : state === "failed" ? (
             <CircleAlertIcon />
+          ) : page ? (
+            <Spinner />
           ) : (
             <CircleDashedIcon />
           )}
@@ -171,7 +178,7 @@ function Progress({
           aria-live="polite"
           className={cn(
             "min-w-0 text-foreground",
-            line ? "text-line" : "text-body",
+            line ? "text-line" : page ? "text-emphasis" : "text-body",
             inline ? "truncate" : !attached && "flex-1",
           )}
           data-slot="progress-words"

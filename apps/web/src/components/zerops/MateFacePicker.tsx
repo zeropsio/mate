@@ -111,8 +111,10 @@ function ringAngle(side: "left" | "right", index: number, count: number): number
 /**
  * A ring's measures: its stage, the face at full size and how far the options stand out from
  * the middle (each option's seat: `PickerRow`). `page` is New project's Mate step (a 264 × 250 stage,
- * the face 200 px, 60 % of it open, options 34 px); `dialog` is the add-Mate dialog (200 × 189,
- * the face 152 px, keeping two thirds of it open so the ring has air, options 26 px).
+ * the face 200 px, 60 % of it open, options 34 px); `dialog` is the add-Mate dialog (270 × 256,
+ * the face 173 px, 146 px open, options 35 px);
+ * `stage` is an account's first run (320 × 303, the face 173 px and the same size open, so opening
+ * the ring moves nothing; options 45 px).
  */
 const RING = {
   page: {
@@ -122,10 +124,16 @@ const RING = {
     radius: 112,
   },
   dialog: {
-    stage: "h-47.25 w-50",
-    face: "group-data-open/ring:scale-66",
-    hero: "size-38",
-    radius: 84,
+    stage: "h-64 w-67.5",
+    face: "group-data-open/ring:scale-85",
+    hero: "size-43.25",
+    radius: 118,
+  },
+  stage: {
+    stage: "h-75.75 w-80",
+    face: "",
+    hero: "size-43.25",
+    radius: 136,
   },
 } as const;
 
@@ -327,9 +335,9 @@ function PickerRow<T extends string>({
           <span
             className={cn(
               SEAT_CLASS,
-              ring === "dialog"
-                ? "top-[calc(50%-13px)] left-[calc(50%-13px)] size-6.5"
-                : "top-[calc(50%-17px)] left-[calc(50%-17px)] size-8.5",
+              ring === "dialog" && "top-[calc(50%-17.5px)] left-[calc(50%-17.5px)] size-8.75",
+              ring === "page" && "top-[calc(50%-17px)] left-[calc(50%-17px)] size-8.5",
+              ring === "stage" && "top-[calc(50%-22.5px)] left-[calc(50%-22.5px)] size-11.25",
             )}
             key={option}
             style={place(index)}

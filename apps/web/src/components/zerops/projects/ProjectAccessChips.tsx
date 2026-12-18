@@ -71,6 +71,9 @@ export type ProjectAccessSlot = (
   onChange: (userRoles: ReadonlyArray<ProjectGrant>) => void,
   /** The new Mate's name as typed, where a Mate is made: the section names it. */
   mate?: string,
+  /** The section shut: its people are said in one line (`draftReach`), what was chosen kept, and
+   * pressing them opens it. */
+  onOpen?: () => void,
 ) => ReactNode;
 
 /** A choice from a person's ···: a level, or the way out. */
@@ -154,7 +157,8 @@ export function ProjectAccessChips({
       ) : view.kind === "unreadable" ? (
         <Failure cause={view.line} size="line" />
       ) : (
-        <ul aria-label={label} className={rows ? "flex flex-col" : ACCESS_CHIPS}>
+        // A row's own 12 px inset stands outside the column, so faces and levels meet its edges.
+        <ul aria-label={label} className={rows ? "-mx-3 flex flex-col" : ACCESS_CHIPS}>
           {view.people.map((person) => {
             const Person = rows ? AccessRow : AccessChip;
             return (
@@ -326,10 +330,12 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
         </>
       }
       lead={
-        <span className={dim}>
+        <span className={cn("flex", dim)}>
           <PersonAvatar name={person.name} picture={person.avatarUrl} size={20} />
         </span>
       }
+      // 36 px a row: the list reads as one column, denser than the kit's 44 px rows.
+      className="min-h-9 py-1"
       render={<li />}
       size="sm"
       title={

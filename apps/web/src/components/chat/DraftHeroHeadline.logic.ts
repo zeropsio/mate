@@ -1,17 +1,4 @@
 /**
- * The project a new conversation's question names: where a Mate lives, its Zerops project as HQ
- * names it — known before its workspace is read, and never the workspace's own title, which a
- * Mate's container names after the Mate; elsewhere the project as the header names it. Null while
- * neither is known.
- */
-export function draftHeroProjectName(input: {
-  readonly mateProject: string | undefined;
-  readonly activeProjectTitle: string | null;
-}): string | null {
-  return input.mateProject ?? input.activeProjectTitle;
-}
-
-/**
  * What a new conversation's headline asks: what to do in its project, once that is known; in a
  * Mate's environment whose project is still read, nothing yet — it has a project, and saying there
  * is none (or offering to pick one) would be taken back the moment it is read; elsewhere, to pick

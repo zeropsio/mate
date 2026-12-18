@@ -5,28 +5,17 @@
  * list there says nothing of the organization: it never reads as an organization with nothing in
  * it, and it never tells someone who may not create a project to start one. Pure.
  *
- * One who may create a project starts one, meeting its first Mate by name (`FirstRunView`); a
- * Developer is told, under it, which projects this page will list.
+ * One who may create a project starts one, meeting its first Mate by name (`FirstRunView`).
  */
 export type FirstRunWords =
-  | {
-      readonly kind: "start";
-      /** Under it all: what the role means for what this page lists. */
-      readonly note: string | undefined;
-    }
+  | { readonly kind: "start" }
   | { readonly kind: "wait"; readonly heading: string; readonly body: string };
 
 export function firstRunWords(input: {
   readonly create: boolean;
   readonly reachesEveryProject: boolean;
 }): FirstRunWords {
-  if (input.create)
-    return {
-      kind: "start",
-      note: input.reachesEveryProject
-        ? undefined
-        : "You're a Developer: you start projects and join the ones you're added to. Projects an owner or admin gives you access to appear here.",
-    };
+  if (input.create) return { kind: "start" };
   return input.reachesEveryProject
     ? {
         kind: "wait",

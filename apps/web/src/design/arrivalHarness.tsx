@@ -34,11 +34,9 @@ import {
   type ZeropsAgentLoginState,
   ZeropsUserId,
   type MatePersona,
-  type RuntimeMode,
 } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import * as DateTime from "effect/DateTime";
-import { ArrowUpIcon, ChevronDownIcon } from "lucide-react";
 import {
   type ReactNode,
   StrictMode,
@@ -51,9 +49,7 @@ import {
 import { createRoot } from "react-dom/client";
 
 import { StandUpAskLine } from "~/components/chat/ConversationRows";
-import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
-import { ClaudeAI } from "~/components/Icons";
-import { PersonaAsk, PersonaFailure, PersonaWay } from "~/components/persona/PersonaAsk";
+import { PersonaAsk } from "~/components/persona/PersonaAsk";
 import { personaFromTemplate } from "~/components/persona/PersonaPanel.logic";
 import type { MatePersonaView } from "~/components/persona/useMatePersonaAsk";
 import { RunLine } from "~/components/chat/RunChat";
@@ -100,13 +96,18 @@ import {
   type MateSetupRetryState,
   type MateStandUpPhase,
 } from "~/zerops/mateStandUp";
+import {
+  ComposerStandIn,
+  login,
+  NewChatStandIn,
+  TERMINAL,
+  useFixtureSignIn,
+  type Logins,
+} from "./pressPage";
 import "../index.css";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
 
 const params = new URLSearchParams(location.search);
-
-/** How long a login takes to print its page's address: `?pageMs=`, else as a Mate takes, ~3 s. */
-const PAGE_MS = Number(params.get("pageMs") ?? 3000);
 
 const ADA = "u-ada";
 const WREN: ZeropsMateIdentity = {
@@ -137,36 +138,6 @@ type ComingProgressKind =
   | "coming-new"
   | "not-created";
 
-const CLAUDE_URL = "https://claude.example/oauth/authorize?code=true";
-const OPENAI_URL = "https://openai.example/codex/device";
-const DEVICE_CODE = "K7QF-2M9D";
-const GOOGLE_URL = "https://google.example/o/oauth2/auth?response_type=code";
-const GROK_BUILD_URL = "https://cursor.example/api/auth/login?redirect_uri=%2FloginDeepControl";
-
-/** What each agent's login has printed once its page is ready. */
-const PRINTED: Record<ZeropsAgentId, Partial<ZeropsAgentLoginState>> = {
-  "claude-code": { url: CLAUDE_URL },
-  codex: { url: OPENAI_URL, code: DEVICE_CODE },
-  antigravity: { url: GOOGLE_URL },
-  grok: { url: GROK_BUILD_URL },
-};
-
-type Logins = Partial<Record<ZeropsAgentId, ZeropsAgentLoginState>>;
-
-const login = (
-  agentId: ZeropsAgentId,
-  phase: ZeropsAgentLoginState["phase"],
-  extra: Partial<ZeropsAgentLoginState> = {},
-): ZeropsAgentLoginState => ({
-  phase,
-  ...(phase === "starting"
-    ? {}
-    : { terminal: { threadId: `agent-login:${agentId}`, terminalId: "sign-in" } }),
-  startedAt: DateTime.makeUnsafe(Date.now() - 20_000),
-  ...(phase === "starting" || phase === "menu" ? {} : PRINTED[agentId]),
-  ...extra,
-});
-
 interface HarnessState {
   readonly id: string;
   readonly label: string;
@@ -195,11 +166,12 @@ interface HarnessState {
   readonly setupAddedBy?: string | null;
   readonly watching?: boolean;
   /**
-   * How the Mate works with its person, as its sentence says it: its own way, one way pressed and
-   * saving, a way held, or saved but not shown. An empty conversation's (no `conversation`) ends
-   * its headline (`PersonaWay`); while it sets up, its first message (`PersonaAsk`).
+   * How the Mate works with its person, while it sets up, as its first message says it
+   * (`PersonaAsk`): its own way, a way held, or saved but not shown.
    */
-  readonly persona?: "asked" | "saving" | "answered" | "failed";
+  readonly persona?: "asked" | "answered" | "failed";
+  /** Its conversation is a draft: the question over the composer. */
+  readonly newChat?: true;
   /** A moment of a birth: the page's decision fed what the birth has handed it by then. */
   readonly birth?: BirthMomentId;
 }
@@ -483,6 +455,7 @@ function birthComing(
   if (arrival !== undefined)
     return {
       kind: arrival.kind,
+      ...(arrival.kind === "coming" ? { since: BIRTH_AT, step: arrival.step } : {}),
       sentence: mateArrivalNotice({ coming: arrival, progress: undefined }).secondary,
       below: <ComingBelow coming={arrival} progress={undefined} />,
     };
@@ -757,32 +730,11 @@ const STATES: ReadonlyArray<HarnessState> = [
     conversation: true,
   },
   {
-    id: "persona-new",
-    label: "5 Persona · an empty conversation: it works its own way",
+    id: "new-chat",
+    label: "5 An empty conversation: what to build",
     mate: WREN,
     phase: null,
-    persona: "asked",
-  },
-  {
-    id: "persona-new-saving",
-    label: "5 Persona · an empty conversation: a way pressed, saving",
-    mate: WREN,
-    phase: null,
-    persona: "saving",
-  },
-  {
-    id: "persona-new-answered",
-    label: "5 Persona · an empty conversation: it works as a teacher",
-    mate: WREN,
-    phase: null,
-    persona: "answered",
-  },
-  {
-    id: "persona-new-failed",
-    label: "5 Persona · an empty conversation: saved, not shown",
-    mate: WREN,
-    phase: null,
-    persona: "failed",
+    newChat: true,
   },
   {
     id: "persona-standup",
@@ -920,85 +872,6 @@ const WORKING: TimelineRowActivityState = {
   latestTurnId: null,
   workingStepLabel: null,
 };
-
-const TERMINAL: Record<ZeropsAgentId, string> = {
-  "claude-code": `$ claude /login\nBrowser didn't open? Use the url below to sign in\n${CLAUDE_URL}&state=…\nPaste code here if prompted >`,
-  codex: `$ codex login --device-auth\nOpen this link in your browser and sign in to your account\n${OPENAI_URL}\nThen enter this one-time code: ${DEVICE_CODE}\nWaiting for you to finish…`,
-  antigravity: `$ agy acp --login\nOpen this link in a browser to log in with Google:\n  ${GOOGLE_URL}\nThen paste the authorization code, or the full URL of the page you land on, and press Enter:`,
-  grok: `$ grok login --device-auth\nOpen this URL in a browser to sign in:\n\n  ${GROK_BUILD_URL}\n\nWaiting for the sign-in to finish...`,
-};
-
-/** An attempt's own start, carried to its next phase. */
-const startedOf = (attempt: ZeropsAgentLoginState | undefined) =>
-  attempt === undefined ? {} : { startedAt: attempt.startedAt };
-
-/** The sign-in as a Mate answers it: a login's page ready in `PAGE_MS`, a pasted code in 1.2 s. */
-function useFixtureSignIn(initial: Logins, onSignedIn: () => void, fail: boolean) {
-  const [logins, setLogins] = useState<Logins>(initial);
-  // Mounted, rather than timers cleared on unmount: development mounts twice, and a dialog starts
-  // its login once, on the first mount, whose timers a clearing unmount would drop for good.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const later = (ms: number, run: () => void) => {
-    window.setTimeout(() => {
-      if (mounted.current) run();
-    }, ms);
-  };
-  const onStart = useCallback(
-    (agentId: ZeropsAgentId) => {
-      const startedAt = DateTime.makeUnsafe(Date.now());
-      setLogins((current) => ({
-        ...current,
-        [agentId]: login(agentId, "starting", { startedAt }),
-      }));
-      later(PAGE_MS, () =>
-        setLogins((current) => ({
-          ...current,
-          [agentId]: login(agentId, "awaiting-browser", { startedAt }),
-        })),
-      );
-      // A code to confirm or an approval finishes by itself, on the provider's page.
-      if (AGENT_SIGN_IN_CARDS[agentId].flow !== "paste") {
-        later(fail ? 2600 : 6000, () =>
-          setLogins((current) => ({
-            ...current,
-            [agentId]: fail
-              ? login(agentId, "failed", { startedAt, message: "the one-time code expired" })
-              : login(agentId, "succeeded", { startedAt }),
-          })),
-        );
-        if (!fail) later(6600, onSignedIn);
-      }
-    },
-    [fail, onSignedIn],
-  );
-  const onSubmitCode = useCallback(
-    async (agentId: ZeropsAgentId) => {
-      setLogins((current) => ({
-        ...current,
-        [agentId]: login(agentId, "verifying-code", startedOf(current[agentId])),
-      }));
-      later(1200, () => {
-        setLogins((current) => ({
-          ...current,
-          [agentId]: login(agentId, "succeeded", startedOf(current[agentId])),
-        }));
-        later(500, onSignedIn);
-      });
-      return true;
-    },
-    [onSignedIn],
-  );
-  const onCancel = useCallback((agentId: ZeropsAgentId) => {
-    setLogins((current) => ({ ...current, [agentId]: undefined }));
-  }, []);
-  return { logins, onStart, onSubmitCode, onCancel };
-}
 
 /** The colleague whose sign-in a dialog's agent holds. */
 const HOLDER = ZeropsUserId.make("u-holder");
@@ -1317,9 +1190,7 @@ function usePersonaView(state: HarnessState) {
   const [persona, setPersona] = useState<MatePersona | null>(() =>
     state.persona === "answered" ? TEACHER : null,
   );
-  const [saving, setSaving] = useState<string | null>(() =>
-    state.persona === "saving" ? PICKED : null,
-  );
+  const [saving, setSaving] = useState<string | null>(null);
   const [failure, setFailure] = useState<MatePersonaView["failure"]>(() =>
     state.persona === "failed"
       ? { choice: PICKED, words: `${mateName} has not shown it yet.` }
@@ -1347,67 +1218,6 @@ function usePersonaView(state: HarnessState) {
   return view;
 }
 
-/** The composer as a Mate's conversation draws it: its words, the model, the access, Send. */
-function ComposerStandIn({ mateName }: { readonly mateName: string }) {
-  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("full-access");
-  return (
-    <div
-      className="w-full rounded-sheet border border-border bg-card"
-      data-chat-composer-main-surface="true"
-    >
-      <p className="px-5 pt-4 pb-2 text-muted-foreground text-prose">
-        Ask {mateName} to do something…
-      </p>
-      <div className="flex items-center gap-2 pt-1.5 pe-3 pb-3 ps-3.5">
-        {/* The model's picker as it reads at rest (`ProviderModelPicker`). */}
-        <Button className="min-w-0 shrink" size="sm" variant="ghost-muted">
-          <ClaudeAI aria-hidden="true" />
-          Opus 5.5
-          <ChevronDownIcon aria-hidden="true" />
-        </Button>
-        <ComposerAccessControl onRuntimeModeChange={setRuntimeMode} runtimeMode={runtimeMode} />
-        <span className="flex-1" />
-        <Button aria-label="Send" disabled shape="round" size="icon-md" variant="send">
-          <ArrowUpIcon aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * A Mate's empty conversation, as `ChatView` draws it: its face, its headline ending with how it
- * works with its person (`PersonaWay`), and the composer.
- */
-function NewProjectPersona({ state }: { readonly state: HarnessState }) {
-  const view = usePersonaView(state);
-  return (
-    <div
-      className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto px-6 py-8"
-      data-harness-composer="hero"
-    >
-      <div className="flex w-full max-w-3xl flex-col items-center">
-        <MateFace shape={state.mate.shape} size={64} state="idle" tint={state.mate.tint} />
-        <h1 className="pt-5 text-center font-normal text-title text-foreground tracking-tight sm:text-display">
-          What should {state.mate.name} do on {state.mate.project}
-          {view === null ? null : (
-            <>
-              , <PersonaWay align="center" view={view} />
-            </>
-          )}
-          ?
-        </h1>
-        <div className="mt-2 flex justify-center text-center">
-          {view === null ? null : <PersonaFailure view={view} />}
-        </div>
-        <div className="w-full pt-4">
-          <ComposerStandIn mateName={state.mate.name} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function SetupPersonaConversation({ state }: { readonly state: HarnessState }) {
   const view = usePersonaView(state);
   return (
@@ -1416,7 +1226,7 @@ function SetupPersonaConversation({ state }: { readonly state: HarnessState }) {
         <Conversation ask={view === null ? null : <PersonaAsk {...view} />} />
       </div>
       <div className="mx-auto w-full max-w-3xl shrink-0 px-6 pb-5" data-harness-composer>
-        <ComposerStandIn mateName={state.mate.name} />
+        <ComposerStandIn />
       </div>
     </div>
   );
@@ -1523,7 +1333,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
       signInStanding={
         signingIn
           ? {
-              kind: "needs-sign-in",
+              kind: Object.keys(state.logins ?? {}).length > 0 ? "signing-in" : "needs-sign-in",
               canSignIn: state.watchedFrom === undefined,
               waitsOnViewer: state.watchedFrom === undefined,
               need: "first-sign-in",
@@ -1585,8 +1395,8 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
           ) : (
             <SetupPersonaConversation key={state.id} state={state} />
           )
-        ) : state.persona !== undefined ? (
-          <NewProjectPersona key={state.id} state={state} />
+        ) : state.newChat === true ? (
+          <NewChatStandIn mate={state.mate} />
         ) : (
           stage
         )}

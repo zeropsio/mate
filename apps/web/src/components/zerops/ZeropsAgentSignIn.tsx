@@ -8,15 +8,14 @@ import { useProjection } from "~/zerops/accountData";
  * dialog (`ZeropsAgentSignInDialog`), opened on the agent that was asked for.
  *
  * A card per agent, with its own logo, says whose account it needs, the project's usual one
- * first, every one shown: two to a line where the slot has room, else one under another. The
- * chosen card's numbered steps open in a dialog over the list, which stays as it was; one is open
- * at a time, and its login starts that moment so the provider's page is ready by the time it is
+ * first, three shown and the rest under *Show more*. The chosen card opens into its numbered steps
+ * where it stands, the others sitting back; one is open at a time, and its login starts that moment so the provider's page is ready by the time it is
  * asked for. *Open
  * Claude* opens it in a new tab at once — a tab opened before the page's address is printed is
  * sent there when it is — and the code the page shows is pasted into the field, which sends it on
  * paste (Claude Code, Antigravity). Codex and Grok show their short code to confirm on the
- * provider's page; Cursor waits for the approval there; all three finish by themselves. Closing the
- * dialog stops the login it started. What the login prints stays behind *Show what's
+ * provider's page; Cursor waits for the approval there; all three finish by themselves. Closing it
+ * stops the login it started. What the login prints stays behind *Show what's
  * happening*, in the theme's own colours.
  */
 import { useAtomValue } from "@effect/atom-react";
@@ -29,8 +28,16 @@ import type {
   ZeropsAgentLoginState,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import { ArrowRightIcon, ArrowUpRightIcon, RotateCcwIcon } from "lucide-react";
 import {
+  ArrowRightIcon,
+  ArrowUpRightIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  RotateCcwIcon,
+  XIcon,
+} from "lucide-react";
+import {
+  Fragment,
   lazy,
   Suspense,
   useCallback,
@@ -169,6 +176,9 @@ const OPENCODE_CARD = {
 
 const OPENCODE = "opencode" as const;
 
+/** How many agents the list shows before *Show more*. */
+const CARDS_SHOWN = 3;
+
 /** The cards, one under another, and the one that stands open among them. */
 export function AgentSignInView(props: AgentSignInViewProps) {
   const { agents, fixed = false } = props;
@@ -182,6 +192,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     fixed ? signInOpenedAt(openAgent?.login, Date.now()) : null,
   );
   const [keysOpen, setKeysOpen] = useState(false);
+  const [more, setMore] = useState(false);
 
   // Folds the open card: a login it started stops, so another can start.
   const fold = () => {
@@ -226,8 +237,12 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     ...(props.openCode === undefined ? [] : [OPENCODE]),
   ];
   const opened = keysOpen && props.openCode !== undefined ? OPENCODE : open;
-  // The chosen option's steps: in the list where it is the only one (a dialog opened on it), else
-  // in a dialog of their own.
+  const shown = more
+    ? options
+    : options.filter((option, at) => at < CARDS_SHOWN || option === opened);
+  // Its close, where it stands among the others; a dialog opened on one agent has its own.
+  const onClose = fixed ? undefined : fold;
+  // The chosen option's steps, in its card's place.
   function renderOpen(option: ZeropsAgentId | typeof OPENCODE) {
     if (option === OPENCODE)
       return (
@@ -235,6 +250,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
           <div className={OPEN_HEAD_CLASS}>
             <OpenCodeLogoTile />
             <span className={OPEN_TITLE_CLASS}>{OPENCODE_CARD.connect}</span>
+            <CloseCard onClose={onClose} />
           </div>
           <Separator />
           <div className={OPEN_BODY_CLASS}>{props.openCode}</div>
@@ -247,6 +263,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       <OpenCard
         {...props}
         agent={openAgent}
+        onClose={onClose}
         since={since}
         replace={
           !waiting
@@ -319,22 +336,35 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       {fixed ? (
         <div className="flex w-full flex-col">{opened === null ? null : renderOpen(opened)}</div>
       ) : (
-        <>
-          {/* Two to a line where the slot has room for two cards of their one-column width. */}
-          <div className="grid w-full gap-2 @[40rem]:grid-cols-2">{options.map(renderCard)}</div>
-          {/* Choosing one opens its steps over the list, which never moves; closing the dialog
-              stops the login it started. */}
-          <Dialog
-            onOpenChange={(next) => {
-              if (!next) fold();
-            }}
-            open={opened !== null}
-          >
-            <ZeropsAgentSignInDialogPopup mateName={props.mateName} title={props.title}>
-              {opened === null ? null : renderOpen(opened)}
-            </ZeropsAgentSignInDialogPopup>
-          </Dialog>
-        </>
+        <div className="flex w-full max-w-88 flex-col items-center gap-3">
+          <div className="flex w-full flex-col gap-2">
+            {shown.map((option) =>
+              option === opened ? (
+                <Fragment key={option}>{renderOpen(option)}</Fragment>
+              ) : (
+                <div
+                  className="transition-opacity duration-150 ease-out-strong data-back:opacity-50 hover:opacity-100 focus-within:opacity-100"
+                  data-back={opened === null ? undefined : ""}
+                  key={option}
+                >
+                  {renderCard(option)}
+                </div>
+              ),
+            )}
+          </div>
+          {options.length <= CARDS_SHOWN ? null : (
+            <Button
+              aria-expanded={more}
+              onClick={() => setMore(!more)}
+              size="md"
+              type="button"
+              variant="ghost-muted"
+            >
+              {more ? "Show less" : "Show more"}
+              {more ? <ChevronUpIcon aria-hidden="true" /> : <ChevronDownIcon aria-hidden="true" />}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -379,6 +409,21 @@ function OpenCodeLogoTile() {
   );
 }
 
+function CloseCard({ onClose }: { readonly onClose: (() => void) | undefined }) {
+  return onClose === undefined ? null : (
+    <Button
+      aria-label="Close"
+      data-sign-in-close
+      onClick={onClose}
+      size="icon-sm"
+      type="button"
+      variant="ghost-muted"
+    >
+      <XIcon aria-hidden="true" />
+    </Button>
+  );
+}
+
 function AgentCard({
   agentId,
   onChoose,
@@ -418,6 +463,7 @@ function OpenCard({
   replace,
   replacing,
   onAddLogin,
+  onClose,
   onReplace,
   onDismiss,
   onRetry,
@@ -426,6 +472,8 @@ function OpenCard({
   watching: watchingFirst = false,
 }: AgentSignInViewProps & {
   readonly agent: SignInAgent;
+  /** Folds the card back among the others; absent where it is the only one. */
+  readonly onClose: (() => void) | undefined;
   readonly since: number | null;
   /** What signing in replaces, while the login waits for the person's press; null once it does not. */
   readonly replace: string | null;
@@ -518,6 +566,7 @@ function OpenCard({
       <div className={OPEN_HEAD_CLASS}>
         <AgentLogoTile agentId={agentId} />
         <span className={OPEN_TITLE_CLASS}>{title ?? words.connect}</span>
+        <CloseCard onClose={onClose} />
       </div>
       <Separator />
       <div aria-live="polite" className={OPEN_BODY_CLASS} ref={body}>
@@ -580,21 +629,25 @@ function OpenCard({
         </div>
       </div>
       {/* The open card's foot over a rule: whose account it runs on, and *Show what's happening*. */}
-      <Separator />
-      <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-body leading-4.5 text-muted-foreground">
-        <span>{signInFoot(mateName)}</span>
-        {attempt === undefined ||
-        (steps.kind === "steps" && steps.second.kind === "terminal") ? null : (
-          <InlineButton
-            tone="muted"
-            aria-expanded={watching}
-            data-sign-in-watch
-            onClick={() => setWatching((value) => !value)}
-          >
-            {watching ? HIDE_WHATS_HAPPENING : SHOW_WHATS_HAPPENING}
-          </InlineButton>
-        )}
-      </div>
+      {onClose !== undefined ? null : (
+        <>
+          <Separator />
+          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-body leading-4.5 text-muted-foreground">
+            <span>{signInFoot(mateName)}</span>
+            {attempt === undefined ||
+            (steps.kind === "steps" && steps.second.kind === "terminal") ? null : (
+              <InlineButton
+                tone="muted"
+                aria-expanded={watching}
+                data-sign-in-watch
+                onClick={() => setWatching((value) => !value)}
+              >
+                {watching ? HIDE_WHATS_HAPPENING : SHOW_WHATS_HAPPENING}
+              </InlineButton>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

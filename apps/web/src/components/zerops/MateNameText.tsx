@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 import { Input } from "../ui/input";
 
 /**
@@ -11,6 +13,7 @@ export function MateNameText({
   describedBy,
   invalid = false,
   readOnly = false,
+  inputRef,
 }: {
   readonly value: string;
   readonly onValueChange: (typed: string) => void;
@@ -18,6 +21,7 @@ export function MateNameText({
   readonly describedBy?: string | undefined;
   readonly invalid?: boolean;
   readonly readOnly?: boolean;
+  readonly inputRef?: RefObject<HTMLInputElement | null> | undefined;
 }) {
   return (
     <Input
@@ -30,6 +34,7 @@ export function MateNameText({
         onValueChange(event.target.value);
       }}
       readOnly={readOnly}
+      ref={inputRef}
       size="inline"
       spellCheck={false}
       unstyled

@@ -1,15 +1,16 @@
 /**
  * The New project page's *Project access*: its name and who can open it in one line
  * (`draftSummary`), *Add people to this project*, which opens the *Add people* card in place, then
- * everyone the project will reach, one person a row with their level and a ··· to change it.
+ * everyone the project will reach, those whose access can be changed first, one person a row with
+ * their level and a ··· to change it.
  *
  * A pure view like `ProjectAccessChips`: the draft (`ProjectAccessDraft`) keeps every choice.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { PlusIcon, SearchIcon, UsersIcon, XIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { EmptyState } from "../../ui/empty";
 import { Row } from "../../ui/row";
@@ -35,6 +36,7 @@ import { Text } from "~/components/ui/text";
 export function NewProjectAccess({
   label,
   addLabel = "Add people to this project",
+  marked = false,
   summary,
   view,
   onChoose,
@@ -43,6 +45,8 @@ export function NewProjectAccess({
   readonly label: string;
   /** What *Add people* says: to this project, or to this Mate. */
   readonly addLabel?: string;
+  /** Its title led by a mark, as the sections beside it are. */
+  readonly marked?: boolean;
   /** Who can open it, in words; `null` while the people are still read. */
   readonly summary: { readonly line: string; readonly changes: string | null } | null;
   readonly view: ProjectPeopleView;
@@ -50,6 +54,20 @@ export function NewProjectAccess({
   readonly onAdd: (picks: ReadonlyArray<AccessPick>) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  // Whose access can be changed here stands first, over those whose role gives it to them.
+  const ordered = useMemo<ProjectPeopleView>(
+    () =>
+      view.kind === "people"
+        ? {
+            ...view,
+            people: [
+              ...view.people.filter(({ change }) => change !== null),
+              ...view.people.filter(({ change }) => change === null),
+            ],
+          }
+        : view,
+    [view],
+  );
   const candidates = view.kind === "people" && view.invite ? view.candidates : [];
   return (
     <section
@@ -69,6 +87,7 @@ export function NewProjectAccess({
             </span>
           )
         }
+        mark={marked ? <UsersIcon aria-hidden className="size-4" /> : undefined}
         title={label}
       />
       {/* The press, or the Add people card, over the people, 24 px apart. */}
@@ -94,7 +113,7 @@ export function NewProjectAccess({
             {addLabel}
           </Button>
         )}
-        <ProjectAccessChips heading={false} label={label} onChoose={onChoose} rows view={view} />
+        <ProjectAccessChips heading={false} label={label} onChoose={onChoose} rows view={ordered} />
       </div>
     </section>
   );
@@ -243,5 +262,24 @@ function AddPeopleCard({
         </Button>
       </div>
     </Card>
+  );
+}
+
+/** The section shut: how many it reaches (`draftReach`), the people a press that opens it. */
+export function NewProjectReach({
+  reach,
+  onOpen,
+}: {
+  readonly reach: { readonly who: string; readonly rest: string } | null;
+  readonly onOpen: (() => void) | undefined;
+}) {
+  if (reach === null) return null;
+  return (
+    <>
+      <InlineButton aria-expanded={false} onClick={onOpen} tone="plain">
+        {reach.who}
+      </InlineButton>
+      {reach.rest}
+    </>
   );
 }

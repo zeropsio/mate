@@ -7,11 +7,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   draftChoose,
+  draftReach,
   draftSummary,
   draftView,
   type DraftInput,
 } from "~/components/zerops/projects/accessDraft.logic";
-import { NewProjectAccess } from "~/components/zerops/projects/NewProjectAccess";
+import { NewProjectAccess, NewProjectReach } from "~/components/zerops/projects/NewProjectAccess";
 
 /** Twenty-one people: you, sixteen admins, one developer, and three who reach no project. */
 const PEOPLE = [
@@ -56,22 +57,31 @@ export function HarnessAccess({
   onChange,
   label = "Who gets access to this project",
   addLabel,
+  onOpen,
   initial = [],
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
   readonly addLabel?: string;
+  /** The section shut: its one line (`ProjectAccessDraft`'s `line`). */
+  readonly onOpen?: (() => void) | undefined;
   /** The grants chosen when it opens. */
   readonly initial?: ReadonlyArray<ProjectGrant>;
 }) {
   const [list, setList] = useState<ReadonlyArray<ProjectGrant>>(initial);
   const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
   useEffect(() => onChange(list), [list, onChange]);
-  const summary = draftSummary({ view, organization: "Acme s.r.o.", prefill: [], list });
+  if (onOpen !== undefined)
+    return <NewProjectReach onOpen={onOpen} reach={draftReach(view, "Acme s.r.o.")} />;
+  const summary =
+    addLabel === undefined
+      ? null
+      : draftSummary({ view, organization: "Acme s.r.o.", prefill: [], list });
   return (
     <NewProjectAccess
       {...(addLabel === undefined ? {} : { addLabel })}
       label={label}
+      marked={addLabel === undefined}
       onAdd={(picks) =>
         setList((held) =>
           picks.reduce(

@@ -307,7 +307,7 @@ it("PJ190: A Mate reads as failed with Remove only when HQ's births and its buil
       mateComing(
         mateComingInputOf({ birth: birthReading(), processRead, nowMs: pastGrace }, listed),
       );
-    const longer = { kind: "coming", line: TAKING_LONGER_LINE };
+    const longer = { kind: "coming", line: TAKING_LONGER_LINE, step: "late" };
     expect(tested(failed)).toEqual(longer);
 
     seedHqNavigation(store, ORG, {

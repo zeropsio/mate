@@ -30,6 +30,9 @@ import * as DateTime from "effect/DateTime";
 export const loginRunning = (login: ZeropsAgentLoginState | undefined): boolean =>
   loginInFlight(login?.phase);
 
+/** The order the sign-in offers them in, its first three before *Show more* (the owner, 2026-12-16). */
+const OFFERED_ORDER = { "claude-code": 0, codex: 1, grok: 2, antigravity: 3 } as const;
+
 /**
  * The agents a sign-in offers, the usual one first: those that need a sign-in, and one whose login
  * is under way. Where every agent is signed in by someone else, all of them — signing one in with
@@ -43,9 +46,9 @@ export function signInAgents(
     (agent) => needsSignIn(agent) || loginRunning(agent.login) || acceptedNotReady(agent),
   );
   const offered = needing.length > 0 ? needing : agents;
-  return [...offered].sort(
-    (left, right) => Number(right.agentId === usual) - Number(left.agentId === usual),
-  );
+  const place = ({ agentId }: (typeof offered)[number]) =>
+    agentId === usual ? -1 : OFFERED_ORDER[agentId];
+  return [...offered].sort((left, right) => place(left) - place(right));
 }
 
 /** The agent's own standing asks for a sign-in, first or again. */

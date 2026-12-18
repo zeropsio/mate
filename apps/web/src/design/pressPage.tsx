@@ -1,3 +1,4 @@
+import type { ArrivalStep } from "@t3tools/client-runtime/data";
 import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
 /**
  * The page a press lands on, for the add dialogs' harnesses (`design-newproject.html`,
@@ -10,23 +11,36 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
  *
  * Once the platform takes its project the page hands over to the Mate's own view, as the app's
  * route does (`/mate/$projectId`). `?fail=created` refuses the first *Create* before the take, on
- * `/mate/new`, where *Try again* goes through. Fixtures only: nothing here ships, and no
+ * `/mate/new`, where *Try again* goes through; `?fail=sign-in` lets a Codex sign-in expire. Fixtures only: nothing here ships, and no
  * route imports this module.
  */
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 
+import { ArrowUpIcon, ChevronDownIcon } from "lucide-react";
+import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
+import { ClaudeAI } from "~/components/Icons";
+import { Button } from "~/components/ui/button";
+import { MateFace } from "~/components/zerops/primitives";
+import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMateComingPage";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
-import { mateArrival } from "@t3tools/client-runtime/data";
 import { creationSubsteps, newProjectComing, type NewProjectBirth } from "~/zerops/newProjectBirth";
-import { useSecondsNowMs } from "~/zerops/useNowMs";
+import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { AGENT_SIGN_IN_CARDS } from "@t3tools/client-runtime/zerops/agentSignIn";
+import { ZeropsAgentId, type RuntimeMode, type ZeropsAgentLoginState } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { AgentSignInView } from "~/components/zerops/ZeropsAgentSignIn";
 
 openAccountLifetime("harness-person");
 
-const FAIL = new URLSearchParams(location.search).get("fail");
+const params = new URLSearchParams(location.search);
+const FAIL = params.get("fail");
+/** The step after coming up the page opens on (`?state=`). */
+const STEP =
+  ["ready", "connect", "connect-open"].find((step) => step === params.get("state")) ?? null;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -101,7 +115,7 @@ export function beginHarnessPress(input: {
   const createProject = async () => {
     tries += 1;
     const refused = FAIL === "created" && tries === 1;
-    await wait(2_000);
+    await wait(STEP === null ? 2_000 : 0);
     if (refused) {
       moved(id, { failed: { reason: "No room in this organization.", uncertain: false } });
       return;
@@ -114,7 +128,7 @@ export function beginHarnessPress(input: {
   });
   void (async () => {
     if (!adds) {
-      await wait(400);
+      await wait(STEP === null ? 400 : 0);
       moved(id, { appId: "g-harness", intent: "intent-harness", step: "create" });
     }
     await createProject();
@@ -136,11 +150,13 @@ export function HarnessPressPage({ birthId }: { readonly birthId: string }) {
   const mate = mateOf(birth);
   const coming = newProjectComing(birth);
   return (
-    <div data-harness-page={birthId}>
+    <div className="h-full" data-harness-page={birthId}>
       <MateEmptyStateView
         focusOnArrival
         coming={{
           kind: coming.kind,
+          since: birth.startedAt,
+          step: "creating",
           pressed: true,
           sentence: comingSentenceOf({ coming, progress }),
           below: (
@@ -171,9 +187,21 @@ const mateOf = (birth: NewProjectBirth) => ({
   connected: false,
 });
 
+/** How long the harness's Mate takes to come up; a state further on opens there at once. */
+const COMING_MS = STEP === null ? 10_000 : 0;
+/** The steps it goes through meanwhile, as HQ's birth reports them. */
+const COMING_PLAY = ["setting-up", "preparing", "starting", "opening"] as const;
+
+const SIGN_IN_NEEDED: MateSignInStanding = {
+  kind: "needs-sign-in",
+  canSignIn: true,
+  waitsOnViewer: true,
+  need: "first-sign-in",
+};
+
 /**
  * The Mate's own view after the hand-over (`/mate/$projectId`), composed as `ZeropsMateComingPage`
- * composes it: the Mate coming up, as the platform gives it.
+ * composes it: coming up, then ready, then its sign-in, answered as a Mate answers it.
  */
 function HarnessMatePage({
   made,
@@ -182,32 +210,249 @@ function HarnessMatePage({
   readonly made: NewProjectBirth;
   readonly projectId: string;
 }) {
-  const nowMs = useSecondsNowMs(true);
-  const coming =
-    mateArrival({
-      candidate: { group: "provisioning", service: { status: "CREATING" } },
-      birth: { kind: "none" },
-      firstBuild: { kind: "unread" },
-      nowMs,
-      tab: { made: {} },
-    }).coming ?? newProjectComing(made);
-  const mate = mateOf(made);
+  const [at, setAt] = useState<"coming" | "sign-in" | "signed-in">("coming");
+  const [step, setStep] = useState<ArrivalStep>(COMING_PLAY[0]);
+  useEffect(() => {
+    const timers = [
+      ...COMING_PLAY.map((next, nth) =>
+        window.setTimeout(() => setStep(next), (COMING_MS * nth) / COMING_PLAY.length),
+      ),
+      window.setTimeout(() => setAt("sign-in"), COMING_MS),
+    ];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, []);
+  useEffect(() => {
+    if (at !== "sign-in" || (STEP !== "connect" && STEP !== "connect-open")) return;
+    const press = window.setTimeout(() => {
+      document.querySelector<HTMLElement>("[data-mate-ready]")?.click();
+    }, 100);
+    const open = window.setTimeout(() => {
+      if (STEP === "connect-open")
+        document.querySelector<HTMLElement>('[data-agent-id="claude-code"] button')?.click();
+    }, 900);
+    return () => {
+      window.clearTimeout(press);
+      window.clearTimeout(open);
+    };
+  }, [at]);
+  const mate = { ...mateOf(made), connected: at !== "coming" };
+  // A Mate added to a project stands up its development; a new project's is asked none, so its
+  // sign-in has no phase and its conversation opens after it.
+  const standsUp = made.adds !== undefined;
+  if (at === "signed-in" && !standsUp) return <NewChatStandIn mate={mate} />;
   return (
-    <div data-harness-page={projectId}>
+    <div className="h-full" data-harness-page={projectId}>
       <MateEmptyStateView
-        coming={{
-          kind: coming.kind,
-          pressed: true,
-          sentence: comingSentenceOf({ coming, progress: undefined }),
-          below: <ComingBelow coming={coming} progress={undefined} />,
-        }}
+        coming={
+          at === "coming" ? { kind: "coming", since: made.startedAt, step, below: null } : null
+        }
         focusOnArrival
         mate={mate}
-        phase={null}
-        signIn={null}
-        signInStanding={null}
+        phase={!standsUp || at === "coming" ? null : at === "sign-in" ? at : "standing-up"}
+        signIn={<HarnessSignIn mateName={made.botName} onSignedIn={() => setAt("signed-in")} />}
+        signInStanding={SIGN_IN_NEEDED}
         unknown={null}
       />
+    </div>
+  );
+}
+
+function HarnessSignIn({
+  mateName,
+  onSignedIn,
+}: {
+  readonly mateName: string;
+  readonly onSignedIn: () => void;
+}) {
+  const { logins, onStart, onSubmitCode, onCancel } = useFixtureSignIn(
+    {},
+    onSignedIn,
+    FAIL === "sign-in",
+  );
+  return (
+    <AgentSignInView
+      agents={(["claude-code", "codex", "grok", "antigravity"] as const).map((agentId) => ({
+        agentId: ZeropsAgentId.make(agentId),
+        login: logins[agentId],
+      }))}
+      codeField
+      mateName={mateName}
+      onCancel={onCancel}
+      onStart={onStart}
+      onSubmitCode={onSubmitCode}
+      terminal={(agentId) => <pre className="h-full overflow-auto p-3">{TERMINAL[agentId]}</pre>}
+    />
+  );
+}
+
+// The sign-in as the harnesses' Mates answer it, the arrival's harness among them.
+
+/** How long a login takes to print its page's address: `?pageMs=`, else as a Mate takes, ~3 s. */
+const PAGE_MS = Number(params.get("pageMs") ?? 3000);
+
+const CLAUDE_URL = "https://claude.example/oauth/authorize?code=true";
+const OPENAI_URL = "https://openai.example/codex/device";
+const DEVICE_CODE = "K7QF-2M9D";
+const GOOGLE_URL = "https://google.example/o/oauth2/auth?response_type=code";
+const GROK_BUILD_URL = "https://cursor.example/api/auth/login?redirect_uri=%2FloginDeepControl";
+
+/** What each agent's login has printed once its page is ready. */
+const PRINTED: Record<ZeropsAgentId, Partial<ZeropsAgentLoginState>> = {
+  "claude-code": { url: CLAUDE_URL },
+  codex: { url: OPENAI_URL, code: DEVICE_CODE },
+  antigravity: { url: GOOGLE_URL },
+  grok: { url: GROK_BUILD_URL },
+};
+
+export type Logins = Partial<Record<ZeropsAgentId, ZeropsAgentLoginState>>;
+
+export const login = (
+  agentId: ZeropsAgentId,
+  phase: ZeropsAgentLoginState["phase"],
+  extra: Partial<ZeropsAgentLoginState> = {},
+): ZeropsAgentLoginState => ({
+  phase,
+  ...(phase === "starting"
+    ? {}
+    : { terminal: { threadId: `agent-login:${agentId}`, terminalId: "sign-in" } }),
+  startedAt: DateTime.makeUnsafe(Date.now() - 20_000),
+  ...(phase === "starting" || phase === "menu" ? {} : PRINTED[agentId]),
+  ...extra,
+});
+
+export const TERMINAL: Record<ZeropsAgentId, string> = {
+  "claude-code": `$ claude /login\nBrowser didn't open? Use the url below to sign in\n${CLAUDE_URL}&state=…\nPaste code here if prompted >`,
+  codex: `$ codex login --device-auth\nOpen this link in your browser and sign in to your account\n${OPENAI_URL}\nThen enter this one-time code: ${DEVICE_CODE}\nWaiting for you to finish…`,
+  antigravity: `$ agy acp --login\nOpen this link in a browser to log in with Google:\n  ${GOOGLE_URL}\nThen paste the authorization code, or the full URL of the page you land on, and press Enter:`,
+  grok: `$ grok login --device-auth\nOpen this URL in a browser to sign in:\n\n  ${GROK_BUILD_URL}\n\nWaiting for the sign-in to finish...`,
+};
+
+/** An attempt's own start, carried to its next phase. */
+const startedOf = (attempt: ZeropsAgentLoginState | undefined) =>
+  attempt === undefined ? {} : { startedAt: attempt.startedAt };
+
+/** The sign-in as a Mate answers it: a login's page ready in `PAGE_MS`, a pasted code in 1.2 s. */
+export function useFixtureSignIn(initial: Logins, onSignedIn: () => void, fail: boolean) {
+  const [logins, setLogins] = useState<Logins>(initial);
+  // Mounted, rather than timers cleared on unmount: development mounts twice, and a dialog starts
+  // its login once, on the first mount, whose timers a clearing unmount would drop for good.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const later = (ms: number, run: () => void) => {
+    window.setTimeout(() => {
+      if (mounted.current) run();
+    }, ms);
+  };
+  const onStart = useCallback(
+    (agentId: ZeropsAgentId) => {
+      const startedAt = DateTime.makeUnsafe(Date.now());
+      setLogins((current) => ({
+        ...current,
+        [agentId]: login(agentId, "starting", { startedAt }),
+      }));
+      later(PAGE_MS, () =>
+        setLogins((current) => ({
+          ...current,
+          [agentId]: login(agentId, "awaiting-browser", { startedAt }),
+        })),
+      );
+      // A code to confirm or an approval finishes by itself, on the provider's page.
+      if (AGENT_SIGN_IN_CARDS[agentId].flow !== "paste") {
+        later(PAGE_MS + (fail ? 1600 : 3000), () =>
+          setLogins((current) => ({
+            ...current,
+            [agentId]: fail
+              ? login(agentId, "failed", { startedAt, message: "the one-time code expired" })
+              : login(agentId, "succeeded", { startedAt }),
+          })),
+        );
+        if (!fail) later(PAGE_MS + 3600, onSignedIn);
+      }
+    },
+    [fail, onSignedIn],
+  );
+  const onSubmitCode = useCallback(
+    async (agentId: ZeropsAgentId) => {
+      setLogins((current) => ({
+        ...current,
+        [agentId]: login(agentId, "verifying-code", startedOf(current[agentId])),
+      }));
+      later(1200, () => {
+        setLogins((current) => ({
+          ...current,
+          [agentId]: login(agentId, "succeeded", startedOf(current[agentId])),
+        }));
+        later(500, onSignedIn);
+      });
+      return true;
+    },
+    [onSignedIn],
+  );
+  const onCancel = useCallback((agentId: ZeropsAgentId) => {
+    setLogins((current) => ({ ...current, [agentId]: undefined }));
+  }, []);
+  return { logins, onStart, onSubmitCode, onCancel };
+}
+
+/** The composer as a Mate's conversation draws it: its words, the model, the access, Send. */
+export function ComposerStandIn() {
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("full-access");
+  return (
+    <div
+      className="w-full rounded-sheet border border-border bg-card"
+      data-chat-composer-main-surface="true"
+    >
+      <p className="px-5 pt-4 pb-2 text-muted-foreground text-prose">
+        Describe what you want to build or change…
+      </p>
+      <div className="flex items-center gap-2 pt-1.5 pe-3 pb-3 ps-3.5">
+        {/* The model's picker as it reads at rest (`ProviderModelPicker`). */}
+        <Button className="min-w-0 shrink" size="sm" variant="ghost-muted">
+          <ClaudeAI aria-hidden="true" />
+          Opus 5.5
+          <ChevronDownIcon aria-hidden="true" />
+        </Button>
+        <ComposerAccessControl onRuntimeModeChange={setRuntimeMode} runtimeMode={runtimeMode} />
+        <span className="flex-1" />
+        <Button aria-label="Send" disabled shape="round" size="icon-md" variant="send">
+          <ArrowUpIcon aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A Mate's draft conversation, measured as `ChatView` and `DraftHeroHeadline` draw it. */
+export function NewChatStandIn({
+  mate,
+}: {
+  readonly mate: Pick<ZeropsMateIdentity, "name" | "shape" | "tint">;
+}) {
+  return (
+    <div
+      className="absolute inset-0 flex items-center px-6 pt-draft-lead"
+      data-harness-composer="hero"
+    >
+      <div className="relative mx-auto w-full max-w-3xl">
+        <div className="absolute inset-x-0 bottom-full flex flex-col items-center gap-5 pb-9">
+          <MateFace
+            className="size-draft-face"
+            shape={mate.shape}
+            size={64}
+            state="idle"
+            tint={mate.tint}
+          />
+          <h1 className="m-0 text-center font-normal text-title text-foreground tracking-tight sm:text-display">
+            What do you want to build with {mate.name}?
+          </h1>
+        </div>
+        <ComposerStandIn />
+      </div>
     </div>
   );
 }

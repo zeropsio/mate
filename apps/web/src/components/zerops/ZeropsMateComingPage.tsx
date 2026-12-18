@@ -266,7 +266,7 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
     chief: birth.chief === true,
   };
   const presentation = sharedBirthPresentation(birth);
-  const { attention } = presentation;
+  const { attention, step } = presentation;
   const failure = birth.deletion === undefined ? birth.failure : birth.deletion.failure;
   const zeropsAnswer = failure === undefined ? null : operationFailureDetails(failure);
   const birthBelow = (withoutDelete: boolean) => (
@@ -314,8 +314,9 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
       <MateEmptyStateView
         coming={{
           kind: attention ? "failed" : "coming",
-          headline: mate.name,
-          sentence: presentation.line,
+          since: birth.startedAt,
+          // On its way, its step stands over its bar; stopped or being deleted, HQ's line says why.
+          ...(step === undefined ? { headline: mate.name, sentence: presentation.line } : { step }),
           severity: attention ? "attention" : "info",
           below: birthBelow(false),
         }}
@@ -864,7 +865,14 @@ function ExistingMateComingPage({
       ? mate.name.length === 0
         ? null
         : {
-            kind: shown.kind,
+            // Stopped, waiting on somebody or being deleted, its line stands under its name: no bar.
+            ...(shown.kind === "coming" && shown.birth !== undefined && shown.step === undefined
+              ? {
+                  kind: shown.birth.attention ? "failed" : "coming",
+                  headline: mate.name,
+                }
+              : { kind: shown.kind, step: shown.kind === "coming" ? shown.step : undefined }),
+            ...(shown.kind === "coming" && shown.since !== undefined ? { since: shown.since } : {}),
             pressed: made !== undefined,
             sentence: arrivalWords.secondary,
             below: (

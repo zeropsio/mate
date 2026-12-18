@@ -267,14 +267,22 @@ function DialogFooter({
   );
 }
 
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
+/**
+ * A dialog's title, at its size's step. `lead` sets a small dialog's title a step larger (18 px), for
+ * a dialog that leads with one large picture under it (the New Mate dialog's face).
+ */
+function DialogTitle({
+  className,
+  lead = false,
+  ...props
+}: DialogPrimitive.Title.Props & { readonly lead?: boolean }) {
   const size = React.use(DialogSizeContext);
   return (
     <DialogPrimitive.Title
       className={cn(
         "wrap-anywhere",
         size === "sm"
-          ? "font-medium text-emphasis leading-8"
+          ? cn("font-medium leading-8", lead ? "text-lead" : "text-emphasis")
           : "font-semibold text-title leading-none",
         className,
       )}

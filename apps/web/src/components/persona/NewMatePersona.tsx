@@ -5,7 +5,7 @@
  */
 import type { MatePersona } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
-import { ChevronDownIcon, PlusIcon, type LucideIcon } from "lucide-react";
+import { ChevronDownIcon, DramaIcon, type LucideIcon } from "lucide-react";
 import { useId, useMemo } from "react";
 
 import { SectionHeader } from "../ui/section";
@@ -69,8 +69,8 @@ export function NewMatePersona(props: {
   return (
     <section
       aria-labelledby={`${id}-label`}
-      // Its heading and line, *Add persona*, over a rule.
-      className="flex flex-col items-start gap-2 border-b border-rule py-6"
+      // Its heading and line, *Add persona* 16 px under them, over a rule.
+      className="flex flex-col items-start gap-2 border-b border-rule pb-5"
       data-zerops-surface="new-mate-persona"
     >
       <SectionHeader
@@ -79,11 +79,11 @@ export function NewMatePersona(props: {
         line={
           <span id={`${id}-line`}>
             {props.persona === null
-              ? `${mateLeads(mate)} works its own way. You can give it a persona later.`
+              ? `${mateLeads(mate)} uses its default style. A persona sets how it talks with you and what it focuses on.`
               : (row?.template.description ?? props.persona.name)}
           </span>
         }
-        title={<span id={`${id}-label`}>How {mateIn(mate)} works with you</span>}
+        title={<span id={`${id}-label`}>How {mateIn(mate)} talks with you</span>}
       />
       {/* None picked, the press offers one; picked, it names it and changes it. */}
       <Select
@@ -106,7 +106,7 @@ export function NewMatePersona(props: {
         >
           {props.persona === null ? (
             <>
-              <PlusIcon aria-hidden="true" />
+              <DramaIcon aria-hidden="true" />
               Add persona
             </>
           ) : (

@@ -1,26 +1,25 @@
 /**
- * The New project page (the owner, 2026-11-23), in the main column beside the left menu, in two
- * steps: "What do you want to build?", the project's name and *Start a project*, with its region
- * and who can open it folded under *Project access & region setup*; then its first Mate, its face large over its
- * name, *Shuffle*, *Change style* opening the colours and shapes as a ring around the face, and
- * *Add <name> to your project*.
+ * The New project page beside the menu: the first Mate's face, the project's name and *Start a
+ * project*, with its location and access in two lines, opened in their place by *Manage location &
+ * access* (`NewProjectStage`).
  *
  * Served by the dev server at `/design-newproject.html` (`?theme=dark`; `?state=`: `idle` — as
- * it opens; `advanced` — *Project access & region setup* open; `adding` — its *Add people* card
+ * it opens; `advanced` — *Manage location & access* open; `adding` — its *Add people* card
 open; `found` — "ka" typed there; `ticked` — the first found given Full; `role-back` — Rex, whose
  * role works on every project, given Full; `outsider` — Sal, whose role reaches no project, added with
  * Full; `unnamed` — Start pressed with no name;
  * `name-taken` — a name typed that a project with no Mate holds;
- * `mate` — the Mate's step; `style` — its ring open; `picked` — Rose and Seal picked on the ring,
- * then confirmed; `checking` — the account's Mates' names still being read; `creating` — the
- * Mate's press made, the first Mate's view on its way; `refused` — a definite refusal with Start again;
+ * `style` — the Mate's ring open; `picked` — Rose and Seal picked on the ring,
+ * then saved; `checking` — the account's Mates' names still being read; `creating` — the
+ * press made, the first Mate's view on its way; `refused` — a definite refusal with Start again;
  * `closed` — the person may not add projects
- * here, the reason in the form's place; `pressing` — the Mate's press made: the page gives way to
+ * here, the reason in the form's place; `pressing` — the press made: the page gives way to
  * the first Mate's page at once, the steps this tab runs advancing under the project's row
- * (`pressPage.tsx`, `&fail=` stops one); `&locations=1` offers one region, which is then no
- * choice; `&unverified=<n>` says Zerops' project limit under the Mate's press, for an unverified
+ * (`pressPage.tsx`, `&fail=` stops one); `ready`, `connect`, `connect-open` — that page once the
+ * Mate is up, at its sign-in, and with Claude Code open; `&locations=1` offers one region, which is then no
+ * choice; `&unverified=<n>` says Zerops' project limit under the press, for an unverified
  * organization holding n projects). Its *Project access* lists eighteen people of twenty-one, the rest
- * found by *Add people*. The menu beside it is the owner's 435 px, as in the app. Open it at 1786 × 1000.
+ * found by *Add people*. The menu beside it is 368 px, as in the app. Open it at 1440 × 800.
  * `window.__newProjectHarness.created` holds what Create handed over.
  *
  * Fixtures only. Nothing here ships — `design-newproject.html` is not `index.html`, and no route
@@ -38,10 +37,8 @@ import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates"
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import {
-  ZeropsNewProjectPage,
-  type NewProjectChoice,
-} from "~/components/zerops/ZeropsNewProjectForm";
+import { ZeropsNewProjectPage } from "~/components/zerops/NewProjectStage";
+import type { NewProjectChoice } from "~/components/zerops/ZeropsNewProjectForm";
 import { SidebarProvider } from "~/components/ui/sidebar";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
@@ -54,7 +51,7 @@ import "../index.css";
 
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "idle";
-const MENU_WIDTH = 435;
+const MENU_WIDTH = 368;
 const UNVERIFIED = params.get("unverified");
 
 function mate(bot: string): ZeropsCandidate {
@@ -127,9 +124,7 @@ function Harness() {
     // Reached the way a person reaches them, a step at a time.
     const steps: Array<() => void> = [];
     if (["advanced", "adding", "found", "ticked", "role-back", "outsider"].includes(STATE))
-      steps.push(() =>
-        click('[data-zerops-new-project="setup"] [data-slot="collapsible-trigger"]'),
-      );
+      steps.push(() => click('[data-zerops-new-project="setup"] button[aria-expanded]'));
     if (["adding", "found", "ticked"].includes(STATE))
       steps.push(() => click('[data-zerops-surface="add-access"]'));
     if (["found", "ticked"].includes(STATE))
@@ -139,19 +134,30 @@ function Harness() {
         click('[data-zerops-surface="add-people"] [data-slot="toggle-group"] > :last-child'),
       );
     if (STATE === "name-taken") steps.push(() => typeInto("#zerops-new-project", "Acme Billing"));
-    if (STATE === "unnamed") steps.push(() => click('[data-zerops-new-project="start"]'));
-    if (["mate", "style", "picked", "creating", "refused", "pressing"].includes(STATE)) {
+    if (STATE === "unnamed") steps.push(() => click('[data-zerops-new-project="create"]'));
+    if (
+      [
+        "style",
+        "picked",
+        "creating",
+        "refused",
+        "pressing",
+        "ready",
+        "connect",
+        "connect-open",
+      ].includes(STATE)
+    ) {
       steps.push(() => typeInto("#zerops-new-project", "Acme CRM"));
-      steps.push(() => click('[data-zerops-new-project="start"]'));
     }
     if (STATE === "style" || STATE === "picked")
       steps.push(() => click('[data-zerops-new-project="style"]'));
     if (STATE === "picked") {
       steps.push(() => click('[role="radio"][aria-label="Rose"]'));
       steps.push(() => click('[role="radio"][aria-label="Seal"]'));
-      steps.push(() => click('[data-zerops-new-project="style"]'));
+      steps.push(() => click('[data-zerops-surface="new-project-form"] [type="submit"]'));
     }
-    if (STATE === "pressing") steps.push(() => click('[data-zerops-new-project="create"]'));
+    if (["pressing", "ready", "connect", "connect-open"].includes(STATE))
+      steps.push(() => click('[data-zerops-new-project="create"]'));
     const timers = steps.map((run, index) => window.setTimeout(run, 150 + index * 250));
     return () => {
       for (const timer of timers) window.clearTimeout(timer);
@@ -162,61 +168,67 @@ function Harness() {
     <div className="min-h-screen bg-background text-foreground">
       <SidebarProvider className="flex">
         <aside
-          className="h-screen shrink-0 border-e border-border bg-sidebar"
+          className="h-screen shrink-0 max-md:hidden border-e border-border bg-sidebar"
           data-sidebar="sidebar"
           style={{ width: MENU_WIDTH }}
         />
         <main className="h-screen min-w-0 flex-1">
           {landed === null ? (
             <ZeropsNewProjectPage
-              access={(onChange) => (
-                <HarnessAccess initial={CHOSEN[STATE] ?? []} onChange={onChange} />
-              )}
-              closed={
-                STATE === "closed"
-                  ? "Only the organization's owners and admins add projects. You can open every project of Acme s.r.o. you have been given."
-                  : undefined
-              }
-              creating={STATE === "creating"}
-              ended={
-                refused
-                  ? { reason: refusedProject.reason, startAgain: () => setRefused(false) }
-                  : undefined
-              }
-              defaultBotName="Quinn"
-              forecast={
-                UNVERIFIED === null ? undefined : (
-                  <CreditForecastLine
-                    forecast={{ projects: Number(UNVERIFIED), limit: 2 }}
-                    organizationId="acme-org"
+              onClose={() => undefined}
+              input={{
+                access: (onChange, _mate, onOpen) => (
+                  <HarnessAccess
+                    initial={CHOSEN[STATE] ?? []}
+                    onOpen={onOpen}
+                    onChange={onChange}
                   />
-                )
-              }
-              defaultTintFor={(name) => newMateTint(MATES, name)}
-              locationError={null}
-              locationId={locationId}
-              loading={false}
-              names={{
-                check: (name) => projectNameCheck({ name, apps: APPS, drawn: new Set(["acme"]) }),
-                opensKeptCode: () => true,
-              }}
-              locations={LOCATIONS}
-              onCreate={(choice) => {
-                created.push(choice);
-                setLanded(
-                  beginHarnessPress({
-                    flow: "new-project",
-                    project: choice.name,
-                    botName: choice.botName,
-                    face: choice.face,
-                  }),
-                );
-              }}
-              onLocation={setLocationId}
-              proposeAnotherName={(current) => ROLLS.find((name) => name !== current) ?? current}
-              takenBotNames={{
-                names: ["Fen", "Ada", "Nova"],
-                complete: STATE !== "checking",
+                ),
+                closed:
+                  STATE === "closed"
+                    ? {
+                        reason: "Only owners and admins can create projects",
+                        browse: () => undefined,
+                      }
+                    : undefined,
+                creating: STATE === "creating",
+                ended: refused
+                  ? { reason: refusedProject.reason, startAgain: () => setRefused(false) }
+                  : undefined,
+                defaultBotName: "Quinn",
+                forecast:
+                  UNVERIFIED === null ? undefined : (
+                    <CreditForecastLine
+                      forecast={{ projects: Number(UNVERIFIED), limit: 2 }}
+                      organizationId="acme-org"
+                    />
+                  ),
+                defaultTintFor: (name) => newMateTint(MATES, name),
+                locationError: null,
+                locationId: locationId,
+                loading: false,
+                names: {
+                  check: (name) => projectNameCheck({ name, apps: APPS, drawn: new Set(["acme"]) }),
+                  opensKeptCode: () => true,
+                },
+                locations: LOCATIONS,
+                onCreate: (choice) => {
+                  created.push(choice);
+                  setLanded(
+                    beginHarnessPress({
+                      flow: "new-project",
+                      project: choice.name,
+                      botName: choice.botName,
+                      face: choice.face,
+                    }),
+                  );
+                },
+                onLocation: setLocationId,
+                proposeAnotherName: (current) => ROLLS.find((name) => name !== current) ?? current,
+                takenBotNames: {
+                  names: ["Fen", "Ada", "Nova"],
+                  complete: STATE !== "checking",
+                },
               }}
             />
           ) : (

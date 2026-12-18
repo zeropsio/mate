@@ -266,6 +266,7 @@ export {
   mateBirthReadOf,
   sharedBirths,
   type MateBirthRead,
+  type ArrivalStep,
   type SharedBirth,
   type SharedBirthState,
 } from "./projections/birthProgress.ts";

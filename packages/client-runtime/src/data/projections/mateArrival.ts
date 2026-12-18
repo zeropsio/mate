@@ -25,7 +25,12 @@ import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ReachabilityAction } from "../../zerops/environments/index.ts";
 import type { ZeropsProjectCreation } from "../../zerops/projectCreation.ts";
 import type { ProjectProcesses } from "../../zerops/projectProcesses.ts";
-import { birthPresentation, type MateBirthRead, type SharedBirth } from "./birthProgress.ts";
+import {
+  birthPresentation,
+  type ArrivalStep,
+  type MateBirthRead,
+  type SharedBirth,
+} from "./birthProgress.ts";
 import { firstBuildState, type FirstBuildState } from "./firstBuild.ts";
 import { failedSetupProcess } from "./setupFailure.ts";
 
@@ -63,6 +68,8 @@ export type MateComing =
       readonly kind: "coming";
       /** How far it has got, as the projects page says it. */
       readonly line: string;
+      /** The step it is on, where its evidence names one. */
+      readonly step?: ArrivalStep | undefined;
       /** A shared HQ birth carries its proven phase and does not use the local arrival clock. */
       readonly birth?: {
         readonly attention: boolean;
@@ -225,7 +232,11 @@ export function comingOfBirth(birth: SharedBirth): MateComing {
   return {
     kind: "coming",
     line: shown.row,
-    birth: { attention: shown.attention, ...(shown.waitsOnMaker ? { waitsOnMaker: true } : {}) },
+    ...(shown.step === undefined ? {} : { step: shown.step }),
+    birth: {
+      attention: shown.attention,
+      ...(shown.waitsOnMaker ? { waitsOnMaker: true } : {}),
+    },
     since: birth.startedAt,
   };
 }
@@ -301,7 +312,10 @@ function comingWords(input: MateComingInput): MateComing | undefined {
       ? { kind: "coming", line: COMING_UP_LINE }
       : undefined;
   }
-  if (firstBuilding) return { kind: "coming", line: overdue ? TAKING_LONGER_LINE : COMING_UP_LINE };
+  if (firstBuilding)
+    return overdue
+      ? { kind: "coming", line: TAKING_LONGER_LINE, step: "late" }
+      : { kind: "coming", line: COMING_UP_LINE };
   // Made here and not answered since: its press is over and its container on its way — while
   // nothing is listed for it yet, or its link waits on nothing but time. A link that wants
   // somebody, or a project gone, says so in its own words. A Mate that answered once is never
@@ -407,7 +421,7 @@ export function mateComingPage(input: {
 const ARRIVAL_FAILURES_HELD = 3;
 
 /** Up, its conversation and its sign-in being read: the last of its coming words. */
-const ARRIVAL_OPENING: MateComing = { kind: "coming", line: ALMOST_THERE_LINE };
+const ARRIVAL_OPENING: MateComing = { kind: "coming", line: ALMOST_THERE_LINE, step: "opening" };
 
 /** A container level on its way up, whose own words would only interrupt the arrival. */
 const ON_ITS_WAY_LEVELS: ReadonlySet<string> = new Set([

@@ -643,6 +643,8 @@ export const RADII = {
  *   words (the owner's reduced conversation, 2026-11-29: 16 on 26 was "a tad too big").
  * - typed, 16 on 24: what a phone's field types at; iOS zooms the page onto a field under 16 px.
  *   Not `field`: `text-field` is already the field's colour (`--color-field`).
+ * - lead, 18 on 24: a dialog's title, a step under a page's (the owner's Add Mate dialog,
+ *   2026-12-18: 15 too small, 20 too big).
  *
  * A `relative` step's line is a ratio of its size, so text sized in em inside it keeps the
  * proportion (prose's headings and code); every other step holds its line's pixels.
@@ -658,6 +660,7 @@ export const TYPE_SCALE = {
   prose: { fontSize: 15, lineHeight: 24, relative: true },
   emphasis: { fontSize: 15, lineHeight: 24 },
   typed: { fontSize: 16, lineHeight: 24 },
+  lead: { fontSize: 18, lineHeight: 24 },
   title: { fontSize: 20, lineHeight: 28 },
   display: { fontSize: 28, lineHeight: 36 },
 } as const satisfies Record<

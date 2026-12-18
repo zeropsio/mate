@@ -281,6 +281,23 @@ export function draftSummary(input: {
   return { line: `${head}: ${parts.join(", ")}.`, changes };
 }
 
+/**
+ * How many people will reach a new project, as a form says it before its access is opened: the same
+ * people `draftSummary` counts, `who` the words that open it. `null` while they are read, or where they cannot be.
+ */
+export function draftReach(
+  view: ProjectPeopleView,
+  organization: string | null,
+): { readonly who: string; readonly rest: string } | null {
+  if (view.kind !== "people") return null;
+  const openers = view.people.filter((person) => person.level !== "hidden").length;
+  if (openers <= 1) return { who: "Only you", rest: " can access it." };
+  const people = `${String(openers)} people`;
+  return organization === null
+    ? { who: people, rest: " can access it." }
+    : { who: `${people} from the ${organization}`, rest: " organization can access it." };
+}
+
 /** How many people's grant differs between two drafts. */
 function draftChangeCount(
   from: ReadonlyArray<ProjectGrant>,
