@@ -41,7 +41,6 @@ import {
   engineInterruptTurn,
   type InterruptConversationInput,
   engineWithdrawMessage,
-  engineTakeBackStopped,
   engineRespondToApproval,
   engineRespondToUserInput,
   engineStartTurn,
@@ -140,25 +139,10 @@ export function createThreadEnvironmentAtoms<R, E>(
     withdrawMessage: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:withdraw-message",
       execute: (
-        input: { readonly threadId: string; readonly runId: string },
+        input: { readonly threadId: string; readonly runId: string; readonly itemId?: string },
         registry,
         environmentId,
       ) => viaEngine(registry, environmentId, engineWithdrawMessage(environmentId, input)),
-      scheduler,
-      concurrency,
-    }),
-    /** Takes back the message a Stop left unread: its words come back to the composer. */
-    takeBackStopped: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:take-back-stopped",
-      execute: (
-        input: {
-          readonly threadId: string;
-          readonly runId: string;
-          readonly itemId: string;
-        },
-        registry,
-        environmentId,
-      ) => viaEngine(registry, environmentId, engineTakeBackStopped(environmentId, input)),
       scheduler,
       concurrency,
     }),

@@ -244,29 +244,15 @@ export const engineInterruptTurn =
     });
 
 /** Take it back: the person's message still waiting in its run goes back to them, unsent. */
-export const engineWithdrawMessage =
-  (environmentId: string, input: { readonly threadId: string; readonly runId: string }) =>
-  (host: MateEngineHost) =>
-    host.operations.stop({
-      environmentId,
-      conversationId: input.threadId,
-      runId: input.runId,
-      withdraw: true,
-    });
-
 /**
- * Takes back the person's message a Stop left unread: its words come back to the composer, to
- * change or send again. `runId` is that turn: an engine before `TakeBack` reads this as its
- * Withdraw, refused.
+ * With `itemId`: takes back the person's message a Stop left unread in run `runId`; its words
+ * come back to the composer, to change or send again (an engine before `TakeBack` reads it as
+ * the run's Withdraw, refused).
  */
-export const engineTakeBackStopped =
+export const engineWithdrawMessage =
   (
     environmentId: string,
-    input: {
-      readonly threadId: string;
-      readonly runId: string;
-      readonly itemId: string;
-    },
+    input: { readonly threadId: string; readonly runId: string; readonly itemId?: string },
   ) =>
   (host: MateEngineHost) =>
     host.operations.stop({
@@ -274,7 +260,7 @@ export const engineTakeBackStopped =
       conversationId: input.threadId,
       runId: input.runId,
       withdraw: true,
-      itemId: input.itemId,
+      ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
     });
 
 /** The notice's Continue: the work a usage limit holds tries the provider now. */

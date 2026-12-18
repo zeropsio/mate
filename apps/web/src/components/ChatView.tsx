@@ -683,9 +683,6 @@ function ConversationView(props: ChatViewProps) {
   const withdrawMessage = useAtomCommand(threadEnvironment.withdrawMessage, {
     reportFailure: false,
   });
-  const takeBackStoppedMessage = useAtomCommand(threadEnvironment.takeBackStopped, {
-    reportFailure: false,
-  });
   const continueAfterLimit = useAtomCommand(threadEnvironment.continueAfterLimit);
   const respondToThreadApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
@@ -821,6 +818,8 @@ function ConversationView(props: ChatViewProps) {
     return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
   });
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
+  // The store's own reader, for a step that reads it once (zustand's getState is stable).
+  const composerDrafts = useComposerDraftStore.getState;
   const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
@@ -2217,7 +2216,7 @@ function ConversationView(props: ChatViewProps) {
     // with other words already there it leaves them all for the person to send.
     const again = here.items.filter((item) => sendAgainRef.current.delete(item.messageId));
     if (again.length > 0 && !composerHeld && again.length === here.items.length)
-      useComposerDraftStore.getState().requestSend(activeThreadRef, prompt);
+      composerDrafts().requestSend(activeThreadRef, prompt);
   }, [
     activeThreadRef,
     composerDraftTarget,
@@ -2470,7 +2469,7 @@ function ConversationView(props: ChatViewProps) {
     const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
     takenBack.add(messageId);
     if (again) sendAgainRef.current.add(messageId);
-    const result = await takeBackStoppedMessage({
+    const result = await withdrawMessage({
       environmentId: activeThread.environmentId,
       input: { threadId: activeThread.id, runId, itemId },
     });
@@ -2881,7 +2880,7 @@ function ConversationView(props: ChatViewProps) {
       const threadRef = activeThreadRef;
       void (async () => {
         await composerRef.current?.addDroppedFiles(files, { keepOriginal: true });
-        const drafts = useComposerDraftStore.getState();
+        const drafts = composerDrafts();
         const typed = drafts.getComposerDraft(threadRef)?.prompt.trim() ?? "";
         drafts.requestSend(threadRef, typed === "" ? words : `${typed}\n\n${words}`);
       })();
