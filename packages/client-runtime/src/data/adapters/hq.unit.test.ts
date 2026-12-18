@@ -903,6 +903,44 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | positions.set(scopeKey, commitCursor); → positions.delete(scopeKey);
+it.effect(
+  "AD-PUSHED: Values HQ pushes for the navigation, with no change notice before them, are applied as they come and their position is the one the next socket resumes from; no retry is sent",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      yield* fixture.send({ ...reset, commitCursor: "41" });
+      yield* settle;
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      const placed = () => readsOfState(store.state()).fact("placement", "v2").kind;
+      expect(placed()).toBe("known");
+
+      const before = fixture.sent.length;
+      yield* fixture.send({
+        type: "scope-values",
+        scope: { kind: "navigation" },
+        commitCursor: "42",
+        values: [],
+        removals: [{ key: "project:v2", reason: "no-access" }],
+      });
+      yield* settle;
+      expect(placed()).toBe("withheld");
+      expect(fixture.sent.slice(before).map(({ request }) => request.type)).toEqual([]);
+
+      yield* fixture.endSegment;
+      yield* settle;
+      const [first] = fixture.sent.filter(({ segment }) => segment === 2);
+      assert(first?.request.type === "subscribe");
+      const entry = first.request.scopes.find(({ scope }) => scope.kind === "navigation");
+      expect(entry?.position).toBe("42");
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (answering.size > 0) return; → if (answering.size < 0) return;
 it.effect(
   "AD80: Changes HQ reports while a retry is unanswered are asked again in one retry after its answer, never one retry each; breaks: a busy organisation's changes cost a read of the person each",

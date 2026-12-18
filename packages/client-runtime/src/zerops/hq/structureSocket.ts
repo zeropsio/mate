@@ -10,9 +10,10 @@
  * The wire generation this client speaks, sent as the socket's `wire`. Raised with a change to the
  * wire that older clients cannot read. HQ closes a socket below its lowest served generation
  * `4426` (`HQ_STREAM_RELOAD_CLOSE`), and raises that generation only once the web of the new one
- * is live, so the reload it asks for lands on a web it serves.
+ * is live, so the reload it asks for lands on a web it serves. Generation 2 takes the values HQ
+ * pushes for the scopes with positions, with no `retry` to ask them.
  */
-export const HQ_WIRE_GENERATION = 1;
+export const HQ_WIRE_GENERATION = 2;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>
