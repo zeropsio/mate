@@ -146,7 +146,7 @@ export interface McpReadyOptions {
   readonly started: (threadId: ThreadId, name: string) => Effect.Effect<void>;
 }
 
-export interface McpReady {
+interface McpReady {
   /** The card of proposal `proposal` added server `name`: its conversation hears once it can use it. */
   readonly added: (proposal: string, name: string) => Effect.Effect<void>;
   /** Server `name` may have become usable (a sign-in, a reconnect, a changed key). */

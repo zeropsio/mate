@@ -46,7 +46,7 @@ const MAX_RESTART_DELAY = Duration.seconds(10);
 const FAILURE_WINDOW_MS = 60_000;
 const MAX_FAILURES_PER_WINDOW = 5;
 
-export class NativeTelemetrySpawnFailed extends Schema.TaggedError<NativeTelemetrySpawnFailed>()(
+class NativeTelemetrySpawnFailed extends Schema.TaggedError<NativeTelemetrySpawnFailed>()(
   "NativeTelemetrySpawnFailed",
   {
     path: Schema.String,
@@ -58,7 +58,7 @@ export class NativeTelemetrySpawnFailed extends Schema.TaggedError<NativeTelemet
   }
 }
 
-export class NativeTelemetryHandshakeTimedOut extends Schema.TaggedError<NativeTelemetryHandshakeTimedOut>()(
+class NativeTelemetryHandshakeTimedOut extends Schema.TaggedError<NativeTelemetryHandshakeTimedOut>()(
   "NativeTelemetryHandshakeTimedOut",
   {
     timeoutMs: Schema.Number,
@@ -81,7 +81,7 @@ class NativeTelemetryRequestTimedOut extends Schema.TaggedError<NativeTelemetryR
   }
 }
 
-export class NativeTelemetryProtocolMismatch extends Schema.TaggedError<NativeTelemetryProtocolMismatch>()(
+class NativeTelemetryProtocolMismatch extends Schema.TaggedError<NativeTelemetryProtocolMismatch>()(
   "NativeTelemetryProtocolMismatch",
   {
     expectedVersion: Schema.Number,
@@ -93,7 +93,7 @@ export class NativeTelemetryProtocolMismatch extends Schema.TaggedError<NativeTe
   }
 }
 
-export class NativeTelemetryDecodeFailed extends Schema.TaggedError<NativeTelemetryDecodeFailed>()(
+class NativeTelemetryDecodeFailed extends Schema.TaggedError<NativeTelemetryDecodeFailed>()(
   "NativeTelemetryDecodeFailed",
   {
     cause: Schema.Defect(),
@@ -104,7 +104,7 @@ export class NativeTelemetryDecodeFailed extends Schema.TaggedError<NativeTeleme
   }
 }
 
-export class NativeTelemetryCommandFailed extends Schema.TaggedError<NativeTelemetryCommandFailed>()(
+class NativeTelemetryCommandFailed extends Schema.TaggedError<NativeTelemetryCommandFailed>()(
   "NativeTelemetryCommandFailed",
   {
     operation: Schema.String,
@@ -116,7 +116,7 @@ export class NativeTelemetryCommandFailed extends Schema.TaggedError<NativeTelem
   }
 }
 
-export class NativeTelemetryExited extends Schema.TaggedError<NativeTelemetryExited>()(
+class NativeTelemetryExited extends Schema.TaggedError<NativeTelemetryExited>()(
   "NativeTelemetryExited",
   {
     exitCode: Schema.Number,
@@ -136,7 +136,7 @@ class NativeTelemetryStreamClosed extends Schema.TaggedError<NativeTelemetryStre
   }
 }
 
-export class NativeTelemetryUnavailable extends Schema.TaggedError<NativeTelemetryUnavailable>()(
+class NativeTelemetryUnavailable extends Schema.TaggedError<NativeTelemetryUnavailable>()(
   "NativeTelemetryUnavailable",
   {
     reason: Schema.String,
@@ -204,7 +204,7 @@ interface ClientState {
   readonly restartCount: number;
 }
 
-export interface CollectionControl {
+interface CollectionControl {
   readonly liveSubscriberCount: number;
   readonly sampleIntervalMs: number;
 }
@@ -237,11 +237,11 @@ function toHealth(state: ClientState, sampleIntervalMs: number): NativeTelemetry
   };
 }
 
-export function resolveNativeSampleIntervalMs(liveSubscriberCount: number): number {
+function resolveNativeSampleIntervalMs(liveSubscriberCount: number): number {
   return liveSubscriberCount > 0 ? SAMPLE_INTERVAL_MS : UNKNOWN_BACKGROUND_SAMPLE_INTERVAL_MS;
 }
 
-export function commitCollectionControlUpdate<E, R>(
+function commitCollectionControlUpdate<E, R>(
   desiredState: Ref.Ref<CollectionControl>,
   appliedState: Ref.Ref<CollectionControl>,
   update: (current: CollectionControl) => CollectionControl,
@@ -259,7 +259,7 @@ export function commitCollectionControlUpdate<E, R>(
   });
 }
 
-export function synchronizeCollectionControlOnStart<E1, R1, E2, R2>(
+function synchronizeCollectionControlOnStart<E1, R1, E2, R2>(
   mutex: Semaphore.Semaphore,
   desiredState: Ref.Ref<CollectionControl>,
   appliedState: Ref.Ref<CollectionControl>,
@@ -299,7 +299,7 @@ function restartDelay(attempt: number): Duration.Duration {
   return Duration.min(Duration.times(INITIAL_RESTART_DELAY, 2 ** attempt), MAX_RESTART_DELAY);
 }
 
-export function retainRecentNativeTelemetryFailures(
+function retainRecentNativeTelemetryFailures(
   failures: ReadonlyArray<number>,
   now: number,
 ): ReadonlyArray<number> {
@@ -310,14 +310,14 @@ function errorMessage(error: NativeTelemetryClientError): string {
   return error.message;
 }
 
-export function canRequestNativeTelemetryRetry(
+function canRequestNativeTelemetryRetry(
   status: ResourceTelemetrySourceStatus,
   hasHandle: boolean,
 ): boolean {
   return status !== "healthy" && status !== "starting" && !hasHandle;
 }
 
-export function canCommandNativeTelemetrySidecar(
+function canCommandNativeTelemetrySidecar(
   status: ResourceTelemetrySourceStatus,
   hasHandle: boolean,
 ): boolean {

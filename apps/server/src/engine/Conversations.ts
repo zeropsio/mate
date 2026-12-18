@@ -146,12 +146,12 @@ export interface ConversationsOptions {
   readonly mailboxCapacity?: number;
 }
 
-export const DEFAULT_IDLE_TIME_TO_LIVE = "5 minutes";
+const DEFAULT_IDLE_TIME_TO_LIVE = "5 minutes";
 const BACKLOG_PAGE = 1000;
 
 type AnyActor = OwnerActor<any, any, any>;
 
-export const makeConversations = Effect.fn("makeConversations")(function* (
+const makeConversations = Effect.fn("makeConversations")(function* (
   options: ConversationsOptions = {},
 ) {
   const store = yield* EngineStore;

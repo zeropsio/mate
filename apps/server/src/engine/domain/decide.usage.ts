@@ -14,7 +14,7 @@ import { closeSession } from "./decide.sessions.ts";
 import { wakeFired } from "./decide.wakes.ts";
 
 /** The first probe of a usage limit whose reset is unknown, and the longest a probe waits. */
-export const USAGE_PROBE_FIRST_MS = 15 * 60_000;
+const USAGE_PROBE_FIRST_MS = 15 * 60_000;
 export const USAGE_PROBE_MAX_MS = 60 * 60_000;
 
 export const resetTime = (resetsAt: string): number | null => {

@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-export class ResourceMonitorBinaryUnsupported extends Schema.TaggedError<ResourceMonitorBinaryUnsupported>()(
+class ResourceMonitorBinaryUnsupported extends Schema.TaggedError<ResourceMonitorBinaryUnsupported>()(
   "ResourceMonitorBinaryUnsupported",
   {
     platform: Schema.String,
@@ -23,7 +23,7 @@ export class ResourceMonitorBinaryUnsupported extends Schema.TaggedError<Resourc
   }
 }
 
-export class ResourceMonitorBinaryNotFound extends Schema.TaggedError<ResourceMonitorBinaryNotFound>()(
+class ResourceMonitorBinaryNotFound extends Schema.TaggedError<ResourceMonitorBinaryNotFound>()(
   "ResourceMonitorBinaryNotFound",
   {
     platform: Schema.String,
@@ -36,7 +36,7 @@ export class ResourceMonitorBinaryNotFound extends Schema.TaggedError<ResourceMo
   }
 }
 
-export class ResourceMonitorBinaryNotExecutable extends Schema.TaggedError<ResourceMonitorBinaryNotExecutable>()(
+class ResourceMonitorBinaryNotExecutable extends Schema.TaggedError<ResourceMonitorBinaryNotExecutable>()(
   "ResourceMonitorBinaryNotExecutable",
   {
     path: Schema.String,
@@ -64,7 +64,7 @@ function binaryName(platform: NodeJS.Platform): string {
   return platform === "win32" ? "t3-resource-monitor.exe" : "t3-resource-monitor";
 }
 
-export type ResourceMonitorLinuxLibc = "gnu" | "musl";
+type ResourceMonitorLinuxLibc = "gnu" | "musl";
 
 function readReportLinuxLibc(): ResourceMonitorLinuxLibc {
   try {

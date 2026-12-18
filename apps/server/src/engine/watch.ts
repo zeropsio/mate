@@ -23,7 +23,7 @@ import { readRunTrace, RUN_SPAN, runTiming, timingAttributes } from "./read/runT
 const REASON_CHARS = 300;
 
 /** A reason as a line: its first line, at most `REASON_CHARS`; a stack or a dump stays out. */
-export const reasonLine = (reason: string): string => {
+const reasonLine = (reason: string): string => {
   const first = (reason.split("\n")[0] ?? "").trim();
   return first.length > REASON_CHARS ? `${first.slice(0, REASON_CHARS - 1)}…` : first;
 };

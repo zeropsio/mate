@@ -73,7 +73,7 @@ const signersOf = (records: SignInRecords): ProjectSigners =>
  * credential — or refuse that very person a second before their sign-in lands (live runs,
  * 2026-09-30 and 2026-10-01).
  */
-export const SIGN_IN_CHECK_WAIT = Duration.seconds(30);
+const SIGN_IN_CHECK_WAIT = Duration.seconds(30);
 
 /** A login as it stands now, and when it may have changed (`ZeropsAgentLogin`'s pair). */
 export interface CurrentLogin {

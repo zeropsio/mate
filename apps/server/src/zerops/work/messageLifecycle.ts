@@ -154,7 +154,7 @@ const MessageWaits = Schema.TaggedStruct("MessageWaits", {
 });
 
 /** Why messages came due: a move told the owner, or a message's own deadline. */
-export const DueMove = Schema.Literals(["all", "admission", "provider", "standing", "deadline"]);
+const DueMove = Schema.Literals(["all", "admission", "provider", "standing", "deadline"]);
 const MessagesDue = Schema.TaggedStruct("MessagesDue", {
   ...header,
   messageIds: Schema.Array(Schema.String),
@@ -182,7 +182,7 @@ export type WorkEvent = typeof WorkEvent.Type;
 export type WorkEventDraft = DraftOf<WorkEvent>;
 
 /** A send the conversation refused for now, and the session it was refused in. */
-export interface MessageHold {
+interface MessageHold {
   readonly reason: string;
   readonly generation: number | null;
 }
@@ -205,7 +205,7 @@ export interface MessageWaitRecord {
 }
 
 /** A follow-up said: its id, the turn that said it, its words, and whether HQ recorded it. */
-export interface FollowUp {
+interface FollowUp {
   readonly id: string;
   readonly runId: string;
   readonly words: string;
@@ -415,7 +415,7 @@ const askOfWake = (state: WorkState, wake: string): string | undefined => {
  * A work refusal as the engine's receipt holds it: the engine's reasons are its own, so it is
  * `unknown` with the command and the phase it found in its detail.
  */
-export const workRejection = (command: string, phase: MessagePhase | "absent"): Rejection => ({
+const workRejection = (command: string, phase: MessagePhase | "absent"): Rejection => ({
   reason: "unknown",
   detail: JSON.stringify({ work: command, phase }),
 });

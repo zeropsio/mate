@@ -31,7 +31,7 @@ import { ServerConfig } from "../config.ts";
 import { readKept } from "./keptFile.ts";
 
 /** One login's latest signer. */
-export interface SignInRecord {
+interface SignInRecord {
   readonly by: ZeropsUserId;
   /** Display history only after logout; never credential authority. */
   readonly credentialCleared?: true;
@@ -138,7 +138,7 @@ const offboardedOwnerFile = (at: string) =>
  * The record as one JSON file at `at`, replaced whole in one rename. A missing file is no sign-in
  * yet; an unreadable one or a failed write is logged and leaves the record this process holds.
  */
-export const signInsFile = (at: string) =>
+const signInsFile = (at: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;

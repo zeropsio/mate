@@ -442,7 +442,7 @@ const commandReadinessLayer = HttpRouter.middleware(
   { global: true },
 );
 
-export const makeRoutesLayer = Layer.mergeAll(
+const makeRoutesLayer = Layer.mergeAll(
   HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
     Layer.provide(authHttpApiLayer),
     Layer.provide(orchestrationHttpApiLayer),
@@ -486,7 +486,7 @@ const serveRoutes = (options: {
     ...(options.disableLogger ? {} : { middleware: redactedHttpLogger }),
   }).pipe(withUntracedRequests);
 
-export const makeServerLayer = (options: ServerLayerOptions) =>
+const makeServerLayer = (options: ServerLayerOptions) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

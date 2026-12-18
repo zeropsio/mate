@@ -17,7 +17,7 @@ import type { AnyDomain } from "../owners.ts";
 import { makeEngineStore, ownersToFold } from "./EngineStore.ts";
 import { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "./migrations.ts";
 
-export interface PrefoldReport {
+interface PrefoldReport {
   /** Why nothing was folded; absent when the owners were. */
   readonly skipped?: string;
   readonly owners: ReadonlyArray<{

@@ -159,13 +159,13 @@ export interface RunRecord {
 }
 
 /** A message of a run's that names a Draft (`messageAbout`): its item, and the Draft. */
-export interface AimedMessage {
+interface AimedMessage {
   readonly itemId: ItemId;
   readonly draft: RunDraft;
 }
 
 /** A person's message that goes in a later run's turn: its own run, its item, what the agent is told. */
-export interface FoldedMessage {
+interface FoldedMessage {
   readonly runId: RunId;
   readonly itemId: ItemId;
   readonly text: string;
@@ -243,7 +243,7 @@ export type LastSaid =
   | { readonly kind: "thinking" };
 
 /** How much of an answer's end a continuation quotes back to the agent. */
-export const LAST_SAID_TAIL = 200;
+const LAST_SAID_TAIL = 200;
 
 /** The end of an answer as a continuation quotes it: its last words, whole words only. */
 export const tailOf = (text: string): string => {
@@ -282,7 +282,7 @@ export interface OpenItem {
 }
 
 /** An item the driver closed, kept by its key so a signal delivered again changes nothing. */
-export interface ClosedItem {
+interface ClosedItem {
   readonly itemId: ItemId;
   /** `contentDigest` of its body as recorded. */
   readonly digest: string;
@@ -391,7 +391,7 @@ export interface ArmedWake {
   readonly armedSeq: number;
 }
 
-export interface EffectInFlight {
+interface EffectInFlight {
   readonly id: EffectId;
   readonly kind: string;
   readonly runId: RunId | null;
@@ -622,7 +622,7 @@ export const usageWakeResumes = (
 /**
  * A lease bound to the conversation, with the task whose run acquired it, if any.
  */
-export interface BoundLease {
+interface BoundLease {
   readonly lease: ThreadLease;
   readonly taskId: string | null;
 }

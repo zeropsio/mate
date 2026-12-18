@@ -74,7 +74,7 @@ const failure = (id: JsonRpcId, code: number, message: string) => ({
  * tools run as the profile gives them; a tool that fails answers as an
  * error the model reads, never a protocol error.
  */
-export const answerMcpMessage = (
+const answerMcpMessage = (
   name: string,
   tools: ReadonlyArray<ThreadTool>,
   message: unknown,

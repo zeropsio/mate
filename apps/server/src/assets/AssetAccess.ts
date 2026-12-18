@@ -77,7 +77,7 @@ const OutsideWorkspaceImageRoots = Context.Reference<ReadonlyArray<string>>(
 );
 
 /** The home directory and {@link OutsideWorkspaceImageRoots}. */
-export const outsideWorkspaceImageRoots = Effect.gen(function* () {
+const outsideWorkspaceImageRoots = Effect.gen(function* () {
   const { homeDir } = yield* ServerConfig.ServerConfig;
   return [homeDir, ...(yield* OutsideWorkspaceImageRoots)];
 });
@@ -184,7 +184,7 @@ const AssetClaimsJson = Schema.fromJsonString(AssetClaimsSchema);
 const decodeAssetClaims = Schema.decodeUnknownOption(AssetClaimsJson);
 const encodeAssetClaims = Schema.encodeSync(AssetClaimsJson);
 
-export type ResolvedAsset = {
+type ResolvedAsset = {
   readonly kind: "file";
   readonly path: string;
   readonly download?: boolean;

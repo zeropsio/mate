@@ -89,7 +89,7 @@ export const stallMs = ({ delayMaxNs, activeMs }: EventLoopReadings) => {
  * the local trace file and Settings > Diagnostics without OTLP. Takes the sampler
  * so tests can inject readings.
  */
-export const layerWith = (
+const layerWith = (
   makeSampler: Effect.Effect<Effect.Effect<EventLoopReadings>, never, Scope.Scope>,
 ) =>
   Layer.effectDiscard(

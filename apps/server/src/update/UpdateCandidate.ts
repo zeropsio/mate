@@ -84,7 +84,7 @@ export const onWatchdogExtend = (hook: () => void): void => {
 };
 
 /** What the loader's readiness waits on (C3, revision 7), each marked once it is done. */
-export type LoaderReadyPart = "migrations" | "engine-migrations" | "listening";
+type LoaderReadyPart = "migrations" | "engine-migrations" | "listening";
 const READY_PARTS = 3;
 
 /** One readiness: the process keeps one (`loaderReadiness`); a test makes its own. */

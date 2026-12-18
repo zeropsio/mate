@@ -17,10 +17,10 @@ import { isZeropsEnvironment } from "../ZeropsEnvironment.ts";
 import { shellQuote } from "./MacHost.ts";
 
 /** Every word goes after `--`, so agent-device flags pass through the CLI parser untouched. */
-export const renderMacCommandShim = (nodePath: string, entryPath: string): string =>
+const renderMacCommandShim = (nodePath: string, entryPath: string): string =>
   `#!/bin/sh\n# Zerops Mate: work on the Mac paired with this Mate. Run: mac help\nexec ${shellQuote(nodePath)} ${shellQuote(entryPath)} mac -- "$@"\n`;
 
-export const installMacCommandShim = Effect.fn("MacCommandShim.install")(function* (input: {
+const installMacCommandShim = Effect.fn("MacCommandShim.install")(function* (input: {
   readonly homeDir: string;
   readonly nodePath: string;
   readonly entryPath: string;

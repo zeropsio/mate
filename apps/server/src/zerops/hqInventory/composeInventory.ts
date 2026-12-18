@@ -9,7 +9,7 @@ export interface InventoryBinding {
   readonly alias: string;
 }
 
-export interface InventoryRun {
+interface InventoryRun {
   readonly conversationId: ConversationId;
   readonly running: boolean;
   readonly helpersOnDraft: boolean;

@@ -236,7 +236,7 @@ export const makeZeropsMateAttention = <E>(
     });
   });
 
-export class MateEpochPersistenceError extends Schema.TaggedError<MateEpochPersistenceError>()(
+class MateEpochPersistenceError extends Schema.TaggedError<MateEpochPersistenceError>()(
   "MateEpochPersistenceError",
   { path: Schema.String, cause: Schema.Defect() },
 ) {

@@ -18,7 +18,7 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 
 /** The most commits taken in one batch: a full batch may have lost some, so all are read again. */
-export const HELD_VIEWS_BATCH_MAX = 256;
+const HELD_VIEWS_BATCH_MAX = 256;
 
 export interface HeldViewsReads<V, E> {
   /** Every conversation, the oldest first. */
@@ -30,12 +30,12 @@ export interface HeldViewsReads<V, E> {
 }
 
 /** A view a commit changed. */
-export interface HeldChange<V> {
+interface HeldChange<V> {
   readonly id: ConversationId;
   readonly view: V;
 }
 
-export interface HeldOpening<V> {
+interface HeldOpening<V> {
   /** The held views, the oldest conversation first. */
   readonly views: ReadonlyArray<V>;
   /** Each view read after `views`, in the order read; ends with the opener's scope. */
@@ -43,7 +43,7 @@ export interface HeldOpening<V> {
 }
 
 /** The list as it stands after every commit made before it was asked. */
-export interface HeldList<V> {
+interface HeldList<V> {
   /** The views read, the oldest conversation first. */
   readonly views: ReadonlyArray<V>;
   /** Conversations whose view could not be read now. */

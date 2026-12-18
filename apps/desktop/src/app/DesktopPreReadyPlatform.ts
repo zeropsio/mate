@@ -12,7 +12,7 @@ import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import * as DesktopEarlyElectronStartup from "./DesktopEarlyElectronStartup.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 
-export interface DesktopPreReadyCommandLineReader {
+interface DesktopPreReadyCommandLineReader {
   readonly hasSwitch: (switchName: string) => boolean;
   readonly getSwitchValue: (switchName: string) => string;
 }

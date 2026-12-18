@@ -93,7 +93,7 @@ const ZCP_COMMAND = "zcp";
  * injectable so a test never spawns a real `zcp`. The real implementation
  * ({@link makeRealSpawn}) wraps `node:child_process.spawn`.
  */
-export interface DataConsoleProcess {
+interface DataConsoleProcess {
   readonly onStdout: (listener: (chunk: string) => void) => void;
   readonly onStderr: (listener: (chunk: string) => void) => void;
   /**
@@ -115,7 +115,7 @@ export interface DataConsoleProcess {
 export type SpawnDataConsole = () => DataConsoleProcess;
 
 /** The external zcp process boundary; a scenario supplies only its ready line and HTTP source. */
-export const DataConsoleSpawn = Context.Reference<SpawnDataConsole | undefined>(
+const DataConsoleSpawn = Context.Reference<SpawnDataConsole | undefined>(
   "t3/zerops/DataConsoleSpawn",
   { defaultValue: () => undefined },
 );
@@ -168,7 +168,7 @@ const ReadyLineSchema = Schema.Struct({
 const decodeReadyLine = Schema.decodeUnknownResult(Schema.fromJsonString(ReadyLineSchema));
 
 /** Parses the console's one-line ready JSON (`dataconsole-api.md` §1); `undefined` on anything unreadable. Never logs its input — the caller must not either. */
-export const parseReadyLine = (line: string): ReadyInfo | undefined => {
+const parseReadyLine = (line: string): ReadyInfo | undefined => {
   const decoded = decodeReadyLine(line.trim());
   return Result.isFailure(decoded)
     ? undefined
@@ -182,7 +182,7 @@ export const parseReadyLine = (line: string): ReadyInfo | undefined => {
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "::1"]);
 
 /** Whether a ready-line URL's hostname is loopback — the console must bind `127.0.0.1`/`localhost`/`::1` only (`dataconsole-api.md` §1); anything else is treated as a startup failure, never dialed. `undefined`/unparsable `url` counts as not loopback. */
-export const isLoopbackReadyUrl = (url: string): boolean => {
+const isLoopbackReadyUrl = (url: string): boolean => {
   try {
     // WHATWG URL keeps the brackets around an IPv6 literal hostname
     // (`[::1]`) — strip them so `::1` matches like the other two forms.
@@ -199,7 +199,7 @@ const firstNonEmptyLine = (text: string): string | undefined => {
 };
 
 /** Only a recognized diagnostic category may cross the process boundary. */
-export const startupFailureReason = (stderr: string): string | undefined => {
+const startupFailureReason = (stderr: string): string | undefined => {
   const line = firstNonEmptyLine(stderr);
   if (line === undefined) return undefined;
   if (line === "unknown studio subcommand: console") return line;
@@ -278,7 +278,7 @@ const preserveBigIntegers = (
     : value;
 
 /** Parses one console JSON body, preserving exact big-integer cell values (see {@link preserveBigIntegers}) — used for every `/api/*` JSON body, success or error envelope. Never used for the ready-line (no numeric cell values there). Exported only for a direct table-driven test. */
-export const parseConsoleJson = (text: string): unknown => JSON.parse(text, preserveBigIntegers);
+const parseConsoleJson = (text: string): unknown => JSON.parse(text, preserveBigIntegers);
 
 /** Stop consuming the HTTP stream at the budget, including a single oversized chunk. */
 const readBoundedBody = <E>(
@@ -369,7 +369,7 @@ const UNAUTHORIZED_ERROR = new ZeropsDataConsoleError({
 });
 
 /** One allowlisted console route this broker knows how to reach. */
-export /** Product allow-list: one SELECT, with SQL quotes treated as literals. The console's
+/** Product allow-list: one SELECT, with SQL quotes treated as literals. The console's
  * read-only transaction remains the engine-level mutation boundary. Reject comments,
  * dollar quoting and backslash escapes rather than guessing across SQL dialects. */
 function isReadOnlySelect(statement: string): boolean {

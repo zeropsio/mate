@@ -58,7 +58,7 @@ import {
 } from "./v1.ts";
 
 /** The V1 thread tables; projection_projects and projection_state stay (the shell's projects). */
-export const V1_THREAD_TABLES = [
+const V1_THREAD_TABLES = [
   "projection_threads",
   "projection_thread_sessions",
   "projection_turns",
@@ -183,7 +183,7 @@ const projectImported = (sql: SqlClient.SqlClient, event: ImportedEvent) => {
   }
 };
 
-export class V1RecoverRefused extends Data.TaggedError("V1RecoverRefused")<{
+class V1RecoverRefused extends Data.TaggedError("V1RecoverRefused")<{
   readonly threadId: string;
   readonly reason: string;
 }> {}

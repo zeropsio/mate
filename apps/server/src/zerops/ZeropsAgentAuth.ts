@@ -138,7 +138,7 @@ export const AGENT_OAUTH_SUFFIX: Readonly<Record<ZeropsAgentId, string>> = {
  * here is already fully determined by these three fields — the same reduction
  * the matrix's spec table documents.
  */
-export const computeAgentAuthState = (inputs: {
+const computeAgentAuthState = (inputs: {
   readonly flagOAuth: boolean;
   readonly flagToken: boolean;
   readonly credPresent: boolean;
@@ -172,7 +172,7 @@ export type ZeropsAgentAuthorizer = NonNullable<ZeropsAgentAuthContract["authori
  * feeds `computeAgentAuthState` — the §3 W-STATE matrix stays exactly the
  * five values welcome.js computes, unchanged by this addition.
  */
-export const buildSnapshot = (
+const buildSnapshot = (
   env: ZembedEnv | undefined,
   credPresence: Readonly<Record<ZeropsAgentId, boolean>>,
   providerAuth: Readonly<Record<ZeropsAgentId, ServerProviderAuthStatus>>,
@@ -392,7 +392,7 @@ interface FeedState {
 /** Only these prefixes leave the file: the store also carries `ZCP_API_KEY` and `VSCODE_PASSWORD`, which mate never reads (spec §0 touchpoints, MA-7). */
 const ZEMBED_FLAG_PREFIXES = ["ZCP_AGENT_OAUTH_", "ZCP_AGENT_TOKEN_"] as const;
 
-export const toZembedEnv = (parsed: unknown): ZembedEnv | undefined => {
+const toZembedEnv = (parsed: unknown): ZembedEnv | undefined => {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return undefined;
   }
@@ -1008,7 +1008,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
  * against fake {@link AgentAuthChecks} without standing up
  * `ZeropsCli`/`ProcessRunner` layers.
  */
-export const layerVerifyAgentAuth =
+const layerVerifyAgentAuth =
   (checks: AgentAuthChecks) =>
   (agentId: ZeropsAgentId): Effect.Effect<AgentAuthVerification> =>
     verifyAgentAuth(agentId, checks);

@@ -22,7 +22,7 @@ import { CrewWorkspace, type SweepLane, type SweepOutcome } from "../../CrewWork
 import { CREW_EFFECT_KINDS, done, payloadOf, readLane, savedBy, settled } from "./shared.ts";
 
 /** The subject of the WIP commit `CrewWorkspace.sweep` writes. */
-export const SWEEP_SUBJECT = "wip(sweep): lane work left uncommitted at boot";
+const SWEEP_SUBJECT = "wip(sweep): lane work left uncommitted at boot";
 
 export interface SweepPayload {
   readonly host: string;

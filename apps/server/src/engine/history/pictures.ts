@@ -37,7 +37,7 @@ export const isInlineImage = (
   ((value as Record<string, unknown>).mimeType as string).startsWith("image/") &&
   typeof (value as Record<string, unknown>).data === "string";
 
-export const keepInlineImage = async (
+const keepInlineImage = async (
   store: ContentAssets,
   threadId: ThreadId,
   activityId: string,
@@ -66,7 +66,7 @@ export const keepInlineImage = async (
  * legacy binding), so V1's capture, its backfill and the engine's import of the call share one
  * occurrence. Its reference names the occurrence, with the store's code when it could not be kept.
  */
-export const keepLookedPicture = async (
+const keepLookedPicture = async (
   store: ContentAssets,
   threadId: ThreadId,
   activityId: string,
@@ -94,7 +94,7 @@ export const keepLookedPicture = async (
   };
 };
 /** The largest picture the import keeps: the store's limit for a picture a person sends. */
-export const HISTORY_PICTURE_BYTES = PROVIDER_SEND_TURN_MAX_IMAGE_BYTES;
+const HISTORY_PICTURE_BYTES = PROVIDER_SEND_TURN_MAX_IMAGE_BYTES;
 
 const decodeOccurrence = Schema.decodeUnknownSync(ImageOccurrence);
 

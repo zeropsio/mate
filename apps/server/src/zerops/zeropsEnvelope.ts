@@ -102,7 +102,7 @@ const readBlockBody = (text: string, openIndex: number): string | undefined => {
  * past it. Whether the body parses is not decided here (see
  * {@link extractZeropsEnvelope}).
  */
-export const extractZeropsEnvelopeBlock = (text: string): string | undefined => {
+const extractZeropsEnvelopeBlock = (text: string): string | undefined => {
   let limit = text.length;
   for (;;) {
     const openIndex = findLastFenceOpen(text, limit);
@@ -124,7 +124,7 @@ const decodeZeropsEnvelopeValue = (value: unknown): ZeropsStateEnvelope | undefi
   Option.getOrUndefined(decodeEnvelope(value));
 
 /** Decodes a block body into an envelope, or undefined when it is not one. */
-export const decodeZeropsEnvelope = (body: string): ZeropsStateEnvelope | undefined => {
+const decodeZeropsEnvelope = (body: string): ZeropsStateEnvelope | undefined => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);

@@ -7,7 +7,7 @@ import * as Scope from "effect/Scope";
 
 import * as Electron from "electron";
 
-export const DESKTOP_HOST = "app";
+const DESKTOP_HOST = "app";
 const DESKTOP_PRODUCTION_SCHEME = "zerops-mate";
 const DESKTOP_DEVELOPMENT_SCHEME = "zerops-mate-dev";
 
@@ -41,7 +41,7 @@ export class ElectronProtocolRegistrationError extends Schema.TaggedError<Electr
   }
 }
 
-export class ElectronProtocolUnregistrationError extends Schema.TaggedError<ElectronProtocolUnregistrationError>()(
+class ElectronProtocolUnregistrationError extends Schema.TaggedError<ElectronProtocolUnregistrationError>()(
   "ElectronProtocolUnregistrationError",
   {
     scheme: Schema.String,
@@ -68,7 +68,7 @@ export class ElectronProtocol extends Context.Service<
   }
 >()("@t3tools/desktop/electron/ElectronProtocol") {}
 
-export function makeDesktopContentSecurityPolicy(input: { readonly scheme: string }): string {
+function makeDesktopContentSecurityPolicy(input: { readonly scheme: string }): string {
   // The renderer connects directly to user-selected Zerops environments (and
   // the Zerops API) in addition to whatever served this bundle. Those origins
   // are not known when this response policy is created, so restrict

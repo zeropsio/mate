@@ -26,7 +26,7 @@ import * as Effect from "effect/Effect";
 import { contentAssetsAt } from "../../assets/ContentAssets.ts";
 
 /** A workspace picture a call looked at, as its record names it. */
-export interface LookedPicture {
+interface LookedPicture {
   /** `mate-asset:<id>`, with `:<code>` when the file could not be stored. */
   readonly imagePath: string;
   readonly imageName?: string;
@@ -60,7 +60,7 @@ export interface CallPictures {
 }
 
 /** The tool a Mate's agent publishes a page with (zcp's `zerops_publish_page`). */
-export const PUBLISH_PAGE_TOOL = "zerops_publish_page";
+const PUBLISH_PAGE_TOOL = "zerops_publish_page";
 
 /**
  * Where zcp keeps a page it published, as its result names it: a file named by its content in

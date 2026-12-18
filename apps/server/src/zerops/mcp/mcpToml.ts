@@ -25,7 +25,7 @@ type TomlValue =
   | { readonly kind: "array"; readonly items: ReadonlyArray<TomlValue> }
   | { readonly kind: "table"; readonly entries: Map<string, TomlValue> };
 
-export class TomlSyntaxError extends Error {
+class TomlSyntaxError extends Error {
   readonly line: number;
   constructor(line: number, detail: string) {
     super(`TOML line ${line}: ${detail}`);

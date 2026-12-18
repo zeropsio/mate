@@ -45,7 +45,7 @@ export type OwnProjectRead =
   | { readonly kind: "failed"; readonly reason: string };
 
 /** The longest one read waits on Zerops before it counts as failed. */
-export const PROJECT_READ_BUDGET = Duration.seconds(15);
+const PROJECT_READ_BUDGET = Duration.seconds(15);
 
 /** A control process aimed at this Mate's own service, as the server writes it to its log. */
 export interface OwnServiceProcessRequest {
@@ -62,7 +62,7 @@ const nonEmptyText = (value: unknown): string | undefined => {
 };
 
 /** The request a process row proves targeted `serviceId`; undefined for every other process. */
-export const ownServiceProcessRequest = (
+const ownServiceProcessRequest = (
   process: Extract<ProcessLiveEvent, { readonly _tag: "process" }>["processes"][number],
   serviceId: string,
 ): OwnServiceProcessRequest | undefined => {
@@ -132,7 +132,7 @@ export class ZeropsProjectFeed extends Context.Service<
 >()("t3/zerops/ZeropsProjectFeed") {}
 
 /** The own project in a `GET /project/{id}` body, if it names its organisation. */
-export const ownProjectOf = (body: unknown): OwnProject | undefined => {
+const ownProjectOf = (body: unknown): OwnProject | undefined => {
   if (typeof body !== "object" || body === null) return undefined;
   const record = body as Record<string, unknown>;
   const clientId = record["clientId"];

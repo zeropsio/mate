@@ -21,7 +21,7 @@ import {
   onWatchdogExtend,
 } from "./UpdateCandidate.ts";
 
-export const WATCHDOG_EVERY = Duration.seconds(1);
+const WATCHDOG_EVERY = Duration.seconds(1);
 
 /** The byte one beat writes. */
 export const watchdogByte = (): "E" | "." => (isWatchdogExtending() ? "E" : ".");

@@ -166,7 +166,7 @@ const AGENT_LOGIN_CWD = "/var/www";
  * removes its credential before it writes the new one reads absent for a moment, and that moment
  * must not leave the login nobody's.
  */
-export const CREDENTIAL_GONE_AFTER = Duration.seconds(10);
+const CREDENTIAL_GONE_AFTER = Duration.seconds(10);
 
 /** Terminals are grouped by their login, using the terminal transport's group field. */
 export const loginTerminal = (key: string): TerminalSessionInput => ({
@@ -209,7 +209,7 @@ const EMPTY_LOGIN_BY_AGENT: ZeropsAgentLoginByAgent = {
  * feed with this module's, so the client keeps reading one
  * `subscribeZeropsAgentAuth` stream.
  */
-export const mergeAgentAuthLogin = (
+const mergeAgentAuthLogin = (
   snapshot: ZeropsAgentAuthSnapshot,
   logins: ZeropsAgentLoginByAgent,
 ): ZeropsAgentAuthSnapshot => ({
@@ -242,7 +242,7 @@ export const combineAgentAuth = (
  * `terminal`, `startedAt`. Mirrors `ZeropsAgentAuth.ts`'s own
  * `snapshotsEqual`/`agentAuthEqual` dedup pattern.
  */
-export const loginStateEqual = (a: ZeropsAgentLoginState, b: ZeropsAgentLoginState): boolean =>
+const loginStateEqual = (a: ZeropsAgentLoginState, b: ZeropsAgentLoginState): boolean =>
   a.phase === b.phase &&
   a.url === b.url &&
   a.code === b.code &&
@@ -261,7 +261,7 @@ export const loginStateEqual = (a: ZeropsAgentLoginState, b: ZeropsAgentLoginSta
  * succeeded itself: a sign-in started, cancelled or failed after another's success leaves that
  * success known until its record lands.
  */
-export function withLatestSuccess(
+function withLatestSuccess(
   before: ZeropsAgentLoginState | undefined,
   next: ZeropsAgentLoginState,
 ): ZeropsAgentLoginState {
@@ -995,7 +995,7 @@ export const agentAuthFeed = (
  * by their credential file (read before the feed starts), the further logins by their own
  * checks' answers only — a row listed before its first check answers says nothing yet.
  */
-export function credentialsHeldOf(
+function credentialsHeldOf(
   agentAuth: Pick<ZeropsAgentAuth["Service"], "latest" | "changes">,
   logins: Pick<ZeropsLogins["Service"], "credentials">,
 ): Stream.Stream<ReadonlyArray<readonly [string, boolean]>> {

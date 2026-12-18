@@ -80,7 +80,7 @@ export interface GateToolCall {
 /** Which shaped turn this is; `work` is every ordinary turn. */
 export type GateTurn = "work" | "claim-start" | "claim-release";
 
-export interface CrewGateMember {
+interface CrewGateMember {
   /** The crew it sits in: with its handle, its seat (`crewLanes.ts`). */
   readonly crew: string;
   readonly handle: string;

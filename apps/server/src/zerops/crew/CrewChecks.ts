@@ -25,10 +25,10 @@ import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
 import { CrewShell, script, type CrewShellError } from "./CrewShell.ts";
 
 /** Both run at most ten minutes unless the crewmate says otherwise (CONCEPT §3.1). */
-export const DEFAULT_CHECK_TIMEOUT = Duration.minutes(10);
+const DEFAULT_CHECK_TIMEOUT = Duration.minutes(10);
 
 /** How much of a command's output an outcome carries. */
-export const CHECK_TAIL_BYTES = 4_000;
+const CHECK_TAIL_BYTES = 4_000;
 
 /** How long the crew session outlives the command's own timeout. */
 const SESSION_MARGIN = Duration.seconds(30);
@@ -36,7 +36,7 @@ const SESSION_MARGIN = Duration.seconds(30);
 const EXIT_MARKER = "crew-check-exit";
 const LANE_MISSING_MARKER = "crew-check-lane-missing";
 
-export interface CheckInput {
+interface CheckInput {
   readonly host: string;
   readonly lane: CrewSeat;
   readonly kind: "setup" | "check";

@@ -59,7 +59,7 @@ export interface AdmissionFacts {
   readonly mateMessage?: MateMessage | undefined;
 }
 
-export type AdmissionRefusalKind =
+type AdmissionRefusalKind =
   | "access-lost"
   | "organization-key"
   | "not-signed-in"

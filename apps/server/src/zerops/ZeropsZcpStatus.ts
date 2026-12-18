@@ -42,10 +42,10 @@ import { readKept } from "./keptFile.ts";
 
 export type RuntimesState = "none" | "pending" | "importing" | "done" | "failed";
 export type StandUpState = "idle" | "running" | "done" | "failed";
-export type StandUpServiceStep = "build" | "deploy" | "verify";
-export type StandUpServiceState = "pending" | "running" | "done" | "failed";
+type StandUpServiceStep = "build" | "deploy" | "verify";
+type StandUpServiceState = "pending" | "running" | "done" | "failed";
 
-export interface StandUpService {
+interface StandUpService {
   readonly hostname: string;
   readonly step: StandUpServiceStep;
   readonly state: StandUpServiceState;
@@ -203,7 +203,7 @@ const isPagesAt = Schema.is(PagesAt);
  * they were read at, as `unknown`, so metadata never costs the run or the report. A preview's pages
  * are its build's, never a run's. The run's own fields are left to {@link HqRun}.
  */
-export const runAtDoor = (raw: unknown): unknown => {
+const runAtDoor = (raw: unknown): unknown => {
   const row = record(raw);
   if (row === undefined) return raw;
   const slot = row["slot"];

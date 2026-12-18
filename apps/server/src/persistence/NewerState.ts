@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-export class NewerStateError extends Schema.TaggedError<NewerStateError>()("NewerStateError", {
+class NewerStateError extends Schema.TaggedError<NewerStateError>()("NewerStateError", {
   table: Schema.String,
   appliedId: Schema.Number,
   knownId: Schema.Number,

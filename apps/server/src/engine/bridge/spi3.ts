@@ -59,7 +59,7 @@ export type RequestKey = Brand.Branded<string, "RequestKey">;
 export type ResponseKey = Brand.Branded<string, "ResponseKey">;
 
 /** Opaque, stored by the engine and handed back to resume the same native session. */
-export interface ResumeToken {
+interface ResumeToken {
   readonly driver: BridgeDriver;
   readonly data: unknown;
 }
@@ -192,7 +192,7 @@ export type RequestCloseHow =
   /** Its session closed with it still open: never answerable again. */
   | "expired";
 
-export interface SignalHeader {
+interface SignalHeader {
   readonly session: SessionId;
   /** Strictly increasing across the translator's whole life, sessions included. */
   readonly seq: number;

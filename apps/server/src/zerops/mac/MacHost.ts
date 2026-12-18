@@ -172,7 +172,7 @@ export const macSshPort = (projectId: string): number => {
 };
 
 /** The user's go-ahead to drive a Mac they are working on; see {@link macInUseGuard}. */
-export const WHILE_IN_USE = "--while-in-use";
+const WHILE_IN_USE = "--while-in-use";
 
 export type MacCommand =
   | { readonly _tag: "help" }
@@ -346,7 +346,7 @@ const directoryName = (cwd: string): string =>
   cwd.replace(/\/+$/, "").split("/").pop() || "workspace";
 
 /** The Mac-side copy of a working directory. */
-export const macWorkspaceDir = (record: MacHostRecord, cwd: string): string =>
+const macWorkspaceDir = (record: MacHostRecord, cwd: string): string =>
   `${record.workspace}/${directoryName(cwd)}`;
 
 /** Creates the copy's folder; rsync makes only the last level itself. */
@@ -481,7 +481,7 @@ export const macScreenshotCommand = (
 };
 
 /** The Mac-side live view helper's socket; see `macViewScript.ts`. */
-export const macViewSocket = (record: MacHostRecord): string => `${record.root}/view.sock`;
+const macViewSocket = (record: MacHostRecord): string => `${record.root}/view.sock`;
 
 /**
  * Streams the app's window from the Mac's view helper for as long as the ssh
@@ -516,7 +516,7 @@ export const macPairCommands = (projectId: string, host: string): ReadonlyArray<
   `ssh ${host} mac host | sh`,
 ];
 
-export type MacStage = "not-paired" | "unreachable" | "needs-permissions" | "ready";
+type MacStage = "not-paired" | "unreachable" | "needs-permissions" | "ready";
 
 /**
  * Where pairing stands and what the user does next. `mac status --json` prints

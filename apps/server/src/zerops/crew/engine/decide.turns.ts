@@ -60,7 +60,7 @@ export const NEW_SESSION = stintReasonWords(
 );
 
 /** A rotation's reason as the crewmate's session boundary records it. */
-export const SESSION_REASON: Readonly<Record<RotationReason, CrewSessionReason>> = {
+const SESSION_REASON: Readonly<Record<RotationReason, CrewSessionReason>> = {
   "transcript-missing": "context",
   "resume-failed": "context",
   "context-overflow": "context",

@@ -195,7 +195,7 @@ export type TreeHandBackAnswer =
  * A copy against its tree's new head: it stands there already (its own work on top), it holds
  * nothing of its own and goes there, or it holds work the head lacks and is named, never moved.
  */
-export type FollowDraftAnswer =
+type FollowDraftAnswer =
   | { readonly kind: "already-there" | "reset" }
   | {
       readonly kind: "holds-work";

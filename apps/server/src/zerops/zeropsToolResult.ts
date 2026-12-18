@@ -16,7 +16,7 @@ const ZEROPS_TOOL_PREFIX = "zerops_";
 /** Claude's SDK prefixes MCP tools with `mcp__<server>__`; Codex reports the bare name. */
 const MCP_PREFIX_PATTERN = /^mcp__[^_]+(?:_[^_]+)*?__/;
 
-export const normalizeZeropsToolName = (raw: string): string => raw.replace(MCP_PREFIX_PATTERN, "");
+const normalizeZeropsToolName = (raw: string): string => raw.replace(MCP_PREFIX_PATTERN, "");
 
 export const isZeropsToolName = (raw: string): boolean =>
   normalizeZeropsToolName(raw).startsWith(ZEROPS_TOOL_PREFIX);

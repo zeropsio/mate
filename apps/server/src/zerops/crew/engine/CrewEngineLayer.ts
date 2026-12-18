@@ -220,7 +220,7 @@ const isCrewmateConversation = (conversationId: string): boolean =>
 const FRONT_WAIT = "30 seconds";
 
 /** A seam's words, where the seam alone says them; a save's are the client's. */
-export const seamWordsOf = (seam: RecordedCrewSeam): string | null => {
+const seamWordsOf = (seam: RecordedCrewSeam): string | null => {
   switch (seam.seam) {
     case "landed":
       return landedSeamWords(seam.commit);
@@ -395,7 +395,7 @@ const draftOf = (press: CrewCommand) =>
 const PRESS_READS: ReadonlySet<CrewCommand["_tag"]> = new Set([]);
 
 /** The crew's front on the engine: the feed, the presses, the tools and the policy. */
-export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
+const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
   Effect.gen(function* () {
     const engine = yield* MateEngine;
     const link = yield* CrewEngineLink;

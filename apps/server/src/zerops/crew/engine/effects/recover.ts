@@ -24,7 +24,7 @@ import { CrewIntegration } from "../../CrewIntegration.ts";
 import { CrewWorkspace, type RecoverOutcome } from "../../CrewWorkspace.ts";
 import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, settled } from "./shared.ts";
 
-export interface RecoverSpec {
+interface RecoverSpec {
   readonly handle: string;
   readonly setup?: string;
   readonly crewPort?: number;

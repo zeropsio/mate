@@ -58,20 +58,20 @@ export interface OpenCodeToolInput {
 }
 
 /** One call the crew's gate judges, shaped as Claude's tools. */
-export interface OpenCodeGateCall {
+interface OpenCodeGateCall {
   readonly toolName: string;
   readonly input: Record<string, unknown>;
 }
 
 /** A profiled session's ruleset: every tool asks, and the gate answers. */
-export const PROFILED_PERMISSION_RULES: ReadonlyArray<{
+const PROFILED_PERMISSION_RULES: ReadonlyArray<{
   readonly permission: string;
   readonly pattern: string;
   readonly action: "ask";
 }> = [{ permission: "*", pattern: "*", action: "ask" }];
 
 /** OpenCode's model option a profile's effort sets. */
-export const OPENCODE_EFFORT_OPTION = "variant";
+const OPENCODE_EFFORT_OPTION = "variant";
 
 /** A path as the gate reads it: absolute, against the session for a relative one, `..` resolved. */
 const absoluteIn = (cwd: string, path: string): string => resolvePosixPath(cwd, path);
@@ -93,14 +93,14 @@ const stringOf = (value: unknown): string | undefined =>
  * name, since a session's OpenCode may serve another thread in the same
  * directory, and an MCP tool's key is that name, `_`, the tool.
  */
-export const threadToolsServerName = (threadId: string): string =>
+const threadToolsServerName = (threadId: string): string =>
   `crew-${Hex.encode(sha256(new TextEncoder().encode(threadId))).slice(0, 10)}`;
 
 /**
  * The calls one ask makes, shaped as Claude's tools so the crew's gate
  * applies unchanged; `undefined` declines it.
  */
-export const openCodeGateCalls = (
+const openCodeGateCalls = (
   ask: OpenCodePermissionAsk,
   call: OpenCodeToolInput | undefined,
   cwd: string,

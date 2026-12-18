@@ -37,7 +37,7 @@ const CompletedUsage = Schema.Struct({
   parentId: UsageFact.fields.parentId,
 });
 type CompletedUsage = typeof CompletedUsage.Type;
-export class UsageOutboxError extends Schema.TaggedError<UsageOutboxError>()("UsageOutboxError", {
+class UsageOutboxError extends Schema.TaggedError<UsageOutboxError>()("UsageOutboxError", {
   code: Schema.String,
 }) {
   override get message() {

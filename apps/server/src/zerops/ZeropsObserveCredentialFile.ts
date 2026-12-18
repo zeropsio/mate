@@ -14,7 +14,7 @@ import { ServerConfig } from "../config.ts";
 const sha256 = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
 
 /** The digest of the credential's digest: HQ stores the first and compares this one (mate-hq `spec/protocol.md`). */
-export const fingerprintOf = (credential: string) => sha256(sha256(credential));
+const fingerprintOf = (credential: string) => sha256(sha256(credential));
 
 export class ZeropsObserveCredentialFile extends Context.Service<
   ZeropsObserveCredentialFile,

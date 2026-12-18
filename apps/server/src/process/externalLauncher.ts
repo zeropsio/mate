@@ -585,10 +585,7 @@ const resolveEditorLaunch = Effect.fn("resolveEditorLaunch")(function* (
  * Exported so the Windows smoke test can drive the identical source through a
  * real PowerShell against a recording stub instead of Explorer.
  */
-export function buildFileExplorerRevealPowerShellSource(
-  explorerCommand: string,
-  target: string,
-): string {
+function buildFileExplorerRevealPowerShellSource(explorerCommand: string, target: string): string {
   return `$ProgressPreference = 'SilentlyContinue'; Start-Process ${escapePowerShellStringLiteral(explorerCommand)} -ArgumentList ('/select,"' + ${escapePowerShellStringLiteral(target)} + '"')`;
 }
 

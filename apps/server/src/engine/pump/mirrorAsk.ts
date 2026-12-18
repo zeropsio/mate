@@ -11,7 +11,7 @@ import type { ItemBody, RequestAsk } from "@t3tools/contracts";
 import { isRecord, zcpAnswerOfCall } from "./vaultAsk.ts";
 
 /** zcp's tool that asks (`action=request`) and withdraws (`action=withdraw`). */
-export const MIRROR_REQUEST_TOOL = "zerops_mirror";
+const MIRROR_REQUEST_TOOL = "zerops_mirror";
 
 /** A name HQ keeps a repository under (as an origin ask's). */
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u;

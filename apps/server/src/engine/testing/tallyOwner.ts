@@ -71,7 +71,7 @@ const CREW: Principal = { kind: "crew", startedBy: "ana" };
 
 export const tallyEffectId = (key: string, kind: string) =>
   deriveEffectId(`${tallyOwner}/${key}`, kind, 1);
-export const tallyWakeId = (key: string) => deriveWakeId(tallyOwner, "tally", key);
+const tallyWakeId = (key: string) => deriveWakeId(tallyOwner, "tally", key);
 
 const reject = (reason: "unknown-effect" | "wake-not-armed"): OwnerDecision<never> => ({
   _tag: "Reject",

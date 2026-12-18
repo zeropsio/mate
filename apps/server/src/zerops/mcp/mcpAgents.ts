@@ -65,7 +65,7 @@ import {
 /** zcp's own server, written by `zcp init` into every agent's config. */
 export const MANAGED_MCP_SERVER = "zerops";
 
-export type McpServerScope = "user" | "project";
+type McpServerScope = "user" | "project";
 
 export interface McpConfigServer {
   readonly name: string;

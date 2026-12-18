@@ -31,7 +31,7 @@ import { undeclaredMove } from "./runTable.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
 
 /** The effects `decide` asks for, with the lane they queue in and what a restart does to them. */
-export const EFFECT_KINDS = {
+const EFFECT_KINDS = {
   "session.open": { lane: "turn", class: "process-bound" },
   "provider.send": { lane: "turn", class: "process-bound" },
   "provider.interrupt": { lane: "control", class: "process-bound" },

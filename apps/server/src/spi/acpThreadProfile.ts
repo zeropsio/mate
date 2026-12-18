@@ -41,7 +41,7 @@ import { serveThreadTools } from "./threadToolsMcp.ts";
 import { mcpToolOfTitle, THREAD_TOOLS_SERVER } from "./mcpToolTitle.ts";
 
 /** One call the crew's gate judges, shaped as Claude's tools so it applies unchanged. */
-export interface AcpGateCall {
+interface AcpGateCall {
   readonly toolName: string;
   readonly input: Record<string, unknown>;
 }
@@ -272,7 +272,7 @@ const carriedGateCalls = (
  * judge, which declines it; an empty list is a call that needs no gate
  * (thinking).
  */
-export const acpGateCalls = (
+const acpGateCalls = (
   toolCall: AcpToolCall,
   cwd: string,
 ): ReadonlyArray<AcpGateCall> | undefined => {
@@ -440,7 +440,7 @@ export interface AcpThreadSetup {
 }
 
 /** The text a profiled thread's prompts carry after the runtime instructions. */
-export const acpProfileInstructions = (profile: ThreadToolProfile): string =>
+const acpProfileInstructions = (profile: ThreadToolProfile): string =>
   [profile.sessionContext, profile.exactCallsContext].filter(Boolean).join("\n\n");
 
 /**

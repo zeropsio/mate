@@ -38,7 +38,7 @@ const CREDENTIAL_RESPONSE_HEADERS = {
 } as const;
 
 /** The authenticated request starts before session lookup and proof verification. */
-export class EnvironmentHttpRequestStartedAt extends Context.Reference<number | null>(
+class EnvironmentHttpRequestStartedAt extends Context.Reference<number | null>(
   "mate/auth/EnvironmentHttpRequestStartedAt",
   { defaultValue: () => null },
 ) {}
@@ -77,7 +77,7 @@ export function annotateEnvironmentRequest(endpoint: string) {
   });
 }
 
-export function failEnvironmentAuthInvalid(
+function failEnvironmentAuthInvalid(
   reason: EnvironmentAuthInvalidReason,
   options?: { readonly expired?: boolean },
 ) {
@@ -108,7 +108,7 @@ export function failEnvironmentCredentialRejected(
   });
 }
 
-export function failEnvironmentInvalidRequest(reason: EnvironmentRequestInvalidReason) {
+function failEnvironmentInvalidRequest(reason: EnvironmentRequestInvalidReason) {
   return currentEnvironmentTraceId.pipe(
     Effect.flatMap((traceId) =>
       Effect.fail(new EnvironmentRequestInvalidError({ code: "invalid_request", reason, traceId })),
@@ -130,7 +130,7 @@ export function failEnvironmentScopeRequired(requiredScope: AuthEnvironmentScope
   );
 }
 
-export function failEnvironmentOperationForbidden(
+function failEnvironmentOperationForbidden(
   reason: EnvironmentOperationForbiddenReason,
   chiefOwnerName?: string,
 ) {

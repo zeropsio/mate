@@ -48,7 +48,7 @@ const decodeTraceSpanLine = Schema.decodeUnknownOption(
  * are left out. Rates are per minute between the first and last span end,
  * since spans are written when they end.
  */
-export function makeTraceSpanSummary(sinceMs = -Infinity) {
+function makeTraceSpanSummary(sinceMs = -Infinity) {
   // Keep each span's duration (8 bytes, a few MB for the default 110 MB of
   // rotated traces) for exact percentiles. A bounded sketch would save little
   // and make p50 and p90 approximate.

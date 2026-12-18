@@ -121,8 +121,8 @@ export const parseMateStatusOutput = (text: string): MateStatusResult | undefine
       };
 };
 
-export const MateUpdateAction = Schema.Literals(["none", "installed", "updated"]);
-export type MateUpdateAction = typeof MateUpdateAction.Type;
+const MateUpdateAction = Schema.Literals(["none", "installed", "updated"]);
+type MateUpdateAction = typeof MateUpdateAction.Type;
 
 /**
  * zcp omits an empty `from`/`to` (`omitempty`): a refusal before anything

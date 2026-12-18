@@ -19,7 +19,7 @@ export const ZEROPS_WORKSPACE_ROOT = "/var/www";
 export const MAIN_BRANCH = "main";
 
 /** Where the repository lives on the service itself - always the same path. */
-export const ZEROPS_REMOTE_REPOSITORY_PATH = "/var/www";
+const ZEROPS_REMOTE_REPOSITORY_PATH = "/var/www";
 
 /**
  * How long an enumeration stays good. Services are created and mounted by the
@@ -130,7 +130,7 @@ export const parseMountTable = (text: string): ReadonlyArray<ZeropsMountCandidat
 };
 
 /** A kernel-table read only, never a filesystem probe of the remote mount. */
-export type ZeropsMountTableReader = Effect.Effect<string, MountTableReadError>;
+type ZeropsMountTableReader = Effect.Effect<string, MountTableReadError>;
 
 export interface ZeropsRepositorySourceOptions {
   readonly enabled: boolean;

@@ -205,9 +205,7 @@ const latestSeenFirst = (
  * Folds trace NDJSON into diagnostics. Call `addLine` once per line as the
  * rotated files stream in, then `finish` for the result.
  */
-export function makeTraceDiagnosticsAggregator(
-  slowSpanThresholdMs = DEFAULT_SLOW_SPAN_THRESHOLD_MS,
-) {
+function makeTraceDiagnosticsAggregator(slowSpanThresholdMs = DEFAULT_SLOW_SPAN_THRESHOLD_MS) {
   let parseErrorCount = 0;
   let recordCount = 0;
   let failureCount = 0;
@@ -390,7 +388,7 @@ export function makeTraceDiagnosticsAggregator(
  * Feeds each line of one trace file to `onLine`, streaming so only one chunk of
  * text is in memory at a time. Succeeds with false when the file does not exist.
  */
-export function streamTraceFileLines(
+function streamTraceFileLines(
   fileSystem: FileSystem.FileSystem,
   path: string,
   onLine: (line: string) => void,

@@ -41,7 +41,7 @@ export type CrewRoutingInput =
       readonly mentions: ReadonlyArray<{ readonly handle: string }>;
     };
 
-export interface CrewRoutedTask {
+interface CrewRoutedTask {
   readonly handle: string;
   readonly title: string;
   /** The other crewmates the same message went to, in mention order. */

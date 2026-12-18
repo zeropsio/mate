@@ -14,7 +14,7 @@ import { makeLiveBus } from "../../LiveBus.ts";
 import type { CallPictures } from "../../pump/callPictures.ts";
 import { makeSessionHost } from "../../pump/SessionHost.ts";
 
-export const hostConversation = ConversationId.make("mate");
+const hostConversation = ConversationId.make("mate");
 export const hostThread = ThreadId.make("mate/s/1");
 
 export const makeHostHarness = (

@@ -27,10 +27,10 @@ import { ZeropsZcpStatus, type ZcpStatus } from "./ZeropsZcpStatus.ts";
 import { SECTION_SKEW_MS } from "./zeropsSetupSteps.ts";
 
 /** The stand-up tool, as the event's tool call names it (its `mcp__…__` prefix stripped). */
-export const STAND_UP_TOOL_NAME = "zerops_standup";
+const STAND_UP_TOOL_NAME = "zerops_standup";
 
 /** The longest a call is followed: past zcp's own limit for a stand-up. */
-export const CHECK_RELAY_LIMIT = Duration.hours(2);
+const CHECK_RELAY_LIMIT = Duration.hours(2);
 
 /** A service's error, cut: a card line, not a log. */
 const MAX_ERROR_LENGTH = 300;
@@ -57,7 +57,7 @@ export interface StandUpProgress {
  * section its first call left waiting — else, from a zcp that stamps none,
  * by its own start.
  */
-export const standUpProgressOf = (
+const standUpProgressOf = (
   status: ZcpStatus | undefined,
   callStartedAt: string,
 ): StandUpProgress | undefined => {

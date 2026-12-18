@@ -31,12 +31,12 @@ import { requestWithMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts
 import { readJson } from "./zeropsApiRead.ts";
 import { zeropsPost } from "./zeropsApiWrite.ts";
 
-export const PROJECT_SOCKET_PING_EVERY = Duration.seconds(15);
-export const PROJECT_SOCKET_PONG_DEADLINE = Duration.seconds(8);
+const PROJECT_SOCKET_PING_EVERY = Duration.seconds(15);
+const PROJECT_SOCKET_PONG_DEADLINE = Duration.seconds(8);
 /** The longest a socket may take to greet before it counts as failed. */
 const PROJECT_SOCKET_GREETING_BUDGET = Duration.seconds(15);
 /** The waits before each reconnect in a row; the last repeats. */
-export const PROJECT_SOCKET_RECONNECT_DELAYS: ReadonlyArray<Duration.Duration> = [
+const PROJECT_SOCKET_RECONNECT_DELAYS: ReadonlyArray<Duration.Duration> = [
   Duration.seconds(1),
   Duration.seconds(5),
   Duration.seconds(30),
@@ -59,7 +59,7 @@ export type ProcessLiveEvent =
 const PROCESS_SUBSCRIPTION = "mate-project-process";
 
 /** The one subscription a connection with receiver `receiverId` makes, path and body. */
-export const processSubscription = (input: {
+const processSubscription = (input: {
   readonly clientId: string;
   readonly receiverId: string;
 }): { readonly path: string; readonly body: unknown } => ({
@@ -82,7 +82,7 @@ const recordOf = (value: unknown): Record<string, unknown> | undefined =>
  * The own project's processes a parsed frame names, if it is a process frame: rows of other
  * projects, and rows without an id or status, drop out.
  */
-export const decodeProcessFrame = (
+const decodeProcessFrame = (
   parsed: unknown,
   scope: { readonly projectId: string },
 ): ReadonlyArray<ProjectProcess> | undefined => {

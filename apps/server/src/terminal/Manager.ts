@@ -297,7 +297,7 @@ const resizePtyProcess = (
       }),
   });
 
-export interface ShellCandidate {
+interface ShellCandidate {
   shell: string;
   args?: string[];
 }
@@ -307,7 +307,7 @@ export interface TerminalOpener {
   readonly openedBy?: AuthSessionId | undefined;
 }
 
-export interface TerminalStartInput extends TerminalOpenInput, TerminalOpener {
+interface TerminalStartInput extends TerminalOpenInput, TerminalOpener {
   cols: number;
   rows: number;
 }
@@ -896,7 +896,7 @@ interface TerminalHistoryChunk {
   lineBreaks: number;
 }
 
-export class BoundedTerminalHistory {
+class BoundedTerminalHistory {
   private readonly maxLines: number;
   private readonly maxBytes: number;
   private chunks: Array<TerminalHistoryChunk | undefined> = [];
@@ -1497,7 +1497,7 @@ export const make = Effect.fn("TerminalManager.make")(function* () {
   });
 });
 
-export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
+const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
   options: TerminalManagerOptions,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;

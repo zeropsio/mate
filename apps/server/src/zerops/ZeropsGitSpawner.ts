@@ -59,7 +59,7 @@ import {
 } from "./ZeropsWorkspaceObserver.ts";
 
 /** The user every Zerops container runs its services as. */
-export const SSH_USER = "zerops";
+const SSH_USER = "zerops";
 
 /**
  * How many git processes may run against one host at a time.

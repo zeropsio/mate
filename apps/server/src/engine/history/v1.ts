@@ -47,7 +47,7 @@ import { importedCallFields } from "./importedCall.ts";
 import type { EventDraft, ItemDetailDraft } from "../domain/command.ts";
 
 /** One-off V1 import tool (never landed): the records a batch brings and a call's raw payload. */
-export type ImportedRecord = Extract<
+type ImportedRecord = Extract<
   EventDraft,
   { readonly _tag: "RunImported" | "ItemImported" | "RequestImported" }
 >;
@@ -61,11 +61,11 @@ import { TYPED } from "../domain/itemFrom.ts";
 // ── bounds ──────────────────────────────────────────────────────────────────────────────────
 
 /** The newest turns a conversation brings over; older ones stay with V1. */
-export const HISTORY_TURN_LIMIT = 200;
+const HISTORY_TURN_LIMIT = 200;
 /** The records it brings over at most: past it, the oldest turns stay, the newest whole. */
-export const HISTORY_RECORD_LIMIT = 10_000;
+const HISTORY_RECORD_LIMIT = 10_000;
 /** A call's V1 payload kept as its data, at most (JSON characters). */
-export const CALL_DATA_LIMIT = 64 * 1024;
+const CALL_DATA_LIMIT = 64 * 1024;
 
 // ── what the plan reads ─────────────────────────────────────────────────────────────────────
 
@@ -81,7 +81,7 @@ export interface V1Turn {
 }
 
 /** A message's light columns. */
-export interface V1MessageHead {
+interface V1MessageHead {
   readonly id: string;
   readonly role: string;
   readonly turnId: string | null;
@@ -179,7 +179,7 @@ export type Entry =
       readonly at: number;
     };
 
-export interface PlannedRun {
+interface PlannedRun {
   /** The V1 thread the turn was asked in. */
   readonly threadId: string;
   readonly turn: V1Turn;
@@ -673,7 +673,7 @@ const endOfRun = (run: PlannedRun): { readonly end: RunEnd; readonly source: Run
  * A tool's V1 payload, bounded: past the limit its result text goes, then its output, then all
  * but its words and its pictures' references (`pictures.ts` already made them references).
  */
-export const boundedCallData = (payload: unknown): unknown => {
+const boundedCallData = (payload: unknown): unknown => {
   const record = asRecord(payload);
   if (record === undefined) return payload;
   let kept: Record<string, unknown> = record;

@@ -44,7 +44,7 @@ const fitOnWorker: RunPictureFit = (input, signal) =>
   });
 
 /** A fit that runs `run` for each picture over the limits, one at a time. */
-export function makePictureFitter(
+function makePictureFitter(
   run: RunPictureFit,
 ): (input: PictureInput) => Effect.Effect<PictureFit, PictureFitError> {
   const oneAtATime = Semaphore.makeUnsafe(1);

@@ -4,18 +4,18 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
-export interface DesktopIpcInvokeEvent {}
+interface DesktopIpcInvokeEvent {}
 
-export interface DesktopIpcSyncEvent {
+interface DesktopIpcSyncEvent {
   returnValue: unknown;
 }
 
-export type DesktopIpcHandleListener = (
+type DesktopIpcHandleListener = (
   event: DesktopIpcInvokeEvent,
   raw: unknown,
 ) => unknown | Promise<unknown>;
 
-export type DesktopIpcSyncListener = (event: DesktopIpcSyncEvent) => void;
+type DesktopIpcSyncListener = (event: DesktopIpcSyncEvent) => void;
 
 export interface DesktopIpcMain {
   removeHandler(channel: string): void;
@@ -37,7 +37,7 @@ export class DesktopIpcRegistrationError extends Schema.TaggedError<DesktopIpcRe
   }
 }
 
-export class DesktopIpcUnregistrationError extends Schema.TaggedError<DesktopIpcUnregistrationError>()(
+class DesktopIpcUnregistrationError extends Schema.TaggedError<DesktopIpcUnregistrationError>()(
   "DesktopIpcUnregistrationError",
   {
     handlerKind: Schema.Literals(["invoke", "sync"]),
@@ -50,11 +50,8 @@ export class DesktopIpcUnregistrationError extends Schema.TaggedError<DesktopIpc
   }
 }
 
-export const DesktopIpcError = Schema.Union([
-  DesktopIpcRegistrationError,
-  DesktopIpcUnregistrationError,
-]);
-export type DesktopIpcError = typeof DesktopIpcError.Type;
+const DesktopIpcError = Schema.Union([DesktopIpcRegistrationError, DesktopIpcUnregistrationError]);
+type DesktopIpcError = typeof DesktopIpcError.Type;
 
 export interface DesktopIpcMethod<E, R> {
   readonly channel: string;

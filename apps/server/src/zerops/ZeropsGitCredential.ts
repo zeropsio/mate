@@ -27,7 +27,7 @@ export class ZeropsGitCredential extends Context.Service<
 >()("t3/zerops/ZeropsGitCredential") {}
 
 /** A keeper that starts empty. */
-export const makeGitCredential = Effect.gen(function* () {
+const makeGitCredential = Effect.gen(function* () {
   const held = yield* Ref.make(Option.none<string>());
   return ZeropsGitCredential.of({
     write: (credential) => Ref.set(held, Option.fromNullOr(credential)),

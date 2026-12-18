@@ -73,7 +73,7 @@ export interface ViewRequest {
 }
 
 /** A call the run is on now. */
-export interface ViewCall {
+interface ViewCall {
   readonly step: string;
   readonly tool: string;
   readonly words: string | null;

@@ -101,11 +101,10 @@ export interface MateLogin {
 }
 
 /** The environment variable that carries an API key login's key. */
-export const API_KEY_VARIABLE = "ANTHROPIC_API_KEY";
+const API_KEY_VARIABLE = "ANTHROPIC_API_KEY";
 
 /** Where every login beyond the defaults keeps its home. */
-export const mateLoginHome = (homeDir: string, id: string): string =>
-  `${homeDir}/.mate/logins/${id}`;
+const mateLoginHome = (homeDir: string, id: string): string => `${homeDir}/.mate/logins/${id}`;
 
 /** The home a login's instance names: Claude's config dir, or Codex's shadow home. */
 const HOME_FIELD: Readonly<Record<ExtraLoginAgent, "homePath" | "shadowHomePath">> = {
@@ -136,7 +135,7 @@ const labelOf = (agent: ZeropsAgentId, kind: ZeropsLoginKind, displayName: strin
  * Anything else, a second instance configured by hand included, keeps
  * today's rule and is gated as its driver's default login.
  */
-export function readMateLogins(
+function readMateLogins(
   providerInstances: Readonly<Record<string, ProviderInstanceConfig>>,
   homeDir: string,
 ): ReadonlyArray<MateLogin> {
@@ -169,7 +168,7 @@ export function readMateLogins(
  * shows as its display name, its home, and — for an API key — the key as a
  * sensitive variable, which the settings keep in their secret store.
  */
-export function mateLoginInstance(
+function mateLoginInstance(
   login: Pick<MateLogin, "id" | "agent" | "kind" | "label"> & {
     readonly apiKey?: string | undefined;
   },
@@ -222,7 +221,7 @@ export interface MateLoginFacts {
  * with a credential (or a stored key) that exists, as the agents' does: a
  * record left behind by a login since removed names an owner for nothing.
  */
-export function mateLoginRow(
+function mateLoginRow(
   login: MateLogin,
   facts: MateLoginFacts,
   signer: ZeropsUserId | undefined,

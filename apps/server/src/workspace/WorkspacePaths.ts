@@ -79,14 +79,14 @@ export class WorkspacePathOutsideRootError extends Schema.TaggedError<WorkspaceP
   }
 }
 
-export const WorkspacePathsError = Schema.Union([
+const WorkspacePathsError = Schema.Union([
   WorkspaceRootNotExistsError,
   WorkspaceRootCreateFailedError,
   WorkspaceRootStatFailedError,
   WorkspaceRootNotDirectoryError,
   WorkspacePathOutsideRootError,
 ]);
-export type WorkspacePathsError = typeof WorkspacePathsError.Type;
+type WorkspacePathsError = typeof WorkspacePathsError.Type;
 
 /** Service tag for workspace path normalization and resolution. */
 export class WorkspacePaths extends Context.Service<

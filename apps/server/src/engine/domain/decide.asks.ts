@@ -33,7 +33,7 @@ export type OriginOutcome = "connected" | "declined";
  * How a repository asked to be connected to GitHub ended: `connected`, at the GitHub address HQ
  * shows as its remote — the person's client set it itself; `declined`, not now.
  */
-export type MirrorOutcome =
+type MirrorOutcome =
   | { readonly kind: "connected"; readonly url: string }
   | {
       readonly kind: "declined";
@@ -43,7 +43,7 @@ export type MirrorOutcome =
  * How work proposed for the Board ended: `put`, with HQ's id of the task the person's client put
  * there as them (the title and brief as they last edited them); `declined`, not put.
  */
-export type BoardOutcome =
+type BoardOutcome =
   | { readonly kind: "put"; readonly taskId: string }
   | { readonly kind: "declined" };
 
@@ -51,7 +51,7 @@ export type BoardOutcome =
  * How a plan proposed for the Board ended: `put`, with HQ's ids of its tasks in the plan's order,
  * one per task; `declined`, not put.
  */
-export type BoardPlanOutcome =
+type BoardPlanOutcome =
   | { readonly kind: "put"; readonly taskIds: ReadonlyArray<string> }
   | { readonly kind: "declined" };
 
@@ -155,9 +155,7 @@ const HOSTNAME_MAX = 64;
 const RESTART_REASON_MAX = 280;
 
 /** How a stage or production secret ended: saved (with what restarted and what did not). */
-export type SecretOutcome =
-  | ({ readonly kind: "saved" } & SavedRestarts)
-  | { readonly kind: "declined" };
+type SecretOutcome = ({ readonly kind: "saved" } & SavedRestarts) | { readonly kind: "declined" };
 
 /** What the person's card restarted after a save, and the service it did not, with why. */
 interface SavedRestarts {
@@ -178,7 +176,7 @@ const restartWords = ({ restarted, notRestarted }: SavedRestarts): string =>
  * The agent's line on a secret it asked for in stage or production: where it went, what restarted
  * and what did not, or that it was not given. Never a value.
  */
-export const secretAnswerWords = (
+const secretAnswerWords = (
   ask: Pick<SecretAsk, "key" | "scope" | "environment">,
   outcome: SecretOutcome,
 ): string =>
@@ -267,14 +265,11 @@ export const vaultAnswerWords = (
  * `zerops_origin` names (kept on GitHub, kept in Mate, followed), and connected or not, which a zcp
  * older than those words reads. Never a token.
  */
-export const originAnswerWords = (
-  ask: Pick<OriginAsk, "url" | "repo">,
-  outcome: OriginOutcome,
-): string =>
+const originAnswerWords = (ask: Pick<OriginAsk, "url" | "repo">, outcome: OriginOutcome): string =>
   `Origin request for ${ask.url}: ${outcome === "connected" ? `kept on GitHub, connected as ${ask.repo}` : "kept in Mate and only followed, not connected"}.`;
 
 /** The agent's line on a repository it asked to connect to GitHub: where it went, or that it did not. */
-export const mirrorAnswerWords = (ask: Pick<MirrorAsk, "repo">, outcome: MirrorOutcome): string =>
+const mirrorAnswerWords = (ask: Pick<MirrorAsk, "repo">, outcome: MirrorOutcome): string =>
   outcome.kind === "connected"
     ? `The person connected ${ask.repo} at ${outcome.url}.`
     : `The person declined connecting ${ask.repo} to GitHub.`;
@@ -562,8 +557,8 @@ const answerBoardPlan = (
 };
 
 /** The wake that tells the agent how a value it asked for ended. */
-export const VAULT_ANSWER_WAKE = "vault-answer";
+const VAULT_ANSWER_WAKE = "vault-answer";
 /** The wake that tells the agent how an origin it asked for ended. */
 export const ORIGIN_ANSWER_WAKE = "origin-answer";
 /** The wake that tells the agent how a repository it asked to connect to GitHub ended. */
-export const MIRROR_ANSWER_WAKE = "mirror-answer";
+const MIRROR_ANSWER_WAKE = "mirror-answer";

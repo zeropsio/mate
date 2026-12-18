@@ -13,7 +13,7 @@ import type { ItemBody, RequestAsk } from "@t3tools/contracts";
 import { isRecord, zcpAnswerOfCall } from "./vaultAsk.ts";
 
 /** zcp's tool that asks (`action=request`). */
-export const ORIGIN_REQUEST_TOOL = "zerops_origin";
+const ORIGIN_REQUEST_TOOL = "zerops_origin";
 
 /** A name HQ keeps a repository under: the pair's planned dev hostname. */
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u;

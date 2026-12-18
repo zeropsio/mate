@@ -129,7 +129,7 @@ const DEFAULT_STALL_MS = 20_000;
  * streamer sends a frame only when the window changed, so a still app costs a tick a second; a Mac
  * without it captures at most 5 a second, as fast as launchd lets it.
  */
-export const MAC_VIEW_FPS = 12;
+const MAC_VIEW_FPS = 12;
 const SSH_FAILED_EXIT = 255;
 
 type InternalEvent =

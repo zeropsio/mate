@@ -21,7 +21,7 @@
 const DEFAULT_ZEROPS_API_HOST = "api.app-prg1.zerops.io";
 
 /** The REST prefix every public Zerops endpoint sits behind. */
-export const ZEROPS_API_PATH_PREFIX = "/api/rest/public";
+const ZEROPS_API_PATH_PREFIX = "/api/rest/public";
 
 /** Resolved Zerops settings; present only inside a Zerops project container. */
 export interface ZeropsEnvironment {
@@ -105,7 +105,7 @@ export const MATE_STATE_FILE_ENV = "ZCP_MATE_STATE_FILE";
  * a root-owned, world-readable flat JSON object of string → string the platform rewrites ~2s
  * after a service env change, no restart.
  */
-export const ZEMBED_ENV_STORE_PATH = "/etc/zerops-zembed/env.json";
+const ZEMBED_ENV_STORE_PATH = "/etc/zerops-zembed/env.json";
 
 /**
  * Turns a host - the same shape zcp's `ZCP_API_HOST` carries - into the REST

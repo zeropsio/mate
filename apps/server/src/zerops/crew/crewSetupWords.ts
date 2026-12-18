@@ -33,7 +33,7 @@ const SAYS_FAILURE =
   /error|not found|no such|cannot|can't|couldn't|failed|denied|missing|ENOENT|EACCES/iu;
 
 /** The failing line of a command's output; `null` where it printed nothing to read. */
-export const failingLine = (tail: string): string | null => {
+const failingLine = (tail: string): string | null => {
   const lines = tail
     .replace(ANSI, "")
     .split("\n")

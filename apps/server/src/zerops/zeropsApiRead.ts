@@ -17,24 +17,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
-/** The presented token is not a valid Zerops credential. */
-export class ZeropsInvalidTokenError extends Schema.TaggedError<ZeropsInvalidTokenError>()(
-  "ZeropsInvalidTokenError",
-  {},
-) {}
-
-/** The caller holds a valid token but may not operate this project. */
-export class ZeropsNotAMemberError extends Schema.TaggedError<ZeropsNotAMemberError>()(
-  "ZeropsNotAMemberError",
-  {},
-) {}
-
-/** This container is configured with a project id the platform does not know. */
-export class ZeropsProjectNotFoundError extends Schema.TaggedError<ZeropsProjectNotFoundError>()(
-  "ZeropsProjectNotFoundError",
-  {},
-) {}
-
 /** The platform could not be reached, or answered something unusable. */
 export class ZeropsApiUnavailableError extends Schema.TaggedError<ZeropsApiUnavailableError>()(
   "ZeropsApiUnavailableError",

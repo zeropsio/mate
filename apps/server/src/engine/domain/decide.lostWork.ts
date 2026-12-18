@@ -66,7 +66,7 @@ export const personStopped = (state: ConversationState): boolean =>
 export const HELD_FOR_SEND = Number.MAX_SAFE_INTEGER;
 
 /** What the Mate is told of work its session lost, by the work's own titles. */
-export const lostWorkText = (titles: ReadonlyArray<string | null>, how: string): string => {
+const lostWorkText = (titles: ReadonlyArray<string | null>, how: string): string => {
   const named = titles.map((title) => (title === null ? "untitled work" : `“${title}”`));
   const list = listWords(named);
   return named.length === 1

@@ -133,7 +133,7 @@ export interface BrowserSocket {
   onerror: ((event: unknown) => void) | null;
 }
 
-export type ConnectSocket = (url: string) => BrowserSocket;
+type ConnectSocket = (url: string) => BrowserSocket;
 
 export interface ZeropsBrowserStreamOptions {
   /** Reads `~/.agent-browser/default.stream`; `undefined` when absent or unparsable. Called fresh on every connect attempt — never cached. */
@@ -167,10 +167,10 @@ export class ZeropsBrowserStream extends Context.Service<
 const DEFAULT_RECONNECT_DELAYS_MS = [200, 500, 1000, 2000, 5000] as const;
 
 /** A connection open for less than this never resets backoff — otherwise a daemon that opens then immediately closes (repeatedly) would spin with no delay at all between attempts. */
-export const DEFAULT_CONNECTION_STABLE_THRESHOLD_MS = 5000;
+const DEFAULT_CONNECTION_STABLE_THRESHOLD_MS = 5000;
 
 /** Pure: whether a connection that stayed open for `openedForMs` counts as recovered. */
-export const isConnectionStable = (openedForMs: number, thresholdMs: number): boolean =>
+const isConnectionStable = (openedForMs: number, thresholdMs: number): boolean =>
   openedForMs >= thresholdMs;
 
 type SocketEvent =

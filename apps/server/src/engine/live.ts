@@ -118,7 +118,7 @@ export interface LiveEngineOptions {
   readonly wire?: EngineWireOptions;
 }
 
-export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
+const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
   Effect.gen(function* () {
     const conversations = yield* Conversations;
     const signals = yield* EngineSignalsModule.EngineSignals;
@@ -792,7 +792,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
  * The engine's runtime on the server's SQLite, its own migrations first. It needs the provider
  * (ProviderService and the SPI bus), the workspace history and the ports.
  */
-export const engineRuntimeLayer = (options: LiveEngineOptions = {}) =>
+const engineRuntimeLayer = (options: LiveEngineOptions = {}) =>
   EffectsModule.layer.pipe(
     Layer.provideMerge(TurnPumpModule.layer),
     Layer.provideMerge(

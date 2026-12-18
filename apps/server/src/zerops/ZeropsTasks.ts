@@ -154,7 +154,7 @@ export const taskConversationId = (taskId: string): ConversationId =>
   );
 
 /** The task an older task's own conversation is worked for (`mateTaskIdOfConversation`). */
-export const taskIdOfConversation = (id: ConversationId): string | undefined =>
+const taskIdOfConversation = (id: ConversationId): string | undefined =>
   mateTaskIdOfConversation(id);
 
 /**
@@ -234,7 +234,7 @@ const authorUnsetDetail = (author: MateTaskCommitAuthor, where: ReadonlyArray<st
     : `This Mate could not make ${author.name} the author of its commits on ${where.join(", ")}, so they may show another.`;
 
 /** What a task whose limits the Mate never kept may spend: an hour of work, no cost limit. */
-export const DEFAULT_TASK_LIMITS: MateTaskLimits = { minutes: 60, costUsd: null };
+const DEFAULT_TASK_LIMITS: MateTaskLimits = { minutes: 60, costUsd: null };
 
 const MINUTE_MS = 60_000;
 /** How often a task's run on is seen live, and so how much of it a restart may leave uncounted. */
@@ -282,7 +282,7 @@ const reachedLimit = (
  * The run on is seen live at most once a minute (`enforce`), so while the task works its numbers
  * move, and it says so, once a minute (and as a turn's cost comes in).
  */
-export const taskSpendOf = (
+const taskSpendOf = (
   taskId: string,
   entry: TaskEntry | undefined,
   view: ConversationView | undefined,
@@ -320,7 +320,7 @@ const nanosOf = (cost: { readonly amount: string; readonly scale: number }): big
  * What the agent hears of a follow-up: who said it and where (`nova (comment): …`), drawn as the
  * person's message, and in front of it, for the agent only, that it is a request to weigh.
  */
-export const followUpOf = (
+const followUpOf = (
   message: MateTaskMessage,
 ): { readonly text: string; readonly context: ReadonlyArray<string> } => ({
   text: `${message.author ?? "Someone"} (${message.from}): ${message.text.trim()}`,
@@ -400,7 +400,7 @@ const questionAfter = (view: ConversationView, ended: ViewRun): string | undefin
  * no run holds its brief: the conversation was given its agent, and the brief never recorded.
  * However it ended, where its last run left its work undelivered, it says where.
  */
-export const taskReportOf = (
+const taskReportOf = (
   taskId: string,
   view: ConversationView,
   /** The task's own latest run, read when a later run of a person's is the view's. */
@@ -519,7 +519,7 @@ const sameAgent = (left: ConversationAgent | null | undefined, right: Conversati
   JSON.stringify(left) === JSON.stringify(right);
 
 /** A task's change as HQ names it with a follow-up: its number and its branch on HQ's git. */
-export interface TaskChange {
+interface TaskChange {
   readonly number: number;
   readonly branch: string;
 }
@@ -529,7 +529,7 @@ export interface TaskChange {
  * this Mate never took, or one stopped), or `unrecorded`, its view or its delivery not written
  * now, so it is told again and its receipt dedupes it.
  */
-export type TaskMessageHeard = "recorded" | "unrecorded";
+type TaskMessageHeard = "recorded" | "unrecorded";
 
 /** One link's side of the tasks: the frames it hears, and the reports it sends while it lives. */
 export interface TaskLink {

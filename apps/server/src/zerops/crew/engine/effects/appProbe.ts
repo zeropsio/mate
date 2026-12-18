@@ -11,7 +11,7 @@ import { CrewApp, type AppStatus } from "../../CrewApp.ts";
 import type { AppStopPayload } from "./appStop.ts";
 import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, settled } from "./shared.ts";
 
-export type AppProbeValue = AppStatus;
+type AppProbeValue = AppStatus;
 
 export const makeAppProbe = Effect.gen(function* () {
   const app = yield* CrewApp;

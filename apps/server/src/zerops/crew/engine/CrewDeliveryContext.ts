@@ -12,7 +12,7 @@ import type * as Effect from "effect/Effect";
 import type { ConversationAgent, RecordedCrewSeam } from "@t3tools/contracts";
 import type { CrewEffectValues } from "./command.ts";
 
-export interface CrewAgentAsk {
+interface CrewAgentAsk {
   /** The crewmate's login (a provider instance id). */
   readonly instanceId: string;
   readonly model: string | null;

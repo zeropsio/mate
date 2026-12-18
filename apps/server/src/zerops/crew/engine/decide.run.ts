@@ -99,7 +99,7 @@ import {
 import { copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 
 /** The lead's wakes per run, and the least time between two of the engine's own. */
-export const LEAD_WAKES_MAX = 30;
+const LEAD_WAKES_MAX = 30;
 
 export const LEAD_WAKE_SPACING_MS = 2 * 60_000;
 
@@ -267,7 +267,7 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
  * lead's serves — a pause, a stop or a restart cut that turn off, or it ended without an answer,
  * a plan or a finish.
  */
-export const leadWakesToRenew = (state: CrewState): ReadonlyArray<string> => {
+const leadWakesToRenew = (state: CrewState): ReadonlyArray<string> => {
   const lead = leadOf(state);
   if (lead === undefined) return [];
   const serving = isWorking(state, lead.handle) ? state.lead.serving?.key : undefined;
@@ -778,7 +778,7 @@ export const copySettledWhileStarting = (
 };
 
 /** The run a start's command makes. */
-export const runIdOf = (commandId: string): string => `run-${commandId}`;
+const runIdOf = (commandId: string): string => `run-${commandId}`;
 
 /** Each dev service or leased copy the crew's builders land on, and the first builder there. */
 const builderHosts = (state: CrewState): ReadonlyMap<string, MemberRecord> => {

@@ -62,7 +62,7 @@ export type {
 } from "./read/conversationView.ts";
 
 /** Why the engine stops a live session. */
-export type StopCause = "sign-out";
+type StopCause = "sign-out";
 
 /**
  * A run asked for with no person at the keyboard: the conversation's `ArmWake`, with the
@@ -79,7 +79,7 @@ type WakeRequest = Omit<
   readonly text: string;
 };
 
-export interface WakeReceipt {
+interface WakeReceipt {
   readonly wakeId: WakeId;
 }
 
@@ -91,7 +91,7 @@ export interface KeptWake {
 }
 
 /** A finished call as its record keeps it: where it ran, for whom, what it was given and answered. */
-export interface FinishedCall {
+interface FinishedCall {
   readonly conversationId: ConversationId;
   /** Its run's principal; none for a call outside a run. */
   readonly principal: Principal | null;
@@ -124,7 +124,7 @@ export class WakeRefused extends Data.TaggedError("WakeRefused")<{
 }> {}
 
 /** A call's own record: its item, how the call ended (`done`, `failed`, …), and when. */
-export interface CallData {
+interface CallData {
   readonly itemId: string;
   readonly state: string;
   readonly at: number;
@@ -132,7 +132,7 @@ export interface CallData {
 }
 
 /** How a woken run ended, once it has, and who said so. */
-export interface RunOutcome {
+interface RunOutcome {
   readonly wakeId: WakeId;
   readonly runId: RunId;
   readonly end: RunEnd;

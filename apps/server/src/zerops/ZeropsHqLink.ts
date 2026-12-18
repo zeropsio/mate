@@ -198,10 +198,7 @@ export interface LinkSocket {
   addEventListener(type: "message", listener: (event: { readonly data: unknown }) => void): void;
 }
 
-export type ConnectLinkSocket = (
-  url: string,
-  headers: Readonly<Record<string, string>>,
-) => LinkSocket;
+type ConnectLinkSocket = (url: string, headers: Readonly<Record<string, string>>) => LinkSocket;
 
 /** A Mate with no crews holds no Board task. */
 const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHold>> = Effect.succeed(new Map());
@@ -209,7 +206,7 @@ const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHold>> = Effect.s
 const NOTHING_TO_LET_GO = () => Effect.succeed(true);
 
 /** How a link closed: HQ's code and reason, or none where the socket failed without one. */
-export interface LinkClose {
+interface LinkClose {
   readonly keyChanged?: true;
   readonly code?: number;
   readonly reason?: string;
@@ -448,7 +445,7 @@ export const lookupIpv6 =
       return callback(null, usable, 6);
     });
 
-export const dialHeadersOf = (
+const dialHeadersOf = (
   version: string | undefined,
   service: string,
 ): Readonly<Record<string, string>> => {
@@ -519,7 +516,7 @@ const pagesLeftOut = ({ pagesAt: _readAt, ...run }: HqRun): HqRun => ({
  * The runs report as it fits a frame (HQ's protocol, Runs): whole, or with the largest pages sent
  * as `unknown` first, one at a time, never leaving out a run; none where even that does not fit.
  */
-export const runsWithin = (
+const runsWithin = (
   runs: ReadonlyArray<HqRun>,
   fits: (runs: ReadonlyArray<HqRun>) => boolean,
 ): ReadonlyArray<HqRun> | undefined => {
@@ -1544,7 +1541,7 @@ const LINK_STABLE_MS = 30_000;
  * How long a task told before HQ's welcome on a link waits for it; HQ tells a task again
  * when the Mate has not answered it.
  */
-export const HQ_TASK_HOLD = Duration.seconds(30);
+const HQ_TASK_HOLD = Duration.seconds(30);
 /** How long the policy question waits; past it the update is postponed. */
 
 /**

@@ -15,7 +15,7 @@ import * as ServerConfig from "../config.ts";
  * logs a warning and removes any partial file, because that file can hold
  * secrets and the failure is often a full disk.
  */
-export const writeHeapSnapshot = Effect.fn("server.heapSnapshot", { root: true })(
+const writeHeapSnapshot = Effect.fn("server.heapSnapshot", { root: true })(
   function* (logsDir: string) {
     const fs = yield* FileSystem.FileSystem;
     const timestamp = DateTime.formatIso(yield* DateTime.now).replaceAll(":", "-");

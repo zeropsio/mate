@@ -256,7 +256,7 @@ const TERMINAL: ReadonlySet<string> = new Set([
   "skipped",
 ]);
 
-export const makeZeropsSetup = Effect.gen(function* () {
+const makeZeropsSetup = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const reads = yield* ZeropsSetupReads;
   const sql = yield* SqlClient.SqlClient;
@@ -879,7 +879,7 @@ const gitAccessOf = (
  * one zcp wrote. A PID that answers but whose start time does not read — no `/proc`, as off
  * Linux, or zcp wrote none — is alive: never a death over an unreadable clock.
  */
-export const zcpProcessGone = (fs: FileSystem.FileSystem, zcp: ZcpProcess) =>
+const zcpProcessGone = (fs: FileSystem.FileSystem, zcp: ZcpProcess) =>
   Effect.gen(function* () {
     // Signal 0 only asks: no such process is ESRCH; a process of another user answers EPERM.
     const absent = yield* Effect.try({

@@ -17,7 +17,7 @@ import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, settled } from "./shared.t
 
 export type AppStopPayload = Omit<AppStop, "crew" | "handle"> & { readonly handle: string };
 
-export type AppStopValue = AppStatus;
+type AppStopValue = AppStatus;
 
 export const makeAppStop = Effect.gen(function* () {
   const app = yield* CrewApp;

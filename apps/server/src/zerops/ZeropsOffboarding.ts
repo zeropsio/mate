@@ -71,7 +71,7 @@ const loginTarget = (login: ZeropsLogin): SignOutTarget =>
   login.default ? { agentId: login.agent } : { loginId: login.id };
 
 /** Every personal login a new owner must not inherit, including one with no Mate signer. */
-export function handOverSignOutTargets(
+function handOverSignOutTargets(
   newOwner: ZeropsUserId,
   signers: ProjectSigners,
   logins: ReadonlyArray<ZeropsLogin>,

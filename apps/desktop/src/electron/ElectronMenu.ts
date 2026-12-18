@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import * as Electron from "electron";
 
-export interface ElectronMenuPosition {
+interface ElectronMenuPosition {
   readonly x: number;
   readonly y: number;
 }
@@ -31,7 +31,7 @@ const ElectronMenuOperation = Schema.Literals([
   "show-context-menu",
 ]);
 
-export class ElectronMenuOperationError extends Schema.TaggedError<ElectronMenuOperationError>()(
+class ElectronMenuOperationError extends Schema.TaggedError<ElectronMenuOperationError>()(
   "ElectronMenuOperationError",
   {
     operation: ElectronMenuOperation,

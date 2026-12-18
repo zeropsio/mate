@@ -3,7 +3,7 @@ import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
 
-export type UpdateChangeSubscription = { readonly changes: Stream.Stream<void> };
+type UpdateChangeSubscription = { readonly changes: Stream.Stream<void> };
 export type SubscribeUpdateChanges = Effect.Effect<UpdateChangeSubscription, never, Scope.Scope>;
 
 /** Acquisition happens here, before a caller reads facts or forks the stream consumer. */

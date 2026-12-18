@@ -17,11 +17,11 @@ import {
 } from "./ZeropsRepositorySource.ts";
 import { identityGuard, shellQuote, sshArguments } from "./ZeropsWorkspaceAccess.ts";
 
-export interface VerifiedZeropsRepository extends ZeropsRepository {
+interface VerifiedZeropsRepository extends ZeropsRepository {
   readonly identity: { readonly projectId: string; readonly serviceId: string };
   readonly rootId: string;
 }
-export interface ZeropsGitObservation {
+interface ZeropsGitObservation {
   readonly state: "absent" | "unborn" | "ready" | "unsupported" | "unreadable";
   readonly shallow: boolean;
   readonly head?: string;
@@ -47,7 +47,7 @@ export type ZeropsWorkspaceObservation =
  * a lease's root names its alias too: two leases of one pool are two roots. A service's is as it
  * always was.
  */
-export const workspaceRootId = (
+const workspaceRootId = (
   projectId: string,
   serviceId: string,
   remotePath: string,
@@ -66,7 +66,7 @@ export const workspaceRootId = (
   )}`;
 
 /** NUL-delimited fixed fields avoid interpreting file paths or environment as shell code. */
-export const workspaceProbeScript = (remotePath: string): string => `
+const workspaceProbeScript = (remotePath: string): string => `
 set -eu
 [ -n "\${projectId-}" ] && [ -n "\${serviceId-}" ] || exit 125
 cd -P ${shellQuote(remotePath)} || exit 124
@@ -105,13 +105,12 @@ const ProbeFields = Schema.Tuple([
   Schema.String,
 ]);
 const decodeProbeFields = Schema.decodeUnknownSync(ProbeFields);
-export const decodeWorkspaceProbe = (output: string) =>
+const decodeWorkspaceProbe = (output: string) =>
   decodeProbeFields(output.endsWith("\0") ? output.slice(0, -1).split("\0") : []);
 
-export class WorkspaceProbeError extends Schema.TaggedError<WorkspaceProbeError>()(
-  "WorkspaceProbeError",
-  { cause: Schema.Defect() },
-) {}
+class WorkspaceProbeError extends Schema.TaggedError<WorkspaceProbeError>()("WorkspaceProbeError", {
+  cause: Schema.Defect(),
+}) {}
 export interface ZeropsWorkspaceObserverOptions {
   readonly projectId: string;
   readonly runProbe: (

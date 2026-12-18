@@ -20,9 +20,9 @@ import { wrongState, type Builder, crewAs, dispatchPrincipal } from "./decide.st
 import { sendTurn } from "./decide.turns.ts";
 
 /** How long a Show-on-dev request waits for the person's answer. */
-export const CLAIM_REQUEST_TIMEOUT_MS = 10 * 60_000;
+const CLAIM_REQUEST_TIMEOUT_MS = 10 * 60_000;
 
-export const moveClaim = (b: Builder, host: string, event: ClaimEvent): boolean => {
+const moveClaim = (b: Builder, host: string, event: ClaimEvent): boolean => {
   const claim = b.state.claims[host];
   const from = claim?.state ?? "none";
   const moved = claimTransition(from, event);

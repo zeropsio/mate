@@ -96,7 +96,7 @@ export interface SessionRecord {
   readonly costKept?: number | null;
 }
 
-export type LaneState = "creating" | "setting-up" | "ready" | "failed" | "missing";
+type LaneState = "creating" | "setting-up" | "ready" | "failed" | "missing";
 
 /** A writer's copy of the code: its lane, `.crew/<crew>-<handle>` on its dev service. */
 export interface LaneRecord {
@@ -190,9 +190,9 @@ export interface LandedMeanwhile {
   readonly title: string;
 }
 
-export type TaskWaitOn = "conflict" | "check-failed" | "review" | "your-tree" | "triage";
+type TaskWaitOn = "conflict" | "check-failed" | "review" | "your-tree" | "triage";
 
-export interface TaskWait {
+interface TaskWait {
   readonly on: TaskWaitOn;
   readonly reason: string | null;
   readonly paths: ReadonlyArray<string>;
@@ -207,7 +207,7 @@ export interface TaskReport {
 }
 
 /** The last question asked on a piece, as the person answered it, and when. */
-export interface AnsweredQuestion {
+interface AnsweredQuestion {
   readonly question: string;
   readonly answer: string;
   readonly at: number;
@@ -682,7 +682,7 @@ export interface OperationFacts {
   };
 }
 
-export interface AppliedCrew {
+interface AppliedCrew {
   readonly definition: CrewDefinition;
   readonly briefVersion: number;
   /** When it was first applied: the crew's creation. */
@@ -705,7 +705,7 @@ export const CREW_STATE_EPOCH = "interruptions-settle";
  */
 export type NoteSubject = `task:${string}` | `host:${string}` | "crew";
 
-export interface CrewNote {
+interface CrewNote {
   readonly text: string;
   readonly about: NoteSubject;
 }
@@ -910,7 +910,7 @@ export const linkedVerdictsOf = (state: CrewState, task: TaskRecord) =>
     .toSorted((a, b) => Number(a.verdict === "accept") - Number(b.verdict === "accept"));
 
 /** Where the reviews linked to `task` stand (`builtPieceReview`'s input). */
-export const linkedReviewsOf = (state: CrewState, task: TaskRecord): LinkedReviews => {
+const linkedReviewsOf = (state: CrewState, task: TaskRecord): LinkedReviews => {
   if (reviewUnderWay(state, task)) return "under-way";
   const verdict = linkedVerdictsOf(state, task)[0]?.verdict;
   return verdict === undefined ? "none" : verdict === "reject" ? "rejected" : "accepted";

@@ -44,7 +44,7 @@ export interface ChiefRestartDeps {
   readonly keptVersion: Option.Option<number>;
 }
 
-export interface ChiefRestart {
+interface ChiefRestart {
   /** HQ's Chief value at `version`: the project its mark names, or none. */
   readonly heard: (version: number, projectId: string | null) => Effect.Effect<void>;
 }

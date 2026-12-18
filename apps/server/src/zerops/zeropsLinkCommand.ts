@@ -46,7 +46,7 @@ const keepEnd = (text: string, budget: number): string => {
  * The `command-result` of a command that ran, within {@link MATE_LINK_FRAME_MAX}: each stream keeps
  * its end; a stream that fits in half the room leaves the rest to the other.
  */
-export const fitCommandResult = (id: string, result: ExecRunResult): LinkCommandResultUp => {
+const fitCommandResult = (id: string, result: ExecRunResult): LinkCommandResultUp => {
   const frame = { type: "command-result", id, ran: true, ...result } as const;
   const room =
     MATE_LINK_FRAME_MAX - linkFrameBytes(JSON.stringify({ ...frame, stdout: "", stderr: "" }));

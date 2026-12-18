@@ -203,7 +203,7 @@ export interface CrewEnvelope {
 
 /* ------------------------------------------------------------ effects */
 
-export type CrewEffectClass = "replay-safe";
+type CrewEffectClass = "replay-safe";
 
 /**
  * The effects the crew asks for and the lane each queues in: a crewmate's copy (`git/<h>`), its
@@ -672,7 +672,7 @@ export interface CrewStep {
   };
 }
 
-export interface CrewRejection {
+interface CrewRejection {
   readonly reason: CrewRefusalReason;
   readonly detail: string | null;
 }

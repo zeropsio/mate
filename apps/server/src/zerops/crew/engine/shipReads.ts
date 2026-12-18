@@ -12,7 +12,7 @@ import { tasksInOrder, type CrewState, type TaskRecord } from "./state.ts";
 export const SHIP_READS_PER_HOST = 20;
 
 /** How long after its landing a landing is still read: 30 days. */
-export const SHIP_READ_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const SHIP_READ_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The landings a read looks at, by the dev service their tree is on, newest first. */
 export const landingsToRead = (

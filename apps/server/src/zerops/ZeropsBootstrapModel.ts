@@ -50,7 +50,7 @@ import { standsInForSignIn } from "@t3tools/shared/mateSignInAnswer";
  * then whatever it lists first - because a slug the CLI does not serve is
  * worse than a second-choice one it does.
  */
-export const resolveBootstrapModelSlug = (snapshot: ServerProvider): string => {
+const resolveBootstrapModelSlug = (snapshot: ServerProvider): string => {
   const manifestDefault = DEFAULT_MODEL_BY_PROVIDER[snapshot.driver];
   if (manifestDefault !== undefined && snapshot.models.some((m) => m.slug === manifestDefault)) {
     return manifestDefault;

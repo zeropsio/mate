@@ -42,7 +42,7 @@ import {
   type CrewShellError,
 } from "./CrewShell.ts";
 
-export type CrewReadError = CrewShellError | CrewGitError;
+type CrewReadError = CrewShellError | CrewGitError;
 
 /** Your tree on a service: its branch (`null` when detached) and HEAD. */
 export interface Integration {
@@ -50,7 +50,7 @@ export interface Integration {
   readonly head: string;
 }
 
-export interface LaneStats {
+interface LaneStats {
   readonly ahead: number;
   readonly insertions: number;
   readonly deletions: number;
@@ -61,13 +61,13 @@ export interface LaneStats {
 }
 
 /** What a `crew_diff` answer carries at most. */
-export const DIFF_MAX_CHARS = 40_000;
+const DIFF_MAX_CHARS = 40_000;
 
 /** What a `crew_open_app` answer carries of a page at most. */
-export const PAGE_MAX_CHARS = 40_000;
+const PAGE_MAX_CHARS = 40_000;
 
 /** A page of a writer's own app, as its service fetched it from the app's port. */
-export interface AppPage {
+interface AppPage {
   /** Its HTTP status; `null` when nothing answered. */
   readonly status: number | null;
   readonly contentType: string;
@@ -93,7 +93,7 @@ const READ_TIMEOUT = Duration.seconds(30);
 const SHIPPED_BUDGET = Duration.seconds(20);
 
 /** How many of the origin's branches, newest first, a landing's patch is looked for on. */
-export const SHIPPED_BRANCHES_MAX = 50;
+const SHIPPED_BRANCHES_MAX = 50;
 
 /** A full commit id, the only thing a shipped read puts in its script. */
 const COMMIT_ID = /^[0-9a-f]{40,64}$/u;

@@ -48,7 +48,7 @@ import {
   type ShellResult,
 } from "./CrewShell.ts";
 
-export interface AppLane extends CrewSeat {
+interface AppLane extends CrewSeat {
   readonly host: string;
 }
 
@@ -122,8 +122,8 @@ const LANE_APP_STOP = (directory: string, port: number) =>
   `kill -s KILL $listeners 2>/dev/null\n` +
   `exit 0\n`;
 
-export const appLogPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.log`;
-export const appPidPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.pid`;
+const appLogPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.log`;
+const appPidPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.pid`;
 
 const APP_SCRIPT_TIMEOUT = Duration.seconds(30);
 

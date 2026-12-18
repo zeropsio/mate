@@ -64,7 +64,7 @@ export interface ConversationActorOptions {
   readonly mailboxCapacity?: number;
 }
 
-export const DEFAULT_MAILBOX_CAPACITY = 256;
+const DEFAULT_MAILBOX_CAPACITY = 256;
 
 export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
   S extends { readonly headSeq: number },

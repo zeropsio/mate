@@ -79,7 +79,7 @@ export type SendEvidence =
   | { readonly _tag: "Closed"; readonly words: string };
 
 /** What goes to the live plane only: never stored. */
-export type LiveOp =
+type LiveOp =
   | {
       readonly _tag: "Append";
       readonly key: string;
@@ -92,11 +92,11 @@ export type LiveOp =
   | { readonly _tag: "Settle"; readonly key: string };
 
 /** The session's own life, for the host. */
-export type SessionChange =
+type SessionChange =
   | { readonly _tag: "Opened"; readonly implicit: boolean }
   | { readonly _tag: "Closed"; readonly asked: boolean; readonly words: string };
 
-export interface CoreStep {
+interface CoreStep {
   readonly signals: ReadonlyArray<ProviderSignal>;
   readonly evidence: ReadonlyArray<{ readonly turn: TurnHandle; readonly evidence: SendEvidence }>;
   readonly live: ReadonlyArray<LiveOp>;

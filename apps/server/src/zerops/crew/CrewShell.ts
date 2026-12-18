@@ -46,7 +46,7 @@ import {
 import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
 
 /** Crew ssh sessions per host (ARCHITECTURE §2); the git spawner keeps its own 4. */
-export const MAX_CREW_SESSIONS_PER_HOST = 3;
+const MAX_CREW_SESSIONS_PER_HOST = 3;
 
 /** Who every crew commit is by. */
 export const CREW_GIT_IDENTITY = { name: "Zerops Mate Crew", email: "crew@zerops.io" } as const;
@@ -116,7 +116,7 @@ export interface ShellResult {
   readonly timedOut: boolean;
 }
 
-export interface CrewShellRunOptions {
+interface CrewShellRunOptions {
   readonly timeout: Duration.Input;
   readonly stdin?: string | undefined;
 }

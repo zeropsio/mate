@@ -46,7 +46,7 @@ export type CrewOwnerCommand = CrewInput | EngineInput;
 export type StoredCrewEvent = CrewEvent & OwnerEvent;
 
 /** The newest crew log entries kept. */
-export const CREW_LOG_KEPT = 500;
+const CREW_LOG_KEPT = 500;
 
 /** What an accepted crew step answers its caller, beyond the engine's head. */
 export interface CrewAccepted {

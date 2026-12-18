@@ -93,7 +93,7 @@ export const LoginPathReread = Context.Reference<Effect.Effect<void>>(
   },
 );
 
-export function hydratePosixHome(
+function hydratePosixHome(
   env: NodeJS.ProcessEnv,
   resolveHomeDir = () => NodeOS.userInfo().homedir,
 ): void {

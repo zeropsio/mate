@@ -42,7 +42,7 @@ export type MacViewMessage =
 /** A header line longer than this is not the helper talking (an error page, a shell's noise). */
 const MAX_HEADER_BYTES = 4096;
 /** A frame larger than this is not one the helper sends (it scales captures down to 1600 px). */
-export const MAX_MAC_FRAME_BYTES = 16 * 1024 * 1024;
+const MAX_MAC_FRAME_BYTES = 16 * 1024 * 1024;
 
 const NEWLINE = 0x0a;
 

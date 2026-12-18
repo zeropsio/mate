@@ -16,7 +16,7 @@ import type { CrewDiffFile, CrewDiffHunk, CrewPieceDiff } from "@t3tools/contrac
 export const PIECE_DIFF_MAX_BYTES = 256 * 1024;
 
 /** The most files a piece's diff carries. */
-export const PIECE_DIFF_MAX_FILES = 300;
+const PIECE_DIFF_MAX_FILES = 300;
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u;
 

@@ -18,9 +18,7 @@ import { VcsProcess } from "./VcsProcess.ts";
 const CHECKPOINT_REFS = "refs/t3/checkpoints/";
 
 /** Deletes the capture's refs in one repository; how many there were. */
-export const removeCheckpointRefs = Effect.fn("checkpointRefsSweep.remove")(function* (
-  cwd: string,
-) {
+const removeCheckpointRefs = Effect.fn("checkpointRefsSweep.remove")(function* (cwd: string) {
   const vcs = yield* VcsProcess;
   const listed = yield* vcs.run({
     operation: "checkpointRefsSweep.list",

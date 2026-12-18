@@ -12,7 +12,7 @@ export const contentAssetFailure = (code: string, status: number) =>
   );
 
 /** Called only after current session/access and a readable occurrence have been proved. */
-export const contentAssetResponse = Effect.fn("contentAssetResponse")(function* (
+const contentAssetResponse = Effect.fn("contentAssetResponse")(function* (
   object: AssetRepresentation & { readonly path: string },
   request: {
     readonly method: string;

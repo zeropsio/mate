@@ -33,10 +33,10 @@ import {
 } from "./frameCheck.logic.ts";
 
 /** The longest the pane's check waits on the page, its redirects included. */
-export const CHECK_BUDGET = Duration.seconds(8);
+const CHECK_BUDGET = Duration.seconds(8);
 
 /** Redirects followed before the check gives up, as a browser would long before its own limit. */
-export const MAX_REDIRECTS = 5;
+const MAX_REDIRECTS = 5;
 
 export class ZeropsFrameCheck extends Context.Service<
   ZeropsFrameCheck,

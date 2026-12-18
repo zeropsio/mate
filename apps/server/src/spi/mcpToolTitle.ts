@@ -19,7 +19,7 @@
 export const THREAD_TOOLS_SERVER = "crew";
 
 /** The MCP server zcp's tools are served as. */
-export const ZEROPS_SERVER = "zerops";
+const ZEROPS_SERVER = "zerops";
 
 export interface McpToolTitle {
   readonly tool: string;

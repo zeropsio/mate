@@ -45,7 +45,7 @@ export type SignerStanding = "may" | "no_access" | "left";
 export type SignerStandings = Readonly<Record<string, SignerStanding>>;
 
 /** How long one ask waits on HQ. */
-export const STANDING_WAIT = Duration.seconds(10);
+const STANDING_WAIT = Duration.seconds(10);
 /** How long the last answer heard for a person decides while HQ is silent. */
 export const LAST_STANDING_HOLDS = Duration.minutes(15);
 

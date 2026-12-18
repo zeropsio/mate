@@ -21,7 +21,7 @@ const decoder = new TextDecoder();
 /** UTF-8 bytes of a value as the wire writes it. */
 export const bytesOf = (value: unknown): number => encoder.encode(JSON.stringify(value)).length;
 
-export const utf8Length = (text: string): number => encoder.encode(text).length;
+const utf8Length = (text: string): number => encoder.encode(text).length;
 
 /** The longest start of `text` within `max` UTF-8 bytes, never splitting a character. */
 export const cutUtf8 = (text: string, max: number): string => {
@@ -278,7 +278,7 @@ export const fitRecords = (records: Records): Records => ({
  * `outcomeResultBytes`, so its card is drawn with no further read; a longer result stays cut and
  * is read as a detail.
  */
-export const fitOutcomeItem = (item: Item): Item => {
+const fitOutcomeItem = (item: Item): Item => {
   const fitted = fitItem(item);
   if (
     item.kind !== "call" ||

@@ -47,7 +47,7 @@ import { makeCallPictures } from "./callPictures.ts";
 import { makeSessionHost, type SessionHost } from "./SessionHost.ts";
 
 /** How long a host stays idle before the pump lets it go. */
-export const HOST_IDLE_GRACE_MS = 5 * 60_000;
+const HOST_IDLE_GRACE_MS = 5 * 60_000;
 
 /** How long `quiet` lets the bus run: at least a few turns of the scheduler, at most many. */
 const QUIET_MIN_ROUNDS = 8;
@@ -96,7 +96,7 @@ export class TurnPump extends Context.Service<TurnPump, TurnPumpShape>()(
 /** How long a stopping server waits for the record to take the words its hosts held. */
 const KEEP_WORDS_BOUND_MS = 5_000;
 
-export const makeTurnPump = Effect.gen(function* () {
+const makeTurnPump = Effect.gen(function* () {
   const bus = yield* ProviderRuntimeEventBus;
   const provider = yield* ProviderService;
   const conversations = yield* Conversations;

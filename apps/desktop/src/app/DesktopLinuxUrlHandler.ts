@@ -25,7 +25,7 @@ const URL_HANDLER_DESKTOP_ENTRY_NAME = "zerops-mate-url-handler.desktop";
 
 const { logInfo, logWarning } = makeComponentLogger("desktop-linux-url-handler");
 
-export class DesktopLinuxUrlHandlerRegistrationError extends Schema.TaggedError<DesktopLinuxUrlHandlerRegistrationError>()(
+class DesktopLinuxUrlHandlerRegistrationError extends Schema.TaggedError<DesktopLinuxUrlHandlerRegistrationError>()(
   "DesktopLinuxUrlHandlerRegistrationError",
   {
     step: Schema.Literals(["write-desktop-entry", "set-default-handler"]),
@@ -43,7 +43,7 @@ export class DesktopLinuxUrlHandlerRegistrationError extends Schema.TaggedError<
 
 const isRegistrationError = Schema.is(DesktopLinuxUrlHandlerRegistrationError);
 
-export class DesktopLinuxUrlHandlerCacheRefreshError extends Schema.TaggedError<DesktopLinuxUrlHandlerCacheRefreshError>()(
+class DesktopLinuxUrlHandlerCacheRefreshError extends Schema.TaggedError<DesktopLinuxUrlHandlerCacheRefreshError>()(
   "DesktopLinuxUrlHandlerCacheRefreshError",
   {
     applicationsDir: Schema.String,
@@ -73,7 +73,7 @@ const escapeDesktopEntryString = (value: string): string =>
 // backslash-escaped and literal percent signs doubled (field codes), and the
 // general string escaping is applied on top: a literal backslash ends up as
 // four backslashes in the file, a quote as \\", a dollar sign as \\$.
-export function escapeDesktopEntryExecArgument(value: string): string {
+function escapeDesktopEntryExecArgument(value: string): string {
   const quoted = value
     .replaceAll("\\", () => "\\\\")
     .replaceAll("`", () => "\\`")
@@ -85,7 +85,7 @@ export function escapeDesktopEntryExecArgument(value: string): string {
 
 // The AppImage integration entry owns the window identity. This
 // hidden URL-only entry must not compete with it for StartupWMClass matching.
-export function renderUrlHandlerDesktopEntry(input: {
+function renderUrlHandlerDesktopEntry(input: {
   readonly displayName: string;
   readonly execTarget: string;
   readonly scheme: string;

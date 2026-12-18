@@ -54,7 +54,7 @@ import { publishedPage, type CallPictures } from "./callPictures.ts";
 import { makeToCore, type SendEvidence, TEXT_KEPT_EVERY_MS } from "./toCore.ts";
 
 /** How an unasked session reads in the record. */
-export const UNASKED_SESSION =
+const UNASKED_SESSION =
   "The session was re-created without the engine asking; the engine closed it.";
 
 export interface SessionHost {
@@ -153,7 +153,7 @@ interface Gate {
 const ENGINE = { kind: "engine" } as const;
 
 /** A batch the actor did not take is told again after `min(30 s, 100 ms · 2^(n − 1))`. */
-export const batchRetryMs = (attempt: number): number =>
+const batchRetryMs = (attempt: number): number =>
   Math.min(30_000, 100 * 2 ** Math.max(0, attempt - 1));
 
 export const makeSessionHost = Effect.fnUntraced(function* (

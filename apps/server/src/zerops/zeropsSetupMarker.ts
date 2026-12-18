@@ -12,7 +12,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-export const SETUP_MARKER_VARIABLE = "MATE_SETUP";
+const SETUP_MARKER_VARIABLE = "MATE_SETUP";
 
 const parseJson = (text: string): unknown => {
   try {

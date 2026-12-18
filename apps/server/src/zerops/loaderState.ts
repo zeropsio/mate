@@ -23,18 +23,18 @@ import { watchFiles, type WatchFiles } from "./fileWatch.ts";
 
 export const LOADER_STATE_SCHEMA = 1;
 
-export interface LoaderComponent {
+interface LoaderComponent {
   readonly version: string;
   readonly sha256: string;
 }
 
-export interface LoaderRequestOutcome {
+interface LoaderRequestOutcome {
   readonly state: "committed" | "failed" | "waiting" | "held";
   readonly why?: string;
   readonly version?: string;
 }
 
-export interface LoaderRequest {
+interface LoaderRequest {
   readonly id: string;
   readonly kind: string;
   readonly targets: ReadonlyArray<string>;
@@ -47,7 +47,7 @@ export interface LoaderRequest {
   readonly result: LoaderRequestResult;
 }
 
-export interface LoaderFailedMark {
+interface LoaderFailedMark {
   readonly version: string;
   readonly why: string;
   readonly class: string;
@@ -55,7 +55,7 @@ export interface LoaderFailedMark {
   readonly until?: string;
 }
 
-export type LoaderRequestResult = "pending" | "committed" | "failed" | "partial" | "held" | "done";
+type LoaderRequestResult = "pending" | "committed" | "failed" | "partial" | "held" | "done";
 
 export interface LoaderState {
   readonly phase: "idle" | "starting" | "exiting" | "go" | "committing" | "off";
@@ -259,7 +259,7 @@ export const readLoaderStateFile = (path: string): LoaderStateRead => {
  * loader committed now, when it is past the one the sessions were started with. A read that is
  * not a state (absent, failed) moves nothing; the baseline is the first generation seen.
  */
-export const zcpGenerationToReplace = (
+const zcpGenerationToReplace = (
   baseline: number | undefined,
   read: LoaderStateRead,
 ): number | undefined =>

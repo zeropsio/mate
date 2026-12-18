@@ -31,7 +31,7 @@ import type { BridgeDriver } from "../../bridge/spi3.ts";
 const NOW = "2026-10-07T00:00:00.000Z";
 
 /** Grok Build and Antigravity hold the whole turn in their send: it returns at the turn's end. */
-export const holdsTurn = (driver: BridgeDriver) => driver === "grok" || driver === "antigravity";
+const holdsTurn = (driver: BridgeDriver) => driver === "grok" || driver === "antigravity";
 
 /** Claude and OpenCode take a message into the running turn. */
 export const steers = (driver: BridgeDriver) => driver === "claudeAgent" || driver === "opencode";
@@ -58,7 +58,7 @@ interface Session {
 }
 
 /** Claude names its session with a UUID: one per provider thread here. */
-export const claudeSessionIdOf = (thread: string) =>
+const claudeSessionIdOf = (thread: string) =>
   `00000000-0000-4000-8000-${[...thread]
     .reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 0xffffffffffff, 7)
     .toString(16)

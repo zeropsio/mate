@@ -9,14 +9,14 @@ import type * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 
-export const bootServiceLayer = (config: ServerConfig.ServerConfig["Service"]) =>
+const bootServiceLayer = (config: ServerConfig.ServerConfig["Service"]) =>
   BootService.layer({
     baseDir: config.baseDir,
     logsDir: config.logsDir,
     cliVersion: packageJson.version,
   }).pipe(Layer.provide(ProcessRunner.layer));
 
-export type ServiceReconcileResult =
+type ServiceReconcileResult =
   | {
       readonly changed: false;
       readonly status: BootService.BootServiceStatus;
@@ -28,7 +28,7 @@ export type ServiceReconcileResult =
     };
 
 /** Install, update, or repair the service using the CLI version running this command. */
-export const reconcileService = Effect.fn("cli.service.reconcile")(function* () {
+const reconcileService = Effect.fn("cli.service.reconcile")(function* () {
   const service = yield* BootService.BootService;
   const status = yield* service.status;
   if (status.installed && status.current) {
@@ -42,10 +42,7 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* () 
   } satisfies ServiceReconcileResult;
 });
 
-export function formatServiceStatus(
-  status: BootService.BootServiceStatus,
-  cliVersion: string,
-): string {
+function formatServiceStatus(status: BootService.BootServiceStatus, cliVersion: string): string {
   if (!status.supported) {
     return "Zerops Mate service\n  Status: unavailable on this machine\n  Supported on: Linux with systemd, macOS with launchd";
   }

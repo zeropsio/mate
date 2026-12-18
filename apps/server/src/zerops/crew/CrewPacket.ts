@@ -61,7 +61,7 @@ export type PacketGround =
     }
   | { readonly unavailable: string };
 
-export interface PacketMemoryEntry {
+interface PacketMemoryEntry {
   readonly id: string;
   readonly kind: string;
   readonly text: string;

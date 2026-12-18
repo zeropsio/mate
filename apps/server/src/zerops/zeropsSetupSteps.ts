@@ -192,7 +192,7 @@ export const procStartTime = (stat: string): string | undefined => {
 
 /* ------------------------------------------------------------ the document */
 
-export type SetupStepId = "container" | "git" | "runtimes" | "signin" | "standup";
+type SetupStepId = "container" | "git" | "runtimes" | "signin" | "standup";
 
 interface SetupStep {
   readonly id: SetupStepId;
@@ -218,7 +218,7 @@ interface SetupStep {
  * its own turn over while zcp waited for the call that builds the stages — development stands,
  * the stages were not built.
  */
-export type StandUpShort = "process_gone" | "stage_not_built";
+type StandUpShort = "process_gone" | "stage_not_built";
 
 /**
  * Why a stand-up nothing started waits, as far as the server knows: HQ has not sent the Mate, with

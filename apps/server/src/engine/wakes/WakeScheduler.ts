@@ -32,7 +32,7 @@ interface DueWake {
 }
 
 /** A failed fire waits `min(5 min, 1 s · 2^(failures − 1))` before it is tried again. */
-export const wakeRetryMs = (failures: number): number =>
+const wakeRetryMs = (failures: number): number =>
   Math.min(5 * 60_000, 1_000 * 2 ** Math.max(0, failures - 1));
 
 const ENGINE = { kind: "engine" } as const;

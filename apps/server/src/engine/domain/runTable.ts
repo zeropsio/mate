@@ -27,7 +27,7 @@ export const RUN_MOVES = {
   { readonly from: ReadonlyArray<RunState>; readonly to: RunState }
 >;
 
-export type RunMove = keyof typeof RUN_MOVES;
+type RunMove = keyof typeof RUN_MOVES;
 
 const isRunMove = (draft: EventDraft): draft is Extract<EventDraft, { _tag: RunMove }> =>
   Object.hasOwn(RUN_MOVES, draft._tag);

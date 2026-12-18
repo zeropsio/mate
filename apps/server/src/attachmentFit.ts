@@ -36,7 +36,7 @@ export interface PictureInput {
   readonly mimeType: string;
 }
 
-export type FittedPictureType = "image/png" | "image/jpeg";
+type FittedPictureType = "image/png" | "image/jpeg";
 
 export interface FittedPicture {
   readonly _tag: "fitted";

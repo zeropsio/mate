@@ -85,7 +85,7 @@ export interface LiveBusShape {
 export class LiveBus extends Context.Service<LiveBus, LiveBusShape>()("t3/engine/LiveBus") {}
 
 /** How many frames a subscriber may fall behind before it is told `Gap`. */
-export const LIVE_BUFFER = 1024;
+const LIVE_BUFFER = 1024;
 
 type Frame = Exclude<LiveFrame, { readonly _tag: "Open" | "Gap" }>;
 

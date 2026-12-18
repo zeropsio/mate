@@ -50,7 +50,7 @@ import { findRepository } from "./ZeropsGitSpawner.ts";
 import { ZeropsRepositorySource } from "./ZeropsRepositorySource.ts";
 
 /** The remote asked about when the caller does not name one. */
-export const DEFAULT_REMOTE = "origin";
+const DEFAULT_REMOTE = "origin";
 
 /** The binary. An option only so a test can stand a script in for it. */
 export const ZCP_COMMAND = "zcp";

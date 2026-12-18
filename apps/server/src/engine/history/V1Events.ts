@@ -39,7 +39,7 @@ const v1ActivityKeys = (kind: string, payload: unknown) => {
 };
 
 /** One row of `orchestration_events`, its payload parsed. */
-export interface V1Event {
+interface V1Event {
   readonly sequence: number;
   readonly type: string;
   readonly occurredAt: string;
@@ -135,7 +135,7 @@ const requestIdOf = (payload: unknown) => str(rec(payload).requestId);
  * in 15eca83b5d): a `thread.created` begins the thread anew, a streaming message appends, a session
  * leaving "running" settles its turns.
  */
-export const foldV1Thread = (threadId: string) => {
+const foldV1Thread = (threadId: string) => {
   let meta: { -readonly [K in keyof V1ThreadMeta]: V1ThreadMeta[K] } = {
     threadId,
     projectId: null,

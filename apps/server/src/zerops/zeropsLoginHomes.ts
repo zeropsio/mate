@@ -55,7 +55,7 @@ export interface LoginHomes {
  * How long a success waits for the credential its CLI writes: Codex writes it before it prints its
  * success (measured), Claude stages it and renames it in, and nobody measured which comes first.
  */
-export const CREDENTIAL_WAIT = Duration.seconds(5);
+const CREDENTIAL_WAIT = Duration.seconds(5);
 
 interface LoginHomesOptions {
   /** Defaults to {@link CREDENTIAL_WAIT}; shortened by tests on a live clock. */

@@ -40,7 +40,7 @@ import {
 const KIND = "draft-merged" as const;
 
 /** The pauses between asks of HQ's state for a merge heard while HQ does not answer it. */
-export const STATE_RETRY_PAUSES = [
+const STATE_RETRY_PAUSES = [
   Duration.seconds(10),
   Duration.seconds(30),
   Duration.seconds(90),
@@ -55,7 +55,7 @@ export interface EngineFailure {
  * The engine as a merged Draft's wake reaches it (`MateEngine`'s `wake`, `wakesOf`, `wakeHeld`,
  * `finishedCalls`, `conversation`).
  */
-export interface DraftMergedEngine {
+interface DraftMergedEngine {
   readonly wake: (request: {
     readonly conversationId: ConversationId;
     readonly kind: typeof KIND;

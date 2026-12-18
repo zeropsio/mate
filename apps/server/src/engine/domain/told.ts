@@ -32,10 +32,7 @@ export const hearsWhere = (run: {
  * The Board task whose chapter a turn stands in, by its id: the agent names it on the Draft that
  * does the task's work and on no other, since only the agent knows which work is the task's.
  */
-export const chapterTaskLine = (task: {
-  readonly id: string;
-  readonly title: string | null;
-}): string =>
+const chapterTaskLine = (task: { readonly id: string; readonly title: string | null }): string =>
   `You are working on Board task ${task.title === null ? "" : `"${task.title}" `}(id ${task.id}). ` +
   `When a Draft you open does this task's work, pass task=${task.id} to open-change; for any other work, leave it out.`;
 
@@ -136,7 +133,7 @@ export const requeuedWith = (told: string): string =>
  * What the agent also hears of the person's words steered into a run another Mate's message
  * started: they are the person's, answered here, while the turn's end still goes back to that Mate.
  */
-export const mateRunNote = (mate: string): string =>
+const mateRunNote = (mate: string): string =>
   `<zerops-note>Your owner wrote this while you work on ${mate}'s message: answer them here. Your answer at the end of this turn still goes back to ${mate}, so finish with it written for ${mate}.</zerops-note>`;
 
 /**

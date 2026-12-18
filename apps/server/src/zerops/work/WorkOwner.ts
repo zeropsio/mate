@@ -26,7 +26,7 @@ import {
 } from "./messageLifecycle.ts";
 
 /** The work owners' ids: `work/…`, never a conversation's. */
-export const WORK_PREFIX = "work/";
+const WORK_PREFIX = "work/";
 
 /**
  * The command-id prefix of a worker's step (`MessageWork`): each is told once by this process and

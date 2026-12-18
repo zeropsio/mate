@@ -101,7 +101,7 @@ export function parseThreadSegmentFromAttachmentId(attachmentId: string): string
 }
 
 /** Null for attachment types this build does not know; callers skip those. */
-export function attachmentRelativePath(attachment: ChatAttachment): string | null {
+function attachmentRelativePath(attachment: ChatAttachment): string | null {
   switch (attachment.type) {
     case "image": {
       const extension = inferImageExtension({
@@ -275,7 +275,7 @@ export function sweepStalePendingAttachments(input: {
   return { deleted };
 }
 
-export function parseAttachmentIdFromRelativePath(relativePath: string): string | null {
+function parseAttachmentIdFromRelativePath(relativePath: string): string | null {
   const normalized = normalizeAttachmentRelativePath(relativePath);
   if (!normalized || normalized.includes("/")) {
     return null;

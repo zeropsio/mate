@@ -22,7 +22,7 @@ export interface HostFreezePayload {
   readonly host: string;
 }
 
-export interface HostFreezeValue {
+interface HostFreezeValue {
   /** The crewmates whose copies on the host are frozen. */
   readonly lanes: ReadonlyArray<string>;
 }

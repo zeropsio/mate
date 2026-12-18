@@ -53,7 +53,7 @@ const isWithin = (path: string, root: string): boolean =>
  * `.crew/<crew>-<handle>` (one of `seats`, this crew's), or — for no live entry, a copy of
  * another crew or of no crewmate, or anywhere else — unknown.
  */
-export const servedFrom = (
+const servedFrom = (
   cwd: string | undefined,
   remoteRoot: string,
   seats: ReadonlyArray<CrewSeat>,

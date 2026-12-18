@@ -106,7 +106,7 @@ export interface OwnerStore<S, C, E, D> {
   ) => Effect.Effect<ReadonlyArray<E>, EngineStoreError>;
 }
 
-export type CommitInput = OwnerCommitInput<ConversationState, Command, EventDraft>;
+type CommitInput = OwnerCommitInput<ConversationState, Command, EventDraft>;
 
 export interface Committed extends Omit<
   OwnerCommitted<ConversationState, KnownEngineEvent>,

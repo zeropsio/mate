@@ -23,7 +23,7 @@ const DESKTOP_LOG_FILE_MAX_BYTES = 10 * 1024 * 1024;
 const DESKTOP_LOG_FILE_MAX_FILES = 10;
 const DESKTOP_TRACE_BATCH_WINDOW_MS = 1_000;
 
-export type DesktopLogAnnotations = Record<string, unknown>;
+type DesktopLogAnnotations = Record<string, unknown>;
 
 export interface DesktopComponentLogger {
   readonly annotate: <A, E, R>(

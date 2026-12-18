@@ -245,7 +245,7 @@ const gitCommand = (
       : {}),
   });
 
-export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* () {
+const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* () {
   const vcsProcess = yield* VcsProcess.VcsProcess;
   const capabilities = {
     kind: "git" as const,

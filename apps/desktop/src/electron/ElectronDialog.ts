@@ -53,7 +53,7 @@ export class ElectronDialogShowMessageBoxError extends Schema.TaggedError<Electr
   }
 }
 
-export class ElectronDialogShowErrorBoxError extends Schema.TaggedError<ElectronDialogShowErrorBoxError>()(
+class ElectronDialogShowErrorBoxError extends Schema.TaggedError<ElectronDialogShowErrorBoxError>()(
   "ElectronDialogShowErrorBoxError",
   {
     titleLength: Schema.Number,
@@ -66,13 +66,13 @@ export class ElectronDialogShowErrorBoxError extends Schema.TaggedError<Electron
   }
 }
 
-export const ElectronDialogError = Schema.Union([
+const ElectronDialogError = Schema.Union([
   ElectronDialogPickFolderError,
   ElectronDialogPickFilesError,
   ElectronDialogShowMessageBoxError,
   ElectronDialogShowErrorBoxError,
 ]);
-export type ElectronDialogError = typeof ElectronDialogError.Type;
+type ElectronDialogError = typeof ElectronDialogError.Type;
 
 export interface ElectronDialogPickFolderInput {
   readonly owner: Option.Option<Electron.BrowserWindow>;

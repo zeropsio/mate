@@ -92,7 +92,7 @@ const agentName = (driver: string): string => AGENT_NAMES[driver] ?? driver;
 const isServerName = Schema.is(McpServerName);
 
 /** Why one agent's config was left as it was, as a sentence the tab shows. */
-export function describeMcpConfigRefusal(driver: string, cause: unknown): string {
+function describeMcpConfigRefusal(driver: string, cause: unknown): string {
   const agent = agentName(driver);
   if (cause instanceof McpConfigParseError) {
     return `${agent}'s config at ${cause.path} isn't valid (${cause.detail}), so Mate left it as it is.`;
@@ -127,10 +127,7 @@ export interface McpServersOptions {
 export const MCP_SIGN_IN_PATH = "/mcp/oauth/callback";
 
 /** The Mate's public sign-in page, when it has a public origin. */
-export function mcpSignInPage(
-  publicOrigin: string | undefined,
-  basePath: string,
-): string | undefined {
+function mcpSignInPage(publicOrigin: string | undefined, basePath: string): string | undefined {
   if (publicOrigin === undefined) return undefined;
   try {
     return `${new URL(publicOrigin).origin}${basePath}${MCP_SIGN_IN_PATH}`;
@@ -189,7 +186,7 @@ const relayToListener =
       Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
     );
 
-export function relayedLanding(listener: URL, landed: URL): URL {
+function relayedLanding(listener: URL, landed: URL): URL {
   const target = new URL(listener.href);
   target.search = landed.search;
   return target;

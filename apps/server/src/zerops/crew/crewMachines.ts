@@ -88,7 +88,7 @@ export const claimTransition = (
  * login's signer, or no longer a member), or the usage window option ("Stop at
  * 80 % of the usage window"). A run has no spend or time limit.
  */
-export type RunPauseReason = "person" | "admission" | "usage";
+type RunPauseReason = "person" | "admission" | "usage";
 
 export type RunEvent =
   | { readonly type: "start"; readonly admitted: boolean; readonly lanesReady: boolean }
@@ -164,7 +164,7 @@ export interface CrewTask {
 }
 
 /** What a dispatch needs; there is no turn slot to wait for (PRD Δ14). */
-export interface DispatchFacts {
+interface DispatchFacts {
   readonly dependenciesLanded: boolean;
   readonly laneIdle: boolean;
   readonly hostFrozen: boolean;
@@ -172,7 +172,7 @@ export interface DispatchFacts {
 }
 
 /** What a landing needs (ARCHITECTURE §5 *land*). */
-export interface LandFacts {
+interface LandFacts {
   readonly personTurnRunning: boolean;
   readonly hostFrozen: boolean;
   readonly laneShown: boolean;
@@ -221,7 +221,7 @@ export type TaskEvent =
   | { readonly type: "afresh" }
   | { readonly type: "discard" };
 
-export type TaskHoldReason =
+type TaskHoldReason =
   | "dependencies"
   | "lane-busy"
   | "host-frozen"

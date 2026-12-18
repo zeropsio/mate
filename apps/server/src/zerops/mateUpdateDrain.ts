@@ -13,7 +13,7 @@ export const MATE_UPDATE_DRAIN_DEADLINE = Duration.minutes(MATE_UPDATE_DRAIN_MIN
  * How long a Mate stays quiet after its last turn before an automatic update may restart it: the
  * person reads the answer, and may answer it, before the Mate goes away for its update.
  */
-export const MATE_UPDATE_QUIET = Duration.minutes(1);
+const MATE_UPDATE_QUIET = Duration.minutes(1);
 
 /** The blocker an automatic update waits on through that quiet minute. */
 const QUIET = "a quiet minute after the last turn";

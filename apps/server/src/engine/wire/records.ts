@@ -109,7 +109,7 @@ const parse = (text: string | null): unknown => (text === null ? null : JSON.par
 /** Names as the JSON array SQLite reads with `json_each`. */
 const encodeNames = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
-export const itemOfRow = (row: ItemRow) =>
+const itemOfRow = (row: ItemRow) =>
   decodeItem({
     ...(parse(row.body_json) as object),
     id: row.item_id,
@@ -157,7 +157,7 @@ const readable = <Row, A, E>(rows: ReadonlyArray<Row>, read: (row: Row) => Effec
  * answering it off the conversation's index, which walks every call the conversation ever made
  * (0.4–1 s a read on a long conversation, 20 ms without). The rows read are the same.
  */
-export const failedToolsRead = (
+const failedToolsRead = (
   sql: SqlClient.SqlClient,
   conversation: ConversationId,
   card: ReadonlyArray<string>,

@@ -12,12 +12,12 @@
 import type { ItemBody, RequestAsk } from "@t3tools/contracts";
 
 /** zcp's tool that asks (`action=request`). */
-export const VAULT_REQUEST_TOOL = "zerops_env";
+const VAULT_REQUEST_TOOL = "zerops_env";
 /**
  * zcp's tool that asks for a secret in the application's stage or production (`secret=true`): its
  * answer is the same `requested`, naming the environment and the services the card restarts.
  */
-export const ENVIRONMENT_SECRET_TOOL = "zerops_propose_env";
+const ENVIRONMENT_SECRET_TOOL = "zerops_propose_env";
 
 /** A name the vault stores a value under (zcp's `ops.ValidateEnvKey`). */
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/u;

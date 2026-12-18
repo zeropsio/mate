@@ -21,7 +21,7 @@ export interface Doorbell {
   readonly wait: Effect.Effect<void>;
 }
 
-export const makeDoorbell = Effect.gen(function* () {
+const makeDoorbell = Effect.gen(function* () {
   const latch = yield* Latch.make(false);
   return {
     ring: Effect.asVoid(latch.open),
@@ -34,13 +34,13 @@ export const makeDoorbell = Effect.gen(function* () {
  * One ring heard by several consumers, each with its own latch: one consumer's `arm` never closes
  * a ring another has yet to wait on.
  */
-export interface Doorbells {
+interface Doorbells {
   readonly ring: Effect.Effect<void>;
   /** A consumer's own doorbell, rung with every ring from now on. */
   readonly consumer: Effect.Effect<Doorbell>;
 }
 
-export const makeDoorbells = Effect.sync((): Doorbells => {
+const makeDoorbells = Effect.sync((): Doorbells => {
   const consumers = new Set<Doorbell>();
   return {
     ring: Effect.forEach(consumers, (bell) => bell.ring, { discard: true }),
@@ -65,7 +65,7 @@ export class EngineSignals extends Context.Service<EngineSignals, EngineSignalsS
 ) {}
 
 /** A conversation's commits, for whoever reads views: it never holds a writer back. */
-export const makeCommits = PubSub.sliding<ConversationId>(256);
+const makeCommits = PubSub.sliding<ConversationId>(256);
 
 export const layer = Layer.effect(
   EngineSignals,

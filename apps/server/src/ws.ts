@@ -332,7 +332,7 @@ const makeWsRpcLayer = (
 // A defect in a handler's effect fails only its own request. RpcServer's default
 // sends a socket-level Defect frame instead, and the client ends every pending
 // request on the socket with it. DefectReporter logs these defects.
-export const WS_RPC_SERVER_OPTIONS = {
+const WS_RPC_SERVER_OPTIONS = {
   disableTracing: true,
   disableFatalDefects: true,
 } as const;

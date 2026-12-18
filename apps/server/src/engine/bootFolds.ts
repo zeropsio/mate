@@ -15,7 +15,7 @@ export interface FoldRead {
   readonly ms: number;
 }
 
-export interface SlowRead {
+interface SlowRead {
   readonly owner: string;
   /** The seq of the snapshot the read started from (0 with none). */
   readonly from: number;

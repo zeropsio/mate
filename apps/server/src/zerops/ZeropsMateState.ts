@@ -28,7 +28,7 @@ import * as ServerConfig from "../config.ts";
 import { requestWithMateKey, ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
 
 /** How long one ask waits on HQ. */
-export const STATE_WAIT = Duration.seconds(10);
+const STATE_WAIT = Duration.seconds(10);
 
 const decodeStateAnswer = Schema.decodeUnknownOption(MateStateAnswer);
 

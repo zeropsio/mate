@@ -47,15 +47,15 @@ export type TaskPatch = Partial<
   Omit<TaskRecord, "id" | "number" | "owner" | "source" | "createdBy" | "createdAt" | "state">
 >;
 
-export type MemberPatch = Partial<Omit<MemberRecord, "handle" | "conversationId">>;
+type MemberPatch = Partial<Omit<MemberRecord, "handle" | "conversationId">>;
 
 /** The engine's own events the crew owner records as a conversation does. */
-export type CrewEngineEventDraft = Extract<
+type CrewEngineEventDraft = Extract<
   EventDraft,
   { readonly _tag: "WakeArmed" | "WakeFired" | "WakeCancelled" | "EffectOutcomeRecorded" }
 >;
 
-export type CrewDomainEventDraft =
+type CrewDomainEventDraft =
   /** A crew home applied: its definition, versions and every crewmate as they now stand. */
   | {
       readonly _tag: "CrewApplied";
@@ -141,10 +141,10 @@ export type CrewDomainEventDraft =
 
 export type CrewEventDraft = CrewEngineEventDraft | CrewDomainEventDraft;
 
-export type CrewEventTag = CrewEventDraft["_tag"];
+type CrewEventTag = CrewEventDraft["_tag"];
 
 /** The header the store stamps on every event. */
-export interface CrewEventHeader {
+interface CrewEventHeader {
   readonly v: number;
   readonly conversationId: ConversationId;
   readonly seq: number;
@@ -155,7 +155,7 @@ export interface CrewEventHeader {
 export type CrewEvent = CrewEventDraft & CrewEventHeader;
 
 /** The schema version every crew event this build writes carries. */
-export const CREW_EVENT_VERSION = 1;
+const CREW_EVENT_VERSION = 1;
 
 const CREW_EVENT_TAGS: ReadonlySet<string> = new Set<CrewEventTag>([
   "WakeArmed",

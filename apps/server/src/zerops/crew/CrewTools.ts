@@ -40,7 +40,7 @@ import type {
   CrewToolText,
 } from "./crewSeams.ts";
 
-export type CrewToolName =
+type CrewToolName =
   | "crew_report"
   | "crew_plan"
   | "crew_diff"
@@ -85,11 +85,7 @@ interface CrewToolDefinition<A> {
 }
 
 /** The Mate's own verbs on its crew, which a person's thread gets. */
-export type CrewMateToolName =
-  | "crew_tell_lead"
-  | "crew_stop_run"
-  | "crew_finish_run"
-  | "crew_read_plan";
+type CrewMateToolName = "crew_tell_lead" | "crew_stop_run" | "crew_finish_run" | "crew_read_plan";
 
 const refusal = (
   tool: CrewToolName | CrewMateToolName,

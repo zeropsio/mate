@@ -48,7 +48,7 @@ const DEFAULT_PORTS: Readonly<Record<string, string>> = { https: "443", http: "8
  * source, or a host source with an optional scheme, a leading `*.` wildcard and a port.
  * `'self'` never matches, the page's origin being no Mate origin; `'none'` matches nothing.
  */
-export function frameSourcesAllow(sources: string, origin: string): boolean {
+function frameSourcesAllow(sources: string, origin: string): boolean {
   const [scheme, rest] = origin.toLowerCase().split("://", 2);
   if (scheme === undefined || rest === undefined) return false;
   const [host = "", ownPort] = rest.split(":", 2);

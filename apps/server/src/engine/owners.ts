@@ -35,7 +35,7 @@ export const ENGINE_INPUTS = ["EffectSettled", "WakeFired", "Recovered"] as cons
 export type EngineInput = Extract<Command, { readonly _tag: (typeof ENGINE_INPUTS)[number] }>;
 
 /** The header the store stamps on every owner's event. */
-export interface EventHeader {
+interface EventHeader {
   readonly v: number;
   readonly conversationId: ConversationId;
   readonly seq: number;
@@ -61,7 +61,7 @@ export interface OwnerEnvelope<C> {
   readonly command: C;
 }
 
-export interface OwnerStep<D> {
+interface OwnerStep<D> {
   readonly events: ReadonlyArray<D>;
   readonly effects: ReadonlyArray<EffectDraft>;
   readonly details: ReadonlyArray<ItemDetailDraft>;

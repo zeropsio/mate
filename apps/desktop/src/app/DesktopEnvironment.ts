@@ -116,7 +116,7 @@ function resolveDesktopAppBranding(input: {
  * imported rather than retyped, so this shell and the client it loads can
  * never disagree about where the hosted app lives.
  */
-export function resolveDesktopApplicationUrl(input: {
+function resolveDesktopApplicationUrl(input: {
   readonly applicationUrlOverride: Option.Option<string>;
   readonly devServerUrl: Option.Option<URL>;
 }): string {

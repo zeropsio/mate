@@ -89,7 +89,7 @@ export class ZeropsWorkingCopy extends Context.Service<
 const shortOf = (taskId: string) => taskId.replace(/[^A-Za-z0-9_-]/gu, "").slice(0, 8) || "task";
 
 /** The repository an `origin` on HQ's git names: its last path segment, `.git` off. */
-export const repoOfOrigin = (url: string): string | undefined => {
+const repoOfOrigin = (url: string): string | undefined => {
   const last = url
     .trim()
     .replace(/\/+$/u, "")

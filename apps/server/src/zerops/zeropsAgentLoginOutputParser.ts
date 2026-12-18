@@ -51,7 +51,7 @@
 const URL_TOKEN_CHAR_SRC = "a-zA-Z0-9\\-._~:/?#[\\]@!$&'()*+,;=%";
 
 /** Single-char test: does this character continue a URL token? */
-export const URL_TOKEN_CONTINUATION = new RegExp(`[${URL_TOKEN_CHAR_SRC}]`);
+const URL_TOKEN_CONTINUATION = new RegExp(`[${URL_TOKEN_CHAR_SRC}]`);
 
 /** Single-char test: does this character continue a device code token? */
 export const DEVICE_CODE_CONTINUATION = /[A-Z0-9-]/;

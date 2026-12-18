@@ -57,7 +57,7 @@ const observedCommandId = (conversationId: ConversationId, upTo: number): string
 /** Events read per page of a conversation's record. */
 const OBSERVE_PAGE = 200;
 
-export interface CrewGaugeReading {
+interface CrewGaugeReading {
   readonly login: string;
   readonly usagePercent: number | null;
 }

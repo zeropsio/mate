@@ -40,7 +40,7 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
 };
 
 /** Why a person's answer is refused once the update's final idle proof is under way. */
-export const UPDATE_SEALED_MESSAGE =
+const UPDATE_SEALED_MESSAGE =
   "The Mate is updating: your question stays open; answer it once the update is done.";
 
 /**

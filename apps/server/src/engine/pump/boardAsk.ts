@@ -14,7 +14,7 @@ import { BOARD_BRIEF_MAX, BOARD_PLAN_MAX, BOARD_TITLE_MAX } from "@t3tools/share
 import { isRecord, zcpAnswerOfCall } from "./vaultAsk.ts";
 
 /** zcp's tool that proposes work for the Board (`{proposed:{board:{title, brief}}}` or `{…plan}`). */
-export const BOARD_PROPOSE_TOOL = "zerops_board_propose";
+const BOARD_PROPOSE_TOOL = "zerops_board_propose";
 
 /** The longest plan-local key the engine keeps (as HQ takes it). */
 const PLAN_KEY_MAX = 64;

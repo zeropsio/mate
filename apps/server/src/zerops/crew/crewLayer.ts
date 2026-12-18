@@ -55,7 +55,7 @@ export type CrewPolicyInstaller = Effect.Effect<
 >;
 
 /** The crew's own services over one store and one shell, so the engine and its parts share them. */
-export const crewServicesLayer = Layer.mergeAll(
+const crewServicesLayer = Layer.mergeAll(
   CrewWorkspace.layer,
   CrewIntegration.layer,
   CrewApp.layer,
@@ -76,7 +76,7 @@ const notYet = (tool: string): Effect.Effect<CrewToolText> =>
  * Crew mode off: the feed says so and every request is refused; no thread is
  * a crewmate's, and no crew tool runs.
  */
-export const crewLayerInert = Layer.succeedContext(
+const crewLayerInert = Layer.succeedContext(
   Context.make(CrewEngine, inertCrewEngine).pipe(
     Context.add(CrewThreadDirectory, { memberFor: () => Effect.succeed(Option.none()) }),
     Context.add(CrewToolHost, {
@@ -120,7 +120,7 @@ export const crewEngineHooks = Layer.unwrap(
 );
 
 /** The live crew behind gates 1 and 2, with `installer` for the policies. */
-export const makeCrewLayer = (installer: CrewPolicyInstaller) => {
+const makeCrewLayer = (installer: CrewPolicyInstaller) => {
   const live = engineCrewLayer(installer).pipe(Layer.provide(crewServicesLayer));
   return Layer.unwrap(
     Effect.map(ServerConfig, (config): typeof live =>

@@ -12,8 +12,8 @@ import * as Stream from "effect/Stream";
 import * as Queue from "effect/Queue";
 import { numberOf, limitOf, pressureOf } from "./mateResourceEvidence.ts";
 export const RESOURCE_HEALTH_SAMPLE_INTERVAL_MS = 2000;
-export const OOM_NOTICE_DURATION_MS = 10 * 60 * 1000;
-export const TASK_LIMIT_WARNING_RATIO = 0.9;
+const OOM_NOTICE_DURATION_MS = 10 * 60 * 1000;
+const TASK_LIMIT_WARNING_RATIO = 0.9;
 
 const growing = (value: number, previous: number | undefined) =>
   previous === undefined ? 0 : Math.max(0, value - previous);
@@ -224,7 +224,7 @@ export async function readResourceHealth(
 }
 
 /** Resolve the process's cgroup2 mount and visible ancestors, including namespaced root '/'. */
-export async function ownCgroups(): Promise<ReadonlyArray<string>> {
+async function ownCgroups(): Promise<ReadonlyArray<string>> {
   const [membership, mounts] = await Promise.all([
     NodeFSP.readFile("/proc/self/cgroup", "utf8"),
     NodeFSP.readFile("/proc/self/mountinfo", "utf8"),

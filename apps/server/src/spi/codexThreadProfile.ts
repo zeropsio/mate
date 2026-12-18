@@ -41,7 +41,7 @@ import {
 import { serveThreadTools, type ThreadToolsStdioServer } from "./threadToolsMcp.ts";
 
 /** Codex's answer to an approval request of a gated thread. */
-export type CodexGateDecision = "accept" | "decline";
+type CodexGateDecision = "accept" | "decline";
 
 /** One file of a `fileChange` item, as `item/started` lists it. */
 export type CodexFileChange = EffectCodexSchema.V2ItemStartedNotification__FileUpdateChange;

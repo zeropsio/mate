@@ -83,7 +83,7 @@ const without = <T extends object>(record: T, key: string): T =>
   Object.fromEntries(Object.entries(record).filter(([member]) => member !== key)) as T;
 
 /** The values over a keeper: `keep` writes the whole document, `kept` what it held at start. */
-export const makeLinkValues = (
+const makeLinkValues = (
   kept: LinkValuesDocument,
   keep: (document: LinkValuesDocument) => Effect.Effect<void>,
 ) =>
@@ -122,7 +122,7 @@ export const memoryLinkValues = (kept: LinkValuesDocument = {}) =>
   makeLinkValues(kept, () => Effect.void);
 
 /** The values kept in `link-values.json` under `stateDir`. */
-export const linkValuesAt = (stateDir: string) =>
+const linkValuesAt = (stateDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;

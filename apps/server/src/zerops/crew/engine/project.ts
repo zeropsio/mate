@@ -93,7 +93,7 @@ export interface CrewView {
 }
 
 /** A crewmate's finished tasks the board keeps; older ones page through `crew.taskPage`. */
-export const FINISHED_ON_BOARD = 20;
+const FINISHED_ON_BOARD = 20;
 const TASK_PAGE_DEFAULT = 20;
 const DEFAULT_CONTEXT_WINDOW = 200_000;
 

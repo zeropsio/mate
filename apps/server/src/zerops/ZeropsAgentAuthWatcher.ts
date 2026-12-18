@@ -35,10 +35,7 @@ export interface WatcherHandle {
   readonly dispose: () => void;
 }
 
-export type WatchFactory = (
-  path: string,
-  listener: NodeFS.WatchListener<string>,
-) => NodeFS.FSWatcher;
+type WatchFactory = (path: string, listener: NodeFS.WatchListener<string>) => NodeFS.FSWatcher;
 
 export interface WatchWithFallbackOptions {
   /** Injectable only where a caller needs to exercise watch-allocation failure. */

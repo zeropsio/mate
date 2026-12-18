@@ -99,7 +99,7 @@ const laneGit = (seat: CrewSeat) => (args: ReadonlyArray<string | ShellVariable>
   git({ lane: seat }, args);
 
 /** A staged blob larger than this parks the lane unless the crewmate raises it. */
-export const DEFAULT_MAX_BLOB_BYTES = 10 * 1024 * 1024;
+const DEFAULT_MAX_BLOB_BYTES = 10 * 1024 * 1024;
 
 /** Delivery's unignored-dependency guard (zcp `ops/delivery_git.go`). */
 const DEPENDENCY_DIRECTORIES = ["node_modules", "vendor", ".venv"] as const;
@@ -111,7 +111,7 @@ const SECRET_PATH_PATTERN = String.raw`(^|/)(\.env(\..+)?|id_(rsa|dsa|ecdsa|ed25
 const CONFLICT_MARKER_PATTERN = "^(<<<<<<< |=======$|>>>>>>> )";
 
 /** Attempt refs kept per lane. */
-export const ATTEMPT_REFS_PER_LANE = 3;
+const ATTEMPT_REFS_PER_LANE = 3;
 
 /** How long a lane may take to appear through the mount (probe 6). */
 const MOUNT_WAIT_ATTEMPTS = 60;
@@ -120,14 +120,10 @@ const MOUNT_WAIT_INTERVAL = Duration.millis(500);
 /** Every lane script finishes well inside a minute; setup and checks have their own. */
 const LANE_SCRIPT_TIMEOUT = Duration.minutes(2);
 
-export type CrewWorkspaceError =
-  | CrewShellError
-  | CrewGitError
-  | CrewStoreError
-  | CrewLaneNotRecorded;
+type CrewWorkspaceError = CrewShellError | CrewGitError | CrewStoreError | CrewLaneNotRecorded;
 
 /** A writer's lane as the definition declares it. */
-export interface LaneSpec {
+interface LaneSpec {
   readonly crew: string;
   readonly handle: string;
   readonly host: string;
@@ -149,7 +145,7 @@ export interface LaneKey {
   readonly handle: string;
 }
 
-export interface TurnCommit {
+interface TurnCommit {
   readonly assignment: string;
   readonly turn: number;
   readonly maxBlobBytes?: number | undefined;
@@ -163,7 +159,7 @@ export interface TurnCommit {
  * reset to your tree are adopted as the recorded tip; anything else is not
  * the engine's and is left for the ordinary tip check.
  */
-export type AdoptOutcome =
+type AdoptOutcome =
   | { readonly _tag: "adopted"; readonly tip: string }
   | { readonly _tag: "unchanged" | "foreign" | "lane-missing" };
 
@@ -213,7 +209,7 @@ export type KeepOutcome =
 export const attemptRef = (input: Pick<KeepInput, "run" | "assignment" | "attempt">): string =>
   `refs/t3/crew/${(input.run ?? "manual").replace(/[^A-Za-z0-9._-]/g, "-")}/${input.assignment}/${input.attempt}`;
 
-export type RebuildOutcome =
+type RebuildOutcome =
   | { readonly _tag: "rebuilt"; readonly tip: string }
   | { readonly _tag: "present" | "branch-missing" | "branch-changed" | "mount-unseen" };
 
@@ -286,13 +282,13 @@ export interface SweepOutcome {
   readonly brokenRefs: ReadonlyArray<string>;
 }
 
-export type CleanupOutcome =
+type CleanupOutcome =
   | { readonly _tag: "removed" }
   /** Unlanded commits or uncommitted edits: listed with *Discard*, which only the person presses. */
   | { readonly _tag: "kept"; readonly unlanded: number; readonly dirty: boolean };
 
 /** A `crew/*` branch no lane on the host owns: a lost run's work, offered for *Adopt*. */
-export interface OrphanBranch {
+interface OrphanBranch {
   /** The branch's lane name, `<crew>-<handle>`, of a seat no crew holds. */
   readonly lane: string;
   readonly unlanded: number;
@@ -403,7 +399,7 @@ export const EXCLUDE_LINE = script(
 );
 
 /** Where the save before a deploy keeps a copy's uncommitted and untracked work. */
-export const savedRef = (seat: CrewSeat | null): string =>
+const savedRef = (seat: CrewSeat | null): string =>
   `refs/t3/crew/saved/${seat === null ? "" : laneName(seat)}`;
 
 const SAVED = shellVariable("ref");

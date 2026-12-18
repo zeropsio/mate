@@ -52,7 +52,7 @@ import type {
 } from "./hqInventory/composeInventory.ts";
 
 /** The project an engine conversation's shell names: the engine keeps no V1 project. */
-export const ENGINE_PROJECT_ID = ProjectId.make("mate-engine");
+const ENGINE_PROJECT_ID = ProjectId.make("mate-engine");
 
 export function inventoryWritersOf(
   engine: Pick<MateEngineService, "conversations" | "leases">,

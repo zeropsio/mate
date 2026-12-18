@@ -70,7 +70,7 @@ export interface TranslatorOptions {
 }
 
 /** An input the fold could not place, kept for logs and tests; it emits nothing. */
-export interface DroppedInput {
+interface DroppedInput {
   readonly reason: "no-session" | "other-thread" | "no-turn" | "unknown-turn" | "unknown-work";
   readonly type: string;
 }
@@ -103,9 +103,9 @@ export interface Translator {
 }
 
 /** Ended turns a session remembers, for what arrives after their end. */
-export const KEPT_ENDED_TURNS = 8;
+const KEPT_ENDED_TURNS = 8;
 /** Inputs it could not place, remembered for logs and tests. */
-export const KEPT_DROPPED = 100;
+const KEPT_DROPPED = 100;
 
 /** The whole log at once. */
 export function translate(

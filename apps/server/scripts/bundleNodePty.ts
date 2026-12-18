@@ -33,7 +33,7 @@ export const NODE_PTY_PACKAGE = "node-pty";
  * platform the container is not. `prebuilds/` and `third_party/` (win32 conpty)
  * are the 60 MB the prune exists to drop.
  */
-export const NODE_PTY_BUNDLED_ENTRIES: ReadonlyArray<string> = [
+const NODE_PTY_BUNDLED_ENTRIES: ReadonlyArray<string> = [
   "package.json",
   "LICENSE",
   "binding.gyp",
@@ -44,7 +44,7 @@ export const NODE_PTY_BUNDLED_ENTRIES: ReadonlyArray<string> = [
   "typings",
 ];
 
-export const NODE_PTY_LINUX_PREBUILD_DIR = NodePath.join("prebuilds", "linux-x64");
+const NODE_PTY_LINUX_PREBUILD_DIR = NodePath.join("prebuilds", "linux-x64");
 
 export interface BundleNodePtyInput {
   /** The tarball `vp pm pack` produced; rewritten in place. */
@@ -56,7 +56,7 @@ export interface BundleNodePtyInput {
 }
 
 /** Copy node-pty's kept entries into `destination`, adding the Linux prebuild when given. */
-export function stageNodePty(input: Omit<BundleNodePtyInput, "tarballPath">, destination: string) {
+function stageNodePty(input: Omit<BundleNodePtyInput, "tarballPath">, destination: string) {
   NodeFS.mkdirSync(destination, { recursive: true });
   for (const entry of NODE_PTY_BUNDLED_ENTRIES) {
     const source = NodePath.join(input.nodePtyDir, entry);
@@ -79,7 +79,7 @@ export function stageNodePty(input: Omit<BundleNodePtyInput, "tarballPath">, des
 }
 
 /** Add `bundleDependencies: ["node-pty"]` to a package manifest, keeping the rest verbatim. */
-export function withBundledNodePty(manifestJson: string): string {
+function withBundledNodePty(manifestJson: string): string {
   const manifest = JSON.parse(manifestJson) as Record<string, unknown>;
   const dependencies = manifest["dependencies"];
   if (
