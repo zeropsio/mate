@@ -3,7 +3,7 @@
  * its location and access folded to two lines. `/zerops/new` opens on it (`ZeropsNewProjectPage`);
  * an account's first run meets the Mate before it (`FirstRunView`).
  */
-import { DicesIcon, PencilIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, DicesIcon, PencilIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -91,7 +91,14 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
       >
         {/* The ring's room reaches 65 px past the face both ways: over what stands around it while it
             is edited, its die a press; under it otherwise. */}
-        <div className={cn("relative -my-16.25 pt-1", editing && "z-1")}>
+        <div
+          className={cn(
+            "relative -my-16.25 pt-1",
+            editing && "z-1",
+            // Nothing to make here: the Mate stands greyed, with no pencil.
+            closed !== undefined && "opacity-60 grayscale",
+          )}
+        >
           <MateFaceRing
             face={form.face}
             onPickShape={form.pickShape}
@@ -113,7 +120,7 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
                 <DicesIcon aria-hidden />
               </Button>
             </span>
-          ) : (
+          ) : closed === undefined ? (
             <span className="absolute top-48.5 left-49.5 grid rounded-full bg-background/60 p-1">
               <Button
                 aria-label={`Edit ${called}`}
@@ -128,9 +135,25 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
                 <PencilIcon aria-hidden />
               </Button>
             </span>
-          )}
+          ) : null}
         </div>
-        {editing ? (
+        {closed !== undefined ? (
+          // Why nothing can be made here, and the way on: never a dead end.
+          <div className="relative flex w-full flex-col items-center gap-8 pt-10 text-center">
+            <div className="flex flex-col items-center gap-2">
+              <Text className="m-0" render={<h1 />} variant="title">
+                {closed.reason}
+              </Text>
+              <Text className="m-0" render={<p />} variant="description">
+                You can still open any project you've been added to.
+              </Text>
+            </div>
+            <Button onClick={closed.browse} size="lg" type="button" variant="secondary">
+              Browse projects
+              <ArrowRightIcon aria-hidden />
+            </Button>
+          </div>
+        ) : editing ? (
           <div className="relative flex flex-col items-center gap-8 pt-24">
             <div className="max-w-full border-b border-border px-0.5 pb-1.5">
               <NewMateHeading form={form} inputRef={mateName} />
@@ -160,44 +183,25 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
               <span className="mt-1 block text-muted-foreground/70">What do you want to do?</span>
             </NewProjectHeading>
             <div className="flex w-full flex-col items-center gap-4 text-center">
-              {closed === undefined ? (
-                <Button
-                  className="w-full max-w-76"
-                  data-zerops-new-project="start"
-                  size="lg"
-                  type="submit"
-                >
-                  Start a project
-                </Button>
-              ) : (
-                <Text className="m-0" render={<p />} variant="description">
-                  {closed}
-                </Text>
-              )}
+              <Button
+                className="w-full max-w-76"
+                data-zerops-new-project="start"
+                size="lg"
+                type="submit"
+              >
+                Start a project
+              </Button>
               <div className="empty:hidden">{noMate}</div>
             </div>
           </div>
         ) : (
           <div className="relative flex w-full flex-col gap-4 pt-10">
-            {closed === undefined ? (
-              <>
-                <NewProjectNameInput form={form} inputRef={nameField} />
-                <CreateProjectButton
-                  className="w-full"
-                  form={form}
-                  label="Start a project"
-                  size="lg"
-                />
-                {/* What is wrong or what it waits on; saying nothing, it gives the gap back. */}
-                <NewProjectLine className="text-center empty:-mt-4" form={form} />
-                {forecast}
-                <NewProjectSetupLines form={form} />
-              </>
-            ) : (
-              <Text className="m-0 text-center" render={<p />} variant="description">
-                {closed}
-              </Text>
-            )}
+            <NewProjectNameInput form={form} inputRef={nameField} />
+            <CreateProjectButton className="w-full" form={form} label="Start a project" size="lg" />
+            {/* What is wrong or what it waits on; saying nothing, it gives the gap back. */}
+            <NewProjectLine className="text-center empty:-mt-4" form={form} />
+            {forecast}
+            <NewProjectSetupLines form={form} />
           </div>
         )}
       </NewProjectFormFrame>

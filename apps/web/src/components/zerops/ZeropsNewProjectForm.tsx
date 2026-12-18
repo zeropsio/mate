@@ -92,8 +92,11 @@ export interface NewProjectFormInput {
   readonly ended?:
     | { readonly reason: string; readonly startAgain?: (() => void) | undefined }
     | undefined;
-  /** Why nothing can be created here, in the form's place; Close is all there is. */
-  readonly closed?: string | undefined;
+  /**
+   * Why nothing can be created here, as the page's headline in the form's place, with the way on:
+   * the projects the person can open.
+   */
+  readonly closed?: { readonly reason: string; readonly browse: () => void } | undefined;
   readonly onCreate: (choice: NewProjectChoice) => void;
   /** Who will reach its first Mate's project, as people chips; absent, nothing of access. */
   readonly access?: ProjectAccessSlot | undefined;

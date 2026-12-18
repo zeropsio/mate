@@ -49,4 +49,4 @@ export function resolveAddProjectVerb(input: { readonly offer: HqOfferState }): 
 }
 
 /** The one line a member sees in place of the verb. */
-const ONLY_ADMINS_ADD_A_PROJECT = "Only an owner or admin adds a project.";
+const ONLY_ADMINS_ADD_A_PROJECT = "Only owners and admins can create projects";

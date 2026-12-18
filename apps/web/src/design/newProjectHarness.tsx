@@ -186,7 +186,10 @@ function Harness() {
                 ),
                 closed:
                   STATE === "closed"
-                    ? "Only the organization's owners and admins add projects. You can open every project of Acme s.r.o. you have been given."
+                    ? {
+                        reason: "Only owners and admins can create projects",
+                        browse: () => undefined,
+                      }
                     : undefined,
                 creating: STATE === "creating",
                 ended: refused

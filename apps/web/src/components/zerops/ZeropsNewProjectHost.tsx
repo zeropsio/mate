@@ -321,7 +321,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
       closed:
         addProject.offered || creation !== undefined
           ? undefined
-          : `${addProject.reason} You can open every project of ${activeOrganization.name} you have been given.`,
+          : { reason: addProject.reason, browse: () => void navigate({ to: "/zerops" }) },
       creating,
       names,
       retry:
