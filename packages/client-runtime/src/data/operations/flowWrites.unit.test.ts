@@ -34,7 +34,8 @@ import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { operationEnd, operationStop } from "../projections/operationEnd.ts";
-import { linkKeys } from "../model.ts";
+import { linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
+import type { StreamEvent } from "../streamMachine.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { hqDeliveryKey } from "./applied.ts";
 import { makeOperations } from "./coordinator.ts";
@@ -659,19 +660,34 @@ function navigationAt(store: AccountStore, cursor: string) {
   });
 }
 
-// witness: packages/client-runtime/src/data/operations/flowWrites.ts |       (scope.kind === "app-work" || scope.kind === "navigation") && →       scope.kind === "app-work" &&
+/** HQ's app-detail stream for the press's application (its changes' records), at a cursor. */
+function detailAt(store: AccountStore, cursor: string) {
+  store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: [{ scope: hqAppDetailScope(ORG, "shop"), generation: 0 }],
+    reset: false,
+    hq: { key: hqDeliveryKey(ORG, { kind: "app-detail", appId: "shop" }), cursor },
+    rows: [],
+    removals: [],
+  });
+}
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts |       (scope.kind === "app-work" || scope.kind === "app-detail") && →       scope.kind === "app-work" &&
 it.effect(
-  "OP-PRESSOFFERS: A change press holds until both the navigation its offers come from and the Work its stand comes from hold HQ's write; breaks: a send-back ends while the card still offers the Merge HQ just withdrew",
+  "OP-PRESSOFFERS: A change press holds until both its change's record and the Work its stand comes from hold HQ's write, and never on a navigation HQ need not move; breaks: a send-back ends while the card still offers the Merge HQ just withdrew, or a press waits on a navigation write that never comes",
   () =>
     Effect.gen(function* () {
       const { status, body } = CHANGE_PRESSES.accept;
       const committed = [
         { scope: { kind: "app-work", appId: "shop" }, cursor: "7" },
-        { scope: { kind: "navigation" }, cursor: "4" },
+        { scope: { kind: "app-detail", appId: "shop" }, cursor: "4" },
+        { scope: { kind: "navigation" }, cursor: "9" },
       ];
       const store = makeAccountStore(AtomRegistry.make());
       workAt(store, "6");
-      navigationAt(store, "3");
+      detailAt(store, "3");
+      navigationAt(store, "8");
       const operations = changeOperations(store, () =>
         Response.json({ ...body, committed }, { status }),
       );
@@ -680,8 +696,38 @@ it.effect(
         changeReviewReceipt(operationProgress.derive(readsOfState(store.state()), requestId)).kind;
       workAt(store, "7");
       const workOnly = answer();
-      navigationAt(store, "4");
+      detailAt(store, "4");
       expect([workOnly, answer()]).toEqual(["pending", "read"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts |   return sentAt !== undefined && readSince !== undefined && readSince > sentAt; →   return false;
+it.effect(
+  "OP-PRESSREREAD: A change press whose Work never reaches the position HQ named ends once that Work is read whole again after the press; breaks: a press HQ answered waits for ever on a position the link never delivers, its card's presses held until a reload",
+  () =>
+    Effect.gen(function* () {
+      const { status, body } = CHANGE_PRESSES.accept;
+      const committed = [{ scope: { kind: "app-work", appId: "shop" }, cursor: "7" }];
+      const store = makeAccountStore(AtomRegistry.make());
+      const work = hqAppWorkScope(ORG, "shop");
+      workAt(store, "6");
+      const stream = (key: LinkKey | ScopeKey, now: number, event: StreamEvent) =>
+        store.dispatch({ kind: "stream", key, now, event });
+      stream(linkKeys.hq(ORG), 0, { kind: "demand", demanded: true });
+      stream(linkKeys.hq(ORG), 0, { kind: "handshake" });
+      stream(linkKeys.hq(ORG), 0, { kind: "baseline-committed" });
+      stream(work, 0, { kind: "demand", demanded: true });
+      stream(work, 0, { kind: "attempt" });
+      stream(work, 0, { kind: "handshake" });
+      const operations = changeOperations(store, () =>
+        Response.json({ ...body, committed }, { status }),
+      );
+      const requestId = yield* operations.submit(pressIntents.accept);
+      const answer = () =>
+        changeReviewReceipt(operationProgress.derive(readsOfState(store.state()), requestId)).kind;
+      const held = answer();
+      stream(work, 1, { kind: "baseline-committed" });
+      expect([held, answer()]).toEqual(["pending", "read"]);
     }),
 );
 

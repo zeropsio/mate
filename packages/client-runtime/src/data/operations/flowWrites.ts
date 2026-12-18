@@ -44,6 +44,7 @@ import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import { jobsByService } from "../../zerops/hq/environments.ts";
 import { committedReached, hqDeliveryKey } from "./committed.ts";
+import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
 import type { ZeropsReleaseOffer } from "../projections/projectFlowJoin.ts";
@@ -389,11 +390,13 @@ export const isChangePress = (intent: { readonly kind: string }): intent is Chan
   CHANGE_PRESS_KINDS.some((kind) => kind === intent.kind);
 
 /**
- * A change press is reflected once the navigation and the application's Work the account follows
- * both hold HQ's write: the card and the sheet draw the change's offers from the one and its stand
- * from the other, so neither offers again what the write took away. It waits on nothing else: not
- * the application's detail, whose build progress moves on its own, and not a delivery to the Mate.
- * A scope the account does not follow holds nothing back.
+ * A change press is reflected once the change's own record the card and the sheet read holds HQ's
+ * answer to it: its application's detail (the change's record, which its review is read again
+ * from) and its Work (its stand), at the positions HQ named for the write. It waits on nothing
+ * else: not the navigation, which HQ need not move for a change's write, and not a delivery to the
+ * Mate. A scope the account does not follow holds nothing back. Nor does it outlive the link's
+ * next full read: once the change's Work is read whole again after the press, what it reads is
+ * HQ's answer, whatever position HQ named.
  */
 function changeWorkReflected(
   read: ProjectionReads,
@@ -401,12 +404,17 @@ function changeWorkReflected(
   receipt: OperationReceipt,
 ): boolean {
   if (receipt.acceptance.kind !== "accepted") return false;
+  const { appId } = intent.link;
   const followed = (receipt.acceptance.committed ?? []).filter(
     ({ scope }) =>
-      (scope.kind === "app-work" || scope.kind === "navigation") &&
+      (scope.kind === "app-work" || scope.kind === "app-detail") &&
+      scope.appId === appId &&
       read.delivery(hqDeliveryKey(intent.orgId, scope)) !== undefined,
   );
-  return committedReached(read, intent.orgId, followed);
+  if (committedReached(read, intent.orgId, followed)) return true;
+  const sentAt = read.operation(receipt.requestId)?.sentAt;
+  const readSince = read.stream(hqAppWorkScope(intent.orgId, appId)).liveSince;
+  return sentAt !== undefined && readSince !== undefined && readSince > sentAt;
 }
 
 const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKind> => ({
