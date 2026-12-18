@@ -33,6 +33,7 @@ import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { operationEnd, operationStop } from "../projections/operationEnd.ts";
+import { linkKeys } from "../model.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { hqDeliveryKey } from "./applied.ts";
 import { makeOperations } from "./coordinator.ts";
@@ -667,6 +668,42 @@ it.effect(
       workAt(followed, "7");
       const unfollowed = yield* press(makeAccountStore(AtomRegistry.make()));
       expect([before, held(), unfollowed()]).toEqual(["pending", "read", "read"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts |       return unseen ? { kind: "unseen" as const } : { kind: "pending" as const }; →       return { kind: "pending" as const };
+it.effect(
+  "OP-PRESSUNSEEN: A change press HQ took holds while its Work is behind and HQ's link observes, however long, and ends unseen once the data layer can no longer follow it; breaks: a clock ends the press while the Work stream lags and the card offers the same press again, or a press waits forever after HQ's link stops observing",
+  () =>
+    Effect.gen(function* () {
+      const { status, body } = CHANGE_PRESSES.accept;
+      const committed = [{ scope: { kind: "app-work", appId: "shop" }, cursor: "7" }];
+      const store = makeAccountStore(AtomRegistry.make());
+      workAt(store, "6");
+      const operations = changeOperations(store, () =>
+        Response.json({ ...body, committed }, { status }),
+      );
+      const requestId = yield* operations.submit(pressIntents.accept);
+      const answer = () => {
+        const read = readsOfState(store.state());
+        const end = operationEnd.derive(read, { requestId, orgId: ORG });
+        return changeReviewReceipt(
+          operationProgress.derive(read, requestId),
+          end?.stage === "unobserved",
+        ).kind;
+      };
+      const held = answer();
+      store.dispatch({
+        kind: "stream",
+        key: linkKeys.hq(ORG),
+        now: 0,
+        event: {
+          kind: "fault",
+          fault: { outcome: "definitive-refusal", message: "Signed out." },
+          jitter: 0,
+        },
+      });
+      expect([held, answer()]).toEqual(["pending", "unseen"]);
     }),
 );
 

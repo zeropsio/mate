@@ -215,9 +215,12 @@ export function baseRepairWords(
 
 /**
  * A receipt acknowledges the press once the change's Work holds the write (`reflected`); the
- * refreshed HQ read tells where the change stands.
+ * refreshed HQ read tells where the change stands. An accepted press whose Work can no longer be
+ * followed (`unseen`: the data layer's `operationEnd` reads it unobserved) ends `unseen`: HQ took
+ * it, and the change's own read says where it stands once HQ's link observes again. No clock
+ * decides it.
  */
-export function changeReviewReceipt(progress: OperationProgress) {
+export function changeReviewReceipt(progress: OperationProgress, unseen = false) {
   switch (progress.stage) {
     case "refused":
       if (progress.code === "revision_moved") return { kind: "moved" as const };
@@ -226,7 +229,7 @@ export function changeReviewReceipt(progress: OperationProgress) {
         : { kind: "refused" as const, reason: progress.reason };
     // HQ accepted it; the press holds until the change's Work holds the write.
     case "accepted":
-      return { kind: "pending" as const };
+      return unseen ? { kind: "unseen" as const } : { kind: "pending" as const };
     case "reflected":
       return { kind: "read" as const };
     case "done":
