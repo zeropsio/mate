@@ -20,7 +20,6 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import {
   changeCardLinksOf,
-  changeSitesOf,
   previewCheckUsual,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
@@ -29,7 +28,7 @@ import {
   MAIN_PREVIEW_WORDS,
   type MainPreviewFailure,
 } from "@t3tools/client-runtime/zerops/mainPreview";
-import type { ChangeCardLinks, ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
+import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
@@ -91,7 +90,6 @@ const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
-const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
 const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
@@ -517,7 +515,6 @@ function useChangeCardFacts(
         : { orgId, appId: link.appId, mateProjectId, number: link.number },
     [link.appId, link.number, mateProjectId, orgId],
   );
-  const sites = useProjection(changeSitesOf, sitesKey, NO_SITES);
   const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
   return useMemo(
     () => ({
@@ -528,20 +525,9 @@ function useChangeCardFacts(
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(mainFailed === undefined ? {} : { mainFailed }),
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
-      ...(sites === undefined ? {} : { sites }),
       ...(links === undefined ? {} : { links }),
     }),
-    [
-      app,
-      appProduction,
-      checkUsualMs,
-      link.number,
-      mainBuilding,
-      mainFailed,
-      links,
-      production,
-      sites,
-    ],
+    [app, appProduction, checkUsualMs, link.number, mainBuilding, mainFailed, links, production],
   );
 }
 
