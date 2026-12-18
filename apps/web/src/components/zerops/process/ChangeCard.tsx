@@ -82,7 +82,7 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { cardLinksLead } from "@t3tools/client-runtime/zerops/changeSites";
-import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
+import { ChangePartRows, ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -1669,13 +1669,15 @@ function PhaseTipBody({ tip, mark }: { readonly tip: PhaseTip; readonly mark: St
  * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
  * scale, `note` under it, its Mate's main's preview where it did not build, then its line grown
  * into `steps`, handed the check the card runs and the card's own presses (`null`: none), so the
- * reader's step offers what the card does. Where it runs, part by part, is the head's line under
- * the title (`ChangeHeadMeta`).
+ * reader's step offers what the card does. Where its card says it runs (`links`), the card's tiles
+ * as rows under the path, led by whose copy it is (`mate`); a sheet handed none says where it runs
+ * in the head's line under the title (`ChangeHeadMeta`).
  */
 export function ChangeCardExpanded({
   process,
   reader,
   facts,
+  mate,
   number,
   waits,
   pressing = false,
@@ -1687,6 +1689,8 @@ export function ChangeCardExpanded({
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
   readonly facts: ChangeCardFacts;
+  /** Its Mate's name, which leads its rows as it leads its card's tiles. */
+  readonly mate?: string | undefined;
   /** Its Draft's number; none before its Mate saves it (a Board task's sheet). */
   readonly number: number | undefined;
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
@@ -1725,6 +1729,14 @@ export function ChangeCardExpanded({
         toward={pressing ? undefined : hovered?.toward}
         waits={waits && mayWait(model)}
       />
+      {model.links === undefined || mate === undefined ? null : (
+        <ChangePartRows
+          lead={cardLinksLead(model.links, mate)}
+          parts={model.links.parts}
+          place={model.links.place}
+          said={model.links.kind !== "copy"}
+        />
+      )}
       {note}
       {model.mainFailed === undefined ? null : (
         <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />

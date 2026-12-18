@@ -546,7 +546,7 @@ export function ChangeReviewView({
       ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
-      ...(sources.sites === undefined ? {} : { sites: sources.sites }),
+      ...(sources.links === undefined ? {} : { links: sources.links }),
     }),
     [
       appName,
@@ -557,7 +557,7 @@ export function ChangeReviewView({
       sources.mainFailed,
       sources.mainBuilding,
       sources.checkUsualMs,
-      sources.sites,
+      sources.links,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
@@ -1155,7 +1155,6 @@ export function ChangeReviewView({
             names="always"
           />
         }
-        sites={cardFacts.sites}
       />
     ),
     trail: props.trail,
@@ -1264,6 +1263,7 @@ export function ChangeReviewView({
         ) : (
           <ChangeCardExpanded
             facts={cardFacts}
+            mate={sources.mate.name}
             note={note}
             number={change.number}
             onFixMain={props.onFixMain}

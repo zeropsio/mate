@@ -211,6 +211,71 @@ export function AddressTile({
 }
 
 /**
+ * A part as a row of a sheet's list, 40 px: what it shows (`children`: how the part stands, its
+ * name, its words) and at its end the ↗ that opens it in a new tab. The whole row opens it beside
+ * the chat, as its tile does; where the browser would not show it, the ↗ is its one press. With
+ * nothing to open, the row only says how the part stands.
+ */
+export function AddressRow({
+  address,
+  name,
+  opens,
+  children,
+  ...data
+}: {
+  /** Where the part serves; none while it has nothing to open. */
+  readonly address: AddressToOpen | undefined;
+  /** The part's name, for the presses' accessible names. */
+  readonly name: string;
+  /** What opening it beside the chat does, for its accessible name: opens beside, or wakes and opens. */
+  readonly opens: string;
+  readonly children: ReactNode;
+} & { readonly [attribute: `data-${string}`]: string | undefined }) {
+  const beside = useAddressOpening(address ?? NOWHERE);
+  return (
+    <div
+      className="relative grid h-10 min-w-0 grid-cols-[minmax(0,1fr)_--spacing(6)] items-center gap-2.5 ps-3.5 pe-2"
+      {...data}
+    >
+      {address === undefined || beside === null ? null : (
+        <Button
+          aria-label={tileLabel(opens, name)}
+          className="absolute inset-0 size-full"
+          onClick={beside}
+          size="sm"
+          variant="ghost"
+        />
+      )}
+      <span className="pointer-events-none relative flex min-w-0 items-center gap-2.5">
+        {children}
+      </span>
+      {address === undefined ? null : (
+        <span className="relative flex">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={tileLabel(ADDRESS_LINK_WORDS.window, name)}
+                  render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                  size="icon-xs"
+                  variant="ghost-muted"
+                />
+              }
+            >
+              <ArrowUpRightIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+          </Tooltip>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Nothing to open: the row's hooks still run, in their order, and open nothing. */
+const NOWHERE: AddressToOpen = { groupId: "", place: "production", url: "" };
+
+/**
  * An address named by a word in a line of words (a change's part by its service's name), in link
  * ink: the word opens it beside the chat, or, where the chat's browser would not show it, in a new
  * tab, its ↗ saying so. Its tooltip says what `tip` gives (how the part stands and its host); the

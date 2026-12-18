@@ -189,7 +189,7 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     ...changeSheetSourcesOf(read, key),
     fold: read.derived(appChangeFolds, { orgId: key.orgId, appId: key.appId })[key.number],
     nextRelease: read.derived(nextRelease, { orgId: key.orgId, appId: key.appId }),
-    sites: read.derived(changeSitesOf, {
+    links: read.derived(changeCardLinksOf, {
       orgId: key.orgId,
       appId: key.appId,
       mateProjectId: key.mateProjectId,
@@ -200,7 +200,7 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
   // What its card holds too, so the sheet and the card say the same of its parts.
   demand: (read, { orgId, appId, mateProjectId, number }) => [
     ...(nextRelease.demand?.(read, { orgId, appId }) ?? []),
-    ...(changeSitesOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
+    ...(changeCardLinksOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
   ],
 };
 

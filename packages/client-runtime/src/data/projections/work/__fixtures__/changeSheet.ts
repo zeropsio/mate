@@ -17,7 +17,7 @@ import type { HqWorkState } from "@t3tools/shared/hqWork";
 import { acceptingPreviewBuild } from "../../../../zerops/__fixtures__/acceptingPreviewBuild.ts";
 import { minutesAgo } from "../../../../zerops/__fixtures__/kitClock.ts";
 import type { HqJob } from "../../../../zerops/hq/index.ts";
-import type { ChangePart, ChangePlace, ChangeSites } from "../../../../zerops/changeSites.ts";
+import type { ChangeCardLinks, ChangePart } from "../../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../../zerops/mainPreview.ts";
 import { reviewPreviewOf } from "../../../../zerops/partLook.ts";
 import {
@@ -32,12 +32,21 @@ import {
 import type { ProcessCrew, ProcessMate } from "../../../../zerops/work/processSteps.ts";
 import type { ChangeSheetSources } from "../changeSheet.ts";
 
-/** Parts in a place, as a card reads them. */
-const sitesAt = (
-  place: ChangePlace,
+/** Parts in a copy, as a card reads them: those it changed, then those it brings along. */
+const linksAt = (
+  place: "draft" | "preview",
   changed: ReadonlyArray<ChangePart>,
   unchanged: ReadonlyArray<ChangePart>,
-): ChangeSites => ({ place, changed, unchanged });
+  version?: number,
+): ChangeCardLinks => ({
+  kind: "copy",
+  place,
+  parts: [
+    ...changed.map((part) => ({ ...part, changed: true })),
+    ...unchanged.map((part) => ({ ...part, changed: false })),
+  ],
+  ...(version === undefined ? {} : { version }),
+});
 
 export const KIT_HEAD = "b21d904cb21d904cb21d904cb21d904cb21d904c";
 export const KIT_MERGED_SHA = "d".repeat(40);
@@ -130,8 +139,8 @@ export type ChangeSheetKitState = {
   readonly stageUnread?: true;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
   readonly mainFailed?: MainPreviewFailure;
-  /** Where it runs, part by part, as its sources hand it in. */
-  readonly sites?: ChangeSites;
+  /** Where its card says it runs, as its sources hand it in. */
+  readonly links?: ChangeCardLinks;
 };
 
 const B = standingLiterals;
@@ -224,7 +233,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-try-preview",
     answer: B.mergeableAuthor,
-    sites: sitesAt(
+    links: linksAt(
       "preview",
       [
         {
@@ -259,7 +268,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-try-ten",
     answer: B.mergeableAuthor,
-    sites: sitesAt(
+    links: linksAt(
       "preview",
       [
         "web",
@@ -378,27 +387,25 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-newer-work-preview",
     answer: { ...B.newerWorkAuthor, next: { who: ["u-dana"], move: "accept" } },
-    sites: {
-      ...sitesAt(
-        "preview",
-        [
-          {
-            key: "webc7",
-            name: "web",
-            mark: "running",
-            words: "Running",
-            address: {
-              url: "https://webc7-a001-3000.prg1.zerops.app",
-              host: "webc7-a001-3000.prg1.zerops.app",
-              groupId: "kit-app",
-              mateProjectId: "kit-mate",
-            },
+    links: linksAt(
+      "preview",
+      [
+        {
+          key: "webc7",
+          name: "web",
+          mark: "running",
+          words: "Running",
+          address: {
+            url: "https://webc7-a001-3000.prg1.zerops.app",
+            host: "webc7-a001-3000.prg1.zerops.app",
+            groupId: "kit-app",
+            mateProjectId: "kit-mate",
           },
-        ],
-        [],
-      ),
-      accepted: { change: 7, version: 3 },
-    },
+        },
+      ],
+      [],
+      3,
+    ),
   },
   {
     id: "B-newer-work-other",
@@ -809,7 +816,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     releasesEnded: [],
     atWork: state.atWork === true ? "changing" : null,
     mainFailed: state.mainFailed,
-    sites: state.sites,
+    links: state.links,
     pausedRepos: [],
     dropDeletesBranch: false,
     related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],

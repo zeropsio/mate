@@ -11,7 +11,9 @@ import { MoonIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { InlineButton } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
+import { List } from "~/components/ui/list";
 import { Meter } from "~/components/ui/meter";
 import { formatElapsed, progressFraction } from "~/components/ui/progress.logic";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
@@ -22,8 +24,8 @@ import { useForwardOnly } from "~/components/ui/useForwardOnly";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
-import { ADDRESS_LINK_WORDS, AddressTile, AddressWord } from "./AddressLink";
-import { PART_MARK, partTileWords } from "./partMark.logic";
+import { ADDRESS_LINK_WORDS, AddressRow, AddressTile, AddressWord } from "./AddressLink";
+import { PART_MARK, partTileWords, UNCHANGED_WORD } from "./partMark.logic";
 
 /**
  * How a part stands, in one 12 px seat whatever its state, so a tile never changes width with
@@ -106,6 +108,41 @@ const sameSaying = (left: Saying | undefined, right: Saying): boolean =>
   left?.words === right.words && left.progress === right.progress && left.clock === right.clock;
 
 /**
+ * What a part says of itself, with the meter and clock of its build while the platform builds it
+ * and it has nothing to open, paced as a check's row paces its bar (`progressFraction`), never a
+ * step back. The platform ends a build a moment before its part opens: what it last said of it
+ * stands.
+ */
+function useSaying(part: ChangePart, words: string | undefined): Saying | undefined {
+  const [lastBuild, setLastBuild] = useState(part.build);
+  if (part.build !== undefined && part.build !== lastBuild) setLastBuild(part.build);
+  const build =
+    words !== undefined && part.address === undefined && part.mark === "busy"
+      ? (part.build ?? lastBuild)
+      : undefined;
+  const nowMs = useSecondsNowMs(build !== undefined);
+  const progress = useForwardOnly(
+    build === undefined
+      ? 0
+      : progressFraction({
+          at: build.at,
+          count: build.steps,
+          elapsedMs: nowMs - Date.parse(build.since),
+          estimateMs: build.usualMs ?? null,
+          state: "running",
+        }),
+    build?.since ?? "",
+  );
+  return words === undefined
+    ? undefined
+    : {
+        words,
+        progress: build === undefined ? undefined : progress,
+        clock: build === undefined ? undefined : formatElapsed(nowMs - Date.parse(build.since)),
+      };
+}
+
+/**
  * One part as a tile, the same button in every state: it opens the part beside the chat (waking it
  * where it sleeps), its ↗ in a new tab (`AddressTile`). It says how the part stands after its name
  * wherever that is known (`partTileWords`): "Running" or "Asleep" before its ↗ while it opens;
@@ -128,36 +165,7 @@ function SiteTile({
   const address = part.address === undefined ? undefined : { ...part.address, place };
   // A part brought along unchanged stands back: no ground, its name in the line's ink.
   const quiet = part.changed === false;
-  const words = partTileWords(part, said, quiet);
-  // The platform ends a build a moment before its part opens: what it last said of it stands.
-  const [lastBuild, setLastBuild] = useState(part.build);
-  if (part.build !== undefined && part.build !== lastBuild) setLastBuild(part.build);
-  const build =
-    words !== undefined && address === undefined && part.mark === "busy"
-      ? (part.build ?? lastBuild)
-      : undefined;
-  const nowMs = useSecondsNowMs(build !== undefined);
-  // Paced as a check's row paces its bar (`progressFraction`), never a step back.
-  const progress = useForwardOnly(
-    build === undefined
-      ? 0
-      : progressFraction({
-          at: build.at,
-          count: build.steps,
-          elapsedMs: nowMs - Date.parse(build.since),
-          estimateMs: build.usualMs ?? null,
-          state: "running",
-        }),
-    build?.since ?? "",
-  );
-  const saying: Saying | undefined =
-    words === undefined
-      ? undefined
-      : {
-          words,
-          progress: build === undefined ? undefined : progress,
-          clock: build === undefined ? undefined : formatElapsed(nowMs - Date.parse(build.since)),
-        };
+  const saying = useSaying(part, partTileWords(part, said, quiet));
   // What it last said while it had nothing to open, whose room its words and ↗ take, folding.
   const waiting = address === undefined ? saying : undefined;
   const [room, setRoom] = useState(waiting);
@@ -256,6 +264,75 @@ export function ChangeSiteTiles({
 }
 
 /**
+ * One part as a row of a change's sheet: how it stands, its name (with "unchanged" on a part the
+ * change brings along as on main), its words with its build's meter and clock while it builds, its
+ * ↗ (`AddressRow`). Its words say what its tile's would, a part brought along included.
+ */
+function PartRow({
+  part,
+  place,
+  said,
+}: {
+  readonly part: TilePart;
+  readonly place: ChangePlace;
+  readonly said: boolean;
+}) {
+  const saying = useSaying(part, partTileWords(part, said));
+  return (
+    <AddressRow
+      address={part.address === undefined ? undefined : { ...part.address, place }}
+      data-change-site={part.name}
+      data-mark={part.mark}
+      name={part.name}
+      opens={part.mark === "asleep" ? CHANGE_SITES_WORDS.wakeAndOpen : ADDRESS_LINK_WORDS.beside}
+    >
+      <PartMark part={part} />
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="truncate font-medium text-body">{part.name}</span>
+        {part.changed === false ? (
+          <Text className="shrink-0" render={<span />} variant="meta">
+            {UNCHANGED_WORD}
+          </Text>
+        ) : null}
+      </span>
+      {saying === undefined ? null : <TileWords saying={saying} />}
+    </AddressRow>
+  );
+}
+
+/**
+ * Where a change runs, as its sheet lists it under its path: the card's lead line (which copy),
+ * then each part its card draws a tile for, one per row in the card's order (`PartRow`).
+ */
+export function ChangePartRows({
+  lead,
+  parts,
+  place,
+  said,
+}: {
+  readonly lead: string;
+  readonly parts: ReadonlyArray<TilePart>;
+  readonly place: ChangePlace;
+  /** The sheet says what its parts wait for already: their build's step, or that it failed. */
+  readonly said: boolean;
+}) {
+  return (
+    <div className="grid min-w-0 gap-2" data-change-sites={parts.length}>
+      <Text render={<span />} variant="meta">
+        {lead}
+      </Text>
+      <Card>
+        <List>
+          {parts.map((part) => (
+            <PartRow key={part.key} part={part} place={place} said={said} />
+          ))}
+        </List>
+      </Card>
+    </div>
+  );
+}
+
+/**
  * What a change changes, as a sheet's line under its title says it: "Changes web, api (asleep),
  * worker (building)", or its accepted Preview's name (`previewCopyLead`). Each part by its
  * service's name, a link where it opens, then how it stands in words where it does not serve yet
@@ -343,7 +420,7 @@ export function ChangeHeadMeta({
   sites,
 }: {
   readonly by?: ReactNode;
-  readonly sites: ChangeSites | undefined;
+  readonly sites?: ChangeSites | undefined;
 }) {
   if (by === undefined && sites === undefined) return null;
   return (
