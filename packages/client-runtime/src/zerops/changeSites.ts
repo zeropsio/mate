@@ -338,31 +338,82 @@ export interface CardPart extends ChangePart {
 }
 
 /**
- * What a change's card shows of where it runs (HQ's protocol, Change standing: `open`), as tiles:
- * while its Accept or a Rebuild builds (HQ stands its Draft accepting, or its build is queued or
- * building), the build, its first part building, nothing to open; else every part of the copy
- * HQ's `open` offers that has an address, in HQ's order (the change's entry part first), each
- * changed or a caller, or where none has one, each part of the copy that runs, in its state; else,
- * where its build failed, the part that did not build; else none, as once it is merged or closed.
+ * What a change's card shows of where it runs (HQ's protocol, Change standing: `open`), as tiles,
+ * one per affected part in HQ's order (the change's entry part first), each changed or a caller:
+ * every part of the copy HQ's `open` offers that has an address, or where none has one, each part
+ * of the copy that runs, in its state; while its Accept or a Rebuild builds (HQ stands its Draft
+ * accepting, or its build is queued or building), each part of the build in its build's state,
+ * nothing to open; where its build failed, each part of it, the one that did not build saying so;
+ * none once it is merged or closed. `version`: the version its copy runs, or the one its Draft
+ * makes after an accepted one.
  */
 export type ChangeCardLinks =
   | {
       readonly kind: "copy" | "building" | "failed";
       readonly place: "draft" | "preview";
       readonly parts: ReadonlyArray<CardPart>;
+      readonly version?: number | undefined;
     }
   | { readonly kind: "none" };
 
 const NO_LINKS: ChangeCardLinks = { kind: "none" };
 
-/** A build's part, by its main's preview's hostname, as a tile names it; the Preview where unnamed. */
-const buildPart = (
-  hostname: string | undefined,
-  standing: { readonly mark: ChangePartMark; readonly words?: string },
-): CardPart => {
-  const name = hostname === undefined ? PLACE_WORDS.preview : partName(hostname);
-  return { key: name, name, changed: true, ...standing };
-};
+type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
+
+/** How one part of a build stands, by its recorded result, else by the steps it reported. */
+function buildPartStanding(
+  build: PreviewBuild,
+  part: string,
+): { readonly mark: ChangePartMark; readonly words?: string } | undefined {
+  const outcome = build.parts?.find((said) => said.part === part)?.outcome;
+  if (outcome === "failed") return MARK.failed;
+  if (outcome === "ok") return { mark: "running" };
+  if (outcome !== undefined) return { mark: "unknown" };
+  const steps = (build.steps ?? []).filter((step) => step.part === part);
+  if (steps.some(({ state }) => state === "failed")) return MARK.failed;
+  if (steps.some(({ phase, state }) => phase === "health" && state === "passed"))
+    return { mark: "running" };
+  return undefined;
+}
+
+/**
+ * The parts of a build, each once in order: the copy's tiles it keeps the seats of (`seats`), then
+ * each part its result or its steps name. A part nothing says of yet builds while the build runs,
+ * and rests where it ended.
+ */
+function buildTiles(
+  build: PreviewBuild | undefined,
+  seats: ReadonlyArray<CardPart>,
+  running: boolean,
+): ReadonlyArray<CardPart> {
+  const tiles = new Map<string, CardPart>();
+  const place = (name: string, changed: boolean) => {
+    if (!tiles.has(name)) tiles.set(name, { key: name, name, changed, mark: "busy" });
+  };
+  for (const seat of seats) place(seat.name, seat.changed);
+  for (const said of build?.parts ?? []) place(partName(said.part), said.role !== "caller");
+  for (const step of build?.steps ?? []) place(partName(step.part), true);
+  // Nothing names a part yet: the build stands as its preview.
+  if (tiles.size === 0)
+    return [
+      {
+        key: PLACE_WORDS.preview,
+        name: PLACE_WORDS.preview,
+        changed: true,
+        ...(running ? MARK.building : MARK.failed),
+      },
+    ];
+  const hostOf = (name: string) =>
+    [...(build?.parts ?? []), ...(build?.steps ?? [])].find(({ part }) => partName(part) === name)
+      ?.part;
+  return [...tiles.values()].map((tile) => {
+    const host = hostOf(tile.name);
+    const standing =
+      build === undefined || host === undefined ? undefined : buildPartStanding(build, host);
+    const { words: _words, ...bare } = tile;
+    return { ...bare, ...(standing ?? { mark: running ? "busy" : "unknown" }) };
+  });
+}
 
 /**
  * The runs of an open change while HQ offers no address (`open` null): its preview's while HQ
@@ -401,44 +452,83 @@ export function changeCardLinks(
   awaitsAddress: AwaitsAddress,
 ): ChangeCardLinks {
   const build = change.previewBuild;
-  if (copyStanding(change).accepting || build?.state === "queued" || build?.state === "building")
-    return {
-      kind: "building",
-      place: "preview",
-      parts: [buildPart(build?.steps?.[0]?.part, MARK.building)],
-    };
+  const accepted = change.acceptedVersion?.number;
   const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
   const tile = (run: HqRun, changed: boolean): CardPart => ({
     ...runPart(run, runStanding(run, false), place, awaitsAddress),
     changed,
   });
   const open = change.open;
-  if (open != null && open.slot !== "main") {
-    const copy = openCopyRuns(open, runs);
-    const linked = copy.filter(({ run }) => run.address !== undefined);
-    const shown = linked.length > 0 ? linked : copy;
-    if (shown.length > 0)
+  // The copy that runs now, every part of it: those with an address where any has one.
+  const copy = (() => {
+    if (open != null && open.slot !== "main") {
+      const matched = openCopyRuns(open, runs);
+      const linked = matched.filter(({ run }) => run.address !== undefined);
       return {
-        kind: "copy",
         place: copyPlace(open),
-        parts: shown.map(({ said, run }) => tile(run, changesIt(said, run))),
+        parts: (linked.length > 0 ? linked : matched).map(({ said, run }) =>
+          tile(run, changesIt(said, run)),
+        ),
       };
+    }
+    if (open != null) return undefined;
+    const quiet = runsWithoutAddress(change, runs);
+    return {
+      place: quiet.slot === "dev" ? ("draft" as const) : ("preview" as const),
+      parts: quiet.runs.map((run) => tile(run, run.role !== "caller")),
+    };
+  })();
+  const buildVersion = build?.version ?? accepted;
+  if (copyStanding(change).accepting || build?.state === "queued" || build?.state === "building")
+    return {
+      kind: "building",
+      place: "preview",
+      parts: buildTiles(build, copy?.parts ?? [], true),
+      ...(build?.origin === "rebuild" && buildVersion !== undefined
+        ? { version: buildVersion }
+        : accepted === undefined
+          ? { version: 1 }
+          : { version: accepted + 1 }),
+    };
+  const version = (at: "draft" | "preview") =>
+    at === "preview"
+      ? accepted === undefined
+        ? {}
+        : { version: accepted }
+      : accepted === undefined
+        ? {}
+        : { version: accepted + 1 };
+  if (copy !== undefined && copy.parts.length > 0 && open != null)
+    return { kind: "copy", place: copy.place, parts: copy.parts, ...version(copy.place) };
+  if (build?.state === "failed")
+    return {
+      kind: "failed",
+      place: "preview",
+      parts: buildTiles(build, copy?.parts ?? [], false),
+      ...(buildVersion === undefined ? {} : { version: buildVersion }),
+    };
+  if (open != null || copy === undefined || copy.parts.length === 0) return NO_LINKS;
+  return { kind: "copy", place: copy.place, parts: copy.parts, ...version(copy.place) };
+}
+
+/**
+ * The words above a card's tiles: which copy they open and whose work it is, by its version where
+ * an earlier one was accepted (a Draft's dev copy, "Draft · Lark's work"), or which version its
+ * preview builds or runs ("Preview · version 1").
+ */
+export function cardLinksLead(
+  links: Exclude<ChangeCardLinks, { readonly kind: "none" }>,
+  mate: string,
+): string {
+  if (links.place === "draft") {
+    const draft = `${PLACE_WORDS.draft} · ${mate}’s work`;
+    return links.version === undefined || links.version < 2
+      ? draft
+      : `${draft} · version ${String(links.version)}`;
   }
-  if (build?.state === "failed") {
-    const failed =
-      build.parts?.find(({ outcome }) => outcome === "failed")?.part ??
-      build.steps?.find(({ state }) => state === "failed")?.part;
-    return { kind: "failed", place: "preview", parts: [buildPart(failed, MARK.failed)] };
-  }
-  if (open != null) return NO_LINKS;
-  const quiet = runsWithoutAddress(change, runs);
-  return quiet.runs.length === 0
-    ? NO_LINKS
-    : {
-        kind: "copy",
-        place: quiet.slot === "dev" ? "draft" : "preview",
-        parts: quiet.runs.map((run) => tile(run, run.role !== "caller")),
-      };
+  return links.version === undefined
+    ? PLACE_WORDS.preview
+    : `${PLACE_WORDS.preview} · version ${String(links.version)}`;
 }
 
 /**

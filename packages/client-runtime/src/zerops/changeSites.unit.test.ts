@@ -97,8 +97,8 @@ const webUnaddressed = runs.map((run) =>
   run.slot === "preview" && run.part === "webstage" ? withoutAddress(run) : run,
 );
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | const shown = linked.length > 0 ? linked : copy; → const shown = copy;
-it("ZV-CARDLINKS: A change's card links every part of its open copy that has an address, in the report's order with its entry part first, each marked changed or unchanged; while none has one, each part in its state; while its preview builds one building tile, after a failed build the part that did not build, and none once merged; breaks: the card shows one link of several, a caller reads as changed, or a part with no address takes a link's seat", () => {
+// witness: packages/client-runtime/src/zerops/changeSites.ts |         parts: (linked.length > 0 ? linked : matched).map(({ said, run }) => →         parts: matched.map(({ said, run }) =>
+it("ZV-CARDLINKS: A change's card links every part of its open copy that has an address, in the report's order with its entry part first, each marked changed or unchanged; while none has one, each part in its state; while its preview builds, each part keeps its seat, building, with each part its build names; after a failed build each part again, the one that did not build saying so; none once merged; breaks: the card shows one link of several, a caller reads as changed, a part with no address takes a link's seat, or the tiles jump to one as the build starts", () => {
   const open = "open" as const;
   expect(cardLinks({ state: open, open: offering("preview") })).toEqual([
     "copy",
@@ -137,7 +137,11 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
   expect(cardLinks({ state: open, open: null, previewBuild: acceptingPreviewBuild })).toEqual([
     "building",
     "preview",
-    [["app", true, "busy", undefined]],
+    [
+      ["web", false, "busy", undefined],
+      ["api", true, "busy", undefined],
+      ["app", true, "busy", undefined],
+    ],
   ]);
   expect(
     cardLinks({
@@ -149,7 +153,14 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
         steps: [{ part: "apistage", phase: "build", state: "failed" }],
       },
     }),
-  ).toEqual(["failed", "preview", [["api", true, "failed", undefined]]]);
+  ).toEqual([
+    "failed",
+    "preview",
+    [
+      ["web", false, "unknown", undefined],
+      ["api", true, "failed", undefined],
+    ],
+  ]);
   expect(cardLinks({ state: "merged", open: null })).toBe("none");
 });
 
