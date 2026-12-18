@@ -420,8 +420,9 @@ it("HO-HANDOVER: The overview says the Mate builds previews at protocol 5 only w
     });
   expect({
     handover: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-handover"]),
+    noHandover: protocolOf(["previews", "previews-wake", "pools-sleep"]),
     noPools: protocolOf(["previews", "previews-wake", "previews-handover"]),
-  }).toStrictEqual({ handover: 5, noPools: 2 });
+  }).toStrictEqual({ handover: 5, noHandover: 3, noPools: 2 });
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ({ role, count }) → ({ role, count: 1 })
