@@ -373,6 +373,14 @@ const PLANT = {
   rows: PLANT_ROWS,
   services: ["web", "api"],
   replaces: { kind: "release", tag: "v0.4.1" },
+  // The version the field holds is the one the slide names, as the app derives both from one value.
+  version: {
+    value: "0.4.2",
+    onChange: noop,
+    nextPatch: "v0.4.2",
+    tags: ["v0.4.1"],
+    suggestions: [{ tag: "v1.0.0", source: "web/package.json" }],
+  },
   production: {
     at: minutesAgo(60 * 24 * 3),
     frontDoor: {
