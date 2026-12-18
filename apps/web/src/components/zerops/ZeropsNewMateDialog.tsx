@@ -42,7 +42,7 @@ import { Dialog, DialogPopup } from "../ui/dialog";
 import { AddAutomatedMatesForm, type AddAutomatedMatesFormProps } from "./AddAutomatedMatesForm";
 import { automatedSourcesWords } from "./addAutomatedMates.logic";
 import { ProjectAccessDraft, useDraftPeople } from "./projects/ProjectPeople";
-import { ZeropsCreditForecast } from "./ZeropsCreditForecast";
+import { ProjectLimit } from "./ZeropsCreditForecast";
 import { ZeropsEnvironmentCreationDialog } from "./ZeropsEnvironmentCreationDialog";
 import { creationRecipe, recipeChangeView } from "./ZeropsEnvironmentCreationDialog.logic";
 import { newMateProject } from "./ZeropsNewMateHost.logic";
@@ -147,10 +147,6 @@ export function NewMateDialog({
       : door.kind === "closed"
         ? door
         : undefined;
-  const forecast =
-    activeOrganization === null ? undefined : (
-      <ZeropsCreditForecast organizationId={activeOrganization.id} />
-    );
 
   /**
    * Starts one Mate's Add: one Create at HQ, whose birth HQ runs, so the dialog gives way at once
@@ -221,93 +217,101 @@ export function NewMateDialog({
   // that takes no Mate now says why as New Mate does.
   if (again?.automated === true && closed === undefined)
     return (
-      <AutomatedMatesDialog
-        again={again}
-        forecast={forecast}
-        groupId={group.groupId}
-        groupName={group.name}
-        keyState={automatedKey}
-        onCancel={dismiss}
-        onCreate={(choice) => {
-          // Each comes up in the menu and the project's pool; the person stays where they are.
-          for (const mate of choice.mates)
-            begin({
-              name: mate.name,
-              face: mate.face,
-              withAgent: true,
-              recipe: choice.recipe,
-              userRoles: choice.userRoles,
-              automated: true,
-            });
-          dismiss();
-        }}
-        onOpenKeySettings={() => {
-          // The dialog gives way to where the key is set.
-          dismiss();
-          void navigate({ to: "/settings/automation" });
-        }}
-        propose={(names) =>
-          generateBotName([...taken.names, ...names], (bytes) => crypto.getRandomValues(bytes))
-        }
-        recipe={recipe}
-        takenBotNames={taken}
-        tintFor={(name) =>
-          again.botName !== undefined && name === again.botName
-            ? again.tint
-            : newMateTint(candidates, name)
-        }
-      />
+      <ProjectLimit organizationId={activeOrganization?.id ?? null}>
+        {(forecast) => (
+          <AutomatedMatesDialog
+            again={again}
+            forecast={forecast}
+            groupId={group.groupId}
+            groupName={group.name}
+            keyState={automatedKey}
+            onCancel={dismiss}
+            onCreate={(choice) => {
+              // Each comes up in the menu and the project's pool; the person stays where they are.
+              for (const mate of choice.mates)
+                begin({
+                  name: mate.name,
+                  face: mate.face,
+                  withAgent: true,
+                  recipe: choice.recipe,
+                  userRoles: choice.userRoles,
+                  automated: true,
+                });
+              dismiss();
+            }}
+            onOpenKeySettings={() => {
+              // The dialog gives way to where the key is set.
+              dismiss();
+              void navigate({ to: "/settings/automation" });
+            }}
+            propose={(names) =>
+              generateBotName([...taken.names, ...names], (bytes) => crypto.getRandomValues(bytes))
+            }
+            recipe={recipe}
+            takenBotNames={taken}
+            tintFor={(name) =>
+              again.botName !== undefined && name === again.botName
+                ? again.tint
+                : newMateTint(candidates, name)
+            }
+          />
+        )}
+      </ProjectLimit>
     );
   return (
-    <ZeropsEnvironmentCreationDialog
-      access={(onChange, mate = "") => (
-        <ProjectAccessDraft
-          addLabel="Add people to this Mate"
-          groupId={group.groupId}
-          kind="mate"
-          label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
-          look="page"
-          onChange={onChange}
+    <ProjectLimit organizationId={activeOrganization?.id ?? null}>
+      {(forecast) => (
+        <ZeropsEnvironmentCreationDialog
+          access={(onChange, mate = "") => (
+            <ProjectAccessDraft
+              addLabel="Add people to this Mate"
+              groupId={group.groupId}
+              kind="mate"
+              label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
+              look="page"
+              onChange={onChange}
+            />
+          )}
+          {...(forecast === undefined ? {} : { forecast })}
+          closed={closed}
+          // The Mate's own name, its project's built from it: started over, the name it was asked with.
+          askedName={again?.botName}
+          defaultName={defaultBotName}
+          defaultTintFor={(name) =>
+            again?.botName !== undefined && name === again.botName
+              ? again.tint
+              : newMateTint(candidates, name)
+          }
+          defaultShapeFor={(name) =>
+            again?.botName !== undefined && name === again.botName ? again.shape : undefined
+          }
+          defaultWithAgent
+          groupName={group.name}
+          // Add lands on the new Mate's page, which takes the focus.
+          landsElsewhere
+          onCancel={dismiss}
+          onCreate={(choice) => {
+            const id = begin(choice);
+            if (id === null) return;
+            dismiss();
+            void navigate(newProjectView(id));
+          }}
+          onDoorAction={onDoorAction}
+          onOpenChange={(open) => {
+            if (!open) dismiss();
+          }}
+          open
+          proposeAnotherName={(current) =>
+            generateBotName([...taken.names, current], (bytes) => crypto.getRandomValues(bytes))
+          }
+          role="dev"
+          takenBotNames={taken}
+          tier={recipe.tier}
+          recipe={creationRecipe(recipe)}
+          tierServices={recipe.services}
         />
       )}
-      {...(forecast === undefined ? {} : { forecast })}
-      closed={closed}
-      // The Mate's own name, its project's built from it: started over, the name it was asked with.
-      askedName={again?.botName}
-      defaultName={defaultBotName}
-      defaultTintFor={(name) =>
-        again?.botName !== undefined && name === again.botName
-          ? again.tint
-          : newMateTint(candidates, name)
-      }
-      defaultShapeFor={(name) =>
-        again?.botName !== undefined && name === again.botName ? again.shape : undefined
-      }
-      defaultWithAgent
-      groupName={group.name}
-      // Add lands on the new Mate's page, which takes the focus.
-      landsElsewhere
-      onCancel={dismiss}
-      onCreate={(choice) => {
-        const id = begin(choice);
-        if (id === null) return;
-        dismiss();
-        void navigate(newProjectView(id));
-      }}
-      onDoorAction={onDoorAction}
-      onOpenChange={(open) => {
-        if (!open) dismiss();
-      }}
-      open
-      proposeAnotherName={(current) =>
-        generateBotName([...taken.names, current], (bytes) => crypto.getRandomValues(bytes))
-      }
-      role="dev"
-      takenBotNames={taken}
-      tier={recipe.tier}
-      recipe={creationRecipe(recipe)}
-      tierServices={recipe.services}
-    />
+    </ProjectLimit>
   );
 }
 

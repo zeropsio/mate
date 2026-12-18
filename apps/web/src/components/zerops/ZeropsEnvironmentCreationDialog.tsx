@@ -99,7 +99,7 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly people?: DraftPeople | undefined;
   /** Opens the change that adds the project's setup files, where one waits to be merged. */
   readonly onSetupChange?: (() => void) | undefined;
-  /** The line on Zerops' project limit before Create (`ZeropsCreditForecast`); absent, none. */
+  /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
   readonly git?:
     | Omit<GitEnvironmentFormProps, "groupName" | "tier" | "defaultName" | "onCancel" | "onBack">
@@ -191,6 +191,7 @@ function EnvironmentSheet(
     people: props.people,
   });
   const held = submit.kind === "held" ? submit.reason : undefined;
+  const limited = (props.forecast ?? null) !== null;
   const gitOffered = props.git?.offered.add === true;
   return (
     <form
@@ -198,7 +199,7 @@ function EnvironmentSheet(
       data-zerops-surface="environment-destination-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (submit.kind === "create") props.onCreate(submit.choice);
+        if (submit.kind === "create" && !limited) props.onCreate(submit.choice);
       }}
     >
       <DialogHeader>
@@ -245,6 +246,7 @@ function EnvironmentSheet(
               </>
             )}
           </div>
+          {props.forecast}
         </div>
       </DialogPanel>
       <DialogFooter>
@@ -262,7 +264,7 @@ function EnvironmentSheet(
             ) : null}
           </div>
         )}
-        <Button disabled={held !== undefined} type="submit">
+        <Button disabled={held !== undefined || limited} type="submit">
           Add stage
         </Button>
       </DialogFooter>
@@ -295,6 +297,7 @@ function EnvironmentForm({
     [what, tier, tierServices, recipe],
   );
   const held = creationRecipeHold(recipe);
+  const limited = (forecast ?? null) !== null;
   const [name, setName] = useState(defaultName);
   const [withAgent, setWithAgent] = useState(defaultWithAgent);
   // The best option on offer is the default, and it improves the moment the
@@ -316,7 +319,7 @@ function EnvironmentForm({
       onSubmit={(event) => {
         event.preventDefault();
         setSubmitted(true);
-        if (hasCreationErrors(errors)) return;
+        if (hasCreationErrors(errors) || limited) return;
         const option = options.find((entry) => entry.id === recipeId);
         if (option === undefined) return;
         onCreate({
@@ -420,7 +423,7 @@ function EnvironmentForm({
         <Button onClick={onBack ?? onCancel} type="button" variant="ghost">
           {onBack === undefined ? "Cancel" : "Back"}
         </Button>
-        <Button disabled={held !== undefined} type="submit">
+        <Button disabled={held !== undefined || limited} type="submit">
           Add {what} to {groupName}
         </Button>
       </DialogFooter>

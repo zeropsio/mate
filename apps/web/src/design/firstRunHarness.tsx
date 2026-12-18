@@ -42,6 +42,7 @@ import {
   SidebarProvider,
 } from "~/components/ui/sidebar";
 import { NoMateProjects } from "~/components/zerops/NoMateProjects";
+import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { FirstRunView } from "~/components/zerops/projects/FirstRun";
 import { SidebarFirstRunHint } from "~/components/zerops/SidebarFirstRunHint";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
@@ -57,6 +58,8 @@ const ROLE = params.get("role");
 const NEW_PROJECT_WHY =
   params.get("state") === "cannot-create" ? ASK_TO_CREATE_PROJECTS : undefined;
 const STATE = params.get("state");
+// An unverified organization holding this many projects; at 2, Zerops' limit (`creditForecast`).
+const UNVERIFIED = params.get("unverified");
 const OPENS_AT = STATE === "project" || STATE === "edit" ? STATE : "meet";
 const CREATES = NEW_PROJECT_WHY === undefined && ROLE !== "reader" && ROLE !== "guest";
 const NO_MATE = <NoMateProjects count={params.get("state") === "kept" ? 1 : 0} />;
@@ -159,6 +162,14 @@ function Harness() {
               ),
               closed: undefined,
               creating: false,
+              forecast:
+                // As the projection answers: only at the limit.
+                UNVERIFIED === null || Number(UNVERIFIED) < 2 ? null : (
+                  <CreditForecastLine
+                    forecast={{ projects: Number(UNVERIFIED), limit: 2 }}
+                    organizationId="acme-org"
+                  />
+                ),
               defaultBotName: "Quinn",
               defaultTintFor: (name) => newMateTint([], name),
               locationError: null,

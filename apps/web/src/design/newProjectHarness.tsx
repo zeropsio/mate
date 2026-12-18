@@ -198,7 +198,6 @@ function Harness() {
                   ? { reason: refusedProject.reason, startAgain: () => setRefused(false) }
                   : undefined,
                 defaultBotName: "Quinn",
-                limitReached: UNVERIFIED !== null && Number(UNVERIFIED) >= 2,
                 forecast:
                   // As the projection answers: only at the limit (`creditForecast`).
                   UNVERIFIED === null || Number(UNVERIFIED) < 2 ? undefined : (

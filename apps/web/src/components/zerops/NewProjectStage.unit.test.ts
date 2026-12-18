@@ -80,10 +80,13 @@ it("MN-ACCESS-KEPT: Who a person chose in New project's access stays chosen thro
   expect(page.given.held?.chosen).toBe(developerHidden);
 });
 
-// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | input.limitReached === true || → false ||
+// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | (limited && ended?.startAgain === undefined) || → false ||
 it("MN-LIMIT-HOLDS: New project holds Start while the organization holds as many projects as Zerops lets an unverified one, and Enter makes nothing then; below the limit Start is offered; breaks: a Create Zerops is certain to refuse is sent", () => {
   let created = 0;
-  const full = stage({ limitReached: true, onCreate: () => (created += 1) });
+  const full = stage({
+    forecast: "It holds 2, so Zerops will refuse this one.",
+    onCreate: () => (created += 1),
+  });
   act(() =>
     full.root
       .find((node) => node.type === "input" && node.props.id !== undefined && node.props.onChange)
@@ -95,5 +98,18 @@ it("MN-LIMIT-HOLDS: New project holds Start while the organization holds as many
   act(() => view?.unmount());
 
   view = undefined;
-  expect(stage({ limitReached: false }).startDisabled()).toBe(false);
+  expect(stage({ forecast: null }).startDisabled()).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | if (limited) return; → ;
+it("MN-LIMIT-RETRY: A Create Zerops refused for credit offers no Try again while the organization is still at its limit, and Enter sends nothing again; breaks: a refusal certain to repeat is sent again", () => {
+  let sent = 0;
+  const page = stage({
+    forecast: "It holds 2, so Zerops will refuse this one.",
+    retry: { reason: "This organization needs credit.", send: () => (sent += 1) },
+  });
+  page.submit();
+  expect(sent).toBe(0);
+  const again = page.root.find((node) => node.type === "button" && text(node) === "Try again");
+  expect(again.props.disabled).toBe(true);
 });

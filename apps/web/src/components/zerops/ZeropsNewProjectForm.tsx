@@ -100,11 +100,9 @@ export interface NewProjectFormInput {
   readonly onCreate: (choice: NewProjectChoice) => void;
   /** Who will reach its first Mate's project, as people chips; absent, nothing of access. */
   readonly access?: ProjectAccessSlot | undefined;
-  /** The line on Zerops' project limit before Create (`ZeropsCreditForecast`); absent, none. */
+  /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create and
+   * its *Try again* wait, the line saying why and how to verify the organization. */
   readonly forecast?: ReactNode;
-  /** The organization holds as many projects as Zerops lets it unverified: Create waits, the
-   * forecast line saying why and how to verify it. */
-  readonly limitReached?: boolean;
 }
 
 /** What a Create pressed with no project name says, at the name. */
@@ -247,15 +245,16 @@ export function useNewProjectForm(
       recipe: "none",
       waitingOn: submit.kind === "wait" ? submit.on : null,
     }).line;
+  const limited = (input.forecast ?? null) !== null;
   const held =
     creating ||
+    (limited && ended?.startAgain === undefined) ||
     (ended === undefined
       ? nameRefused !== undefined ||
         peopleRefused !== undefined ||
         mateRefused !== undefined ||
         (retry === undefined &&
           (input.loading ||
-            input.limitReached === true ||
             input.locationError !== null ||
             (input.locations.length > 0 && !input.locationId) ||
             submit.kind === "wait"))
@@ -281,6 +280,7 @@ export function useNewProjectForm(
       ended.startAgain?.();
       return;
     }
+    if (limited) return;
     if (retry !== undefined) {
       retry.send();
       return;

@@ -94,7 +94,7 @@ export interface AddAutomatedMatesFormProps {
   readonly people: DraftPeople;
   /** Leaves the dialog for where the organization's key is set (Settings › Automation). */
   readonly onOpenKeySettings?: (() => void) | undefined;
-  /** The line on Zerops' project limit before Add (`ZeropsCreditForecast`); absent, none. */
+  /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Add waits. */
   readonly forecast?: ReactNode;
   readonly onCancel: () => void;
   readonly onCreate: (choice: AutomatedMatesChoice) => void;
@@ -152,14 +152,15 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
       userRoles: people.userRoles,
     });
   };
+  const limited = (props.forecast ?? null) !== null;
   const press = () => {
-    if (people.kind === "failed") return;
+    if (people.kind === "failed" || limited) return;
     setPressed(true);
     if (ready) create();
     else setWaitingPress(submit.kind === "wait" || people.kind === "reading");
   };
   const go = useEffectEvent(create);
-  const goes = waitingPress && ready;
+  const goes = waitingPress && ready && !limited;
   useEffect(() => {
     if (goes) go();
   }, [goes]);
@@ -370,7 +371,7 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
         </Button>
         <Button
           aria-busy={(waitingPress && !failed) || undefined}
-          disabled={people.kind === "failed" || (waitingPress && !failed)}
+          disabled={people.kind === "failed" || (waitingPress && !failed) || limited}
           type="submit"
         >
           {addAutomatedButton(count)}

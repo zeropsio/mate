@@ -98,7 +98,7 @@ interface ZeropsNewMateFormProps {
   readonly onCreate: (choice: NewMateChoice) => void;
   /** Who will reach its project, as people chips; absent, the form says nothing of access. */
   readonly access?: ProjectAccessSlot | undefined;
-  /** The line on Zerops' project limit before Create (`ZeropsCreditForecast`); absent, none. */
+  /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
 }
 
@@ -185,6 +185,7 @@ export function ZeropsNewMateForm({
     waitingOn: submit.kind === "wait" && (waiting || (pressed && bot === "")) ? submit.on : null,
   });
   const refused = pressed && submit.kind === "refuse" ? submit.error : undefined;
+  const limited = (forecast ?? null) !== null;
   const error = closed === undefined ? refused : undefined;
   const action = closed?.action;
   const line =
@@ -210,7 +211,7 @@ export function ZeropsNewMateForm({
     });
   };
   const press = () => {
-    if (closed !== undefined) return;
+    if (closed !== undefined || limited) return;
     setPressed(true);
     if (submit.kind === "create") create(submit.recipe);
     else setPressedFor(submit.kind === "wait" && bot !== "" ? recipe : null);
@@ -221,6 +222,7 @@ export function ZeropsNewMateForm({
   // so, and waits for another press. A name refused meanwhile is said instead.
   const goes =
     closed === undefined &&
+    !limited &&
     pressedFor !== null &&
     submit.kind === "create" &&
     (submit.recipe.kind === "tier" || pressedFor === "none");
@@ -425,7 +427,7 @@ export function ZeropsNewMateForm({
                 <Button
                   aria-busy={waiting || undefined}
                   className="w-full"
-                  disabled={waiting || shuffle.rolling}
+                  disabled={waiting || shuffle.rolling || limited}
                   size="lg"
                   type="submit"
                 >

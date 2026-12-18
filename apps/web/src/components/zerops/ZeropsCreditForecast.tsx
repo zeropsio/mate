@@ -5,11 +5,14 @@
  * account by buying $10 in credits to receive an additional $50 in promo credits"; its e-mail
  * verification is a separate thing). Said only where the organization's record and its projects say
  * it is unverified and already holds its limit, so Zerops would refuse this one; below the limit,
- * nothing. New project then holds Create (`limitReached`). Credit is offered in HQ only to someone
+ * nothing. Every create form given the line holds its Create while it stands: no press reaches a
+ * refusal Zerops is certain of. Credit is offered in HQ only to someone
  * who may edit the organization's finances; anyone else is told to ask an owner.
  */
-import { hqCreditUrl } from "~/zerops/hqCredit";
+import type { ReactNode } from "react";
+
 import { useCreditForecast } from "~/zerops/useCreditForecast";
+import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 
 import { InlineButton } from "../ui/button";
@@ -23,10 +26,23 @@ export function creditForecastWords({ projects, limit }: CreditForecastAnswer): 
 /** What the forecast answers of an unverified organization at its limit: its projects and the limit. */
 type CreditForecastAnswer = { readonly projects: number; readonly limit: number };
 
-export function ZeropsCreditForecast({ organizationId }: { readonly organizationId: string }) {
+/**
+ * Zerops' project limit for a create form: `children` are given the line where the organization
+ * is at it, and the form holds its Create while the line stands; below it, `undefined`.
+ */
+export function ProjectLimit({
+  organizationId,
+  children,
+}: {
+  readonly organizationId: string | null;
+  readonly children: (line: ReactNode | undefined) => ReactNode;
+}) {
   const forecast = useCreditForecast(organizationId);
-  if (forecast === null) return null;
-  return <CreditForecastLine forecast={forecast} organizationId={organizationId} />;
+  return children(
+    forecast === null || organizationId === null ? undefined : (
+      <CreditForecastLine forecast={forecast} organizationId={organizationId} />
+    ),
+  );
 }
 
 /** The line itself, for a dialog that reads the limit before it opens (`useCreditForecastRead`). */

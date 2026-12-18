@@ -18,7 +18,7 @@ import { useSheetProject, useStageSheet } from "./useStageSheet";
 import { DialogPopup } from "../ui/dialog";
 import { GitEnvironmentForm } from "./GitEnvironmentForm";
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
-import { ZeropsCreditForecast } from "./ZeropsCreditForecast";
+import { ProjectLimit } from "./ZeropsCreditForecast";
 import { ZeropsEnvironmentCreationDialog } from "./ZeropsEnvironmentCreationDialog";
 import { PutLiveElsewhere, PutLiveSheet } from "./PutLiveSheet";
 import { StageSheet } from "./StageSheet";
@@ -52,58 +52,62 @@ export function SetUpYourselfForm({
   const { group } = entry;
   const members = entry.environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }]));
   return (
-    <ZeropsEnvironmentCreationDialog
-      access={(onChange) => (
-        <ProjectAccessDraft
-          groupId={groupId}
-          kind="stage"
-          label="Project access"
-          onChange={onChange}
+    <ProjectLimit organizationId={orgId}>
+      {(forecast) => (
+        <ZeropsEnvironmentCreationDialog
+          access={(onChange) => (
+            <ProjectAccessDraft
+              groupId={groupId}
+              kind="stage"
+              label="Project access"
+              onChange={onChange}
+            />
+          )}
+          defaultName={proposedEnvironmentName({
+            groupName: group.name,
+            roleLabel: "stage",
+            taken: members.map(({ item }) => item.project.name),
+          })}
+          defaultTintFor={(name) => newMateTint(candidates, name)}
+          defaultWithAgent={defaultAgentForRole("stage")}
+          forecast={forecast}
+          git={git === undefined ? undefined : { ...git, onAdded: close }}
+          groupName={group.name}
+          onCancel={close}
+          onCreate={(choice) => {
+            close();
+            void create({ group, environments: members, role: "stage", choice }).then((run) => {
+              if (run.kind === "refused" && run.reason !== null)
+                noticeDoor.add({ type: "error", title: run.reason });
+            });
+          }}
+          onOpenChange={(open) => {
+            if (!open) close();
+          }}
+          onRecipeRetry={recipe.reread}
+          onSetupChange={
+            change === undefined
+              ? undefined
+              : () => {
+                  close();
+                  openReview({
+                    kind: "change",
+                    groupId,
+                    number: change.number,
+                  });
+                }
+          }
+          open
+          people={people}
+          recipe={creationRecipe(recipe)}
+          recipeRereading={recipe.rereading}
+          role="stage"
+          takenBotNames={taken}
+          tier={recipe.tier}
+          tierServices={recipe.services}
         />
       )}
-      defaultName={proposedEnvironmentName({
-        groupName: group.name,
-        roleLabel: "stage",
-        taken: members.map(({ item }) => item.project.name),
-      })}
-      defaultTintFor={(name) => newMateTint(candidates, name)}
-      defaultWithAgent={defaultAgentForRole("stage")}
-      forecast={orgId === null ? undefined : <ZeropsCreditForecast organizationId={orgId} />}
-      git={git === undefined ? undefined : { ...git, onAdded: close }}
-      groupName={group.name}
-      onCancel={close}
-      onCreate={(choice) => {
-        close();
-        void create({ group, environments: members, role: "stage", choice }).then((run) => {
-          if (run.kind === "refused" && run.reason !== null)
-            noticeDoor.add({ type: "error", title: run.reason });
-        });
-      }}
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-      onRecipeRetry={recipe.reread}
-      onSetupChange={
-        change === undefined
-          ? undefined
-          : () => {
-              close();
-              openReview({
-                kind: "change",
-                groupId,
-                number: change.number,
-              });
-            }
-      }
-      open
-      people={people}
-      recipe={creationRecipe(recipe)}
-      recipeRereading={recipe.rereading}
-      role="stage"
-      takenBotNames={taken}
-      tier={recipe.tier}
-      tierServices={recipe.services}
-    />
+    </ProjectLimit>
   );
 }
 

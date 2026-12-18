@@ -315,7 +315,6 @@ export function useNewProjectAnswer(): NewProjectAnswer {
           held={held}
         />
       ),
-      limitReached: limit.forecast !== null,
       forecast:
         limit.forecast === null ? null : (
           <CreditForecastLine forecast={limit.forecast} organizationId={activeOrganization.id} />
