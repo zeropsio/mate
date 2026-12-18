@@ -2,14 +2,14 @@
 
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { ChevronsRightIcon, GlobeIcon } from "lucide-react";
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 
 import { cn } from "~/lib/utils";
 
 import { SLIDE_CONFIRM_KEYS, slideConfirmNext } from "./slide-confirm.logic";
 import { Spinner } from "./spinner";
 
-/** The dots between the words and the globe, lit one after another toward it. */
+/** The dots between the words and the globe: brighter toward it, a swell running along them. */
 const DOTS = Array.from({ length: 7 }, (_, index) => index);
 
 /**
@@ -51,7 +51,7 @@ export function SlideGo({
   if (busyLabel !== undefined)
     return (
       <div
-        className="flex h-13 items-center justify-center gap-2.5 rounded-full bg-slide text-body font-medium text-slide-foreground"
+        className="flex h-13 items-center justify-center gap-2.5 rounded-card bg-slide text-body text-slide-foreground"
         data-slot="slide-go"
         role="status"
       >
@@ -95,7 +95,7 @@ export function SlideGo({
       value={position * 100}
     >
       <SliderPrimitive.Control
-        className="block h-13 w-full touch-none rounded-full bg-slide px-1.5 text-slide-foreground select-none"
+        className="block h-13 w-full touch-none rounded-card bg-slide px-1.5 text-slide-foreground select-none"
         onPointerDown={onPointerDown}
       >
         <SliderPrimitive.Track className="relative h-full w-full">
@@ -104,13 +104,18 @@ export function SlideGo({
             className="pointer-events-none absolute inset-0 flex items-center gap-3 ps-19 pe-10"
             style={{ opacity: 1 - position * 1.4 }}
           >
-            <span className="text-body font-medium whitespace-nowrap">{words}</span>
-            <span className="flex min-w-0 flex-1 items-center justify-evenly">
+            <span className="text-body whitespace-nowrap">{words}</span>
+            <span className="flex min-w-0 flex-1 items-center justify-evenly overflow-hidden py-1">
               {DOTS.map((dot) => (
                 <span
-                  className="size-1 rounded-full bg-current opacity-30 group-data-disabled/slide-go:animate-none motion-safe:animate-slide-dot"
+                  className="size-1 shrink-0 rounded-full bg-current opacity-(--dot-rest) group-data-disabled/slide-go:animate-none motion-safe:animate-slide-dot"
                   key={dot}
-                  style={{ animationDelay: `${String(dot * 110)}ms` }}
+                  style={
+                    {
+                      "--dot-rest": String(0.25 + (dot / (DOTS.length - 1)) * 0.55),
+                      animationDelay: `${String(dot * 90)}ms`,
+                    } as CSSProperties
+                  }
                 />
               ))}
             </span>
@@ -122,7 +127,7 @@ export function SlideGo({
           <SliderPrimitive.Thumb
             aria-label={label}
             className={cn(
-              "flex h-10 w-16 cursor-grab items-center justify-center rounded-full bg-slide-handle text-slide shadow-sm outline-none transition-[inset-inline-start] duration-260 ease-out-strong group-data-disabled/slide-go:cursor-not-allowed group-data-dragging/slide-go:cursor-grabbing group-data-dragging/slide-go:transition-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-popover motion-reduce:transition-none",
+              "flex h-10 w-16 cursor-grab items-center justify-center rounded-control bg-slide-handle text-slide shadow-sm outline-none transition-[inset-inline-start] duration-260 ease-out-strong group-data-disabled/slide-go:cursor-not-allowed group-data-dragging/slide-go:cursor-grabbing group-data-dragging/slide-go:transition-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-popover motion-reduce:transition-none",
             )}
             data-slot="slide-go-handle"
             getAriaValueText={() => "Not yet"}

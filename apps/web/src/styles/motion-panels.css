@@ -75,10 +75,16 @@
   }
 }
 
-/* The dots on a slide's track light one after another toward its end (`SlideGo`). */
+/* A swell runs along a slide's dots toward its end, each growing and lighting as it passes
+   (`SlideGo`). */
 @keyframes slide-dot {
-  30% {
+  25% {
     opacity: 1;
+    transform: scale(1.5);
+  }
+  55%,
+  100% {
+    transform: scale(1);
   }
 }
 
