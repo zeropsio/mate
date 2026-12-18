@@ -63,6 +63,13 @@ const controlVariants = cva(
         secondary:
           "[--control-icon-color:var(--contrast-muted-foreground)] border-input bg-popover text-foreground shadow-xs/5 [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [:is(:disabled,[aria-disabled=true])]:bg-muted [:is(:disabled,[aria-disabled=true])]:text-muted-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)]",
         /**
+         * `secondary` standing back: a hairline and no ground or lift of its own, for a press beside
+         * lit ones that matters less (a part a change brings along unchanged); under the pointer it
+         * lights on the item's hover ground.
+         */
+        outline:
+          "[--control-icon-color:var(--contrast-muted-foreground)] border-foreground/12 bg-transparent text-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-item-hover",
+        /**
          * A quiet tool: under the pointer it lights on the item's hover ground (`bg-item-hover`), a
          * step of the ink over whatever it stands on, so it shows alike on a page, a card, a well
          * and a menu; as a menu's trigger it keeps that ground while its popup is open.
@@ -114,7 +121,7 @@ const controlVariants = cva(
     },
     compoundVariants: [
       {
-        variant: ["secondary", "sidebar"],
+        variant: ["secondary", "outline", "sidebar"],
         // A disabled tooltip trigger keeps its hover target and shares the disabled button's ink.
         class: "disabled:opacity-48 aria-disabled:opacity-48",
       },
