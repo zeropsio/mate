@@ -101,21 +101,7 @@ export const standingLiterals = {
     stopAndDrop,
     false,
   ),
-  // HQ's stage check of a described revision (a Preview build of origin `describe`): Accept waits.
-  checkingBuilding: {
-    ...draft({ kind: "checking", reason: "building" }, stopAndDrop, false),
-    next: { who: "mate", move: "build-preview" },
-  },
-  checkingOffline: draft(
-    { kind: "checking", reason: "waiting", wait: "offline" },
-    stopAndDrop,
-    false,
-  ),
   failed: draft({ kind: "failed" }, acceptAndDrop, true),
-  stageCheckFailed: {
-    ...draft({ kind: "failed" }, ["drop"], false),
-    next: { who: "mate", move: "describe" },
-  },
   ruleStopped: draft({ kind: "rule-stopped" }, acceptAndDrop, true),
   ruleStoppedWithResume: draft({ kind: "rule-stopped" }, ["accept", "try-again", "drop"], true),
   blockedBaseNotAccepted: draft({ kind: "blocked", reason: "base not accepted" }, ["drop"], true),
@@ -141,8 +127,8 @@ export const standingLiterals = {
   sendingPending: change({ kind: "sending", reason: "pending" }, reviewAndDrop, false),
   sendingBehind: change({ kind: "sending", reason: "behind" }, reviewAndDrop, false),
   sendingDiverged: change({ kind: "sending", reason: "diverged" }, reviewAndDrop, false),
-  conflictAuthor: change({ kind: "conflict" }, ["review", "ask-mate", "drop"], true),
-  conflictWith: change({ kind: "conflict", with: 12 }, ["review", "ask-mate", "drop"], true),
+  conflictAuthor: change({ kind: "conflict" }, ["review", "send-back", "drop"], true),
+  conflictWith: change({ kind: "conflict", with: 12 }, ["review", "send-back", "drop"], true),
   conflictWaiting: {
     ...change({ kind: "conflict", notice: "waiting" }, reviewAndDrop, false),
     next: { who: "mate", move: "merge-main" },
@@ -305,8 +291,7 @@ export function navigationStandingLiteral(
     move === "rebuild" ||
     move === "reconnect" ||
     move === "disconnect" ||
-    move === "unarchive" ||
-    move === "ask-mate"
+    move === "unarchive"
       ? move
       : "review";
   const lifecycle = answer.standing?.change?.kind;
@@ -1228,6 +1213,15 @@ export const overviewStandingLiterals = {
     {
       ...colours,
       ...standingLiterals.githubWaitChecks,
+      // HQ names a failed required check; the pull request's aggregate decides nothing.
+      standing: {
+        ...standingLiterals.githubWaitChecks.standing,
+        change: {
+          kind: "github-wait",
+          reason: "checks",
+          requiredChecks: [{ repo: "web", name: "build", state: "failed" }],
+        },
+      },
       repos: [
         {
           ...changeRepoLiteral("web", overviewHead),

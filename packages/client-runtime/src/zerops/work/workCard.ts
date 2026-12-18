@@ -23,7 +23,9 @@ import type { StandingReader } from "../standingReader.ts";
 import { taskWorkStep, taskWorkWord, type TaskStatus } from "./taskWork.ts";
 import {
   WORK_ASK_PRESSES,
+  previewCheckRuns,
   workBuildFailed,
+  type ClashTurn,
   type WorkStep,
   type WorkStepPress,
 } from "./workStep.ts";
@@ -305,8 +307,6 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
   accept: "accept-draft",
   "accept-merge": "accept-draft",
   merge: "merge",
-  // HQ asks the reader to have the Mate bring main in: its write, which tells the Mate.
-  "ask-mate": "ask-mate",
 };
 
 /** The acts that free a change GitHub holds (C13), by the step's press. */
@@ -382,8 +382,7 @@ export function workHold(
   const failed = step.tone === "failed" && step.cell !== "D7";
   // Brought over before the Preview existed (C10-not-yet), it never ran there: nothing failed, yet
   // it holds the change short of its merge until an Accept puts it there.
-  if (!failed && act !== "ask-to-fix" && act !== "ask-mate" && step.cell !== "C10-not-yet")
-    return undefined;
+  if (!failed && act !== "ask-to-fix" && step.cell !== "C10-not-yet") return undefined;
   const review = holdReviewPress(step.primary);
   return {
     word,
@@ -641,6 +640,10 @@ export interface WorkChangeFacts {
   readonly mayDrop?: boolean | undefined;
   /** HQ offers the reader Let it try again on it. */
   readonly mayTryAgain?: boolean | undefined;
+  /** HQ offers the reader Send back on it, "Ask ‹Mate› to change it" (`may`). */
+  readonly maySendBack?: boolean | undefined;
+  /** Its head clashes with main (`copyStanding`), and whose turn it is (`clashTurn`). */
+  readonly clashes?: ClashTurn | undefined;
   /** HQ offers the reader Stop on its open build (`may`). */
   readonly mayStop?: boolean | undefined;
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
@@ -700,6 +703,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     process: "work",
     ...frame,
     liveStop: workLiveStop(state, change.reach),
+    ...(change.maySendBack === true ? { maySendBack: true as const } : {}),
+    ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.setup === true
       ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }
@@ -709,19 +714,14 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const accepted = acceptedOf(record, change);
   const reaccepted = changedSinceAccept(record, change);
   const stopped = checkStopped(record, change);
-  const checkRuns = previewRuns(record);
+  const checkRuns = previewCheckRuns(record);
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.nextRelease);
   const others = nextReleaseOthers(change.nextRelease?.release?.carries, change.number);
   // A check runs where HQ says one does (the Accept's answer, an open build) or one of its parts is
   // under way; with no build at all its one part only waits, and nothing runs.
-  // HQ's stage check of a described revision is the Draft's, never an accepted version's check.
-  const stageChecking = record.standing?.draft?.kind === "checking";
-  const { checkFrom } = runningCheck(record);
-  const describing = stageChecking || record.previewBuild?.origin === "describe";
-  const checking =
-    checkRuns || (!describing && change.check.some((part) => part.state === "running"));
+  const checking = checkRuns || change.check.some((part) => part.state === "running");
   switch (state) {
     // A work HQ has not stood anywhere draws no stop and no step.
     case undefined:
@@ -783,15 +783,6 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
               ? {}
               : { includes: change.includes }),
             ...(change.hold?.failed === true ? { hold: change.hold } : {}),
-            ...(stageChecking
-              ? {
-                  stageCheck: {
-                    check: change.check,
-                    ...(checkFrom === undefined ? {} : { checkFrom }),
-                    ...(change.mayStop === true ? { mayStop: true } : {}),
-                  },
-                }
-              : {}),
           };
     case "checked":
       // HQ calls a work checked from its Accept on: while its Preview check runs it stands at
@@ -845,17 +836,17 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           : {}),
       };
     case "live":
-      return change.live === undefined
-        ? null
-        : {
-            ...work,
-            step,
-            at: "live",
-            ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
-            ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
-            ...(stage === undefined ? {} : { stage }),
-            live: change.live,
-          };
+      // HQ's Work state is the verdict: live work stands live whether or not HQ names the release
+      // that carried it (`liveIn` null).
+      return {
+        ...work,
+        step,
+        at: "live",
+        ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
+        ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(stage === undefined ? {} : { stage }),
+        ...(change.live === undefined ? {} : { live: change.live }),
+      };
   }
 }
 
@@ -976,35 +967,22 @@ export function openedPullRequest(
 }
 
 /**
- * The check that runs: its build's start, whose main moved where HQ checks it again, and whether its
- * build still waits queued.
+ * The check that runs: its build's start, whether HQ builds it again because main moved, and
+ * whether its build still waits queued.
  */
 function runningCheck(change: WorkChangeRecord): {
   checkFrom?: string;
-  mainMoved?: string;
+  rebuilding?: true;
   queued?: true;
 } {
   const build = change.previewBuild;
-  const moved = change.standing?.change;
   return {
     ...(build !== undefined && (build.state === "queued" || build.state === "building")
       ? { checkFrom: build.at }
       : {}),
     ...(build?.state === "queued" ? { queued: true as const } : {}),
-    ...(moved?.kind === "rebuilding" && moved.repo !== undefined ? { mainMoved: moved.repo } : {}),
+    ...(change.standing?.change?.kind === "rebuilding" ? { rebuilding: true as const } : {}),
   };
-}
-
-/**
- * Whether its Accept's or a Rebuild's Preview check is under way: HQ stands its Draft at accepting
- * (from the Accept's own answer on, before any build exists), or its build is queued or building.
- * Never HQ's stage check of a Draft (`describe`).
- */
-function previewRuns(change: WorkChangeRecord): boolean {
-  const build = change.previewBuild;
-  if (build?.origin === "describe") return change.standing?.draft?.kind === "accepting";
-  const state = build?.state;
-  return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
 }
 
 /**

@@ -641,7 +641,7 @@ export function chatStandingRow(
   const carried = fold?.carried === true ? fold : undefined;
   const { step, ink, status, number, title, button, askToMerge } = line;
   const repository = changeHoldRepo(change) ?? "";
-  const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
+  const label = askToMerge?.label ?? button;
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
   const ended =
@@ -683,7 +683,7 @@ export function chatStandingRow(
         : {
             kind: "review",
             label: review && askToMerge === undefined ? "Review" : (label ?? "Review"),
-            sentence: status.press === "Stop" ? undefined : askToMerge?.sentence,
+            sentence: askToMerge?.sentence,
             target: { kind: "change", groupId, number },
           },
   };

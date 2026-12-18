@@ -5,13 +5,7 @@
  * (`actState`, through the account's operations); a surface keeps no flag and no words of its own,
  * and a press is a dispatch, never a promise to wrap in one.
  */
-import type { ActEnd, ActState } from "@t3tools/client-runtime/data";
-import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
-
-import { useAccountOperationsOptional, type PressIntent } from "./accountOperations";
-import { useSecondsNowMs } from "./useNowMs";
+import type { ActState } from "@t3tools/client-runtime/data";
 
 /** An act's words, declared once with it. */
 export interface ActWords<Result = unknown> {
@@ -77,35 +71,4 @@ export function actView<Result>(
     case "done":
       return { ...ready, line: words.done?.(state.result as Result) ?? null };
   }
-}
-
-const NO_ACT = Atom.make<ActState | null>(null);
-
-/**
- * One act on one intent: its view, and its press. `undefined` where it cannot be sent here (no
- * account, nothing to press). Pressed again while its answer is lost, it asks the owner by the same
- * request id and never starts a second one (`press`).
- */
-export function useAct<Result>(
-  words: ActWords<Result>,
-  end: ActEnd,
-  intent: PressIntent | undefined,
-): { readonly view: ActView; readonly press: () => void } | undefined {
-  const operations = useAccountOperationsOptional();
-  const atom = useMemo(
-    () => (operations === null || intent === undefined ? NO_ACT : operations.actOf(intent, end)),
-    [end, intent, operations],
-  );
-  const state = useAtomValue(atom);
-  const nowMs = useSecondsNowMs(state?.stage === "working");
-  if (operations === null || intent === undefined) return undefined;
-  const view = actView(words, state, nowMs);
-  return {
-    view,
-    press: () => {
-      if (view.busy) return;
-      // Its state is the data layer's; the promise carries nothing a surface reads.
-      operations.press(intent).catch(() => undefined);
-    },
-  };
 }

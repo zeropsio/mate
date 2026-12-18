@@ -291,17 +291,21 @@ it("MN261: The Board holds the author's ready Draft as theirs to review, in its 
   ).toEqual([[draft.number, "Review"]]);
   const { inProgress, inReview } = overviewSections({
     changes: literals.colleague.map((change) =>
-      flowChange(
-        withWork(
-          change.standing?.draft === null
-            ? {
+      change.standing?.draft === null
+        ? {
+            ...flowChange(
+              withWork({
                 ...change,
                 open: { slot: "preview", address: "https://webc1.example.test", state: "running" },
-              }
-            : { ...change, next: { who: ["sam"], move: "accept" } },
-        ),
-        "https://hq.example",
-      ),
+              }),
+              "https://hq.example",
+            ),
+            copyAt: "preview" as const,
+          }
+        : flowChange(
+            withWork({ ...change, next: { who: ["sam"], move: "accept" } }),
+            "https://hq.example",
+          ),
     ),
     mateOf: () => ({ name: "Mate" }),
     reader: {
@@ -1189,7 +1193,11 @@ it("MN554: A ready Draft its Mate is at work on asks nobody: its Board row says 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         tone: mark?.rung ?? "unknown", →         tone: step.cell === "C8" ? "failed" : (mark?.rung ?? "unknown"),
 it("MN555: An open change's Board row stands in the ink its card stands it (its mark), failed only where its card stands failed; breaks: the Board inks a change red that clashes with main for a reader it does not ask, while its card, its token and its pill row stand it In review", () => {
   const clash = changeDetailLiteral(
-    navigationStandingLiteral(5, "Footer links", standingLiterals.conflictReader),
+    navigationStandingLiteral(5, "Footer links", {
+      ...standingLiterals.conflictReader,
+      // HQ tells its Mate at once: bringing main in is its next move.
+      next: { who: "mate", move: "merge-main" },
+    }),
   );
   const failed = changeDetailLiteral(
     navigationStandingLiteral(6, "Contact form", standingLiterals.rebuildFailedReader),
@@ -1197,7 +1205,7 @@ it("MN555: An open change's Board row stands in the ink its card stands it (its 
   const { inReview } = read([clash, failed], "lee");
   expect(inReview.map(({ pull, tone }) => [pull.number, tone])).toEqual([
     [6, "failed"],
-    [5, "quiet"],
+    [5, "busy"],
   ]);
 });
 

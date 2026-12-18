@@ -24,6 +24,7 @@ import { specimenLabel, variantsOf } from "../specimenLabel";
 const VARIANTS = variantsOf<ButtonVariant>({
   primary: true,
   secondary: true,
+  outline: true,
   ghost: true,
   "ghost-muted": true,
   "ghost-aside": true,

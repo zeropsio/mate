@@ -11,14 +11,32 @@
 - An **application** groups related repositories and environments in HQ.
 - An **environment** is a place an application's code runs. A Mate is for development, **stage**
   follows merged work, and **production** runs a release.
+- A change's **affected parts** are the parts it changes (those its Mate states at handover; with
+  none, every part of each repository it touches) and every part whose values (its setups' run and
+  build environment, its vault values) point at an affected part, repeated until none joins, in any
+  repository. An affected part the change does not change is a **caller**; it runs `main`'s code.
+  The Draft's dev copies and the change's previews serve the same affected parts.
 - A change's **preview** runs its latest accepted version in services of the change's own in its
-  Mate's project, one for each part it touches and one for each **caller**, a part of a repository
-  it does not touch that calls a touched part and comes along at `main`. It reaches every other part at
-  that part's **main's preview**, the part's stage, which runs only `main`. Accept starts the
-  **Preview build**; newer work stops the preview until the next Accept, and Merge or Drop deletes
-  it. A change's **Open** is the one place that runs its code now: its Draft's dev copy before
-  Accept and after newer work, its preview after a passing Accept, its main's previews once they
-  have rebuilt with its merge, Production once released; none while that place builds.
+  Mate's project, one for each affected part. It reaches every other part at that part's **main's
+  preview**, the part's stage, which runs only `main`. Only Accept builds the preview, and its
+  build is the change's check; taking an Accept's build ends the change's dev copies. A failed build
+  keeps the Accept: the Mate's repair builds again with no person's press, and its pass is the version
+  Merge lands. A clash with `main` is such a failure: HQ tells the Mate at once, and its merge of
+  `main` is the repair. **Ask <Mate> to change it** (HQ's send back), offered beside Merge in every In
+  review state, withdraws the Accept: the change is In progress again, the composer aims at it, and
+  the preview keeps running until the Mate's next handover, which waits for a new Accept. Newer work after a passing build runs in a new dev copy and stops the preview until the
+  next Accept. When `main` moves under it, the preview builds again on today's `main` by itself and
+  Merge waits for it. Merge or Drop deletes it.
+- A change's **entry parts** are its affected parts that serve HTTP and that no other affected
+  part's values point at: the parts a person opens it through. They differ from the application's
+  front door, below, which HQ puts first in a change's Open whenever the change's runs include it,
+  so a two-way pair (a storefront and its api naming each other) opens at the front door. A change's **Open** is the
+  one place that runs its code now, at that first part: its Draft's dev copies before Accept and
+  after newer work, its preview after a passing Accept, standing whenever the change runs there,
+  with no address while none of its parts has one (building, or nothing serving HTTP); none once it
+  is merged or closed, or while nothing of it runs. The change's card lists every affected part with an address there as
+  its links, each marked as changed by the change or come along unchanged (a caller). Main's
+  previews show only at the Mate's level.
 - **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Drafts, its
   changes' previews and its main's previews. Work moves Dev → Stage → Production.
 - A **dev pool** is the Zerops Swarm service a part's development runs in, beside the part's stage.
@@ -27,7 +45,10 @@
 - A **lease** is one container of a dev pool held for one branch of the part's repository, with that
   branch checked out; `main` is never leased.
 - A **pooled part** is a part of an application whose development runs in a dev pool: its pool and
-  its stage, paired by name. Its first build is zcp's (`zeropsio/zcp:docs/spec-mate.md` §2.8b).
+  its stage, paired by name. Its first build is zcp's (`zeropsio/zcp:docs/spec-mate.md` §2.8b). A
+  part a Draft adds comes with that Draft, its setups and tier entries on the Draft's branch: its
+  pool while it is a Draft, its preview at Accept, its main's preview at Merge, and production with
+  the next release.
 - A **repository** is one codebase's durable history.
 - A project's **code standing** is how its code stands in HQ: in use, asked, kept (nothing placed,
   with code or only setup held), or being deleted.

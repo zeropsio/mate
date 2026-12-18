@@ -38,6 +38,7 @@ const draft: WorkProcess = {
   at: "draft",
   tookMs: 380_000,
   draft: 11,
+  maySendBack: true,
 };
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | look: index === 0 ? "primary" : "secondary", → look: index === 0 ? "secondary" : "primary",

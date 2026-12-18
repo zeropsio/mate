@@ -103,8 +103,10 @@ export const portsLeftFor = (
 /**
  * The crew ports of a pool container a writer holds alone: those the pool declares, else the
  * lowest crew port. No one else runs there, and the port needs no declaration to answer: the
- * project's private network reaches a port a `zerops.yaml` does not list (zcp's `siblingEnv`
- * servers rely on it), and `crew_open_app` reads it on the container's own loopback.
+ * project's private network reaches a port a `zerops.yaml` does not list (a Draft's copies rely
+ * on it: zcp wires each to the others from the parts' values through its one wiring function, and
+ * its tool result says what each reaches in `reaches`), and `crew_open_app` reads it on the
+ * container's own loopback.
  */
 export const ownContainerPorts = (declared: ReadonlyArray<number>): ReadonlyArray<number> =>
   declared.length === 0 ? [CREW_PORT_FLOOR] : declared;

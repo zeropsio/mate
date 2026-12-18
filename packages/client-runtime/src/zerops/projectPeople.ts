@@ -578,15 +578,13 @@ export interface DefaultAccessAction {
   readonly label: string;
 }
 
-const REMOVE_OVERRIDE: DefaultAccessAction = { choice: "remove", label: "Remove override" };
-
 /**
  * The menu of someone whose organization role reaches every project — an owner, an admin, someone
  * who works on or sees every project — as Zerops lets the viewer change it: each level they don't
- * hold, where landing back on their role's own level reads *Remove override*; *Hide this project*
- * for someone who works on or sees every project — never an owner or admin, whom Zerops keeps every
- * project visible to; and *Remove override* on its own where no entry
- * lands back on their role's level. `null` where the viewer may change none of it
+ * hold, where landing back on their role's own level reads *Back to Edit (their role)*; *Hide
+ * this project* for someone who works on or sees every project — never an owner or admin, whom
+ * Zerops keeps every project visible to; and *Back to …* on its own where no entry lands back on
+ * their role's level. `null` where the viewer may change none of it
  * (`mayChangeAccess`).
  */
 export function defaultAccessMenu(input: {
@@ -601,10 +599,16 @@ export function defaultAccessMenu(input: {
 }): ReadonlyArray<DefaultAccessAction> | null {
   if (!mayChangeAccess(input)) return null;
   const base = levelOf(input.memberRole);
+  // Someone whose role reaches no project has no role's level to go back to.
+  if (base === null) return [];
+  const backToRole: DefaultAccessAction = {
+    choice: "remove",
+    label: `Back to ${BADGE_WORDS[base]} (${input.self ? "your" : "their"} role)`,
+  };
   const offer = (level: "full" | "read"): ReadonlyArray<DefaultAccessAction> =>
     input.held === level
       ? []
-      : [level === base ? REMOVE_OVERRIDE : { choice: level, label: LEVEL_WORDS[level] }];
+      : [level === base ? backToRole : { choice: level, label: LEVEL_WORDS[level] }];
   return [
     ...offer("full"),
     ...offer("read"),
@@ -612,7 +616,7 @@ export function defaultAccessMenu(input: {
       ? [{ choice: "none" as const, label: LEVEL_WORDS.none }]
       : []),
     // A developer's own level is neither entry's: their way back is its own.
-    ...(input.override && base === "basic" ? [REMOVE_OVERRIDE] : []),
+    ...(input.override && base === "basic" ? [backToRole] : []),
   ];
 }
 

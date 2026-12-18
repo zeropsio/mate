@@ -801,10 +801,6 @@
       "types": "./src/zerops/__fixtures__/changeReview.ts",
       "default": "./src/zerops/__fixtures__/changeReview.ts"
     },
-    "./zerops/__fixtures__/draftPane": {
-      "types": "./src/zerops/__fixtures__/draftPane.ts",
-      "default": "./src/zerops/__fixtures__/draftPane.ts"
-    },
     "./zerops/__fixtures__/kitClock": {
       "types": "./src/zerops/__fixtures__/kitClock.ts",
       "default": "./src/zerops/__fixtures__/kitClock.ts"

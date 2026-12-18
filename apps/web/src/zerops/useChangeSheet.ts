@@ -15,15 +15,9 @@ import {
 import type { ChangeSheetDetail, ChangeSheetLink } from "@t3tools/client-runtime/data/changeSheet";
 import {
   changeSheet,
-  releaseEffectPartsOf,
   type ChangeSheetSources,
 } from "@t3tools/client-runtime/data/projections/work";
-import {
-  changeLiveRelease,
-  changeReadoutOfCompare,
-  changeReadoutOfRecord,
-} from "@t3tools/client-runtime/zerops";
-import type { ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
+import { changeReadoutOfCompare, changeReadoutOfRecord } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
@@ -80,14 +74,13 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   releasesEnded: [],
   atWork: null,
   mainFailed: undefined,
-  sites: undefined,
-  productionSites: undefined,
+  links: undefined,
+  copyAt: undefined,
   pausedRepos: [],
   dropDeletesBranch: false,
   related: [],
 };
 const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_CHANGE_SHEET);
-const NO_EFFECT_PARTS = Atom.make<ReleaseEffectParts | undefined>(undefined);
 
 /** The sheet's identity: a new organization or change opens a new sheet. */
 export function useChangeSheetKey(target: ChangeSheetTarget): string {
@@ -210,13 +203,6 @@ export function useChangeSheetSide({
   );
   // What its sheet reads beside its record, as its card in the conversation reads it.
   const sources = useProjection(changeSheet, sheetKey, UNREAD_SHEET);
-  // What the release it went live in created or changed in Production, as its card reads it.
-  const liveTag = changeLiveRelease(change.work, sources.releasesEnded)?.tag;
-  const effectParts = useProjection(
-    releaseEffectPartsOf,
-    orgId == null || liveTag === undefined ? null : { orgId, appId: change.appId, tag: liveTag },
-    NO_EFFECT_PARTS,
-  );
   const mainFailed = sources.mainFailed;
   // HQ chooses the working discussion until the reader explicitly selects a version.
   const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
@@ -336,13 +322,12 @@ export function useChangeSheetSide({
     link,
     files,
     sources,
-    effectParts,
     comments,
     commits: shownCommits,
     retryCommits: commits.retry,
     diffs,
     code: ref === undefined ? undefined : { appId: change.appId, repo: shown.repo, sha: ref },
-    previewVersions: reviewPreviewOf(change),
+    previewVersions: reviewPreviewOf({ ...change, copyAt: sources.copyAt }),
     viewerId: session?.user?.id,
     watching,
     mateNameOf: (id: string) => mates.get(id)?.name,

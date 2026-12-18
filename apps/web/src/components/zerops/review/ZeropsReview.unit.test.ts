@@ -249,7 +249,7 @@ it("RV25: An older Preview of newer work addresses the person HQ names as you wh
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const notice = changeNoticeWords(look.row?.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
-it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released", () => {
+it("RV22: A conflict sheet shows HQ's waiting or taken notice, and none once it is released", () => {
   const mateName = "Wren";
   const { accepted } = changeNoticeLiterals;
   const verdicts = [
@@ -276,17 +276,6 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offeri
   expect(waiting?.body).not.toBe(taken?.body);
   expect(released?.body).not.toContain(mateName);
   expect(reader?.body).not.toContain(mateName);
-  expect(
-    verdicts.map((verdict) => verdict.writes.some(({ press }) => press === "ask-mate")),
-  ).toEqual([false, false, true, false]);
-  expect(released?.writes.find(({ press }) => press === "ask-mate")).toMatchObject({
-    label: expect.stringContaining(mateName),
-    sentence: expect.stringContaining(mateName),
-    write: {
-      kind: "ask-mate",
-      link: { appId: accepted.appId, number: accepted.number },
-    },
-  });
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | if (version === undefined || latest === 0 || latest === version) return undefined; → if (version === undefined || latest === 0) return undefined;
@@ -295,10 +284,11 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
     ...changeNoticeLiterals.acceptedByRule,
     ...standingLiterals.mergeableOtherMerger,
     open: { slot: "preview", address: "https://webc1.example.test", state: "running" },
+    copyAt: "preview",
   } as const;
   const latest = change.acceptedVersion.number;
   const older = { ...change, acceptedVersion: { ...change.acceptedVersion, number: latest - 1 } };
-  const sheet = (value: HqChange) =>
+  const sheet = (value: HqChange & { readonly copyAt?: "draft" | "preview" }) =>
     changeSheetVerdict(value, changeReviewLook(value, value.acceptedVersion?.number), {
       canViewBase: false,
       conflictCount: 0,
@@ -322,7 +312,7 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
     address: "https://webpool-2.example.test",
     state: "running",
   } as const;
-  expect(sheet({ ...older, versions, open: devOpen }).notes).toEqual([
+  expect(sheet({ ...older, versions, open: devOpen, copyAt: "draft" }).notes).toEqual([
     "This version is not on the Preview now.",
   ]);
 });
@@ -404,6 +394,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
     const change = {
       ...row,
       open: { slot: "preview", address: "https://webc7.example.test", state: "running" } as const,
+      copyAt: "preview" as const,
       acceptedVersion: {
         ...changeNoticeLiterals.accepted.acceptedVersion,
         number: 1,

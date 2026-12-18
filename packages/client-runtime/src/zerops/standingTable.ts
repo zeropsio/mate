@@ -71,7 +71,8 @@ export const notMergedReasonWords = (
   (Object.hasOwn(notMergedWords, reason) ? notMergedWords[reason as HqNotMergedReason] : undefined);
 
 function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["acceptedVersion"]) {
-  if (item?.kind === "accepting" && item.note !== undefined) return "then-merges";
+  if (item?.kind === "accepting" && (item.note === "then merges" || item.note === "then puts live"))
+    return "then-merges";
   if (item?.kind === "mergeable" && acceptedVersion?.byRule === true) return "accepted-by-rule";
   if (item?.kind === "merged" && item.note === "by rule") return "merged-by-rule";
   return undefined;
@@ -202,7 +203,6 @@ const READER_MOVES = [
   "merge",
   "ask",
   "take-back",
-  "ask-mate",
 ] as const satisfies ReadonlyArray<HqChangePress>;
 export type ReaderMove = (typeof READER_MOVES)[number];
 

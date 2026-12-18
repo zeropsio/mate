@@ -347,9 +347,6 @@ function structureOf(
         ...(app.dropDeletesBranch === undefined
           ? {}
           : { dropDeletesBranch: app.dropDeletesBranch }),
-        ...(app.previewsFollowMain === undefined
-          ? {}
-          : { previewsFollowMain: app.previewsFollowMain }),
         ...(app.hiddenEnvironments === undefined
           ? {}
           : { hiddenEnvironments: app.hiddenEnvironments }),

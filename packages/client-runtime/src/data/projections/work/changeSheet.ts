@@ -15,7 +15,7 @@ import type { ChangeBasePress } from "../../../zerops/standingTable.ts";
 import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
 import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
 import { changeReviewLook } from "../../../zerops/draftLook.ts";
-import type { ChangeSites } from "../../../zerops/changeSites.ts";
+import type { ChangeCardLinks } from "../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
 import { appProductionOf } from "../project/projectProduction.ts";
@@ -95,10 +95,10 @@ export interface ChangeSheetSources {
   readonly mainFailed: MainPreviewFailure | undefined;
   /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
   readonly mainBuilding?: boolean | undefined;
-  /** Where it runs, part by part (`changeSitesOf`), as its card lists it. */
-  readonly sites: ChangeSites | undefined;
-  /** Production's doors, where it runs once released (`productionSitesOf`), as its card lists them. */
-  readonly productionSites: ChangeSites | undefined;
+  /** Where its card says it runs (`changeCardLinksOf`), which its sheet lists part by part. */
+  readonly links: ChangeCardLinks | undefined;
+  /** Where HQ's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
+  readonly copyAt: "draft" | "preview" | undefined;
   /** How long its first repository's Preview check usually takes, as its card's check is paced. */
   readonly checkUsualMs?: number | undefined;
   /** The application's repositories whose GitHub mirror is paused. */
@@ -158,7 +158,7 @@ export function changeSheetOf(
   sources: ChangeSheetSources,
   ask: ChangeSheetAsk,
 ) {
-  const { change } = detail;
+  const change = { ...detail.change, copyAt: sources.copyAt };
   const mateName = sources.mate.name;
   const nameOf = (id: string): string | undefined => sources.people[id];
   const pictureOf = (id: string): string | undefined => sources.pictures[id];
@@ -302,7 +302,6 @@ export function changeSheetOf(
     footPresses: sheetFootPresses(writes, {
       unmapped,
       steps,
-      signIn: reader.signIn,
       crewAtWork: process?.crew?.run !== undefined,
     }),
     /** What its path says of the changes it was built on or clashes with, each once. */
@@ -314,8 +313,14 @@ export function changeSheetOf(
         heldBy: change.heldBy ?? (sources.fold?.carried === true ? undefined : sources.fold?.into),
       }),
     ),
-    /** Its check phase by phase for the Checks fold; none while the check shows its progress under Now. */
-    checkSteps: words.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
+    /**
+     * Its check phase by phase for the Checks fold; none while the check shows its progress under
+     * Now, nor on a Draft, whose last build checked an earlier version.
+     */
+    checkSteps:
+      words.previewProgress === undefined && process?.at !== "draft"
+        ? previewCheckSteps(change.previewBuild)
+        : [],
     /** Its files and history as HQ recorded them, where no comparison was read. */
     readout: changeReadoutOfRecord(change, detail.review),
     /** Drop's question and consequences for the drop the reader pressed. */
@@ -351,7 +356,7 @@ export type ChangeSheetRead = ReturnType<typeof changeSheetOf>;
 export function changeSheetSourcesOf(
   read: ProjectionReads,
   { orgId, appId, mateProjectId, number, viewer }: ChangeSheetKey,
-): Omit<ChangeSheetSources, "nextRelease" | "sites" | "productionSites"> {
+): Omit<ChangeSheetSources, "nextRelease" | "links" | "copyAt"> {
   const row = read.derived(mateRow, { orgId, projectId: mateProjectId });
   const people: Record<string, string> = {};
   const pictures: Record<string, string> = {};

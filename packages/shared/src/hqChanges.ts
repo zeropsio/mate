@@ -305,11 +305,8 @@ const HqPreviewBuild = Schema.Struct({
    * taken.
    */
   repos: Schema.Array(Schema.Struct({ repo: RepoName, head: Sha, main: Schema.optionalKey(Sha) })),
-  /**
-   * What queued it: an Accept, a Rebuild, or HQ's stage check of a described revision that changes
-   * a stage definition (`describe`: no Acceptance, no version).
-   */
-  origin: Schema.Literals(["accept", "rebuild", "describe"]),
+  /** What queued it: an Accept, or a Rebuild of its accepted version. */
+  origin: Schema.Literals(["accept", "rebuild"]),
   version: Schema.optionalKey(HqAcceptedVersionNumber),
   state: HqPreviewBuildState,
   /** The Zerops user who stopped this build, when recorded. */
@@ -431,44 +428,49 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
   ),
 );
 
-// The Accept's wish past its check, as HQ notes it: `merge` reads then merges, `live` then puts live.
-const AcceptanceNote = Schema.optionalKey(Schema.Literals(["then merges", "then puts live"]));
+/**
+ * A Draft whose head Git judges to clash with a `main` of its repositories, as HQ notes it on a
+ * `working`, `accepting` or `ready` side (with `repo`, the first such repository in merge order):
+ * its Mate merges `main` in on its dev copy, and Accept stays possible.
+ */
+export const CLASHES_WITH_MAIN = "clashes with main";
+// The Accept's wish past its check, as HQ notes it: `merge` reads then merges, `live` then puts
+// live; or that its head clashes with main.
+const AcceptanceNote = Schema.optionalKey(
+  Schema.Literals(["then merges", "then puts live", CLASHES_WITH_MAIN]),
+);
+const ClashRepo = Schema.optionalKey(RepoName);
 const HqChangeNotice = Schema.Literals(["waiting", "taken"]);
 export type HqChangeNotice = typeof HqChangeNotice.Type;
 const Notice = Schema.optionalKey(HqChangeNotice);
 
 export const HqDraftStanding = Schema.Union([
-  Schema.Struct({ kind: Schema.Literals(["working", "rule-stopped"]) }),
+  Schema.Struct({
+    kind: Schema.Literal("working"),
+    note: Schema.optionalKey(Schema.Literal(CLASHES_WITH_MAIN)),
+    repo: ClashRepo,
+  }),
+  Schema.Struct({ kind: Schema.Literal("rule-stopped") }),
   Schema.Struct({ kind: Schema.Literal("failed"), notice: Notice }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("building"),
     note: AcceptanceNote,
+    repo: ClashRepo,
   }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("waiting"),
     wait: Schema.Literal("offline"),
     note: AcceptanceNote,
+    repo: ClashRepo,
   }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("unavailable"),
     retryAt: Instant,
     note: AcceptanceNote,
-  }),
-  // HQ's stage check of this revision (a Preview build of origin `describe`) is queued or building:
-  // Accept waits for it.
-  Schema.Struct({ kind: Schema.Literal("checking"), reason: Schema.Literal("building") }),
-  Schema.Struct({
-    kind: Schema.Literal("checking"),
-    reason: Schema.Literal("waiting"),
-    wait: Schema.Literal("offline"),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("checking"),
-    reason: Schema.Literal("unavailable"),
-    retryAt: Instant,
+    repo: ClashRepo,
   }),
   // HQ transfers open code changes with a personal Mate. Blocked describes included work.
   Schema.Struct({
@@ -479,6 +481,7 @@ export const HqDraftStanding = Schema.Union([
     kind: Schema.Literal("ready"),
     /** One of {@link HqReadyNote} today; a note HQ adds later decodes and reads as a plain ready. */
     note: Schema.optionalKey(Schema.String),
+    repo: ClashRepo,
   }),
   UnrecognizedStanding,
 ]);
@@ -490,7 +493,8 @@ export type HqReadyNote =
   | "after failure"
   | "stopped"
   | "could not build"
-  | "first version";
+  | "first version"
+  | typeof CLASHES_WITH_MAIN;
 
 export const HqNotMergedReason = Schema.Literals([
   "conflict",
@@ -592,7 +596,6 @@ const HqChangePress = Schema.Literals([
   "merge",
   "ask",
   "take-back",
-  "ask-mate",
   "drop",
 ]);
 export type HqChangePress = typeof HqChangePress.Type;
@@ -882,27 +885,33 @@ export function runsMainSince(
   return known.length === 0 ? undefined : known.includes(run.commit);
 }
 
-/** A run a change stands on, by its identity in the Mate's runs report (HQ's protocol, `open.runs`). */
+/**
+ * A run a change stands on, by its identity in the Mate's runs report (HQ's protocol, `open.runs`),
+ * and why it runs: a part the change changed, or a caller that runs as on main beside them.
+ */
 export const HqOpenRun = Schema.Struct({
   repo: HqRun.fields.repo,
   part: HqRun.fields.part,
   host: HqRun.fields.host,
   branch: HqRun.fields.branch,
   change: HqRun.fields.change,
+  role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
 });
 export type HqOpenRun = typeof HqOpenRun.Type;
 
 /**
- * The one address a change offers a person to open (HQ's protocol, Change standing: `open`): the
- * Draft's dev copy before Accept and after newer work, its preview after a passing Accept, never
- * both; `slot`, `address` and `state` are that run's. `runs` names every run the change stands on,
- * with or without an address, by its identity in the Mate's runs report, whose pages and listeners
- * a reader takes from there. Every reader of the change reads the same.
+ * Where a change runs now (HQ's protocol, Change standing: `open`): the Draft's dev copy before
+ * Accept and after newer work, its preview after a passing Accept, never both. Present whenever the
+ * change stands on runs; `slot`, `address` and `state` are its first run with an address (its
+ * entry part), `null` while none has one. `runs` names every run the change stands on, with or
+ * without an address, by its identity in the Mate's runs report, whose pages and listeners a
+ * reader takes from there: which runs those are, previews or dev runs, a reader takes from them.
+ * Every reader of the change reads the same.
  */
 export const HqOpen = Schema.Struct({
-  slot: HqRun.fields.slot,
-  address: Schema.String,
-  state: HqRun.fields.state,
+  slot: Schema.NullOr(HqRun.fields.slot),
+  address: Schema.NullOr(Schema.String),
+  state: Schema.NullOr(HqRun.fields.state),
   runs: Schema.optionalKey(Schema.Array(HqOpenRun)),
 });
 export type HqOpen = typeof HqOpen.Type;
@@ -939,17 +948,6 @@ export const HqChangeLifecycleFields = {
   next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
   /** The address the change offers to open, `null` for none; absent from an HQ that names none. */
   open: Schema.optionalKey(Schema.NullOr(HqOpen)),
-  /**
-   * The Draft's dev copy beside its Preview after Accept, the same shape as `open`: its Mate's
-   * current work, which may be newer than the accepted version. `null`: no dev copy runs (its
-   * Mate released it, or it never ran); absent from an HQ that names none.
-   */
-  draftCopy: Schema.optionalKey(Schema.NullOr(HqOpen)),
-  /**
-   * Why HQ would refuse a wake of the asleep Draft copy beside a running Preview (its Mate cannot
-   * wake it by name yet); absent where it would take one.
-   */
-  wakeDraftRefusal: Schema.optionalKey(Schema.String),
 };
 
 export function withoutUnknownStandingOffers<
@@ -1128,10 +1126,13 @@ export const changeHasHead = (change: {
 
 /** Each repository a change merged into, with the commit it landed as there, in its merge order. */
 export const changeLandings = (change: {
-  readonly repos: ReadonlyArray<{ readonly repo: string; readonly mergedSha: string | null }>;
+  readonly repos: ReadonlyArray<{
+    readonly repo: string;
+    readonly mergedSha?: string | null | undefined;
+  }>;
 }): ReadonlyArray<{ readonly repo: string; readonly sha: string }> =>
   change.repos.flatMap(({ repo, mergedSha }) =>
-    mergedSha === null ? [] : [{ repo, sha: mergedSha }],
+    mergedSha === null || mergedSha === undefined ? [] : [{ repo, sha: mergedSha }],
   );
 
 /**
@@ -1705,10 +1706,11 @@ export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | C
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
 export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
 /**
- * Send back's note, the presser's comment HQ hands the Draft's Mate, and the handed-over revision it
- * answers: HQ refuses it (`revision_moved`) once another revision stands.
+ * Send back's note, the presser's comment HQ hands the change's Mate, and the revision it answers:
+ * HQ refuses it (`revision_moved`) once another revision stands. With no note the person's next
+ * message is the ask.
  */
-export type SendBackNote = { readonly note: string } & ChangeRevisionPin;
+export type SendBackNote = { readonly note?: string } & ChangeRevisionPin;
 /**
  * An Accepted change closes at its version, and with the newer Draft on screen at that revision too;
  * a Draft at its revision (`expectedHeads` `{}` with no head), a recipe change at its reviewed head
@@ -1744,9 +1746,6 @@ export type AskMergeReceipt = typeof AskMergeReceipt.Type;
 
 export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
 export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
-
-export const AskMateReceipt = Schema.Struct({});
-export type AskMateReceipt = typeof AskMateReceipt.Type;
 
 export const SendBackReceipt = Schema.Struct({});
 export type SendBackReceipt = typeof SendBackReceipt.Type;

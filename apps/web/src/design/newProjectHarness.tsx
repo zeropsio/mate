@@ -7,7 +7,9 @@
  *
  * Served by the dev server at `/design-newproject.html` (`?theme=dark`; `?state=`: `idle` — as
  * it opens; `advanced` — *Project access & region setup* open; `adding` — its *Add people* card
-open; `found` — "ka" typed there; `ticked` — the first found given Full; `unnamed` — Start pressed with no name;
+open; `found` — "ka" typed there; `ticked` — the first found given Full; `role-back` — Rex, whose
+ * role works on every project, given Full; `outsider` — Sal, whose role reaches no project, added with
+ * Full; `unnamed` — Start pressed with no name;
  * `name-taken` — a name typed that a project with no Mate holds;
  * `mate` — the Mate's step; `style` — its ring open; `picked` — Rose and Seal picked on the ring,
  * then confirmed; `checking` — the account's Mates' names still being read; `creating` — the
@@ -42,6 +44,8 @@ import {
 } from "~/components/zerops/ZeropsNewProjectForm";
 import { SidebarProvider } from "~/components/ui/sidebar";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
+import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
+
 import { HarnessAccess } from "./accessFixtures";
 import { beginHarnessPress, HarnessPressPage } from "./pressPage";
 import type { AppRouter } from "~/router";
@@ -107,6 +111,12 @@ function click(selector: string): void {
   document.querySelector<HTMLElement>(selector)?.click();
 }
 
+/** The grants a state opens with: someone given more than their role, chosen before the shot. */
+const CHOSEN: Readonly<Record<string, ReadonlyArray<ProjectGrant>>> = {
+  "role-back": [{ clientUserId: "cu-rex", roleCode: "ADMIN" }],
+  outsider: [{ clientUserId: "cu-sal", roleCode: "ADMIN" }],
+};
+
 function Harness() {
   const [locationId, setLocationId] = useState("prg1");
   const [refused, setRefused] = useState(STATE === "refused");
@@ -116,7 +126,7 @@ function Harness() {
     window.__newProjectHarness = { created };
     // Reached the way a person reaches them, a step at a time.
     const steps: Array<() => void> = [];
-    if (["advanced", "adding", "found", "ticked"].includes(STATE))
+    if (["advanced", "adding", "found", "ticked", "role-back", "outsider"].includes(STATE))
       steps.push(() =>
         click('[data-zerops-new-project="setup"] [data-slot="collapsible-trigger"]'),
       );
@@ -159,7 +169,9 @@ function Harness() {
         <main className="h-screen min-w-0 flex-1">
           {landed === null ? (
             <ZeropsNewProjectPage
-              access={(onChange) => <HarnessAccess onChange={onChange} />}
+              access={(onChange) => (
+                <HarnessAccess initial={CHOSEN[STATE] ?? []} onChange={onChange} />
+              )}
               closed={
                 STATE === "closed"
                   ? "Only the organization's owners and admins add projects. You can open every project of Acme s.r.o. you have been given."

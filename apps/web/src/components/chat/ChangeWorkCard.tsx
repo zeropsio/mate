@@ -6,9 +6,9 @@
  * chapter. Dropped, it stays as the ended row (`EndedChangeCard`), which opens its sheet; carried by
  * another's landing, the ended row says "Merged with #N" and opens that one's. Its moment is the one its turn's result read (`changeRow`), the one its task's head
  * stands at, with the crew that built it; a press runs where the review sheet
- * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Stop as the Preview build's stop,
- * Close and Drop on the review's confirmation, "Ask <Mate> to change it" written into this
- * conversation's composer, unsent, and Reconnect GitHub to where the sheet's own goes. A Draft
+ * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Close and Drop on the review's
+ * confirmation, "Ask <Mate> to change it" as HQ's Send back, then this conversation's composer
+ * aimed at the change, and Reconnect GitHub to where the sheet's own goes. A Draft
  * that carries a builder's own piece stands in the builder's conversation as the same card
  * (`piece`), named after the builder who built it, its steps in its side panel.
  */
@@ -19,10 +19,8 @@ import {
   mainPreviewFailed,
 } from "@t3tools/client-runtime/data/projections/mate";
 import {
-  changeSitesOf,
+  changeCardLinksOf,
   previewCheckUsual,
-  productionSitesOf,
-  releaseEffectPartsOf,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -30,7 +28,7 @@ import {
   MAIN_PREVIEW_WORDS,
   type MainPreviewFailure,
 } from "@t3tools/client-runtime/zerops/mainPreview";
-import type { ChangeSites, ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
+import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
@@ -60,7 +58,6 @@ import { drawsChangeCard } from "./drawnWork";
 import { pressDraft } from "./pressDraft";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
-import { usePreviewStop } from "../../zerops/previewStop";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
@@ -93,8 +90,7 @@ const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
-const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
-const NO_EFFECT_PARTS = Atom.make<ReleaseEffectParts | undefined>(undefined);
+const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
@@ -103,7 +99,8 @@ const CARD_PRESSES: PressMap = {
   "accept-draft": ["accept"],
   "accept-merge": ["accept-merge"],
   merge: ["merge"],
-  "ask-mate": ["ask-mate"],
+  // Ask ‹Mate› to change it: HQ's Send back with no note, the composer then aimed at the change.
+  "ask-to-change": ["send-back"],
   "try-again": ["try-again"],
   "update-preview": ["rebuild"],
   "update-merge": ["rebuild-merge"],
@@ -232,7 +229,8 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
 
 /**
  * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`CARD_PRESSES`
- * maps each act to HQ's), Stop, Drop, "Ask <Mate> to change it", its live site and Reconnect GitHub.
+ * maps each act to HQ's), Drop, "Ask <Mate> to change it", its live site, its release and Reconnect
+ * GitHub.
  */
 
 function useChangePresses({
@@ -250,8 +248,6 @@ function useChangePresses({
   const askMate = useAskMate();
   const navigate = useNavigate();
   const mateSettings = useMateSettingsLocation(link.appId, mateProjectId);
-  const pin = change.status.stop;
-  const stop = usePreviewStop(link, pin);
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
@@ -325,15 +321,14 @@ function useChangePresses({
   const onAct = (act: ProcessPress["act"]) => {
     const opens = stepPressOpens(act, link.appId);
     if (opens !== undefined) return openReview(opens);
+    if (act === "ask-to-change") {
+      write(act);
+      return askAbout();
+    }
     if (CARD_PRESSES[act] !== undefined) return write(act);
     switch (act) {
-      case "stop-check":
-        if (stop === undefined) return openReview(target);
-        return stop.press();
       case "drop":
         return openReview(target, { confirmDrop: true });
-      case "ask-to-change":
-        return askAbout();
       case "ask-to-fix":
         return askAbout({ reason: hold?.reason });
       case "open-site":
@@ -369,8 +364,6 @@ function useChangePresses({
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
     onAct,
     fixMain,
-    canStop: stop !== undefined,
-    stopView: stop?.view,
   };
 }
 
@@ -522,23 +515,7 @@ function useChangeCardFacts(
         : { orgId, appId: link.appId, mateProjectId, number: link.number },
     [link.appId, link.number, mateProjectId, orgId],
   );
-  const sites = useProjection(changeSitesOf, sitesKey, NO_SITES);
-  // Released, it runs in Production: its doors, read only for a live change.
-  const productionSites = useProjection(
-    productionSitesOf,
-    change.work.process?.at === "live" ? sitesKey : null,
-    NO_SITES,
-  );
-  // And what the release it went live in created or changed there, for a setup change alone: a
-  // code change creates and changes nothing there (`changeEffectParts`).
-  const process = change.work.process;
-  const liveTag = process?.at === "live" && process.setup === true ? process.live.tag : undefined;
-  const effectsKey = useMemo(
-    () =>
-      orgId === null || liveTag === undefined ? null : { orgId, appId: link.appId, tag: liveTag },
-    [link.appId, liveTag, orgId],
-  );
-  const effectParts = useProjection(releaseEffectPartsOf, effectsKey, NO_EFFECT_PARTS);
+  const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
   return useMemo(
     () => ({
       number: link.number,
@@ -548,22 +525,9 @@ function useChangeCardFacts(
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(mainFailed === undefined ? {} : { mainFailed }),
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
-      ...(sites === undefined ? {} : { sites }),
-      ...(productionSites === undefined ? {} : { productionSites }),
-      ...(effectParts === undefined ? {} : { effectParts }),
+      ...(links === undefined ? {} : { links }),
     }),
-    [
-      app,
-      effectParts,
-      appProduction,
-      checkUsualMs,
-      link.number,
-      mainBuilding,
-      mainFailed,
-      production,
-      productionSites,
-      sites,
-    ],
+    [app, appProduction, checkUsualMs, link.number, mainBuilding, mainFailed, links, production],
   );
 }
 
@@ -630,7 +594,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, heldOf, said, mayDrop, onAct, fixMain, canStop, stopView } = useChangePresses({
+  const { pressing, heldOf, said, mayDrop, onAct, fixMain } = useChangePresses({
     card,
     change,
     mateProjectId,
@@ -650,8 +614,6 @@ function PressingChatChangeCard({
       onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={onAct}
-      onStop={canStop ? () => onAct("stop-check") : undefined}
-      stopAct={stopView}
       heldOf={heldOf}
       pressing={pressing !== undefined}
       process={process}

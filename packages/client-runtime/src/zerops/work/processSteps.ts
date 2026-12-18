@@ -17,6 +17,7 @@ import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
+import type { ClashTurn } from "./workStep.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   PLACE_WORDS,
@@ -113,7 +114,6 @@ function askable(reader: ProcessReader, press: ProcessPress): boolean {
 const MATE_WAKING_ACTS: ReadonlySet<ProcessAct> = new Set<ProcessAct>([
   "ask-to-change",
   "ask-to-fix",
-  "ask-mate",
 ]);
 
 /**
@@ -197,17 +197,6 @@ type WorkMoment =
       readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
       /** Its Accept's check failed before HQ recorded an accepted version: what holds it. */
       readonly hold?: ProcessHold | undefined;
-      /**
-       * HQ's stage check of this revision while it is open (its Draft `checking`, a Preview build
-       * of origin `describe`): its parts, its build's start, and Stop where HQ offers it.
-       */
-      readonly stageCheck?:
-        | {
-            readonly check: ReadonlyArray<ProcessCheckPart>;
-            readonly checkFrom?: string | undefined;
-            readonly mayStop?: true | undefined;
-          }
-        | undefined;
     }
   /** Accepted: its check runs. */
   | {
@@ -222,8 +211,8 @@ type WorkMoment =
       readonly check: ReadonlyArray<ProcessCheckPart>;
       /** When the check that runs began, its build's start: a recheck's is not its Accept's. */
       readonly checkFrom?: string | undefined;
-      /** HQ checks it again because this repository's main moved under its check. */
-      readonly mainMoved?: string | undefined;
+      /** HQ builds its preview again because main moved under it. */
+      readonly rebuilding?: true | undefined;
       /** Its build waits queued at HQ: no Mate took it yet, so nothing of it builds. */
       readonly queued?: true | undefined;
       /** HQ offers the reader Stop on its open build: the running check offers it, quiet. */
@@ -336,7 +325,8 @@ type WorkMoment =
       readonly onGithub?: boolean | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
-      readonly live: { readonly tag: string; readonly at?: string | undefined };
+      /** The release that carried it there; absent where HQ names none (`liveIn` null). */
+      readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
       /** Its host can open its live site: the live step offers Open its site. */
       readonly site?: true | undefined;
     };
@@ -381,6 +371,16 @@ export type WorkProcess = {
   readonly setup?: true | undefined;
   /** What HQ's Work says of a merged setup change: its verdict on the merge and its reach. */
   readonly setupVerdict?: SetupMerged | undefined;
+  /**
+   * HQ offers the reader Send back (`may`), "Ask ‹Mate› to change it": on a ready Draft and in
+   * every In review state, it withdraws the Accept and the reader's next message is the ask.
+   */
+  readonly maySendBack?: true | undefined;
+  /**
+   * Git judges its head clashes with main, and whose turn it is (`clashTurn`): its Mate bringing
+   * main in, or yet to take HQ's notice, the people HQ hands it to, or nobody. Accept stays possible.
+   */
+  readonly clashes?: ClashTurn | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */
@@ -588,7 +588,6 @@ export type ProcessAct =
   | "ask-to-change"
   | "drop"
   | "ask-to-fix"
-  | "ask-mate"
   | "try-again"
   | "accept-piece"
   | "merge"
@@ -915,7 +914,7 @@ function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): P
       ...(work.mayTryAgain === true
         ? [{ act: "try-again" as const, ...changePressWords("try-again"), look: "quiet" as const }]
         : []),
-      ...(reader.asks === false
+      ...(reader.asks === false || work.maySendBack !== true
         ? []
         : [
             {
@@ -1200,9 +1199,9 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       if (work.at === "live")
         return [
           ...head,
-          step("live", "done", PROCESS_STEP.liveIn(work.live.tag), {
+          step("live", "done", PROCESS_STEP.liveIn(work.live?.tag), {
             actor: place(PLACE_WORDS.production),
-            time: work.live.at === undefined ? undefined : reader.clock(work.live.at),
+            time: work.live?.at === undefined ? undefined : reader.clock(work.live.at),
             presses:
               work.site === true
                 ? [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }]

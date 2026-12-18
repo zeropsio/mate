@@ -112,7 +112,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     [L.mainMovedMerger, "C10-main-moved", "asks", ["review", "rebuild-merge", "rebuild", "drop"]],
     [L.githubWaitChecks, "C6", "quiet", ["review", "drop"]],
     [L.githubWaitReview, "C6b", "quiet", ["review", "drop"]],
-    [L.conflictAuthor, "C8", "asks", ["review", "ask-mate", "drop"]],
+    [L.conflictAuthor, "C8", "asks", ["review", "send-back", "drop"]],
     [L.conflictWaiting, "C8", "quiet", ["review", "drop"]],
     [L.conflictTold, "C8", "quiet", ["review", "drop"]],
     [L.conflictMerger, "C8", "quiet", ["review", "drop"]],
@@ -167,16 +167,6 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     expect(look.versions).toEqual(versions);
     const actions = changeReviewActions(record, look);
     expect([...new Set(actions.map(({ press }) => press))]).toEqual(presses);
-    if (answer === L.conflictAuthor) {
-      expect(actions.find(({ press }) => press === "ask-mate")).toEqual({
-        press: "ask-mate",
-        write: {
-          kind: "ask-mate",
-          expectedVersion: accepted.number,
-          link: { appId: change.appId, number: change.number },
-        },
-      });
-    }
     const accept = actions.find(({ press }) => press === "accept");
     if (accept !== undefined) {
       expect(accept).toMatchObject({
@@ -320,14 +310,11 @@ it("ZV238: HQ's missing-change answer clears the previously shown change; breaks
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts | progress.code === "revision_moved" → progress.code === "head_moved"
-it("ZV239: A stale revision press shows the moved refusal and an acknowledgement rereads HQ; breaks: the sheet shows acceptance before HQ accepts a version.", () => {
+// witness: packages/client-runtime/src/zerops/changeAct.ts | if (progress.code === "revision_moved") return { kind: "moved" as const }; → if (progress.code === "revision_moved") return { kind: "refused" as const, reason: progress.reason };
+it("ZV239: A stale revision press shows the moved refusal; breaks: a press HQ refused because the change moved under it reads as HQ refusing it", () => {
   expect(
     changeReviewReceipt({ stage: "refused", code: "revision_moved", reason: "Moved" }),
   ).toEqual({ kind: "moved" });
-  expect(changeReviewReceipt({ stage: "accepted", operationId: "receipt" })).toEqual({
-    kind: "read",
-  });
 });
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | return progress.notSent === true → return progress.notSent !== true

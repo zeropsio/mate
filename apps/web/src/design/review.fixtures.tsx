@@ -100,7 +100,7 @@ export const reviewFixtures = Object.fromEntries(
     const props = changeSheetKit(state);
     return [
       state.id,
-      state.sites === undefined ? props : { kind: "evidence" as const, evidence: SIGNED_IN, props },
+      state.links === undefined ? props : { kind: "evidence" as const, evidence: SIGNED_IN, props },
     ];
   }),
 ) as Readonly<

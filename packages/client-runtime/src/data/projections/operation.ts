@@ -25,8 +25,17 @@ export const operationProgressOf = (
     const record = read.operation(requestId);
     if (record === undefined) return { stage: "unknown" };
     const { receipt } = record;
-    if (receipt !== null && receipt.outcome.kind !== "pending")
+    if (receipt !== null && receipt.outcome.kind !== "pending") {
+      const kind = operationKind(kinds, record.intent);
+      // Done by the owner's word, shown once its scope holds the write where the kind waits on it.
+      if (
+        receipt.outcome.kind === "succeeded" &&
+        kind.endsReflected === true &&
+        !kind.reflected(read, record.intent, receipt)
+      )
+        return { stage: "accepted", operationId: receipt.operationId };
       return { stage: "done", operationId: receipt.operationId, outcome: receipt.outcome.kind };
+    }
     if (receipt === null && record.unresolved !== null)
       return { stage: "unresolved", operationId: null, ...record.unresolved };
     if (receipt === null)

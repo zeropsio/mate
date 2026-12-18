@@ -108,10 +108,8 @@ export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inv
  * builds them; from `wake` it also relays HQ's `wake`, and its zcp puts unused previews to sleep and
  * wakes them on it (zcp `docs/spec-mate.md` §2.8e); from `pools` its zcp also puts unused dev pools
  * to sleep, waking a Draft's dev copies on a wake of its change, and the Mate says in its state
- * file whether a turn runs (§2.8f); from `check` it also runs HQ's stage check of a described
- * revision (a Preview build of origin `describe`) and keeps no check of its own; from `handover` its zcp
- * hands a Draft over only by an explicit act and retries a failed build of a handover; from
- * `draftWake` it also wakes a Draft's dev copies by name; from `stageHold` its zcp deploys each
+ * file whether a turn runs (§2.8f); from `handover` its zcp hands a Draft over only by an explicit
+ * act and retries a failed build of a handover; from `stageHold` its zcp deploys each
  * main's preview the commit HQ names for it (`stageHead`) and the Mate relays HQ's `stage`, so
  * HQ lets a person hold the Mate's stage.
  */
@@ -119,9 +117,7 @@ export const MATE_PREVIEWS_PROTOCOL = {
   build: 1,
   wake: 2,
   pools: 3,
-  check: 4,
   handover: 5,
-  draftWake: 6,
   stageHold: 7,
 } as const;
 /**
@@ -130,9 +126,11 @@ export const MATE_PREVIEWS_PROTOCOL = {
  * touching one repository; `repos` (2) while they also read a change as touching several repositories,
  * each with its own head (zcp lists `change-repos`), and HQ also lets them join a second repository;
  * `next` (3) while its zcp also reads HQ's next move on a change (zcp lists `change-next`), so HQ may
- * name the Mate the one to repair a setup change Core refused.
+ * name the Mate the one to repair a setup change Core refused; `newParts` (4) while its zcp also
+ * writes a part a Draft adds into the recipe repository on the Draft's branch (zcp lists
+ * `change-new-parts`), so HQ lets the recipe repository join its code change.
  */
-export const MATE_CHANGES_PROTOCOL = { numbers: 1, repos: 2, next: 3 } as const;
+export const MATE_CHANGES_PROTOCOL = { numbers: 1, repos: 2, next: 3, newParts: 4 } as const;
 /** A delivery's id, a UUID: heard once, and acknowledged by `delivery-ack`. */
 export const DeliveryId = Schema.String.check(Schema.isUUID());
 
@@ -209,7 +207,8 @@ export const OverviewIdentity = Schema.Struct({
   previews: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   /**
    * How it reads changes (`MATE_CHANGES_PROTOCOL`): 1 while its zcp lists `change-numbers`, 2 while it
-   * lists `change-repos`, 3 while it lists `change-next` beside it. Absent: HQ refuses its change routes `mate_needs_update` and builds and wakes
+   * lists `change-repos`, 3 while it lists `change-next` beside it, 4 while it lists
+   * `change-new-parts` beside both. Absent: HQ refuses its change routes `mate_needs_update` and builds and wakes
    * none of its previews.
    */
   changes: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
@@ -1033,11 +1032,6 @@ export const KeyLinkDown = Schema.Union([
     number: Schema.Number,
     previews: Schema.optionalKey(Schema.String),
     branch: Schema.optionalKey(Schema.String),
-    /**
-     * Which copy a person woke beside the other (previews protocol 6): `draft` the Draft's dev
-     * copies on its branch whatever `previews` reads, `preview` or none what `open` is.
-     */
-    copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
     delivery: DeliveryId,
   }),
   /**

@@ -133,7 +133,7 @@ function setupCard(rows: ReadonlyArray<HqNavigationChange>, details: ReadonlyArr
     stop: cardStanding(process).stopName,
     steps: steps.map((step) => `${step.key}:${step.kind === "step" ? step.mark : "you"}`),
     presses: card.presses.map(({ act }) => act),
-    tiles: card.sites !== undefined,
+    tiles: card.links !== undefined,
     // The last step's actor and remark, where it names them.
     ...(last?.kind === "step" && last.actor?.kind === "role" ? { by: last.actor.name } : {}),
     ...(last?.kind === "step" && last.remark !== undefined ? { remark: last.remark } : {}),
@@ -538,8 +538,8 @@ it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: it
     { number: 33, app: "web", production: true },
   );
   expect({ line: card.line, presses: card.presses.map(({ act }) => act) }).toEqual({
-    line: { said: "Its rule stopped the automatic Accept." },
-    presses: ["accept-draft", "try-again", "ask-to-change"],
+    line: { said: "Its rule stopped the automatic Accept" },
+    presses: ["accept-draft", "try-again"],
   });
 });
 

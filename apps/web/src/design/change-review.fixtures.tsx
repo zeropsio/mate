@@ -7,7 +7,6 @@ import type { ReactElement } from "react";
 import { ZeropsUserId } from "@t3tools/contracts";
 import type { CrewTask } from "@t3tools/contracts";
 import type { HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
-import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import {
   kitComment,
@@ -87,7 +86,6 @@ function Change({
   conversation = TALKING,
   frame,
   by,
-  sites,
   standing,
   back,
   titleId,
@@ -101,8 +99,6 @@ function Change({
   readonly open?: ReadonlyArray<string>;
   readonly conversation?: ChangeDiscussion;
   readonly frame?: ChangeReviewViewProps["frame"];
-  /** Where it runs now, part by part, as its Mate's runs report says. */
-  readonly sites?: ChangeSites;
   readonly standing?: Parameters<typeof reviewChange>[0]["standing"];
 } & Partial<Pick<ChangeReviewViewProps, "back" | "titleId" | "onClose">>) {
   const change = reviewChange({ over, described, readout, standing });
@@ -127,8 +123,8 @@ function Change({
         releasesEnded: [],
         atWork: null,
         mainFailed: undefined,
-        sites,
-        productionSites: undefined,
+        links: undefined,
+        copyAt: undefined,
         pausedRepos: [],
         dropDeletesBranch: false,
         related: [],
@@ -299,47 +295,6 @@ function described(
   };
 }
 
-/** Where a part runs this change, in the fixture's application. */
-const AT = { groupId: KIT_CHANGE.appId, mateProjectId: KIT_CHANGE.mateProjectId };
-
-/** A merged change's one part, its main's preview still building it. */
-const ONE_PART: ChangeSites = {
-  place: "main",
-  changed: [{ key: "webstage", name: "web", mark: "busy", words: "Building" }],
-  unchanged: [],
-};
-
-/** A merged monorepo change's three parts on main's previews, each standing differently. */
-const PARTS: ChangeSites = {
-  place: "main",
-  changed: [
-    {
-      key: "webstage",
-      name: "web",
-      mark: "running",
-      words: "Running",
-      address: {
-        url: "https://webstage-a001.prg1.zerops.app",
-        host: "webstage-a001.prg1.zerops.app",
-        ...AT,
-      },
-    },
-    {
-      key: "apistage",
-      name: "api",
-      mark: "asleep",
-      words: "Asleep",
-      address: {
-        url: "https://apistage-a001-3000.prg1.zerops.app",
-        host: "apistage-a001-3000.prg1.zerops.app",
-        ...AT,
-      },
-    },
-    { key: "workerstage", name: "worker", mark: "busy", words: "Building" },
-  ],
-  unchanged: [],
-};
-
 const PR_14 = {
   number: 14,
   url: "https://github.com/acme/tea-shop/pull/14",
@@ -406,41 +361,6 @@ export const changeReviewFixtures = {
       />
     ),
   },
-  "page-part": {
-    page: true,
-    sheet: (
-      <Change
-        frame="page"
-        over={{
-          merged: true,
-          mergedAt: minutesAgo(2),
-          state: "closed",
-          repos: [{ repo: "appdev", pullRequest: { ...PR_14, state: "merged" } }],
-        }}
-        readout={REVIEW_READ_3}
-        sites={ONE_PART}
-      />
-    ),
-  },
-  // Its parts open beside the chat, which asks whose session it is.
-  "page-parts": described(
-    (description) => (
-      <Change
-        frame="page"
-        over={{
-          description,
-          merged: true,
-          mergedAt: minutesAgo(2),
-          state: "closed",
-          repos: [{ repo: "appdev", pullRequest: { ...PR_14, state: "merged" } }],
-        }}
-        readout={REVIEW_READ_3}
-        sites={PARTS}
-      />
-    ),
-    {},
-    true,
-  ),
   "page-reading": {
     page: true,
     sheet: (

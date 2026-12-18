@@ -211,7 +211,38 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
   });
   expect(thread(state)?.messages.map((message) => message.text)).toEqual([]);
   expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([
-    { messageId: `send-${run1}-1`, text: "Start work", withdrawn: false },
+    { messageId: `send-${run1}-1`, text: "Start work", withdrawn: false, attachments: [] },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? { about: item.from.about } → ? {}
+it("PJ-WORDSBACK-AIM: Messages taken back by one Stop go back oldest first, each with the Draft it was aimed at; breaks: a fix asked of a Draft comes back as plain words and its next send names no Draft", () => {
+  const stopped = {
+    kind: "stopped" as const,
+    by: { kind: "person" as const, subject: "user-ada" },
+  };
+  const run2 = "thread-ada/r/2";
+  const run3 = "thread-ada/r/3";
+  const about = { kind: "change" as const, appId: "app-1", number: 7 };
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1),
+      engineRun("thread-ada", 2, { end: stopped, admittedAt: null, startedAt: null }),
+      engineRun("thread-ada", 3, { end: stopped, admittedAt: null, startedAt: null }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem(run2, 1, "Also the header", { delivery: { state: "refused", at: null } }),
+      personItem(run3, 1, "Fix its check", {
+        delivery: { state: "refused", at: null },
+        from: { kind: "aimed", about },
+      }),
+    ],
+    header: { latestRunId: run3 as never },
+  });
+  expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([
+    { messageId: `send-${run2}-1`, text: "Also the header", withdrawn: true, attachments: [] },
+    { messageId: `send-${run3}-1`, text: "Fix its check", withdrawn: true, about, attachments: [] },
   ]);
 });
 
@@ -262,7 +293,7 @@ it("PJ-WITHDRAWN: A message taken back while it waited draws no message and no c
   expect(thread(state)?.latestTurn?.turnId).toBe(run1);
   expect(Object.keys(engineRunCards.derive(readsOfState(state), key) ?? {})).toEqual([run1]);
   expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([
-    { messageId: `send-${run2}-1`, text: "Also the header", withdrawn: true },
+    { messageId: `send-${run2}-1`, text: "Also the header", withdrawn: true, attachments: [] },
   ]);
   const admitted = held({
     runs: [engineRun("thread-ada", 1, { end: stopped, startedAt: null })],

@@ -37,6 +37,12 @@ export interface OperationKind<Kind extends keyof OperationIntents & string> {
     receipt: OperationReceipt,
   ) => boolean;
   /**
+   * An owner that answers the write as done at once (HQ's change presses): the operation stays
+   * accepted until its scope shows it (`reflected`), so what the person presses next is drawn from
+   * the write, never from the state it answered.
+   */
+  readonly endsReflected?: true;
+  /**
    * Where the owner's own facts say how an accepted operation ended (its process row going
    * terminal), how they say it; `null` while they do not. Read whenever those facts change, never
    * on a clock. Without it, only the owner's receipt ends the operation.
@@ -93,6 +99,7 @@ export interface RegisteredOperationKind {
   readonly kind: string;
   readonly executor: Authority;
   readonly replayByRequestId?: true;
+  readonly endsReflected?: true;
   // Methods, not properties: each kind narrows the intent it is called with to its own.
   reflected(read: ProjectionReads, intent: OperationIntent, receipt: OperationReceipt): boolean;
   settledBy?(

@@ -8,7 +8,6 @@ import {
   type ChangeSheetSources,
   type ChangeSheetWrite,
 } from "@t3tools/client-runtime/data/changeSheet";
-import type { ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
 import {
   UNREAD_CHANGE_SHEET,
   useChangeReviewRead,
@@ -33,7 +32,7 @@ import type {
   ProcessPress,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
-import { changeSitesNow, pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -64,7 +63,6 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { TaskBrief } from "../TaskBrief";
-import { ChangeHeadMeta } from "../addresses/ChangeSiteTiles";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
@@ -238,7 +236,6 @@ function AdmittedChangeReview({
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
       sources={side.sources}
-      effectParts={side.effectParts}
       diffs={side.diffs}
       files={side.files}
       frame={frame}
@@ -401,8 +398,6 @@ export interface ChangeReviewViewProps {
   readonly addresses?: ReadonlyArray<AppAddress> | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
-  /** What the release it went live in did to Production besides its doors (`releaseEffectPartsOf`). */
-  readonly effectParts?: ReleaseEffectParts | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
@@ -566,11 +561,7 @@ export function ChangeReviewView({
       ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
-      ...(sources.sites === undefined ? {} : { sites: sources.sites }),
-      ...(sources.productionSites === undefined
-        ? {}
-        : { productionSites: sources.productionSites }),
-      ...(props.effectParts === undefined ? {} : { effectParts: props.effectParts }),
+      ...(sources.links === undefined ? {} : { links: sources.links }),
     }),
     [
       appName,
@@ -581,9 +572,7 @@ export function ChangeReviewView({
       sources.mainFailed,
       sources.mainBuilding,
       sources.checkUsualMs,
-      sources.sites,
-      sources.productionSites,
-      props.effectParts,
+      sources.links,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
@@ -706,7 +695,7 @@ export function ChangeReviewView({
   // offers are its presses, so only the record's own state holds them.
   const pressState = props.operation?.stateOf(true);
   const outcome = props.operation?.outcome;
-  // A moved press says so in its own words below; an accepted one is no failure.
+  // A moved press says so in its own words below.
   const said =
     outcome === undefined || outcome.kind === "moved" ? undefined : changePressSaid(outcome);
   const failure =
@@ -815,6 +804,13 @@ export function ChangeReviewView({
       return;
     }
     if (writeDisabled) return;
+    // Ask ‹Mate› to change it: HQ's Send back with no note, then the composer aimed at the change.
+    if (press.act === "ask-to-change") {
+      const back = writes.find((offer) => offer.press === "send-back");
+      if (back !== undefined) pressWrite(back);
+      props.onAskChange?.(press, hold?.reason);
+      return;
+    }
     const write = stepPressWrite(press.act, writes, firstAccept);
     if (write !== undefined) {
       pressWrite(write);
@@ -827,7 +823,6 @@ export function ChangeReviewView({
       case "what-changed":
         description.show();
         return;
-      case "ask-to-change":
       case "ask-to-fix":
         props.onAskChange?.(press, hold?.reason);
         return;
@@ -1166,16 +1161,11 @@ export function ChangeReviewView({
     title: look.title,
     titleId: props.titleId,
     meta: (
-      <ChangeHeadMeta
-        by={
-          <ChangeBylineMark
-            byline={verdict.byline}
-            className="flex-wrap"
-            face={sources.mate}
-            names="always"
-          />
-        }
-        sites={process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts)}
+      <ChangeBylineMark
+        byline={verdict.byline}
+        className="flex-wrap"
+        face={sources.mate}
+        names="always"
       />
     ),
     trail: props.trail,
@@ -1281,6 +1271,7 @@ export function ChangeReviewView({
     ) : (
       <ChangeCardExpanded
         facts={cardFacts}
+        mate={sources.mate.name}
         note={note}
         number={change.number}
         onFixMain={props.onFixMain}
@@ -1305,12 +1296,14 @@ export function ChangeReviewView({
   // Every task leads with its Preview, so its work opens in one press from wherever it is read: the
   // first part that opens (what it changed, its Draft's copy beside an accepted Preview, a part it
   // only reaches), else that none runs right now.
-  const sitesNow = process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts);
-  const previewAddress = [
-    ...(sitesNow?.changed ?? []),
-    ...(sitesNow?.draft?.changed ?? []),
-    ...(sitesNow?.unchanged ?? []),
-  ].find((part) => part.address !== undefined)?.address;
+  const links = cardFacts.links;
+  const previewAddress =
+    links === undefined || links.kind !== "copy"
+      ? undefined
+      : [
+          ...links.parts.filter((part) => part.changed),
+          ...links.parts.filter((part) => !part.changed),
+        ].find((part) => part.address !== undefined)?.address;
   const opens = reviewAddresses(props.addresses ?? [], detail.change, look);
   const opensAt =
     opens.draft ??

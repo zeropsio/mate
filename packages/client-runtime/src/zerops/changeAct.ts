@@ -87,13 +87,13 @@ function reviewWrite(
       return version === undefined
         ? undefined
         : { kind: "take-back-version-merge-ask" as const, ...version };
-    case "ask-mate":
-      return version === undefined ? undefined : { kind: "ask-mate" as const, ...version };
-    // Its note is the person's, written where the press opens; it answers the revision on screen.
-    case "send-back":
-      return described === undefined
-        ? undefined
-        : { kind: "send-back-draft" as const, note: "", ...described };
+    // It answers the revision on screen; a note, where the person writes one, is added at the press.
+    case "send-back": {
+      if (described === undefined) return undefined;
+      const back: { readonly kind: "send-back-draft"; readonly note?: string } & ChangeRevisionPin =
+        { kind: "send-back-draft", ...described };
+      return back;
+    }
     case "drop": {
       const kind = "close-reviewed-change" as const;
       // With a newer Draft beside the version, its revision goes too, whichever of them is on screen:
@@ -213,15 +213,23 @@ export function baseRepairWords(
   }
 }
 
-/** A receipt acknowledges the press. The refreshed HQ read tells where the change stands. */
-export function changeReviewReceipt(progress: OperationProgress) {
+/**
+ * A receipt acknowledges the press once the change's Work holds the write (`reflected`); the
+ * refreshed HQ read tells where the change stands. An accepted press whose Work can no longer be
+ * followed (`unseen`: the data layer's `operationEnd` reads it unobserved) ends `unseen`: HQ took
+ * it, and the change's own read says where it stands once HQ's link observes again. No clock
+ * decides it.
+ */
+export function changeReviewReceipt(progress: OperationProgress, unseen = false) {
   switch (progress.stage) {
     case "refused":
       if (progress.code === "revision_moved") return { kind: "moved" as const };
       return progress.notSent === true
         ? { kind: "not-sent" as const, reason: progress.reason }
         : { kind: "refused" as const, reason: progress.reason };
+    // HQ accepted it; the press holds until the change's Work holds the write.
     case "accepted":
+      return unseen ? { kind: "unseen" as const } : { kind: "pending" as const };
     case "reflected":
       return { kind: "read" as const };
     case "done":

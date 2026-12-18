@@ -9,18 +9,12 @@
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
 import { DateTime } from "effect";
-import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
-import {
-  CHANGE_SITES_WORDS,
-  withEffectParts,
-  type ChangePart,
-  type ChangeSites,
-  type ReleaseEffectParts,
-} from "../changeSites.ts";
+import type { ChangeCardLinks } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
+  BUILDING_AGAIN_WORD,
   CHECK_NOT_PASSED_WORD,
   CHECKING_WORD,
   LINK_WORDS,
@@ -70,9 +64,15 @@ export interface ChangeCardPress {
  */
 export interface ChangeCardWords {
   readonly cause?: string | undefined;
+  /** What stands in its way, after a cross, before who is on it: it clashes with main. */
+  readonly flag?: string | undefined;
   readonly said?: string | undefined;
   /** Its Mate works on it now: its face, working, leads `said`. */
   readonly working?: true | undefined;
+  /** Its Mate was told and has yet to start: its face, at rest, leads `said`. */
+  readonly told?: true | undefined;
+  /** Its build runs: a spinner leads `said`. */
+  readonly building?: true | undefined;
   /** Who works on it, where it is not its Mate: a builder at its own piece. */
   readonly face?: ProcessMate | undefined;
   /** The colleague whose step it is now (`waitsFor`): their face leads `said`. */
@@ -108,7 +108,7 @@ export interface ChangeCardRun {
   readonly startedAt?: string | undefined;
   /** How long its application's check usually takes (`previewCheckUsualMs`): the bar's pace. */
   readonly usualMs?: number | undefined;
-  /** A meter only where it can move: several parts to count, or a usual time to pace one by. */
+  /** A meter only where a usual time paces it: a first build shows its clock alone. */
   readonly meter: boolean;
 }
 
@@ -150,23 +150,27 @@ export interface ChangeCardModel {
   /** Its Mate's main's preview did not build: a line under its own (`mainFailedLine`). */
   readonly mainFailed?: ChangeCardMainFailed | undefined;
   /**
-   * Where it runs right now, part by part, each to open beside the chat or in a new tab
-   * (`changeSitesNow`): its Draft, its preview's parts building from its Accept, once merged main's
-   * preview, once released Production. Only a part that runs its code now opens.
+   * Where it runs, as tiles (`changeCardLinks`), each to open beside the chat or in a new tab: every
+   * linked part of the copy that runs its code now, its build while it builds, the part that did
+   * not build; none once merged.
    */
-  readonly sites?: ChangeSites | undefined;
+  readonly links?: Exclude<ChangeCardLinks, { readonly kind: "none" }> | undefined;
   /**
    * The builder whose own piece it carries, named after the title; a crew's work draws the crew on
    * its own line instead (`CrewOnCard`).
    */
   readonly builderName?: string | undefined;
   readonly presses: ReadonlyArray<ChangeCardPress>;
+  /**
+   * The stop's press in its seat while none of `presses` stands there: Accept or Merge, dimmed
+   * while it waits (its words say for what), or Merge running in place (`pending`). The bottom row
+   * keeps its press in one place from the handover to the merge.
+   */
+  readonly seat?: { readonly label: string; readonly pending: boolean } | undefined;
   /** The folded row's one press, where the step is the reader's: the card's first, filled. */
   readonly rowPress?: ChangeCardPress | undefined;
   /** Its check, while it runs in the card. */
   readonly run?: ChangeCardRun | undefined;
-  /** Stop is offered on the run. */
-  readonly stoppable: boolean;
   readonly tips: ReadonlyArray<PhaseTip>;
   /**
    * Its Mate is at it again (`changing`): nobody's turn, so HQ's ask of the reader marks no stop
@@ -194,15 +198,8 @@ export interface ChangeCardFacts {
   readonly mainFailed?: MainPreviewFailure | undefined;
   /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
   readonly mainBuilding?: true | undefined;
-  /** Where it runs, part by part (`changeSitesOf`); none before its record and runs are read. */
-  readonly sites?: ChangeSites | undefined;
-  /** Production's doors (`productionSitesOf`), where it runs once released; none before read. */
-  readonly productionSites?: ChangeSites | undefined;
-  /**
-   * What the release it went live in created or changed in Production besides its doors
-   * (`releaseEffectPartsOf`): what of it is this change's stands beside them (`changeEffectParts`).
-   */
-  readonly effectParts?: ReleaseEffectParts | undefined;
+  /** Where its card says it runs (`changeCardLinksOf`); none before its record and runs are read. */
+  readonly links?: ChangeCardLinks | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -226,29 +223,36 @@ export const CHANGE_CARD_WORDS = {
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
   /**
-   * HQ's stage check of a handed-over Draft whose revision changes how its stage builds
-   * (`describe`): the change's own Preview service builds it, never the stage itself.
-   */
-  stageCheckLabel: "Checking it builds",
-  /** One step of it: its parts by name, counted, only where there are several to tell apart. */
-  stageCheckStep: (part: string, index: number, total: number) =>
-    oneOrMany(
-      total,
-      "Checking it builds",
-      `Checking it builds · ${part} · ${String(index + 1)} of ${String(total)}`,
-    ),
-  /**
    * The check as the person names what it builds: the Preview, never one part's service; parts
-   * by name, counted, only where there are several to tell apart. A recheck HQ started because a
-   * repository's main moved says so in its place.
+   * by name, counted, only where there are several to tell apart. A build HQ started again
+   * because main moved says so in its place.
    */
-  checkStep: (part: string, index: number, total: number, mainMoved?: string, merges = false) =>
-    (total === 1
-      ? mainMoved === undefined
-        ? `Building the ${PLACE_WORDS.preview}`
-        : `Updating Preview to today’s main: other work reached ${mainMoved}`
-      : `${mainMoved === undefined ? "Building" : "Updating Preview to today’s main ·"} ${part} · ${String(index + 1)} of ${String(total)}`) +
+  checkStep: (parts: ReadonlyArray<string>, index: number, rebuilding = false, merges = false) =>
+    (parts.length === 1
+      ? rebuilding
+        ? BUILDING_AGAIN_WORD
+        : `Building the ${PLACE_WORDS.preview}`
+      : `${rebuilding ? BUILDING_AGAIN_WORD : `Building ${parts.join(", ")}`} · ${String(index + 1)} of ${String(parts.length)}`) +
     (merges ? ", then it merges" : ""),
+  /** The same, short, on the folded row: how far it got, never the parts. */
+  checkStepWord: (total: number, index: number, rebuilding = false) =>
+    total === 1
+      ? rebuilding
+        ? "Building again"
+        : "Building"
+      : `${rebuilding ? "Building again" : "Building"} · ${String(index + 1)} of ${String(total)}`,
+  /** The stop's press in its seat while it is nobody's to press yet: dimmed, its words beside it. */
+  accept: "Accept",
+  /** Git judges its head clashes with main: its Mate brings main in. */
+  clashes: "Clashes with main",
+  clashFixing: (mate: string) => `Clashes with main · ${mate} is fixing it`,
+  /** HQ told its Mate of the clash, which has yet to take it: offline, or not yet read. */
+  clashNotTaken: (mate: string) => `${mate} hasn’t picked it up yet`,
+  /** The part of its preview that did not build, on the folded row: its tile says it on the card. */
+  didNotBuild: (part: string) => `${part} didn’t build`,
+  /** A merged change's way to its release: the first Production's, or the next release's review. */
+  putLive: "Put it live",
+  reviewRelease: "Review release",
   /**
    * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
    * build main before it (zcp takes a build after a merge only then), else to be taken.
@@ -257,21 +261,21 @@ export const CHANGE_CARD_WORDS = {
     mainBuilds
       ? `Waits for ${LINK_WORDS.next} to build`
       : `Waits to build the ${PLACE_WORDS.preview}`,
-  changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
+  changing: (mate: string) => ({ line: `${mate} is changing it`, word: `${mate} is changing it` }),
   /** Its copy's conversation goes on: true without claiming the change. */
   waitsWhile: (mate: string) => ({
-    line: `Waits while ${mate} works.`,
+    line: `Waits while ${mate} works`,
     // A row's end draws it beside a spinner, as a build says Building.
     word: "Working",
   }),
   /** The rework known to work on it waits out a usage limit, until `at` where it is known. */
   waitsResume: (mate: string, at: string | null) => ({
-    line: at === null ? `Waits until ${mate} resumes.` : `Waits until ${mate} resumes, ${at}.`,
+    line: at === null ? `Waits until ${mate} resumes` : `Waits until ${mate} resumes, ${at}`,
     word: `Waits until ${mate} resumes`,
   }),
   /** A crew's run works in it: its next landing changes it, so nobody accepts it yet. */
   crewWorking: (crew: string) => ({
-    line: `${crew} is working on it.`,
+    line: `${crew} is working on it`,
     word: `${crew} is working on it`,
   }),
   /** A builder's own piece before its Draft: built on its part, checked there, then its Mate's Draft. */
@@ -308,14 +312,12 @@ export const CHANGE_CARD_WORDS = {
   /** Its check stopped by a press: the reader ("you"), a person by name, or nobody named. */
   checkStopped: (by: string | undefined) => ({
     line:
-      by === undefined
-        ? "Its check was stopped."
-        : `${by === "you" ? "You" : by} stopped its check.`,
+      by === undefined ? "Its check was stopped" : `${by === "you" ? "You" : by} stopped its check`,
     word: STOPPED_WORD,
   }),
   /** Changed after an Accept: the reader's ("you"), a person's by name, or a rule's. */
   changedSinceAccept: (mate: string, by: string | undefined) => ({
-    line: `${mate} changed it after ${by ?? "it was"} accepted.`,
+    line: `${mate} changed it after ${by ?? "it was"} accepted`,
     word: by === "you" ? "Changed after your Accept" : "Changed after its Accept",
   }),
   /**
@@ -327,28 +329,33 @@ export const CHANGE_CARD_WORDS = {
     const word = repo === undefined ? "Check failed" : `Check failed in ${repo}`;
     const lead = reasonLead(why);
     return {
-      line: why === undefined ? `${head}.` : `${head}: ${why}.`,
+      line: why === undefined ? head : `${head}: ${why}`,
       word: lead === undefined || lead === "" ? word : `${word}: ${lead}`,
     };
   },
   /** Failed, and its Mate took the notice: the cause, then who is on it. */
   /** Failed, and its Mate pushes to it again: the cause, then its face at work. */
   fixing: (mate: string) => ({
-    line: `${mate} is fixing it.`,
+    line: `${mate} is fixing it`,
     cause: "Check failed,",
     word: `${mate} is fixing it`,
   }),
   told: (mate: string) => ({
-    line: `${mate} knows and is on it.`,
+    line: `${mate} has been told`,
     cause: "Check failed,",
-    word: `${mate} is on it`,
+    word: `${mate} has been told`,
   }),
   waitsOn: ({ number }: ProcessNamedDraft) => ({
-    line: `It passed its check, and can be merged once #${String(number)} is.`,
+    line: `It passed its check, and can be merged once #${String(number)} is`,
     word: `Waits for #${String(number)}`,
   }),
   /** Live, before the version it runs in. */
-  live: { line: "Your users have it since", word: "Live since" },
+  live: {
+    line: "Live in",
+    word: "Live in",
+    /** Live where HQ names no release that carried it. */
+    untagged: { line: "Live", word: "Live" },
+  },
   /** The step is a colleague's to take, after their face. */
   waitsFor: (name: string) => `Waits for ${name}`,
   includes: "Includes",
@@ -360,11 +367,14 @@ export const CHANGE_CARD_WORDS = {
   tipAcceptMerge: "Checks it, then adds it to the code by itself",
   tipMerge: "Adds it to the code; your users get it with the next release",
   tipAsk: (number: number) => `Aims your next message at #${String(number)}`,
+  /** In review: the same press also takes its Accept back. */
+  tipAskBack: (number: number) =>
+    `Takes back its Accept and aims your next message at #${String(number)}`,
   /** The ▾ beside the main Accept, and the head of its list. */
   howFar: (number: number) => `How far #${String(number)} goes`,
   /** Its rule stopped its automatic Accept: no failure, the Accepts stay the reader's. */
   ruleStopped: {
-    line: "Its rule stopped the automatic Accept.",
+    line: "Its rule stopped the automatic Accept",
     word: "Automatic Accept stopped",
   },
   tipTryAgain: "Lets its rule try the automatic Accept again",
@@ -379,10 +389,10 @@ export const CHANGE_CARD_WORDS = {
   /** A merged setup change, as every surface says it (`setupMergedWhere`). */
   setupMerged: (production: AppProduction | undefined, merged?: SetupMerged | undefined) => {
     const where = setupMergedWhere(production, merged);
-    return where === undefined ? "Merged." : `${where}.`;
+    return where === undefined ? "Merged" : where;
   },
   /** A setup change HQ lets nobody merge. */
-  setupNoMerger: { line: "Nobody here may merge it.", word: "Nobody may merge it" },
+  setupNoMerger: { line: "Nobody here may merge it", word: "Nobody may merge it" },
   /** Where a setup change stands before main, by its number. */
   setupPlace: (number: number | undefined) =>
     number === undefined ? "Setup change" : `Setup change #${String(number)}`,
@@ -639,7 +649,7 @@ function draftPresses(
       look: "secondary",
       tip: CHANGE_CARD_WORDS.tipTryAgain,
     });
-  if (reader.asks === false) return presses;
+  if (reader.asks === false || process.maySendBack !== true) return presses;
   // A builder's piece is asked of its builder, in whose conversation its card stands.
   presses.push({
     act: "ask-to-change",
@@ -650,7 +660,30 @@ function draftPresses(
   return presses;
 }
 
-type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed" | "sites">;
+/**
+ * In review (its check running, failed or passed), "Ask ‹Mate› to change it" stands after the
+ * stop's press wherever HQ offers the reader Send back: it withdraws the Accept and aims the
+ * reader's next message at the change. It steps away while Merge runs.
+ */
+function reviewAsk(
+  process: WorkProcess,
+  reader: ProcessReader,
+  presses: ReadonlyArray<ChangeCardPress>,
+  number: number | undefined,
+): ChangeCardPress | undefined {
+  if (process.at !== "checking" && process.at !== "checked") return undefined;
+  if (process.maySendBack !== true || reader.asks === false) return undefined;
+  if (process.at === "checked" && process.merging === true) return undefined;
+  if (presses.some(({ act }) => act === "ask-to-change")) return undefined;
+  return {
+    act: "ask-to-change",
+    label: PROCESS_PRESS_WORDS.askToChangeDraft(process.mate.name).label,
+    look: "quiet",
+    ...(number === undefined ? {} : { tip: CHANGE_CARD_WORDS.tipAskBack(number) }),
+  };
+}
+
+type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed" | "links">;
 
 /**
  * Main's preview failing, said on a Draft and on an accepted change short of its merge: each is
@@ -745,7 +778,6 @@ export function changeCard(
     ...(stepWords === undefined ? {} : { line: stepWords, word: stepWords }),
     ...(builderName === undefined ? {} : { builderName }),
     presses: NO_PRESSES,
-    stoppable: false,
   };
   /** A state with its own words in place of the step's. */
   const own = (
@@ -755,7 +787,6 @@ export function changeCard(
     const { line: _line, word: _word, ...rest } = base;
     return { ...rest, ...words, ...extra };
   };
-  const sites = changeSitesNow(process, facts);
   const model = ((): CardState => {
     switch (process.at) {
       case "planning":
@@ -821,27 +852,6 @@ export function changeCard(
             { pulse: true },
           );
         }
-        // HQ checks that its revision still builds, on the change's own Preview: Accept waits for it.
-        if (process.stageCheck !== undefined) {
-          const { check, checkFrom, mayStop } = process.stageCheck;
-          const total = check.length;
-          const running = check.findIndex((part) => part.state !== "done");
-          const steps = check.map((part, index) =>
-            CHANGE_CARD_WORDS.stageCheckStep(part.name, index, total),
-          );
-          const index = running === -1 ? Math.max(0, total - 1) : running;
-          const step = steps[index];
-          return own(step === undefined ? {} : { word: { said: step } }, {
-            run: {
-              label: CHANGE_CARD_WORDS.stageCheckLabel,
-              steps,
-              at: index,
-              ...(checkFrom === undefined ? {} : { startedAt: checkFrom }),
-              meter: total > 1,
-            },
-            stoppable: mayStop === true,
-          });
-        }
         // Its rule stopped its automatic Accept (D7): no failure; its Accepts stay the reader's,
         // with Let it try again where HQ offers it.
         if (process.step.cell === "D7") {
@@ -888,7 +898,6 @@ export function changeCard(
                 ...(from === undefined ? {} : { startedAt: from }),
                 meter: false,
               },
-              stoppable: true,
             },
           );
         }
@@ -896,22 +905,22 @@ export function changeCard(
         const running = process.check.findIndex((part) => part.state !== "done");
         // Accept and merge, or Update and merge (C2): its build says the merge that follows.
         const merges = process.step.cell === "C2";
-        const steps = process.check.map((part, index) =>
-          CHANGE_CARD_WORDS.checkStep(part.name, index, total, process.mainMoved, merges),
+        const names = process.check.map((part) => part.name);
+        const steps = process.check.map((_, index) =>
+          CHANGE_CARD_WORDS.checkStep(names, index, process.rebuilding, merges),
         );
         const index = running === -1 ? Math.max(0, total - 1) : running;
-        const step = steps[index];
-        // Its progress says it on the card; its folded row says the step it is on.
-        return own(step === undefined ? {} : { word: { said: step } }, {
+        const step = CHANGE_CARD_WORDS.checkStepWord(total, index, process.rebuilding);
+        // Its progress says it on the card; its folded row says how far it got.
+        return own(total === 0 ? {} : { word: { said: step, building: true } }, {
           run: {
             label: CHANGE_CARD_WORDS.checkingLabel,
             steps,
             at: index,
             ...(from === undefined ? {} : { startedAt: from }),
             ...(facts.checkUsualMs === undefined ? {} : { usualMs: facts.checkUsualMs }),
-            meter: facts.checkUsualMs !== undefined || total > 1,
+            meter: facts.checkUsualMs !== undefined,
           },
-          stoppable: true,
         });
       }
       case "checked": {
@@ -981,9 +990,28 @@ export function changeCard(
           process.outsideProduction === true
             ? LINK_WORDS.outside
             : LINK_WORDS.inNext(process.others);
-        return own(said(words, words));
+        // Its way to its users: the release sheet, a first Production's or the next release's.
+        const release: ReadonlyArray<ChangeCardPress> =
+          process.outsideProduction === true
+            ? NO_PRESSES
+            : [
+                {
+                  act: "open-release",
+                  label:
+                    process.noProduction === true
+                      ? CHANGE_CARD_WORDS.putLive
+                      : CHANGE_CARD_WORDS.reviewRelease,
+                  look: "secondary",
+                },
+              ];
+        return own(said(words, words), { presses: release });
       }
       case "live": {
+        if (process.live === undefined)
+          return own({
+            line: { said: CHANGE_CARD_WORDS.live.untagged.line },
+            word: { said: CHANGE_CARD_WORDS.live.untagged.word },
+          });
         const version = { tag: process.live.tag };
         return own({
           line: { said: CHANGE_CARD_WORDS.live.line, version },
@@ -994,77 +1022,115 @@ export function changeCard(
         return base;
     }
   })();
-  const rowPress = model.presses.find((press) => press.look === "primary");
+  const shown = cardSays(process, model, facts.links, mate);
+  const rowPress = shown.presses.find((press) => press.look === "primary");
   const mainFailed = mainFailedLine(process, reader, facts.mainFailed);
+  const asks = reviewAsk(process, reader, shown.presses, facts.number);
+  const seat = stopSeat(process, at, shown.presses);
+  // Merge running in its seat says it alone: no line beside it, nothing on its folded row.
+  const { line: _line, word: _word, ...quiet } = shown;
   return {
-    ...model,
+    ...(seat?.pending === true ? quiet : shown),
+    ...(asks === undefined ? {} : { presses: [...shown.presses, asks] }),
+    ...(seat === undefined ? {} : { seat }),
     ...(rowPress === undefined ? {} : { rowPress }),
     ...(mainFailed === undefined ? {} : { mainFailed }),
-    ...(sites === undefined ? {} : { sites }),
-    tips: phaseTips(process, at, facts, model.presses),
-    mateAtIt: process.at === "draft" && process.changing === true && process.hold === undefined,
+    ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }),
+    tips: phaseTips(process, at, facts, shown.presses),
+    // Its Mate changes it, or repairs its clash with main as HQ's next move: HQ's ask waits for it.
+    mateAtIt:
+      (process.at === "draft" && process.changing === true && process.hold === undefined) ||
+      ((process.clashes === "mate" || process.clashes === "mate-away") &&
+        (process.at === "draft" || process.at === "checking" || process.at === "checked")),
   };
 }
 
 /**
- * Where it runs right now, the one answer its line and its tiles read: released, Production;
- * otherwise where its Mate's runs report says (`changeSites`: its Draft, its preview, or once
- * merged main's preview), and its preview to come from its Accept until that report names it.
+ * What the card says where a tile or a clash says it better: a preview that did not build names
+ * its part on its tile, the one mark in the failure's ink, so the card's line keeps only who is on
+ * it and its folded row names the part. A head that clashes with main always says so: while HQ's
+ * next move is its Mate's, with its Mate fixing it, beside a Draft's lit Accept or in review in
+ * place of anything to press but the ask; where HQ hands it to people, beside their presses and
+ * their mark, as HQ's next move and asks give them.
  */
-export function changeSitesNow(
+function cardSays(
   process: WorkProcess,
-  facts: ChangeCardFacts,
-): ChangeSites | undefined {
-  if (process.at === "live")
-    return withEffectParts(facts.productionSites, changeEffectParts(process, facts.effectParts));
-  return facts.sites ?? previewToCome(process);
-}
-
-/**
- * Of what its release created or changed in Production (`releaseEffectParts`), what a live
- * change's card shows beside the doors: a setup change's alone, as a code change creates and
- * changes nothing there. Of the creations, those HQ's verdict on its merge says it adds
- * (`setup.adds`), every one where HQ did not judge it, none where HQ judged it to leave Production
- * as it was. HQ does not say which setup change of a release changed which settings, so each setup
- * change of a release shows every service whose settings it changed.
- */
-export function changeEffectParts(
-  process: WorkProcess,
-  parts: ReleaseEffectParts | undefined,
-): ReadonlyArray<ChangePart> {
-  if (parts === undefined || process.setup !== true) return [];
-  const verdict = process.setupVerdict?.setup;
-  if (verdict?.untouched === true) return [];
-  const created =
-    verdict === undefined
-      ? parts.created
-      : parts.created.filter(({ name }) => verdict.adds.includes(name));
-  return [...created, ...parts.changed];
-}
-
-/**
- * Its preview, part by part, from its Accept until its Mate reports where it runs: each part its
- * check builds, building. Its tiles stand from the Accept on and only their state changes once the
- * report names them, so nothing pops in under its path when the check passes.
- */
-function previewToCome(process: WorkProcess): ChangeSites | undefined {
-  const names =
-    process.at === "checking" && process.hold === undefined
-      ? process.check.map(({ name }) => name)
-      : process.at === "checked" && process.hold === undefined && process.merging !== true
-        ? process.checkNames
-        : undefined;
-  if (names === undefined || names.length === 0) return undefined;
+  model: CardState,
+  links: ChangeCardFacts["links"],
+  mate: string,
+): CardState {
+  const failedPart =
+    links?.kind === "failed" ? links.parts.find(({ mark }) => mark === "failed") : undefined;
+  if (failedPart !== undefined) {
+    const { cause: _cause, ...line } = model.line ?? {};
+    const { cause: _wordCause, ...word } = model.word ?? {};
+    // Its tile's ✕ carries the failure's ink: the path's stop stays in its own.
+    return {
+      ...model,
+      ...(model.tone === "failed" ? { tone: "busy" } : {}),
+      ...(line.said === undefined ? {} : { line }),
+      word: { ...word, flag: CHANGE_CARD_WORDS.didNotBuild(failedPart.name) },
+    };
+  }
+  if (process.clashes === undefined) return model;
+  const repairs = process.clashes === "mate" || process.clashes === "mate-away";
+  const away = process.clashes === "mate-away";
+  if (
+    repairs &&
+    process.at === "draft" &&
+    process.changing !== true &&
+    process.hold === undefined
+  ) {
+    const clash = { said: CHANGE_CARD_WORDS.clashFixing(mate), working: true } as const;
+    return { ...model, line: clash, word: clash, pulse: true };
+  }
+  if (
+    repairs &&
+    (process.at === "checking" || (process.at === "checked" && process.merging !== true))
+  ) {
+    // HQ's notice still waits for its Mate: its face at rest, not yet on it.
+    const clash = away
+      ? { flag: CHANGE_CARD_WORDS.clashes, said: CHANGE_CARD_WORDS.clashNotTaken(mate) }
+      : ({
+          flag: CHANGE_CARD_WORDS.clashes,
+          said: CHANGE_CARD_WORDS.fixing(mate).word,
+          working: true,
+        } as const);
+    return {
+      ...model,
+      line: clash,
+      word: clash,
+      presses: model.presses.filter(({ act }) => act === "ask-to-change"),
+      run: undefined,
+    };
+  }
+  // HQ hands it to people: an accepted version's clash is HQ's step (C8), which says it beside their
+  // presses and their mark. Elsewhere, a Draft's, or one its Mate is at other work on, the mark
+  // stands beside what the card says.
+  if (!repairs && process.at === "checked") return model;
   return {
-    place: "preview",
-    changed: names.map((name) => ({
-      key: name,
-      name,
-      mark: "busy",
-      words: CHANGE_SITES_WORDS.building,
-    })),
-    unchanged: [],
+    ...model,
+    line: { ...model.line, flag: CHANGE_CARD_WORDS.clashes },
+    word: { ...model.word, flag: CHANGE_CARD_WORDS.clashes },
   };
+}
+
+/**
+ * The stop's press in its seat (`ChangeCardModel.seat`) where nothing of the reader's stands there:
+ * a Draft's Accept, or an accepted change's Merge, dimmed; Merge running in place once pressed.
+ */
+function stopSeat(
+  process: WorkProcess,
+  at: PathStop,
+  presses: ReadonlyArray<ChangeCardPress>,
+): ChangeCardModel["seat"] {
+  if (process.at === "checked" && process.merging === true)
+    return { label: CHANGE_CARD_WORDS.merge, pending: true };
+  if (process.at !== "draft" && process.at !== "checking" && process.at !== "checked")
+    return undefined;
+  if (presses.some(({ look }) => look !== "quiet")) return undefined;
+  if (at > 1) return undefined;
+  return { label: at === 0 ? CHANGE_CARD_WORDS.accept : CHANGE_CARD_WORDS.merge, pending: false };
 }
 
 /**
@@ -1160,7 +1226,7 @@ function failedModel(
     const fixing = CHANGE_CARD_WORDS.fixing(mate);
     return own(
       {
-        line: { cause: failed.line, said: fixing.line, working: true },
+        line: { cause: failed.line, said: fixing.word, working: true },
         word: { cause: fixing.cause, said: fixing.word, working: true },
       },
       { pulse: true },
@@ -1172,8 +1238,8 @@ function failedModel(
   if (hold.told === true && press === undefined) {
     const told = CHANGE_CARD_WORDS.told(mate);
     return own({
-      line: { cause: failed.line, said: told.line },
-      word: { cause: told.cause, said: told.word },
+      line: { cause: failed.line, said: told.word, told: true },
+      word: { cause: told.cause, said: told.word, told: true },
     });
   }
   return own(

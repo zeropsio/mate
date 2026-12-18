@@ -117,6 +117,7 @@ import { readComposerFileDataUrl, type ChatComposerHandle } from "./ChatComposer
 import { sendRoute, type SendRoute } from "./conversationSend.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
+import { useWordsBackReading } from "../../composerWordsBack";
 
 /** A turn was accepted, or the asker gets the reason the composer declined. */
 type ComposerSendEnd = "sent" | { readonly declined: string };
@@ -1161,8 +1162,11 @@ export function useConversationSend(input: ConversationSendInput) {
     }
   };
 
-  // A requested send waits for the mounted composer's readiness. The hook reads the latest
-  // callback at dispatch, after the request's prompt has been written and rendered.
+  // A requested send waits for the mounted composer's readiness, and for the pictures and files
+  // of words taken back while they are read: once one lands, the words it asked for are no
+  // longer the draft's, so it is taken over, not sent with that draft's aim. The hook reads the
+  // latest callback at dispatch, after the request's prompt has been written and rendered.
+  const wordsComingBack = useWordsBackReading(composerDraftTarget);
   const requestedSendReady =
     composerSendable &&
     input.admission.canSend &&
@@ -1172,7 +1176,8 @@ export function useConversationSend(input: ConversationSendInput) {
     !isSendBusy &&
     !input.threadDetailLoading &&
     !input.activeEnvironmentUnavailable &&
-    !input.pendingQuestion;
+    !input.pendingQuestion &&
+    !wordsComingBack;
   useComposerSendRequests({
     target: activeThread === undefined ? null : composerDraftTarget,
     targetKey: activeThread === undefined ? null : routeThreadKey,

@@ -351,7 +351,7 @@ export const PROCESS_STEP_WORDS = {
   releaser: (git: boolean) => (git ? "a merger" : "someone with Full access to production"),
   releaseFailed: "Release failed",
   goesOut: (tag: string) => `Goes out in ${tag}`,
-  liveIn: (tag: string) => `Live in ${tag}`,
+  liveIn: (tag: string | undefined) => (tag === undefined ? "Live" : `Live in ${tag}`),
   /** A release HQ ended without production running it, no step of it failed. */
   notLive: "Not live",
   liveAt: (host: string | undefined) =>
@@ -767,6 +767,8 @@ export function setupMergedWhere(
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
+/** HQ builds an accepted change's preview again because main moved under it. */
+export const BUILDING_AGAIN_WORD = "Building again on today’s main";
 const checking = (progress?: string) =>
   progress === undefined ? "checking" : `checking · ${progress}`;
 const because = (line: string, reason?: string) =>
@@ -807,6 +809,8 @@ interface CellEvidence {
   /** The repository whose `main` moved under the accepted version's check (HQ's standing `repo`). */
   readonly moved?: string | undefined;
   readonly taken?: boolean | undefined;
+  /** Whose turn a clash with main is (`clashTurn`). */
+  readonly clashTurn?: "mate" | "mate-away" | "people" | "nobody" | undefined;
   readonly checksFailed?: boolean | undefined;
   /** The required GitHub checks HQ names as not passed (C6): failed, and running or unreported. */
   readonly required?:
@@ -917,15 +921,16 @@ export const WORK_CELLS = {
           `${actor === "you" ? "You" : actor} pushed to its branch. ${mate} takes that push into its work; Accept appears when it’s ready.`,
         ),
   C1: ({ mate, progress, rebuilding, moved }) =>
-    running(
-      checking(progress),
-      (moved !== undefined
-        ? `Updating Preview to today’s main: other work reached ${moved} since it was built.`
-        : rebuilding
-          ? `${mate} builds the Preview again on today’s main.`
-          : `${mate} checks the accepted version with a clean build.`) +
-        " Main is untouched until you merge.",
-    ),
+    rebuilding === true
+      ? running(
+          progress === undefined ? BUILDING_AGAIN_WORD : `${BUILDING_AGAIN_WORD} · ${progress}`,
+          (moved === undefined ? "" : `Other work reached ${moved} since it was built. `) +
+            "Merge waits for it; main is untouched until you merge.",
+        )
+      : running(
+          checking(progress),
+          `${mate} checks the accepted version with a clean build. Main is untouched until you merge.`,
+        ),
   C2: ({ progress, goesLive }) =>
     goesLive === true
       ? running(
@@ -1022,18 +1027,24 @@ export const WORK_CELLS = {
           `Someone pushed to its branch on GitHub. Ask ${mate} to bring that work in; it comes back as a new version to accept.`,
         )
       : running("sending to GitHub", "Mate brings GitHub in step before merging."),
-  C8: ({ mate, owner, taken, watcher, clashWith }) => {
+  C8: ({ mate, owner, clashTurn, watcher, clashWith }) => {
     const clash = clashWith === undefined ? "main" : `#${String(clashWith)}`;
-    return taken
-      ? running(`clashes with ${clash}`, `${mate} is bringing main in.`)
-      : quiet(
-          `clashes with ${clash}`,
+    const word = `clashes with ${clash}`;
+    switch (clashTurn) {
+      case "mate":
+        return running(word, `${mate} is bringing main in.`);
+      case "mate-away":
+        return running(word, `${mate} brings main in once it picks this up.`);
+      case "people":
+        return quiet(
+          word,
           watcher
-            ? `It clashes with ${clash}. ${owner ?? "Its owner"} can ask ${mate} to bring main in.`
-            : clashWith === undefined
-              ? `Main moved and clashes with it. Ask ${mate} to bring main in.`
-              : `${clash} merged into main and clashes with it. Ask ${mate} to bring main in.`,
+            ? `It clashes with ${clash}. ${owner ?? "Its owner"} reviews it.`
+            : `It clashes with ${clash}, and ${mate} isn’t bringing main in. Review it.`,
         );
+      default:
+        return quiet(word, `It clashes with ${clash}.`);
+    }
   },
   C9: ({ reason, refusedIn, mergedIn, notTriedIn, unknownIn }) =>
     failed(
@@ -1207,16 +1218,10 @@ export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string
 }
 
 /**
- * An accepted change's two copies, in the words its card, its sheet and the Browser's address menu
- * all say (`changeCopyLeads`, `yourAppHas`): the main its Preview was built on, and its Draft newer
- * than the accepted version.
+ * An accepted change's Preview and the Draft newer than it, in the words the Browser's address
+ * menu says (`yourAppHas`): the main it was built on, and its Draft newer than the accepted version.
  */
 export const COPY_WORDS = {
-  preview: "Preview",
-  draft: "Draft",
-  /** An accepted change's Preview by its change and version, as the address menu's tab says it. */
-  previewOf: (change: number, version: number) => `Preview #${change} v${version}`,
-  onTodaysMain: "on today’s main",
   onMainBefore: (repo: string) => `on main as it was before ${repo} moved`,
   newerThan: (version: number) => `newer than version ${version}`,
 } as const;

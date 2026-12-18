@@ -15,7 +15,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { GIT_PREFLIGHT_PENDING, readyGitPreflight } from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
-import { changeReviewActions } from "../../zerops/changeAct.ts";
+import { changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import {
@@ -28,10 +28,12 @@ import {
 } from "../__fixtures__/hqProtocol2.ts";
 import { ORG } from "../__fixtures__/account.ts";
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
+import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { operationEnd, operationStop } from "../projections/operationEnd.ts";
+import { linkKeys } from "../model.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { hqDeliveryKey } from "./applied.ts";
 import { makeOperations } from "./coordinator.ts";
@@ -629,6 +631,82 @@ it.effect(
     }),
 );
 
+/** HQ's app-work stream for the press's application, at a cursor, with no rows of its own. */
+function workAt(store: AccountStore, cursor: string) {
+  store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: [{ scope: hqAppWorkScope(ORG, "shop"), generation: 0 }],
+    reset: false,
+    hq: { key: hqDeliveryKey(ORG, { kind: "app-work", appId: "shop" }), cursor },
+    rows: [],
+    removals: [],
+  });
+}
+
+// witness: packages/client-runtime/src/data/projections/operation.ts | kind.endsReflected === true && → false &&
+it.effect(
+  "OP-PRESSWORK: A change press HQ answers as done holds until the application's Work the account follows holds HQ's write, then ends; one whose Work the account does not follow ends at HQ's answer; breaks: the card ends the press at HQ's 202 and, until its Work catches up, offers again the press it just made",
+  () =>
+    Effect.gen(function* () {
+      const { status, body } = CHANGE_PRESSES.accept;
+      const committed = [{ scope: { kind: "app-work", appId: "shop" }, cursor: "7" }];
+      const press = (store: AccountStore) =>
+        Effect.gen(function* () {
+          const operations = changeOperations(store, () =>
+            Response.json({ ...body, committed }, { status }),
+          );
+          const requestId = yield* operations.submit(pressIntents.accept);
+          return () =>
+            changeReviewReceipt(operationProgress.derive(readsOfState(store.state()), requestId))
+              .kind;
+        });
+      const followed = makeAccountStore(AtomRegistry.make());
+      workAt(followed, "6");
+      const held = yield* press(followed);
+      const before = held();
+      workAt(followed, "7");
+      const unfollowed = yield* press(makeAccountStore(AtomRegistry.make()));
+      expect([before, held(), unfollowed()]).toEqual(["pending", "read", "read"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts |       return unseen ? { kind: "unseen" as const } : { kind: "pending" as const }; →       return { kind: "pending" as const };
+it.effect(
+  "OP-PRESSUNSEEN: A change press HQ took holds while its Work is behind and HQ's link observes, however long, and ends unseen once the data layer can no longer follow it; breaks: a clock ends the press while the Work stream lags and the card offers the same press again, or a press waits forever after HQ's link stops observing",
+  () =>
+    Effect.gen(function* () {
+      const { status, body } = CHANGE_PRESSES.accept;
+      const committed = [{ scope: { kind: "app-work", appId: "shop" }, cursor: "7" }];
+      const store = makeAccountStore(AtomRegistry.make());
+      workAt(store, "6");
+      const operations = changeOperations(store, () =>
+        Response.json({ ...body, committed }, { status }),
+      );
+      const requestId = yield* operations.submit(pressIntents.accept);
+      const answer = () => {
+        const read = readsOfState(store.state());
+        const end = operationEnd.derive(read, { requestId, orgId: ORG });
+        return changeReviewReceipt(
+          operationProgress.derive(read, requestId),
+          end?.stage === "unobserved",
+        ).kind;
+      };
+      const held = answer();
+      store.dispatch({
+        kind: "stream",
+        key: linkKeys.hq(ORG),
+        now: 0,
+        event: {
+          kind: "fault",
+          fault: { outcome: "definitive-refusal", message: "Signed out." },
+          jitter: 0,
+        },
+      });
+      expect([held, answer()]).toEqual(["pending", "unseen"]);
+    }),
+);
+
 const exercisePress = (press: Press) =>
   Effect.gen(function* () {
     const example = CHANGE_PRESSES[press];
@@ -735,7 +813,7 @@ it.effect(
   () => exercisePress("takeBack"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts |           note: intent.note, →           note: intent.note.toLowerCase(),
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts |           ...(intent.note === undefined ? {} : { note: intent.note }), →           ...(intent.note === undefined ? {} : { note: intent.note.toLowerCase() }),
 it.effect(
   "OP140: Send back sends the person's note to the Draft's send-back route under the same request id on retry; breaks: the Mate gets other words, or the note twice",
   () => exercisePress("sendBack"),

@@ -34,7 +34,13 @@ import {
 } from "./workCard.ts";
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
 import type { DraftWork } from "./turnSubject.ts";
-import { previewFailedRepo, previewFailureReason, type WorkStep } from "./workStep.ts";
+import {
+  clashTurn,
+  copyStanding,
+  previewFailedRepo,
+  previewFailureReason,
+  type WorkStep,
+} from "./workStep.ts";
 
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
 export interface ChangeWorkRecord extends WorkChangeRecord {
@@ -62,6 +68,8 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
   readonly standing?: HqChange["standing"] | undefined;
   readonly may?: HqChange["may"] | undefined;
   readonly asks?: HqChange["asks"] | undefined;
+  /** HQ's next move on it: who is on a clash with main. */
+  readonly next?: HqChange["next"] | undefined;
   /** The release it went live in. */
   readonly live?: WorkChangeFacts["live"];
   /** The application's next release, which may carry it once merged. */
@@ -223,6 +231,8 @@ export function changeWorkProcess(
     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
     mayDrop: presses.includes("drop"),
     mayTryAgain: presses.includes("try-again"),
+    maySendBack: presses.includes("send-back"),
+    ...(copyStanding(change).clashes === true ? { clashes: clashTurn(change) } : {}),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     changing,

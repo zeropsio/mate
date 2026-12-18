@@ -20,7 +20,7 @@ import { projectProcesses } from "../processes.ts";
 import { projectServices, projectsServices } from "../services.ts";
 
 /** Every part of a change's sites, those it changed and those beside them. */
-export const partsOfSites = (sites: ChangeSites | undefined): ReadonlyArray<ChangePart> => [
+const partsOfSites = (sites: ChangeSites | undefined): ReadonlyArray<ChangePart> => [
   ...(sites?.changed ?? []),
   ...(sites?.unchanged ?? []),
 ];

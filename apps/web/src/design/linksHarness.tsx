@@ -5,10 +5,12 @@
  * stop, and on a line of their own; and words that only look like an address (a path, a longer
  * word) beside a real one. `?state=change-tokens` names five changes by their tokens in one
  * sentence, in a list and in a heading, beside a plain line, in an answer's own type;
- * `?state=brought-over`, five changes brought over before the Preview existed.
+ * `?state=brought-over`, five changes brought over before the Preview existed; `?state=draft-page`, a
+ * page of Draft #5 and the same page of Production, each link pressed opening that page (the
+ * Draft in the one browser beside the chat, Production in a new tab).
  *
  * Served by the dev server at `/design-links.html` (`?theme=dark`). Open it at 1786 × 1000; the
- * column is the conversation's (max-w-3xl) beside the owner's 435 px menu.
+ * column is the conversation's (max-w-3xl) beside the owner's 435 px menu, which a phone hides.
  *
  * Fixtures only. Nothing here ships — `design-links.html` is not `index.html`, and no route
  * imports this module.
@@ -76,19 +78,31 @@ const handover = [
       pullRequest: contactChange.number,
       pullRequestUrl: changeUrl(HQ, contactChange.appId, contactChange.number),
       draftUrls: [contactDraftAddress.url],
+      draftCopies: [{ url: contactDraftAddress.url }],
     }),
   },
 ];
-const versions = [
-  { number: 2, acceptedAt: minutesAgo(3) },
-  { number: 1, acceptedAt: minutesAgo(7) },
-].map((version) => ({
-  ...version,
-  heads: { web: "31fa5e93a809158eb315a08cd3820aa1b98c699b" },
-  title: "Add a contact page",
-}));
-const acceptedChanges = [{ ...contactChange, versions }];
 const noAddresses: ReadonlyArray<AppAddress> = [];
+/** Draft #5 answering, and the application's Production, for links to a page of each. */
+const servingDraft: AppAddress = { ...contactDraftAddress, open: true, answers: "serves" };
+const production: AppAddress = {
+  key: "sprig.example",
+  host: "sprig.example",
+  url: "https://sprig.example",
+  kind: "production",
+  place: "production",
+  environmentId: "sprig-production",
+  frontDoor: true,
+  state: "live",
+  answers: "unknown",
+  open: true,
+  listed: true,
+  tab: "Live v1.8.0",
+  line: ["Live", "v1.8.0"],
+  versionKey: "v1.8.0",
+};
+const ORDERS = "/admin?view=orders#today";
+const PAGES_ANSWER = `#5 lists today's orders on [its orders page](${servingDraft.url}${ORDERS}); Production keeps [the same page](${production.url}${ORDERS}) as before.`;
 const drawsPublicSite = ({ kind }: { kind: string }) => kind === "browser";
 
 const serverOperation: ZeropsOperation = {
@@ -135,20 +149,22 @@ function AddressAnswer({ state }: { state: string }) {
   const freed = state === "freed-draft";
   const empty = state === "empty-preview";
   const initial = state === "default";
-  const addresses = initial
-    ? [draft]
-    : empty
-      ? [emptyPreview]
-      : live && loaded
-        ? [contactDraftAddress]
-        : noAddresses;
+  const pages = state === "draft-page";
+  const addresses = pages
+    ? [servingDraft, production]
+    : initial
+      ? [draft]
+      : empty
+        ? [emptyPreview]
+        : live && loaded
+          ? [contactDraftAddress]
+          : noAddresses;
   const resolveDraftAddress = useDraftAddresses(
     threadRef,
     "group-1",
     drawsPublicSite,
     addresses,
-    freed ? acceptedChanges : undefined,
-    live || freed ? handover : [],
+    live || freed || pages ? handover : [],
   );
   const panels = useRightPanelStore((store) => store.byThreadKey[threadKey]);
   const active = panels?.surfaces.find((surface) => surface.id === panels.activeSurfaceId);
@@ -165,10 +181,10 @@ function AddressAnswer({ state }: { state: string }) {
       <div className="mx-auto w-full max-w-3xl space-y-4" data-links-harness={state}>
         <ChatMarkdown
           variant="answer"
-          text={initial ? ANSWER : `See the [contact page](${url}).`}
+          text={initial ? ANSWER : pages ? PAGES_ANSWER : `See the [contact page](${url}).`}
           cwd={undefined}
         />
-        {!initial && !freed ? (
+        {!initial && !freed && !pages ? (
           <div data-dev-server-card>
             <ZeropsOperationCard operation={serverOperation} devServerUrl={url} now={NOW} />
           </div>
@@ -329,14 +345,13 @@ function CarriedAnswer() {
 
 function Harness() {
   const state = new URLSearchParams(location.search).get("state") ?? "default";
-  const [version, setVersion] = useState<number>();
-  const openReview: OpenReview = (target, options) => {
-    if (target.kind === "change" && target.number === contactChange.number)
-      setVersion(options?.version);
+  const [opened, setOpened] = useState(false);
+  const openReview: OpenReview = (target) => {
+    if (target.kind === "change" && target.number === contactChange.number) setOpened(true);
   };
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      <div className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
+      <div className="hidden w-[435px] shrink-0 border-e border-border bg-sidebar md:block" />
       <ReviewContext value={openReview}>
         <div className="min-w-0 flex-1">
           {state === "change-tokens" ? (
@@ -350,11 +365,11 @@ function Harness() {
           ) : (
             <AddressAnswer state={state} />
           )}
-          {version === undefined ? null : (
-            <p className="mx-auto max-w-3xl px-8" data-opened-version={version}>
-              Opened change #{contactChange.number}, version {version}
+          {opened ? (
+            <p className="mx-auto max-w-3xl px-8" data-opened-change={contactChange.number}>
+              Opened change #{contactChange.number}
             </p>
-          )}
+          ) : null}
         </div>
       </ReviewContext>
     </div>

@@ -1,24 +1,19 @@
-import type {
-  ChangePart,
-  ChangePlace,
-  ChangeSites,
-} from "@t3tools/client-runtime/zerops/changeSites";
+import type { ChangeCardLinks, ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
-import { SitesArrivingStill } from "~/components/zerops/process/__fixtures__/sitesArriving";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
 
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
 import { at, crew, dana, hqStep, lark, readerAt } from "./work.fixtures";
 import states from "./change-card.states";
-import { NOW } from "./time.fixtures";
 
 /** Dana reads every state at 16:40, so its clock reads the same on every look. */
 const reader = readerAt("16:40");
-const work = { process: "work", mate: lark, owner: dana } as const;
+/** HQ offers Dana its Send back on each of its Drafts and accepted changes: Ask Lark to change it. */
+const work = { process: "work", mate: lark, owner: dana, maySendBack: true } as const;
 const TITLE = "Simple weather dashboard";
 const NUMBER = 2;
 const you = { kind: "person", person: dana } as const;
@@ -40,8 +35,6 @@ interface CardState {
   readonly opens?: boolean;
   /** Its side panel is open. */
   readonly picked?: boolean;
-  /** Where it runs once a press stands for a part's address arriving, in place. */
-  readonly arrives?: ChangeSites;
 }
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
@@ -62,21 +55,6 @@ const part = (
 
 const ASLEEP = { mark: "asleep", words: "Asleep" } as const;
 const BUILDING = { mark: "busy", words: "Building" } as const;
-/** Its build as the platform runs it, `secondsIn` before the kit's clock (`NOW`), at step `step` of three. */
-const builtSoFar = (secondsIn: number, step: number) =>
-  ({
-    ...BUILDING,
-    build: {
-      since: new Date(NOW - secondsIn * 1000).toISOString(),
-      at: step,
-      steps: 3,
-      usualMs: 120_000,
-    },
-  }) as const;
-/** 46 seconds in, at its build commands. */
-const BUILT_SO_FAR = builtSoFar(46, 1);
-/** 92 seconds in, deploying. */
-const DEPLOYING = builtSoFar(92, 2);
 const WAKING = { mark: "busy", words: "Waking" } as const;
 const FAILED = { mark: "failed", words: "Didn’t build" } as const;
 /** Merged into an application with no Production: it runs on its Mate's main's preview. */
@@ -94,30 +72,57 @@ const mergedWith: WorkProcess = {
   at: "merged",
   inMainAt: at("16:31"),
 };
-/** Live in the release that carried it. */
-const liveIn: WorkProcess = {
-  ...work,
-  step: hqStep("live", "live in v0.1.4"),
-  at: "live",
-  inMainAt: at("16:31"),
-  live: { tag: "v0.1.4" },
-};
 /** A colleague who merges. */
 const jana = { id: "jana", name: "Jana" } as const;
-/** Where a change runs: a tile per part, named by its service. */
+/**
+ * The card's links to a copy of the change: a tile per part, its changed parts, then those that
+ * run as on main beside them (in the report's order, the entry part first).
+ */
 const placedSites = (
-  place: ChangePlace,
+  place: "draft" | "preview",
   changed: ReadonlyArray<ChangePart>,
   unchanged: ReadonlyArray<ChangePart>,
-): ChangeSites => ({ place, changed, unchanged });
+  version?: number,
+): ChangeCardLinks => ({
+  kind: "copy",
+  place,
+  ...(version === undefined ? {} : { version }),
+  parts: [
+    ...unchanged.map((one) => ({ ...one, changed: false })),
+    ...changed.map((one) => ({ ...one, changed: true })),
+  ],
+});
 /** Parts a change changed in one place, with none running as on main beside them. */
 const changedIn =
-  (place: ChangePlace) =>
+  (place: "draft" | "preview") =>
   (...parts: ReadonlyArray<ChangePart>) =>
     placedSites(place, parts, []);
 const inDraft = changedIn("draft");
 const inPreview = changedIn("preview");
-const onMain = changedIn("main");
+/**
+ * Its preview's build under way, or done with a part that did not build: every part in its seat,
+ * the entry part that comes along unchanged first, none a link yet.
+ */
+const ofBuild = (
+  kind: "building" | "failed",
+  unchanged: ChangePart,
+  changed: ChangePart,
+  version = 1,
+): ChangeCardLinks => ({
+  kind,
+  place: "preview",
+  version,
+  parts: [
+    { ...unchanged, changed: false },
+    { ...changed, changed: true },
+  ],
+});
+/** The entry part `app` that comes along unchanged, and the `api` the change changed. */
+const APP_DEV = "appdev-a001-3000.prg1.zerops.app";
+const API_DEV = "apidev-a001-8080.prg1.zerops.app";
+const APP_PREVIEW = "appc2-a001-3000.prg1.zerops.app";
+const API_PREVIEW = "apic2-a001-8080.prg1.zerops.app";
+const OFF = { mark: "unknown", words: "" } as const;
 
 /** An address opens beside the conversation through the viewer's session: the state hands one in. */
 const signedIn = (state: CardState) => ({
@@ -182,7 +187,6 @@ function cardProps({
     onMinimised: nothing,
     onOpen: nothing,
     onPress: nothing,
-    onStop: nothing,
     process,
     reader,
     onRelated: nothing,
@@ -193,7 +197,7 @@ function cardProps({
   };
 }
 
-function ChangeCardView({ opens = false, arrives, ...state }: CardState) {
+function ChangeCardView({ opens = false, ...state }: CardState) {
   // Before its Draft, the request it is known by; opened, the Draft its Mate goes on changing.
   if (opens)
     return (
@@ -202,15 +206,6 @@ function ChangeCardView({ opens = false, arrives, ...state }: CardState) {
         before={cardProps({ process: makingIt, making: REQUEST })}
       />
     );
-  if (arrives !== undefined) {
-    const given = state.facts ?? facts();
-    return (
-      <SitesArrivingStill
-        after={cardProps({ ...state, facts: { ...given, sites: arrives } })}
-        before={cardProps(state)}
-      />
-    );
-  }
   return <ChangeCard {...cardProps(state)} />;
 }
 
@@ -247,7 +242,7 @@ const githubDisconnected = (
 /** Its Accept's check failed; HQ asks Dana to have Lark fix it. */
 const failed = {
   ...work,
-  step: hqStep("making", "Preview build failed", { tone: "failed", waits: true }),
+  step: hqStep("checked", "Preview build failed", { tone: "failed", waits: true }),
   at: "checking",
   accepted: { by: dana, at: at("16:31") },
   check: [{ name: "app", state: "failed" }],
@@ -260,32 +255,18 @@ const failed = {
   },
 } as const satisfies WorkProcess;
 
-/** Accepted, its Preview beside its Draft: each part where it runs, the Draft's as the Mate's work. */
-const twoCopies = ({
-  ahead = false,
-  asleep = false,
-  wakes = true,
-  behind,
-}: {
-  readonly ahead?: boolean;
-  readonly asleep?: boolean;
-  readonly wakes?: boolean;
-  readonly behind?: string;
-} = {}): ChangeSites => ({
-  ...inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")),
-  draft: {
-    changed: [
-      asleep
-        ? part("web", wakes ? "webpool-2-a001-3000.prg1.zerops.app" : undefined, ASLEEP)
-        : part("web", "webpool-2-a001-3000.prg1.zerops.app"),
-    ],
-    unchanged: [],
-    ahead,
-    asleep,
-    wakes,
-    version: 1,
-    ...(behind === undefined ? {} : { behind }),
-  },
+/** Its preview's build failed and HQ told Lark: Lark on it, or about to be. */
+const buildFailed = (changing: boolean): WorkProcess => ({
+  ...work,
+  step: hqStep("checked", "Preview build failed", { tone: "failed" }),
+  at: "checking",
+  accepted: { by: dana, at: at("16:31") },
+  check: [
+    { name: "app", state: "done" },
+    { name: "api", state: "failed" },
+  ],
+  hold: { word: "Preview build failed", failed: true, who: you, told: true },
+  ...(changing ? { changing: true } : {}),
 });
 
 /** Behind main: Update and merge with Update Preview beside it for a merger, Update Preview alone for its author. */
@@ -338,27 +319,11 @@ export default defineFlow(states, {
     // Not handed over yet: its Mate shows the working copy, which opens; nothing to accept.
     "working-draft": signedIn({
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
-      facts: facts({ sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app")) }),
+      facts: facts({ links: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app")) }),
     }),
     // Ready, but HQ withholds its Accept until its Mate is updated (`D12`): it says so, no Accept.
     "mate-update": {
       process: { ...ready, step: hqStep("making", "needs a Mate update"), accepts: [] },
-    },
-    "stage-check": {
-      // HQ checks that the handed-over revision still builds: Accept waits for it.
-      process: {
-        ...ready,
-        step: hqStep("making", "checking it builds"),
-        accepts: [],
-        stageCheck: {
-          check: [
-            { name: "api", state: "done" },
-            { name: "web", state: "running" },
-          ],
-          checkFrom: at("16:33"),
-          mayStop: true,
-        },
-      },
     },
     "making-request": { process: makingIt, making: REQUEST },
     "making-request-long": {
@@ -376,7 +341,7 @@ export default defineFlow(states, {
     checking: {
       process: {
         ...work,
-        step: hqStep("making", "checking · 1 of 2", { tone: "busy" }),
+        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
@@ -389,7 +354,7 @@ export default defineFlow(states, {
     "checking-one": {
       process: {
         ...work,
-        step: hqStep("making", "checking", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:36") },
         check: [{ name: "app", state: "running" }],
@@ -400,19 +365,19 @@ export default defineFlow(states, {
     rechecking: {
       process: {
         ...work,
-        step: hqStep("making", "checking", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("15:10") },
         check: [{ name: "app", state: "running" }],
         checkFrom: at("16:39"),
-        mainMoved: "shop",
+        rebuilding: true,
       },
       facts: facts({ checkUsualMs: 120_000 }),
     },
     "checking-first": {
       process: {
         ...work,
-        step: hqStep("making", "checking", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [{ name: "app", state: "running" }],
@@ -421,52 +386,128 @@ export default defineFlow(states, {
     checked: { process: checked },
     "try-draft": signedIn({
       process: ready,
-      facts: facts({ sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app")) }),
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
+    }),
+    // Lark handed over version 2 after Dana's ask: its Draft again, its version named.
+    "try-draft-again": signedIn({
+      process: ready,
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)], 2),
+      }),
+    }),
+    // Lark works on it: Accept keeps its seat, dimmed, the reason beside it.
+    "try-changing": signedIn({
+      process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
+    }),
+    // Other work reached main and clashes with this Draft: HQ's next move is still its author's
+    // Accept (HQ never hands a code Draft's clash to its Mate), the clash flagged beside it.
+    "clash-draft": signedIn({
+      process: { ...ready, clashes: "people" },
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
     }),
     "try-draft-asleep": signedIn({
       process: ready,
       facts: facts({
-        sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", ASLEEP)),
+        links: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", ASLEEP)),
       }),
     }),
+    // Its first build: no usual time yet, a clock only; each part keeps its seat, none a link.
     "try-checking": signedIn({
       process: {
         ...work,
-        step: hqStep("making", "checking · 2 of 4", { tone: "busy" }),
+        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
-          { name: "api", state: "done" },
-          { name: "admin", state: "running" },
-          { name: "worker", state: "queued" },
-          { name: "web", state: "queued" },
+          { name: "app", state: "running" },
+          { name: "api", state: "queued" },
         ],
       },
       facts: facts({
-        checkUsualMs: 300_000,
-        // Its Draft's one copy runs web; the check builds every part, each tile flat until it passes.
-        sites: inPreview(
-          part("api", undefined),
-          part("admin", undefined, BUILDING),
-          part("worker", undefined, BUILDING),
-          part("web", undefined, BUILDING),
+        links: ofBuild(
+          "building",
+          part("app", undefined, BUILDING),
+          part("api", undefined, BUILDING),
+        ),
+      }),
+    }),
+    // A later build knows its usual length: a meter and a clock; the part that is built says so.
+    "try-building": signedIn({
+      process: {
+        ...work,
+        step: hqStep("checked", "checking · 2 of 2", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:38") },
+        check: [
+          { name: "app", state: "done" },
+          { name: "api", state: "running" },
+        ],
+      },
+      facts: facts({
+        checkUsualMs: 160_000,
+        links: ofBuild("building", part("app", undefined), part("api", undefined, BUILDING)),
+      }),
+    }),
+    // Other work reached main: its preview builds again on it by itself, Merge waits.
+    "try-rebuilding": signedIn({
+      process: {
+        ...work,
+        step: hqStep("checked", "checking", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("15:10") },
+        check: [
+          { name: "app", state: "running" },
+          { name: "api", state: "queued" },
+        ],
+        checkFrom: at("16:39"),
+        rebuilding: true,
+      },
+      facts: facts({
+        checkUsualMs: 120_000,
+        links: ofBuild(
+          "building",
+          part("app", undefined, BUILDING),
+          part("api", undefined, BUILDING),
         ),
       }),
     }),
     "try-preview": signedIn({
       process: checked,
       facts: facts({
-        sites: placedSites(
+        links: placedSites(
           "preview",
-          [part("api", "apic2-a001-8080.prg1.zerops.app")],
-          [part("web", "webc2-a001-3000.prg1.zerops.app", ASLEEP)],
+          [part("api", API_PREVIEW)],
+          [part("app", APP_PREVIEW, ASLEEP)],
+          1,
         ),
+      }),
+    }),
+    // Its preview's head clashes with today's main: Lark is fixing it, Merge waits.
+    "clash-review": signedIn({
+      // HQ asks nobody while Lark repairs it.
+      process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
+      }),
+    }),
+    // Merge pressed: it runs in its seat, Ask steps away.
+    merging: signedIn({
+      process: { ...checked, merging: true },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
       }),
     }),
     "try-preview-building": signedIn({
       process: checked,
       facts: facts({
-        sites: placedSites(
+        links: placedSites(
           "preview",
           [part("api", undefined, BUILDING)],
           [part("web", "webc2-a001-3000.prg1.zerops.app")],
@@ -476,7 +517,7 @@ export default defineFlow(states, {
     "try-preview-many": signedIn({
       process: checked,
       facts: facts({
-        sites: placedSites(
+        links: placedSites(
           "preview",
           [
             part("api", "apic2-a001-8080.prg1.zerops.app"),
@@ -498,44 +539,36 @@ export default defineFlow(states, {
     "try-waking": signedIn({
       process: ready,
       facts: facts({
-        sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", WAKING)),
+        links: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", WAKING)),
       }),
     }),
+    // Its preview's api did not build: Lark is told at once; nothing is Dana's to press.
     "try-failed": signedIn({
-      process: checked,
+      process: buildFailed(false),
       facts: facts({
-        sites: inPreview(
-          part("web", "webc2-a001-3000.prg1.zerops.app"),
-          part("api", undefined, FAILED),
-        ),
+        links: ofBuild("failed", part("app", undefined, OFF), part("api", undefined, FAILED)),
       }),
     }),
-    // After Accept: the Preview (version 1 on main) and beside it the Draft, Lark's current work.
-    "two-copies": signedIn({
-      process: checked,
-      facts: facts({ sites: twoCopies() }),
-    }),
-    "two-copies-ahead-asleep": signedIn({
-      process: ready,
-      facts: facts({ sites: twoCopies({ ahead: true, asleep: true, wakes: true }) }),
-    }),
-    "two-copies-asleep-no-wake": signedIn({
-      process: checked,
-      facts: facts({ sites: twoCopies({ asleep: true, wakes: false }) }),
+    // The same card while Lark fixes it.
+    "try-fixing": signedIn({
+      process: buildFailed(true),
+      facts: facts({
+        links: ofBuild("failed", part("app", undefined, OFF), part("api", undefined, FAILED)),
+      }),
     }),
     // Main moved since its Preview was built: a merger updates and merges in one press.
     "behind-main": signedIn({
       process: behindMain(true),
-      facts: facts({ sites: twoCopies({ behind: "app" }) }),
+      facts: facts({ links: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
     }),
     "behind-main-author": signedIn({
       process: behindMain(false),
-      facts: facts({ sites: twoCopies({ behind: "app" }) }),
+      facts: facts({ links: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
     }),
     "try-ten": signedIn({
       process: { ...checked, checkParts: 10 },
       facts: facts({
-        sites: inPreview(
+        links: inPreview(
           part("web", "webc2-a001-3000.prg1.zerops.app"),
           part("admin", "adminc2-a001-3000.prg1.zerops.app"),
           part("api", "apic2-a001-8080.prg1.zerops.app"),
@@ -556,7 +589,7 @@ export default defineFlow(states, {
         merger: { kind: "person", person: jana },
         mayMerge: undefined,
       },
-      facts: facts({ sites: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
+      facts: facts({ links: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
     }),
     "main-failed": { process: checked, facts: facts({ mainFailed: { parts: ["api"] } }) },
     "main-failed-draft": {
@@ -585,7 +618,7 @@ export default defineFlow(states, {
     "failed-told": {
       process: {
         ...work,
-        step: hqStep("making", "Preview build failed", { tone: "failed" }),
+        step: hqStep("checked", "Preview build failed", { tone: "failed" }),
         at: "checking",
         accepted: { by: dana, at: at("16:31") },
         check: [{ name: "app", state: "failed" }],
@@ -601,98 +634,20 @@ export default defineFlow(states, {
     merged: {
       process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
     },
-    "merged-main-building": {
-      process: noProduction,
-      facts: facts({ sites: onMain(part("app", undefined, BUILT_SO_FAR)) }),
-    },
-    "merged-main-queued": {
-      process: noProduction,
-      facts: facts({ sites: onMain(part("app", undefined, BUILDING)) }),
-    },
-    "merged-main-runs": signedIn({
-      process: noProduction,
-      facts: facts({ sites: onMain(part("app", "appstage-a001-3000.prg1.zerops.app")) }),
-    }),
     "merged-main-failed": {
       process: noProduction,
       facts: facts({
-        sites: onMain(part("app", undefined, FAILED)),
         mainFailed: { parts: ["app"] },
-      }),
-    },
-    "merged-parts-building": {
-      process: { ...mergedWith, others: 2 },
-      facts: facts({
-        production: true,
-        sites: onMain(
-          part("app", undefined, DEPLOYING),
-          part("admin", undefined, BUILT_SO_FAR),
-          part("api", undefined, BUILDING),
-          part("web", undefined, BUILDING),
-        ),
       }),
     },
     "merged-outside": {
       process: { ...mergedWith, outsideProduction: true },
-      facts: facts({
-        production: true,
-        sites: onMain(
-          part("app", undefined, DEPLOYING),
-          part("admin", undefined, BUILT_SO_FAR),
-          part("api", undefined, BUILDING),
-          part("web", undefined, BUILDING),
-        ),
-      }),
+      facts: facts({ production: true }),
     },
-    "merged-one-failed": signedIn({
-      process: { ...mergedWith, others: 2 },
-      facts: facts({
-        production: true,
-        sites: onMain(
-          part("app", "appstage-a001-3000.prg1.zerops.app"),
-          part("api", undefined, FAILED),
-          part("admin", "adminstage-a001-3000.prg1.zerops.app"),
-        ),
-      }),
-    }),
-    "merged-arrives": signedIn({
-      process: { ...mergedWith, others: 2 },
-      facts: facts({
-        production: true,
-        sites: onMain(
-          part("app", "appstage-a001-3000.prg1.zerops.app"),
-          part("admin", undefined, DEPLOYING),
-          part("api", undefined, BUILT_SO_FAR),
-          part("web", "webstage-a001-3000.prg1.zerops.app"),
-        ),
-      }),
-      arrives: onMain(
-        part("app", "appstage-a001-3000.prg1.zerops.app"),
-        { ...part("admin", "adminstage-a001-3000.prg1.zerops.app"), key: "admin:none" },
-        part("api", undefined, BUILT_SO_FAR),
-        part("web", "webstage-a001-3000.prg1.zerops.app"),
-      ),
-    }),
-    "merged-built": signedIn({
-      process: { ...mergedWith, others: 2 },
-      facts: facts({
-        production: true,
-        sites: onMain(
-          part("app", undefined, DEPLOYING),
-          part("worker", undefined, BUILT_SO_FAR),
-          part("api", undefined, BUILT_SO_FAR),
-        ),
-      }),
-      arrives: onMain(
-        { ...part("app", "appstage-a001-3000.prg1.zerops.app"), key: "app:none" },
-        part("worker", undefined),
-        part("api", undefined),
-      ),
-    }),
     "merged-next": {
       process: { ...mergedWith, others: 2 },
     },
-    live: signedIn({
+    live: {
       process: {
         ...work,
         step: hqStep("live", "live in v0.2.0"),
@@ -700,19 +655,16 @@ export default defineFlow(states, {
         inMainAt: at("16:31"),
         live: { tag: "v0.2.0" },
       },
-      facts: facts({
-        production: true,
-        productionSites: placedSites("production", [part("app", "app-a001.prg1.zerops.app")], []),
-      }),
-    }),
+      facts: facts({ production: true }),
+    },
     "stops-progress-one": signedIn({
       process: ready,
-      facts: facts({ sites: inDraft(part("app", "appdev-a001-3000.prg1.zerops.app")) }),
+      facts: facts({ links: inDraft(part("app", "appdev-a001-3000.prg1.zerops.app")) }),
     }),
     "stops-progress-three": signedIn({
       process: ready,
       facts: facts({
-        sites: inDraft(
+        links: inDraft(
           part("app", "appdev-a001-3000.prg1.zerops.app"),
           part("api", "apidev-a001-8080.prg1.zerops.app"),
           part("admin", "admindev-a001-3000.prg1.zerops.app"),
@@ -721,55 +673,15 @@ export default defineFlow(states, {
     }),
     "stops-review-one": signedIn({
       process: checked,
-      facts: facts({ sites: inPreview(part("app", "appc23-a001-3000.prg1.zerops.app")) }),
+      facts: facts({ links: inPreview(part("app", "appc23-a001-3000.prg1.zerops.app")) }),
     }),
     "stops-review-three": signedIn({
       process: checked,
       facts: facts({
-        sites: inPreview(
+        links: inPreview(
           part("app", "appc23-a001-3000.prg1.zerops.app"),
           part("api", "apic23-a001-8080.prg1.zerops.app"),
           part("admin", undefined, BUILDING),
-        ),
-      }),
-    }),
-    "stops-merged-one": signedIn({
-      process: { ...mergedWith, others: 2 },
-      facts: facts({
-        production: true,
-        sites: onMain(part("app", "appstage-a001-3000.prg1.zerops.app")),
-      }),
-    }),
-    "stops-merged-three": signedIn({
-      process: { ...mergedWith, others: 2 },
-      facts: facts({
-        production: true,
-        sites: onMain(
-          part("app", "appstage-a001-3000.prg1.zerops.app"),
-          part("api", "apistage-a001-8080.prg1.zerops.app"),
-          part("admin", undefined, BUILT_SO_FAR),
-        ),
-      }),
-    }),
-    "stops-live-one": signedIn({
-      process: liveIn,
-      facts: facts({
-        production: true,
-        productionSites: placedSites("production", [part("app", "weather.example.com")], []),
-      }),
-    }),
-    "stops-live-three": signedIn({
-      process: liveIn,
-      facts: facts({
-        production: true,
-        productionSites: placedSites(
-          "production",
-          [
-            part("app", "weather.example.com"),
-            part("api", "api.weather.example.com"),
-            part("admin", "admin.weather.example.com"),
-          ],
-          [],
         ),
       }),
     }),
@@ -800,45 +712,41 @@ export default defineFlow(states, {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
       minimised: true,
     },
-    // HQ's stage check had to wait: its Mate is offline, or Zerops did not answer.
-    "stage-check-waiting": {
+    "minimised-building": signedIn({
       process: {
-        ...ready,
-        step: hqStep("making", "checking it builds"),
-        accepts: [],
-        stageCheck: { check: [{ name: "Preview", state: "queued" }], mayStop: true },
+        ...work,
+        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [
+          { name: "app", state: "running" },
+          { name: "api", state: "queued" },
+        ],
       },
+      minimised: true,
+    }),
+    "minimised-fixing": signedIn({
+      process: buildFailed(true),
+      facts: facts({
+        links: ofBuild("failed", part("app", undefined, OFF), part("api", undefined, FAILED)),
+      }),
+      minimised: true,
+    }),
+    "minimised-clash-draft": { process: { ...ready, clashes: "people" }, minimised: true },
+    "minimised-clash-review": {
+      process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
+      minimised: true,
     },
-    // HQ's stage check failed: its Mate was told once, and Accept waits for a version that passes.
-    "stage-check-failed": {
+    "minimised-merging": { process: { ...checked, merging: true }, minimised: true },
+    "minimised-live": {
       process: {
-        ...ready,
-        step: hqStep("making", "Preview build failed", { tone: "failed" }),
-        accepts: [],
-        hold: {
-          word: "Preview build failed",
-          failed: true,
-          who: { kind: "mate" },
-          reason: "gunicorn: command not found",
-          told: true,
-        },
+        ...work,
+        step: hqStep("live", "live in v0.2.0"),
+        at: "live",
+        inMainAt: at("16:31"),
+        live: { tag: "v0.2.0" },
       },
-    },
-    "minimised-stage-check": {
-      // HQ checks that the handed-over revision still builds: Accept waits for it.
-      process: {
-        ...ready,
-        step: hqStep("making", "checking it builds"),
-        accepts: [],
-        stageCheck: {
-          check: [
-            { name: "api", state: "done" },
-            { name: "web", state: "running" },
-          ],
-          checkFrom: at("16:33"),
-          mayStop: true,
-        },
-      },
+      facts: facts({ production: true }),
       minimised: true,
     },
     "minimised-making": { process: makingIt, minimised: true, making: REQUEST },

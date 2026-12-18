@@ -12,7 +12,6 @@ import { ProjectId } from "@t3tools/contracts";
 import type {
   AcceptChangeReceipt,
   AcceptChangeWish,
-  AskMateReceipt,
   AskMergeReceipt,
   ChangeLink,
   ChangeRevisionPin,
@@ -44,7 +43,7 @@ import type {
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import { jobsByService } from "../../zerops/hq/environments.ts";
-import { committedReached } from "./committed.ts";
+import { committedReached, hqDeliveryKey } from "./committed.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
 import type { ZeropsReleaseOffer } from "../projections/projectFlowJoin.ts";
@@ -126,15 +125,13 @@ declare module "../model.ts" {
     readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
     readonly "ask-version-merge": ChangePressTarget & MergeRecipientPin;
     readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
-    readonly "ask-mate": ChangePressTarget & ChangeVersionPin;
     readonly "send-back-draft": ChangePressTarget & SendBackNote;
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
     /**
      * A person opened a change's asleep previews, or its Draft's asleep dev copy: HQ delivers the
-     * wake to its Mate, which wakes what the change's `open` is, or by `copy: "draft"` the Draft's
-     * dev copies whatever `open` is.
+     * wake to its Mate, which wakes what the change's `open` is.
      */
-    readonly "wake-previews": ChangePressTarget & { readonly copy?: "draft" };
+    readonly "wake-previews": ChangePressTarget;
   }
   interface OperationResults {
     /** The release HQ made, by its tag, and where its deploys stand as HQ answered. */
@@ -152,7 +149,6 @@ declare module "../model.ts" {
     readonly "merge-reviewed-change": MergeVersionReceipt | Asked<HqChange>;
     readonly "ask-version-merge": AskMergeReceipt;
     readonly "take-back-version-merge-ask": TakeBackMergeReceipt;
-    readonly "ask-mate": AskMateReceipt;
     readonly "send-back-draft": SendBackReceipt;
     readonly "close-reviewed-change": CloseChangeReceipt;
   }
@@ -383,7 +379,6 @@ const CHANGE_PRESS_KINDS = [
   "merge-reviewed-change",
   "ask-version-merge",
   "take-back-version-merge-ask",
-  "ask-mate",
   "send-back-draft",
   "close-reviewed-change",
 ] as const;
@@ -393,14 +388,32 @@ export type ChangePressIntent = IntentOf<ChangePressKind>;
 export const isChangePress = (intent: { readonly kind: string }): intent is ChangePressIntent =>
   CHANGE_PRESS_KINDS.some((kind) => kind === intent.kind);
 
+/**
+ * A change press is reflected once the application's Work the account follows holds HQ's write:
+ * its offers, which the card and the sheet press from, are then the write's, never the ones it
+ * answered. It waits on nothing else: not the application's detail, whose build progress moves on
+ * its own, and not a delivery to the Mate. A Work the account does not follow holds nothing back.
+ */
+function changeWorkReflected(
+  read: ProjectionReads,
+  intent: ChangePressIntent,
+  receipt: OperationReceipt,
+): boolean {
+  if (receipt.acceptance.kind !== "accepted") return false;
+  const work = (receipt.acceptance.committed ?? []).filter(
+    ({ scope }) =>
+      scope.kind === "app-work" && read.delivery(hqDeliveryKey(intent.orgId, scope)) !== undefined,
+  );
+  return committedReached(read, intent.orgId, work);
+}
+
 const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKind> => ({
   kind,
   executor: "hq",
   replayByRequestId: true,
-  reflected: () => false,
   ...(kind === "merge-reviewed-change"
-    ? { observedIn: mergeObservedIn, settledBy: mergeSettled }
-    : {}),
+    ? { reflected: () => false, observedIn: mergeObservedIn, settledBy: mergeSettled }
+    : { reflected: changeWorkReflected, endsReflected: true as const }),
 }));
 
 const MERGE_DISPLACED: Settlement = {

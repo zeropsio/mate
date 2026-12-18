@@ -357,7 +357,7 @@ const reader = {
   clock: (at: string) => at,
 } as const;
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "View" : button;
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge?.label ?? button; → const label = button;
 it("MN306: The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.", () => {
   const change = { ...N.accepted, ...L.mergeableAuthorMayAsk, mergeCandidates: ["ada"] };
   const author = {
@@ -686,7 +686,11 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     card.tone === "failed" || card.waits →     card.tone === "failed" || card.waits || step.cell === "C8"
 it("MN557: A change wears the ink its card stands it in on every compact row: the menu's review row, the project card, the chat's result row, the Mate panel's git row and the Git tab's verdict, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
   const changes = [
-    navigationStandingLiteral(5, "Footer links", L.conflictReader),
+    navigationStandingLiteral(5, "Footer links", {
+      ...L.conflictReader,
+      // HQ tells its Mate at once: bringing main in is its next move.
+      next: { who: "mate", move: "merge-main" },
+    }),
     navigationStandingLiteral(6, "Contact form", L.rebuildFailedReader),
   ];
   const surfaces = changes.map((change) => {
@@ -720,7 +724,7 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
     };
   });
   expect(surfaces).toEqual([
-    { menu: "quiet", card: "off", chat: "muted", panel: "off", git: "off" },
+    { menu: "busy", card: "busy", chat: "busy", panel: "busy", git: "busy" },
     { menu: "attention", card: "attention", chat: "failed", panel: "attention", git: "attention" },
   ]);
 });
@@ -795,28 +799,28 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
   }).toEqual({
     stands: {
       project: "Production takes it with its next release",
-      card: "Production takes it with its next release.",
+      card: "Production takes it with its next release",
       tip: "Adds it to main: Production takes it with its next release",
     },
     adds: {
       project: "Production gets cache with its next release",
-      card: "Production gets cache with its next release.",
+      card: "Production gets cache with its next release",
       tip: "Adds it to main: Production takes it with its next release",
     },
     ha: {
       project:
         "Production takes it with its next release; a release can't make its running db highly available",
-      card: "Production takes it with its next release; a release can't make its running db highly available.",
+      card: "Production takes it with its next release; a release can't make its running db highly available",
       tip: "Adds it to main: Production takes it with its next release",
     },
-    both: "Production gets cache and queue with its next release; a release can't make its running db highly available.",
+    both: "Production gets cache and queue with its next release; a release can't make its running db highly available",
     none: {
       project: "Production starts with it at its first release",
-      card: "Production starts with it at its first release.",
+      card: "Production starts with it at its first release",
       tip: "Adds it to main: Production starts with it at its first release",
     },
-    untold: { project: "Merged", card: "Merged.", tip: "Adds it to main" },
-    outside: { project: "Merged", card: "Merged.", tip: "Adds it to main" },
+    untold: { project: "Merged", card: "Merged", tip: "Adds it to main" },
+    outside: { project: "Merged", card: "Merged", tip: "Adds it to main" },
     steps: false,
     stage: false,
     live: false,
@@ -834,9 +838,9 @@ it("MN-SETUP-UNTOUCHED: A merged setup change HQ judged to leave the production 
     unjudged: CHANGE_CARD_WORDS.setupMerged(stands, {}),
   }).toEqual({
     project: "Production doesn't change",
-    card: "Production doesn't change.",
-    none: "Merged.",
-    unjudged: "Production takes it with its next release.",
+    card: "Production doesn't change",
+    none: "Merged",
+    unjudged: "Production takes it with its next release",
   });
 });
 
@@ -858,5 +862,5 @@ it("MN-SETUP-REACH: A merged setup change whose Production no release carries se
   expect({
     project: mergedChangeWords({ kind: "setup", production: stands, merged: git }),
     card: CHANGE_CARD_WORDS.setupMerged(stands, git),
-  }).toEqual({ project: "Merged", card: "Merged." });
+  }).toEqual({ project: "Merged", card: "Merged" });
 });

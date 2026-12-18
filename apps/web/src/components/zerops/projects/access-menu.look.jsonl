@@ -1,0 +1,2 @@
+["/design-newproject.html?state=role-back",".logs/look/access-menu-role-back-1440.png","--width","1440","--reload","--click","[aria-label=\"Change Rex's access\"]","--wait","[role=menu]"]
+["/design-newproject.html?state=outsider",".logs/look/access-menu-outsider-1440.png","--width","1440","--reload","--click","[aria-label=\"Change Sal Quill's access\"]","--wait","[role=menu]"]

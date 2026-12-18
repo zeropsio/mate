@@ -9,6 +9,7 @@ import { acceptedTime } from "./acceptedTime.ts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { OrchestrationThreadShell } from "@t3tools/contracts";
 import {
+  CLASHES_WITH_MAIN,
   isActiveChange,
   type HqChange,
   type HqChangeNext,
@@ -49,7 +50,12 @@ import {
   WAIT_FOR_GITHUB,
   type StandingFacts,
 } from "./standingTable.ts";
-import { changeWorkStep, type WorkChangeEvidence, type WorkStep } from "./work/workStep.ts";
+import {
+  changeWorkStep,
+  clashTurn,
+  type WorkChangeEvidence,
+  type WorkStep,
+} from "./work/workStep.ts";
 import type { WorkRungTone } from "./work/workLadder.ts";
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
@@ -63,7 +69,7 @@ interface StandingSheetWords {
   /** The standing's same-line status when a larger surface gives it its own slot. */
   readonly statusDetail?: string;
   readonly listDetail?: string;
-  readonly button?: RowButton | "Stop" | "Not now" | AskToMergeWords["label"] | null;
+  readonly button?: RowButton | "Not now" | AskToMergeWords["label"] | null;
   readonly askToMerge?: AskToMergeWords;
   readonly namedAsk?: string;
 }
@@ -138,7 +144,6 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
   accept: ["accepts next", "accept next"],
   review: ["reviews next", "review next"],
   "try-again": ["can let it try again", "can let it try again"],
-  "ask-mate": ["can ask its Mate to merge main", "can ask its Mate to merge main"],
   rebuild: [canRebuild, canRebuild],
   merge: ["can merge it", "can merge it"],
   describe: ["describes it next", "describe it next"],
@@ -495,6 +500,19 @@ function standingSheetWords(
             title,
             detail: `${changeTitle} · ${mateName} needs an update before it can put it on the Preview`,
           };
+        case CLASHES_WITH_MAIN: {
+          // Who is on the clash is HQ's next move: its Mate bringing main in, else whom HQ asks.
+          const on =
+            clashTurn(change) === "mate"
+              ? `${mateName} is fixing it`
+              : asks
+                ? undefined
+                : changeNextWords(change, reader);
+          return {
+            title,
+            detail: [changeTitle, "clashes with main", on].filter(Boolean).join(" · "),
+          };
+        }
         default:
           return { title, detail: "" };
       }
@@ -513,13 +531,11 @@ function standingSheetWords(
     case "C1":
     case "C2":
       if (draft?.kind === "accepting")
-        return { title, detail: `Putting ${label} on the Preview`, button: "Stop" };
-      if (draft?.kind === "checking")
-        return { title, detail: `Checking ${label} on the Preview`, button: "Stop" };
+        return { title, detail: `Putting ${label} on the Preview`, button: "View" };
       return {
         title,
         detail: missedFirst(status.sentence),
-        button: status.press === "Stop" ? status.press : "View",
+        button: "View",
       };
     case "D6":
       return failure(true);
@@ -634,13 +650,15 @@ function standingSheetWords(
           button: "View",
         };
       }
+      // HQ calls a change mergeable only with its required checks passed, so a check still running
+      // or failed here is an optional one and holds nothing.
       const checks = pullRequestChecks(change);
       const checkWords =
         checks === undefined
           ? "no checks"
-          : checks === "pending"
-            ? "checks running"
-            : `checks ${checks === "passing" ? "passing" : "failed"}`;
+          : checks === "passing"
+            ? "checks passing"
+            : `an optional check ${checks === "pending" ? "running" : "failed"}`;
       return {
         title,
         detail: someoneElses
@@ -661,11 +679,9 @@ function standingSheetWords(
         return { title, detail: pr(statusDetail), statusDetail, button: "Not now" };
       }
       if (step.cell === "C6b") return { title, detail: pr() };
+      // Only a required check HQ names as failed fails the wait; an optional one never does.
       const required = requiredChecksOf(side);
-      const failed =
-        required === undefined
-          ? pullRequestChecks(change) === "failing"
-          : required.failed.length > 0;
+      const failed = required !== undefined && required.failed.length > 0;
       const handoff = change.checksGivenUp != null && readerWords.isAuthor;
       return failed
         ? {
@@ -673,20 +689,16 @@ function standingSheetWords(
             detail: pr(
               handoff
                 ? `Tell ${mateName} what to change`
-                : required === undefined
-                  ? undefined
-                  : `${repoListWords(required.failed)} failed`,
+                : `${repoListWords(required.failed)} failed`,
             ),
             ...(handoff ? { button: "Review" as const } : {}),
           }
         : {
             title,
             detail: pr(
-              required !== undefined
-                ? `waiting for ${repoListWords(required.waiting)}`
-                : pullRequestChecks(change) === "pending"
-                  ? "required checks running"
-                  : "required checks have not passed",
+              required === undefined
+                ? "required checks have not passed"
+                : `waiting for ${repoListWords(required.waiting)}`,
             ),
           };
     }

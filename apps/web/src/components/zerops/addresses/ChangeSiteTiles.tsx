@@ -1,32 +1,26 @@
 import {
   CHANGE_SITES_WORDS,
-  changeCopyLeads,
-  previewCopyLead,
-  partStandingWords,
-  placeLead,
   type ChangePart,
   type ChangePlace,
-  type ChangeSites,
 } from "@t3tools/client-runtime/zerops/changeSites";
 
 import { MoonIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
+import { List } from "~/components/ui/list";
 import { Meter } from "~/components/ui/meter";
 import { formatElapsed, progressFraction } from "~/components/ui/progress.logic";
-import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useForwardOnly } from "~/components/ui/useForwardOnly";
-import { COPY_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
-import { ADDRESS_LINK_WORDS, AddressTile, AddressWord } from "./AddressLink";
-import { PART_MARK, partTileWords } from "./partMark.logic";
+import { ADDRESS_LINK_WORDS, AddressRow, AddressTile } from "./AddressLink";
+import { PART_MARK, partTileWords, UNCHANGED_WORD } from "./partMark.logic";
 
 /**
  * How a part stands, in one 12 px seat whatever its state, so a tile never changes width with
@@ -82,21 +76,16 @@ interface Saying {
   /** How far its build has got, 0 to 1; none before the platform runs one. */
   readonly progress: number | undefined;
   readonly clock: string | undefined;
-  readonly failed: boolean;
 }
 
 /**
- * A tile's words after its name, quiet, or in the failed ink where it did not build; while the
- * platform builds it, the same meter and clock a check's row draws, the meter at a fixed width so
- * the tile holds its size as the build gets on.
+ * A tile's words after its name, quiet: its mark carries a failure's ink. While the platform
+ * builds it, the same meter and clock a check's row draws, the meter at a fixed width so the tile
+ * holds its size as the build gets on.
  */
 function TileWords({ saying }: { readonly saying: Saying }) {
   return (
-    <Text
-      className="flex min-w-0 items-center gap-2"
-      render={<span />}
-      variant={saying.failed ? "error" : "meta"}
-    >
+    <Text className="flex min-w-0 items-center gap-2" render={<span />} variant="meta">
       <span className="truncate">{saying.words}</span>
       {saying.progress === undefined ? null : (
         <span className="flex w-10 shrink-0">
@@ -111,10 +100,42 @@ function TileWords({ saying }: { readonly saying: Saying }) {
 }
 
 const sameSaying = (left: Saying | undefined, right: Saying): boolean =>
-  left?.words === right.words &&
-  left.progress === right.progress &&
-  left.clock === right.clock &&
-  left.failed === right.failed;
+  left?.words === right.words && left.progress === right.progress && left.clock === right.clock;
+
+/**
+ * What a part says of itself, with the meter and clock of its build while the platform builds it
+ * and it has nothing to open, paced as a check's row paces its bar (`progressFraction`), never a
+ * step back. The platform ends a build a moment before its part opens: what it last said of it
+ * stands.
+ */
+function useSaying(part: ChangePart, words: string | undefined): Saying | undefined {
+  const [lastBuild, setLastBuild] = useState(part.build);
+  if (part.build !== undefined && part.build !== lastBuild) setLastBuild(part.build);
+  const build =
+    words !== undefined && part.address === undefined && part.mark === "busy"
+      ? (part.build ?? lastBuild)
+      : undefined;
+  const nowMs = useSecondsNowMs(build !== undefined);
+  const progress = useForwardOnly(
+    build === undefined
+      ? 0
+      : progressFraction({
+          at: build.at,
+          count: build.steps,
+          elapsedMs: nowMs - Date.parse(build.since),
+          estimateMs: build.usualMs ?? null,
+          state: "running",
+        }),
+    build?.since ?? "",
+  );
+  return words === undefined
+    ? undefined
+    : {
+        words,
+        progress: build === undefined ? undefined : progress,
+        clock: build === undefined ? undefined : formatElapsed(nowMs - Date.parse(build.since)),
+      };
+}
 
 /**
  * One part as a tile, the same button in every state: it opens the part beside the chat (waking it
@@ -131,43 +152,15 @@ function SiteTile({
   place,
   said = false,
 }: {
-  readonly part: ChangePart;
+  readonly part: TilePart;
   /** Where it runs: a Production part opens only in a new tab (`framedPlace`). */
   readonly place: ChangePlace;
   readonly said?: boolean | undefined;
 }) {
   const address = part.address === undefined ? undefined : { ...part.address, place };
-  const words = partTileWords(part, said);
-  // The platform ends a build a moment before its part opens: what it last said of it stands.
-  const [lastBuild, setLastBuild] = useState(part.build);
-  if (part.build !== undefined && part.build !== lastBuild) setLastBuild(part.build);
-  const build =
-    words !== undefined && address === undefined && part.mark === "busy"
-      ? (part.build ?? lastBuild)
-      : undefined;
-  const nowMs = useSecondsNowMs(build !== undefined);
-  // Paced as a check's row paces its bar (`progressFraction`), never a step back.
-  const progress = useForwardOnly(
-    build === undefined
-      ? 0
-      : progressFraction({
-          at: build.at,
-          count: build.steps,
-          elapsedMs: nowMs - Date.parse(build.since),
-          estimateMs: build.usualMs ?? null,
-          state: "running",
-        }),
-    build?.since ?? "",
-  );
-  const saying: Saying | undefined =
-    words === undefined
-      ? undefined
-      : {
-          words,
-          progress: build === undefined ? undefined : progress,
-          clock: build === undefined ? undefined : formatElapsed(nowMs - Date.parse(build.since)),
-          failed: part.mark === "failed",
-        };
+  // A part brought along unchanged stands back: no ground, its name in the line's ink.
+  const quiet = part.changed === false;
+  const saying = useSaying(part, partTileWords(part, said, quiet));
   // What it last said while it had nothing to open, whose room its words and ↗ take, folding.
   const waiting = address === undefined ? saying : undefined;
   const [room, setRoom] = useState(waiting);
@@ -186,6 +179,7 @@ function SiteTile({
       held={address === undefined || room === undefined ? undefined : <TileWords saying={room} />}
       name={part.name}
       opens={opens}
+      quiet={quiet}
       tip={
         address === undefined ? undefined : (
           <>
@@ -202,7 +196,9 @@ function SiteTile({
       }
     >
       <PartMark part={part} />
-      <span className="truncate font-medium text-body">{part.name}</span>
+      <span className={cn("truncate text-body", quiet ? "text-muted-foreground" : "font-medium")}>
+        {part.name}
+      </span>
       {waiting === undefined ? null : <TileWords saying={waiting} />}
     </AddressTile>
   );
@@ -218,13 +214,16 @@ function SiteTile({
   );
 }
 
+/** A part as its tile draws it: a change's says whether the change changed it. */
+type TilePart = ChangePart & { readonly changed?: boolean };
+
 /** Parts as a row of tiles, wrapping as they come: a change's, or what a turn left running. */
 export function PartTiles({
   parts,
   place,
   said,
 }: {
-  readonly parts: ReadonlyArray<ChangePart>;
+  readonly parts: ReadonlyArray<TilePart>;
   readonly place: ChangePlace;
   /** The surface itself says what they wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
@@ -233,210 +232,97 @@ export function PartTiles({
 }
 
 /**
- * Where something runs, a tile per service; the surface names the place (a change's card in its
- * line, the next release in its label), and where several Mates' tiles stand together each group
- * is led by whose it is (`lead`). They wrap as they come; then one press for the parts a change leaves as on
- * main, which lists them. The long generated hosts stay in the tooltips.
+ * Where something runs, a tile per service, every one in a row that wraps as they come; the surface
+ * names the place (a change's card in its line, the next release in its label), and where several
+ * Mates' tiles stand together each group is led by whose it is (`lead`). The long generated hosts
+ * stay in the tooltips.
  */
 export function ChangeSiteTiles({
-  sites,
+  place,
+  parts,
   lead,
   said,
 }: {
-  readonly sites: ChangeSites;
+  readonly place: ChangePlace;
+  readonly parts: ReadonlyArray<TilePart>;
   /** Before the tiles: whose they are, where the surface does not say it. */
   readonly lead?: ReactNode;
   /** The surface itself says what its parts wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
 }) {
   return (
-    <div
-      className="flex min-w-0 flex-wrap items-center gap-2"
-      data-change-sites={sites.changed.length + sites.unchanged.length}
-    >
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-change-sites={parts.length}>
       {lead}
-      <PartTiles parts={sites.changed} place={sites.place} said={said} />
-      {sites.unchanged.length === 0 ? null : (
-        <Popover>
-          <PopoverTrigger render={<Button size="xs" variant="ghost-muted" />}>
-            {CHANGE_SITES_WORDS.unchanged(sites.unchanged.length)}
-          </PopoverTrigger>
-          <PopoverPopup align="start" padding="compact">
-            <div className="grid min-w-37.5 gap-1" data-change-sites-unchanged="">
-              <PartTiles parts={sites.unchanged} place={sites.place} />
-            </div>
-          </PopoverPopup>
-        </Popover>
-      )}
-      {sites.stageBehind === undefined ? null : (
-        <Text className="w-full" data-stage-behind="" render={<span />} variant="meta">
-          {CHANGE_SITES_WORDS.stageBehind(sites.stageBehind)}
-        </Text>
-      )}
+      <PartTiles parts={parts} place={place} said={said} />
     </div>
   );
 }
 
 /**
- * Where an accepted change runs, copy by copy, where HQ names its Draft's dev copy beside its
- * Preview (`draftCopy`): each copy's row leads with what it shows (`changeCopyLeads`), the
- * Preview first. One row of tiles, as before, wherever only one copy runs.
+ * One part as a row of a change's sheet: how it stands, its name (with "unchanged" on a part the
+ * change brings along as on main), its words with its build's meter and clock while it builds, its
+ * ↗ (`AddressRow`). Its words say what its tile's would, a part brought along included.
  */
-export function ChangeCopies({
-  sites,
-  mate,
+function PartRow({
+  part,
+  place,
   said,
 }: {
-  readonly sites: ChangeSites;
-  readonly mate: string;
-  readonly said?: boolean | undefined;
+  readonly part: TilePart;
+  readonly place: ChangePlace;
+  readonly said: boolean;
 }) {
-  const leads = changeCopyLeads(sites, mate);
-  if (leads === undefined || sites.draft === undefined)
-    return <ChangeSiteTiles said={said} sites={sites} />;
-  const lead = (words: string) => (
-    <Text className="w-full" render={<span />} variant="meta">
-      {words}
-    </Text>
-  );
+  const saying = useSaying(part, partTileWords(part, said));
   return (
-    <div className="grid min-w-0 gap-2" data-change-copies="">
-      <ChangeSiteTiles lead={lead(leads.preview)} said={said} sites={sites} />
-      <ChangeSiteTiles
-        lead={lead(leads.draft)}
-        sites={{
-          place: "draft",
-          changed: sites.draft.changed,
-          unchanged: sites.draft.unchanged,
-        }}
-      />
-    </div>
-  );
-}
-
-/**
- * What a change changes, as a sheet's line under its title says it: "Changes web, api (asleep),
- * worker (building)", or once it left its Draft, the word for where it runs (`placeLead`): once
- * merged "Next release app (building)", once released "Live on" its Production's services. Each part by its
- * service's name, a link where it opens, then how it stands in words where it does not serve yet
- * (`partStandingWords`), never a bare mark; the parts it leaves as on main, one quiet press that
- * lists them.
- */
-export function ChangeParts({
-  sites,
-  lead,
-}: {
-  readonly sites: ChangeSites;
-  /** The word before its parts where a sheet names two copies (Preview, Draft). */
-  readonly lead?: string | undefined;
-}) {
-  const last = sites.changed.length - 1;
-  return (
-    <Text
-      className="flex min-w-0 flex-wrap items-center gap-x-1"
-      data-change-sites={sites.changed.length + sites.unchanged.length}
-      render={<span />}
-      variant="meta"
+    <AddressRow
+      address={part.address === undefined ? undefined : { ...part.address, place }}
+      data-change-site={part.name}
+      data-mark={part.mark}
+      name={part.name}
+      opens={part.mark === "asleep" ? CHANGE_SITES_WORDS.wakeAndOpen : ADDRESS_LINK_WORDS.beside}
     >
-      <span>{lead ?? placeLead(sites.place) ?? CHANGE_SITES_WORDS.changes}</span>
-      {sites.changed.map((part, index) => {
-        const standing = partStandingWords(part);
-        return (
-          <span
-            className="flex min-w-0 items-center gap-x-1"
-            data-change-site={part.name}
-            data-mark={part.mark}
-            key={part.key}
-          >
-            {part.address === undefined ? (
-              <span className="font-medium text-foreground">{part.name}</span>
-            ) : (
-              <AddressWord
-                address={{ ...part.address, place: sites.place }}
-                name={part.name}
-                opens={
-                  part.mark === "asleep"
-                    ? CHANGE_SITES_WORDS.wakeAndOpen
-                    : ADDRESS_LINK_WORDS.beside
-                }
-                tip={
-                  <>
-                    <PartWords part={part} />
-                    <span className="font-normal">
-                      <RealName>{part.address.host}</RealName>
-                    </span>
-                  </>
-                }
-              />
-            )}
-            {standing === undefined ? null : (
-              <Text render={<span />} variant={part.mark === "failed" ? "error" : "meta"}>
-                {`(${standing})`}
-              </Text>
-            )}
-            {index < last ? <span className="-ms-1">,</span> : null}
-          </span>
-        );
-      })}
-      {sites.unchanged.length === 0 ? null : (
-        <Popover>
-          <PopoverTrigger render={<InlineButton className="ms-1" tone="muted" />}>
-            {CHANGE_SITES_WORDS.unchanged(sites.unchanged.length)}
-          </PopoverTrigger>
-          <PopoverPopup align="start" padding="compact">
-            <div className="grid min-w-37.5 gap-1" data-change-sites-unchanged="">
-              <PartTiles parts={sites.unchanged} place={sites.place} />
-            </div>
-          </PopoverPopup>
-        </Popover>
-      )}
-    </Text>
+      <PartMark part={part} />
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="truncate font-medium text-body">{part.name}</span>
+        {part.changed === false ? (
+          <Text className="shrink-0" render={<span />} variant="meta">
+            {UNCHANGED_WORD}
+          </Text>
+        ) : null}
+      </span>
+      {saying === undefined ? null : <TileWords saying={saying} />}
+    </AddressRow>
   );
 }
 
 /**
- * A work sheet's line under its title, on the sheet's edge: who it is by (`ChangeBylineMark`),
- * then what it changes (`ChangeParts`). Nothing to say, no line.
+ * Where a change runs, as its sheet lists it under its path: the card's lead line (which copy),
+ * then each part its card draws a tile for, one per row in the card's order (`PartRow`).
  */
-export function ChangeHeadMeta({
-  by,
-  sites,
+export function ChangePartRows({
+  lead,
+  parts,
+  place,
+  said,
 }: {
-  readonly by?: ReactNode;
-  readonly sites: ChangeSites | undefined;
+  readonly lead: string;
+  readonly parts: ReadonlyArray<TilePart>;
+  readonly place: ChangePlace;
+  /** The sheet says what its parts wait for already: their build's step, or that it failed. */
+  readonly said: boolean;
 }) {
-  if (by === undefined && sites === undefined) return null;
-  // Beside an accepted change's Preview its Draft's copy, each named, as its card's rows are.
-  const copies = sites?.place === "preview" && sites.draft !== undefined;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-work-sheet-meta="">
-      {by}
-      {by === undefined || sites === undefined ? null : (
-        <Text aria-hidden="true" render={<span />} variant="meta">
-          ·
-        </Text>
-      )}
-      {sites === undefined ? null : (
-        <ChangeParts
-          lead={previewCopyLead(sites) ?? (copies ? COPY_WORDS.preview : undefined)}
-          sites={sites}
-        />
-      )}
-      {!copies || sites?.draft === undefined ? null : (
-        <>
-          <Text aria-hidden="true" render={<span />} variant="meta">
-            ·
-          </Text>
-          <ChangeParts
-            lead={COPY_WORDS.draft}
-            sites={{
-              place: "draft",
-              changed: sites.draft.changed,
-              unchanged: sites.draft.unchanged,
-            }}
-          />
-        </>
-      )}
+    <div className="grid min-w-0 gap-2" data-change-sites={parts.length}>
+      <Text render={<span />} variant="meta">
+        {lead}
+      </Text>
+      <Card>
+        <List>
+          {parts.map((part) => (
+            <PartRow key={part.key} part={part} place={place} said={said} />
+          ))}
+        </List>
+      </Card>
     </div>
   );
 }

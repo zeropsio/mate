@@ -1,9 +1,19 @@
 import { expect, it } from "vite-plus/test";
 
-import { actView } from "./act";
-import { PREVIEW_STOP_WORDS } from "./previewStop";
+import { actView, type ActWords } from "./act";
 
-const W = PREVIEW_STOP_WORDS;
+/** A Stop's words, as an act that ends on its owner's answer says them. */
+const W: ActWords<{ readonly state: string } | null> = {
+  label: "Stop",
+  working: "Stopping…",
+  waitsOn: "HQ",
+  unconfirmed: "HQ may have stopped it; its answer was lost. Press Stop to ask again.",
+  failed: ({ code, reason }) =>
+    (code === "build_not_found" ? "That work is no longer available to stop." : undefined) ??
+    reason ??
+    "Could not stop it. Try again.",
+  done: () => null,
+};
 
 // witness: apps/web/src/zerops/act.ts | cue: elapsed >= ACT_CUE_MS, → cue: elapsed > 0,
 it("CDS-ACTCLOCK: a press says its working word in the same frame, the wait cue from 1 s, whose wait from 10 s, and the clock never ends it; breaks: a spinner flashing under a second, or a slow answer turned into a failure", () => {
@@ -36,20 +46,4 @@ it("CDS-ACTREFUSED: a refusal is said under the press in the act's words, and th
   expect(
     actView(W, { stage: "failed", code: null, reason: "HQ is down", taken: false }, 0).failure,
   ).toBe("HQ is down");
-});
-
-// witness: apps/web/src/zerops/previewStop.ts | result === null || result.state === "stopped" ? null : "It had already finished.", → null,
-it("CDS-ACTALREADY: a Stop that found its build already ended says so, a stopped one says nothing beside the build's own state, a lost answer says what is known; breaks: 'stopped' credited to a build that had passed", () => {
-  expect(actView(W, { stage: "done", result: { buildId: "b", state: "passed" } }, 0).line).toBe(
-    "It had already finished.",
-  );
-  expect(actView(W, { stage: "done", result: { buildId: "b", state: "stopped" } }, 0).line).toBe(
-    null,
-  );
-  expect(actView(W, { stage: "unconfirmed", taken: false, next: null }, 0)).toMatchObject({
-    word: "Stop",
-    busy: false,
-    line: W.unconfirmed,
-  });
-  expect(actView(W, null, 0)).toMatchObject({ word: "Stop", busy: false, line: null });
 });

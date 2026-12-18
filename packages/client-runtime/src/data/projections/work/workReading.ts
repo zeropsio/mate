@@ -7,11 +7,10 @@
  * @module data/projections/work/workReading
  */
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
-import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
+import { isRecipeChange, type ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { type ChangeFold, changeFolds } from "../../../zerops/work/changeFold.ts";
 import type { WorkNextRelease } from "../../../zerops/work/workCard.ts";
 import type { WorkChange } from "./index.ts";
@@ -133,12 +132,11 @@ export function workUnreadOf(
 
 /**
  * The open change that holds the application's setup, among the open changes navigation lists: a
- * change of its setup repository, the first where there are several.
+ * recipe change (`isRecipeChange`), the first where there are several; a code change that adds a
+ * part touches the setup repository too and is no setup change.
  */
 export function setupChangeOf(
   rows: ReadonlyArray<HqNavigationChange>,
 ): HqNavigationChange | undefined {
-  return rows
-    .filter((change) => change.repos.some(({ repo }) => repo === RECIPE_REPO))
-    .sort((left, right) => left.number - right.number)[0];
+  return rows.filter(isRecipeChange).sort((left, right) => left.number - right.number)[0];
 }

@@ -38,6 +38,7 @@ export function PanelBrowser({
         onShow={(url) => useRightPanelStore.getState().openSite(threadRef, url)}
         read={read}
         url={surface.url}
+        copy={surface.copy}
       />
     </div>
   );

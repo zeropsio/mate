@@ -235,10 +235,13 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
   };
 }
 
-/** A recipe change touches the recipe repository alone, and a code change never touches it. */
+/**
+ * A recipe change touches the recipe repository alone; a code change that adds parts touches it
+ * too, beside its code repositories, and stays a code change.
+ */
 export const isRecipeChange = (change: {
   readonly repos: ReadonlyArray<{ readonly repo: string }>;
-}): boolean => change.repos.some((entry) => entry.repo === RECIPE_REPO);
+}): boolean => change.repos.length > 0 && change.repos.every((entry) => entry.repo === RECIPE_REPO);
 
 /**
  * Keep HQ's standing with the record that said it. Navigation and detail both say it; neither

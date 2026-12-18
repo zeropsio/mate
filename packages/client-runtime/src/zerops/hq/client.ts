@@ -51,7 +51,6 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
 import {
   type AcceptChangePin,
   AcceptChangeReceipt,
-  AskMateReceipt,
   SendBackReceipt,
   type SendBackNote,
   AskMergeReceipt,
@@ -106,8 +105,6 @@ import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools
 import {
   type HqDropDeletesBranch,
   HqDropDeletesBranchAnswer,
-  type HqPreviewsFollowMain,
-  HqPreviewsFollowMainAnswer,
   type HqNewWorkStart,
   HqNewWorkStartAnswer,
   type HqNewWorkStartValue,
@@ -330,7 +327,6 @@ export interface HqStructure {
     readonly mergers?: HqMergers;
     readonly newWorkStart?: HqNewWorkStart;
     readonly dropDeletesBranch?: HqDropDeletesBranch;
-    readonly previewsFollowMain?: HqPreviewsFollowMain;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
   }>;
@@ -1236,8 +1232,6 @@ export interface HqApi {
   readonly setNewWorkStart: (appId: string, value: HqNewWorkStartValue) => Promise<HqNewWorkStart>;
   /** Whether a person's Drop also deletes the change's GitHub branch (`PUT /api/apps/:appId/drop-deletes-branch`). */
   readonly setDropDeletesBranch: (appId: string, value: boolean) => Promise<HqDropDeletesBranch>;
-  /** Whether accepted changes' Previews follow main by themselves (`PUT /api/apps/:appId/previews-follow-main`). */
-  readonly setPreviewsFollowMain: (appId: string, value: boolean) => Promise<HqPreviewsFollowMain>;
   /**
    * Says the application's production is deployed outside Mate
    * (`PUT /api/apps/:appId/outside-production`), at `address` or at none given; `null` lifts it.
@@ -1335,13 +1329,12 @@ export interface HqApi {
     request: ChangePressRequest<RebuildChangePin>,
   ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
   /**
-   * Wakes a change's asleep previews, or its Draft's asleep dev copies where its `open` is the dev
-   * copy (`POST …/changes/:n/wake`), allowed to every reader of the change; `copy: "draft"` wakes
-   * the Draft's dev copies beside a running Preview (`draftCopy`). HQ answers `202` once
-   * it delivered the wake to the change's Mate. Whether they woke is the Mate's runs value to say
+   * Wakes what a change's `open` is, its asleep previews or its Draft's asleep dev copies
+   * (`POST …/changes/:n/wake`), allowed to every reader of the change. HQ answers `202` once it
+   * delivered the wake to the change's Mate. Whether they woke is the Mate's runs value to say
    * (`waking`, then `running`), never this answer.
    */
-  readonly wakePreviews: (link: ChangeLink, copy?: "draft") => Promise<void>;
+  readonly wakePreviews: (link: ChangeLink) => Promise<void>;
   readonly mergeReviewedChange: (
     link: ChangeLink,
     request: ChangePressRequest<MergeChangePin>,
@@ -1354,10 +1347,6 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<CommittedAnswer<TakeBackMergeReceipt>>;
-  readonly askMate: (
-    link: ChangeLink,
-    request: ChangePressRequest<ChangeVersionPin>,
-  ) => Promise<CommittedAnswer<AskMateReceipt>>;
   /** Returns a ready Draft to its Mate with the person's note (`POST C/send-back`). */
   readonly sendBack: (
     link: ChangeLink,
@@ -2163,7 +2152,6 @@ export function makeHqApi(input: {
       | "rebuild"
       | "merge"
       | "merge-ask"
-      | "ask-mate"
       | "send-back"
       | "close",
     request: ChangePressRequest<Pin>,
@@ -2185,7 +2173,7 @@ export function makeHqApi(input: {
 
   const putAppMode = (
     appId: string,
-    key: "new-work-start" | "drop-deletes-branch" | "previews-follow-main",
+    key: "new-work-start" | "drop-deletes-branch",
     body: { readonly value: HqNewWorkStartValue | boolean },
   ) =>
     authorized(
@@ -2709,16 +2697,8 @@ export function makeHqApi(input: {
     stopPreviewBuild: (link, request) =>
       changePress(link, "stop", request, decodeChangeWrite(StopBuildReceipt, "a Stop receipt")),
     rebuildVersion: (link, request) => changePress(link, "rebuild", request, readRebuiltVersion),
-    wakePreviews: async (link, copy) => {
-      await authorized(
-        `${changePath(link)}/wake`,
-        copy === undefined
-          ? { method: "POST" }
-          : { method: "POST", body: JSON.stringify({ copy }) },
-        true,
-        false,
-        "no-retry",
-      );
+    wakePreviews: async (link) => {
+      await authorized(`${changePath(link)}/wake`, { method: "POST" }, true, false, "no-retry");
     },
     mergeReviewedChange: (link, request) =>
       "expectedVersion" in request
@@ -2743,13 +2723,6 @@ export function makeHqApi(input: {
         request,
         decodeChangeWrite(TakeBackMergeReceipt, "a take-back receipt"),
         "DELETE",
-      ),
-    askMate: (link, request) =>
-      changePress(
-        link,
-        "ask-mate",
-        request,
-        decodeChangeWrite(AskMateReceipt, "an Ask Mate receipt"),
       ),
     sendBack: (link, request) =>
       changePress(
@@ -3244,15 +3217,6 @@ export function makeHqApi(input: {
         return (
           await decoded(HqDropDeletesBranchAnswer, "what Drop does to the GitHub branch")(response)
         ).dropDeletesBranch;
-      } catch {
-        throw uncertain();
-      }
-    },
-    setPreviewsFollowMain: async (appId, value) => {
-      const response = await putAppMode(appId, "previews-follow-main", { value });
-      try {
-        return (await decoded(HqPreviewsFollowMainAnswer, "whether Previews follow main")(response))
-          .previewsFollowMain;
       } catch {
         throw uncertain();
       }

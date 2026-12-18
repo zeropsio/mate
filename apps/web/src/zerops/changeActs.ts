@@ -1,11 +1,13 @@
 import {
   actState,
   hqAwaySaidAt,
+  operationEnd,
   operationProgress,
   shownHqNavigationAtom,
   type ActEnd,
   type ActState,
   type HqChangeMetadata,
+  type OperationEnd,
   type OperationProgress,
 } from "@t3tools/client-runtime/data";
 import { changeReviewReceipt, type ReviewAction } from "@t3tools/client-runtime/zerops";
@@ -22,6 +24,7 @@ import { useAccountDataOptional, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 
 const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
+const UNENDED = Atom.make<OperationEnd>(null);
 // No Merge followed here: read as nothing pressed (`merging` guards every use).
 const UNMERGED = Atom.make<ActState>({ stage: "working", sinceMs: null });
 type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
@@ -29,8 +32,8 @@ type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 /**
  * A change's presses through HQ, for its card and its sheet alike: whether a press of an act can be
  * sent now (`stateOf`, `changePressState`), the one request it submitted, followed until the
- * account has applied HQ's receipt and its own read of the change holds what the request moved, and
- * what came of the last press (`outcome`).
+ * change's Work holds HQ's write (its offers are then the write's), and what came of the last
+ * press (`outcome`).
  *
  * A Merge is an act that ends on its own attempt (design-system §9, Followed): the account's
  * operations keep its request id (`pressId`, so a press after a lost answer asks again under it),
@@ -55,8 +58,6 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     readonly press: ReviewWriteAction["press"];
   }>();
   const [starting, setStarting] = useState(false);
-  // HQ applied the write; the press stays under way until this read holds what it moved.
-  const [settling, setSettling] = useState(false);
   const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
   const merging = request?.action.press === "merge";
   const merge = useProjection(
@@ -66,7 +67,14 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
       : null,
     UNMERGED,
   );
-  const receipt = request === null || merging ? null : changeReviewReceipt(progress);
+  // The data layer's bound on following it: HQ's link or the detail stops observing.
+  const end = useProjection(
+    operationEnd,
+    request === null || merging || orgId == null ? null : { requestId: request.id, orgId },
+    UNENDED,
+  );
+  const receipt =
+    request === null || merging ? null : changeReviewReceipt(progress, end?.stage === "unobserved");
   const answer = receipt?.kind;
   const answerReason = receipt !== null && "reason" in receipt ? receipt.reason : undefined;
   const pressed = request?.action.press;
@@ -108,38 +116,18 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [merging, mergeStage]);
 
-  const acceptedId = answer === "read" ? request?.id : undefined;
+  // The change's Work holds HQ's write, or the data layer can no longer follow it (`unseen`, HQ's
+  // link away, which holds every press): the press is done, and every press is free again on the
+  // offers it left. What it set going (the Preview build an Accept starts) is the change's own
+  // state, never this press's.
+  const acceptedId = answer === "read" || answer === "unseen" ? request?.id : undefined;
   const action = request?.action;
   useEffect(() => {
-    if (acceptedId === undefined || operations === null || action === undefined) return;
-    let following = true;
-    void operations.untilApplied(acceptedId).then((application) => {
-      if (!following) return;
-      // Accepted either way: the press is free again. Where the updated Work has not arrived the
-      // card and the sheet say HQ accepted it, and a press on what they still show is HQ's to
-      // refuse as out of date.
-      if (application === "unconfirmed") {
-        setLast({ outcome: { kind: "accepted" }, press: action.press });
-        sending.current = false;
-        setRequest(null);
-        return;
-      }
-      setAcknowledged(action);
-      // The change's own record is read again once the application's detail moved it: the press
-      // stays under way until that read lands, so the sheet never shows the press it just made.
-      setSettling(true);
-    });
-    return () => {
-      following = false;
-    };
-  }, [acceptedId, action, operations]);
-
-  useEffect(() => {
-    if (!settling || (read.kind === "read" && read.refreshing)) return;
+    if (acceptedId === undefined || action === undefined) return;
     sending.current = false;
-    setSettling(false);
+    setAcknowledged(action);
     setRequest(null);
-  }, [read, settling]);
+  }, [acceptedId, action]);
 
   useEffect(() => {
     if (readingFrom === undefined) return;

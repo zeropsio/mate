@@ -1,10 +1,9 @@
 import { acceptedTime } from "./acceptedTime.ts";
-import type { HqChange, StopBuildPin } from "@t3tools/shared/hqChanges";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { buildProgress, previewBuildInProgress } from "./buildProgress.ts";
 import { buildWords, type BuildState, type PreviewBuildOrigin } from "./buildWords.ts";
-import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import {
   changeWorkStep,
@@ -68,6 +67,8 @@ type ChangeIdentity = Pick<HqChange, "number">;
 type ChangeFacts = ChangeIdentity &
   Pick<HqChange, "title"> & {
     readonly liveTag?: string | undefined;
+    /** Where HQ's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
+    readonly copyAt?: "draft" | "preview" | undefined;
     /** Each repository the change touches, with its pull request and landing there. */
     readonly repos?: WorkChangeEvidence["repos"];
     readonly acceptedVersion?: WorkChangeEvidence["acceptedVersion"];
@@ -127,22 +128,21 @@ export interface ChangeStatus {
   /** The version's acceptance receipt while the change is ready to merge. */
   readonly accepted?: string;
   readonly sentence: string;
-  readonly press?: "Review" | "View" | "Stop" | "See progress" | "See why";
-  readonly stop?: StopBuildPin;
+  readonly press?: "Review" | "View" | "See progress" | "See why";
 }
 
 const ON_PREVIEW = "on the Preview";
 const OFF_PREVIEW = "not on the Preview now";
 
-/** HQ's `open` is the change's preview: its latest Accepted version runs there. */
-const previewOpen = (change: Pick<ChangeFacts, "open">): boolean => change.open?.slot === "preview";
+/** HQ's `open` is the change's preview, by its runs' own slot: its latest Accepted version runs there. */
+const previewOpen = (change: Pick<ChangeFacts, "copyAt">): boolean => change.copyAt === "preview";
 
 /**
  * Name the version the change's preview runs in place of an earlier Accepted version the sheet
  * shows: a preview runs only the latest.
  */
 export function previewReplacementNote(
-  change: Pick<ChangeFacts, "open" | "acceptedVersion"> & {
+  change: Pick<ChangeFacts, "copyAt" | "acceptedVersion"> & {
     readonly versions?: ReadonlyArray<{ readonly number: number }> | undefined;
   },
   version: number | undefined,
@@ -231,11 +231,8 @@ function previewBuildState(
   const rebuildFailed = cell === "C10" || cell === "C10-unavailable";
   const unstated = draft == null && side == null;
   const rebuild = rebuilding || rebuildFailed || (unstated && build?.origin === "rebuild");
-  // HQ's stage check of a described revision runs as a build of its own origin, and stands its
-  // Draft at checking while it is open, as an Accept's stands it at accepting.
-  const describe = !rebuild && (draft?.kind === "checking" || build?.origin === "describe");
-  const origin: PreviewBuildOrigin = rebuild ? "rebuild" : describe ? "describe" : "accept";
-  const accepting = draft?.kind === "accepting" || draft?.kind === "checking";
+  const origin: PreviewBuildOrigin = rebuild ? "rebuild" : "accept";
+  const accepting = draft?.kind === "accepting";
   if (
     cell === "D6" ||
     draft?.kind === "failed" ||
@@ -346,16 +343,6 @@ function workStatus(
   const preview = previewBuildState(change, step, facts, reader);
   if (preview !== undefined && change.state !== "closed") {
     const { origin, state: build } = preview;
-    const revision = change.revision;
-    const stop =
-      (build.kind === "building" || build.kind === "waiting") && facts?.presses.includes("stop")
-        ? stopPreviewBuildPin(
-            change.previewBuild,
-            revision === undefined || Object.keys(revision.heads).length === 0
-              ? undefined
-              : { expectedHeads: revision.heads, expectedText: revision.text },
-          )
-        : undefined;
     const input = {
       place: "preview",
       title: previewBuildTitle(change),
@@ -372,8 +359,7 @@ function workStatus(
       word,
       sentence: build.kind === "stopped" ? `"${title}" · ${words.line}` : words.line,
       ...(build.kind === "failed" ? { failureLabel: "Did not pass" } : {}),
-      press: stop !== undefined ? "Stop" : build.kind === "failed" || asks ? "Review" : "View",
-      ...(stop === undefined ? {} : { stop }),
+      press: build.kind === "failed" || asks ? "Review" : "View",
     };
   }
   const mergeable = MERGEABLE_CELLS.has(step.cell);
@@ -381,10 +367,15 @@ function workStatus(
   const draft = facts?.draft || (facts === undefined && version === undefined);
   const onPreview = version !== undefined && previewOpen(change);
   const place = draft ? "draft" : onPreview ? "preview" : undefined;
-  // Where HQ names what the change offers to open: whether that is its preview. Nothing to open
-  // says nothing: a passed check's preview is offered once its Mate reports it runs.
+  // Where HQ names what the change offers to open: whether that is its preview, by its runs. Nothing
+  // to open, or runs not read yet, says nothing: a passed check's preview is offered once its Mate
+  // reports it runs.
   const previewNote =
-    mergeable && change.open != null ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined;
+    mergeable && change.open?.address != null && change.copyAt !== undefined
+      ? onPreview
+        ? ON_PREVIEW
+        : OFF_PREVIEW
+      : undefined;
   const kind =
     step.state === "ended" ? "stopped" : step.tone === "failed" ? "stuck" : asks ? "asks" : "open";
   return {

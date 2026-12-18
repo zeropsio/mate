@@ -22,7 +22,6 @@ export const HqWorkAskKind = Schema.Literals([
   "accept",
   "accept-merge",
   "merge",
-  "ask-mate",
   "review",
   "try-again",
   "rebuild",

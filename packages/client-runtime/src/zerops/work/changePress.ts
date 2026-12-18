@@ -54,9 +54,7 @@ export type ChangePressOutcome =
   /** It never left this tab: HQ was out of reach, so nothing was sent. */
   | { readonly kind: "not-sent"; readonly reason: string | undefined }
   /** HQ did not confirm it: it may or may not have arrived. */
-  | { readonly kind: "unanswered"; readonly reason: string | undefined }
-  /** HQ accepted it; the change's new state has not arrived yet. */
-  | { readonly kind: "accepted" };
+  | { readonly kind: "unanswered"; readonly reason: string | undefined };
 
 export const CHANGE_PRESS_WORDS = {
   connecting: "Connecting to your account…",
@@ -75,7 +73,6 @@ export const CHANGE_PRESS_WORDS = {
     reason === undefined
       ? "HQ did not confirm the request."
       : `HQ did not confirm the request: ${reason}`,
-  accepted: "HQ accepted the request. Its new state is on its way.",
 } as const;
 
 const READY: ChangePressState = { kind: "ready" };
@@ -137,7 +134,5 @@ export function changePressSaid(outcome: ChangePressOutcome): {
       return { line: CHANGE_PRESS_WORDS.unanswered(outcome.reason), failed: true };
     case "moved":
       return { line: CHANGE_PRESS_WORDS.moved, failed: false };
-    case "accepted":
-      return { line: CHANGE_PRESS_WORDS.accepted, failed: false };
   }
 }

@@ -1,5 +1,5 @@
-import { oneOrMany } from "@t3tools/shared/listWords";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { changeLandings, type HqChange } from "@t3tools/shared/hqChanges";
 
 import type { StandingReader } from "../standingReader.ts";
 import type { ReviewAction } from "../changeAct.ts";
@@ -7,6 +7,24 @@ import type { ReviewAction } from "../changeAct.ts";
 export type ChangeWrite = Extract<ReviewAction, { readonly write: unknown }>;
 
 export const DROP_WORK = "Drop it";
+
+/**
+ * The repositories a change already merged into: a merged repository stays merged when the change
+ * is dropped (HQ's `repos[].mergedSha`), so a Drop's words name them as on main. Undefined where
+ * nothing of it merged.
+ */
+function partlyLanded(change: Pick<HqChange, "repos">) {
+  const landed = changeLandings(change).map(({ repo }) => repo);
+  return landed.length === 0 ? undefined : `Its merge into ${listWords(landed)} stays on main`;
+}
+
+const aftermathKept = (change: Pick<HqChange, "repos">, sayNothingReached: boolean) => {
+  const landed = partlyLanded(change);
+  if (landed !== undefined) return `${landed}; the rest is kept on its branch.`;
+  return sayNothingReached
+    ? "Nothing reached main and its code is kept on its branch."
+    : "Its code is kept on its branch.";
+};
 
 /** The consequences of dropping the pinned change the reader has open. */
 export function workDropConfirmation({
@@ -29,11 +47,12 @@ export function workDropConfirmation({
   const openPullRequests = change.repos.filter(
     ({ pullRequest }) => pullRequest?.state === "open",
   ).length;
+  const landed = partlyLanded(change);
   return {
     action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,
     consequences: [
-      `Nothing of it reaches main, Stage or production. Its code stays on its branch in Mate, so ${mateName} can start again from it later. You can’t undo this.`,
+      `${landed === undefined ? "Nothing of it reaches main, Stage or production" : `${landed}; the rest never reaches main, Stage or production`}. Its code stays on its branch in Mate, so ${mateName} can start again from it later. You can’t undo this.`,
       ...(openPullRequests === 0
         ? []
         : [
@@ -74,10 +93,7 @@ export function workAftermath(
       meta: [actor === undefined ? "Dropped" : `Dropped by ${actor}`, when]
         .filter(Boolean)
         .join(" · "),
-      line:
-        actor === undefined
-          ? "Dropped. Nothing reached main and its code is kept on its branch."
-          : `Dropped by ${actor}. Its code is kept on its branch.`,
+      line: `${actor === undefined ? "Dropped" : `Dropped by ${actor}`}. ${aftermathKept(change, actor === undefined)}`,
       ask:
         mayAsk &&
         title !== undefined &&

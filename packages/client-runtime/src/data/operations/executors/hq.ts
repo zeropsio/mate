@@ -72,7 +72,6 @@ type FlowWrites = Pick<
   | "mergeReviewedChange"
   | "askVersionMerge"
   | "takeBackVersionMergeAsk"
-  | "askMate"
   | "sendBack"
   | "closeReviewedChange"
   | "wakePreviews"
@@ -115,7 +114,6 @@ export type HqWrites = Pick<
   | "setMergers"
   | "setNewWorkStart"
   | "setDropDeletesBranch"
-  | "setPreviewsFollowMain"
   | "setOutsideProduction"
   | "recordReveal"
   | "repoRemoteViaApp"
@@ -298,7 +296,7 @@ function flowWrite(
       );
     case "wake-previews":
       return Effect.map(
-        write(() => api.wakePreviews(intent.link, intent.copy)),
+        write(() => api.wakePreviews(intent.link)),
         () => answered(requestId, changeHandle(intent.link)),
       );
   }
@@ -387,15 +385,11 @@ function changePress(
       return result(() =>
         api.takeBackVersionMergeAsk(link, { requestId, expectedVersion: intent.expectedVersion }),
       );
-    case "ask-mate":
-      return result(() =>
-        api.askMate(link, { requestId, expectedVersion: intent.expectedVersion }),
-      );
     case "send-back-draft":
       return result(() =>
         api.sendBack(link, {
           requestId,
-          note: intent.note,
+          ...(intent.note === undefined ? {} : { note: intent.note }),
           expectedHeads: intent.expectedHeads,
           expectedText: intent.expectedText,
         }),
@@ -1198,11 +1192,7 @@ export function makeHqExecutor(ports: {
             affected: [{ family: "hqApp", id: intent.appId }],
           };
         }
-        if (
-          intent.kind === "set-new-work-start" ||
-          intent.kind === "set-drop-deletes-branch" ||
-          intent.kind === "set-previews-follow-main"
-        ) {
+        if (intent.kind === "set-new-work-start" || intent.kind === "set-drop-deletes-branch") {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
             return yield* Effect.fail<StreamFault>({
@@ -1217,10 +1207,6 @@ export function makeHqExecutor(ports: {
                 case "set-drop-deletes-branch":
                   return {
                     dropDeletesBranch: await api.setDropDeletesBranch(intent.appId, intent.value),
-                  };
-                case "set-previews-follow-main":
-                  return {
-                    previewsFollowMain: await api.setPreviewsFollowMain(intent.appId, intent.value),
                   };
               }
             },

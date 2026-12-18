@@ -1,0 +1,207 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
+import { afterEach, expect, it } from "vite-plus/test";
+
+import {
+  landWordsBack,
+  putWordsBack,
+  takenBackIn,
+  useWordsBackReadStore,
+  draftWordsBack,
+  wordsBackReading,
+  type WordsBackRead,
+} from "./composerWordsBack";
+import { useComposerDraftStore } from "./composerDraftStore";
+import { wordsBackHere } from "./components/ChatView.logic";
+import { INLINE_FILE_PLACEHOLDER } from "./lib/composerFiles";
+import { INLINE_PICTURE_PLACEHOLDER, materializePicturePrompt } from "./lib/composerPictures";
+
+const environmentId = EnvironmentId.make("mate");
+let threads = 0;
+/** A conversation of its own per test: the draft store is shared by the file. */
+const conversation = () => scopeThreadRef(environmentId, ThreadId.make(`words-back-${++threads}`));
+const P = INLINE_PICTURE_PLACEHOLDER;
+const F = INLINE_FILE_PLACEHOLDER;
+
+const image = (id: string, name = `${id}.png`, extra: object = {}) => ({
+  type: "image",
+  id,
+  name,
+  mimeType: "image/png",
+  sizeBytes: 9,
+  ...extra,
+});
+const stored = (...attachments: ReadonlyArray<object>) =>
+  attachments as unknown as EngineWordsBack["attachments"];
+const pngOf = (name: string) => new File([new Uint8Array([1, 2, 3])], name, { type: "image/png" });
+
+const draftOf = (target: ReturnType<typeof conversation>) =>
+  useComposerDraftStore.getState().getComposerDraft(target);
+const readsOf = (target: ReturnType<typeof conversation>) =>
+  useWordsBackReadStore.getState().reads.filter((read) => wordsBackReading([read], target));
+const readOf = (target: ReturnType<typeof conversation>, n: number, kind = "picture") => {
+  const read = readsOf(target).find((entry) => entry.n === n && entry.kind === kind);
+  if (read === undefined) throw new Error(`no read of ${kind} ${n}`);
+  return read as WordsBackRead;
+};
+
+const realBitmap = Reflect.get(globalThis, "createImageBitmap");
+afterEach(() => {
+  Reflect.set(globalThis, "createImageBitmap", realBitmap);
+});
+
+// witness: apps/web/src/composerWordsBack.ts |   lines[at] = placeholder; →   lines.splice(at, 1);
+it("RP-WORDS-ATTACH: A message a Stop took back comes back into its conversation's draft with each picture and file as its label, and each one read again takes its label's place; one that could not be read keeps its label; breaks: \"Replace [Picture 1] with [Picture 2]\" comes back with both pictures piled at the caret", async () => {
+  const message = {
+    text: "Replace\n[Picture 1]\nwith\n[Picture 2]\nsee\n[File 1]",
+    attachments: stored(
+      { type: "file", id: "t-notes", name: "notes.txt", mimeType: "text/plain", sizeBytes: 5 },
+      image("t-old", "old.png", { asset: { id: "occ-old" } }),
+      { type: "file", id: "t-old-original", name: "old.png", mimeType: "image/png", sizeBytes: 20 },
+      image("t-new", "new.png"),
+    ),
+  };
+  const back = draftWordsBack([message], { pictures: 0, files: 0 });
+  expect(back.words).toBe("Replace\n[Picture 1]\nwith\n[Picture 2]\nsee\n[File 1]");
+  expect(
+    back.attachments.map((entry) => [entry.kind, entry.n, entry.resource.attachmentId]),
+  ).toEqual([
+    ["picture", 1, "t-old"],
+    ["picture", 2, "t-new"],
+    ["file", 1, "t-notes"],
+  ]);
+  expect(back.attachments[0]?.resource.occurrenceId).toBe("occ-old");
+  expect(back.attachments[0]?.original?.resource.attachmentId).toBe("t-old-original");
+
+  const target = conversation();
+  putWordsBack({ target, environmentId, messages: [message] });
+  // The first picture could not be read: its label stays, the second takes its own place.
+  await landWordsBack(readOf(target, 1), null, null);
+  await landWordsBack(readOf(target, 2), pngOf("new.png"), null);
+  await landWordsBack(readOf(target, 1, "file"), new File(["notes"], "notes.txt"), null);
+  expect(draftOf(target)?.prompt).toBe(`Replace\n[Picture 1]\nwith\n${P}\nsee\n${F}`);
+  expect(draftOf(target)?.images.map((entry) => entry.name)).toEqual(["new.png"]);
+  expect(draftOf(target)?.files.map((entry) => entry.name)).toEqual(["notes.txt"]);
+  expect(readsOf(target)).toEqual([]);
+  // Sent again, the picture's place is its label once more, and the unread label a word.
+  expect(materializePicturePrompt(`Replace\nwith\n${P}`, [{}], [])).toBe(
+    "Replace\nwith\n[Picture 1]",
+  );
+});
+
+// witness: apps/web/src/composerWordsBack.ts |       source: original, →       source: copy,
+it("RP-WORDS-ORIGINAL: A picture whose original was kept comes back with that original as its source, still kept; breaks: a restored picture silently becomes its fitted copy and sends without its original", async () => {
+  Reflect.set(globalThis, "createImageBitmap", async (blob: Blob) => ({
+    width: blob.size > 3 ? 4000 : 1000,
+    height: blob.size > 3 ? 3000 : 750,
+    close() {},
+  }));
+  const target = conversation();
+  putWordsBack({
+    target,
+    environmentId,
+    messages: [
+      {
+        text: "[Picture 1]",
+        attachments: stored(image("t-pic"), {
+          type: "file",
+          id: "t-pic-original",
+          name: "t-pic.png",
+          mimeType: "image/png",
+          sizeBytes: 20,
+        }),
+      },
+    ],
+  });
+  const original = new File([new Uint8Array(8)], "t-pic.png", { type: "image/png" });
+  await landWordsBack(readOf(target, 1), pngOf("t-pic.png"), original);
+  const picture = draftOf(target)?.images[0]?.picture;
+  expect(picture?.source).toBe(original);
+  expect(picture?.keepOriginal).toBe(true);
+  expect([picture?.sourceWidth, picture?.width]).toEqual([4000, 1000]);
+});
+
+// witness: apps/web/src/composerWordsBack.ts |   if (prompt !== held) drafts.setPrompt(target, prompt); →   if (prompt !== held && false) drafts.setPrompt(target, prompt);
+it("RP-WORDS-AWAY: Words taken back are their conversation's draft's the moment the engine says so, and a picture read after the person left that conversation still takes its label's place there; the conversation shown again takes nothing back twice; breaks: leaving mid-read loses the words, or brings back an empty composer", async () => {
+  const target = conversation();
+  const key = `${target.environmentId}:${target.threadId}`;
+  // The Stop was pressed in a view that has since gone: what it took back outlives it.
+  takenBackIn(key).add("m1");
+  const back = [
+    {
+      messageId: "m1",
+      text: "Look\n[Picture 1]",
+      withdrawn: true,
+      attachments: stored(image("t-a")),
+    },
+  ];
+  const here = wordsBackHere({
+    composerHolds: false,
+    back,
+    takenBackHere: takenBackIn(key),
+    sentHere: new Set(),
+  });
+  expect(here?.items.length).toBe(1);
+  putWordsBack({ target, environmentId, messages: here?.items ?? [] });
+  expect(draftOf(target)?.prompt).toBe("Look\n[Picture 1]");
+  // No view of it is mounted when the picture arrives.
+  await landWordsBack(readOf(target, 1), pngOf("t-a.png"), null);
+  expect(draftOf(target)?.prompt).toBe(`Look\n${P}`);
+  expect(draftOf(target)?.images.length).toBe(1);
+  // Shown again, the same answer of the engine takes nothing back a second time.
+  expect(
+    wordsBackHere({
+      composerHolds: true,
+      back,
+      takenBackHere: takenBackIn(key),
+      sentHere: new Set(),
+    }),
+  ).toBeNull();
+});
+
+// witness: apps/web/src/composerWordsBack.ts |   return reads.some((read) => read.targetKey === key); →   return false;
+it("RP-WORDS-REQUEST: A send asked for while a taken-back picture is read waits for it, and once the picture lands the words it asked for are no longer the draft's, so it is taken over and the draft keeps its aim; breaks: a requested send goes mid-read under the taken-back message's aim", async () => {
+  const target = conversation();
+  const about = { kind: "change" as const, appId: "app-1", number: 7 };
+  putWordsBack({
+    target,
+    environmentId,
+    messages: [{ text: "Fix it\n[Picture 1]", attachments: stored(image("t-b")) }],
+    aim: about,
+  });
+  const drafts = useComposerDraftStore.getState();
+  expect(drafts.getComposerAim(target)).toEqual(about);
+  // A surface asks to send what the composer holds and words of its own.
+  const requested = `${draftOf(target)?.prompt}\n\nAnd ship it`;
+  drafts.requestSend(target, requested);
+  expect(wordsBackReading(useWordsBackReadStore.getState().reads, target)).toBe(true);
+  await landWordsBack(readOf(target, 1), pngOf("t-b.png"), null);
+  expect(wordsBackReading(useWordsBackReadStore.getState().reads, target)).toBe(false);
+  // The check `useComposerSendRequests` makes before it sends: taken over.
+  expect(draftOf(target)?.prompt.trim()).not.toBe(requested.trim());
+  expect(useComposerDraftStore.getState().getComposerAim(target)).toEqual(about);
+  useComposerDraftStore.getState().takeSendRequest(target);
+});
+
+// witness: apps/web/src/composerWordsBack.ts |     pictures: highest("picture"), →     pictures: 0,
+it("RP-WORDS-TWICE: A second Stop while the first one's pictures are still read puts its words after the first's, its picture numbered after theirs, and each picture lands in its own place, oldest first; breaks: the second Stop's [Picture 1] takes the first one's picture", async () => {
+  const target = conversation();
+  putWordsBack({
+    target,
+    environmentId,
+    messages: [{ text: "First\n[Picture 1]", attachments: stored(image("t-1")) }],
+  });
+  putWordsBack({
+    target,
+    environmentId,
+    messages: [{ text: "Second\n[Picture 1]", attachments: stored(image("t-2")) }],
+  });
+  expect(draftOf(target)?.prompt).toBe("First\n[Picture 1]\n\nSecond\n[Picture 2]");
+  // The second's picture arrives first: it takes only its own label's place.
+  await landWordsBack(readOf(target, 2), pngOf("second.png"), null);
+  expect(draftOf(target)?.prompt).toBe(`First\n[Picture 1]\n\nSecond\n${P}`);
+  await landWordsBack(readOf(target, 1), pngOf("first.png"), null);
+  expect(draftOf(target)?.prompt).toBe(`First\n${P}\n\nSecond\n${P}`);
+  expect(draftOf(target)?.images.map((entry) => entry.name)).toEqual(["first.png", "second.png"]);
+});

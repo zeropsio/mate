@@ -19,8 +19,6 @@ const MateStateDocument = Schema.Struct({
     Schema.Struct({
       delivery: Schema.String,
       number: Schema.Number,
-      /** The Draft's dev copies (`draft`) or the previews; absent the previews, as before it. */
-      copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
     }),
   ),
   /**
@@ -61,7 +59,6 @@ const MateStateDocument = Schema.Struct({
         number: Schema.Number,
         previews: Schema.optionalKey(Schema.String),
         branch: Schema.optionalKey(Schema.String),
-        copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
       }),
     ]),
   ),
@@ -292,11 +289,7 @@ export const makeMateStateFile = (
         replace(() => {
           wake = [
             ...wake.filter(({ delivery }) => delivery !== delivered.delivery),
-            {
-              delivery: delivered.delivery,
-              number: delivered.number,
-              ...(delivered.copy === undefined ? {} : { copy: delivered.copy }),
-            },
+            { delivery: delivered.delivery, number: delivered.number },
           ].slice(-IDS_NAMED);
           deliveries = carried(deliveries, { type: "wake", ...delivered });
         }),

@@ -13,7 +13,6 @@ export const BUILD_SUMMARY_WORDS = {
     failed: {
       accept: "did not pass on the Preview",
       rebuild: "did not pass on today’s main",
-      describe: "did not pass its build check",
     },
   },
   stage: {
@@ -52,11 +51,8 @@ export type BuildState =
     }
   | { readonly kind: "stopped"; readonly step?: number; readonly stoppedBy?: string };
 
-/**
- * What put a build on the Preview: an Accept, a Rebuild of the accepted version on today's main, or
- * HQ's stage check of a described revision that changes its stage (`describe`).
- */
-export type PreviewBuildOrigin = "accept" | "rebuild" | "describe";
+/** What put a build on the Preview: an Accept, or a Rebuild of the accepted version on today's main. */
+export type PreviewBuildOrigin = "accept" | "rebuild";
 
 export type BuildWordsInput =
   | {
@@ -147,17 +143,12 @@ export function buildWords(input: BuildWordsInput) {
       const { state } = input;
       const title = `"${input.title}"`;
       const rebuild = input.origin === "rebuild";
-      const putting =
-        input.origin === "describe"
-          ? `Checking ${title} on the Preview`
-          : `Putting ${title} on the Preview${rebuild ? " again" : ""}`;
+      const putting = rebuild
+        ? `Building ${title} again on today’s main`
+        : `Putting ${title} on the Preview`;
       switch (state.kind) {
         case "waiting":
-          return say(
-            putting,
-            join(rebuild ? "on today's main" : undefined, previewWaitWords(state.reason)),
-            "Stop",
-          );
+          return say(putting, previewWaitWords(state.reason), "Stop");
         case "building": {
           const progress = state.progress;
           const count =

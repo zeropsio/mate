@@ -5,6 +5,7 @@ import {
   type FlowVerb,
   flowAppChanges,
   flowVerbKey,
+  isRecipeChange,
   releaseContentsSummary,
 } from "./projectFlow.ts";
 import type { Moved } from "./releaseCompare.ts";
@@ -147,4 +148,13 @@ it("ZV143: A release's contents count each change once however many services tak
     },
   ]);
   expect([counted.total, counted.atLeast]).toEqual([COMPARE_COUNT_MAX + 2, true]);
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | change.repos.every((entry) => entry.repo === RECIPE_REPO) → change.repos.some((entry) => entry.repo === RECIPE_REPO)
+it("ZV-RECIPEKIND: A change is a recipe change only where the recipe repository is all it touches; a code change that adds a part touches it too and stays a code change; breaks: a code Draft that adds a part reads as a setup change and loses its addresses", () => {
+  expect(
+    [[{ repo: "group" }], [{ repo: "app" }, { repo: "group" }], [{ repo: "app" }], []].map(
+      (repos) => isRecipeChange({ repos }),
+    ),
+  ).toEqual([true, false, false, false]);
 });

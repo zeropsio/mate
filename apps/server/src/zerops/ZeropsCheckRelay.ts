@@ -6,9 +6,7 @@
  * the same progress into its status file (`ZCP_STATUS_FILE`, its `standup` section), so while a
  * stand-up call runs this reads the file at each change and relays every change as the call's
  * progress, live on the call's item in the engine's record (`MateEngine.callProgress`), never
- * stored. One stand-up is followed per thread, its newest call; its call's end clears it. A
- * Draft's stage check is HQ's (a Preview build of origin `describe` it queues after a handover,
- * never after a working note), told to the Mate as any failed build is: nothing of it is read here.
+ * stored. One stand-up is followed per thread, its newest call; its call's end clears it.
  *
  * @module ZeropsCheckRelay
  */

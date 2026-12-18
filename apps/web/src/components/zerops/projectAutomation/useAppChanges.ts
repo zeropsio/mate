@@ -3,6 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { flowChange } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import {
+  appChangeCopies,
   appChangeFolds,
   type ChangeFold,
   draftMarks,
@@ -28,6 +29,7 @@ import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
+const NO_COPIES = Atom.make<Readonly<Record<number, "draft" | "preview">>>({});
 const NO_FOLDS = Atom.make<Readonly<Record<number, ChangeFold>>>({});
 const NO_CHANGES: BoardHistory["changes"] = [];
 
@@ -68,6 +70,14 @@ export function useAppChanges(
       ? null
       : { orgId: activeOrganization.id, appId: groupId },
     NO_FOLDS,
+  );
+  // Where each change's open copy runs, by its runs: the Board says a version is on its Preview by it.
+  const copies = useProjection(
+    appChangeCopies,
+    activeOrganization === null || activeOrganization === undefined
+      ? null
+      : { orgId: activeOrganization.id, appId: groupId },
+    NO_COPIES,
   );
   const mateOf = useMemo(() => {
     const mates = new Map(
@@ -123,7 +133,10 @@ export function useAppChanges(
         : {
             state: "known" as const,
             sections: overviewSections({
-              changes: changes?.map((change) => flowChange(change, address)),
+              changes: changes?.map((change) => ({
+                ...flowChange(change, address),
+                copyAt: copies[change.number],
+              })),
               workAsks: workAsksOf(waits),
               workRows,
               listed,
@@ -152,6 +165,7 @@ export function useAppChanges(
       workRows,
       listed,
       marks,
+      copies,
     ],
   );
   return { read, stages, mateOf };

@@ -9,10 +9,12 @@ import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
-  changeSites,
+  changeCardLinks,
+  openCopyAt,
   placeSites,
   releaseEffectParts,
   turnParts,
+  type ChangeCardLinks,
   type ChangePart,
   type ChangeSites,
   type ReleaseEffectParts,
@@ -75,12 +77,7 @@ import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
-import {
-  partsOfSites,
-  siteBuildsDemand,
-  sitesWithBuilds,
-  turnPartsWithBuilds,
-} from "./siteBuilds.ts";
+import { siteBuildsDemand, sitesWithBuilds, turnPartsWithBuilds } from "./siteBuilds.ts";
 import { setupChangeOf, workChangesOf, workFoldsOf, workUnreadOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
@@ -187,25 +184,61 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     ...changeSheetSourcesOf(read, key),
     fold: read.derived(appChangeFolds, { orgId: key.orgId, appId: key.appId })[key.number],
     nextRelease: read.derived(nextRelease, { orgId: key.orgId, appId: key.appId }),
-    sites: read.derived(changeSitesOf, {
+    links: read.derived(changeCardLinksOf, {
       orgId: key.orgId,
       appId: key.appId,
       mateProjectId: key.mateProjectId,
       number: key.number,
     }),
-    productionSites: read.derived(productionSitesOf, {
-      orgId: key.orgId,
-      appId: key.appId,
-      mateProjectId: key.mateProjectId,
-    }),
+    copyAt: changeCopyAt(read, key),
   }),
   equals: sameValue,
   // What its card holds too, so the sheet and the card say the same of its parts.
   demand: (read, { orgId, appId, mateProjectId, number }) => [
     ...(nextRelease.demand?.(read, { orgId, appId }) ?? []),
-    ...(changeSitesOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
-    ...(productionSitesOf.demand?.(read, { orgId, appId, mateProjectId }) ?? []),
+    ...(changeCardLinksOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
   ],
+};
+
+/** Where a change's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
+function changeCopyAt(
+  read: ProjectionReads,
+  { orgId, appId, mateProjectId, number }: ChangeSitesKey,
+): "draft" | "preview" | undefined {
+  const change = read
+    .derived(hqAppDetail, { orgId, appId })
+    .changes?.find((candidate) => candidate.number === number);
+  const parts = read.fact("mateParts", mateProjectId);
+  return change === undefined || parts.kind !== "known"
+    ? undefined
+    : openCopyAt(change.open, parts.value.runs?.runs);
+}
+
+/**
+ * Where each open change of an application runs its open copy, by number (`openCopyAt`), from
+ * each change's own Mate's runs report: for the surfaces that list an application's changes (the
+ * Board), as a change's sheet reads it for one. A change whose runs are unread is absent.
+ */
+export const appChangeCopies: Projection<
+  { readonly orgId: string; readonly appId: string },
+  Readonly<Record<number, "draft" | "preview">>
+> = {
+  name: "appChangeCopies",
+  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+  derive: (read, { orgId, appId }) => {
+    const copies: Record<number, "draft" | "preview"> = {};
+    for (const change of read.derived(hqAppDetail, { orgId, appId }).changes ?? []) {
+      const at = changeCopyAt(read, {
+        orgId,
+        appId,
+        mateProjectId: change.mateProjectId,
+        number: change.number,
+      });
+      if (at !== undefined) copies[change.number] = at;
+    }
+    return copies;
+  },
+  equals: sameValue,
 };
 
 /** One change of one application, and the Mate whose runs report says where it runs. */
@@ -239,17 +272,15 @@ function mateAwaitsAddress(read: ProjectionReads, orgId: string, projectId: stri
 }
 
 /**
- * Where a change runs, part by part (`changeSites`): its record in the application's detail says
- * which runs it offers, its Mate's runs report (its parts) what runs, and the detail's repositories
- * where main stands, which a merged change's main's previews must run to carry it; a part on its
- * way carries its build as the platform runs it (`sitesWithBuilds`), and one that runs with no
- * address says it has none yet only while its public address is on its way
- * (`mateAwaitsAddress`). Its card and its sheet read this one answer; none until both are read.
- * Holds the application's detail; while a part builds, its Mate's project's services; while one
- * runs with nothing to open, what that project's addresses are read from (`placePage`).
+ * What a change's card shows of where it runs (`changeCardLinks`): its record in the application's
+ * detail says what it offers to open and how its build stands, its Mate's runs report which runs
+ * those are; one that runs with no address says it has none yet only while its public address is
+ * on its way (`mateAwaitsAddress`). None until both are read. Holds the application's detail; while
+ * one of its parts runs with nothing to open, what its Mate's project's addresses are read from
+ * (`placePage`).
  */
-export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
-  name: "changeSitesOf",
+export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | undefined> = {
+  name: "changeCardLinksOf",
   keyOf: ({ orgId, appId, mateProjectId, number }) =>
     JSON.stringify([orgId, appId, mateProjectId, number]),
   derive: (read, { orgId, appId, mateProjectId, number }) => {
@@ -257,26 +288,20 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
     const change = detail.changes?.find((candidate) => candidate.number === number);
     const parts = read.fact("mateParts", mateProjectId);
     if (change === undefined || parts.kind !== "known") return undefined;
-    const runs = parts.value.runs?.runs;
-    const awaitsAddress = mateAwaitsAddress(read, orgId, mateProjectId);
-    const stage = read.derived(mateStageOf, { projectId: mateProjectId });
-    const sites = changeSites(runs, change, mainHeadsOf(detail), awaitsAddress, stage);
-    return sitesWithBuilds(read, sites, {
-      orgId,
-      mateProjectId,
-      runs,
-      changes: detail.changes,
-    });
+    return changeCardLinks(
+      change,
+      parts.value.runs?.runs,
+      mateAwaitsAddress(read, orgId, mateProjectId),
+    );
   },
   equals: sameValue,
   demand: (read, key) => {
-    const parts = partsOfSites(read.derived(changeSitesOf, key));
+    const links = read.derived(changeCardLinksOf, key);
     return [
       { family: "hqAppDetail", ownerId: key.appId },
-      // Its Mate's project's services name its builds and give its doors alike.
-      ...(runsUnopened(parts)
+      ...(links?.kind === "copy" && runsUnopened(links.parts)
         ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
-        : siteBuildsDemand(read, parts, key)),
+        : []),
     ];
   },
 };
@@ -305,7 +330,7 @@ const NOTHING_DRAWN: ReadonlySet<string> = new Set();
 /**
  * `mate.parts` · the Mate's runs report, the application's detail and its project's builds · the
  * part tiles a turn's report draws (`turnParts`): the services it left running, without those a
- * change's card in the conversation draws (`changeSitesOf`), each in its run's state and, while it
+ * change's card in the conversation draws (`changeCardLinksOf`), each in its run's state and, while it
  * builds, with its build, as those cards draw theirs. While the runs report is unread, every
  * service stands as the turn saw it. Holds the application's detail while a card stands, and the
  * Mate's project's services while a part builds.
@@ -331,11 +356,17 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
       return { parts: turnParts(services, runs, place, NOTHING_DRAWN), read: true };
     const detail = read.derived(hqAppDetail, { orgId, appId: groupId });
     const drawn = new Set(
-      changes.flatMap((number) =>
-        partsOfSites(
-          read.derived(changeSitesOf, { orgId, appId: groupId, mateProjectId: projectId, number }),
-        ).map(({ key }) => key),
-      ),
+      changes.flatMap((number) => {
+        const links = read.derived(changeCardLinksOf, {
+          orgId,
+          appId: groupId,
+          mateProjectId: projectId,
+          number,
+        });
+        return links === undefined || links.kind === "none"
+          ? []
+          : links.parts.map(({ key }) => key);
+      }),
     );
     const parts = turnPartsWithBuilds(read, turnParts(services, runs, place, drawn), {
       orgId,

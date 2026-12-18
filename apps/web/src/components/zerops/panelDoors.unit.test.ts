@@ -1,20 +1,18 @@
 import { expect, it } from "vite-plus/test";
 
-import { pooledDraftRead } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import { mateDoors, OWN_MATE_REACH } from "@t3tools/client-runtime/zerops/mateAccess";
-import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import { launcherActions, resolveRightPanelAvailability } from "~/rightPanelKinds";
 import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore";
-import { draftOpening, draftSite } from "~/zerops/draftOpening";
-import {
-  conversationPanel,
-  panelAvailability,
-  panelDraws,
-  panelLaunches,
-} from "./panelDoors.logic.ts";
+import { conversationPanel, panelAvailability, panelLaunches } from "./panelDoors.logic.ts";
 
 const READ_ONLY = mateDoors("watches", "READ_ONLY");
 const BASIC_USER = mateDoors("watches", "BASIC_USER");
+
+const state = (
+  surfaces: ReadonlyArray<RightPanelSurface>,
+  activeSurfaceId: string | null,
+  isOpen = true,
+): ThreadRightPanelState => ({ isOpen, activeSurfaceId, surfaces: [...surfaces] });
 
 const CHANGE: RightPanelSurface = {
   id: "change:app:7",
@@ -37,21 +35,6 @@ const FILE: RightPanelSurface = {
   revealRequestId: 0,
 };
 const CREW: RightPanelSurface = { id: "crew", kind: "crew" };
-
-const { value: lease } = pooledDraftRead;
-const server = lease.devServers![0]!;
-const PARTS = mateParts({
-  services: [{ hostname: lease.pool }],
-  routes: [],
-  pools: [lease.pool],
-  leases: [lease],
-}).parts;
-
-const state = (
-  surfaces: ReadonlyArray<RightPanelSurface>,
-  activeSurfaceId: string | null,
-  isOpen = true,
-): ThreadRightPanelState => ({ isOpen, activeSurfaceId, surfaces: [...surfaces] });
 
 /**
  * The pages a conversation in a Zerops project with an open workspace that has had a helper offers,
@@ -100,18 +83,4 @@ it("MN516: Tabs a colleague's role does not open stay stored and undrawn: the pa
   );
   expect(conversationPanel(stored, READ_ONLY).panel).toEqual(state([CREW, CHANGE], CREW.id));
   expect(stored.surfaces).toEqual([TERMINAL, FILE, CREW, CHANGE]);
-});
-
-// witness: apps/web/src/components/zerops/panelDoors.logic.ts |   draft: "work", →   draft: "read",
-it("MN517: A press on a Draft opens the Draft's preview for a Basic-user colleague and its address for a Read-only one, whose role starts nothing in the container; breaks: a Read-only colleague's press starts the preview the Mate refuses", () => {
-  const change = { groupId: "app", repository: "site", number: 7 };
-  const site = draftSite(PARTS, { url: `${server.url}/menu?x=1` });
-  expect(draftOpening((surface) => panelDraws(surface, BASIC_USER), change, site)).toEqual({
-    kind: "draft",
-    change,
-  });
-  expect(draftOpening((surface) => panelDraws(surface, READ_ONLY), change, site)).toEqual({
-    kind: "site",
-    site: { service: lease.alias, url: `${server.url}/menu?x=1` },
-  });
 });

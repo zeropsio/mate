@@ -55,6 +55,7 @@ function TileOpening({
   tip,
   words,
   held,
+  quiet,
 }: {
   readonly address: AddressToOpen;
   readonly name: string;
@@ -62,6 +63,7 @@ function TileOpening({
   readonly tip: ReactNode;
   readonly words: ReactNode;
   readonly held: ReactNode;
+  readonly quiet: boolean;
 }) {
   const beside = useAddressOpening(address);
   return (
@@ -75,7 +77,7 @@ function TileOpening({
                 className="absolute inset-0 size-full"
                 render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
                 size="sm"
-                variant="secondary"
+                variant={quiet ? "outline" : "secondary"}
               />
             ) : (
               <Button
@@ -83,7 +85,7 @@ function TileOpening({
                 className="absolute inset-0 size-full"
                 onClick={beside}
                 size="sm"
-                variant="secondary"
+                variant={quiet ? "outline" : "secondary"}
               />
             )
           }
@@ -154,6 +156,7 @@ export function AddressTile({
   tip,
   words,
   held,
+  quiet = false,
   children,
   ...data
 }: {
@@ -172,6 +175,8 @@ export function AddressTile({
   readonly words?: ReactNode;
   /** What it said while it waited, once its address arrived: its room folds away under the ↗. */
   readonly held?: ReactNode;
+  /** It stands back (`outline`): a part brought along unchanged beside those a change changed. */
+  readonly quiet?: boolean | undefined;
   /** What the tile shows: how the part stands and its name. */
   readonly children: ReactNode;
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
@@ -191,6 +196,7 @@ export function AddressTile({
           held={held}
           name={name}
           opens={opens}
+          quiet={quiet}
           tip={tip}
           words={words}
         />
@@ -205,48 +211,69 @@ export function AddressTile({
 }
 
 /**
- * An address named by a word in a line of words (a change's part by its service's name), in link
- * ink: the word opens it beside the chat, or, where the chat's browser would not show it, in a new
- * tab, its ↗ saying so. Its tooltip says what `tip` gives (how the part stands and its host); the
- * link is copied from the bar of the browser it opens.
+ * A part as a row of a sheet's list, 40 px: what it shows (`children`: how the part stands, its
+ * name, its words) and at its end the ↗ that opens it in a new tab. The whole row opens it beside
+ * the chat, as its tile does; where the browser would not show it, the ↗ is its one press. With
+ * nothing to open, the row only says how the part stands.
  */
-export function AddressWord({
+export function AddressRow({
   address,
   name,
   opens,
-  tip,
+  children,
+  ...data
 }: {
-  readonly address: AddressToOpen;
+  /** Where the part serves; none while it has nothing to open. */
+  readonly address: AddressToOpen | undefined;
+  /** The part's name, for the presses' accessible names. */
   readonly name: string;
   /** What opening it beside the chat does, for its accessible name: opens beside, or wakes and opens. */
   readonly opens: string;
-  readonly tip: ReactNode;
-}) {
-  const beside = useAddressOpening(address);
-  const label = `${beside === null ? ADDRESS_LINK_WORDS.window : opens}: ${name}`;
+  readonly children: ReactNode;
+} & { readonly [attribute: `data-${string}`]: string | undefined }) {
+  const beside = useAddressOpening(address ?? NOWHERE);
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          beside === null ? (
-            <InlineButton
-              aria-label={label}
-              render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-            />
-          ) : (
-            <InlineButton aria-label={label} onClick={beside} />
-          )
-        }
-      >
-        {name}
-        {beside === null ? <ArrowUpRightIcon aria-hidden="true" /> : null}
-      </TooltipTrigger>
-      <TooltipPopup>
-        <span className="grid gap-0.5">{tip}</span>
-      </TooltipPopup>
-    </Tooltip>
+    <div
+      className="relative grid h-10 min-w-0 grid-cols-[minmax(0,1fr)_--spacing(6)] items-center gap-2.5 ps-3.5 pe-2"
+      {...data}
+    >
+      {address === undefined || beside === null ? null : (
+        <Button
+          aria-label={tileLabel(opens, name)}
+          className="absolute inset-0 size-full"
+          onClick={beside}
+          size="sm"
+          variant="ghost"
+        />
+      )}
+      <span className="pointer-events-none relative flex min-w-0 items-center gap-2.5">
+        {children}
+      </span>
+      {address === undefined ? null : (
+        <span className="relative flex">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={tileLabel(ADDRESS_LINK_WORDS.window, name)}
+                  render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                  size="icon-xs"
+                  variant="ghost-muted"
+                />
+              }
+            >
+              <ArrowUpRightIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+          </Tooltip>
+        </span>
+      )}
+    </div>
   );
 }
+
+/** Nothing to open: the row's hooks still run, in their order, and open nothing. */
+const NOWHERE: AddressToOpen = { groupId: "", place: "production", url: "" };
 
 /**
  * An address a person opens, drawn the same wherever one stands: its host in mono and link ink

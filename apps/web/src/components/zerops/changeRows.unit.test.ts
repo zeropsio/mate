@@ -19,8 +19,8 @@ import {
 } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "Review" : (askToMerge?.label ?? button);
-it("MN314: The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge?.label ?? button; → const label = askToMerge?.label ?? "Review";
+it("MN314: The turn result shows the reported Preview build progress with View.", () => {
   const { facts, outcome } = previewBuildingReport;
   const change = facts.changes.reading.changes[0]!;
   const build = change.previewBuild;
@@ -33,7 +33,6 @@ it("MN314: The turn result shows the reported Preview build progress with Stop a
           place: "preview",
           kind: "building",
           build: { progress: { number: 1, total: 3 } },
-          stop: { buildId: build.id },
         },
       },
       action: {
@@ -410,7 +409,7 @@ it("MN294: A stand-up zcp stopped before it touched anything offers no fix to it
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/workReading.ts | .filter((change) => change.repos.some(({ repo }) => repo === RECIPE_REPO)) → .filter((change) => change.repos.some(({ repo }) => repo !== RECIPE_REPO))
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts | rows.filter(isRecipeChange) → rows.filter(() => false)
 it("MN295: A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on", () => {
   const waits = standupWaitsOnSetupReport.props;
   expect(resultRows(waits.outcome, waits.facts).map((row) => row.action)).toMatchObject([
