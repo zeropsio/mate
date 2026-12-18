@@ -7,7 +7,8 @@ import {
   standingLiterals,
 } from "../../zerops/standingLiterals.ts";
 import { handedReading } from "./work/__fixtures__/handedWork.ts";
-import { workUnreadOf } from "./work/workReading.ts";
+import { setupChangeOf, workUnreadOf } from "./work/workReading.ts";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |     return change === undefined ? [] : [fold === undefined ? change : { ...change, fold }]; →     return change === undefined ? [] : [change];
 it("PJ-FOLDJOIN: A Mate's reading of its changes says, on each, where its work went, from the same records the application's folds read: a Draft another holds names its holder, the holder names none; breaks: a conversation draws a card of its own, or an ended Dropped row, for work that went into another Draft", () => {
@@ -79,4 +80,16 @@ it("PJ-CARRIEDTASK: A task's change another change's landing carried stays in it
   expect(reading.changes.map(({ number, fold }) => [number, fold])).toEqual([
     [7, { into: 8, carried: true }],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts | rows.filter(isRecipeChange) → rows.filter((change) => change.repos.some(({ repo }) => repo === "group"))
+it("PJ-SETUPCHANGE: The application's setup change is its open recipe change, never a code Draft that adds a part beside its code; breaks: a code Draft that adds a part is named the application's setup change", () => {
+  const code = navigationStandingLiteral(8, "Filter", standingLiterals.ready);
+  const adding = { ...code, repos: [...code.repos, { repo: RECIPE_REPO, hasHead: true }] };
+  const recipe = {
+    ...navigationStandingLiteral(9, "Cache", standingLiterals.ready),
+    repos: [{ repo: RECIPE_REPO, hasHead: true }],
+  };
+  expect(setupChangeOf([adding, recipe])?.number).toBe(9);
+  expect(setupChangeOf([adding])).toBeUndefined();
 });

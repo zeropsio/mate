@@ -16,8 +16,7 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { type ChangeStatus, changeReference } from "@t3tools/client-runtime/zerops";
 import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
-import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
+import { isRecipeChange, type MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   changeStandingLine,
@@ -28,14 +27,15 @@ import {
 import type { ReviewTarget } from "~/zerops/review";
 
 /**
- * The changes the application menu lists and counts: its code changes. The menu has no item for a
- * recipe change, so counting one would give a waiting count and a Mate line that lead nowhere; the
- * Board and the projects page show every change HQ lists.
+ * The changes the application menu lists and counts: its code changes, a part-adding one among
+ * them (`isRecipeChange`). The menu has no item for a recipe change, so counting one would give a
+ * waiting count and a Mate line that lead nowhere; the Board and the projects page show every
+ * change HQ lists.
  */
 export function applicationChangeStandings<
   Change extends { readonly repos: ReadonlyArray<{ readonly repo: string }> },
 >(changes: ReadonlyArray<Change> | undefined): ReadonlyArray<Change> | undefined {
-  return changes?.filter((change) => !change.repos.some(({ repo }) => repo === RECIPE_REPO));
+  return changes?.filter((change) => !isRecipeChange(change));
 }
 
 /** A change the menu's jump box finds: its standing line where the reader has a press on it. */

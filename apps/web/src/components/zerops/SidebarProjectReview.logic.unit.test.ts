@@ -41,8 +41,8 @@ it("MN215: An open Draft gives the HQ reader their turn and shows its ready word
   expect(mateDot(line, false)).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return changes?.filter((change) => !change.repos.some(({ repo }) => repo === RECIPE_REPO)); → return changes;
-it("MN230: The application menu takes its Mate standings from code changes", () => {
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return changes?.filter((change) => !isRecipeChange(change)); → return changes?.filter((change) => !change.repos.some(({ repo }) => repo === "group"));
+it("MN230: The application menu takes its Mate standings from code changes, one that adds a part among them; breaks: a code Draft that adds a part drops out of the menu", () => {
   const [, draft] = menuStandingLiterals.application;
   const change = navigationOfOverviewLiteral(draft);
   const recipeStandings = applicationChangeStandings([
@@ -50,6 +50,6 @@ it("MN230: The application menu takes its Mate standings from code changes", () 
   ]);
   expect(recipeStandings).toEqual([]);
 
-  const codeStandings = applicationChangeStandings([change]);
-  expect(codeStandings).toEqual([change]);
+  const adding = { ...change, repos: [...change.repos, { repo: RECIPE_REPO, hasHead: true }] };
+  expect(applicationChangeStandings([change, adding])).toEqual([change, adding]);
 });
