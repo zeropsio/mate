@@ -32,8 +32,9 @@
   front door, below, which HQ puts first in a change's Open whenever the change's runs include it,
   so a two-way pair (a storefront and its api naming each other) opens at the front door. A change's **Open** is the
   one place that runs its code now, at that first part: its Draft's dev copies before Accept and
-  after newer work, its preview after a passing Accept; none once it is merged or closed, and none
-  while that place builds. The change's card lists every affected part with an address there as
+  after newer work, its preview after a passing Accept, standing whenever the change runs there,
+  with no address while none of its parts has one (building, or nothing serving HTTP); none once it
+  is merged or closed, or while nothing of it runs. The change's card lists every affected part with an address there as
   its links, each marked as changed by the change or come along unchanged (a caller). Main's
   previews show only at the Mate's level.
 - **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Drafts, its
