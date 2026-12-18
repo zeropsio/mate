@@ -483,10 +483,19 @@ export function AppBarView({
           >
             <PlaceSwitchItem data-app-bar-mate="">
               {mateLook(mate)}
-              {/* Off its conversation the Mate is its face: the place raised is the project. */}
-              <span className={onProjectPlace ? "hidden" : "hidden @md/app-bar:inline"}>
-                {mate.name}
-              </span>
+              {onProjectPlace ? (
+                // Off its conversation the Mate is its face; under the pointer or the focus its
+                // name and chevron slide out after it.
+                <span className="-ms-1.5 flex max-w-0 items-center gap-1.5 overflow-hidden opacity-0 transition-[max-width,margin,opacity] duration-200 ease-out-strong group-hover/place:ms-0 group-hover/place:max-w-48 group-hover/place:opacity-100 group-focus-visible/place:ms-0 group-focus-visible/place:max-w-48 group-focus-visible/place:opacity-100 motion-reduce:transition-none">
+                  <span className="truncate">{mate.name}</span>
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                  />
+                </span>
+              ) : (
+                <span className="hidden @md/app-bar:inline">{mate.name}</span>
+              )}
             </PlaceSwitchItem>
           </Button>
         )}

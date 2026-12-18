@@ -5592,7 +5592,7 @@ function ConversationView(props: ChatViewProps) {
           className={cn(
             "relative bg-toolbar text-toolbar-foreground",
             // Across the app bar its end stands as far from the edge as its presses from the top.
-            appBarHeads && "pr-(--workspace-bar-end)",
+            appBarHeads && "pr-(--workspace-bar-end) pl-(--workspace-bar-start)",
           )}
         >
           {/* A phone's sheet covers the whole header, so the header stays as it is under it: its

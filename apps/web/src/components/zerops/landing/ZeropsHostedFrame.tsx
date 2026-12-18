@@ -97,8 +97,8 @@ export function ZeropsHostedFrame({
             title row's action, at every width. */}
         {pill !== undefined ? (
           <WorkspacePageHeader
-            // Its pill ends where a conversation's does, so moving between them moves nothing.
-            className="relative pr-(--workspace-bar-end)"
+            // Its pill stands where a conversation's does, as far from each side as from the top.
+            className="relative pr-(--workspace-bar-end) pl-(--workspace-bar-start)"
             data-zerops-frame="pill"
             electron={isElectron}
           >
