@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import {
   environmentSheetSubmit,
+  newProjectMateName,
   offeredBotName,
   type RecipeOption,
 } from "./ZeropsEnvironmentCreationDialog.logic.ts";
@@ -68,6 +69,45 @@ it("MN69: New project offers a Mate name only once every name is read and the re
   });
   expect(read.botName).toBe("Ada");
   expect(read.submit.kind).toBe("create");
+});
+
+// witness: apps/web/src/components/zerops/ZeropsEnvironmentCreationDialog.logic.ts | checking: waiting && submit.kind === "wait", → checking: submit.kind === "wait",
+it("MN-QUIETNAMES: New project says nothing of the Mates' names until a press waits on them or a typed name is taken; breaks: Checking which names are taken shows under an empty form before anything is typed", () => {
+  const ask = { tier: undefined, tierLoading: false, another: () => "Ada" };
+  const say = (
+    named: ReturnType<typeof offeredBotName>,
+    typed: boolean,
+    press: { readonly pressed: boolean; readonly waiting: boolean },
+  ) => newProjectMateName({ submit: named.submit, typed, ...press });
+  const unpressed = { pressed: false, waiting: false };
+  const unread = { names: ["Heidi"], complete: false };
+
+  const empty = offeredBotName({ ...ask, typed: null, proposal: "Wren", takenBotNames: unread });
+  expect(say(empty, false, unpressed)).toEqual({ refusal: undefined, checking: false, go: false });
+
+  const typing = offeredBotName({ ...ask, typed: "Vera", proposal: "Wren", takenBotNames: unread });
+  expect(say(typing, true, unpressed)).toEqual({ refusal: undefined, checking: false, go: false });
+  expect(say(typing, true, { pressed: true, waiting: true })).toEqual({
+    refusal: undefined,
+    checking: true,
+    go: false,
+  });
+
+  const taken = offeredBotName({ ...ask, typed: "heidi", proposal: "Wren", takenBotNames: unread });
+  expect(say(taken, true, unpressed).refusal).toBe("Another Mate already has that name.");
+
+  const read = { names: ["Heidi"], complete: true };
+  const free = offeredBotName({ ...ask, typed: "Vera", proposal: "Wren", takenBotNames: read });
+  expect(say(free, true, unpressed)).toEqual({ refusal: undefined, checking: false, go: false });
+  expect(say(free, true, { pressed: true, waiting: true })).toEqual({
+    refusal: undefined,
+    checking: false,
+    go: true,
+  });
+
+  const blank = offeredBotName({ ...ask, typed: "", proposal: "Wren", takenBotNames: read });
+  expect(say(blank, true, unpressed).refusal).toBeUndefined();
+  expect(say(blank, true, { pressed: true, waiting: false }).refusal).toBe("Give the Mate a name.");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsEnvironmentCreationDialog.logic.ts | judge(proposal).kind === "refuse" ? another?.(proposal) : proposal → judge(proposal).kind !== "create" ? another?.(proposal) : proposal

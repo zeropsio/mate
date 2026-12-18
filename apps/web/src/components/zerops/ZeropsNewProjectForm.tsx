@@ -2,8 +2,9 @@
  * The New project form's parts: the project's name, its region and people, and its first Mate, drawn
  * by `NewProjectStage` as the page beside the menu (`/zerops/new`) and as an account's first run.
  *
- * Every choice has its default, so a name and a press start a project. A name that will not do, or
- * what Create waits on, is said under the button; Zerops' project limit under that. Create hands
+ * Every choice has its default, so a name and a press start a project. A name that will not do is
+ * said under the button, Zerops' project limit under that; the Mates' names are read in the
+ * background, and only a press made before they are read waits on them, on the button. Create hands
  * over at once; the person lands on the first Mate's own view.
  */
 import type { LocationChoice, ProjectNameCheck } from "@t3tools/client-runtime/data";
@@ -19,7 +20,15 @@ import {
   Settings2Icon,
   ZapIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { cn } from "~/lib/utils";
@@ -38,9 +47,10 @@ import { ProjectNameProblem } from "./ProjectNameProblem";
 import { useMateShuffle, type MateShuffle } from "./useMateShuffle";
 import type { AccessHeld, ProjectAccessSlot } from "./projects/ProjectAccessChips";
 import {
+  CHECKING_NAMES_PRESS,
   faceName,
   newMateFace,
-  newMateWords,
+  newProjectMateName,
   offeredBotName,
 } from "./ZeropsEnvironmentCreationDialog.logic";
 import { newProjectButton, regionPlace, fastestLocation } from "./ZeropsNewProjectForm.logic";
@@ -143,6 +153,8 @@ export interface NewProjectForm {
   readonly line: string | undefined;
   /** Create cannot be pressed now: it is on its way, or what it needs is still being read. */
   readonly held: boolean;
+  /** Create was pressed while the Mates' names are unread: it waits on them, saying so. */
+  readonly checking: boolean;
   readonly press: () => void;
   readonly setUserRoles: (roles: ReadonlyArray<ProjectGrant>) => void;
   /** Who the person chose in *Project access*, kept here so the Mate's edit, which takes the
@@ -191,8 +203,12 @@ export function useNewProjectForm(
     readonly tint?: MateTintId | undefined;
     readonly shape?: MateShapeId | undefined;
   }>({});
-  // Create was pressed: from then on what is wrong with the Mate's name is said, as it is typed.
+  // Create was pressed: from then on a blank Mate's name is said too.
   const [pressed, setPressed] = useState(false);
+  // Create was pressed while the names were unread: it goes once they are read.
+  const [waiting, setWaiting] = useState(false);
+  const mate = newProjectMateName({ submit, typed: typed !== null, pressed, waiting });
+  if (waiting && submit.kind === "refuse") setWaiting(false);
 
   const calledName = faceName(botName, heldName);
   const face = newMateFace({
@@ -200,7 +216,7 @@ export function useNewProjectForm(
     picked,
     defaultTint: input.defaultTintFor,
   });
-  const refused = pressed && submit.kind === "refuse" ? submit.error : undefined;
+  const refused = mate.refusal;
   // Create stays on with no project name: its press asks for one, at the name.
   const unnamed = pressed && name.trim().length === 0;
   // A Create under way or to be sent again has its name already: HQ may list it as its own.
@@ -236,16 +252,10 @@ export function useNewProjectForm(
     refused ??
     input.locationError ??
     undefined;
-  const line =
-    failed ??
-    newMateWords({
-      groupName: name,
-      botName,
-      recipe: "none",
-      waitingOn: submit.kind === "wait" ? submit.on : null,
-    }).line;
+  // The names are read in the background: a press waiting on them says so on the button.
+  const line = failed;
   const limited = (input.forecast ?? null) !== null;
-  const held =
+  const blocked =
     creating ||
     (limited && ended?.startAgain === undefined) ||
     (ended === undefined
@@ -255,17 +265,19 @@ export function useNewProjectForm(
         (retry === undefined &&
           (input.loading ||
             input.locationError !== null ||
-            (input.locations.length > 0 && !input.locationId) ||
-            submit.kind === "wait"))
+            (input.locations.length > 0 && !input.locationId)))
       : ended.startAgain === undefined);
+  const held = blocked || mate.checking;
 
   const nameMate = (value: string) => {
     setTyped(value);
+    setWaiting(false);
     const called = value.replace(/\s+/g, " ").trim();
     if (called.length > 0) setHeldName(called);
   };
   const propose = (offer: string) => {
     setProposal(offer);
+    setWaiting(false);
     setTyped(null);
   };
   const another = taken.complete
@@ -273,6 +285,13 @@ export function useNewProjectForm(
         propose(input.proposeAnotherName(botName.replace(/\s+/g, " ").trim()));
       }
     : undefined;
+  const create = () =>
+    input.onCreate({
+      name: name.trim(),
+      botName: called,
+      face,
+      ...(userRoles.length === 0 ? {} : { userRoles }),
+    });
   const press = () => {
     if (creating || closed !== undefined) return;
     if (ended !== undefined) {
@@ -289,14 +308,19 @@ export function useNewProjectForm(
       nameField.current?.focus();
       return;
     }
-    if (submit.kind !== "create" || held) return;
-    input.onCreate({
-      name: name.trim(),
-      botName: called,
-      face,
-      ...(userRoles.length === 0 ? {} : { userRoles }),
-    });
+    if (held) return;
+    if (submit.kind === "wait") setWaiting(true);
+    else if (submit.kind === "create") create();
   };
+  // The names a press waited on are read and the name is free: the press goes, as it was made.
+  const goes = mate.go && !blocked && name.trim().length > 0;
+  const go = useEffectEvent(() => {
+    setWaiting(false);
+    create();
+  });
+  useEffect(() => {
+    if (goes) go();
+  }, [goes]);
   return {
     input,
     name,
@@ -324,6 +348,7 @@ export function useNewProjectForm(
     failed,
     line,
     held,
+    checking: mate.checking,
     press,
     setUserRoles,
     accessHeld,
@@ -474,12 +499,15 @@ export function CreateProjectButton({
   const startAgain = ended?.startAgain !== undefined;
   const words = startAgain
     ? "Start again"
-    : retry === undefined
-      ? (label ?? newProjectButton({ projectName: form.name, botName: form.botName }))
-      : "Try again";
+    : retry !== undefined
+      ? "Try again"
+      : form.checking
+        ? CHECKING_NAMES_PRESS
+        : (label ?? newProjectButton({ projectName: form.name, botName: form.botName }));
+  const busy = creating || form.checking;
   return (
     <Button
-      aria-busy={creating || undefined}
+      aria-busy={busy || undefined}
       className={className}
       data-zerops-new-project="create"
       ref={buttonRef}
@@ -487,7 +515,7 @@ export function CreateProjectButton({
       size={size}
       type="submit"
     >
-      {creating ? <Spinner size="md" /> : null}
+      {busy ? <Spinner size="md" /> : null}
       {words}
     </Button>
   );

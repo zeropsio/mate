@@ -1,0 +1,4 @@
+["/design-newproject.html?state=checking",".logs/look/new-project-checking-1440.png","--width","1440","--reload","--wait","[data-zerops-surface=\"new-project-form\"]"]
+["/design-newproject.html?state=checking-pressed",".logs/look/new-project-checking-pressed-1440.png","--width","1440","--reload","--wait","[data-zerops-new-project=\"create\"][aria-busy=\"true\"]"]
+["/design-newproject.html?state=checking",".logs/look/new-project-checking-390.png","--width","390","--reload","--wait","[data-zerops-surface=\"new-project-form\"]"]
+["/design-newproject.html?state=checking-pressed",".logs/look/new-project-checking-pressed-390.png","--width","390","--reload","--wait","[data-zerops-new-project=\"create\"][aria-busy=\"true\"]"]

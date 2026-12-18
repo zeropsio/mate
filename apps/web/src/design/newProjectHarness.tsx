@@ -10,7 +10,8 @@ open; `found` — "ka" typed there; `ticked` — the first found given Full; `ro
  * Full; `unnamed` — Start pressed with no name;
  * `name-taken` — a name typed that a project with no Mate holds;
  * `style` — the Mate's ring open; `picked` — Rose and Seal picked on the ring,
- * then saved; `checking` — the account's Mates' names still being read; `creating` — the
+ * then saved; `checking` — the account's Mates' names still being read, nothing said of them;
+ * `checking-pressed` — Start pressed with a name while they are read, waiting on its button; `creating` — the
  * press made, the first Mate's view on its way; `refused` — a definite refusal with Start again;
  * `closed` — the person may not add projects
  * here, the reason in the form's place; `pressing` — the press made: the page gives way to
@@ -136,6 +137,10 @@ function Harness() {
       );
     if (STATE === "name-taken") steps.push(() => typeInto("#zerops-new-project", "Acme Billing"));
     if (STATE === "unnamed") steps.push(() => click('[data-zerops-new-project="create"]'));
+    if (STATE === "checking-pressed") {
+      steps.push(() => typeInto("#zerops-new-project", "Acme CRM"));
+      steps.push(() => click('[data-zerops-new-project="create"]'));
+    }
     if (
       [
         "style",
@@ -230,7 +235,7 @@ function Harness() {
                 proposeAnotherName: (current) => ROLLS.find((name) => name !== current) ?? current,
                 takenBotNames: {
                   names: ["Fen", "Ada", "Nova"],
-                  complete: STATE !== "checking",
+                  complete: STATE !== "checking" && STATE !== "checking-pressed",
                 },
               }}
             />

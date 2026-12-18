@@ -92,10 +92,13 @@ export interface CreationFormErrors {
   readonly recipe?: string;
 }
 
+/** Why the one rule refuses a name. */
+type BotNameRefusal = "blank" | "long" | "taken";
+
 /** What the one rule says of a name: free, refused and why, or not known until the rest is read. */
 type BotNameVerdict =
   | { readonly kind: "free" }
-  | { readonly kind: "refused"; readonly reason: "blank" | "long" | "taken"; readonly bot: string }
+  | { readonly kind: "refused"; readonly reason: BotNameRefusal; readonly bot: string }
   | { readonly kind: "unread" };
 
 export const CHECKING_NAMES = "Checking which names are taken…";
@@ -327,7 +330,11 @@ const NEW_MATE_REFUSALS = {
 
 /** What pressing Add does now: refuse the name, wait on a read, or create the Mate. */
 type NewMateSubmit =
-  | { readonly kind: "refuse"; readonly error: string }
+  | {
+      readonly kind: "refuse";
+      readonly error: string;
+      readonly reason: BotNameRefusal;
+    }
   | { readonly kind: "wait"; readonly on: "names" | "recipe" }
   | { readonly kind: "create"; readonly recipe: EnvironmentRecipeChoice };
 
@@ -349,7 +356,7 @@ export function newMateSubmit(input: {
     appName: input.appName,
   });
   if (verdict.kind === "refused")
-    return { kind: "refuse", error: NEW_MATE_REFUSALS[verdict.reason] };
+    return { kind: "refuse", error: NEW_MATE_REFUSALS[verdict.reason], reason: verdict.reason };
   if (verdict.kind === "unread") return { kind: "wait", on: "names" };
   if (input.tier !== undefined) return { kind: "create", recipe: input.tier };
   return input.tierLoading
@@ -380,6 +387,42 @@ export function offeredBotName(input: {
   const vouched = judge(proposal).kind === "refuse" ? another?.(proposal) : proposal;
   if (vouched === undefined) return { proposal, botName: "", submit: judge("") };
   return { proposal: vouched, botName: vouched, submit: judge(vouched) };
+}
+
+/** What a New project's Create says while its press waits on every Mate's name. */
+export const CHECKING_NAMES_PRESS = "Checking names…";
+
+/**
+ * What a New project form says of its Mate's name, and what a press does with it. The names are
+ * read in the background and say nothing unasked: a typed name read as taken or too long is
+ * refused as it is typed, a blank one once Create is pressed; a press while they are unread waits,
+ * on the button, and goes once every name is read (`submit`, from `offeredBotName`).
+ */
+export function newProjectMateName(input: {
+  /** What a press would do now (`NewMateSubmit`), by what it says of the name. */
+  readonly submit:
+    | { readonly kind: "refuse"; readonly error: string; readonly reason: BotNameRefusal }
+    | { readonly kind: "wait" | "create" };
+  /** The person typed the Mate's name. */
+  readonly typed: boolean;
+  /** Create was pressed. */
+  readonly pressed: boolean;
+  /** A press waits on the names. */
+  readonly waiting: boolean;
+}): {
+  readonly refusal: string | undefined;
+  /** The press waits on the names: the button says so. */
+  readonly checking: boolean;
+  /** The names a press waited on are read and the name is free: Create goes. */
+  readonly go: boolean;
+} {
+  const { submit, typed, pressed, waiting } = input;
+  const said = submit.kind === "refuse" && (pressed || (typed && submit.reason !== "blank"));
+  return {
+    refusal: said ? submit.error : undefined,
+    checking: waiting && submit.kind === "wait",
+    go: waiting && submit.kind === "create",
+  };
 }
 
 /** The quiet line while the group repo is read for the recipe. */
