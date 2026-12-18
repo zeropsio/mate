@@ -767,6 +767,8 @@ export function setupMergedWhere(
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
+/** HQ builds an accepted change's preview again because main moved under it. */
+export const BUILDING_AGAIN_WORD = "Building again on today’s main";
 const checking = (progress?: string) =>
   progress === undefined ? "checking" : `checking · ${progress}`;
 const because = (line: string, reason?: string) =>
@@ -917,15 +919,16 @@ export const WORK_CELLS = {
           `${actor === "you" ? "You" : actor} pushed to its branch. ${mate} takes that push into its work; Accept appears when it’s ready.`,
         ),
   C1: ({ mate, progress, rebuilding, moved }) =>
-    running(
-      checking(progress),
-      (moved !== undefined
-        ? `Updating Preview to today’s main: other work reached ${moved} since it was built.`
-        : rebuilding
-          ? `${mate} builds the Preview again on today’s main.`
-          : `${mate} checks the accepted version with a clean build.`) +
-        " Main is untouched until you merge.",
-    ),
+    rebuilding === true
+      ? running(
+          progress === undefined ? BUILDING_AGAIN_WORD : `${BUILDING_AGAIN_WORD} · ${progress}`,
+          (moved === undefined ? "" : `Other work reached ${moved} since it was built. `) +
+            "Merge waits for it; main is untouched until you merge.",
+        )
+      : running(
+          checking(progress),
+          `${mate} checks the accepted version with a clean build. Main is untouched until you merge.`,
+        ),
   C2: ({ progress, goesLive }) =>
     goesLive === true
       ? running(

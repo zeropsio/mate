@@ -143,14 +143,12 @@ export function buildWords(input: BuildWordsInput) {
       const { state } = input;
       const title = `"${input.title}"`;
       const rebuild = input.origin === "rebuild";
-      const putting = `Putting ${title} on the Preview${rebuild ? " again" : ""}`;
+      const putting = rebuild
+        ? `Building ${title} again on today’s main`
+        : `Putting ${title} on the Preview`;
       switch (state.kind) {
         case "waiting":
-          return say(
-            putting,
-            join(rebuild ? "on today's main" : undefined, previewWaitWords(state.reason)),
-            "Stop",
-          );
+          return say(putting, previewWaitWords(state.reason), "Stop");
         case "building": {
           const progress = state.progress;
           const count =

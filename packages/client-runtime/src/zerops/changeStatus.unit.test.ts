@@ -295,7 +295,7 @@ it("ZV483: A Try reports the accepted version's title, uses different build word
     stop: { buildId: acceptingPreviewBuild.id, expectedVersion: rebuild.acceptedVersion.number },
   });
   expect(status.sentence).not.toBe(changeWorkStatus(building, reader).sentence);
-  expect(status.sentence).toContain("on the Preview again");
+  expect(status.sentence).toContain("again on today’s main");
   expect(status.sentence).toContain(rebuild.acceptedVersion.title);
   expect(status.sentence).not.toContain(rebuild.title);
 });

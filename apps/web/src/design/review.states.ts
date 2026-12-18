@@ -16,11 +16,8 @@ export default {
     { id: "B-accepting-merges", label: "Accept and merge: builds the Preview, then it merges" },
     { id: "B-accepting-other", label: "Colleague reads a running Preview build" },
     { id: "B-accepting-unavailable", label: "A preview did not answer" },
-    { id: "B-rebuilding", label: "Updating Preview to today’s main" },
-    {
-      id: "B-rechecking",
-      label: "Updating Preview to today’s main by itself: other work reached main",
-    },
+    { id: "B-rebuilding", label: "Building again on today’s main" },
+    { id: "B-rechecking", label: "Building again on today’s main: other work reached main" },
     { id: "B-failed", label: "Preview failed" },
     { id: "B-failed-waiting", label: "Preview failure notice waiting" },
     { id: "B-rule-stopped", label: "Automatic accept stopped" },

@@ -962,22 +962,21 @@ export function openedPullRequest(
 }
 
 /**
- * The check that runs: its build's start, whose main moved where HQ checks it again, and whether its
- * build still waits queued.
+ * The check that runs: its build's start, whether HQ builds it again because main moved, and
+ * whether its build still waits queued.
  */
 function runningCheck(change: WorkChangeRecord): {
   checkFrom?: string;
-  mainMoved?: string;
+  rebuilding?: true;
   queued?: true;
 } {
   const build = change.previewBuild;
-  const moved = change.standing?.change;
   return {
     ...(build !== undefined && (build.state === "queued" || build.state === "building")
       ? { checkFrom: build.at }
       : {}),
     ...(build?.state === "queued" ? { queued: true as const } : {}),
-    ...(moved?.kind === "rebuilding" && moved.repo !== undefined ? { mainMoved: moved.repo } : {}),
+    ...(change.standing?.change?.kind === "rebuilding" ? { rebuilding: true as const } : {}),
   };
 }
 

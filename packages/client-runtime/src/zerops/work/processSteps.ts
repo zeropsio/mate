@@ -211,8 +211,8 @@ type WorkMoment =
       readonly check: ReadonlyArray<ProcessCheckPart>;
       /** When the check that runs began, its build's start: a recheck's is not its Accept's. */
       readonly checkFrom?: string | undefined;
-      /** HQ checks it again because this repository's main moved under its check. */
-      readonly mainMoved?: string | undefined;
+      /** HQ builds its preview again because main moved under it. */
+      readonly rebuilding?: true | undefined;
       /** Its build waits queued at HQ: no Mate took it yet, so nothing of it builds. */
       readonly queued?: true | undefined;
       /** HQ offers the reader Stop on its open build: the running check offers it, quiet. */

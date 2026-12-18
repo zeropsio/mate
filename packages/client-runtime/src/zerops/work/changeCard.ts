@@ -20,6 +20,7 @@ import {
 } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
+  BUILDING_AGAIN_WORD,
   CHECK_NOT_PASSED_WORD,
   CHECKING_WORD,
   LINK_WORDS,
@@ -226,15 +227,15 @@ export const CHANGE_CARD_WORDS = {
   checkingLabel: CHECKING_WORD,
   /**
    * The check as the person names what it builds: the Preview, never one part's service; parts
-   * by name, counted, only where there are several to tell apart. A recheck HQ started because a
-   * repository's main moved says so in its place.
+   * by name, counted, only where there are several to tell apart. A build HQ started again
+   * because main moved says so in its place.
    */
-  checkStep: (part: string, index: number, total: number, mainMoved?: string, merges = false) =>
+  checkStep: (part: string, index: number, total: number, rebuilding = false, merges = false) =>
     (total === 1
-      ? mainMoved === undefined
-        ? `Building the ${PLACE_WORDS.preview}`
-        : `Updating Preview to today’s main: other work reached ${mainMoved}`
-      : `${mainMoved === undefined ? "Building" : "Updating Preview to today’s main ·"} ${part} · ${String(index + 1)} of ${String(total)}`) +
+      ? rebuilding
+        ? BUILDING_AGAIN_WORD
+        : `Building the ${PLACE_WORDS.preview}`
+      : `${rebuilding ? `${BUILDING_AGAIN_WORD} ·` : "Building"} ${part} · ${String(index + 1)} of ${String(total)}`) +
     (merges ? ", then it merges" : ""),
   /**
    * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
@@ -867,7 +868,7 @@ export function changeCard(
         // Accept and merge, or Update and merge (C2): its build says the merge that follows.
         const merges = process.step.cell === "C2";
         const steps = process.check.map((part, index) =>
-          CHANGE_CARD_WORDS.checkStep(part.name, index, total, process.mainMoved, merges),
+          CHANGE_CARD_WORDS.checkStep(part.name, index, total, process.rebuilding, merges),
         );
         const index = running === -1 ? Math.max(0, total - 1) : running;
         const step = steps[index];

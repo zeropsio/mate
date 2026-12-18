@@ -362,7 +362,7 @@ export default defineFlow(states, {
         accepted: { by: dana, at: at("15:10") },
         check: [{ name: "app", state: "running" }],
         checkFrom: at("16:39"),
-        mainMoved: "shop",
+        rebuilding: true,
       },
       facts: facts({ checkUsualMs: 120_000 }),
     },
