@@ -61,10 +61,10 @@ this page adds only what a design needs on top. User-facing words are the
 - **change** (V: **Accept**, **Merge**): Born when Accept's Preview build passes CI: the PR, the
   public part of the project. It stays its author's; anyone allowed may merge or close it.
 - **Preview** (V: **Preview**, **Open**, **Update Preview**): A change's own: its accepted version
-  joined with main as it was when the Preview was built. When main moves the Preview stays and
-  reads Behind main until a person updates it, unless the application keeps Previews on today's
-  main; only a Preview built on the main it lands on merges. Beside it after Accept stands the
-  Draft, the Mate's current work, which may be newer; both open. Each part's stage is its main's
+  joined with main as it was when the Preview was built. When main moves the Preview builds again on
+  today's main by itself (**Building again on today's main**), and reads Behind main only when that
+  was stopped; only a Preview built on the main it lands on merges. Newer work after Accept stops the
+  Preview until the next Accept. Each part's stage is its main's
   preview, at Merged.
 - **Dev** (V: **Dev**): The personal phase: each Mate's own project with its Drafts, its changes'
   previews and its main's previews. Shown as one phase, grouped per Mate.

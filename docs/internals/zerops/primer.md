@@ -19,8 +19,11 @@
 - A change's **preview** runs its latest accepted version in services of the change's own in its
   Mate's project, one for each affected part. It reaches every other part at that part's **main's
   preview**, the part's stage, which runs only `main`. Only Accept builds the preview, and its
-  build is the change's check; taking an Accept's build ends the change's dev copies, newer work
-  runs in a new one and stops the preview until the next Accept, and Merge or Drop deletes it.
+  build is the change's check; taking an Accept's build ends the change's dev copies. A failed build
+  keeps the Accept: the Mate's repair builds again with no person's press, and its pass is the version
+  Merge lands. Newer work after a passing build runs in a new dev copy and stops the preview until the
+  next Accept. When `main` moves under it, the preview builds again on today's `main` by itself and
+  Merge waits for it. Merge or Drop deletes it.
 - A change's **entry parts** are its affected parts that serve HTTP and that no other affected
   part's values point at: the parts a person opens it through. They differ from the application's
   front door, below, which opens a change first whenever the change affects it, so a two-way pair
