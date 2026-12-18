@@ -1197,7 +1197,7 @@ it("MN555: An open change's Board row stands in the ink its card stands it (its 
   const { inReview } = read([clash, failed], "lee");
   expect(inReview.map(({ pull, tone }) => [pull.number, tone])).toEqual([
     [6, "failed"],
-    [5, "quiet"],
+    [5, "busy"],
   ]);
 });
 

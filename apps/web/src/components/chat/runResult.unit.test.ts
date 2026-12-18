@@ -539,7 +539,7 @@ it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: it
   );
   expect({ line: card.line, presses: card.presses.map(({ act }) => act) }).toEqual({
     line: { said: "Its rule stopped the automatic Accept." },
-    presses: ["accept-draft", "try-again", "ask-to-change"],
+    presses: ["accept-draft", "try-again"],
   });
 });
 

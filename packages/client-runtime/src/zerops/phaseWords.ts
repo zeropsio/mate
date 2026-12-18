@@ -1032,10 +1032,8 @@ export const WORK_CELLS = {
       : quiet(
           `clashes with ${clash}`,
           watcher
-            ? `It clashes with ${clash}. ${owner ?? "Its owner"} can ask ${mate} to bring main in.`
-            : clashWith === undefined
-              ? `Main moved and clashes with it. Ask ${mate} to bring main in.`
-              : `${clash} merged into main and clashes with it. Ask ${mate} to bring main in.`,
+            ? `It clashes with ${clash}. ${owner ?? "Its owner"} reviews it.`
+            : `It clashes with ${clash}, and ${mate} isn’t bringing main in. Review it.`,
         );
   },
   C9: ({ reason, refusedIn, mergedIn, notTriedIn, unknownIn }) =>

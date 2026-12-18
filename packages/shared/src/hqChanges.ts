@@ -596,7 +596,6 @@ const HqChangePress = Schema.Literals([
   "merge",
   "ask",
   "take-back",
-  "ask-mate",
   "drop",
 ]);
 export type HqChangePress = typeof HqChangePress.Type;
@@ -1705,10 +1704,11 @@ export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | C
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
 export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
 /**
- * Send back's note, the presser's comment HQ hands the Draft's Mate, and the handed-over revision it
- * answers: HQ refuses it (`revision_moved`) once another revision stands.
+ * Send back's note, the presser's comment HQ hands the change's Mate, and the revision it answers:
+ * HQ refuses it (`revision_moved`) once another revision stands. With no note the person's next
+ * message is the ask.
  */
-export type SendBackNote = { readonly note: string } & ChangeRevisionPin;
+export type SendBackNote = { readonly note?: string } & ChangeRevisionPin;
 /**
  * An Accepted change closes at its version, and with the newer Draft on screen at that revision too;
  * a Draft at its revision (`expectedHeads` `{}` with no head), a recipe change at its reviewed head
@@ -1744,9 +1744,6 @@ export type AskMergeReceipt = typeof AskMergeReceipt.Type;
 
 export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
 export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
-
-export const AskMateReceipt = Schema.Struct({});
-export type AskMateReceipt = typeof AskMateReceipt.Type;
 
 export const SendBackReceipt = Schema.Struct({});
 export type SendBackReceipt = typeof SendBackReceipt.Type;

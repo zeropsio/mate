@@ -249,7 +249,7 @@ it("RV25: An older Preview of newer work addresses the person HQ names as you wh
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const notice = changeNoticeWords(look.row?.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
-it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released", () => {
+it("RV22: A conflict sheet shows HQ's waiting or taken notice, and none once it is released", () => {
   const mateName = "Wren";
   const { accepted } = changeNoticeLiterals;
   const verdicts = [
@@ -276,17 +276,6 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offeri
   expect(waiting?.body).not.toBe(taken?.body);
   expect(released?.body).not.toContain(mateName);
   expect(reader?.body).not.toContain(mateName);
-  expect(
-    verdicts.map((verdict) => verdict.writes.some(({ press }) => press === "ask-mate")),
-  ).toEqual([false, false, true, false]);
-  expect(released?.writes.find(({ press }) => press === "ask-mate")).toMatchObject({
-    label: expect.stringContaining(mateName),
-    sentence: expect.stringContaining(mateName),
-    write: {
-      kind: "ask-mate",
-      link: { appId: accepted.appId, number: accepted.number },
-    },
-  });
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | if (version === undefined || latest === 0 || latest === version) return undefined; → if (version === undefined || latest === 0) return undefined;

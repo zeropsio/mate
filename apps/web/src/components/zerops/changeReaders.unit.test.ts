@@ -720,7 +720,7 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
     };
   });
   expect(surfaces).toEqual([
-    { menu: "quiet", card: "off", chat: "muted", panel: "off", git: "off" },
+    { menu: "busy", card: "busy", chat: "busy", panel: "busy", git: "busy" },
     { menu: "attention", card: "attention", chat: "failed", panel: "attention", git: "attention" },
   ]);
 });

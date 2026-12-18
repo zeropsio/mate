@@ -344,6 +344,9 @@ export const CHANGE_CARD_WORDS = {
   tipAcceptMerge: "Checks it, then adds it to the code by itself",
   tipMerge: "Adds it to the code; your users get it with the next release",
   tipAsk: (number: number) => `Aims your next message at #${String(number)}`,
+  /** In review: the same press also takes its Accept back. */
+  tipAskBack: (number: number) =>
+    `Takes back its Accept and aims your next message at #${String(number)}`,
   /** The ▾ beside the main Accept, and the head of its list. */
   howFar: (number: number) => `How far #${String(number)} goes`,
   /** Its rule stopped its automatic Accept: no failure, the Accepts stay the reader's. */
@@ -623,7 +626,7 @@ function draftPresses(
       look: "secondary",
       tip: CHANGE_CARD_WORDS.tipTryAgain,
     });
-  if (reader.asks === false) return presses;
+  if (reader.asks === false || process.maySendBack !== true) return presses;
   // A builder's piece is asked of its builder, in whose conversation its card stands.
   presses.push({
     act: "ask-to-change",
@@ -632,6 +635,29 @@ function draftPresses(
     tip: CHANGE_CARD_WORDS.tipAsk(process.draft),
   });
   return presses;
+}
+
+/**
+ * In review (its check running, failed or passed), "Ask ‹Mate› to change it" stands after the
+ * stop's press wherever HQ offers the reader Send back: it withdraws the Accept and aims the
+ * reader's next message at the change. It steps away while Merge runs.
+ */
+function reviewAsk(
+  process: WorkProcess,
+  reader: ProcessReader,
+  presses: ReadonlyArray<ChangeCardPress>,
+  number: number | undefined,
+): ChangeCardPress | undefined {
+  if (process.at !== "checking" && process.at !== "checked") return undefined;
+  if (process.maySendBack !== true || reader.asks === false) return undefined;
+  if (process.at === "checked" && process.merging === true) return undefined;
+  if (presses.some(({ act }) => act === "ask-to-change")) return undefined;
+  return {
+    act: "ask-to-change",
+    label: PROCESS_PRESS_WORDS.askToChangeDraft(process.mate.name).label,
+    look: "quiet",
+    ...(number === undefined ? {} : { tip: CHANGE_CARD_WORDS.tipAskBack(number) }),
+  };
 }
 
 type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed" | "links">;
@@ -963,8 +989,10 @@ export function changeCard(
   })();
   const rowPress = model.presses.find((press) => press.look === "primary");
   const mainFailed = mainFailedLine(process, reader, facts.mainFailed);
+  const asks = reviewAsk(process, reader, model.presses, facts.number);
   return {
     ...model,
+    ...(asks === undefined ? {} : { presses: [...model.presses, asks] }),
     ...(rowPress === undefined ? {} : { rowPress }),
     ...(mainFailed === undefined ? {} : { mainFailed }),
     ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }),

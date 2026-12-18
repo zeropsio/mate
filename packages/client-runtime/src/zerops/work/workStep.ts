@@ -117,11 +117,6 @@ export const WORK_ASK_PRESSES = {
     label: () => changePressWords("merge").label,
     phrase: (what: string) => `Merge ${what}`,
   },
-  "ask-mate": {
-    word: "Merge main in",
-    label: (mate: string) => changePressWords("ask-mate", { mateName: mate }).label,
-    phrase: (what: string) => `Merge main into ${what}`,
-  },
   // The rule stopped its automatic Accept: the person accepts it themselves, or lets it try again.
   "try-again": {
     word: NEED_WORDS.accept,
@@ -181,11 +176,7 @@ export function previewFailedRepo(build: HqChange["previewBuild"]): string | und
 }
 
 /** The Work asks whose press asks the work's Mate to act: a Mate that needs a sign-in takes none. */
-export const MATE_WAKING_ASKS: ReadonlySet<HqWorkAsk["kind"]> = new Set([
-  "fix",
-  "retry",
-  "ask-mate",
-]);
+export const MATE_WAKING_ASKS: ReadonlySet<HqWorkAsk["kind"]> = new Set(["fix", "retry"]);
 
 /** The act a Work ask needs of the person, as every row that lists it ends (`WORK_ASK_PRESSES`). */
 export function workNeedWord(kind: HqWorkAsk["kind"]): string {
@@ -787,8 +778,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         ? cell("D9", { owner: row.holderOwner }, { composer: "none" })
         : cell("D1", {}, writesWith());
     }
-    if (change != null || state === "checked" || ask === "merge" || ask === "ask-mate")
-      return checked();
+    if (change != null || state === "checked" || ask === "merge") return checked();
     return cell("unknown", {}, { composer: "none" });
   }
 
@@ -855,34 +845,29 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   }
 
   /**
-   * It clashes with main (C8). The Mate took HQ's notice: it is bringing main in only while HQ asks
-   * nobody for it. Where HQ still asks the reader, the Mate set it aside, and the ask stands, as
-   * Needs you lists it. `mateBrings`: HQ names its Mate for the move, which it told by itself.
+   * It clashes with main (C8), which HQ handles as a failed build: its Mate is told at once and
+   * brings main in, nobody pressing for it. Only where HQ hands its next move to a person (its Mate
+   * gone, or its notice ended without a repair) does it wait, on that person's review.
    */
-  function clash(mateBrings: boolean): WorkStepDecision {
-    const noticeTaken =
-      (change?.kind === "conflict" || change?.kind === "not-merged") &&
-      change.notice === "taken" &&
-      ask !== "ask-mate";
-    const taken = mateBrings || noticeTaken;
+  function clash(): WorkStepDecision {
+    const reviewed = evidence?.next?.move === "review";
     const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
     return cell(
       "C8",
       {
-        taken,
+        taken: !reviewed,
         watcher: watcher || (!own && ask === undefined),
         owner: row.holderOwner,
         ...(clashWith === undefined ? {} : { clashWith }),
       },
-      writesWith(taken ? undefined : write("ask-mate")),
+      writesWith(),
     );
   }
 
   function checked(): WorkStepDecision {
     const notMergedBecauseOfConflict =
       change?.kind === "not-merged" && change.reason === "conflict";
-    if (ask === "ask-mate" || change?.kind === "conflict" || notMergedBecauseOfConflict)
-      return clash(false);
+    if (change?.kind === "conflict" || notMergedBecauseOfConflict) return clash();
     const waiting =
       change?.kind === "merge-waits" || change?.kind === "github-wait"
         ? change.reason
@@ -942,8 +927,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         writesWith(),
       );
     }
-    if (change?.kind === "sending")
-      return cell("C7", { reason: change.reason }, writesWith(write("ask-mate")));
+    if (change?.kind === "sending") return cell("C7", { reason: change.reason }, writesWith());
     if (change?.kind === "not-merged") {
       return cell(
         "C9",
@@ -1034,7 +1018,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       const actor = row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
       return cell("S7", { actor }, writesWith());
     }
-    if (change?.kind === "conflict" || next?.move === "merge-main") return clash(mateRepairs);
+    if (change?.kind === "conflict" || next?.move === "merge-main") return clash();
     if (mateRepairs) return cell("S2", {}, writesWith());
     if (next?.move === "wait-core") return cell("S1", {}, writesWith());
     if (change?.kind === "merge-waits" && change.reason === "setup") {

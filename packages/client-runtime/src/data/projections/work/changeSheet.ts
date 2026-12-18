@@ -300,7 +300,6 @@ export function changeSheetOf(
     footPresses: sheetFootPresses(writes, {
       unmapped,
       steps,
-      signIn: reader.signIn,
       crewAtWork: process?.crew?.run !== undefined,
     }),
     /** What its path says of the changes it was built on or clashes with, each once. */

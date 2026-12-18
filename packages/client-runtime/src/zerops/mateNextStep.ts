@@ -138,7 +138,6 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
   accept: ["accepts next", "accept next"],
   review: ["reviews next", "review next"],
   "try-again": ["can let it try again", "can let it try again"],
-  "ask-mate": ["can ask its Mate to merge main", "can ask its Mate to merge main"],
   rebuild: [canRebuild, canRebuild],
   merge: ["can merge it", "can merge it"],
   describe: ["describes it next", "describe it next"],

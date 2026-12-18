@@ -305,8 +305,6 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
   accept: "accept-draft",
   "accept-merge": "accept-draft",
   merge: "merge",
-  // HQ asks the reader to have the Mate bring main in: its write, which tells the Mate.
-  "ask-mate": "ask-mate",
 };
 
 /** The acts that free a change GitHub holds (C13), by the step's press. */
@@ -382,8 +380,7 @@ export function workHold(
   const failed = step.tone === "failed" && step.cell !== "D7";
   // Brought over before the Preview existed (C10-not-yet), it never ran there: nothing failed, yet
   // it holds the change short of its merge until an Accept puts it there.
-  if (!failed && act !== "ask-to-fix" && act !== "ask-mate" && step.cell !== "C10-not-yet")
-    return undefined;
+  if (!failed && act !== "ask-to-fix" && step.cell !== "C10-not-yet") return undefined;
   const review = holdReviewPress(step.primary);
   return {
     word,
@@ -641,6 +638,8 @@ export interface WorkChangeFacts {
   readonly mayDrop?: boolean | undefined;
   /** HQ offers the reader Let it try again on it. */
   readonly mayTryAgain?: boolean | undefined;
+  /** HQ offers the reader Send back on it, "Ask ‹Mate› to change it" (`may`). */
+  readonly maySendBack?: boolean | undefined;
   /** HQ offers the reader Stop on its open build (`may`). */
   readonly mayStop?: boolean | undefined;
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
@@ -700,6 +699,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     process: "work",
     ...frame,
     liveStop: workLiveStop(state, change.reach),
+    ...(change.maySendBack === true ? { maySendBack: true as const } : {}),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.setup === true
       ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }

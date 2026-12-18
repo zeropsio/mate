@@ -102,7 +102,8 @@ const CARD_PRESSES: PressMap = {
   "accept-draft": ["accept"],
   "accept-merge": ["accept-merge"],
   merge: ["merge"],
-  "ask-mate": ["ask-mate"],
+  // Ask ‹Mate› to change it: HQ's Send back with no note, the composer then aimed at the change.
+  "ask-to-change": ["send-back"],
   "try-again": ["try-again"],
   "update-preview": ["rebuild"],
   "update-merge": ["rebuild-merge"],
@@ -324,6 +325,10 @@ function useChangePresses({
   const onAct = (act: ProcessPress["act"]) => {
     const opens = stepPressOpens(act, link.appId);
     if (opens !== undefined) return openReview(opens);
+    if (act === "ask-to-change") {
+      write(act);
+      return askAbout();
+    }
     if (CARD_PRESSES[act] !== undefined) return write(act);
     switch (act) {
       case "stop-check":
@@ -331,8 +336,6 @@ function useChangePresses({
         return stop.press();
       case "drop":
         return openReview(target, { confirmDrop: true });
-      case "ask-to-change":
-        return askAbout();
       case "ask-to-fix":
         return askAbout({ reason: hold?.reason });
       case "open-site":

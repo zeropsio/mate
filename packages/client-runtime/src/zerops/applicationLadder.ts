@@ -148,11 +148,6 @@ export function changePressWords(
         label: mergerName === undefined ? ASK_TO_MERGE : askToMergeLabel(mergerName),
         sentence: `${mergerName ?? "A merger"} sees it waiting under ${PHASE_WORDS.preview}.`,
       };
-    case "ask-mate":
-      return {
-        label: `Ask ${mateName} to merge main into it`,
-        sentence: `${mateName} brings in main and gives you a new version to accept.`,
-      };
     case "take-back":
       return { label: "Take your ask back" };
     case "send-back":

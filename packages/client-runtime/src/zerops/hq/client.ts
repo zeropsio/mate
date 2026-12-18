@@ -51,7 +51,6 @@ import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
 import {
   type AcceptChangePin,
   AcceptChangeReceipt,
-  AskMateReceipt,
   SendBackReceipt,
   type SendBackNote,
   AskMergeReceipt,
@@ -1348,10 +1347,6 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<CommittedAnswer<TakeBackMergeReceipt>>;
-  readonly askMate: (
-    link: ChangeLink,
-    request: ChangePressRequest<ChangeVersionPin>,
-  ) => Promise<CommittedAnswer<AskMateReceipt>>;
   /** Returns a ready Draft to its Mate with the person's note (`POST C/send-back`). */
   readonly sendBack: (
     link: ChangeLink,
@@ -2157,7 +2152,6 @@ export function makeHqApi(input: {
       | "rebuild"
       | "merge"
       | "merge-ask"
-      | "ask-mate"
       | "send-back"
       | "close",
     request: ChangePressRequest<Pin>,
@@ -2729,13 +2723,6 @@ export function makeHqApi(input: {
         request,
         decodeChangeWrite(TakeBackMergeReceipt, "a take-back receipt"),
         "DELETE",
-      ),
-    askMate: (link, request) =>
-      changePress(
-        link,
-        "ask-mate",
-        request,
-        decodeChangeWrite(AskMateReceipt, "an Ask Mate receipt"),
       ),
     sendBack: (link, request) =>
       changePress(

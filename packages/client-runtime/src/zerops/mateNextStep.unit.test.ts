@@ -218,7 +218,6 @@ it("ZV403: The reader's move on a change is the press HQ names them for next, el
       "merge",
     ],
     [{ may: ["review", "accept", "drop"], asks: true }, "accept"],
-    [{ may: ["review", "ask-mate", "drop"], asks: true }, "ask-mate"],
     [{ may: ["review", "not-now", "drop"], asks: true }, undefined],
     [{ next: { who: ["sam"], move: "accept" }, may: ["review"], asks: false }, undefined],
     [

@@ -113,7 +113,6 @@ function askable(reader: ProcessReader, press: ProcessPress): boolean {
 const MATE_WAKING_ACTS: ReadonlySet<ProcessAct> = new Set<ProcessAct>([
   "ask-to-change",
   "ask-to-fix",
-  "ask-mate",
 ]);
 
 /**
@@ -371,6 +370,11 @@ export type WorkProcess = {
   readonly setup?: true | undefined;
   /** What HQ's Work says of a merged setup change: its verdict on the merge and its reach. */
   readonly setupVerdict?: SetupMerged | undefined;
+  /**
+   * HQ offers the reader Send back (`may`), "Ask ‹Mate› to change it": on a ready Draft and in
+   * every In review state, it withdraws the Accept and the reader's next message is the ask.
+   */
+  readonly maySendBack?: true | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */
@@ -578,7 +582,6 @@ export type ProcessAct =
   | "ask-to-change"
   | "drop"
   | "ask-to-fix"
-  | "ask-mate"
   | "try-again"
   | "accept-piece"
   | "merge"
@@ -905,7 +908,7 @@ function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): P
       ...(work.mayTryAgain === true
         ? [{ act: "try-again" as const, ...changePressWords("try-again"), look: "quiet" as const }]
         : []),
-      ...(reader.asks === false
+      ...(reader.asks === false || work.maySendBack !== true
         ? []
         : [
             {

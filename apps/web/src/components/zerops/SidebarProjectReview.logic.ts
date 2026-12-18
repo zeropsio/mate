@@ -14,11 +14,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
-import {
-  changePressWords,
-  type ChangeStatus,
-  changeReference,
-} from "@t3tools/client-runtime/zerops";
+import { type ChangeStatus, changeReference } from "@t3tools/client-runtime/zerops";
 import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
@@ -112,7 +108,6 @@ export interface MateStandingLine {
   readonly asks: boolean;
   readonly busy: boolean;
   readonly button: RowButton;
-  readonly askMate?: { readonly expectedVersion: number } & ReturnType<typeof changePressWords>;
   readonly waitingVersion?: number;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
   /** The act HQ's Work ask needs of the reader (`workNeedWord`). */
@@ -159,14 +154,6 @@ export function mateStandingRows(
       asks: ask !== undefined,
       busy: crewmates !== undefined || inked === "busy",
       button: row.button ?? "View",
-      ...(presses.includes("ask-mate") && change.acceptedVersion !== undefined
-        ? {
-            askMate: {
-              expectedVersion: change.acceptedVersion.number,
-              ...changePressWords("ask-mate", { mateName: reader.mateName }),
-            },
-          }
-        : {}),
       ...(waitingVersion === undefined ? {} : { waitingVersion }),
       ...(ask === undefined ? {} : { need: workNeedWord(ask.kind) }),
       ...(viewBase === undefined

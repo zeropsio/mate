@@ -223,6 +223,7 @@ export function changeWorkProcess(
     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
     mayDrop: presses.includes("drop"),
     mayTryAgain: presses.includes("try-again"),
+    maySendBack: presses.includes("send-back"),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     changing,

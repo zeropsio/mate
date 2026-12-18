@@ -471,31 +471,14 @@ it("WSA32: C7 lets the reader distinguish sending from merging", () => {
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | "C8", → "C3",
-it("WSA33: C8 offers bringing in main when HQ reports a conflict", () => {
+it("WSA33: C8 reads a conflict HQ reports as its Mate bringing main in, with no press of the reader's for it; breaks: the card asks a person to press for a repair HQ already told the Mate to make", () => {
   check(
     {
       ...change,
-      detail: { ...accepted, ...standingLiterals.conflictAuthor },
-      ask: ask("ask-mate"),
+      detail: { ...accepted, ...standingLiterals.conflictAuthor, may: ["review", "drop"] },
     },
-    { cell: "C8", primary: "ask-mate", menu: ["drop"], waits: true },
+    { cell: "C8", menu: ["drop"], tone: "busy" },
   );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const mate = (row.holder?.kind === "person" ? undefined : row.holderName) ?? reader.mateName; → const mate = row.holderName ?? reader.mateName;
-it("WSA82: A work a person holds names its Mate, never that person, in the Mate's moves: a conflict offers asking the Mate to bring main in by the Mate's name; breaks: the press reads \"Ask Dana to merge main into it\" though it asks the Mate", () => {
-  const step = workStep(
-    {
-      ...change,
-      holder: { kind: "person", id: "dana" },
-      holderName: "Dana",
-      detail: { ...accepted, ...standingLiterals.conflictAuthor },
-      ask: ask("ask-mate"),
-    },
-    reader,
-  );
-  expect(step.primary?.label).toContain(reader.mateName);
-  expect(step.primary?.label).not.toContain("Dana");
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | "C9", → "C8",
@@ -791,13 +774,6 @@ it("WSA73: HQ merge waits for the reader when the accepted detail has not arrive
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ask === "ask-mate" || change?.kind === "conflict" → change?.kind === "conflict"
-it("WSA74: HQ ask-mate reads clashes with main and your turn before detail arrives", () => {
-  expect(workStep({ ...change, ask: ask("ask-mate") }, reader).word).toBe(
-    "clashes with main · your turn",
-  );
-});
-
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | (draft == null && failed.includes("preview")) → (draft == null && ask !== "review" && failed.includes("preview"))
 it("WSA75: HQ review keeps a failed Draft actionable with its reader’s ask", () => {
   check(
@@ -896,11 +872,6 @@ it("WSA146: Every Work ask's need word is said by the press that answers it on t
     ),
     asked("review", { ...change, state: "making", detail: ready }, "accept"),
     asked("merge", { ...change, detail: mergeable }, "merge"),
-    asked(
-      "ask-mate",
-      { ...change, detail: { ...accepted, ...standingLiterals.conflictAuthor } },
-      "ask-mate",
-    ),
     asked(
       "try-again",
       {

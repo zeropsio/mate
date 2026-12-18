@@ -789,6 +789,13 @@ export function ChangeReviewView({
       return;
     }
     if (writeDisabled) return;
+    // Ask ‹Mate› to change it: HQ's Send back with no note, then the composer aimed at the change.
+    if (press.act === "ask-to-change") {
+      const back = writes.find((offer) => offer.press === "send-back");
+      if (back !== undefined) pressWrite(back);
+      props.onAskChange?.(press, hold?.reason);
+      return;
+    }
     const write = stepPressWrite(press.act, writes, firstAccept);
     if (write !== undefined) {
       pressWrite(write);
@@ -801,7 +808,6 @@ export function ChangeReviewView({
       case "what-changed":
         description.show();
         return;
-      case "ask-to-change":
       case "ask-to-fix":
         props.onAskChange?.(press, hold?.reason);
         return;
