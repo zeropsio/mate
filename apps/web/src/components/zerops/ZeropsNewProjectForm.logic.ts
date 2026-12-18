@@ -37,3 +37,15 @@ export function regionPlace(name: string): { readonly name: string; readonly cit
   const city = REGION_CITIES[match[2]!.toLowerCase()];
   return city === undefined ? { name: match[1]! } : { name: match[1]!, city };
 }
+
+/**
+ * The place marked *Fastest*: the nearest to this browser, once every place is measured, and only
+ * where there is more than one to choose from.
+ */
+export function fastestLocation<T extends { readonly latencyMs?: number | undefined }>(
+  locations: ReadonlyArray<T>,
+): T | undefined {
+  if (locations.length < 2) return undefined;
+  if (locations.some(({ latencyMs }) => latencyMs === undefined)) return undefined;
+  return locations.toSorted((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0))[0];
+}

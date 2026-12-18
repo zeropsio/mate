@@ -43,7 +43,7 @@ import {
   newMateWords,
   offeredBotName,
 } from "./ZeropsEnvironmentCreationDialog.logic";
-import { newProjectButton, regionPlace } from "./ZeropsNewProjectForm.logic";
+import { newProjectButton, regionPlace, fastestLocation } from "./ZeropsNewProjectForm.logic";
 import { Text } from "~/components/ui/text";
 
 /** What the form hands over: the project's name, its first Mate's, and the Mate's face. */
@@ -372,11 +372,7 @@ export function NewProjectLocation({
   const { locations, locationId, onLocation, creating, retry, ended, closed } = form.input;
   if (closed !== undefined || locations.length === 0) return null;
   const held = creating || retry !== undefined || ended !== undefined;
-  // The nearest to this browser, once every place is measured.
-  const fastest =
-    locations.length > 1 && locations.every(({ latencyMs }) => latencyMs !== undefined)
-      ? locations.toSorted((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0))[0]
-      : undefined;
+  const fastest = fastestLocation(locations);
   return (
     <div className={cn("flex flex-col gap-4", className)} data-zerops-surface="region">
       <SectionHeader
