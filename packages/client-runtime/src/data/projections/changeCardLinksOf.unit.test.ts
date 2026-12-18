@@ -10,7 +10,7 @@ import { routingsScope, type PublicRoutingValue } from "../families/publicRoutin
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { makeAccountStore } from "../store.ts";
-import { changeSitesOf } from "./work/index.ts";
+import { changeCardLinksOf } from "./work/index.ts";
 
 const WREN = "wren";
 const record = automaticChangeRecords.merged;
@@ -118,15 +118,20 @@ it("PJ-PARTDOOR: A change's part that runs with no address zcp reports says it h
       value: { kind: "changes", value: [accepted], unread: 0 },
     },
   ]);
-  const sites = registry.get(
-    store.data.project(changeSitesOf, {
+  const links = registry.get(
+    store.data.project(changeCardLinksOf, {
       orgId: ORG,
       appId: "shop",
       mateProjectId: WREN,
       number: accepted.number,
     }),
   );
-  expect(sites?.changed.map((part) => [part.key, part.words])).toEqual([
+  expect(
+    (links === undefined || links.kind === "none" ? [] : links.parts).map((part) => [
+      part.key,
+      part.words,
+    ]),
+  ).toEqual([
     ["appstage", "No public address yet"],
     ["webstage", "Running"],
     ["workerstage", "Running"],

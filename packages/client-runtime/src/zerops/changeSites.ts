@@ -2,8 +2,8 @@
  * Where a change runs right now, part by part. HQ's `open` names the copy that runs its code now:
  * its Draft's dev copies before Accept and after newer work, its preview after a passing Accept,
  * none once it is merged or closed (main's previews are the Mate's, `mateMainSites`), with every
- * affected part of it in order, the change's entry part first. Its sheet lists every one
- * (`changeSites`); its card shows every one with an address (`changeCardLinks`), else, while its
+ * affected part of it in order, the change's entry part first. Its card shows every one with an
+ * address (`changeCardLinks`), its sheet the same parts as rows, else, while its
  * Accept builds, the build, and where that failed, the part that did not build. A part opens only
  * where it runs the change's code now: one that builds or did not build offers nothing to open, so
  * no tile points at something not built yet. The runs come from its Mate's runs report (zcp
@@ -274,31 +274,6 @@ const copyPlace = (
   return slot === undefined ? undefined : slot === "dev" ? "draft" : "preview";
 };
 
-/**
- * Every affected part of the copy that runs a change's code now, as its sheet lists them: those
- * it changed apart from its callers; none where HQ offers no address.
- */
-export function changeSites(
-  runs: ReadonlyArray<HqRun> | undefined,
-  change: Pick<HqChange, "appId" | "mateProjectId" | "open">,
-  /** Which of its Mate's services have a public address on its way. */
-  awaitsAddress: AwaitsAddress,
-): ChangeSites | undefined {
-  const open = change.open;
-  if (open == null || open.address === null) return undefined;
-  const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
-  const matched = openCopyRuns(open, runs);
-  const at = copyPlace(matched);
-  if (at === undefined) return undefined;
-  const changed: Array<ChangePart> = [];
-  const unchanged: Array<ChangePart> = [];
-  for (const { said, run } of matched) {
-    const part = runPart(run, runStanding(run, false), place, awaitsAddress);
-    (changesIt(said, run) ? changed : unchanged).push(part);
-  }
-  return { place: at, changed, unchanged };
-}
-
 /** A part on a change's card: whether the change changed it, or it runs as on main (a caller). */
 export interface CardPart extends ChangePart {
   readonly changed: boolean;
@@ -474,7 +449,7 @@ export function cardLinksLead(
 
 /**
  * A Mate's main's previews, where the next release runs in a project with no Stage: one tile per
- * part, each judged as a merged change's is (`changeSites`) against main's head, so it opens only
+ * part, each judged against main's head as a change's part is against its copy, so it opens only
  * while it runs main. Its Drafts' dev copies, its crewmates' copies and its changes' previews are
  * work in progress, each its change's card's to open. None where its runs report names no main's
  * preview.
@@ -684,7 +659,7 @@ export function turnParts(
   runs: ReadonlyArray<HqRun> | undefined,
   /** The Mate and application it ran for; unknown, its parts offer nothing to open. */
   place: PartPlace | undefined,
-  /** The services the conversation's change cards draw as their parts (`changeSites`). */
+  /** The services the conversation's change cards draw as their parts (`changeCardLinks`). */
   drawn: ReadonlySet<string>,
 ): ReadonlyArray<ChangePart> {
   return services.flatMap((service): ReadonlyArray<ChangePart> => {

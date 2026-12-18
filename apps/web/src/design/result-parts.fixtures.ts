@@ -1,7 +1,7 @@
 /**
  * A turn's result beside the parts a Draft's card draws: the store a signed-in reader holds for
  * Wren, a Mate of a made-up shop, whose runs report, application detail and running builds the
- * card and the result read (`changeSitesOf`, `turnPartsOf`).
+ * card and the result read (`changeCardLinksOf`, `turnPartsOf`).
  */
 import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";

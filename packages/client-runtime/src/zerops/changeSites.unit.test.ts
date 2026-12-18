@@ -5,7 +5,6 @@ import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
   changeCardLinks,
-  changeSites,
   mainPreviewBuilds,
   mateMainSites,
   partBuilds,
@@ -65,22 +64,18 @@ const offering = (open: "dev" | "preview" | null) =>
         open,
         runs.filter((run) => run.change === change.number),
       );
-const shown = (open: "dev" | "preview" | null) => {
-  const sites = changeSites(runs, { ...change, open: offering(open) }, NO_ADDRESS_COMING);
-  const drawn = (parts: ReadonlyArray<ChangePart>) =>
-    parts.map((part) => [part.name, part.mark, part.address?.host]);
-  return sites === undefined ? undefined : [drawn(sites.changed), drawn(sites.unchanged)];
+/** The parts a change's card draws over these runs, HQ's open naming them all. */
+const cardParts = (
+  of: ReadonlyArray<HqRun>,
+  awaitsAddress: (host: string) => boolean = NO_ADDRESS_COMING,
+) => {
+  const links = changeCardLinks(
+    { ...change, state: "open", open: openOf("preview", of) },
+    of,
+    awaitsAddress,
+  );
+  return links.kind === "none" ? [] : links.parts;
 };
-
-// witness: packages/client-runtime/src/zerops/changeSites.ts | (changesIt(said, run) ? changed : unchanged).push(part); → changed.push(part);
-it("ZV-TRYPARTS: A change lists the parts it runs on from its Mate's runs report, in the place HQ's open offers, the parts it changed apart from those that run as on main beside them, and none where HQ offers no address; breaks: an accepted change's sheet offers its Draft's copy, or a part as on main reads as the change", () => {
-  expect(shown("preview")).toEqual([
-    [["api", "running", "apic15-a001-3000.prg1.zerops.app"]],
-    [["web", "running", "webc15-a001.prg1.zerops.app"]],
-  ]);
-  expect(shown("dev")).toEqual([[["web", "asleep", "webpool-a001-4003.prg1.zerops.app"]], []]);
-  expect(shown(null)).toBeUndefined();
-});
 
 /** A change's card links as the card draws them: each tile's part, whether it changed, its mark and host. */
 const cardLinks = (
@@ -292,11 +287,12 @@ it("ZV-NOADDRESS: A change's preview part whose build finished with no address k
     });
   const drawn = (state: HqRun["state"]) => {
     const parts = ["app", "worker", "api"].map((name) => part(name, state));
-    return changeSites(
-      parts,
-      { ...change, open: openOf("preview", parts) },
-      (host) => host === "appc15",
-    )?.changed.map((tile) => [tile.name, tile.mark, tile.words, tile.address === undefined]);
+    return cardParts(parts, (host) => host === "appc15").map((tile) => [
+      tile.name,
+      tile.mark,
+      tile.words,
+      tile.address === undefined,
+    ]);
   };
   expect([drawn("building"), drawn("running")]).toEqual([
     [
@@ -328,11 +324,7 @@ it("ZV-OPENSNOW: A change's part opens only where it runs the change's code now:
     });
   expect(
     (["building", "failed", "running", "asleep"] as const).map((state) => {
-      const run = preview(state);
-      return (
-        changeSites([run], { ...change, open: openOf("preview", [run]) }, NO_ADDRESS_COMING)
-          ?.changed[0]?.address !== undefined
-      );
+      return cardParts([preview(state)])[0]?.address !== undefined;
     }),
   ).toEqual([false, false, true, true]);
 });
@@ -415,7 +407,7 @@ it("ZV-MAINBUILDS: A Mate's main's previews build main while one builds or still
   ).toEqual([true, true, true, false, false, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | (changesIt(said, run) ? changed : unchanged).push(part); → if (part.mark !== "unknown") (changesIt(said, run) ? changed : unchanged).push(part);
+// witness: packages/client-runtime/src/zerops/changeSites.ts | const at = copyPlace(matched); → const at = copyPlace(matched.filter(({ run }) => run.state !== "unknown"));
 it("ZV-REPORTGAP: A change keeps a tile for each of its parts while zcp's runs report cannot tell how they stand, each quiet and with nothing to open, so its row never empties; breaks: every tile vanishes and comes back as a report lapses, and the card's height jumps with it", () => {
   const part = (name: string, gap: boolean) =>
     decodeRun({
@@ -430,12 +422,18 @@ it("ZV-REPORTGAP: A change keeps a tile for each of its parts while zcp's runs r
       state: gap ? "unknown" : "running",
     });
   const named = ["app", "api", "web"].map((name) => part(name, false));
-  const drawn = (gap: boolean) =>
-    changeSites(
+  const drawn = (gap: boolean) => {
+    const links = changeCardLinks(
+      { ...change, state: "open", open: openOf("preview", named) },
       ["app", "api", "web"].map((name) => part(name, gap)),
-      { ...change, open: openOf("preview", named) },
       NO_ADDRESS_COMING,
-    )?.changed.map((tile) => [tile.key, tile.mark, tile.address === undefined]);
+    );
+    return (links.kind === "none" ? [] : links.parts).map((tile) => [
+      tile.key,
+      tile.mark,
+      tile.address === undefined,
+    ]);
+  };
   expect(drawn(false)).toEqual([
     ["appc15", "running", false],
     ["apic15", "running", false],

@@ -10,7 +10,6 @@ import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
   changeCardLinks,
-  changeSites,
   placeSites,
   releaseEffectParts,
   turnParts,
@@ -77,12 +76,7 @@ import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
-import {
-  partsOfSites,
-  siteBuildsDemand,
-  sitesWithBuilds,
-  turnPartsWithBuilds,
-} from "./siteBuilds.ts";
+import { siteBuildsDemand, sitesWithBuilds, turnPartsWithBuilds } from "./siteBuilds.ts";
 import { setupChangeOf, workChangesOf, workFoldsOf, workUnreadOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
@@ -235,46 +229,6 @@ function mateAwaitsAddress(read: ProjectionReads, orgId: string, projectId: stri
 }
 
 /**
- * Every part of the copy a change runs on now, as its sheet lists them (`changeSites`): its record
- * in the application's detail says which runs it offers, its Mate's runs report (its parts) what
- * runs; a part on its way carries its build as the platform runs it (`sitesWithBuilds`), and one
- * that runs with no address says it has none yet only while its public address is on its way
- * (`mateAwaitsAddress`). None until both are read.
- * Holds the application's detail; while a part builds, its Mate's project's services; while one
- * runs with nothing to open, what that project's addresses are read from (`placePage`).
- */
-export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
-  name: "changeSitesOf",
-  keyOf: ({ orgId, appId, mateProjectId, number }) =>
-    JSON.stringify([orgId, appId, mateProjectId, number]),
-  derive: (read, { orgId, appId, mateProjectId, number }) => {
-    const detail = read.derived(hqAppDetail, { orgId, appId });
-    const change = detail.changes?.find((candidate) => candidate.number === number);
-    const parts = read.fact("mateParts", mateProjectId);
-    if (change === undefined || parts.kind !== "known") return undefined;
-    const runs = parts.value.runs?.runs;
-    const sites = changeSites(runs, change, mateAwaitsAddress(read, orgId, mateProjectId));
-    return sitesWithBuilds(read, sites, {
-      orgId,
-      mateProjectId,
-      runs,
-      changes: detail.changes,
-    });
-  },
-  equals: sameValue,
-  demand: (read, key) => {
-    const parts = partsOfSites(read.derived(changeSitesOf, key));
-    return [
-      { family: "hqAppDetail", ownerId: key.appId },
-      // Its Mate's project's services name its builds and give its doors alike.
-      ...(runsUnopened(parts)
-        ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
-        : siteBuildsDemand(read, parts, key)),
-    ];
-  },
-};
-
-/**
  * What a change's card shows of where it runs (`changeCardLinks`): its record in the application's
  * detail says what it offers to open and how its build stands, its Mate's runs report which runs
  * those are; one that runs with no address says it has none yet only while its public address is
@@ -333,7 +287,7 @@ const NOTHING_DRAWN: ReadonlySet<string> = new Set();
 /**
  * `mate.parts` · the Mate's runs report, the application's detail and its project's builds · the
  * part tiles a turn's report draws (`turnParts`): the services it left running, without those a
- * change's card in the conversation draws (`changeSitesOf`), each in its run's state and, while it
+ * change's card in the conversation draws (`changeCardLinksOf`), each in its run's state and, while it
  * builds, with its build, as those cards draw theirs. While the runs report is unread, every
  * service stands as the turn saw it. Holds the application's detail while a card stands, and the
  * Mate's project's services while a part builds.
@@ -359,11 +313,17 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
       return { parts: turnParts(services, runs, place, NOTHING_DRAWN), read: true };
     const detail = read.derived(hqAppDetail, { orgId, appId: groupId });
     const drawn = new Set(
-      changes.flatMap((number) =>
-        partsOfSites(
-          read.derived(changeSitesOf, { orgId, appId: groupId, mateProjectId: projectId, number }),
-        ).map(({ key }) => key),
-      ),
+      changes.flatMap((number) => {
+        const links = read.derived(changeCardLinksOf, {
+          orgId,
+          appId: groupId,
+          mateProjectId: projectId,
+          number,
+        });
+        return links === undefined || links.kind === "none"
+          ? []
+          : links.parts.map(({ key }) => key);
+      }),
     );
     const parts = turnPartsWithBuilds(read, turnParts(services, runs, place, drawn), {
       orgId,
