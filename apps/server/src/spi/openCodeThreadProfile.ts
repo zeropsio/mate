@@ -73,9 +73,6 @@ export const PROFILED_PERMISSION_RULES: ReadonlyArray<{
 /** OpenCode's model option a profile's effort sets. */
 export const OPENCODE_EFFORT_OPTION = "variant";
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /** A path as the gate reads it: absolute, against the session for a relative one, `..` resolved. */
 const absoluteIn = (cwd: string, path: string): string => resolvePosixPath(cwd, path);
 

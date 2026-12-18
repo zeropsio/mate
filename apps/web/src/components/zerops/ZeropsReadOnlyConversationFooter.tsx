@@ -52,7 +52,6 @@ export function ZeropsReadOnlyConversationFooter({
             face={face}
             pendingCount={pendingApprovals.length}
             waitingLabel={readOnly.waitingLabel}
-            who={who}
           />
         ) : pendingUserInputs.length > 0 ? (
           <ComposerPendingUserInputReadOnlyPanel

@@ -26,18 +26,9 @@ import { useOrgTaskSource, type TaskSourceControls } from "~/zerops/useTaskSourc
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
-import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Radio, RadioGroup } from "../ui/radio-group";
-import {
-  HeldRoom,
-  IntakeRoom,
-  pressWords,
-  settingDay,
-  TextField,
-  WITHHELD,
-  working,
-} from "./automationParts";
+import { HeldRoom, IntakeRoom, pressWords, settingDay, WITHHELD, working } from "./automationParts";
 import { connectedByLine, type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import {
   AppChannelView,

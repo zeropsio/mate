@@ -3200,7 +3200,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         approval={activePendingApproval}
         pendingCount={pendingApprovals.length}
         face={askFace}
-        who={askName}
         actions={approvalActions}
       />
     ) : turnAsk === "question" ? (

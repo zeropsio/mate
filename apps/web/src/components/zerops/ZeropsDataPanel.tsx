@@ -313,8 +313,6 @@ export function ZeropsDataPanel({
       </div>
     );
   }
-  const env = environmentId;
-
   // Replacing the rows outright — a sort, a filter apply, a new query — has
   // to send the reader back to the top; appending a page deliberately does
   // not (`ZeropsDataTable` keeps the scroll position across an append).

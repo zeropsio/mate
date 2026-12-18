@@ -25,27 +25,11 @@ import { setupFailureReason } from "@t3tools/client-runtime/data";
  * ships, and no route imports this module.
  */
 import type { BirthRuntimeFact } from "@t3tools/client-runtime/zerops/birthProgress";
-import { AGENT_SIGN_IN_CARDS } from "@t3tools/client-runtime/zerops/agentSignIn";
 import type { KnownMessage } from "@t3tools/client-runtime/zerops/knowledge";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
-import {
-  EnvironmentId,
-  ZeropsAgentId,
-  type ZeropsAgentLoginState,
-  ZeropsUserId,
-  type MatePersona,
-} from "@t3tools/contracts";
+import { EnvironmentId, ZeropsAgentId, ZeropsUserId, type MatePersona } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
-import * as DateTime from "effect/DateTime";
-import {
-  type ReactNode,
-  StrictMode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { StandUpAskLine } from "~/components/chat/ConversationRows";
@@ -60,7 +44,6 @@ import {
   type TimelineRowSharedState,
 } from "~/components/chat/timelineContext";
 import { Button } from "~/components/ui/button";
-import { cn } from "~/lib/utils";
 import { Dialog, DialogTrigger } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
@@ -70,11 +53,7 @@ import {
   ZeropsAgentSignInDialogPopup,
   type SignInAgent,
 } from "~/components/zerops/ZeropsAgentSignIn";
-import {
-  BirthStopBelow,
-  ComingBelow,
-  type ArrivalProgress,
-} from "~/components/zerops/ZeropsMateComingPage";
+import { BirthStopBelow, ComingBelow } from "~/components/zerops/ZeropsMateComingPage";
 import { MateLinkLineView, MateLinkProcessesView } from "~/components/zerops/MateLinkLine";
 import { MateEmptyStateView, type MateEmptyComing } from "~/components/zerops/ZeropsMateEmptyState";
 import type { Spoken } from "~/components/zerops/MateLinkLine";
@@ -92,7 +71,6 @@ import type { MateLink } from "@t3tools/client-runtime/zerops/environments";
 import { mateEntryVisibility } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import { NO_CONTAINER_LINE } from "~/components/zerops/ZeropsProjectRow.logic";
-import { FailureDetails } from "~/components/ui/failure";
 import { sharedBirthPresentation } from "~/zerops/sharedBirths";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import {
@@ -131,8 +109,6 @@ const VERA: ZeropsMateIdentity = {
   project: "Acme Shop",
   connected: false,
 };
-const YOU = { name: "Ada", avatarUrl: null };
-
 const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
 
 type ComingProgressKind =

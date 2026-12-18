@@ -61,7 +61,6 @@ const ASKS: ReadonlyArray<{ readonly name: string; readonly top: ReactNode }> = 
         }}
         face={FACE}
         pendingCount={1}
-        who="Wren"
       />
     ),
   },

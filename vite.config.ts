@@ -282,32 +282,6 @@ export default defineConfig({
           "unicorn/no-array-reverse": "off",
         },
       },
-      {
-        // Unused bindings found when no-unused-vars became an error: this list only shrinks;
-        // a card that deletes a file's dead bindings removes its line.
-        files: [
-          "apps/mobile/src/features/connection/ConnectionEnvironmentRow.tsx",
-          "apps/server/src/engine/store/EngineStore.ts",
-          "apps/server/src/provider/Layers/CodexAdapter.ts",
-          "apps/server/src/spi/openCodeThreadProfile.ts",
-          "apps/server/src/vcs/GitVcsDriver.ts",
-          "apps/server/src/zerops/registerZeropsRpc.ts",
-          "apps/web/src/components/PersistentThreadTerminals.tsx",
-          "apps/web/src/components/ThreadTerminalDrawer.tsx",
-          "apps/web/src/components/chat/ComposerPendingApprovalPanel.tsx",
-          "apps/web/src/components/settings/TaskSourcesSettings.tsx",
-          "apps/web/src/components/usage/UsagePage.tsx",
-          "apps/web/src/components/zerops/ZeropsDataPanel.tsx",
-          "apps/web/src/components/zerops/ZeropsProjectRow.logic.ts",
-          "apps/web/src/components/zerops/ZeropsProjectsPage.tsx",
-          "apps/web/src/design/arrivalHarness.tsx",
-          "apps/web/src/design/resultFixtures.tsx",
-          "apps/web/src/state/sourceControl.ts",
-          "apps/web/src/zerops/zeropsContainers.ts",
-          "packages/shared/src/qrCode.ts",
-        ],
-        rules: { "eslint/no-unused-vars": "warn" },
-      },
     ],
     options: {
       // Revisit once Oxlint's tsgolint path can integrate with @effect/tsgo diagnostics.

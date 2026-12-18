@@ -14,8 +14,6 @@ interface ComposerPendingApprovalPanelProps {
   waitingLabel?: string;
   /** The asking Mate's face (`ComposerAskFace`); a plain agent's mark without one. */
   face?: ReactNode;
-  /** Who asks, by name. */
-  who?: string;
   /** Its decisions: Approve the one blue button, the rest quiet. */
   actions?: ReactNode;
 }
@@ -25,7 +23,6 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
   pendingCount,
   waitingLabel,
   face,
-  who = "The agent",
   actions,
 }: ComposerPendingApprovalPanelProps) {
   const fallbackLabel =

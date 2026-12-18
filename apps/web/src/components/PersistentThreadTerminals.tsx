@@ -24,7 +24,6 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../termina
 import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
 import { useMateRepositories } from "../zerops/useMateRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
-import { MAX_HIDDEN_MOUNTED_TERMINAL_THREADS } from "./ChatView.logic";
 import ThreadTerminalDrawer, { type TerminalFiles } from "./ThreadTerminalDrawer";
 
 export interface TerminalLaunchContext {

@@ -1,7 +1,6 @@
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useReleaseOffers } from "~/zerops/useAppWork";
 import { rowAppId, rowFace, rowName, rowTint } from "~/zerops/mateRowFallback";
-import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAddMateOffer } from "../../zerops/useHqOffers";
@@ -132,7 +131,7 @@ import { signInSettled } from "./projects/arrival.logic";
 import { stopLinkOf, ZeropsEnvironmentRow } from "./ZeropsEnvironmentRow";
 import { ZeropsHqCard } from "./ZeropsHqCard";
 import { ZeropsMateCard, ZeropsMateVerb } from "./ZeropsMateCard";
-import { cn, randomUUID } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { agoWords } from "@t3tools/shared/timeWords";
 import {
   useMateComingOf,
@@ -154,7 +153,7 @@ import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { useCompactProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { useAskMateToFix } from "~/zerops/fixRequest";
-import { useCreateMateBirth, useSendMateSetUp } from "~/zerops/useCreateMateBirth";
+import { useCreateMateBirth } from "~/zerops/useCreateMateBirth";
 import { deployRowTone } from "./ZeropsProjectRow.logic";
 import { ZeropsSetUpMateDialog } from "./ZeropsSetUpMateDialog";
 
@@ -713,7 +712,7 @@ export function ZeropsProjectsContent({
   // its services from outside would pull its ground away).
   const accountOrgId = useAccountOrgId();
   const placeVault = usePlaceVaultDrawer(accountOrgId, mateVaultBody);
-  const { activeOrganization, organizationStatus, status, user } = useZeropsSession();
+  const { activeOrganization, organizationStatus, status } = useZeropsSession();
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const { listing, error, refresh: refreshCandidates } = useZeropsCandidates();
   // The rows read so far; `listing` says whether they are all there are, and
@@ -775,7 +774,6 @@ export function ZeropsProjectsContent({
   const [restartingCandidateKey, setRestartingCandidateKey] = useState<string | null>(null);
   const restartMate = useRestartMate();
 
-  const [toolError, setToolError] = useState<string | null>(null);
   const { submitting, blocked: creationsBlocked } = useEnvironmentCreationActivity();
   const projectOrder = useProjectOrderOptions();
   // The menu's one tree (`menuTree`): a Mate HQ is making is drawn in its group from its birth,
@@ -892,21 +890,10 @@ export function ZeropsProjectsContent({
   const [confirmingSetUp, setConfirmingSetUp] = useState<ZeropsCandidate | null>(null);
 
   /**
-   * A Mate on a project that exists, set up with its one Create (`useSendMateSetUp`): resolves once
-   * HQ took it, which the row follows from then; rejects with HQ's refusal. From then on the page
-   * watches the project as it watches a pressed one, so the person lands in the Mate's
+   * *Set up Mate* and *Enable* on a project that exists (`useCreateMateBirth`). From then on the
+   * page watches the project as it watches a pressed one, so the person lands in the Mate's
    * conversation once it connects.
    */
-  const sendSetUp = useSendMateSetUp();
-  const sendMateSetUp = useCallback(
-    async (orgId: string, birth: Parameters<typeof sendSetUp>[1]): Promise<void> => {
-      await sendSetUp(orgId, birth);
-      seenBirthsRef.current.add(birth.project.id);
-    },
-    [sendSetUp],
-  );
-
-  /** *Set up Mate* and *Enable* on a project that exists (`useCreateMateBirth`), watched as above. */
   const createBirth = useCreateMateBirth({ candidates, groups: groupTree.groups });
   const createMateBirth = useCallback(
     async (candidate: ZeropsCandidate, isCurrent: () => boolean): Promise<boolean> => {
@@ -1952,7 +1939,7 @@ export function ZeropsProjectsContent({
       ?.firstDeploy;
   // The page's one line of trouble: a refusal of something done here — a
   // merge or a release the project flow refused included — one at a time.
-  const trouble = toolError ?? route.trouble ?? verbs.trouble ?? mateActions.trouble;
+  const trouble = route.trouble ?? verbs.trouble ?? mateActions.trouble;
   const ungroupedRows = shownUngrouped(
     groupTree.ungrouped.map((candidate) => ({
       item: candidate,
