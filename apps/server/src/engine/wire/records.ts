@@ -20,7 +20,6 @@ import {
   RunRecord,
   type ConversationId,
   type EngineWindow,
-  type RequestId,
   type RunId,
 } from "@t3tools/contracts";
 
@@ -916,4 +915,3 @@ export const makeRecords = Effect.gen(function* () {
       `.pipe(Effect.map((rows) => rows[0]?.result_json ?? null)),
   };
 });
-export type { RequestId };

@@ -69,7 +69,7 @@ import { mateNoticeLook, noticeCheckWord, noticePersonSentence } from "./MateMes
  * Opens another Mate's conversation by its project: the conversation pane gives it (`OpenMateProvider`
  * around its `KeptTimelines`, under the router); where none is given, as in a design harness, a row opens nothing.
  */
-export const OpenMateContext = createContext<((projectId: string) => void) | null>(null);
+const OpenMateContext = createContext<((projectId: string) => void) | null>(null);
 
 /** Gives the conversation pane's rows a way to open another Mate, as every door opens one. */
 export function OpenMateProvider({ children }: { readonly children: ReactNode }) {

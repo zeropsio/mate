@@ -28,7 +28,7 @@ export type VaultOutcome = "saved" | "declined";
  * Where the person keeps an origin's code: `connected`, on GitHub — HQ mounts it through the
  * organization's GitHub app; `declined`, in Mate — GitHub is not connected, only followed.
  */
-export type OriginOutcome = "connected" | "declined";
+type OriginOutcome = "connected" | "declined";
 /**
  * How a repository asked to be connected to GitHub ended: `connected`, at the GitHub address HQ
  * shows as its remote — the person's client set it itself; `declined`, not now.

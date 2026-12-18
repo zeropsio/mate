@@ -90,7 +90,7 @@ export const savePersonaTemplate: OperationKind<"save-persona-template"> = {
   },
 };
 
-export const deletePersonaTemplate: OperationKind<"delete-persona-template"> = {
+const deletePersonaTemplate: OperationKind<"delete-persona-template"> = {
   kind: "delete-persona-template",
   executor: "hq",
   reflected: (read, intent) => personaTemplateGone(read, intent),

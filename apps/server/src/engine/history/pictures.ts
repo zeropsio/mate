@@ -28,7 +28,7 @@ import type { V1Bodies } from "./v1.ts";
  * its bytes kept once by their content, its occurrence keyed by the thread, the activity and the
  * bytes, so the same picture of the same activity is one occurrence whoever keeps it.
  */
-export const isInlineImage = (
+const isInlineImage = (
   value: unknown,
 ): value is { readonly mimeType: string; readonly data: string } =>
   typeof value === "object" &&

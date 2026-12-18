@@ -105,7 +105,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
 }
 
 /** A release's second line: how many changes it put live, or where it went back to. */
-export function releaseLine(release: HistoryRelease): string {
+function releaseLine(release: HistoryRelease): string {
   if (release.backTo !== undefined) return `Back to ${release.backTo}`;
   if (release.recorded === undefined && release.changes.length === 0)
     return "Which changes it carried was not recorded";

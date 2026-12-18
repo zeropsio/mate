@@ -51,12 +51,7 @@ import {
   parseKeybindingShortcut,
 } from "@t3tools/shared/keybindings";
 
-export {
-  DEFAULT_KEYBINDINGS,
-  compileResolvedKeybindingRule,
-  compileResolvedKeybindingsConfig,
-  parseKeybindingShortcut,
-};
+export { DEFAULT_KEYBINDINGS, compileResolvedKeybindingsConfig };
 
 const ResolvedKeybindingFromConfig = KeybindingRule.pipe(
   Schema.decodeTo(

@@ -168,7 +168,7 @@ export function devServerUrlFor(
  * topology view arrives, for a host no service answers (the card then names
  * the URL's own host), and for any other kind.
  */
-export function browserSubjectHostFor(
+function browserSubjectHostFor(
   operation: ZeropsOperation,
   topology: ZeropsTopologyView | undefined,
 ): string | undefined {
@@ -367,7 +367,7 @@ function settledRegionFor(
 }
 
 /** `operation.kind === "browser"` only, resolved from the operation's own `screenshot` field — see `reduce.ts`'s `buildBrowserOperation`. */
-export function browserScreenshotFor(operation: ZeropsOperation): BrowserScreenshot | undefined {
+function browserScreenshotFor(operation: ZeropsOperation): BrowserScreenshot | undefined {
   return operation.kind === "browser" ? operation.screenshot : undefined;
 }
 

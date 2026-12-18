@@ -190,7 +190,7 @@ function mateLoginInstance(
  * check has not answered for yet is `registering`, one the check refused is
  * `needs-reauth`. An API key is signed in the moment it is stored.
  */
-export function mateLoginState(facts: {
+function mateLoginState(facts: {
   readonly kind: ZeropsLoginKind;
   readonly keyStored: boolean;
   readonly credPresent: boolean;

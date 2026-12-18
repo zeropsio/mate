@@ -20,7 +20,7 @@ export interface TerminalInput {
 }
 
 /** Splits input into writes that fit one `terminal.write`, never inside an escape sequence. */
-export function chunkTerminalWrite(data: string): string[] {
+function chunkTerminalWrite(data: string): string[] {
   const chunks: string[] = [];
   let start = 0;
   while (start < data.length) {

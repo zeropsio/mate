@@ -1,5 +1,5 @@
 /** A project HQ does not list this person: whether it still exists is not told. */
-export const NO_ACCESS = { title: "No access", why: "Deleted or access removed" } as const;
+const NO_ACCESS = { title: "No access", why: "Deleted or access removed" } as const;
 
 /** What a detail page says in place of a project it cannot read. */
 export type UnreadFlowWords = string | { readonly title: string; readonly why: string };

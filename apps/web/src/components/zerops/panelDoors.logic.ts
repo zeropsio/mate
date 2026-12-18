@@ -12,7 +12,7 @@ import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore
 export type PanelTarget = { readonly kind: RightPanelSurface["kind"] };
 
 /** The door each page stands behind. */
-export const PANEL_DOORS = {
+const PANEL_DOORS = {
   // HQ's records, read as the Mate's person reads them.
   change: "read",
   // Its sites, at their public addresses.

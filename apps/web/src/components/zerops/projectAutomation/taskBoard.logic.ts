@@ -517,7 +517,7 @@ function personWords(userId: string, context: BoardContext): string {
  * to the chat it came from (whose, said in full) only where the reader's list holds that Mate, and
  * a New task put on the Board itself by who put it, with no way back: it came from nowhere else.
  */
-export function originOf(task: HqAppTask, context: BoardContext): BoardOrigin {
+function originOf(task: HqAppTask, context: BoardContext): BoardOrigin {
   const source = task.source;
   if (source?.kind !== "conversation" && source?.kind !== "board") {
     // Who asked, where the source names them (a Discord asker an approver judges).

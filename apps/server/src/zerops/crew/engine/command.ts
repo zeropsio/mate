@@ -72,7 +72,7 @@ export interface TaskSeen {
 }
 
 /** The door's answer for the logins a press reaches: admission's words when it refused one. */
-export interface DoorAnswer {
+interface DoorAnswer {
   /** Pool writers being removed whose recorded copy no longer exists. */
   readonly endedCopies?: ReadonlyArray<string>;
   readonly refusal: string | null;

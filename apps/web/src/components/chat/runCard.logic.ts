@@ -699,7 +699,7 @@ export function runClockMs(status: RunStatus, now: number): number {
  * A run that is over, in a line: "Nova worked 1m 20s", "Nova thought 12s and wrote nothing",
  * "Nova stopped by you after 45s", "Nova broke off after 2m", "Nova didn't start".
  */
-export function workedWords(speaker: string, status: RunStatus, asker?: string): string {
+function workedWords(speaker: string, status: RunStatus, asker?: string): string {
   return `${speaker} ${workedHow(status, asker)}`;
 }
 

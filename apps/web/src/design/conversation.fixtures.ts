@@ -287,19 +287,13 @@ const overLimit = openCall(
     recovery: { tool: "zerops_workflow", action: "status" },
   },
 );
-export const opened = openCall(
-  "opened-draft",
-  change.updatedAt,
-  { service: "apppool-8" },
-  "completed",
-  {
-    service: "apppool-8",
-    branch,
-    pullRequest: change.number,
-    pullRequestUrl: `https://hq.example.test/changes/${appId}/${change.number}`,
-    created: true,
-  },
-);
+const opened = openCall("opened-draft", change.updatedAt, { service: "apppool-8" }, "completed", {
+  service: "apppool-8",
+  branch,
+  pullRequest: change.number,
+  pullRequestUrl: `https://hq.example.test/changes/${appId}/${change.number}`,
+  created: true,
+});
 export const ask: ChatMessage = {
   id: MessageId.make("handover-ask"),
   role: "user",

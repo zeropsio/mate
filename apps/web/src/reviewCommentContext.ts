@@ -203,7 +203,7 @@ function neutralizeReviewCommentTags(text: string): string {
   return text.replace(/<(?=\/?review_comment\b)/giu, "&lt;");
 }
 
-export function formatReviewCommentContext(comment: ReviewCommentContext): string {
+function formatReviewCommentContext(comment: ReviewCommentContext): string {
   return [
     [
       "<review_comment",

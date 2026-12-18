@@ -198,7 +198,7 @@ interface TaskWait {
   readonly paths: ReadonlyArray<string>;
 }
 
-export interface TaskReport {
+interface TaskReport {
   readonly status: "done" | "blocked" | "progress";
   readonly summary: string;
   readonly question: string | null;
@@ -1083,7 +1083,7 @@ export const copyWriting = (state: CrewState, handle: string): boolean =>
  * A turn the crew sent the crewmate is on its way: asked, or queued as a run the crew has not seen
  * start yet (a delivery closes when its run ends).
  */
-export const delivering = (state: CrewState, handle: string): boolean =>
+const delivering = (state: CrewState, handle: string): boolean =>
   Object.values(state.deliveries).some(
     (delivery) => delivery.handle === handle && isTurnPurpose(delivery.purpose),
   );

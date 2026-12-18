@@ -370,30 +370,3 @@ export const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(DesktopAppSettings, make);
-
-export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SETTINGS) =>
-  Layer.effect(
-    DesktopAppSettings,
-    Effect.gen(function* () {
-      const settingsRef = yield* SynchronizedRef.make(initialSettings);
-      const update = (f: (settings: DesktopSettings) => DesktopSettings) =>
-        SynchronizedRef.modify(settingsRef, (settings) => {
-          const nextSettings = f(settings);
-          return [
-            {
-              settings: nextSettings,
-              changed: nextSettings !== settings,
-            },
-            nextSettings,
-          ] as const;
-        });
-
-      return DesktopAppSettings.of({
-        get: SynchronizedRef.get(settingsRef),
-        load: SynchronizedRef.get(settingsRef),
-        setMainWindowBounds: (bounds, isMaximized) =>
-          update((settings) => setMainWindowBounds(settings, bounds, isMaximized)),
-        setUpdateChannel: (channel) => update((settings) => setUpdateChannel(settings, channel)),
-      });
-    }),
-  );

@@ -124,7 +124,7 @@ const perAgent = <A>(value: (agentId: ZeropsAgentId) => A): Record<ZeropsAgentId
  * duplication across the Go/TS boundary, like welcome.js's own CRED_PROBE
  * duplication (that file's header comment).
  */
-export const AGENT_OAUTH_SUFFIX: Readonly<Record<ZeropsAgentId, string>> = {
+const AGENT_OAUTH_SUFFIX: Readonly<Record<ZeropsAgentId, string>> = {
   "claude-code": "CLAUDE_CODE",
   codex: "CODEX",
   antigravity: "ANTIGRAVITY",
@@ -161,7 +161,7 @@ export type ZembedEnv = Readonly<Record<string, string>>;
  * id — never anything read out of the credential, whose contents this module
  * still never opens.
  */
-export type ZeropsAgentAuthorizer = NonNullable<ZeropsAgentAuthContract["authorizedBy"]>;
+type ZeropsAgentAuthorizer = NonNullable<ZeropsAgentAuthContract["authorizedBy"]>;
 
 /**
  * Assembles the full snapshot from already-collected inputs — pure, no I/O of

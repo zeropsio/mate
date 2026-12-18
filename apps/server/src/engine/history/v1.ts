@@ -431,15 +431,6 @@ const heldTurns = (skeleton: V1Skeleton): ReadonlyArray<HeldTurn> => {
 const LIMITS = { turns: HISTORY_TURN_LIMIT, records: HISTORY_RECORD_LIMIT };
 
 /**
- * The thread's turns in order, the newest `HISTORY_TURN_LIMIT` (fewer when they hold more than
- * `HISTORY_RECORD_LIMIT` records, the newest turn always whole), and what each holds.
- */
-export const planOf = (
-  skeleton: V1Skeleton,
-  limits: { readonly turns: number; readonly records: number } = LIMITS,
-): Plan => planOfChain([{ threadId: "", boundary: null, skeleton }], limits);
-
-/**
  * A chain of threads as one record, oldest thread first (a crewmate's stints): each thread's turns
  * in order with what each holds, the newest turns of the whole chain within the bounds, and where a
  * later thread begins, a boundary saying why, first in its first run.

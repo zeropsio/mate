@@ -92,7 +92,7 @@ export const filesDoorLogins = (
   return [...new Set(reached.map((mate) => mate.login))];
 };
 
-export const firstLine = (text: string): string =>
+const firstLine = (text: string): string =>
   text
     .split(/\r?\n/u)
     .map((line) => line.trim())
@@ -252,7 +252,7 @@ export const removeLane = (b: Builder, member: MemberRecord, discardUnlanded: bo
   );
 };
 
-export const assignAgent = (b: Builder, member: MemberRecord): void => {
+const assignAgent = (b: Builder, member: MemberRecord): void => {
   deliver(
     b,
     member,

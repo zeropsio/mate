@@ -31,7 +31,7 @@ export type Illegal<S> = {
   readonly event: string;
 };
 
-export type Held<R extends string> = { readonly kind: "held"; readonly reason: R };
+type Held<R extends string> = { readonly kind: "held"; readonly reason: R };
 
 /* ------------------------------------------------------------------ claim */
 

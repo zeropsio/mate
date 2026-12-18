@@ -63,7 +63,7 @@ function keyWords(key: string): ReadonlyArray<string> {
 }
 
 /** Words as a sentence-case label, acronyms kept: API, KEY → "API key". */
-export function labelOf(words: ReadonlyArray<string>): string {
+function labelOf(words: ReadonlyArray<string>): string {
   return words
     .map((word, index) => {
       if (ACRONYMS.has(word)) return word;

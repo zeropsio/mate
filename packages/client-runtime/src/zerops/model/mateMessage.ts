@@ -12,7 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 /** The tool a Mate messages another of its person's Mates with. */
-export const MATE_MESSAGE_TOOL = "zerops_message_mate";
+const MATE_MESSAGE_TOOL = "zerops_message_mate";
 
 const Sent = Schema.Struct({
   id: Schema.String.check(Schema.isMinLength(1)),

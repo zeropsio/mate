@@ -196,7 +196,7 @@ export interface MateAddressFacts {
  * has not pushed yet. Only a conversation's browser lists it (`browserAddressList`); the
  * application's list keeps to Drafts.
  */
-export interface MateDevSite {
+interface MateDevSite {
   readonly key: string;
   readonly service: string;
   readonly url: string;

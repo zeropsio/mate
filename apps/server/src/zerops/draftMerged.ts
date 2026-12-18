@@ -47,7 +47,7 @@ const STATE_RETRY_PAUSES = [
 ] as const;
 
 /** An engine refusal or store failure, as its tagged error names it. */
-export interface EngineFailure {
+interface EngineFailure {
   readonly _tag: string;
 }
 

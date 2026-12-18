@@ -20,7 +20,7 @@ export const FOLLOW_TAU_MS = 45;
  * a frame's share of what is left is less — no frame moves anything 40 px,
  * a late frame included.
  */
-export const MAX_SPEED_PX_PER_MS = 1.6;
+const MAX_SPEED_PX_PER_MS = 1.6;
 
 /** The longest frame a move's speed counts: a frame and a fifth at 60 Hz. */
 const ON_TIME_FRAME_MS = 20;

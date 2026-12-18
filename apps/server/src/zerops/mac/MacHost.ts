@@ -426,7 +426,7 @@ export const macOpenCommand = (record: MacHostRecord, cwd: string, app: string):
 const agentDevice = (record: MacHostRecord) => shellQuote(`${record.root}/bin/agent-device`);
 
 /** Seconds since the last keyboard or mouse input after which the Mac counts as free. */
-export const MAC_IDLE_SECONDS = 60;
+const MAC_IDLE_SECONDS = 60;
 
 /** When the Mate last drove the Mac, in epoch seconds: its own clicks are input too. */
 const lastDriveFile = (record: MacHostRecord) => shellQuote(`${record.root}/last-drive`);

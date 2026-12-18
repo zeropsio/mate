@@ -9,7 +9,6 @@
 import {
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
   DEFAULT_TERMINAL_ID,
-  TerminalCwdError,
   TerminalCwdNotDirectoryError,
   TerminalCwdNotFoundError,
   TerminalCwdStatError,
@@ -67,19 +66,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { expandHomePath } from "../pathExpansion.ts";
 import * as PtyAdapter from "./PtyAdapter.ts";
 
-export {
-  TerminalCwdError,
-  TerminalCwdNotDirectoryError,
-  TerminalCwdNotFoundError,
-  TerminalCwdStatError,
-  TerminalError,
-  TerminalUpdateInProgressError,
-  TerminalHistoryError,
-  TerminalNotRunningError,
-  TerminalResizeError,
-  TerminalSessionLookupError,
-  TerminalWriteError,
-};
+export { TerminalError };
 
 const DEFAULT_HISTORY_LINE_LIMIT = 5_000;
 // History keeps what a client keeps: more is sent in every snapshot, written on every persist and

@@ -22,7 +22,7 @@ import { TurnPump } from "../pump/TurnPump.ts";
 import { bounded, failed, liveHost, ok, recovering, timedOut } from "./shared.ts";
 
 /** An answer the agent can no longer take. */
-export const NOT_WAITING = "The agent no longer waits on this answer.";
+const NOT_WAITING = "The agent no longer waits on this answer.";
 
 const isDecision = Schema.is(ProviderApprovalDecision);
 

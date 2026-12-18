@@ -1,41 +1,9 @@
 /**
- * The groups, entries and slot defaults the projects-flow tests share. Plain
+ * The pull request the projects-flow harness shares. Plain
  * TypeScript, not TSX: it is no component, so no surface claims it.
  */
 
-import {
-  buildCanonicalGroupTree,
-  groupFlow,
-  type FlowPullRequest,
-  type GroupFlowInput,
-  type CanonicalGroup,
-  type ZeropsProject,
-} from "@t3tools/client-runtime/zerops";
-import type { HqPlacement } from "@t3tools/client-runtime/zerops/hq";
-
-import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
-
-export interface Item {
-  readonly project: ZeropsProject;
-  readonly mate?: boolean;
-}
-
-/** Where HQ places a project: in application `appId`, named `appName`, as `kind`. */
-export function placed(
-  appId: string,
-  appName: string,
-  kind: HqPlacement["kind"] = "mate",
-): HqPlacement {
-  return { appId, appName, kind, mate: null };
-}
-
-/** A project as the listing holds it, where HQ places it, if anywhere. */
-export function item(name: string, hq?: HqPlacement, mate = true): Item {
-  return {
-    project: { id: name, name, status: "ACTIVE", tagList: [], ...(hq === undefined ? {} : { hq }) },
-    mate,
-  };
-}
+import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
 export function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
   return {
@@ -51,71 +19,5 @@ export function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
     line: "app #1",
     updatedAt: undefined,
     ...over,
-  };
-}
-
-function groupOf(items: ReadonlyArray<Item>): CanonicalGroup {
-  const [group] = buildCanonicalGroupTree(items, { order: "name" }).groups;
-  return group!.group;
-}
-export const STAGE = item("fixture-stage", placed("aaa", "sm-fixture", "stage"), false);
-export const PROD = item("fixture-prod", placed("aaa", "sm-fixture", "production"), false);
-
-export function entry(
-  members: ReadonlyArray<Item>,
-  over: Partial<GroupFlowInput> = {},
-  read = true,
-): ProjectsFlowGroup<Item> {
-  return entryOf(groupOf(members), members, over, read);
-}
-
-function entryOf(
-  group: CanonicalGroup,
-  members: ReadonlyArray<Item>,
-  over: Partial<GroupFlowInput>,
-  read: boolean,
-): ProjectsFlowGroup<Item> {
-  const mates = members.filter((member) => member.mate === true);
-  return {
-    group,
-    flow: groupFlow({
-      groupId: group.groupId,
-      mates: mates.map((mate) => ({
-        projectId: mate.project.id,
-        name: mate.project.id === "uma-dev" ? "Uma" : "Wren",
-        previews: [],
-        waiting: false,
-        talked: mate.project.id !== "uma-dev",
-      })),
-      pullRequests: [],
-      merged: [],
-      stops: [],
-      release: {
-        gate: { allowed: false, reason: "Nothing is merged to release." },
-        suggestion: "v0.1.0",
-        waiting: 0,
-        waitingAtLeast: false,
-        untold: [],
-      },
-      mainHasCode: undefined,
-      mainHead: undefined,
-      pending: [],
-      ...over,
-    }),
-    awaiting: !read,
-    changesAwaiting: !read,
-    mates: new Map(mates.map((mate) => [mate.project.id, mate])),
-    stops: new Map(
-      members
-        .filter((member) => member === STAGE || member === PROD)
-        .map((member) => [
-          member.project.id,
-          { item: member, role: member === STAGE ? ("stage" as const) : ("prod" as const) },
-        ]),
-    ),
-    others: [],
-    lastMerged: undefined,
-    line: undefined,
-    placeholder: false,
   };
 }

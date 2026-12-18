@@ -82,7 +82,7 @@ export type MateMenuIntent =
     }
   | { readonly kind: "none" };
 
-export type StagePress = "hold" | "follow" | "update";
+type StagePress = "hold" | "follow" | "update";
 
 /** The stage presses' labels (spec vocabulary: Main's preview, Behind main, Update). */
 const STAGE_MENU_WORDS = {

@@ -24,8 +24,6 @@ import {
 } from "@t3tools/contracts";
 import { crewmateFace, type CrewmateFace } from "~/zerops/crew/crewmateFace";
 
-export { crewmateFace };
-
 interface CrewPlanRow {
   readonly taskId: string;
   readonly title: string;

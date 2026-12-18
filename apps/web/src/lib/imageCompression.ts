@@ -24,7 +24,7 @@ import { drawPictureComposite } from "./pictureDrawing";
 /** Longest edge kept when an image has to be re-encoded: what Claude reads. */
 const MAX_DIMENSION = PICTURE_MAX_EDGE;
 /** Base64 budget for a single stashed image (~975KB of binary). */
-export const MAX_STASH_IMAGE_DATA_URL_CHARS = 1_300_000;
+const MAX_STASH_IMAGE_DATA_URL_CHARS = 1_300_000;
 /**
  * Ceiling on the *source* file handed to the re-encoder. File size is a
  * proxy for pixel count, and decoding hundreds of megapixels into an

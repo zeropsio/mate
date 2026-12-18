@@ -1741,7 +1741,7 @@ const readSnoozes = decoded(HqSnoozesView, "what you set aside");
  * the `review` state and the tasks held for approval (the `approval` state) only to one that asks
  * for each. The Board asks for all six, each in its own `with` parameter.
  */
-export const HQ_BOARD_READ =
+const HQ_BOARD_READ =
   "with=board&with=board-source&with=needs&with=history&with=review&with=approval";
 /** The Board's opt-in on one task's own record: its `review` and `approval` states. */
 const HQ_TASK_READ = "with=review&with=approval";

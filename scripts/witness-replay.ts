@@ -202,19 +202,19 @@ export interface StageRun {
  * assertion, and a hang is none. Its miss: a mutant that would have failed on an assertion after
  * the bound reads as hung, and its author picks a witness that fails within it.
  */
-export const hungBoundMs = (unmutatedMs: number) => 5 * unmutatedMs + 10_000;
+const hungBoundMs = (unmutatedMs: number) => 5 * unmutatedMs + 10_000;
 
 /** A mutated file's run: what Vitest reported, or the bound the replay ended it at. */
 type MutatedRun = StageRun | { readonly hungPastMs: number };
 
-export type Verdict =
+type Verdict =
   | { readonly witnessed: true }
   | { readonly witnessed: false; readonly reason: string };
 
 /**
  * Witnessed only when the case passes unmutated and its mutation fails it on an assertion.
  */
-export function judge(
+function judge(
   replay: Replay,
   baseline: StageRun | undefined,
   mutated: MutatedRun | undefined,
@@ -238,7 +238,7 @@ export function judge(
 }
 
 /** Runs one test stage with Vitest's JSON reporter. */
-export type Runner = (stage: GateStage) => Promise<StageRun>;
+type Runner = (stage: GateStage) => Promise<StageRun>;
 
 /** The wall clock a replay bounds its mutated runs by; a test drives a virtual one. */
 export interface ReplayClock {

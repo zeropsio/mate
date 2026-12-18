@@ -156,7 +156,7 @@ interface PublishedPageFrameProps {
  * nothing else — the sandbox lets no page navigate it — so its own loads are never counted:
  * counting them closed every page that landed as its run settled.
  */
-export function PublishedPageFrame(props: PublishedPageFrameProps) {
+function PublishedPageFrame(props: PublishedPageFrameProps) {
   const {
     title,
     html,

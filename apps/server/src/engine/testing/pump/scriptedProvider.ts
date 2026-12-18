@@ -34,9 +34,9 @@ const NOW = "2026-10-07T00:00:00.000Z";
 const holdsTurn = (driver: BridgeDriver) => driver === "grok" || driver === "antigravity";
 
 /** Claude and OpenCode take a message into the running turn. */
-export const steers = (driver: BridgeDriver) => driver === "claudeAgent" || driver === "opencode";
+const steers = (driver: BridgeDriver) => driver === "claudeAgent" || driver === "opencode";
 
-export const NAMES: Record<BridgeDriver, string> = {
+const NAMES: Record<BridgeDriver, string> = {
   claudeAgent: "Claude",
   codex: "Codex",
   opencode: "OpenCode",

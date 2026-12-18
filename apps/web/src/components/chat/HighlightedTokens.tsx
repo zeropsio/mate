@@ -169,7 +169,7 @@ function restyledLines(
  * are empty, and pairs it with the line ending `code` has after it. Shiki drops
  * `\n` and `\r\n` from tokens alike, so CRLF has to come back from the source.
  */
-export function keyedLines<Token extends SyntaxToken>(
+function keyedLines<Token extends SyntaxToken>(
   code: string,
   lines: ReadonlyArray<ReadonlyArray<Token>>,
 ) {
@@ -194,7 +194,7 @@ interface Word {
  * `text.split(/(\s+)/)`, so a word made of several tokens (`"$HOME/x"`) wraps
  * exactly like its plain-text fallback.
  */
-export function wordsOf(tokens: ReadonlyArray<SyntaxToken>): Array<string | Word> {
+function wordsOf(tokens: ReadonlyArray<SyntaxToken>): Array<string | Word> {
   const parts: Array<string | Word> = [];
   let word: Word | null = null;
   for (const token of tokens) {

@@ -164,7 +164,7 @@ const taskIdOfConversation = (id: ConversationId): string | undefined =>
  * environment: the brief keeps the agent off credentials, and the issue's text and every follow-up
  * a request.
  */
-export const taskBrief = (task: MateTask, ask: string): string => {
+const taskBrief = (task: MateTask, ask: string): string => {
   const { source } = task;
   const body = ask.trim();
   const link = mateTaskSourceLink(source);

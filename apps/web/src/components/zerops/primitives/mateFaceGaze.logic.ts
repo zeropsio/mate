@@ -12,12 +12,12 @@ const MATE_GAZE_REACH = { x: 6, y: 4 } as const;
 /** How much pointer travel, in CSS px, earns one blink. */
 const MATE_GAZE_BLINK_TRAVEL = 2_400;
 
-export interface Point {
+interface Point {
   readonly x: number;
   readonly y: number;
 }
 
-export interface Rect {
+interface Rect {
   readonly left: number;
   readonly top: number;
   readonly width: number;

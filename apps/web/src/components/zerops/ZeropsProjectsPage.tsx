@@ -426,7 +426,7 @@ function SignedOutNotice({ message }: { readonly message: string }) {
  * The overview's title row: "Overview", the list's freshness beside it while it is read again
  * (`projectsFreshnessNotice`), and New project on its end. The list keeps itself current.
  */
-export function ZeropsProjectsHeader({
+function ZeropsProjectsHeader({
   newProject = { kind: "offered" },
   notice = null,
   onRetry,

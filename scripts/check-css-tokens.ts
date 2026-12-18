@@ -352,7 +352,7 @@ export const checkOffScaleBudget = (
  * of some shit?"), so this list only shrinks. A surface's keyframes go in `styles/motion-*.css`,
  * which holds `@keyframes` and nothing else.
  */
-export const WEB_STYLESHEETS: ReadonlySet<string> = new Set([
+const WEB_STYLESHEETS: ReadonlySet<string> = new Set([
   "apps/web/src/index.css",
   "apps/web/src/fonts.css",
   "apps/web/src/sidebarGeometry.css",

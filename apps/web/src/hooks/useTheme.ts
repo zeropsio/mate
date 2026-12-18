@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import type { ThemeAppearance } from "@t3tools/shared/themePalettes";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-export const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
+const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
 
 export type ThemePreferenceMode = ThemeAppearance | "system";
 

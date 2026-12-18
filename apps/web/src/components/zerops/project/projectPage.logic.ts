@@ -91,7 +91,7 @@ export function automatedMatesLine(names: ReadonlyArray<string>): string {
 }
 
 /** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */
-export function automatedMateSpent(usd: number): string {
+function automatedMateSpent(usd: number): string {
   return `${costWords(usd)} this month`;
 }
 

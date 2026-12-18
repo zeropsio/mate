@@ -74,7 +74,7 @@ const makeNodeSampler = Effect.gen(function* () {
 /**
  * Returns the stall to report for one sample in ms, or undefined when there was none.
  */
-export const stallMs = ({ delayMaxNs, activeMs }: EventLoopReadings) => {
+const stallMs = ({ delayMaxNs, activeMs }: EventLoopReadings) => {
   const delayMs = Math.round(delayMaxNs / 1e6) - RESOLUTION_MS;
   // A stall is time the loop spent running code, so it counts as active time. libuv's
   // clock keeps running while the system sleeps on macOS and Windows, so a sleep also

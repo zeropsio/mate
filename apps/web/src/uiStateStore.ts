@@ -105,7 +105,7 @@ function sanitizePersistedThreadChangedFilesExpanded(
   return nextState;
 }
 
-export function persistState(state: UiState): void {
+function persistState(state: UiState): void {
   if (typeof window === "undefined") {
     return;
   }

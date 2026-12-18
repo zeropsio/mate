@@ -351,7 +351,7 @@ const copyRefused = (error: {
     : { _tag: "failed", detail: "", reason: error.message };
 
 /** A press's principal on the engine. */
-export const principalOf = (principal: TurnPrincipal): Principal =>
+const principalOf = (principal: TurnPrincipal): Principal =>
   principal.kind === "session" ? { kind: "person", subject: principal.subject } : principal;
 
 /**

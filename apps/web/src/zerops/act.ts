@@ -40,7 +40,7 @@ export interface ActView {
 }
 
 export const ACT_CUE_MS = 1_000;
-export const ACT_WHOSE_MS = 10_000;
+const ACT_WHOSE_MS = 10_000;
 
 /** The one display function: an act's state, at `nowMs`, in its words. The clock only words it. */
 export function actView<Result>(

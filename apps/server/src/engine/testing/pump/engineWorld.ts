@@ -67,7 +67,7 @@ import {
 export const ana: Principal = { kind: "person", subject: `${ZEROPS_SUBJECT_PREFIX}ana` };
 export const mate = ConversationId.make("mate");
 
-export interface RunRow {
+interface RunRow {
   readonly state: RunState;
   readonly end: RunEnd | null;
   readonly source: string | null;

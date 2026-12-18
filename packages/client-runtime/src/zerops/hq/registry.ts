@@ -20,7 +20,7 @@ interface ZeropsRegistryProject {
   readonly kind: RoleProjectKind;
 }
 
-export interface ZeropsRegistryGroup {
+interface ZeropsRegistryGroup {
   readonly groupId: string;
   readonly name: string;
   readonly projects: ReadonlyArray<ZeropsRegistryProject>;

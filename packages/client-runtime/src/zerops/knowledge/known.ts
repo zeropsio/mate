@@ -70,7 +70,7 @@ export type AbsenceEvidence =
   | "authoritative-removal"
   | "removed-by-user";
 
-export type Coverage = "complete" | "partial";
+type Coverage = "complete" | "partial";
 
 export type Known<T> =
   | { readonly state: "unread"; readonly waitingFor: Prerequisite | null }

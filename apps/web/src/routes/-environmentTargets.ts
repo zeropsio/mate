@@ -87,7 +87,7 @@ const NO_PREVIEW = Atom.make<RoutePreview | null>(null).pipe(
   Atom.withLabel("route-gate:no-preview"),
 );
 
-export type Machines = ReadonlyMap<TargetKey, EnvironmentMachine>;
+type Machines = ReadonlyMap<TargetKey, EnvironmentMachine>;
 
 type RouteOrganization = "chosen" | "choosing" | "not-chosen";
 
@@ -159,7 +159,7 @@ function namedProject(input: {
  * The gate joins HQ, cached descriptor and installed credentials by id. An unknown route waits
  * for active-organization navigation, then offers a definite unavailable state or org picker.
  */
-export function routeTarget(input: {
+function routeTarget(input: {
   readonly machines: Machines;
   readonly index: DescriptorIndex;
   readonly environmentId: EnvironmentId;
@@ -465,7 +465,7 @@ export function useRouteConversation(environmentId: EnvironmentId | null): Conve
 }
 
 /** A Mate's row as a door names it: its key, and its project. */
-export type MateRow = Pick<ZeropsCandidate, "key"> & {
+type MateRow = Pick<ZeropsCandidate, "key"> & {
   readonly project: Pick<ZeropsCandidate["project"], "id">;
 };
 

@@ -1461,7 +1461,7 @@ function openerTaskId(row: MessagesTimelineRow): string | null | undefined {
  * a command, another Mate's message) is no task's: the rows down to the next turn's opening are in
  * no chapter. A message sent into a running turn, and a resume of it, stay in that turn.
  */
-export function rowChapters(rows: ReadonlyArray<MessagesTimelineRow>): Array<RowChapter | null> {
+function rowChapters(rows: ReadonlyArray<MessagesTimelineRow>): Array<RowChapter | null> {
   const tasks = new Map<string | null, HeadedTask>();
   let current: HeadedTask | null = null;
   return rows.map((row) => {

@@ -375,7 +375,7 @@ export type VaultAsk = Extract<RequestAsk, { readonly kind: "vault" }>;
 export type SecretAsk = Extract<RequestAsk, { readonly kind: "secret" }>;
 export type OriginAsk = Extract<RequestAsk, { readonly kind: "origin" }>;
 export type MirrorAsk = Extract<RequestAsk, { readonly kind: "mirror" }>;
-export type BoardAsk = Extract<RequestAsk, { readonly kind: "board" }>;
+type BoardAsk = Extract<RequestAsk, { readonly kind: "board" }>;
 
 export interface ArmedWake {
   readonly id: WakeId;

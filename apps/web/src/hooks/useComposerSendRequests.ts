@@ -82,9 +82,6 @@ export type ComposerSendOutcome =
 /** What the composer's send made of a request: its outcome, or not ready for it yet. */
 export type ComposerSendResult = ComposerSendOutcome | { readonly kind: "not-ready" };
 
-/** How long a request may wait for its conversation to take it before its asker hears it waits. */
-const REQUESTED_SEND_WAIT_MS = 60_000;
-
 const NOT_TAKEN = "Its conversation was not ready to send it.";
 const BROKE = "Something went wrong in its composer.";
 
@@ -96,24 +93,6 @@ interface Awaiting {
 }
 
 const awaiting = new Map<MessageId, Awaiting>();
-
-/**
- * What becomes of the requested send carrying `messageId`; asked before the request is filed. A
- * request still filed after `REQUESTED_SEND_WAIT_MS` is withdrawn and told its words wait; one
- * taken by then is told by its send.
- */
-export function sendOutcomeOf(messageId: MessageId): Promise<ComposerSendOutcome> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      const entry = awaiting.get(messageId);
-      if (entry === undefined) return;
-      entry.expired = true;
-      if (useComposerDraftStore.getState().withdrawSendRequest(messageId))
-        tellSendOutcome(messageId, { kind: "waits", why: NOT_TAKEN });
-    }, REQUESTED_SEND_WAIT_MS);
-    awaiting.set(messageId, { resolve, timer, expired: false });
-  });
-}
 
 /** Tells whoever asked for the send carrying `messageId` what became of it; once, if anyone asked. */
 export function tellSendOutcome(messageId: MessageId, outcome: ComposerSendOutcome): void {

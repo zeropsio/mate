@@ -261,7 +261,7 @@ const NO_DETAIL_PROJECT = Atom.make<string | null>(null);
  * How long an action waits for the Mate it holds to connect before it is sent anyway: twice the
  * p90 of an open as measured (15 s), the bound a command waits for its capability too.
  */
-export const MATE_HOLD_WAIT_MS = 30_000;
+const MATE_HOLD_WAIT_MS = 30_000;
 
 /**
  * What an action's lease reaches: the stage's `hold`, and the Mates as the account's store holds
@@ -439,7 +439,7 @@ export type MateConnectTarget =
  * retryable verdict. An origin the inventory does not list yet is presence unknown too (§0A law
  * 3), never absence: the answer is retryable, and the organization named is read again.
  */
-export async function connectMate(input: {
+async function connectMate(input: {
   readonly environments: AccountEnvironments | null;
   readonly candidates: ReadonlyArray<Pick<ZeropsCandidate, "key" | "containerOrigin">>;
   readonly target: MateConnectTarget;

@@ -205,7 +205,7 @@ export function mergedChangesHere<
   return merged.filter((change) => change.repos.some(({ repo }) => runs.has(repo)));
 }
 
-export function deployTone(services: ReadonlyArray<EnvironmentServiceState>): GroupRowTone {
+function deployTone(services: ReadonlyArray<EnvironmentServiceState>): GroupRowTone {
   let seen: GroupRowTone = "neutral";
   let unresolved = false;
   for (const { deploy } of services) {

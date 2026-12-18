@@ -429,7 +429,7 @@ const pageQuery = (page: ZeropsDataConsolePage | undefined): Record<string, stri
  * refresh with two hops (`POST /api/refresh` then a fresh
  * `GET /api/services`), so it has no single route to name here.
  */
-export const routeRequest = (
+const routeRequest = (
   request: Exclude<ZeropsDataConsoleRequest, { readonly kind: "refresh" }>,
 ): RoutedRequest => {
   switch (request.kind) {

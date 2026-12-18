@@ -90,7 +90,7 @@ function mateCredential(
 const isConnectionBlockedError = Schema.is(ConnectionBlockedError);
 
 /** Region L as the supervisor publishes it; null for a block that names no reason. */
-export function linkPhaseOf(state: SupervisorConnectionState): LinkPhase | null {
+function linkPhaseOf(state: SupervisorConnectionState): LinkPhase | null {
   const hqWords =
     state.lastFailure?._tag === "ConnectionTransientError" ? state.lastFailure.hqWords : undefined;
   const unavailable = {

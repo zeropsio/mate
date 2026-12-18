@@ -495,7 +495,7 @@ function readToolFailureFromOutput(entry: WorkLogEntry, includeCommand: boolean)
 }
 
 /** True when a tool failed, including providers that put error output in `command`. */
-export function workEntryIndicatesToolFailure(entry: WorkLogEntry): boolean {
+function workEntryIndicatesToolFailure(entry: WorkLogEntry): boolean {
   return workEntryIndicatesToolFailureFromOutput(entry, true);
 }
 
@@ -516,7 +516,7 @@ export function workEntrySignalsSevereFailure(entry: WorkLogEntry): boolean {
 }
 
 /** Tool/command row completed without failure (blue check affordance). */
-export function workEntryIndicatesToolSuccess(entry: WorkLogEntry): boolean {
+function workEntryIndicatesToolSuccess(entry: WorkLogEntry): boolean {
   if (!workLogEntryIsToolLike(entry)) {
     return false;
   }

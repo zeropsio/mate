@@ -69,7 +69,7 @@ export function railDotWords(dot: RailDot): string {
  * The faces in the menu's order, one group per project in the order the projects come; a Mate the
  * menu has not drawn yet goes with its project, or last.
  */
-export function railGroups<M extends { readonly projectId: string; readonly groupId: string }>(
+function railGroups<M extends { readonly projectId: string; readonly groupId: string }>(
   mates: ReadonlyArray<M>,
   order: ReadonlyArray<string>,
 ): ReadonlyArray<ReadonlyArray<M>> {

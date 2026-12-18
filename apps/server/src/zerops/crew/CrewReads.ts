@@ -45,7 +45,7 @@ import {
 type CrewReadError = CrewShellError | CrewGitError;
 
 /** Your tree on a service: its branch (`null` when detached) and HEAD. */
-export interface Integration {
+interface Integration {
   readonly branch: string | null;
   readonly head: string;
 }

@@ -57,7 +57,7 @@ export interface AppStop extends AppLane {
   readonly port: number | null;
 }
 
-export interface AppRun extends AppLane {
+interface AppRun extends AppLane {
   readonly command: string;
   readonly port: number;
   readonly env?: Readonly<Record<string, string>> | undefined;

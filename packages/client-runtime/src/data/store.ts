@@ -37,7 +37,7 @@ import { graceSince, STREAM_POLICY, type StreamState } from "./streamMachine.ts"
 type StreamField = "phase" | "demanded" | "fault";
 
 /** A scope's membership as a reader sees it: listed ids, unproven departures and owner-proven exclusions. */
-export interface MembershipRead {
+interface MembershipRead {
   readonly coverage: Coverage;
   readonly ids: ReadonlyArray<string>;
   readonly unverified: ReadonlyArray<string>;
@@ -126,7 +126,7 @@ export function demandOf<Key, Value>(
   return made;
 }
 
-export interface AccountData {
+interface AccountData {
   readonly fact: <F extends Family>(
     family: F,
     id: string,

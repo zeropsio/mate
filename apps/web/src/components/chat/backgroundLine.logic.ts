@@ -228,7 +228,7 @@ export function jobsListStands(
 }
 
 /** Tasks that reported in, by task — the last word of each — as the line's items. */
-export function taskItems(entries: ReadonlyArray<WorkLogEntry>): ReadonlyArray<BackgroundItem> {
+function taskItems(entries: ReadonlyArray<WorkLogEntry>): ReadonlyArray<BackgroundItem> {
   const lastByTask = new Map<string, WorkLogEntry>();
   for (const entry of entries) lastByTask.set(entry.taskId ?? entry.id, entry);
   return [...lastByTask.values()].map((entry) => {

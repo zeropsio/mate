@@ -170,7 +170,7 @@ const STATE_ORDER = { live: 0, pending: 1, off: 2 } as const;
  * place runs it where it holds an address of that service, in any state. One address is marked as
  * where people open the place (`frontDoorAt`).
  */
-export function publicAddresses(
+function publicAddresses(
   project: ZeropsProject,
   services: ReadonlyArray<ServiceValue>,
   routings: ReadonlyArray<PublicRoutingValue>,

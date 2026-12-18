@@ -32,10 +32,9 @@ export class CommandRejected extends Schema.TaggedError<CommandRejected>()("Comm
 }
 
 /** `decide` threw: a bug, reported to the producer instead of killing the conversation's fiber. */
-export class EngineDecideFailed extends Schema.TaggedError<EngineDecideFailed>()(
-  "EngineDecideFailed",
-  { cause: Schema.Defect() },
-) {}
+class EngineDecideFailed extends Schema.TaggedError<EngineDecideFailed>()("EngineDecideFailed", {
+  cause: Schema.Defect(),
+}) {}
 
 export type Accepted = Extract<CommandResult, { _tag: "Accepted" }>;
 export type StepFailure = EngineStoreError | EngineDecideFailed;

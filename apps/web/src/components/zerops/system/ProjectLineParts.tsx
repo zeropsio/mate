@@ -65,7 +65,7 @@ const WORD_TONE: Record<NonNullable<LineWord["tone"]> | "none", string> = {
 const STRONG =
   "font-medium text-foreground/82 in-[a:hover]:underline in-[a:hover]:underline-offset-2";
 
-export function Words({ words }: { readonly words: ReadonlyArray<LineWord> }) {
+function Words({ words }: { readonly words: ReadonlyArray<LineWord> }) {
   return (
     <>
       {words.map((word, index) => (
@@ -81,7 +81,7 @@ export function Words({ words }: { readonly words: ReadonlyArray<LineWord> }) {
   );
 }
 
-export const textOf = (words: ReadonlyArray<LineWord>) => words.map((word) => word.text).join("");
+const textOf = (words: ReadonlyArray<LineWord>) => words.map((word) => word.text).join("");
 
 /**
  * A column is a station and the segment after it; the last is a station alone. The columns'
@@ -101,8 +101,7 @@ export const STATION_NAME =
   "max-w-[calc(100%-18px)] justify-self-start truncate text-body font-semibold text-foreground @max-[700px]/line:max-w-[calc(100%-8px)]";
 
 /** A count's words, or what a station is: caption type cut to its one line. */
-export const LINE_WORDS =
-  "block h-4 max-w-full min-w-0 truncate text-caption text-muted-foreground";
+const LINE_WORDS = "block h-4 max-w-full min-w-0 truncate text-caption text-muted-foreground";
 /** What the line says in full; compact (under 700 px of its own width) its short form instead. */
 const LINE_FULL = "@max-[700px]/line:hidden";
 const LINE_SHORT = "hidden @max-[700px]/line:block";

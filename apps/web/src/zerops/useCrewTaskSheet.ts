@@ -50,8 +50,6 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
-export type { CrewmateFace };
-
 /** What a crew piece's sheet shows, once its crew has been read. */
 export interface CrewTaskSheet {
   readonly task: CrewTask;

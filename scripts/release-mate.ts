@@ -93,7 +93,7 @@ function bumpVersion(json: string, from: string, to: string): string {
 const NOTES_LOG_FORMAT = "%x1e%s%x1f%b";
 
 /** One line per first-parent commit: a merged PR as its number and title, a pushed commit as its subject. */
-export function releaseNotes(log: string): string {
+function releaseNotes(log: string): string {
   return log
     .split("\x1e")
     .filter((record) => record.trim() !== "")
@@ -106,7 +106,7 @@ export function releaseNotes(log: string): string {
     .join("\n");
 }
 
-export function releaseMessage(version: string, notes: string): string {
+function releaseMessage(version: string, notes: string): string {
   return `chore(release): mate ${version}\n\n${notes}`;
 }
 

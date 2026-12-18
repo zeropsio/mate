@@ -162,7 +162,7 @@ export const make = (store: ThreadFileWritesStore): ThreadFileWrites["Service"] 
  * calls' own records, kept beside their items (`MateEngine.callData`). The thread is the
  * conversation, a call its item.
  */
-export const makeEngineStore = (engine: MateEngineService): ThreadFileWritesStore => ({
+const makeEngineStore = (engine: MateEngineService): ThreadFileWritesStore => ({
   completedWrites: (threadId, path) =>
     Effect.map(engine.callData(ConversationId.make(threadId), { naming: path }), (rows) =>
       rows.map((row) => ({

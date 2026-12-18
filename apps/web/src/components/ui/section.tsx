@@ -307,4 +307,4 @@ function PageLink({
   );
 }
 
-export { PageLink, Section, SectionHeader, SectionLink };
+export { PageLink, Section, SectionHeader };

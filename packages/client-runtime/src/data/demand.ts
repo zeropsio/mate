@@ -117,7 +117,7 @@ export function makeDetailDemands(options: {
 export const ORGANIZATION_SEARCH_LIMIT = 2000;
 
 /** The Zerops registrations for the organization's navigation and the details demanded now. */
-export function zeropsRegistrations(
+function zeropsRegistrations(
   families: ReadonlyArray<AnyFamilySpec>,
   orgId: string,
   details: ReadonlyArray<DetailDemand>,

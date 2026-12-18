@@ -36,7 +36,7 @@ const CHECK_RELAY_LIMIT = Duration.hours(2);
 const MAX_ERROR_LENGTH = 300;
 
 /** What the card reads of a stand-up: `payload.zeropsStandUp`. */
-export interface StandUpProgress {
+interface StandUpProgress {
   readonly phase: string;
   readonly state: string;
   readonly services: ReadonlyArray<{

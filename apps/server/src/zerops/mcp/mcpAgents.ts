@@ -118,8 +118,6 @@ export class McpConfigUnsupported extends Error {
   }
 }
 
-export type { McpServerNeeds };
-
 /** An agent's config writer; what it can't use is the contracts' one table (`mcpAgentCannot`). */
 type AgentWriter = Omit<McpAgentStore, "cannot">;
 
