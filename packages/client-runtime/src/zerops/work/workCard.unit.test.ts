@@ -530,8 +530,8 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | meter: facts.checkUsualMs !== undefined || total > 1, → meter: true,
-it("WSA196: A running check's bar is paced by its application's usual check time where one is measured, counts its parts where it has several, and is not drawn for one part with nothing to pace it; breaks: a nine-minute build shows a bar that sits empty the whole time", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | meter: facts.checkUsualMs !== undefined, → meter: true,
+it("WSA196: A running check's bar is paced by its application's usual check time where one is measured, and is not drawn without one, however many parts it builds: a first build shows its clock alone; breaks: a nine-minute build shows a bar that sits empty the whole time, or one that jumps part by part", () => {
   const runOf = (parts: number, checkUsualMs: number | undefined) => {
     const record: WorkChangeRecord = {
       acceptedVersion: { acceptedAt: "2026-12-10T06:59:34Z" },
@@ -571,7 +571,7 @@ it("WSA196: A running check's bar is paced by its application's usual check time
   expect([runOf(1, 570_000), runOf(1, undefined), runOf(2, undefined)]).toEqual([
     { meter: true, usualMs: 570_000 },
     { meter: false, usualMs: undefined },
-    { meter: true, usualMs: undefined },
+    { meter: false, usualMs: undefined },
   ]);
 });
 
@@ -616,7 +616,10 @@ it("WSA177: A running Preview check names each part as people read it, its stage
       { part: "apistage", phase: "deploy", state: "passed" },
       { part: "webstage", phase: "build", state: "started" },
     ]),
-  ]).toEqual([["Building the Preview"], ["Building api · 1 of 2", "Building web · 2 of 2"]]);
+  ]).toEqual([
+    ["Building the Preview"],
+    ["Building api, web · 1 of 2", "Building api, web · 2 of 2"],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | const merges = process.step.cell === "C2"; → const merges = false;
@@ -662,7 +665,7 @@ it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and me
   ] as const;
   expect([runOf("C2", one), runOf("C2", two), runOf("C1", one)]).toEqual([
     ["Building the Preview, then it merges"],
-    ["Building api · 1 of 2, then it merges", "Building web · 2 of 2, then it merges"],
+    ["Building api, web · 1 of 2, then it merges", "Building api, web · 2 of 2, then it merges"],
     ["Building the Preview"],
   ]);
 });
@@ -1196,8 +1199,8 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
       told: false,
       changing: true,
       line: {
-        cause: "The check failed: 2 tests failed.",
-        said: "Lark is fixing it.",
+        cause: "The check failed: 2 tests failed",
+        said: "Lark is fixing it",
         working: true,
       },
       word: { cause: "Check failed,", said: "Lark is fixing it", working: true },
@@ -1207,8 +1210,8 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
       told: true,
       changing: true,
       line: {
-        cause: "The check failed: 2 tests failed.",
-        said: "Lark is fixing it.",
+        cause: "The check failed: 2 tests failed",
+        said: "Lark is fixing it",
         working: true,
       },
       word: { cause: "Check failed,", said: "Lark is fixing it", working: true },
@@ -1217,7 +1220,7 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
     {
       told: false,
       changing: false,
-      line: { cause: "The check failed: 2 tests failed." },
+      line: { cause: "The check failed: 2 tests failed" },
       word: { cause: "Check failed: 2 tests failed" },
       presses: ["Ask Lark to fix it"],
     },
@@ -1228,7 +1231,7 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
 it("WSA-FAILWORD: A failed check's word, the one a row shows, says why without the files its reason lists, while its card's line keeps them; breaks: the Mate card's row shows a merge conflict's paths in place of the Draft's title", () => {
   const failed = CHANGE_CARD_WORDS.failed("merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx");
   expect(failed).toEqual({
-    line: "The check failed: merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx.",
+    line: "The check failed: merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx",
     word: "Check failed: merge conflict",
   });
 });
@@ -1548,15 +1551,15 @@ const pausedCard = (resumesAt: number | null) => {
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |                 : process.mateWait?.on === "resume" →                 : false
 it("WSA-WAITSRESUME: A ready Draft whose rework a usage limit paused waits until its Mate resumes, saying when where the limit says, with no Accept; breaks: a rework paused for hours offers its Draft's Accept, or reads as its Mate changing it while nothing runs", () => {
   expect([pausedCard(Date.parse("2026-12-06T19:00:00Z")), pausedCard(null)]).toEqual([
-    { line: "Waits until Lark resumes, 19:00.", presses: [] },
-    { line: "Waits until Lark resumes.", presses: [] },
+    { line: "Waits until Lark resumes, 19:00", presses: [] },
+    { line: "Waits until Lark resumes", presses: [] },
   ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |                       process.mateWait.at === null || process.mateWait.at <= reader.now →                       process.mateWait.at === null
 it("WSA-RESUMEPAST: A paused rework's Draft whose reset time has passed says only that it waits until its Mate resumes, naming no time; breaks: a Mate that has not come back yet reads as resuming at a time already gone", () => {
   expect(pausedCard(Date.parse("2026-12-06T16:00:00Z"))).toEqual({
-    line: "Waits until Lark resumes.",
+    line: "Waits until Lark resumes",
     presses: [],
   });
 });

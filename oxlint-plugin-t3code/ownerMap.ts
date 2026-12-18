@@ -233,12 +233,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // operation record, one display function words it at 0, 1 and 10 s, and a surface draws only
     // that view; it keeps no working flag and no failure words of its own.
     concept: "act state",
-    owner: [
-      `${PROJECTIONS}/act.ts`,
-      `${WEB}/zerops/act.ts`,
-      `${WEB}/zerops/previewStop.ts`,
-      `${WEB}/zerops/crew/crewAct.ts`,
-    ],
+    owner: [`${PROJECTIONS}/act.ts`, `${WEB}/zerops/act.ts`, `${WEB}/zerops/crew/crewAct.ts`],
     answer: [
       "actState",
       "ActState",
@@ -247,8 +242,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "actView",
       "ActView",
       "ActWords",
-      "usePreviewStop",
-      "PREVIEW_STOP_WORDS",
       "useCrewAct",
       "CrewAct",
       "CrewPressing",

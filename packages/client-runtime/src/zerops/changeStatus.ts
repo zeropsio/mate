@@ -1,10 +1,9 @@
 import { acceptedTime } from "./acceptedTime.ts";
-import type { HqChange, StopBuildPin } from "@t3tools/shared/hqChanges";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { buildProgress, previewBuildInProgress } from "./buildProgress.ts";
 import { buildWords, type BuildState, type PreviewBuildOrigin } from "./buildWords.ts";
-import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import {
   changeWorkStep,
@@ -127,8 +126,7 @@ export interface ChangeStatus {
   /** The version's acceptance receipt while the change is ready to merge. */
   readonly accepted?: string;
   readonly sentence: string;
-  readonly press?: "Review" | "View" | "Stop" | "See progress" | "See why";
-  readonly stop?: StopBuildPin;
+  readonly press?: "Review" | "View" | "See progress" | "See why";
 }
 
 const ON_PREVIEW = "on the Preview";
@@ -343,16 +341,6 @@ function workStatus(
   const preview = previewBuildState(change, step, facts, reader);
   if (preview !== undefined && change.state !== "closed") {
     const { origin, state: build } = preview;
-    const revision = change.revision;
-    const stop =
-      (build.kind === "building" || build.kind === "waiting") && facts?.presses.includes("stop")
-        ? stopPreviewBuildPin(
-            change.previewBuild,
-            revision === undefined || Object.keys(revision.heads).length === 0
-              ? undefined
-              : { expectedHeads: revision.heads, expectedText: revision.text },
-          )
-        : undefined;
     const input = {
       place: "preview",
       title: previewBuildTitle(change),
@@ -369,8 +357,7 @@ function workStatus(
       word,
       sentence: build.kind === "stopped" ? `"${title}" · ${words.line}` : words.line,
       ...(build.kind === "failed" ? { failureLabel: "Did not pass" } : {}),
-      press: stop !== undefined ? "Stop" : build.kind === "failed" || asks ? "Review" : "View",
-      ...(stop === undefined ? {} : { stop }),
+      press: build.kind === "failed" || asks ? "Review" : "View",
     };
   }
   const mergeable = MERGEABLE_CELLS.has(step.cell);

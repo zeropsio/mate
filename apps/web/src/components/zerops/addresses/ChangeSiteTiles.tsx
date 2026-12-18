@@ -79,21 +79,16 @@ interface Saying {
   /** How far its build has got, 0 to 1; none before the platform runs one. */
   readonly progress: number | undefined;
   readonly clock: string | undefined;
-  readonly failed: boolean;
 }
 
 /**
- * A tile's words after its name, quiet, or in the failed ink where it did not build; while the
- * platform builds it, the same meter and clock a check's row draws, the meter at a fixed width so
- * the tile holds its size as the build gets on.
+ * A tile's words after its name, quiet: its mark carries a failure's ink. While the platform
+ * builds it, the same meter and clock a check's row draws, the meter at a fixed width so the tile
+ * holds its size as the build gets on.
  */
 function TileWords({ saying }: { readonly saying: Saying }) {
   return (
-    <Text
-      className="flex min-w-0 items-center gap-2"
-      render={<span />}
-      variant={saying.failed ? "error" : "meta"}
-    >
+    <Text className="flex min-w-0 items-center gap-2" render={<span />} variant="meta">
       <span className="truncate">{saying.words}</span>
       {saying.progress === undefined ? null : (
         <span className="flex w-10 shrink-0">
@@ -108,10 +103,7 @@ function TileWords({ saying }: { readonly saying: Saying }) {
 }
 
 const sameSaying = (left: Saying | undefined, right: Saying): boolean =>
-  left?.words === right.words &&
-  left.progress === right.progress &&
-  left.clock === right.clock &&
-  left.failed === right.failed;
+  left?.words === right.words && left.progress === right.progress && left.clock === right.clock;
 
 /**
  * One part as a tile, the same button in every state: it opens the part beside the chat (waking it
@@ -128,13 +120,15 @@ function SiteTile({
   place,
   said = false,
 }: {
-  readonly part: ChangePart;
+  readonly part: TilePart;
   /** Where it runs: a Production part opens only in a new tab (`framedPlace`). */
   readonly place: ChangePlace;
   readonly said?: boolean | undefined;
 }) {
   const address = part.address === undefined ? undefined : { ...part.address, place };
-  const words = partTileWords(part, said);
+  // A part brought along unchanged stands back: no ground, its name in the line's ink.
+  const quiet = part.changed === false;
+  const words = partTileWords(part, said, quiet);
   // The platform ends a build a moment before its part opens: what it last said of it stands.
   const [lastBuild, setLastBuild] = useState(part.build);
   if (part.build !== undefined && part.build !== lastBuild) setLastBuild(part.build);
@@ -163,7 +157,6 @@ function SiteTile({
           words,
           progress: build === undefined ? undefined : progress,
           clock: build === undefined ? undefined : formatElapsed(nowMs - Date.parse(build.since)),
-          failed: part.mark === "failed",
         };
   // What it last said while it had nothing to open, whose room its words and ↗ take, folding.
   const waiting = address === undefined ? saying : undefined;
@@ -183,6 +176,7 @@ function SiteTile({
       held={address === undefined || room === undefined ? undefined : <TileWords saying={room} />}
       name={part.name}
       opens={opens}
+      quiet={quiet}
       tip={
         address === undefined ? undefined : (
           <>
@@ -199,7 +193,9 @@ function SiteTile({
       }
     >
       <PartMark part={part} />
-      <span className="truncate font-medium text-body">{part.name}</span>
+      <span className={cn("truncate text-body", quiet ? "text-muted-foreground" : "font-medium")}>
+        {part.name}
+      </span>
       {waiting === undefined ? null : <TileWords saying={waiting} />}
     </AddressTile>
   );
@@ -215,13 +211,16 @@ function SiteTile({
   );
 }
 
+/** A part as its tile draws it: a change's says whether the change changed it. */
+type TilePart = ChangePart & { readonly changed?: boolean };
+
 /** Parts as a row of tiles, wrapping as they come: a change's, or what a turn left running. */
 export function PartTiles({
   parts,
   place,
   said,
 }: {
-  readonly parts: ReadonlyArray<ChangePart>;
+  readonly parts: ReadonlyArray<TilePart>;
   readonly place: ChangePlace;
   /** The surface itself says what they wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
@@ -242,7 +241,7 @@ export function ChangeSiteTiles({
   said,
 }: {
   readonly place: ChangePlace;
-  readonly parts: ReadonlyArray<ChangePart>;
+  readonly parts: ReadonlyArray<TilePart>;
   /** Before the tiles: whose they are, where the surface does not say it. */
   readonly lead?: ReactNode;
   /** The surface itself says what its parts wait for: its check's row, or the line that it failed. */

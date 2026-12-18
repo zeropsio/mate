@@ -516,7 +516,7 @@ function standingSheetWords(
       return {
         title,
         detail: missedFirst(status.sentence),
-        button: status.press === "Stop" ? status.press : "View",
+        button: "View",
       };
     case "D6":
       return failure(true);

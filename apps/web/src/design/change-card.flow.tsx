@@ -12,7 +12,8 @@ import states from "./change-card.states";
 
 /** Dana reads every state at 16:40, so its clock reads the same on every look. */
 const reader = readerAt("16:40");
-const work = { process: "work", mate: lark, owner: dana } as const;
+/** HQ offers Dana its Send back on each of its Drafts and accepted changes: Ask Lark to change it. */
+const work = { process: "work", mate: lark, owner: dana, maySendBack: true } as const;
 const TITLE = "Simple weather dashboard";
 const NUMBER = 2;
 const you = { kind: "person", person: dana } as const;
@@ -81,12 +82,14 @@ const placedSites = (
   place: "draft" | "preview",
   changed: ReadonlyArray<ChangePart>,
   unchanged: ReadonlyArray<ChangePart>,
+  version?: number,
 ): ChangeCardLinks => ({
   kind: "copy",
   place,
+  ...(version === undefined ? {} : { version }),
   parts: [
-    ...changed.map((one) => ({ ...one, changed: true })),
     ...unchanged.map((one) => ({ ...one, changed: false })),
+    ...changed.map((one) => ({ ...one, changed: true })),
   ],
 });
 /** Parts a change changed in one place, with none running as on main beside them. */
@@ -96,12 +99,30 @@ const changedIn =
     placedSites(place, parts, []);
 const inDraft = changedIn("draft");
 const inPreview = changedIn("preview");
-/** Its preview's build under way, or the part that did not build: one tile of it. */
-const ofBuild = (kind: "building" | "failed", one: ChangePart): ChangeCardLinks => ({
+/**
+ * Its preview's build under way, or done with a part that did not build: every part in its seat,
+ * the entry part that comes along unchanged first, none a link yet.
+ */
+const ofBuild = (
+  kind: "building" | "failed",
+  unchanged: ChangePart,
+  changed: ChangePart,
+  version = 1,
+): ChangeCardLinks => ({
   kind,
   place: "preview",
-  parts: [{ ...one, changed: true }],
+  version,
+  parts: [
+    { ...unchanged, changed: false },
+    { ...changed, changed: true },
+  ],
 });
+/** The entry part `app` that comes along unchanged, and the `api` the change changed. */
+const APP_DEV = "appdev-a001-3000.prg1.zerops.app";
+const API_DEV = "apidev-a001-8080.prg1.zerops.app";
+const APP_PREVIEW = "appc2-a001-3000.prg1.zerops.app";
+const API_PREVIEW = "apic2-a001-8080.prg1.zerops.app";
+const OFF = { mark: "unknown", words: "" } as const;
 
 /** An address opens beside the conversation through the viewer's session: the state hands one in. */
 const signedIn = (state: CardState) => ({
@@ -166,7 +187,6 @@ function cardProps({
     onMinimised: nothing,
     onOpen: nothing,
     onPress: nothing,
-    onStop: nothing,
     process,
     reader,
     onRelated: nothing,
@@ -222,7 +242,7 @@ const githubDisconnected = (
 /** Its Accept's check failed; HQ asks Dana to have Lark fix it. */
 const failed = {
   ...work,
-  step: hqStep("making", "Preview build failed", { tone: "failed", waits: true }),
+  step: hqStep("checked", "Preview build failed", { tone: "failed", waits: true }),
   at: "checking",
   accepted: { by: dana, at: at("16:31") },
   check: [{ name: "app", state: "failed" }],
@@ -235,7 +255,20 @@ const failed = {
   },
 } as const satisfies WorkProcess;
 
-/** Accepted, its Preview beside its Draft: each part where it runs, the Draft's as the Mate's work. */
+/** Its preview's build failed and HQ told Lark: Lark on it, or about to be. */
+const buildFailed = (changing: boolean): WorkProcess => ({
+  ...work,
+  step: hqStep("checked", "Preview build failed", { tone: "failed" }),
+  at: "checking",
+  accepted: { by: dana, at: at("16:31") },
+  check: [
+    { name: "app", state: "done" },
+    { name: "api", state: "failed" },
+  ],
+  hold: { word: "Preview build failed", failed: true, who: you, told: true },
+  ...(changing ? { changing: true } : {}),
+});
+
 /** Behind main: Update and merge with Update Preview beside it for a merger, Update Preview alone for its author. */
 const behindMain = (merger: boolean): WorkProcess => ({
   ...checked,
@@ -308,7 +341,7 @@ export default defineFlow(states, {
     checking: {
       process: {
         ...work,
-        step: hqStep("making", "checking · 1 of 2", { tone: "busy" }),
+        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
@@ -321,7 +354,7 @@ export default defineFlow(states, {
     "checking-one": {
       process: {
         ...work,
-        step: hqStep("making", "checking", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:36") },
         check: [{ name: "app", state: "running" }],
@@ -332,7 +365,7 @@ export default defineFlow(states, {
     rechecking: {
       process: {
         ...work,
-        step: hqStep("making", "checking", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("15:10") },
         check: [{ name: "app", state: "running" }],
@@ -344,7 +377,7 @@ export default defineFlow(states, {
     "checking-first": {
       process: {
         ...work,
-        step: hqStep("making", "checking", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [{ name: "app", state: "running" }],
@@ -353,7 +386,30 @@ export default defineFlow(states, {
     checked: { process: checked },
     "try-draft": signedIn({
       process: ready,
-      facts: facts({ links: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app")) }),
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
+    }),
+    // Lark handed over version 2 after Dana's ask: its Draft again, its version named.
+    "try-draft-again": signedIn({
+      process: ready,
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)], 2),
+      }),
+    }),
+    // Lark works on it: Accept keeps its seat, dimmed, the reason beside it.
+    "try-changing": signedIn({
+      process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
+    }),
+    // Other work reached main and clashes with this Draft: Lark is fixing it, Accept stays lit.
+    "clash-draft": signedIn({
+      process: { ...ready, clashes: true },
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
     }),
     "try-draft-asleep": signedIn({
       process: ready,
@@ -361,23 +417,64 @@ export default defineFlow(states, {
         links: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", ASLEEP)),
       }),
     }),
+    // Its first build: no usual time yet, a clock only; each part keeps its seat, none a link.
     "try-checking": signedIn({
       process: {
         ...work,
-        step: hqStep("making", "checking · 2 of 4", { tone: "busy" }),
+        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
-          { name: "api", state: "done" },
-          { name: "admin", state: "running" },
-          { name: "worker", state: "queued" },
-          { name: "web", state: "queued" },
+          { name: "app", state: "running" },
+          { name: "api", state: "queued" },
         ],
       },
       facts: facts({
-        checkUsualMs: 300_000,
-        // While its preview builds, one tile of the build stands beside the check's row.
-        links: ofBuild("building", part("api", undefined, BUILDING)),
+        links: ofBuild(
+          "building",
+          part("app", undefined, BUILDING),
+          part("api", undefined, BUILDING),
+        ),
+      }),
+    }),
+    // A later build knows its usual length: a meter and a clock; the part that is built says so.
+    "try-building": signedIn({
+      process: {
+        ...work,
+        step: hqStep("checked", "checking · 2 of 2", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:38") },
+        check: [
+          { name: "app", state: "done" },
+          { name: "api", state: "running" },
+        ],
+      },
+      facts: facts({
+        checkUsualMs: 160_000,
+        links: ofBuild("building", part("app", undefined), part("api", undefined, BUILDING)),
+      }),
+    }),
+    // Other work reached main: its preview builds again on it by itself, Merge waits.
+    "try-rebuilding": signedIn({
+      process: {
+        ...work,
+        step: hqStep("checked", "checking", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("15:10") },
+        check: [
+          { name: "app", state: "running" },
+          { name: "api", state: "queued" },
+        ],
+        checkFrom: at("16:39"),
+        rebuilding: true,
+      },
+      facts: facts({
+        checkUsualMs: 120_000,
+        links: ofBuild(
+          "building",
+          part("app", undefined, BUILDING),
+          part("api", undefined, BUILDING),
+        ),
       }),
     }),
     "try-preview": signedIn({
@@ -385,9 +482,25 @@ export default defineFlow(states, {
       facts: facts({
         links: placedSites(
           "preview",
-          [part("api", "apic2-a001-8080.prg1.zerops.app")],
-          [part("web", "webc2-a001-3000.prg1.zerops.app", ASLEEP)],
+          [part("api", API_PREVIEW)],
+          [part("app", APP_PREVIEW, ASLEEP)],
+          1,
         ),
+      }),
+    }),
+    // Its preview's head clashes with today's main: Lark is fixing it, Merge waits.
+    "clash-review": signedIn({
+      // HQ asks nobody while Lark repairs it.
+      process: { ...checked, step: { ...checked.step, waits: false }, clashes: true },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
+      }),
+    }),
+    // Merge pressed: it runs in its seat, Ask steps away.
+    merging: signedIn({
+      process: { ...checked, merging: true },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
       }),
     }),
     "try-preview-building": signedIn({
@@ -428,10 +541,18 @@ export default defineFlow(states, {
         links: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", WAKING)),
       }),
     }),
+    // Its preview's api did not build: Lark is told at once; nothing is Dana's to press.
     "try-failed": signedIn({
-      process: checked,
+      process: buildFailed(false),
       facts: facts({
-        links: ofBuild("failed", part("api", undefined, FAILED)),
+        links: ofBuild("failed", part("app", undefined, OFF), part("api", undefined, FAILED)),
+      }),
+    }),
+    // The same card while Lark fixes it.
+    "try-fixing": signedIn({
+      process: buildFailed(true),
+      facts: facts({
+        links: ofBuild("failed", part("app", undefined, OFF), part("api", undefined, FAILED)),
       }),
     }),
     // Main moved since its Preview was built: a merger updates and merges in one press.
@@ -496,7 +617,7 @@ export default defineFlow(states, {
     "failed-told": {
       process: {
         ...work,
-        step: hqStep("making", "Preview build failed", { tone: "failed" }),
+        step: hqStep("checked", "Preview build failed", { tone: "failed" }),
         at: "checking",
         accepted: { by: dana, at: at("16:31") },
         check: [{ name: "app", state: "failed" }],
@@ -588,6 +709,43 @@ export default defineFlow(states, {
     },
     "minimised-changing": {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+      minimised: true,
+    },
+    "minimised-building": signedIn({
+      process: {
+        ...work,
+        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [
+          { name: "app", state: "running" },
+          { name: "api", state: "queued" },
+        ],
+      },
+      minimised: true,
+    }),
+    "minimised-fixing": signedIn({
+      process: buildFailed(true),
+      facts: facts({
+        links: ofBuild("failed", part("app", undefined, OFF), part("api", undefined, FAILED)),
+      }),
+      minimised: true,
+    }),
+    "minimised-clash-draft": { process: { ...ready, clashes: true }, minimised: true },
+    "minimised-clash-review": {
+      process: { ...checked, step: { ...checked.step, waits: false }, clashes: true },
+      minimised: true,
+    },
+    "minimised-merging": { process: { ...checked, merging: true }, minimised: true },
+    "minimised-live": {
+      process: {
+        ...work,
+        step: hqStep("live", "live in v0.2.0"),
+        at: "live",
+        inMainAt: at("16:31"),
+        live: { tag: "v0.2.0" },
+      },
+      facts: facts({ production: true }),
       minimised: true,
     },
     "minimised-making": { process: makingIt, minimised: true, making: REQUEST },

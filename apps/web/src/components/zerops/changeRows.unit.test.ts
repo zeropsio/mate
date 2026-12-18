@@ -19,8 +19,8 @@ import {
 } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "Review" : (askToMerge?.label ?? button);
-it("MN314: The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = askToMerge?.label ?? button; → const label = askToMerge?.label ?? "Review";
+it("MN314: The turn result shows the reported Preview build progress with View.", () => {
   const { facts, outcome } = previewBuildingReport;
   const change = facts.changes.reading.changes[0]!;
   const build = change.previewBuild;
@@ -33,7 +33,6 @@ it("MN314: The turn result shows the reported Preview build progress with Stop a
           place: "preview",
           kind: "building",
           build: { progress: { number: 1, total: 3 } },
-          stop: { buildId: build.id },
         },
       },
       action: {

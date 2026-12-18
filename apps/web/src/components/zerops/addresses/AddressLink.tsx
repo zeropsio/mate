@@ -55,6 +55,7 @@ function TileOpening({
   tip,
   words,
   held,
+  quiet,
 }: {
   readonly address: AddressToOpen;
   readonly name: string;
@@ -62,6 +63,7 @@ function TileOpening({
   readonly tip: ReactNode;
   readonly words: ReactNode;
   readonly held: ReactNode;
+  readonly quiet: boolean;
 }) {
   const beside = useAddressOpening(address);
   return (
@@ -75,7 +77,7 @@ function TileOpening({
                 className="absolute inset-0 size-full"
                 render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
                 size="sm"
-                variant="secondary"
+                variant={quiet ? "outline" : "secondary"}
               />
             ) : (
               <Button
@@ -83,7 +85,7 @@ function TileOpening({
                 className="absolute inset-0 size-full"
                 onClick={beside}
                 size="sm"
-                variant="secondary"
+                variant={quiet ? "outline" : "secondary"}
               />
             )
           }
@@ -154,6 +156,7 @@ export function AddressTile({
   tip,
   words,
   held,
+  quiet = false,
   children,
   ...data
 }: {
@@ -172,6 +175,8 @@ export function AddressTile({
   readonly words?: ReactNode;
   /** What it said while it waited, once its address arrived: its room folds away under the ↗. */
   readonly held?: ReactNode;
+  /** It stands back (`outline`): a part brought along unchanged beside those a change changed. */
+  readonly quiet?: boolean | undefined;
   /** What the tile shows: how the part stands and its name. */
   readonly children: ReactNode;
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
@@ -191,6 +196,7 @@ export function AddressTile({
           held={held}
           name={name}
           opens={opens}
+          quiet={quiet}
           tip={tip}
           words={words}
         />

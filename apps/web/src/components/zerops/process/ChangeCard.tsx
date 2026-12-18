@@ -51,10 +51,11 @@ import {
   ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
+  CircleDashedIcon,
   EllipsisIcon,
   QuoteIcon,
-  SquareIcon,
   SquareKanbanIcon,
+  XIcon,
 } from "lucide-react";
 import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -62,8 +63,8 @@ import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Dot } from "~/components/ui/dot";
-import { Failure } from "~/components/ui/failure";
 import { Group } from "~/components/ui/group";
 import {
   Menu,
@@ -75,11 +76,12 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { Progress } from "~/components/ui/progress";
+import { Spinner } from "~/components/ui/spinner";
 import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
-import type { ActView } from "~/zerops/act";
+import { cardLinksLead } from "@t3tools/client-runtime/zerops/changeSites";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import {
   type CrewCardAct,
@@ -121,9 +123,6 @@ export interface ChangeCardProps {
   /** Opens the change's detail. */
   readonly onOpen: () => void;
   readonly onPress: (act: ProcessAct) => void;
-  readonly onStop?: (() => void) | undefined;
-  /** The Stop as an act (`actView`): its words, its hold, its wait cue and the line under it. */
-  readonly stopAct?: ActView | undefined;
   readonly onCopyLink?: (() => void) | undefined;
   /** Drop's confirmation, where HQ offers the reader Drop. */
   readonly onDrop?: (() => void) | undefined;
@@ -377,16 +376,31 @@ function CardWords({
       {words.cause === undefined ? null : (
         <span className="text-status-failed-text">{words.cause}</span>
       )}
-      {words.said === undefined ? null : (
+      {words.flag === undefined ? null : (
         <span className="inline-flex min-w-0 items-center gap-1.5">
+          <XIcon aria-hidden="true" className="size-3.5 shrink-0 text-status-failed" />
+          <span className="min-w-0 truncate">{words.flag}</span>
+        </span>
+      )}
+      {words.said === undefined ? null : (
+        <span
+          className={cn(
+            "inline-flex min-w-0 items-center gap-1.5",
+            words.flag !== undefined && "ms-1",
+          )}
+        >
           {words.person === undefined ? null : (
             <PersonAvatar name={words.person.name} picture={words.person.picture} size={16} />
           )}
-          {words.working === true ? (
+          {/* The glyph a running build's row wears. */}
+          {words.building === true ? (
+            <CircleDashedIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+          ) : null}
+          {words.working === true || words.told === true ? (
             <MateFace
               shape={(words.face ?? mate).shape}
               size={16}
-              state="working"
+              state={words.working === true ? "working" : "idle"}
               tint={(words.face ?? mate).tint}
             />
           ) : null}
@@ -398,6 +412,10 @@ function CardWords({
     </>
   );
 }
+
+/** HQ's ask shows while nobody is at it: not while its Mate changes it, nor while Merge runs. */
+const mayWait = (model: ChangeCardModel): boolean =>
+  !model.mateAtIt && model.seat?.pending !== true;
 
 /**
  * The reader's mark in words (`WaitsOnYou`), where the work waits on them: the one label the
@@ -441,7 +459,7 @@ function MinimisedCard({
   const held = press === undefined ? undefined : heldOf?.(press.act);
   const line = said ?? (held === undefined ? undefined : { line: held, failed: false });
   const tone = crew?.failed === true ? "failed" : glyphTone(model.tone);
-  const yours = leads ? crew.waits : waits === true && !model.mateAtIt;
+  const yours = leads ? crew.waits : waits === true && mayWait(model);
   return (
     <Card data-change-card="minimised" picked={picked} variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
@@ -512,6 +530,13 @@ function MinimisedCard({
             </TooltipTrigger>
             <TooltipPopup>{crewPress.does}</TooltipPopup>
           </Tooltip>
+        )}
+        {/* Merge running keeps its seat on the row too. */}
+        {press !== undefined || model.seat?.pending !== true ? null : (
+          <Button disabled size="xs" variant="primary">
+            <Spinner />
+            {model.seat.label}
+          </Button>
         )}
         {press === undefined ? null : (
           <Tooltip disabled={press.tip === undefined}>
@@ -769,8 +794,6 @@ function OpenCard({
   onMinimised,
   onOpen,
   onPress,
-  onStop,
-  stopAct,
   onCopyLink,
   onDrop,
   onRelated,
@@ -793,6 +816,9 @@ function OpenCard({
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
   const leads = crew?.leads === true;
   const run = leads ? (crew.progress ?? undefined) : model.run;
+  // Where it last ran stands while its group folds away.
+  const [place, setPlace] = useState(model.links);
+  if (model.links !== undefined && model.links !== place) setPlace(model.links);
   const piecesShown = crew !== undefined && (pieces ?? crew.unfolds);
   const held = leads
     ? undefined
@@ -809,7 +835,24 @@ function OpenCard({
     (!leads && model.relation !== undefined) ||
     (!leads && model.mainFailed !== undefined) ||
     run !== undefined ||
-    (!leads && model.presses.length > 0);
+    (!leads && (model.presses.length > 0 || model.seat !== undefined));
+  // Its build as one line, as tall as the presses beside it: the clock runs from its start.
+  const progress = (shown: NonNullable<typeof run>) => (
+    <Progress
+      at={shown.at}
+      className="min-w-0"
+      identity={shown.label}
+      label={shown.label}
+      meter={shown.meter}
+      nowMs={nowMs}
+      paceMs={shown.usualMs ?? null}
+      size="inline"
+      startedAtMs={shown.startedAt === undefined ? null : Date.parse(shown.startedAt)}
+      steps={shown.steps}
+    />
+  );
+  // A press stands in the seat: what it waits for keeps a step apart from it.
+  const seated = !leads && (model.presses.length > 0 || model.seat !== undefined);
   const menu = crew?.menu ?? [];
   // The crew's one line stands on the card: its pieces open under it.
   const lined =
@@ -881,7 +924,7 @@ function OpenCard({
             tips={model.tips}
             tone={crew?.failed === true ? "failed" : model.tone}
             toward={shown?.toward}
-            waits={leads ? crew.waits : waits && !model.mateAtIt}
+            waits={leads ? crew.waits : waits && mayWait(model)}
           />
           {/* Who does it, where solo work shows its Mate: the crew's one line, its pieces under it. */}
           {/* A card with no crew to draw (none stands, the person has yet to pick) holds no room for one. */}
@@ -899,83 +942,74 @@ function OpenCard({
         {crew === undefined || crew.lineUp === null ? null : <CrewProposed crew={crew} />}
         {/* With no line of the crew's to stand under, the reader's part follows who would do it. */}
         {turn && !lined ? yours : null}
-        {/* Where it runs, a group of its own: the parts to open, before what happens next. */}
-        {model.links === undefined ? null : (
-          <ChangeSiteTiles
-            parts={model.links.parts}
-            place={model.links.place}
-            said={
-              run !== undefined || model.mainFailed !== undefined || model.links.kind === "failed"
-            }
-          />
-        )}
-        {/* What happens next, a group of its own. */}
+        {/* Where it runs, a group of its own: which copy, then a tile for each of its parts. */}
+        {/* At its merge the group folds away, the card's one change of height; its gap folds with it. */}
+        <div className={cn("min-w-0", hasNext && "-mb-5")}>
+          <Collapsible open={model.links !== undefined}>
+            {place === undefined ? null : (
+              <CollapsiblePanel>
+                <div
+                  className={cn("grid min-w-0 gap-2", hasNext && "pb-5")}
+                  data-change-place={place.kind}
+                >
+                  <Text render={<span />} variant="meta">
+                    {cardLinksLead(place, mate.name)}
+                  </Text>
+                  <ChangeSiteTiles
+                    parts={place.parts}
+                    place={place.place}
+                    said={place.kind !== "copy"}
+                  />
+                </div>
+              </CollapsiblePanel>
+            )}
+          </Collapsible>
+        </div>
+        {/* What happens next, a group of its own: the stop's press keeps one seat, its ask beside it, then what it waits for. */}
         {!hasNext ? null : (
           <div className="grid min-w-0 content-start gap-2.5">
             {!leads ? null : <CrewWords crew={crew} />}
-            {leads || model.line === undefined || run !== undefined ? null : (
-              <Text
-                className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
-                render={<div />}
-                variant="remark"
-              >
-                <CardWords mate={mate} words={model.line} />
-              </Text>
-            )}
             {leads || model.relation === undefined ? null : (
               <RelationNote onRelated={onRelated} relation={model.relation} />
             )}
             {leads || model.mainFailed === undefined ? null : (
               <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />
             )}
-            {/* One line as tall as the presses it takes the place of: the card keeps its height. */}
-            {run === undefined ? null : (
-              <div className="flex min-h-8 min-w-0 items-center gap-4">
-                <Progress
-                  at={run.at}
-                  className="min-w-0"
-                  estimateMs={run.usualMs ?? null}
-                  identity={run.label}
-                  label={run.label}
-                  meter={run.meter}
-                  nowMs={nowMs}
-                  size="inline"
-                  startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
-                  steps={run.steps}
-                />
-                {leads || onStop === undefined || !model.stoppable ? null : (
-                  <Text className="flex shrink-0 items-center" render={<span />} variant="remark">
-                    <InlineButton disabled={stopAct?.busy} onClick={onStop} tone="muted">
-                      <SquareIcon
-                        className={cn("fill-current", stopAct?.cue && "animate-clock-breathe")}
-                      />{" "}
-                      {stopAct?.word ?? CHANGE_CARD_WORDS.stop}
-                    </InlineButton>
+            {!leads || run === undefined ? null : progress(run)}
+            {!leads || turn ? null : <CrewPresses actions={crewActions} crew={crew} />}
+            {leads ? null : (
+              <div
+                className="flex min-h-8 min-w-0 flex-wrap items-center gap-2"
+                data-change-seat=""
+              >
+                {model.seat === undefined ? null : <SeatPress seat={model.seat} />}
+                {model.presses.length === 0 ? null : (
+                  <CardPresses
+                    at={model.at}
+                    names={model.tips.map((tip) => tip.name)}
+                    disabled={pressing}
+                    heldOf={heldOf}
+                    number={number}
+                    onHover={setHovered}
+                    onPress={(press) => onPress(press.act)}
+                    presses={model.presses}
+                  />
+                )}
+                {run === undefined ? null : (
+                  <span className={cn("flex min-w-0", seated && "ms-2")}>{progress(run)}</span>
+                )}
+                {model.line === undefined || run !== undefined ? null : (
+                  <Text
+                    className={cn(
+                      "flex min-w-0 items-center gap-x-1.5 gap-y-0.5",
+                      seated && "ms-2",
+                    )}
+                    render={<div />}
+                    variant="remark"
+                  >
+                    <CardWords mate={mate} words={model.line} />
                   </Text>
                 )}
-              </div>
-            )}
-            {/* The Stop's own line: its failure where it was pressed, or what is known of it. */}
-            {leads || stopAct === undefined ? null : stopAct.failure !== null ? (
-              <Failure cause={stopAct.failure} role="status" size="line" />
-            ) : stopAct.line === null ? null : (
-              <Text role="status" variant="remark">
-                {stopAct.line}
-              </Text>
-            )}
-            {!leads || turn ? null : <CrewPresses actions={crewActions} crew={crew} />}
-            {leads || model.presses.length === 0 ? null : (
-              <div className="flex flex-wrap gap-2">
-                <CardPresses
-                  at={model.at}
-                  names={model.tips.map((tip) => tip.name)}
-                  disabled={pressing}
-                  heldOf={heldOf}
-                  number={number}
-                  onHover={setHovered}
-                  onPress={(press) => onPress(press.act)}
-                  presses={model.presses}
-                />
               </div>
             )}
             {turn || line === undefined ? null : <PressLine said={line} />}
@@ -1056,6 +1090,19 @@ function CardMenu({
         )}
       </MenuPopup>
     </Menu>
+  );
+}
+
+/**
+ * The stop's press while nothing of the reader's stands in its seat: dimmed while it waits (its
+ * words beside it say for what), or running in place once pressed, its spinner leading.
+ */
+function SeatPress({ seat }: { readonly seat: NonNullable<ChangeCardModel["seat"]> }) {
+  return (
+    <Button disabled size="md" variant={seat.pending ? "primary" : "secondary"}>
+      {seat.pending ? <Spinner /> : null}
+      {seat.label}
+    </Button>
   );
 }
 
@@ -1676,7 +1723,7 @@ export function ChangeCardExpanded({
         tips={model.tips}
         tone={model.tone}
         toward={pressing ? undefined : hovered?.toward}
-        waits={waits && !model.mateAtIt}
+        waits={waits && mayWait(model)}
       />
       {note}
       {model.mainFailed === undefined ? null : (

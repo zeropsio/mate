@@ -6,9 +6,9 @@
  * chapter. Dropped, it stays as the ended row (`EndedChangeCard`), which opens its sheet; carried by
  * another's landing, the ended row says "Merged with #N" and opens that one's. Its moment is the one its turn's result read (`changeRow`), the one its task's head
  * stands at, with the crew that built it; a press runs where the review sheet
- * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Stop as the Preview build's stop,
- * Close and Drop on the review's confirmation, "Ask <Mate> to change it" written into this
- * conversation's composer, unsent, and Reconnect GitHub to where the sheet's own goes. A Draft
+ * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Close and Drop on the review's
+ * confirmation, "Ask <Mate> to change it" as HQ's Send back, then this conversation's composer
+ * aimed at the change, and Reconnect GitHub to where the sheet's own goes. A Draft
  * that carries a builder's own piece stands in the builder's conversation as the same card
  * (`piece`), named after the builder who built it, its steps in its side panel.
  */
@@ -59,7 +59,6 @@ import { drawsChangeCard } from "./drawnWork";
 import { pressDraft } from "./pressDraft";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
-import { usePreviewStop } from "../../zerops/previewStop";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
@@ -232,7 +231,8 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
 
 /**
  * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`CARD_PRESSES`
- * maps each act to HQ's), Stop, Drop, "Ask <Mate> to change it", its live site and Reconnect GitHub.
+ * maps each act to HQ's), Drop, "Ask <Mate> to change it", its live site, its release and Reconnect
+ * GitHub.
  */
 
 function useChangePresses({
@@ -250,8 +250,6 @@ function useChangePresses({
   const askMate = useAskMate();
   const navigate = useNavigate();
   const mateSettings = useMateSettingsLocation(link.appId, mateProjectId);
-  const pin = change.status.stop;
-  const stop = usePreviewStop(link, pin);
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
@@ -331,9 +329,6 @@ function useChangePresses({
     }
     if (CARD_PRESSES[act] !== undefined) return write(act);
     switch (act) {
-      case "stop-check":
-        if (stop === undefined) return openReview(target);
-        return stop.press();
       case "drop":
         return openReview(target, { confirmDrop: true });
       case "ask-to-fix":
@@ -371,8 +366,6 @@ function useChangePresses({
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
     onAct,
     fixMain,
-    canStop: stop !== undefined,
-    stopView: stop?.view,
   };
 }
 
@@ -615,7 +608,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, heldOf, said, mayDrop, onAct, fixMain, canStop, stopView } = useChangePresses({
+  const { pressing, heldOf, said, mayDrop, onAct, fixMain } = useChangePresses({
     card,
     change,
     mateProjectId,
@@ -635,8 +628,6 @@ function PressingChatChangeCard({
       onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={onAct}
-      onStop={canStop ? () => onAct("stop-check") : undefined}
-      stopAct={stopView}
       heldOf={heldOf}
       pressing={pressing !== undefined}
       process={process}
