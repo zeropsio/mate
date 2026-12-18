@@ -11,6 +11,8 @@ export type MessageDelivery =
   | { readonly kind: "taken"; readonly at: string }
   /** Steered into a run whose agent reports no pickup time. */
   | { readonly kind: "sent" }
+  /** Its steer did not reach the agent (refused) or may not have (unknown), with the driver's reason. */
+  | { readonly kind: "refused" | "unknown"; readonly why?: string }
   /** The agent moved it behind the run as another task (`queue_after_this`). */
   | { readonly kind: "moved" }
   /** Waiting in the engine's queue behind the run at work: sent so, or moved there by the agent. */
@@ -42,6 +44,31 @@ export function deliveryWords(
       return {
         line: "Sent during work",
         why: `${speaker}'s agent does not report when it reads a message sent during work.`,
+      };
+    case "refused":
+      return {
+        line:
+          delivery.why === undefined
+            ? `Not delivered to ${speaker}`
+            : `Not delivered: ${delivery.why}`,
+        why: [
+          `${speaker} did not get this message.`,
+          delivery.why,
+          "Send it again if you still want it.",
+        ]
+          .filter((part) => part !== undefined)
+          .join(" "),
+      };
+    case "unknown":
+      return {
+        line: `May not have reached ${speaker}`,
+        why: [
+          `Sending it broke off, so ${speaker} may or may not have it.`,
+          delivery.why,
+          "Send it again if the answer does not take it up.",
+        ]
+          .filter((part) => part !== undefined)
+          .join(" "),
       };
     case "moved":
       return { line: "Moved to its own task", why: separate };

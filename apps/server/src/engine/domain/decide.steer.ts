@@ -141,6 +141,13 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
     (run.trigger.kind === "person" && run.trigger.itemId === item.id)
   )
     throw new Rejected("run-not-running", "That message is not one sent into the running turn.");
+  // Stop means stop: a move arriving after it starts nothing. The message stays in the stopped
+  // turn, where the person sent it, to send again if they still want it.
+  if (run.stopAsked !== null)
+    throw new Rejected(
+      "run-not-running",
+      "The person stopped this turn: their message stays where they sent it and nothing runs after it.",
+    );
   const body = item.body;
   const queued = deriveItemId(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal), 1);
   const queuedRun = queueRun(b, {

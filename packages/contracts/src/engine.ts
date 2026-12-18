@@ -852,6 +852,8 @@ const itemBodyFields = {
       at: Schema.NullOr(Millis),
       /** Steered: when the agent's model took it, as its driver reported (Claude); absent until then. */
       takenAt: Schema.optionalKey(Millis),
+      /** Steered and refused or unknown: why its steer did not reach the agent, in the driver's words. */
+      why: Schema.optionalKey(Schema.String),
     }),
   },
   note: {

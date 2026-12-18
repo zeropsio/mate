@@ -26,7 +26,7 @@ import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow
 import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
-import type { RecordItem } from "./MessagesTimeline.logic";
+import type { PersonInto, RecordItem } from "./MessagesTimeline.logic";
 import { TimelineRowCtx } from "./timelineContext";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { YOU } from "../zerops/SidebarMateRow.logic";
@@ -78,11 +78,8 @@ function ReadYourMessage({ into, moved }: { readonly into?: SentInto; readonly m
   );
 }
 
-/** Where a message sent into the run stands: held by the running step, taken at a time, or sent. */
-type SentInto =
-  | { readonly kind: "waiting" }
-  | { readonly kind: "taken"; readonly at: string }
-  | { readonly kind: "sent" };
+/** Where a message sent into the run stands: held, taken at a time, sent, refused or unknown. */
+type SentInto = PersonInto;
 
 /**
  * A message the person sent into the running turn: one bubble in the card, where it was sent (R2),

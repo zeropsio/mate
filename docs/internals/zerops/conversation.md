@@ -193,6 +193,10 @@ where a test sentence names that row, and updates the row in the same commit.
   sent, never read. Hover or tap gives the line's reason in a sentence naming the Mate (#1042).
   _Why:_ "Sent" read as done while the message waited 40 s behind a step; the times had no who.
   _Held by:_ CS-SENT-INTO, CS-DELIVERY-WHY, PJ-STEER-TAKEN, ED-STEER-TAKEN, PU-STEER-TAKEN
+- A message whose steer did not reach the agent says "Not delivered: <reason>" in the driver's
+  words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
+  or sent. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
+  came. _Held by:_ CS-NOT-DELIVERED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY
 - The agent's reply to a mid-turn message is its next public note after it: the steer note asks
   the agent to answer in words before its next tool call, and nothing enforces it. An agent that
   answers only in thinking shows no reply under the bubble; the run's answer still comes at its end
@@ -201,6 +205,10 @@ where a test sentence names that row, and updates the row in the same commit.
   says "Moved to its own task" and its copy waits after the card as Queued, "queued by <Mate>",
   then runs as its own turn (R6). _Why:_ Another task answered inside the running one muddled both.
   _Held by:_ ED-REQUEUE, PJ-MOVED-BY-AGENT, CS-DELIVERY-WHY
+- Stop means stop: a queue_after_this arriving after the person stopped the turn is refused, nothing
+  runs after the turn, and the message stays in the stopped turn where the person sent it.
+  _Why:_ A late move started the moved task after the person had stopped the Mate.
+  _Held by:_ ED-REQUEUE-STOPPED
 - A closed card keeps one line per message sent into its run, with its time, the moved ones left
   out; a press opens the work at that message (R5). _Why:_ Folded, the person's own words vanished
   from the conversation. _Held by:_ CS-JOINED-LINES

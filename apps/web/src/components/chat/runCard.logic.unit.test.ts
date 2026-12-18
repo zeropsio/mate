@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { deliveryWords } from "./deliveryWords.logic";
 import { stepOf, type WorkStep } from "~/zerops/runSteps/steps";
 import {
   joinedLinesOf,
@@ -131,6 +132,20 @@ it("CS-SENT-INTO: A message sent into a working run says where it stands from th
   // An agent with no pickup signal (OpenCode, Codex steering): no takenAt ever.
   expect(sentInto({}, true)).toEqual({ kind: "waiting" });
   expect(sentInto({}, false)).toEqual({ kind: "sent" });
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (not !== undefined) → if (not === null)
+it("CS-NOT-DELIVERED: A message whose steer did not reach the agent says so with the driver's reason, live or after, and one of unknown arrival says it may not have reached the agent; neither says the agent reads it; breaks: a refused message reads as waiting for the Mate or as sent", () => {
+  const refused = sentInto({ notDelivered: { state: "refused", why: "The session ended." } }, true);
+  expect(refused).toEqual({ kind: "refused", why: "The session ended." });
+  expect(sentInto({ notDelivered: { state: "unknown" } }, false)).toEqual({ kind: "unknown" });
+  const words = deliveryWords(refused!, "Ellis", (at) => at);
+  expect(words.line).toBe("Not delivered: The session ended.");
+  expect(words.why).toContain("Ellis did not get this message.");
+  const unknown = deliveryWords({ kind: "unknown" }, "Ellis", (at) => at);
+  expect(unknown.line).toBe("May not have reached Ellis");
+  for (const said of [words, unknown])
+    expect(`${said.line} ${said.why}`).not.toMatch(/reads it|Sent during work/);
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     item.message.movedBehind !== true →     true

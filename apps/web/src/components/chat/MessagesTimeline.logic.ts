@@ -5161,7 +5161,9 @@ function sameFold(a: FoldsFrom | undefined, b: FoldsFrom | undefined): boolean {
 export type PersonInto =
   | { readonly kind: "waiting" }
   | { readonly kind: "taken"; readonly at: string }
-  | { readonly kind: "sent" };
+  | { readonly kind: "sent" }
+  /** Its steer did not reach the agent (refused), or may not have (unknown): the driver's reason. */
+  | { readonly kind: "refused" | "unknown"; readonly why?: string };
 
 /**
  * A message's delivery in its run's card (R3), from the engine's record of when the agent's model
@@ -5170,13 +5172,26 @@ export type PersonInto =
  * once it ended untold (an agent that reports no pickup says no more than that).
  */
 export function sentInto(
-  message: { readonly queued?: boolean | undefined; readonly takenAt?: string | undefined },
+  message: {
+    readonly queued?: boolean | undefined;
+    readonly takenAt?: string | undefined;
+    readonly notDelivered?:
+      | { readonly state: "refused" | "unknown"; readonly why?: string | undefined }
+      | undefined;
+  },
   live: boolean,
 ): PersonInto | null {
   if (message.queued === true) return null;
+  // Refused or of unknown arrival: it says so, never that the agent reads it.
+  const not = message.notDelivered;
+  if (not !== undefined)
+    return not.why === undefined ? { kind: not.state } : { kind: not.state, why: not.why };
   if (message.takenAt !== undefined) return { kind: "taken", at: message.takenAt };
   return live ? { kind: "waiting" } : { kind: "sent" };
 }
+
+const intoWhy = (into: PersonInto | undefined): string | undefined =>
+  into?.kind === "refused" || into?.kind === "unknown" ? into.why : undefined;
 
 /** A card none of whose runs started: ended before it began (R8, a notice withdrawn while queued). */
 export const ranNone = (runs: ReadonlyArray<{ readonly startedAt: unknown }>): boolean =>
@@ -5202,7 +5217,8 @@ export function sameRecordItem(a: RecordItem, b: RecordItem): boolean {
         a.message === bp.message &&
         a.words === bp.words &&
         a.into?.kind === bp.into?.kind &&
-        (a.into?.kind !== "taken" || bp.into?.kind !== "taken" || a.into.at === bp.into.at)
+        (a.into?.kind !== "taken" || bp.into?.kind !== "taken" || a.into.at === bp.into.at) &&
+        intoWhy(a.into) === intoWhy(bp.into)
       );
     }
     default:

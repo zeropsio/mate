@@ -401,6 +401,38 @@ it("PJ-STEER-TAKEN: A message steered into a running turn carries the time its a
   expect(of("And the uptime")?.movedBehind).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(item.delivery.state === "refused" || item.delivery.state === "unknown" → ...(item.delivery.state === "never" || item.delivery.state === "unknown"
+it("PJ-STEER-REFUSED: A message whose steer never reached its agent carries refused with the driver's reason, one of unknown arrival carries unknown, and one steered carries neither; breaks: a refused message reads as waiting for the agent or as sent", () => {
+  const T = engineRun("thread-ada", 1).startedAt ?? 0;
+  const state = held({
+    runs: [engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null })],
+    items: [
+      personItem(run1, 1, "Survey the workspace", { at: T }),
+      personItem(run1, 2, "Use pnpm", {
+        at: T + 1_000,
+        delivery: { state: "refused", at: T + 2_000, why: "The session ended." } as never,
+      }),
+      personItem(run1, 3, "And the uptime", {
+        at: T + 3_000,
+        delivery: { state: "unknown", at: T + 4_000 },
+      }),
+      personItem(run1, 4, "How long?", {
+        at: T + 5_000,
+        delivery: { state: "steered", at: T + 5_000 },
+      }),
+    ],
+  });
+  const of = (text: string) =>
+    (
+      thread(state)?.messages.find((message) => message.text === text) as
+        | { readonly notDelivered?: unknown }
+        | undefined
+    )?.notDelivered;
+  expect(of("Use pnpm")).toEqual({ state: "refused", why: "The session ended." });
+  expect(of("And the uptime")).toEqual({ state: "unknown" });
+  expect(of("How long?")).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | stream.fault?.outcome === "authoritative-denial"; → stream.fault?.outcome === "definitive-refusal";
 it("PJ73: An engine conversation shows nothing it held while its Mate withholds access", () => {
   const scope = engineConversationScopes(key).item;

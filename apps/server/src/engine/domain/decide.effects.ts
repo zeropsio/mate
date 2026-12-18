@@ -213,6 +213,8 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
           delivery: {
             state: undelivered === undefined || undelivered === true ? "refused" : "unknown",
             at: b.now,
+            // Its line says why it did not reach the agent, never that the agent reads it.
+            why: failure,
           },
         },
       });

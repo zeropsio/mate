@@ -202,6 +202,11 @@ interface EngineMessage extends OrchestrationMessage {
   readonly movedByAgent?: true;
   /** Steered into a running turn: when the agent's model took it (ISO). */
   readonly takenAt?: string;
+  /**
+   * Steered into a running turn and never shown reaching its agent: refused (it did not), or
+   * unknown (it may have), with the driver's reason.
+   */
+  readonly notDelivered?: { readonly state: "refused" | "unknown"; readonly why?: string };
   /** A person's message whose run is still queued: no agent has it, and the person may withdraw it. */
   readonly heldRunId?: string;
 }
@@ -346,6 +351,15 @@ function messageOf(
         ...(item.movedTo === undefined ? {} : { movedBehind: true as const }),
         // Steered: when the agent's model took it, as its driver told the engine.
         ...(item.delivery.takenAt === undefined ? {} : { takenAt: iso(item.delivery.takenAt) }),
+        // Steered and refused or unknown: it says so, never that the agent reads it.
+        ...(item.delivery.state === "refused" || item.delivery.state === "unknown"
+          ? {
+              notDelivered: {
+                state: item.delivery.state,
+                ...(item.delivery.why === undefined ? {} : { why: item.delivery.why }),
+              },
+            }
+          : {}),
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
         ...(place?.runId === undefined

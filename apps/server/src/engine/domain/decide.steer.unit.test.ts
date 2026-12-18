@@ -390,3 +390,48 @@ it("ED-STEER-NOTE: The note on a message sent into a running turn asks the agent
   expect(note).toMatch(/queue_after_this with message "thread-ada\/r\/1\/i\/2"/u);
   expect(steeredNote()).not.toMatch(/queue_after_this/u);
 });
+
+// witness: apps/server/src/engine/domain/decide.effects.ts | why: failure, → why: undefined,
+it("ED-STEER-REFUSED-WHY: A steer that never reached the agent reads refused with the driver's reason, and one whose arrival is unknown reads unknown; breaks: the person reads that the Mate reads a message it never got", () => {
+  const steered = [...runningWithSteer, { _tag: "Steer", runId: r(1), text: "use pnpm" } as const];
+  const into = `${r(1)}/i/2`;
+  const refused = play([
+    ...steered,
+    settled(into, "provider.steer", { kind: "failed", reason: "The session ended." }),
+  ] as never);
+  expect(refused.state.items[into]?.body).toMatchObject({
+    delivery: { state: "refused", why: "The session ended." },
+  });
+  const unknown = play([
+    ...steered,
+    settled(into, "provider.steer", {
+      kind: "failed",
+      reason: "The connection broke.",
+      undelivered: false,
+    }),
+  ] as never);
+  expect(unknown.state.items[into]?.body).toMatchObject({
+    delivery: { state: "unknown", why: "The connection broke." },
+  });
+});
+
+// witness: apps/server/src/engine/domain/decide.steer.ts | if (run.stopAsked !== null) → if (run.stopAsked === "never")
+it("ED-REQUEUE-STOPPED: A move of a message behind a turn the person stopped is refused and nothing runs after the turn; the message stays in it; breaks: Stop does not stop, the moved task starts anyway", () => {
+  const steered = [
+    ...runningWithSteer,
+    { _tag: "Steer", runId: r(1), text: "and the docs" } as const,
+  ];
+  const into = `${r(1)}/i/2`;
+  const late = [
+    ...steered,
+    stop(),
+    { command: { _tag: "Requeue", itemId: into }, by: { kind: "engine" } },
+  ];
+  const moved = play(late as never);
+  expect(moved.decision).toMatchObject({ _tag: "Reject" });
+  expect(moved.state.queue).toEqual([]);
+  expect(moved.state.items[into]?.body).not.toHaveProperty("movedTo");
+  const after = play([...late, turnEnded] as never);
+  expect(after.state.activeRunId).toBeNull();
+  expect(after.state.queue).toEqual([]);
+});
