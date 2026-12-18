@@ -56,7 +56,8 @@ it("MN-TYPED: The provider's page opens by itself for every agent but one whose 
 it("MN-CODE-REFUSED: A Claude code the sign-in refused is said under the code as it was sent; a sign-in that failed before any code fails the whole card", () => {
   const refused = { ...login("failed", "2026-11-20T10:00:05Z"), message: "invalid code" };
   const input = { agentId: "claude-code", login: refused, opened: true, codeField: true } as const;
-  expect(agentSignInSteps({ ...input, sent: "abc#def" })).toEqual({
+  const sent = { code: "abc#def", attempt: DateTime.toEpochMillis(refused.startedAt) };
+  expect(agentSignInSteps({ ...input, sent })).toEqual({
     kind: "failed",
     why: "Invalid code.",
     code: "abc#def",
@@ -82,4 +83,18 @@ it("MN-OFFERED-ORDER: A sign-in offers Claude, Codex, Grok, then Antigravity, th
     signInAgents(agents, usual).map(({ agentId }) => agentId);
   expect(order(null)).toEqual(["claude-code", "codex", "grok", "antigravity"]);
   expect(order("grok")).toEqual(["grok", "claude-code", "codex", "antigravity"]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | input.sent.attempt === DateTime.toEpochMillis(login.startedAt) → true
+it("MN-CODE-ATTEMPT: A code a card sent is shown checked or refused only while its own attempt is shown; a new attempt, from this tab or another, takes a code again", () => {
+  const refused = { ...login("failed", "2026-11-20T10:00:05Z"), message: "invalid code" };
+  const sent = { code: "abc#def", attempt: DateTime.toEpochMillis(refused.startedAt) };
+  const input = { agentId: "claude-code", opened: true, codeField: true, sent } as const;
+  expect(agentSignInSteps({ ...input, login: refused })).toMatchObject({ code: "abc#def" });
+  const fresh = {
+    ...login("awaiting-code", "2026-11-20T10:03:00Z"),
+    url: "https://example.com/sign-in",
+  };
+  const steps = agentSignInSteps({ ...input, login: fresh });
+  expect(steps.kind === "steps" && steps.second).toEqual({ kind: "paste" });
 });

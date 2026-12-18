@@ -229,7 +229,8 @@ function Harness() {
         defaultTintFor={(name) => newMateTint(MATES, name)}
         defaultWithAgent={role === "dev"}
         forecast={
-          UNVERIFIED === null ? undefined : (
+          // As the projection answers: only at the limit (`creditForecast`).
+          UNVERIFIED === null || Number(UNVERIFIED) < 2 ? undefined : (
             <CreditForecastLine
               forecast={{ projects: Number(UNVERIFIED), limit: 2 }}
               organizationId="acme-org"

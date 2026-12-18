@@ -1,4 +1,5 @@
 import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/accountData";
 /**
@@ -484,12 +485,17 @@ function OpenCard({
   const agentId = agent.agentId;
   const attempt = currentAttempt(agent.login, since);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
-  const [sent, setSent] = useState<string | undefined>(undefined);
+  const [sentTo, setSentTo] = useState<
+    { readonly code: string; readonly attempt: number } | undefined
+  >(undefined);
   const [sendFailed, setSendFailed] = useState(false);
   const [watching, setWatching] = useState(watchingFirst);
   // The attempt this card opened its page for: a new attempt opens it afresh.
   const opened = openedAt !== null && (since === null || openedAt >= since);
-  const steps = agentSignInSteps({ agentId, login: attempt, opened, codeField, sent });
+  const steps = agentSignInSteps({ agentId, login: attempt, opened, codeField, sent: sentTo });
+  // The code this card sent, while the attempt it went to is the one shown.
+  const sent =
+    steps.kind === "steps" && steps.second.kind === "checking" ? steps.second.code : undefined;
   const words = agentSignInWords(agentId, mateName);
   const body = useRef<HTMLDivElement>(null);
   useStepGlide(
@@ -521,14 +527,8 @@ function OpenCard({
     setOpenedAt(Date.now());
   }, [readyUrl, available]);
 
-  // A code sent is checked until the login says how it went; a failure is said under it, until
-  // the person tries again.
-  const phase = attempt?.phase;
-  useEffect(() => {
-    if (phase === "succeeded" || phase === undefined) setSent(undefined);
-  }, [phase]);
   const retry = () => {
-    setSent(undefined);
+    setSentTo(undefined);
     onRetry();
   };
 
@@ -543,11 +543,12 @@ function OpenCard({
   const submit = (code: string) => {
     const trimmed = code.trim();
     if (!available || trimmed.length === 0 || sent !== undefined) return;
-    setSent(trimmed);
+    if (attempt === undefined) return;
+    setSentTo({ code: trimmed, attempt: DateTime.toEpochMillis(attempt.startedAt) });
     setSendFailed(false);
     void onSubmitCode(agentId, trimmed).then((accepted) => {
       if (accepted) return;
-      setSent(undefined);
+      setSentTo(undefined);
       setSendFailed(true);
     });
   };
@@ -636,7 +637,7 @@ function OpenCard({
       {/* The open card's foot over a rule, in the list as in a dialog: whose account it runs on,
           and *Show what's happening*, for a sign-in that seems stuck. */}
       <Separator />
-      <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-body leading-4.5 text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3.5 py-2.5 text-body leading-4.5 text-muted-foreground">
         <span>{signInFoot(mateName)}</span>
         {attempt === undefined ||
         (steps.kind === "steps" && steps.second.kind === "terminal") ? null : (

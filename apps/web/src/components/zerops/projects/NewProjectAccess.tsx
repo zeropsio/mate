@@ -191,6 +191,8 @@ function AddPeopleCard({
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
+            // A held Enter, or one that ends a composition, picks nobody more.
+            if (event.repeat || event.nativeEvent.isComposing) return;
             const first = searchEnterPick(shown, ticked);
             if (first !== undefined) pick(first, "read");
           }}

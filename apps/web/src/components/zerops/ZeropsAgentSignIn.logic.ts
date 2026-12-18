@@ -191,10 +191,20 @@ export function agentSignInSteps(input: {
   readonly opened: boolean;
   /** The Mate takes a pasted code in a field (`agentLoginCode`). */
   readonly codeField: boolean;
-  /** The code this card sent, while it is checked and once the check failed. */
-  readonly sent: string | undefined;
+  /**
+   * The code this card sent and the attempt it went to (its start, in ms): checked, then refused
+   * under it, while that attempt is the one shown. A new attempt, started here or in another tab,
+   * takes a code again.
+   */
+  readonly sent: { readonly code: string; readonly attempt: number } | undefined;
 }): AgentSignInSteps {
-  const { agentId, login, opened, codeField, sent } = input;
+  const { agentId, login, opened, codeField } = input;
+  const sent =
+    input.sent !== undefined &&
+    login !== undefined &&
+    input.sent.attempt === DateTime.toEpochMillis(login.startedAt)
+      ? input.sent.code
+      : undefined;
   if (login?.phase === "succeeded") return { kind: "signed-in" };
   if (login?.phase === "failed") {
     const why = login.message?.trim() ?? "";
