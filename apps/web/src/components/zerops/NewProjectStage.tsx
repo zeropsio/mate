@@ -141,9 +141,7 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
           // Why nothing can be made here, and the way on: never a dead end.
           <div className="relative flex w-full flex-col items-center gap-8 pt-10 text-center">
             <div className="flex flex-col items-center gap-2">
-              <Text className="m-0" render={<h1 />} variant="title">
-                {closed.reason}
-              </Text>
+              <NewProjectHeading>{closed.reason}</NewProjectHeading>
               <Text className="m-0" render={<p />} variant="description">
                 You can still open any project you've been added to.
               </Text>
