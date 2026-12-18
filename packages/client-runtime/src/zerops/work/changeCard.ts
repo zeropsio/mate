@@ -225,26 +225,30 @@ export const CHANGE_CARD_WORDS = {
   /** Under the panel's running check; the chat card's compact check says none. */
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
-  /** HQ's stage check of a Draft whose revision changes how its stage builds (`describe`). */
-  stageCheckLabel: "Checking its stage",
+  /**
+   * HQ's stage check of a handed-over Draft whose revision changes how its stage builds
+   * (`describe`): the change's own Preview service builds it, never the stage itself.
+   */
+  stageCheckLabel: "Checking it builds",
   /** One step of it: its parts by name, counted, only where there are several to tell apart. */
   stageCheckStep: (part: string, index: number, total: number) =>
     oneOrMany(
       total,
-      "Checking its stage",
-      `Checking its stage · ${part} · ${String(index + 1)} of ${String(total)}`,
+      "Checking it builds",
+      `Checking it builds · ${part} · ${String(index + 1)} of ${String(total)}`,
     ),
   /**
    * The check as the person names what it builds: the Preview, never one part's service; parts
    * by name, counted, only where there are several to tell apart. A recheck HQ started because a
    * repository's main moved says so in its place.
    */
-  checkStep: (part: string, index: number, total: number, mainMoved?: string) =>
-    total === 1
+  checkStep: (part: string, index: number, total: number, mainMoved?: string, merges = false) =>
+    (total === 1
       ? mainMoved === undefined
         ? `Building the ${PLACE_WORDS.preview}`
-        : `Checking again: other work reached ${mainMoved}`
-      : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
+        : `Updating Preview to today’s main: other work reached ${mainMoved}`
+      : `${mainMoved === undefined ? "Building" : "Updating Preview to today’s main ·"} ${part} · ${String(index + 1)} of ${String(total)}`) +
+    (merges ? ", then it merges" : ""),
   /**
    * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
    * build main before it (zcp takes a build after a merge only then), else to be taken.
@@ -816,7 +820,7 @@ export function changeCard(
             { pulse: true },
           );
         }
-        // HQ checks that its revision still builds on its stage: Accept waits for it.
+        // HQ checks that its revision still builds, on the change's own Preview: Accept waits for it.
         if (process.stageCheck !== undefined) {
           const { check, checkFrom, mayStop } = process.stageCheck;
           const total = check.length;
@@ -889,8 +893,10 @@ export function changeCard(
         }
         const total = process.check.length;
         const running = process.check.findIndex((part) => part.state !== "done");
+        // Accept and merge, or Update and merge (C2): its build says the merge that follows.
+        const merges = process.step.cell === "C2";
         const steps = process.check.map((part, index) =>
-          CHANGE_CARD_WORDS.checkStep(part.name, index, total, process.mainMoved),
+          CHANGE_CARD_WORDS.checkStep(part.name, index, total, process.mainMoved, merges),
         );
         const index = running === -1 ? Math.max(0, total - 1) : running;
         const step = steps[index];

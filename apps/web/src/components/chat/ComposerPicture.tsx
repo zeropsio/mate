@@ -26,8 +26,8 @@ export interface ComposerPictureView {
   readonly keepOriginal: boolean;
   /** The copy is being made; the picture cannot go yet. */
   readonly preparing: boolean;
-  /** Its upload failed; the corner offers to try again. */
-  readonly failed: boolean;
+  /** Why its upload failed and what to do, in a line under it, or null; its corner tries again. */
+  readonly failure: string | null;
   /** This browser could not keep it for a reload. */
   readonly unsaved?: boolean;
 }
@@ -65,97 +65,105 @@ export function ComposerPicture({ id }: { readonly id: string }) {
     }
   };
   return (
-    // 80 px tall on the control radius, its edge a hairline that lights under the pointer and when
-    // picked; amber when its upload did not go through. Dragged, it fades where it stood.
-    <span
-      className="group/picture relative block w-fit max-w-full rounded-control data-dragging:opacity-35"
-      draggable
-      data-composer-picture={id}
-      data-preparing={picture.preparing ? "true" : undefined}
-      data-failed={picture.failed ? "true" : undefined}
-    >
-      <Button
-        className="group/press block"
-        variant="bare"
-        aria-label={`Picture ${picture.number}, ${picture.name}. Opens it to crop or add notes.`}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => onOpenPicture(id)}
-        onKeyDown={onKeyDown}
+    // The picture, and under it, when its upload did not go through, why and what to do.
+    <span className="block w-fit max-w-full">
+      {/* 80 px tall on the control radius, its edge a hairline that lights under the pointer and
+          when picked; amber when its upload did not go through. Dragged, it fades where it stood. */}
+      <span
+        className="group/picture relative block w-fit max-w-full rounded-control data-dragging:opacity-35"
+        draggable
+        data-composer-picture={id}
+        data-preparing={picture.preparing ? "true" : undefined}
+        data-failed={picture.failure !== null ? "true" : undefined}
       >
-        {/* Its frame's states: a ring under the pointer, the ring's ink when picked, amber when
-            its upload did not go through. */}
-        <span className="block rounded-control transition-[box-shadow,outline-color] duration-150 ease-out-strong group-hover/press:ring-4 group-hover/press:ring-ring/20 in-data-composer-chip-selected:outline-2 in-data-composer-chip-selected:outline-ring group-data-failed/picture:outline-2 group-data-failed/picture:outline-warning">
-          <PictureFrame className="max-w-full" size="control">
-            {picture.src ? (
-              <AssetImage
-                loading="lazy"
-                decoding="async"
-                className="block h-20 max-w-full object-cover"
-                src={picture.src}
-                alt=""
-                draggable={false}
-                width={picture.width}
-                height={picture.height}
-              />
-            ) : (
-              <span
-                className="block h-20 max-w-full"
-                style={{ width: picture.width, height: picture.height }}
-              />
-            )}
-          </PictureFrame>
-        </span>
-      </Button>
-      {/* Over the picture, on the stage's dark ground: the untouched file goes along. */}
-      {picture.keepOriginal ? (
-        <span className="pointer-events-none absolute bottom-1.5 left-1.5 h-4.5 rounded-mark bg-stage/66 px-1.5 text-caption leading-4.5 font-medium text-stage-foreground">
-          Original
-        </span>
-      ) : null}
-      {picture.unsaved ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span
-                role="img"
-                aria-label="Not kept for a reload"
-                className="absolute top-1.5 left-1.5 flex rounded-mark bg-popover p-0.5 text-warning-foreground [&_svg]:size-3"
-              />
-            }
-          >
-            <CircleAlertIcon aria-hidden="true" />
-          </TooltipTrigger>
-          <TooltipPopup side="top">Not kept for a reload</TooltipPopup>
-        </Tooltip>
-      ) : null}
-      {picture.failed ? (
-        <span className="absolute right-1.5 bottom-1.5 flex">
+        <Button
+          className="group/press block"
+          variant="bare"
+          aria-label={`Picture ${picture.number}, ${picture.name}. Opens it to crop or add notes.`}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onOpenPicture(id)}
+          onKeyDown={onKeyDown}
+        >
+          {/* Its frame's states: a ring under the pointer, the ring's ink when picked, amber when
+              its upload did not go through. */}
+          <span className="block rounded-control transition-[box-shadow,outline-color] duration-150 ease-out-strong group-hover/press:ring-4 group-hover/press:ring-ring/20 in-data-composer-chip-selected:outline-2 in-data-composer-chip-selected:outline-ring group-data-failed/picture:outline-2 group-data-failed/picture:outline-warning">
+            <PictureFrame className="max-w-full" size="control">
+              {picture.src ? (
+                <AssetImage
+                  loading="lazy"
+                  decoding="async"
+                  className="block h-20 max-w-full object-cover"
+                  src={picture.src}
+                  alt=""
+                  draggable={false}
+                  width={picture.width}
+                  height={picture.height}
+                />
+              ) : (
+                <span
+                  className="block h-20 max-w-full"
+                  style={{ width: picture.width, height: picture.height }}
+                />
+              )}
+            </PictureFrame>
+          </span>
+        </Button>
+        {/* Over the picture, on the stage's dark ground: the untouched file goes along. */}
+        {picture.keepOriginal ? (
+          <span className="pointer-events-none absolute bottom-1.5 left-1.5 h-4.5 rounded-mark bg-stage/66 px-1.5 text-caption leading-4.5 font-medium text-stage-foreground">
+            Original
+          </span>
+        ) : null}
+        {picture.unsaved ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  role="img"
+                  aria-label="Not kept for a reload"
+                  className="absolute top-1.5 left-1.5 flex rounded-mark bg-popover p-0.5 text-warning-foreground [&_svg]:size-3"
+                />
+              }
+            >
+              <CircleAlertIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipPopup side="top">Not kept for a reload</TooltipPopup>
+          </Tooltip>
+        ) : null}
+        {picture.failure !== null ? (
+          <span className="absolute right-1.5 bottom-1.5 flex">
+            <Button
+              variant="secondary"
+              size="icon-2xs"
+              shape="round"
+              aria-label={`Upload picture ${picture.number} again`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onRetryPicture(id)}
+            >
+              <RotateCcwIcon aria-hidden="true" className="text-warning-foreground" />
+            </Button>
+          </span>
+        ) : null}
+        {/* Remove on its top corner, shown with hover or focus, always under a finger. */}
+        <span className="absolute -top-2 -right-2 flex opacity-0 transition-opacity duration-150 ease-out-strong group-focus-within/picture:opacity-100 group-hover/picture:opacity-100 pointer-coarse:opacity-100">
           <Button
             variant="secondary"
             size="icon-2xs"
             shape="round"
-            aria-label={`Upload picture ${picture.number} again`}
+            tabIndex={-1}
+            aria-label={`Remove picture ${picture.number}`}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onRetryPicture(id)}
+            onClick={() => onRemovePicture(id)}
           >
-            <RotateCcwIcon aria-hidden="true" className="text-warning-foreground" />
+            <XIcon aria-hidden="true" />
           </Button>
         </span>
-      ) : null}
-      {/* Remove on its top corner, shown with hover or focus, always under a finger. */}
-      <span className="absolute -top-2 -right-2 flex opacity-0 transition-opacity duration-150 ease-out-strong group-focus-within/picture:opacity-100 group-hover/picture:opacity-100 pointer-coarse:opacity-100">
-        <Button
-          variant="secondary"
-          size="icon-2xs"
-          shape="round"
-          tabIndex={-1}
-          aria-label={`Remove picture ${picture.number}`}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onRemovePicture(id)}
-        >
-          <XIcon aria-hidden="true" />
-        </Button>
       </span>
+      {picture.failure !== null ? (
+        <span className="mt-1 block text-caption text-warning-foreground" role="status">
+          {picture.failure}
+        </span>
+      ) : null}
     </span>
   );
 }

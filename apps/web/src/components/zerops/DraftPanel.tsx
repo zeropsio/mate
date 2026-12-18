@@ -11,6 +11,7 @@ import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ChangeName, changeTokenWords } from "./ChangeToken";
+import { FramedPage } from "./mateBrowser/FramedPage";
 import { PreviewWake } from "./mateBrowser/PreviewWake";
 import { useDraftChange } from "~/zerops/useDraftChange";
 import { unheldDraftFace, type DraftPaneFace } from "./DraftPanel.logic";
@@ -23,6 +24,7 @@ export function DraftPaneView({
   face,
   onViewAccepted,
   wake,
+  frameRefusal,
 }: {
   /** The work it shows, named by its token (`ChangeName`), never by its Draft's host. */
   readonly change: ChangeTokenFace;
@@ -30,6 +32,8 @@ export function DraftPaneView({
   readonly onViewAccepted?: (version: number, from: HTMLElement) => void;
   /** Where its Draft's asleep dev copy stands in for its frame: the Browser's wake (`PreviewWake`). */
   readonly wake?: ReactNode;
+  /** The header a design's page refuses framing by; a real page's own Mate is asked. */
+  readonly frameRefusal?: string;
 }) {
   const frame = face.frame;
   const [reload, setReload] = useState(0);
@@ -54,13 +58,12 @@ export function DraftPaneView({
       {wake !== undefined ? (
         wake
       ) : frame !== undefined ? (
-        <iframe
-          key={reload}
+        <FramedPage
+          address={frame}
+          refusal={frameRefusal}
+          revision={reload}
           title={heading}
-          src={frame}
-          className="min-h-0 w-full flex-1 border-0 bg-background"
-          sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
-          referrerPolicy="no-referrer"
+          url={frame.url}
         />
       ) : (
         <div className="p-4">
@@ -116,7 +119,7 @@ function LoadedDraft({
     <DraftPaneView
       change={token}
       face={{
-        frame: draft?.url,
+        frame: draft,
         line: draft === undefined ? line : undefined,
         reload: draft !== undefined && sleep === undefined,
         ...(acceptedVersion === undefined ? {} : { acceptedVersion }),

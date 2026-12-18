@@ -666,7 +666,7 @@ export function needsYouRow(
         title: `Release ${item.release.tag} failed`,
         place: item.release.name,
         mark: null,
-        word: NEED_WORDS.releaseAgain,
+        word: NEED_WORDS.seeWhy,
         opens: "release",
       };
     }

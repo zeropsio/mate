@@ -26,6 +26,8 @@ export function ConfirmDialog(props: {
   readonly title: ReactNode;
   readonly description?: ReactNode | undefined;
   readonly confirm: ReactNode;
+  /** The button that goes no further: "Cancel" unless named for what not going ahead means ("Not now"). */
+  readonly cancel?: ReactNode | undefined;
   readonly tone: ConfirmTone;
   readonly onConfirm: () => void;
   /** Going ahead is not possible now. */
@@ -59,7 +61,9 @@ export function ConfirmDialog(props: {
               {props.aside.label}
             </Button>
           )}
-          <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
+          <AlertDialogClose render={<Button variant="secondary" />}>
+            {props.cancel ?? "Cancel"}
+          </AlertDialogClose>
           <Button
             disabled={props.disabled}
             onClick={press(props.onConfirm)}

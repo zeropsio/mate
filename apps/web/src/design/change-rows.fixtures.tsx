@@ -142,36 +142,36 @@ const acceptedNavigation = {
   may: automaticAccept.may,
 } satisfies HqNavigationChange;
 
-/** What HQ says of the change accepted by Dana's setting. */
-export const acceptedBySettingWork = {
+/** What HQ says of the change accepted on its own. */
+export const automaticAcceptWork = {
   ...readerWork,
   rows: [acceptedNavigation],
   ended: [automaticAccept],
 } satisfies HandedRunWork;
 
-export const acceptedBySettingReport = {
+export const automaticAcceptReport = {
   ...readerReport,
   outcome: {
     ...readerReport.outcome,
-    key: "outcome:accepted-by-setting",
-    turnKey: "accepted-by-setting",
+    key: "outcome:accepted-automatically",
+    turnKey: "accepted-automatically",
     changes: [{ number: acceptedNavigation.number }],
     cards: [{ number: acceptedNavigation.number }],
   },
-  facts: { changes: handedChanges(acceptedBySettingWork) },
+  facts: { changes: handedChanges(automaticAcceptWork) },
 } satisfies ComponentProps<typeof TurnReport>;
 
 /** The same change merged, navigation no longer listing it. */
 const mergedAutomaticallyWork = {
-  ...acceptedBySettingWork,
+  ...automaticAcceptWork,
   rows: [],
   ended: [automaticChangeRecords.merged],
 } satisfies HandedRunWork;
 
 export const mergedAutomaticallyReport = {
-  ...acceptedBySettingReport,
+  ...automaticAcceptReport,
   outcome: {
-    ...acceptedBySettingReport.outcome,
+    ...automaticAcceptReport.outcome,
     key: "outcome:merged-automatically",
     turnKey: "merged-automatically",
   },

@@ -90,7 +90,7 @@ const review = {
 } satisfies ChangeMetadataResponse["review"];
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | if (change.acceptedVersion !== undefined) { → if (change.acceptedVersion !== undefined && !look.draft) {
-it("ZV236: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.", () => {
+it("ZV236: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop of an accepted change to its version and to the newer draft on screen; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop of an accepted change drops newer work its presser never saw.", () => {
   const cases = [
     [L.working, "D1", "none", ["drop"]],
     [L.ready, "D9", "asks", ["accept", "drop"]],
@@ -109,6 +109,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     [L.mergeableAuthorMayAsk, "C3", "quiet", ["review", "ask", "drop"]],
     [L.mergeableAuthorHasAsked, "C4", "quiet", ["review", "ask", "take-back", "drop"]],
     [L.mainMoved, "C10-main-moved", "asks", ["review", "rebuild", "drop"]],
+    [L.mainMovedMerger, "C10-main-moved", "asks", ["review", "rebuild-merge", "rebuild", "drop"]],
     [L.githubWaitChecks, "C6", "quiet", ["review", "drop"]],
     [L.githubWaitReview, "C6b", "quiet", ["review", "drop"]],
     [L.conflictAuthor, "C8", "asks", ["review", "ask-mate", "drop"]],
@@ -193,9 +194,8 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
         write: {
           kind: "close-reviewed-change",
           link: { appId: change.appId, number: change.number },
-          ...(hasVersion
-            ? { expectedVersion: accepted.number }
-            : { expectedHeads: revision.heads, expectedText: revision.text }),
+          ...(hasVersion ? { expectedVersion: accepted.number } : {}),
+          ...(draft ? { expectedHeads: revision.heads, expectedText: revision.text } : {}),
         },
       });
     }
@@ -388,4 +388,27 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
   actOnBasePress({ ...baseFirst, ...link }, standingFacts(baseFirst)!.basePresses![0]!, to);
   expect(opened).toEqual([{ ...link, number: layout.number }]);
   expect(sent).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeAct.ts | const newer = look.revision ?? change.revision; → const newer = look.revision;
+it("ZV-DROP-VERSIONVIEW: Drop pressed on the Accepted version's view of a change with a newer Draft names that Draft too; breaks: a Drop from the version's tab closes newer work nobody saw on it", () => {
+  const record: HqChange = {
+    ...change,
+    ...L.newerWorkAuthor,
+    revision,
+    acceptedVersion: accepted,
+    versions: versionList,
+  };
+  const look = changeReviewLook(record, accepted.number);
+  expect(look.revision).toBeUndefined();
+  const drop = changeReviewActions(record, look).find(({ press }) => press === "drop");
+  expect(drop).toMatchObject({
+    press: "drop",
+    write: {
+      kind: "close-reviewed-change",
+      expectedVersion: accepted.number,
+      expectedHeads: revision.heads,
+      expectedText: revision.text,
+    },
+  });
 });

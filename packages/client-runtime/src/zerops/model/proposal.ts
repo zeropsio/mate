@@ -93,7 +93,7 @@ type ZeropsMcpTransport =
  * How a server signs in: `header`, a key the person types, sent in a header; `oauth`, the
  * person signs in on the provider's page; `oauth-app`, OAuth with an app the person registered.
  */
-type ZeropsMcpAuthKind = "none" | "header" | "oauth" | "oauth-app";
+export type ZeropsMcpAuthKind = "none" | "header" | "oauth" | "oauth-app";
 
 /** What a server is, whoever signs in to it. */
 interface ZeropsMcpServerDefinition {

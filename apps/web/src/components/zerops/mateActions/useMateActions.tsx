@@ -64,6 +64,7 @@ import { mateStartOwner } from "@t3tools/client-runtime/data/mateState";
 import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
 import { useRouter } from "@tanstack/react-router";
 import {
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -72,6 +73,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { appLazy } from "~/lib/appChunks";
 
 import {
   mateBirthMenuOffers,
@@ -80,16 +82,12 @@ import {
   type MateMenuOffer,
 } from "./mateMenu.logic";
 import { useMateStates } from "./useMateStates";
-import { RestartMateConfirmation, StopMateConfirmation } from "./MateVerbConfirmation";
 import type { HqMoveTo } from "@t3tools/shared/hqOffers";
 import { formatMateFace } from "@t3tools/shared/mateFaces";
 import { useMateOffers } from "~/zerops/useHqOffers";
 import { useAccountDataOptional, useDetailDemand } from "~/zerops/ZeropsAccountData";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
-import { ZeropsAssignMateDialog } from "../ZeropsAssignMateDialog";
-import { ZeropsChangeFaceDialog } from "../ZeropsChangeFaceDialog";
-import { ZeropsDeleteMateDialog } from "../ZeropsDeleteMateDialog";
 import { mateDeletionInFlightWords } from "../ZeropsDeleteMateDialog.logic";
 import { mateDeletionLine } from "../SidebarMateRow.logic";
 import {
@@ -107,10 +105,7 @@ import {
   deleteMateWords,
   landingAfterDelete,
 } from "../ZeropsDeleteMateDialog.logic";
-import { ZeropsMoveToGroupDialog } from "../ZeropsMoveToGroupDialog";
-import { ZeropsProjectAccessDialog } from "../ZeropsProjectAccessDialog";
 import { emptyApplications } from "../projects/emptyApps.logic";
-import { ZeropsRenameDialog } from "../ZeropsRenameDialog";
 import { validateBotName } from "../ZeropsEnvironmentCreationDialog.logic";
 import {
   moveAwaitsPlacement,
@@ -208,6 +203,42 @@ interface DialogPress {
 }
 
 /** HQ's refusal of a move whose project it holds elsewhere than the person reviewed. */
+/** The actions' dialogs load the first time each is asked for. */
+const RestartMateConfirmation = appLazy(() =>
+  import("./MateVerbConfirmation").then((module) => ({ default: module.RestartMateConfirmation })),
+);
+const StopMateConfirmation = appLazy(() =>
+  import("./MateVerbConfirmation").then((module) => ({ default: module.StopMateConfirmation })),
+);
+const ZeropsAssignMateDialog = appLazy(() =>
+  import("../ZeropsAssignMateDialog").then((module) => ({
+    default: module.ZeropsAssignMateDialog,
+  })),
+);
+const ZeropsChangeFaceDialog = appLazy(() =>
+  import("../ZeropsChangeFaceDialog").then((module) => ({
+    default: module.ZeropsChangeFaceDialog,
+  })),
+);
+const ZeropsDeleteMateDialog = appLazy(() =>
+  import("../ZeropsDeleteMateDialog").then((module) => ({
+    default: module.ZeropsDeleteMateDialog,
+  })),
+);
+const ZeropsMoveToGroupDialog = appLazy(() =>
+  import("../ZeropsMoveToGroupDialog").then((module) => ({
+    default: module.ZeropsMoveToGroupDialog,
+  })),
+);
+const ZeropsRenameDialog = appLazy(() =>
+  import("../ZeropsRenameDialog").then((module) => ({ default: module.ZeropsRenameDialog })),
+);
+const ZeropsProjectAccessDialog = appLazy(() =>
+  import("../ZeropsProjectAccessDialog").then((module) => ({
+    default: module.ZeropsProjectAccessDialog,
+  })),
+);
+
 const HELD_CHANGED = "held_changed";
 /** A move HQ refused as `held_changed`: the dialog reads where it may go again. */
 class MoveHeldChanged extends Error {}
@@ -985,6 +1016,19 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         case "end-operation":
           setDialog(intent);
           return;
+        case "stage": {
+          const { key, orgId, projectId, press } = intent;
+          void write(key, async () => {
+            const { progress, evidence } = await operations.submit(
+              press === "update"
+                ? { kind: "update-mate-stage", orgId, projectId }
+                : { kind: "set-mate-stage-follows", orgId, projectId, follows: press === "follow" },
+            );
+            const trouble = writeTrouble(progress, evidence);
+            if (trouble !== null) throw new Error(trouble);
+          });
+          return;
+        }
         case "access":
           setDialog({ kind: "access", candidate: intent.candidate });
           return;
@@ -1106,8 +1150,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           mateRows[dialog.candidate.project.id]?.application?.name,
         )
       : undefined;
+  // One wait for the dialogs' code, each loaded the first time it is asked for: one stands at a time.
   const dialogs = (
-    <>
+    <Suspense fallback={null}>
       {dialog?.kind === "end-operation" ? (
         <ZeropsOperationEndDialog
           kind={dialog.operationKind}
@@ -1233,12 +1278,14 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         />
       ) : null}
       {dialog?.kind === "access" ? (
-        <ZeropsProjectAccessDialog
-          key={`access:${dialog.candidate.key}`}
-          name={rowName(mateRows, dialog.candidate.project.id)}
-          onClose={close}
-          projectId={dialog.candidate.project.id}
-        />
+        <Suspense fallback={null}>
+          <ZeropsProjectAccessDialog
+            key={`access:${dialog.candidate.key}`}
+            name={rowName(mateRows, dialog.candidate.project.id)}
+            onClose={close}
+            projectId={dialog.candidate.project.id}
+          />
+        </Suspense>
       ) : null}
       {dialog?.kind === "assign" ? (
         <ZeropsAssignMateDialog
@@ -1389,7 +1436,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           }}
         />
       )}
-    </>
+    </Suspense>
   );
 
   return {

@@ -19,6 +19,12 @@ export default {
     { id: "empty-preview", label: "A link to an empty Preview", shows: "closed-address" },
     { id: "asleep-preview", label: "An asleep Preview, opened to wake", shows: "asleep" },
     { id: "waking-preview", label: "A Preview waking, counting how long", shows: "asleep" },
+    { id: "refused-preview", label: "A Preview whose wake HQ refused", shows: "asleep" },
+    {
+      id: "frame-refused",
+      label: "A Preview whose page refuses to be shown inside Mate",
+      shows: "target",
+    },
     { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },
     { id: "reading", label: "Addresses arriving", shows: "reading" },
     { id: "pick", label: "Addresses answer, none stands first", shows: "pick" },

@@ -59,6 +59,22 @@ it("MN190: A delivered conflict notice settles when HQ says its change merged or
   }
 });
 
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     settled === undefined && →     true &&
+it("MN-CHECKSETTLED: A settled check notice says how its change moved on, never the failure it no longer tells; breaks: a person reads a Preview build failure under a check mark after a Retry replaced it", () => {
+  const { previewBuild } = failedTryOnMain;
+  const { item } = noticeStackLiterals.previewFailure;
+  const notice = {
+    ...item,
+    about: { ...item.about, buildId: previewBuild.id },
+    settled: "obsolete" as const,
+  };
+  const heading = mateNoticeLook(notice, failedTryOnMain).heading;
+  expect([heading.includes("no longer current"), heading.includes(previewBuild.reason)]).toEqual([
+    true,
+    false,
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | build?.state === "failed" && build.id === item.about.buildId → build?.state === "failed"
 it("MN319: A delivered repair notice reads failure details only from the build it names.", () => {
   const { previewBuild } = failedTryOnMain;
@@ -70,7 +86,7 @@ it("MN319: A delivered repair notice reads failure details only from the build i
 });
 
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |         : `"${named}" did not build on the Preview`; →         : `"${named}" did not pass on the Preview`;
-it("MN-STAGECHECK: A delivered repair notice of HQ's stage check says the Draft did not pass its stage check once its build is read, and before that only that it did not build, never that an Accept failed; breaks: a person reads a refused Accept they never made", () => {
+it("MN-STAGECHECK: A delivered repair notice of HQ's stage check says the Draft did not pass its build check once its build is read, and before that only that it did not build, never that an Accept failed; breaks: a person reads a refused Accept they never made", () => {
   const { previewBuild } = failedTryOnMain;
   const { item } = noticeStackLiterals.previewFailure;
   const notice = { ...item, about: { ...item.about, buildId: previewBuild.id } };
@@ -79,7 +95,7 @@ it("MN-STAGECHECK: A delivered repair notice of HQ's stage check says the Draft 
     previewBuild: { ...previewBuild, origin: "describe" as const },
   };
   expect([
-    mateNoticeLook(notice, checked).heading.includes("did not pass its stage check"),
+    mateNoticeLook(notice, checked).heading.includes("did not pass its build check"),
     mateNoticeLook(notice, undefined).heading.includes("did not build on the Preview"),
   ]).toEqual([true, true]);
 });

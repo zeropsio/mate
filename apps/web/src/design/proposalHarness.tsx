@@ -11,8 +11,10 @@
  * The main press answers after 900 ms; `?fail=1` refuses it. `?theme=dark` for dark. At the top,
  * a Mate proposing to show the person a production secret, in each of its states — the first one
  * live: Reveal shows an example value for half a minute; `?only=reveal` draws those alone. Then a
- * Mate proposing an MCP server for its agents: with a key to type, proposed for the whole project,
- * waiting for a sign-in and its paste fallback, connected, and failed; `?only=mcp` shows those
+ * Mate proposing an MCP server for its agents: with a key to type, held where what was decided could
+ * not be read, set up already, proposed for the whole project, waiting for a sign-in and its paste
+ * fallback, a sign-in no session can open yet, being checked, added for an agent that reports no
+ * sign-in, connected, and failed; `?only=mcp` shows those
  * alone. The release offer and its outcome in the conversation appear first.
  * `?only=production` shows those fixtures alone.
  *
@@ -47,6 +49,7 @@ import {
   type RevealAuthority,
   type RevealPhase,
 } from "~/components/zerops/proposal/reveal.logic";
+import { DECISION_UNREAD } from "~/zerops/proposalRecord";
 import { ProductionAsks } from "./productionAskHarness";
 import "../index.css";
 
@@ -112,8 +115,12 @@ const MCP_CARDS: ReadonlyArray<{
   readonly status: McpProposalStatus;
   /** Each agent's sign-in as a Mate that says it would. */
   readonly signIns?: ReadonlyArray<McpAgentSignIn>;
+  /** Why Add cannot run yet: HQ did not answer what was decided, and Try again asks again. */
+  readonly unread?: boolean;
 }> = [
   { id: "sentry-proposed", proposal: SENTRY, status: { kind: "proposed" } },
+  { id: "sentry-unread", proposal: SENTRY, status: { kind: "proposed" }, unread: true },
+  { id: "linear-already", proposal: LINEAR, status: { kind: "already" } },
   {
     id: "sse-proposed",
     proposal: {
@@ -177,9 +184,29 @@ const MCP_CARDS: ReadonlyArray<{
     ],
   },
   {
+    id: "linear-no-session",
+    proposal: LINEAR,
+    status: { kind: "no-session", agent: "Claude" },
+  },
+  {
+    id: "linear-checking",
+    proposal: LINEAR,
+    status: { kind: "checking", agent: "Claude" },
+  },
+  {
+    id: "linear-unreported",
+    proposal: LINEAR,
+    status: { kind: "set-up", agents: ["Grok Build"], unreported: "Grok Build" },
+  },
+  {
     id: "linear-connected",
     proposal: LINEAR,
     status: { kind: "connected", tools: 23, agents: ["Claude", "Codex"] },
+  },
+  {
+    id: "sentry-connected",
+    proposal: SENTRY,
+    status: { kind: "connected", tools: 12, agents: ["Claude"] },
   },
   {
     id: "sentry-failed",
@@ -201,7 +228,7 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
     proposal: card.proposal,
     mateName: "Juno",
     status: card.status,
-    approveBlocked: undefined,
+    approveBlocked: card.unread === true ? DECISION_UNREAD : undefined,
     agents: MCP_AGENTS,
   });
   const auth = card.proposal.params.server.auth.kind;
@@ -222,14 +249,10 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
       onAdd={() => undefined}
       onChangeKey={async () => true}
       onTryAgain={() => undefined}
+      onReadAgain={card.unread === true ? () => undefined : undefined}
       onDecline={() => undefined}
       onSignIn={() => undefined}
-      progress={mcpProgress(
-        card.proposal,
-        card.status,
-        card.status.kind === "needs-sign-in" ? card.status.agent : null,
-        card.signIns ?? [],
-      )}
+      progress={mcpProgress(card.proposal, card.status, "Juno", card.signIns ?? [])}
       view={view}
     />
   );

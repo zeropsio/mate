@@ -38,7 +38,11 @@ import {
   ComposerPromptEditor,
   type ComposerPromptEditorHandle,
 } from "~/components/ComposerPromptEditor";
-import type { ComposerPictureView as ComposerPictureChip } from "~/components/chat/ComposerPicture";
+import {
+  ComposerPicture as PictureChip,
+  ComposerPicturesContext,
+  type ComposerPictureView as ComposerPictureChip,
+} from "~/components/chat/ComposerPicture";
 import {
   ComposerPictureView,
   formatPictureBytes,
@@ -542,7 +546,7 @@ function Harness() {
         height: size.height,
         keepOriginal: made.image.picture.keepOriginal,
         preparing: false,
-        failed: false,
+        failure: null,
       },
     ];
   }, [made]);
@@ -604,6 +608,27 @@ function Harness() {
             ) : (
               <p className="text-muted-foreground text-body">Drawing the screenshot…</p>
             )}
+          </div>
+        </State>
+        <State
+          label="A picture that did not upload"
+          note="Its upload failed: the chip says why, its corner tries again, and Send tries it again too."
+        >
+          <div className="rounded-sheet border border-border bg-card px-4 pt-4 pb-3 shadow-lg/5">
+            {chips[0] ? (
+              <ComposerPicturesContext
+                value={{
+                  pictures: new Map([
+                    [chips[0].id, { ...chips[0], failure: "Not connected. Send tries it again." }],
+                  ]),
+                  onOpenPicture: () => undefined,
+                  onRemovePicture: () => undefined,
+                  onRetryPicture: () => undefined,
+                }}
+              >
+                <PictureChip id={chips[0].id} />
+              </ComposerPicturesContext>
+            ) : null}
           </div>
         </State>
         <State

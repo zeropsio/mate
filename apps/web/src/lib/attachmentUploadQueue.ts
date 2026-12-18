@@ -15,7 +15,11 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentCatalog } from "../connection/catalog";
 import { attachmentEnvironment } from "../state/attachments";
 import { readPreparedConnection } from "../state/session";
-import type { AttachmentUploadState, ReadyAttachmentUpload } from "./attachmentUploadState";
+import {
+  uploadsSendRetries,
+  type AttachmentUploadState,
+  type ReadyAttachmentUpload,
+} from "./attachmentUploadState";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 const MAX_UPLOADS_PER_ENVIRONMENT = 3;
@@ -123,6 +127,12 @@ function deletePendingUpload(environmentId: EnvironmentId, attachmentId: string)
   );
 }
 
+class StorageFullError extends Error {
+  constructor() {
+    super("Storage full");
+  }
+}
+
 function uploadBytes(input: {
   readonly url: string;
   readonly file: File;
@@ -142,7 +152,11 @@ function uploadBytes(input: {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve();
       } else {
-        reject(new Error(xhr.status === 507 ? "Storage full" : `Upload rejected (${xhr.status})`));
+        reject(
+          xhr.status === 507
+            ? new StorageFullError()
+            : new Error(`Upload rejected (${xhr.status})`),
+        );
       }
     });
     xhr.addEventListener("error", () => reject(new Error("Upload failed")));
@@ -175,6 +189,7 @@ async function runUpload(job: UploadJob): Promise<void> {
       status: "failed",
       environmentId: job.environmentId,
       reason: "Unsupported image type",
+      lasting: true,
       ...(job.previous ? { previous: job.previous } : {}),
     });
     return;
@@ -260,6 +275,7 @@ async function runUpload(job: UploadJob): Promise<void> {
       status: "failed",
       environmentId: job.environmentId,
       reason: failureWords(error, "Upload failed"),
+      ...(error instanceof StorageFullError ? { lasting: true as const } : {}),
       attachmentId: minted.value.attachmentId,
       ...(job.previous ? { previous: job.previous } : {}),
     });
@@ -268,11 +284,24 @@ async function runUpload(job: UploadJob): Promise<void> {
   }
 }
 
+function connectionPhase(environmentId: EnvironmentId): string | null {
+  const state = AsyncResult.value(appAtomRegistry.get(environmentCatalog.stateAtom(environmentId)));
+  return Option.isSome(state) ? state.value.phase : null;
+}
+
+/** The Mate's socket is wanted and on its way back (down, reconnecting, waiting to retry). */
+function awaitsConnection(environmentId: EnvironmentId): boolean {
+  const phase = connectionPhase(environmentId);
+  return phase === "offline" || phase === "connecting" || phase === "backoff";
+}
+
 function pumpUploads(): void {
   for (let index = 0; index < queue.length;) {
     const job = queue[index]!;
     const active = activeUploadsByEnvironment.get(job.environmentId) ?? 0;
-    if (active >= MAX_UPLOADS_PER_ENVIRONMENT) {
+    // While its Mate's socket is down or coming back, an upload waits for it: its job's connection
+    // watch pumps the queue again when the socket is up.
+    if (active >= MAX_UPLOADS_PER_ENVIRONMENT || awaitsConnection(job.environmentId)) {
       index += 1;
       continue;
     }
@@ -378,32 +407,31 @@ function startUpload(environmentId: EnvironmentId, item: UploadItem): void {
   };
 
   jobsByImageId.set(item.key, job);
-  const connectionAtom = environmentCatalog.stateAtom(job.environmentId);
-  const isConnected = () =>
-    Option.exists(
-      AsyncResult.value(appAtomRegistry.get(connectionAtom)),
-      (state) => state.phase === "connected",
-    );
+  const isConnected = () => connectionPhase(job.environmentId) === "connected";
   let wasConnected = isConnected();
-  job.stopWatchingConnection = appAtomRegistry.subscribe(connectionAtom, () => {
-    const connected = isConnected();
-    const reconnected = connected && !wasConnected;
-    wasConnected = connected;
-    if (!reconnected) return;
-    // The HTTP failure can arrive after the socket has already reconnected.
-    // Wait for that attempt, then retry only if this job still owns the file.
-    void job.settled.then(() => {
-      const outcome = readAttachmentUpload(job.item.key);
-      if (
-        jobsByImageId.get(job.item.key) === job &&
-        outcome?.status === "failed" &&
-        outcome.reason !== "Storage full" &&
-        isConnected()
-      ) {
-        retryUpload(input.environmentId, item);
-      }
-    });
-  });
+  job.stopWatchingConnection = appAtomRegistry.subscribe(
+    environmentCatalog.stateAtom(job.environmentId),
+    () => {
+      const connected = isConnected();
+      const reconnected = connected && !wasConnected;
+      wasConnected = connected;
+      if (!reconnected) return;
+      pumpUploads();
+      // The HTTP failure can arrive after the socket has already reconnected.
+      // Wait for that attempt, then retry only if this job still owns the file.
+      void job.settled.then(() => {
+        const outcome = readAttachmentUpload(job.item.key);
+        if (
+          jobsByImageId.get(job.item.key) === job &&
+          outcome?.status === "failed" &&
+          !outcome.lasting &&
+          isConnected()
+        ) {
+          retryUpload(input.environmentId, item);
+        }
+      });
+    },
+  );
   queue.push(job);
   setUploadState(item.key, {
     status: "uploading",
@@ -520,9 +548,19 @@ export function startFileUpload(input: {
   setUploadState(
     file.id,
     uploaded?.environmentId !== environmentId
-      ? { status: "failed", environmentId, reason: "Attach the file again to send it here" }
+      ? {
+          status: "failed",
+          environmentId,
+          reason: "Attach the file again to send it here",
+          lasting: true,
+        }
       : composerUploadExpired(uploaded, Date.now())
-        ? { status: "failed", environmentId, reason: "Its upload expired. Attach the file again" }
+        ? {
+            status: "failed",
+            environmentId,
+            reason: "Its upload expired. Attach the file again",
+            lasting: true,
+          }
         : { status: "ready", environmentId, attachmentId: uploaded.attachmentId },
   );
 }
@@ -534,6 +572,35 @@ export function retryFileUpload(input: {
 }): void {
   if (input.file.file === null) return;
   retryUpload(input.environmentId, fileUploadItem(input.file, input.file.file));
+}
+
+/**
+ * Send pressed over failed uploads: tries each again that another try can mend, and answers
+ * whether the send can wait for them (false when one cannot be mended, which the person removes).
+ */
+export function retryFailedAttachmentUploads(input: {
+  readonly environmentId: EnvironmentId;
+  readonly images: ReadonlyArray<ComposerImageAttachment>;
+  readonly files: ReadonlyArray<ComposerFileAttachment>;
+}): boolean {
+  const items = new Map<string, UploadItem>();
+  for (const image of input.images) {
+    items.set(image.id, imageUploadItem(image));
+    const original = keptOriginal(image);
+    if (original)
+      items.set(pictureOriginalUploadKey(image.id), originalUploadItem(image, original));
+  }
+  for (const file of input.files) {
+    if (file.file !== null) items.set(file.id, fileUploadItem(file, file.file));
+  }
+  const retries = uploadsSendRetries({
+    ids: [...input.images.flatMap(attachmentUploadKeys), ...input.files.map((file) => file.id)],
+    uploadsByImageId: useAttachmentUploadStore.getState().uploadsByImageId,
+    environmentId: input.environmentId,
+  });
+  if (retries === null || retries.some((key) => !items.has(key))) return false;
+  for (const key of retries) retryUpload(input.environmentId, items.get(key)!);
+  return true;
 }
 
 export async function awaitAttachmentUploads(imageIds: ReadonlyArray<string>): Promise<void> {

@@ -57,6 +57,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.mcpServersUpdate]: "server",
   [WS_METHODS.subscribeVcsStatus]: "vcs",
   [WS_METHODS.zeropsGitProbeRemote]: "zerops",
+  [WS_METHODS.zeropsFrameCheck]: "zerops",
   [WS_METHODS.threadsFileWrites]: "orchestration",
   [WS_METHODS.threadsWrittenFile]: "orchestration",
   [WS_METHODS.subscribeResourceTelemetry]: "server",

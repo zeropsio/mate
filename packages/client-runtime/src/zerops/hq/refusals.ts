@@ -97,7 +97,7 @@ const MERGE_WORDS: { readonly [R in (typeof MERGE_REFUSALS)[number]]: string } =
   no_change: "Nothing was pushed to it yet.",
   unknown:
     "Git could not check whether it merges into main: nothing was pushed to it, or it is too large to check.",
-  main_moved: "Other work reached main since its check. It is checked again before it merges.",
+  main_moved: "Main moved since its Preview was built. Update its Preview first.",
   change_not_open: "This change is merged or closed already.",
   github_blocked:
     "GitHub won't merge its pull request yet: the repository's rules or required checks hold it back. See its pull request on GitHub.",
@@ -326,6 +326,11 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     SETTINGS_UNKNOWN,
   // A write in a shape HQ no longer takes: the page is of an older build.
   client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
+  // A Mate's stage (`mate-hq spec/structure.md`, Stage): Hold on a Mate whose zcp cannot hold it, Update on one
+  // that follows main.
+  mate_cannot_hold_stage:
+    "This Mate's computer cannot hold main's preview yet: update the Mate, then hold it again.",
+  stage_follows: "Main's preview already follows main, so there is nothing to update.",
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",
@@ -430,6 +435,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
 const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   revision_moved: "It changed since you opened it, so nothing was done. Look at it again.",
   revision_not_ready: "There is nothing new to build: its Preview already matches this version.",
+  no_acceptance:
+    "This version came in without an Accept, so it cannot merge by itself. Update Preview, then merge it.",
   acceptance_open: "It is accepted already, and its Preview is on its way.",
   build_open: "Its Preview is building already. Wait for it to finish.",
   change_merging: "It is being merged right now.",
@@ -453,7 +460,6 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   github_checks_required: "GitHub's required checks have not passed.",
   github_check_failed: "GitHub's checks failed.",
   github_review_required: "GitHub needs an approving review.",
-  automatic_steps_off: "Automatic steps are turned off.",
   recipe_validation_invalid: "The recipe did not pass its validation.",
   recipe_validation_unavailable: "The recipe could not be validated right now. Try again.",
   too_large: "It is too large for HQ to take.",

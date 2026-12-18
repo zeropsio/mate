@@ -1,6 +1,6 @@
 /**
- * Background work a lost or stopped session took with it: the note that tells the Mate,
- * its wake, and when it is spent.
+ * Background work a lost or stopped session took with it, and an MCP server the person finished
+ * setting up on the Mate's card: the notes that tell the Mate, their wakes, and when they are spent.
  *
  * @module engine/domain/decide.lostWork
  */
@@ -39,11 +39,23 @@ const lostWorkWakeId = (b: StepBuilder) =>
 export const stoppedWorkWakeId = (b: StepBuilder) =>
   deriveWakeId(b.state.conversationId, "lost-work", "stopped");
 
-/** The lost-work notes waiting for the next message: the person's Stop's first. */
+/**
+ * A finished MCP proposal card (`zerops/mcp/mcpReady.ts`): the Mate hears which of its agents have
+ * the server, with the next message or, at rest, in a turn of its own. One per card.
+ */
+export const MCP_READY = "mcp-ready";
+
+/** The finished MCP cards' notes not yet told. */
+const mcpReadyNotes = (b: StepBuilder) =>
+  Object.values(b.state.wakes).filter((wake) => wake.kind === MCP_READY);
+
+/** The notes waiting for the next message: the person's Stop's first, then lost work's, then MCP's. */
 const workNotes = (b: StepBuilder) =>
-  [b.state.wakes[stoppedWorkWakeId(b)], b.state.wakes[lostWorkWakeId(b)]].filter(
-    (wake): wake is NonNullable<typeof wake> => wake !== undefined && wake.text !== null,
-  );
+  [
+    b.state.wakes[stoppedWorkWakeId(b)],
+    b.state.wakes[lostWorkWakeId(b)],
+    ...mcpReadyNotes(b),
+  ].filter((wake): wake is NonNullable<typeof wake> => wake !== undefined && wake.text !== null);
 
 /** A person's Stop is in force: the close it asked, or the latest run it stopped. */
 export const personStopped = (state: ConversationState): boolean =>
@@ -174,11 +186,15 @@ export const spendLostWorkNote = (b: StepBuilder, run: RunRecord): void => {
   }
 };
 
-/** A note held for a message that will not go any more fires on its own. */
+/**
+ * A note held for a message that will not go any more fires on its own; a person's Stop's never
+ * does.
+ */
 export const releaseLostWork = (b: StepBuilder): void => {
-  const wake = b.state.wakes[lostWorkWakeId(b)];
-  if (wake === undefined || wake.dueAt !== HELD_FOR_SEND || runPending(b.state)) return;
-  rearmLostWork(b, wake, b.now);
+  if (runPending(b.state)) return;
+  for (const wake of [b.state.wakes[lostWorkWakeId(b)], ...mcpReadyNotes(b)]) {
+    if (wake !== undefined && wake.dueAt === HELD_FOR_SEND) rearmLostWork(b, wake, b.now);
+  }
 };
 
 /** The agent's background work lives in the session: a new session would end it. */

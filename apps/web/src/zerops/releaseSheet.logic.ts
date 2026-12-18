@@ -13,11 +13,12 @@ import type {
   ReviewPress,
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
+import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
-  ProcessMate,
   ProcessPerson,
+  ProcessPress,
   ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
@@ -27,9 +28,13 @@ import {
   notCarriedLines,
   owedSettingsSaid,
   settingsChangeSaid,
+  PROCESS_PRESS_WORDS,
+  PROCESS_STEP_WORDS,
   type NamingWords,
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
+import { flowVerbLabel } from "@t3tools/client-runtime/zerops";
+import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
 import { serviceKindWords } from "@t3tools/client-runtime/zerops";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
@@ -215,6 +220,12 @@ export interface ReleaseDeployProgress {
   /** The platform's handles of what HQ started for it, once it started something. */
   readonly processId?: string | null | undefined;
   readonly appVersionId?: string | null | undefined;
+  /** HQ's id of its deploy job; `undefined` for one only the press's answer has said so far. */
+  readonly job?: string | undefined;
+  /** Zerops' own answer to one of its asks, where HQ kept one (`HqNavigationJob.zerops`). */
+  readonly zerops?: HqZeropsAnswer | undefined;
+  /** The Zerops service it deploys, by its id, where the platform listing names it. */
+  readonly serviceId?: string | undefined;
 }
 
 /** What HQ does in production for the release, as its jobs there stand. */
@@ -371,9 +382,12 @@ export function releaseProcessOf(input: {
   readonly releaser?: string | undefined;
   /** A roll back: its first step is named so. */
   readonly rollback?: boolean | undefined;
-  readonly fixer: ProcessMate;
+  /** The reader has a way out on its failed step (`ReleaseProcess.failedYours`). */
+  readonly failedYours: boolean;
   /** Why it stopped: HQ's reason on what failed, else the release's own. */
   readonly why: string | undefined;
+  /** HQ's cause of the failed job its steps draw (`ReleaseProcess.finding`). */
+  readonly finding?: string | undefined;
   /** The keys added to production's vault for it (`valuesAdded`). */
   readonly added?: ReadonlyArray<string> | undefined;
 }): ReleaseProcess {
@@ -395,10 +409,11 @@ export function releaseProcessOf(input: {
     mayRelease: input.mayRelease,
     ...(input.releaser === undefined ? {} : { releaser: input.releaser }),
     ...(input.rollback === true ? { rollback: true } : {}),
-    fixer: input.fixer,
     steps: input.steps,
     ...(input.frontDoor === undefined ? {} : { frontDoor: input.frontDoor }),
     ...(input.why === undefined ? {} : { cause: input.why }),
+    ...(input.finding === undefined ? {} : { finding: input.finding }),
+    ...(input.failedYours ? { failedYours: true } : {}),
     ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
   };
 }
@@ -463,6 +478,177 @@ export const RELEASE_SHEET_WORDS = {
       : `Saved as ${tag}. ${named} ${oneOrMany(left.length, "goes", "go")} out again with the next release.`;
   },
 } as const;
+
+/** What a production release that failed asks the reader's Mate: where it failed, and why. */
+export const releaseFailureFix = (
+  tag: string,
+  service: string | undefined,
+  reason: string | undefined,
+): FixProblem => ({
+  what: `Production's release ${tag} failed${service === undefined ? "" : ` at ${service}`}.`,
+  ...(reason === undefined ? {} : { error: reason }),
+  ask: "Find out why, fix it, and release again.",
+});
+
+/** What Run again says it does, on a release's failed step. */
+const RUN_AGAIN_TIP = "Builds and deploys the same commit again.";
+
+/**
+ * A failed deploy's way out (`failedDeployWayOut`) as the presses of the step that failed, on a
+ * release's sheet and a Put it live's alike: Run again says Running again… and holds while asked;
+ * Renew key stands where the key's state is said, never on the step.
+ */
+export function wayOutStepPresses(
+  wayOut: WayOut,
+  input: {
+    /** *Run again*, asked and not yet answered where `running`. */
+    readonly runAgain: { readonly running: boolean } | undefined;
+    /** The reader's own Mate asked to fix it. */
+    readonly fixer: string | undefined;
+    /** The release offered next where the stop's go-on press reviews it (`stoppedPressOf`). */
+    readonly next?: string | undefined;
+  },
+): ReadonlyArray<ProcessPress> {
+  return wayOut.presses.flatMap(({ act, look }): ReadonlyArray<ProcessPress> => {
+    switch (act) {
+      case "run-again":
+        return input.runAgain === undefined
+          ? []
+          : [
+              {
+                act: "run-again",
+                label: flowVerbLabel("redeploy", input.runAgain.running),
+                tip: RUN_AGAIN_TIP,
+                look,
+                disabled: input.runAgain.running,
+              },
+            ];
+      case "ask-to-fix":
+        return input.fixer === undefined
+          ? []
+          : [{ act: "ask-to-fix", ...PROCESS_PRESS_WORDS.askToFix(input.fixer), look }];
+      case "open-log":
+        return [{ act: "open-log", ...PROCESS_PRESS_WORDS.openLog, look }];
+      case "release-again":
+        return [{ act: "release-again", ...PROCESS_PRESS_WORDS.releaseAgain, look }];
+      case "review-next":
+        return input.next === undefined
+          ? []
+          : [{ act: "release-again", ...PROCESS_PRESS_WORDS.reviewNext(input.next), look }];
+      case "renew-key":
+        return [];
+    }
+  });
+}
+
+/** The quiet press on a stopped release that copies what support needs (`releaseSupportDetails`). */
+export const SUPPORT_DETAILS_WORDS = {
+  copy: "Copy details",
+  copied: "Copied",
+  failed: "Could not copy",
+} as const;
+
+/** What a stopped release's details say for support, each fact as HQ and Zerops recorded it. */
+export interface ReleaseSupportFacts {
+  /** The project, by its name; `undefined` while not read. */
+  readonly project: string | undefined;
+  /** Production as HQ names it; `undefined` while not read. */
+  readonly environment: string | undefined;
+  /** Production's Zerops project, by its id. */
+  readonly zeropsProject: string | undefined;
+  readonly tag: string;
+  /** The step it stopped at, by HQ's name of it (`ReleaseStep.name`). */
+  readonly step: RolloutStep["name"] | undefined;
+  /** HQ's words for why. */
+  readonly reason: string | undefined;
+  /** HQ's id of the release's rollout in production; `null` for one with none. */
+  readonly rollout: string | null | undefined;
+  /** The service its stopped step names, where it names one. */
+  readonly service: string | undefined;
+  /** Its deploys in production, as the steps read them (`ReleaseProgress.deploys`). */
+  readonly deploys: ReadonlyArray<ReleaseDeployProgress>;
+  /** When the release was pressed, as recorded (ISO 8601). */
+  readonly startedAt: string | undefined;
+}
+
+/** A recorded moment in UTC ISO 8601, as support reads logs; the text as given where it is no time. */
+const utc = (at: string): string => {
+  const ms = Date.parse(at);
+  return Number.isNaN(ms) ? at : new Date(ms).toISOString();
+};
+
+/** A string field of Zerops' kept `error` object, printed and never decided on. */
+const errorField = (error: unknown, key: "code" | "message"): string | undefined => {
+  if (typeof error !== "object" || error === null) return undefined;
+  const value: unknown = Reflect.get(error, key);
+  return typeof value === "string" && value !== "" ? value : undefined;
+};
+
+/** A string field of Zerops' kept `request`, printed and never decided on. */
+const requestField = (request: unknown, key: "method" | "path"): string | undefined =>
+  typeof request === "object" && request !== null && typeof Reflect.get(request, key) === "string"
+    ? (Reflect.get(request, key) as string)
+    : undefined;
+
+/**
+ * The plain text a person copies of a stopped release, for support: where it went, the step it
+ * stopped at and why in HQ's words, Zerops' own answer where HQ kept one, the ids HQ and Zerops
+ * hold of it, and when it started and ended in UTC. A fact not recorded is left out, never said as
+ * empty. It names no value of any vault: none reaches the sheet.
+ */
+export function releaseSupportDetails(facts: ReleaseSupportFacts): string {
+  // The deploy that stopped it: one that ended without going live, of the step's service.
+  const deploy = facts.deploys.find(
+    (each) =>
+      (each.state === "failed" || each.state === "refused" || each.state === "unresolved") &&
+      (facts.service === undefined || each.service === facts.service),
+  );
+  const answer = deploy?.zerops;
+  const code = errorField(answer?.error, "code");
+  const message = errorField(answer?.error, "message") ?? answer?.words ?? undefined;
+  const status = typeof answer?.status === "number" ? String(answer.status) : undefined;
+  const method = requestField(answer?.request, "method");
+  const path = requestField(answer?.request, "path");
+  const step =
+    facts.step === undefined
+      ? undefined
+      : facts.step === "live"
+        ? "Live"
+        : PROCESS_STEP_WORDS.rolloutStep(facts.step, "next");
+  const lines: ReadonlyArray<readonly [string, string | undefined]> = [
+    ["Project", facts.project],
+    ["Environment", facts.environment],
+    ["Service", deploy?.service],
+    ["Zerops project", facts.zeropsProject],
+    ["Zerops service", deploy?.serviceId],
+    ["Release", facts.tag],
+    ["Stopped at", step],
+    ["Reason", facts.reason],
+    [
+      "Zerops answered",
+      answer === undefined
+        ? undefined
+        : [[status, code].filter((part) => part !== undefined).join(" "), message]
+            .filter((part) => part !== undefined && part !== "")
+            .join(": ") || undefined,
+    ],
+    [
+      "Zerops request",
+      method === undefined || path === undefined ? undefined : `${method} ${path}`,
+    ],
+    ["HQ rollout", facts.rollout ?? undefined],
+    ["HQ deploy", deploy?.job],
+    ["Zerops app version", deploy?.appVersionId ?? undefined],
+    ["Zerops process", deploy?.processId ?? undefined],
+    ["Started", facts.startedAt === undefined ? undefined : utc(facts.startedAt)],
+    ["Ended", deploy?.endedAt == null ? undefined : utc(deploy.endedAt)],
+  ];
+  return lines
+    .flatMap(([label, value]) =>
+      value === undefined || value.trim() === "" ? [] : [`${label}: ${value}`],
+    )
+    .join("\n");
+}
 
 /** What a release's or a roll back's sheet offers besides its press (`releaseReview`, `rollbackReview`). */
 export interface ReleaseSheetOffers {

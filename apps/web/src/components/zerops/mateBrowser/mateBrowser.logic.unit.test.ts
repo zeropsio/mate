@@ -15,7 +15,7 @@ import { expect, it } from "vite-plus/test";
 
 import { legacyStateElement } from "~/design/mount";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
-import { BrowserOverAppHost } from "./MateBrowser";
+import { BrowserOverAppHost } from "./BrowserOverAppHost";
 
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { previewFrameNavigation } from "~/zerops/previewFrame";
@@ -277,7 +277,7 @@ it("MB5: The browser frame uses the exact address when the service type is dynam
   }
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/MateBrowser.tsx | useEffect(() => useBrowserOverApp.getState().close(), [pathname]); → useEffect(() => {}, [pathname]);
+// witness: apps/web/src/components/zerops/mateBrowser/BrowserOverAppHost.tsx | useEffect(() => useBrowserOverApp.getState().close(), [pathname]); → useEffect(() => {}, [pathname]);
 it("MB6: The browser over the app ends when a press opens another page under it.", async () => {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {

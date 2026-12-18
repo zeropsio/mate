@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import {
   attachmentUploadBlockReason,
+  uploadsSendRetries,
   type AttachmentUploadState,
 } from "./attachmentUploadState.ts";
 
@@ -44,4 +45,36 @@ it("WL2: A message waits while any of its attachments is missing, uploading or f
     waits({ photo: { status: "failed", environmentId: active, reason: "Upload failed" } }),
   ).toBe(true);
   expect(waits({ photo: ready(other, "a-1") })).toBe(true);
+});
+
+const failed = (reason: string, lasting = false): AttachmentUploadState => ({
+  status: "failed",
+  environmentId: active,
+  reason,
+  ...(lasting ? { lasting: true as const } : {}),
+});
+const sendRetries = (uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>) =>
+  uploadsSendRetries({
+    ids: ["photo", "photo~original", "notes"],
+    uploadsByImageId,
+    environmentId: active,
+  });
+
+// witness: apps/web/src/lib/attachmentUploadState.ts |     if (upload.lasting) return null; →     if (upload.lasting) continue;
+it("WL-SENDRETRY: Send over an upload that failed for a passing reason (no connection, a mint that did not start, a dropped request) tries each failed one of the message's own again and waits, while one another try cannot mend (the Mate's disk full) leaves the send refused; breaks: a picture that failed once never sends until the person finds its small retry button", () => {
+  expect(
+    sendRetries({
+      photo: failed("Not connected"),
+      "photo~original": ready(active, "a-1"),
+      notes: failed("Upload could not start"),
+      elsewhere: failed("Upload failed"),
+    }),
+  ).toEqual(["photo", "notes"]);
+  expect(sendRetries({ photo: ready(active, "a-1"), notes: ready(active, "a-2") })).toEqual([]);
+  expect(
+    sendRetries({ photo: failed("Not connected"), notes: failed("Storage full", true) }),
+  ).toBeNull();
+  expect(
+    sendRetries({ photo: { status: "failed", environmentId: other, reason: "Not connected" } }),
+  ).toEqual([]);
 });

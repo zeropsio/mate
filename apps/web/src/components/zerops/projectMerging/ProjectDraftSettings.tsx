@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { Failure } from "~/components/ui/failure";
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
 import { Spinner } from "~/components/ui/spinner";
@@ -9,16 +10,50 @@ import type { AppMergers } from "~/zerops/useAppMergers";
 
 type Drafts = AppMergers["drafts"];
 
-/** A project's draft settings under who merges, absent until HQ sends one: what Drop does to the GitHub branch, and where new work starts. */
+/** A project's draft settings under who merges, absent until HQ sends one: whether Previews follow main, what Drop does to the GitHub branch, and where new work starts. */
 export function ProjectDraftSettings({ drafts }: { readonly drafts: Drafts }) {
   const startHeading = useId();
   const dropSwitch = useId();
+  const previewsSwitch = useId();
   const { rows, controls } = drafts;
   if (rows === undefined) return null;
-  const { dropBranch, newWorkStart } = rows;
+  const { dropBranch, newWorkStart, previews } = rows;
   const { blocked } = controls;
   return (
     <div className="flex flex-col gap-5">
+      {previews === undefined ? null : (
+        <section className="flex flex-col gap-2 border-t border-border pt-4">
+          <label className="flex items-center justify-between gap-3" htmlFor={previewsSwitch}>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <Text render={<span />} variant="heading">
+                Keep Previews on today’s main
+              </Text>
+              <Text variant="note">{previews.line}</Text>
+            </span>
+            <Switch
+              checked={previews.follows}
+              disabled={blocked || !previews.offered}
+              id={previewsSwitch}
+              onCheckedChange={(checked) => {
+                if (checked !== previews.follows) controls.setPreviewsFollowMain(checked);
+              }}
+            />
+          </label>
+          <SettingLine controls={controls} setting="previews" />
+          <ConfirmDialog
+            cancel={controls.followAsk?.cancel}
+            confirm={controls.followAsk?.confirm ?? "Update all"}
+            description={controls.followAsk?.description}
+            onConfirm={controls.updateBehind}
+            onOpenChange={(open) => {
+              if (!open) controls.leaveBehind();
+            }}
+            open={controls.followAsk !== undefined}
+            title={controls.followAsk?.title}
+            tone="primary"
+          />
+        </section>
+      )}
       {dropBranch === undefined ? null : (
         <section className="flex flex-col gap-2 border-t border-border pt-4">
           <label className="flex items-center justify-between gap-3" htmlFor={dropSwitch}>
@@ -75,7 +110,7 @@ function SettingLine({
   setting,
 }: {
   readonly controls: Drafts["controls"];
-  readonly setting: "new-work-start" | "drop-branch";
+  readonly setting: "new-work-start" | "drop-branch" | "previews";
 }) {
   const { refusal, working } = controls;
   if (working?.setting === setting)

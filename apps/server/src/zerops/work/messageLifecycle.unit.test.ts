@@ -321,7 +321,7 @@ const due: Record<keyof typeof records, Record<keyof typeof moves, boolean>> = {
   "sent check": {
     all: true,
     admission: true,
-    standing: false,
+    standing: true,
     "provider p-1": false,
     "provider p-2": false,
     "conv-a": true,
@@ -439,7 +439,7 @@ describe("the work owner's message lifecycle", () => {
   });
 
   // witness: apps/server/src/zerops/work/messageLifecycle.ts | return record.phase === "waiting" || kind === "check"; → return record.phase === "waiting";
-  it("WM-DUE: Each open message comes due for the moves its table row names: every move of its owner, admission's for a waiting one or a sent check, its provider's snapshot for one waiting on it, HQ's standing for a conflict notice, a commit of the conversation it is sent to or waits in, of any while it waits nowhere; breaks: a sent check is not asked again when a login moves, or a message is looked at for a conversation it does not hang on", () => {
+  it("WM-DUE: Each open message comes due for the moves its table row names: every move of its owner, admission's for a waiting one or a sent check, its provider's snapshot for one waiting on it, HQ's standing for a change's notice (a conflict, a refusal, a failed check), a commit of the conversation it is sent to or waits in, of any while it waits nowhere; breaks: a sent check is not asked again when a login moves or HQ's standing moves, or a message is looked at for a conversation it does not hang on", () => {
     const met = Object.fromEntries(
       Object.entries(records).map(([name, state]) => [
         name,

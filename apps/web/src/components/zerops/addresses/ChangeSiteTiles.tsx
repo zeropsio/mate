@@ -1,5 +1,7 @@
 import {
   CHANGE_SITES_WORDS,
+  changeCopyLeads,
+  previewCopyLead,
   partStandingWords,
   placeLead,
   type ChangePart,
@@ -19,6 +21,7 @@ import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useForwardOnly } from "~/components/ui/useForwardOnly";
+import { COPY_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
@@ -265,6 +268,48 @@ export function ChangeSiteTiles({
           </PopoverPopup>
         </Popover>
       )}
+      {sites.stageBehind === undefined ? null : (
+        <Text className="w-full" data-stage-behind="" render={<span />} variant="meta">
+          {CHANGE_SITES_WORDS.stageBehind(sites.stageBehind)}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Where an accepted change runs, copy by copy, where HQ names its Draft's dev copy beside its
+ * Preview (`draftCopy`): each copy's row leads with what it shows (`changeCopyLeads`), the
+ * Preview first. One row of tiles, as before, wherever only one copy runs.
+ */
+export function ChangeCopies({
+  sites,
+  mate,
+  said,
+}: {
+  readonly sites: ChangeSites;
+  readonly mate: string;
+  readonly said?: boolean | undefined;
+}) {
+  const leads = changeCopyLeads(sites, mate);
+  if (leads === undefined || sites.draft === undefined)
+    return <ChangeSiteTiles said={said} sites={sites} />;
+  const lead = (words: string) => (
+    <Text className="w-full" render={<span />} variant="meta">
+      {words}
+    </Text>
+  );
+  return (
+    <div className="grid min-w-0 gap-2" data-change-copies="">
+      <ChangeSiteTiles lead={lead(leads.preview)} said={said} sites={sites} />
+      <ChangeSiteTiles
+        lead={lead(leads.draft)}
+        sites={{
+          place: "draft",
+          changed: sites.draft.changed,
+          unchanged: sites.draft.unchanged,
+        }}
+      />
     </div>
   );
 }
@@ -277,7 +322,14 @@ export function ChangeSiteTiles({
  * (`partStandingWords`), never a bare mark; the parts it leaves as on main, one quiet press that
  * lists them.
  */
-export function ChangeParts({ sites }: { readonly sites: ChangeSites }) {
+export function ChangeParts({
+  sites,
+  lead,
+}: {
+  readonly sites: ChangeSites;
+  /** The word before its parts where a sheet names two copies (Preview, Draft). */
+  readonly lead?: string | undefined;
+}) {
   const last = sites.changed.length - 1;
   return (
     <Text
@@ -286,7 +338,7 @@ export function ChangeParts({ sites }: { readonly sites: ChangeSites }) {
       render={<span />}
       variant="meta"
     >
-      <span>{placeLead(sites.place) ?? CHANGE_SITES_WORDS.changes}</span>
+      <span>{lead ?? placeLead(sites.place) ?? CHANGE_SITES_WORDS.changes}</span>
       {sites.changed.map((part, index) => {
         const standing = partStandingWords(part);
         return (
@@ -354,6 +406,8 @@ export function ChangeHeadMeta({
   readonly sites: ChangeSites | undefined;
 }) {
   if (by === undefined && sites === undefined) return null;
+  // Beside an accepted change's Preview its Draft's copy, each named, as its card's rows are.
+  const copies = sites?.place === "preview" && sites.draft !== undefined;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-work-sheet-meta="">
       {by}
@@ -362,7 +416,27 @@ export function ChangeHeadMeta({
           ·
         </Text>
       )}
-      {sites === undefined ? null : <ChangeParts sites={sites} />}
+      {sites === undefined ? null : (
+        <ChangeParts
+          lead={previewCopyLead(sites) ?? (copies ? COPY_WORDS.preview : undefined)}
+          sites={sites}
+        />
+      )}
+      {!copies || sites?.draft === undefined ? null : (
+        <>
+          <Text aria-hidden="true" render={<span />} variant="meta">
+            ·
+          </Text>
+          <ChangeParts
+            lead={COPY_WORDS.draft}
+            sites={{
+              place: "draft",
+              changed: sites.draft.changed,
+              unchanged: sites.draft.unchanged,
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

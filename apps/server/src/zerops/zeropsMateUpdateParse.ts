@@ -42,13 +42,22 @@ export interface MateStatusResult {
  * §2.8f), which this server feeds the state file's `turn`, and also HQ's stage checks
  * (`previews-check` beside all three), which leave the Mate no check of its own, and also hands
  * a Draft over only by an explicit act (`previews-handover` beside the pools'
- * two); none where it lists no `previews`.
+ * two), and also wakes a Draft's dev copies by name beside a running Preview
+ * (`previews-draft-wake` beside those three), which this server names in the state file's
+ * `wake[]` as `copy`, and also deploys each main's preview the commit HQ names for it
+ * (`stage-hold` beside those four), which this server carries from HQ's `stage`; none where it
+ * lists no `previews`.
  */
 export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): number | undefined => {
   const capabilities = status?.capabilities ?? [];
   if (!capabilities.includes("previews")) return undefined;
   const pools = capabilities.includes("previews-wake") && capabilities.includes("pools-sleep");
-  if (pools && capabilities.includes("previews-handover")) return MATE_PREVIEWS_PROTOCOL.handover;
+  const handover = pools && capabilities.includes("previews-handover");
+  if (handover && capabilities.includes("previews-draft-wake"))
+    return capabilities.includes("stage-hold")
+      ? MATE_PREVIEWS_PROTOCOL.stageHold
+      : MATE_PREVIEWS_PROTOCOL.draftWake;
+  if (handover) return MATE_PREVIEWS_PROTOCOL.handover;
   if (pools && capabilities.includes("previews-check")) return MATE_PREVIEWS_PROTOCOL.check;
   if (pools) return MATE_PREVIEWS_PROTOCOL.pools;
   return capabilities.includes("previews-wake")

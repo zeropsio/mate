@@ -40,7 +40,12 @@ export function mateNoticeLook(
     if (standing === "dropped") settled = "closed";
   }
   const title = change === undefined ? undefined : workTitleOf(item.about.number, change.work);
-  if ("failed" in item.about && item.about.failed.includes("preview-build")) {
+  // A settled check notice says how its change moved on, not the failure it no longer tells.
+  if (
+    settled === undefined &&
+    "failed" in item.about &&
+    item.about.failed.includes("preview-build")
+  ) {
     const build = change?.previewBuild;
     const named = title ?? `#${item.about.number}`;
     // Before its build is read, what queued it (an Accept, a Rebuild, HQ's stage check) is

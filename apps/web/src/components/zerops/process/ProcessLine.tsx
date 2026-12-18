@@ -98,7 +98,7 @@ function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPr
   const button = (
     <Button
       aria-describedby={press.tip === undefined ? undefined : tipId}
-      disabled={writing && ACTS.has(press.look)}
+      disabled={press.disabled === true || (writing && ACTS.has(press.look))}
       onClick={() => onPress?.(press)}
       size={look.size}
       variant={look.variant}

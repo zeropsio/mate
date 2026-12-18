@@ -1,7 +1,7 @@
-import type { ReviewPrimary } from "@t3tools/client-runtime/zerops";
 import { addressOrigin } from "~/zerops/useProjectedHqPicture";
 
 export { crewLandCommand } from "~/zerops/useCrewTaskSheet";
+export { isField, keyStaysInReview, pressesPrimary, reviewOrigin } from "./reviewKeys.logic";
 
 export {
   changeTitleKey,
@@ -30,64 +30,6 @@ export {
  * or the page itself, at its own address. The same sections in both, in the same words.
  */
 export type ReviewFrame = "dialog" | "page";
-
-/**
- * Where the review grows from: the point it was opened from, inside the review's own box —
- * the edge nearest the thing clicked when that is outside it, its centre when nothing was.
- * The review is laid out before it animates, so `popup` is its resting place.
- */
-export function reviewOrigin(
-  from: { readonly x: number; readonly y: number } | undefined,
-  popup: {
-    readonly left: number;
-    readonly top: number;
-    readonly width: number;
-    readonly height: number;
-  },
-): { readonly x: number; readonly y: number } {
-  if (from === undefined) return { x: popup.width / 2, y: popup.height / 2 };
-  const clamp = (value: number, max: number) => Math.round(Math.min(Math.max(value, 0), max));
-  return {
-    x: clamp(from.x - popup.left, popup.width),
-    y: clamp(from.y - popup.top, popup.height),
-  };
-}
-
-/**
- * ⌘↵ (Ctrl+↵ off a Mac) presses the primary — only while it is safe to, and once: a key held
- * down repeats, and Merge would walk on into the release review it hands over to. Typed in a
- * field — the comment box — it is the field's, never the change's.
- */
-export function pressesPrimary(
-  event: {
-    readonly key: string;
-    readonly metaKey: boolean;
-    readonly ctrlKey: boolean;
-    readonly repeat: boolean;
-    /** Pressed while the focus is in a field somebody types into. */
-    readonly inField: boolean;
-  },
-  primary: Pick<ReviewPrimary, "safe" | "enabled"> | undefined,
-): boolean {
-  return (
-    !event.repeat &&
-    !event.inField &&
-    event.key === "Enter" &&
-    (event.metaKey || event.ctrlKey) &&
-    primary !== undefined &&
-    primary.safe &&
-    primary.enabled
-  );
-}
-
-/**
- * A key pressed in the review stays there: the conversation behind listens on the document — a
- * digit picks an answer, an arrow moves through them, a page key scrolls — and none of it is the
- * person's intent while the review has them. Escape alone goes on: it closes the review.
- */
-export function keyStaysInReview(key: string): boolean {
-  return key !== "Escape";
-}
 
 /**
  * What a change's review says it does, first: the description its Mate wrote of it; while the
@@ -284,14 +226,4 @@ export function rollbackListNote(
 /** The commits a release carries that no change landed: counted from HQ's offer, listed on ask. */
 export function outsideCommitsWords(count: number, atLeast: boolean): string {
   return `${String(count)}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "commit" : "commits"} outside changes`;
-}
-
-/** A field somebody types into: its keys are its own, ⌘↵ included. */
-export function isField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLInputElement
-  );
 }

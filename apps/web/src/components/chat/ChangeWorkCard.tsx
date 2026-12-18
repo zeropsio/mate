@@ -105,6 +105,8 @@ const CARD_PRESSES: PressMap = {
   merge: ["merge"],
   "ask-mate": ["ask-mate"],
   "try-again": ["try-again"],
+  "update-preview": ["rebuild"],
+  "update-merge": ["rebuild-merge"],
 };
 
 export interface ChangeWorkCardProps {

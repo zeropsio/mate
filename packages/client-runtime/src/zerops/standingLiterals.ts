@@ -231,6 +231,11 @@ export const standingLiterals = {
     next: { who: "mergers", move: "merge" },
   },
   mainMoved: change({ kind: "main-moved", repo: "api" }, ["review", "rebuild", "drop"], true),
+  mainMovedMerger: change(
+    { kind: "main-moved", repo: "api" },
+    ["review", "rebuild-merge", "rebuild", "drop"],
+    true,
+  ),
   mergeableWithChecks: change(
     { kind: "mergeable", notes: ["checks state"] },
     reviewMergeAndDrop,

@@ -110,7 +110,10 @@ export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inv
  * to sleep, waking a Draft's dev copies on a wake of its change, and the Mate says in its state
  * file whether a turn runs (§2.8f); from `check` it also runs HQ's stage check of a described
  * revision (a Preview build of origin `describe`) and keeps no check of its own; from `handover` its zcp
- * hands a Draft over only by an explicit act and retries a failed build of a handover.
+ * hands a Draft over only by an explicit act and retries a failed build of a handover; from
+ * `draftWake` it also wakes a Draft's dev copies by name; from `stageHold` its zcp deploys each
+ * main's preview the commit HQ names for it (`stageHead`) and the Mate relays HQ's `stage`, so
+ * HQ lets a person hold the Mate's stage.
  */
 export const MATE_PREVIEWS_PROTOCOL = {
   build: 1,
@@ -118,6 +121,8 @@ export const MATE_PREVIEWS_PROTOCOL = {
   pools: 3,
   check: 4,
   handover: 5,
+  draftWake: 6,
+  stageHold: 7,
 } as const;
 /**
  * The changes protocols of the Mate's server and its zcp: `numbers` (1) while they name a change by its
@@ -786,7 +791,18 @@ export const MateStateAnswer = Schema.Struct({
   mate: Schema.Struct({
     appId: LinkedMate.fields.appId,
     changes: LinkedMate.fields.changes,
-    repos: Schema.Array(Schema.Struct({ name: RepoName, mainHead: Schema.NullOr(Sha) })),
+    repos: Schema.Array(
+      Schema.Struct({
+        name: RepoName,
+        mainHead: Schema.NullOr(Sha),
+        /**
+         * The commit the Mate's main's preview of the repository runs as HQ names it: `mainHead`
+         * while it follows main, the pinned commit while held, `null` held with none pinned;
+         * absent from an HQ before it, which reads as following.
+         */
+        stageHead: Schema.optionalKey(Schema.NullOr(Sha)),
+      }),
+    ),
     standupRequestedBy: LinkedMate.fields.standupRequestedBy,
     standupPersona: LinkedMate.fields.standupPersona,
     standupUnset: LinkedMate.fields.standupUnset,
@@ -967,12 +983,24 @@ export const KeyLinkDown = Schema.Union([
   }),
   /**
    * A delivery: `main` of the application's repository `repo` moved to `sha`, the value zcp moves
-   * its `main` to.
+   * its `main` to, with the commit the Mate's main's preview now runs (`stageHead`, absent from
+   * an HQ before it).
    */
   Schema.Struct({
     type: Schema.Literal("merged"),
     repo: Schema.String,
     sha: Schema.String,
+    stageHead: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    delivery: DeliveryId,
+  }),
+  /**
+   * A delivery (previews protocol 7): a person held, followed or updated the Mate's main's preview
+   * of `repo`; `stageHead` is the commit it runs now, `null` held with none pinned.
+   */
+  Schema.Struct({
+    type: Schema.Literal("stage"),
+    repo: Schema.String,
+    stageHead: Schema.NullOr(Schema.String),
     delivery: DeliveryId,
   }),
   /**
@@ -1005,6 +1033,11 @@ export const KeyLinkDown = Schema.Union([
     number: Schema.Number,
     previews: Schema.optionalKey(Schema.String),
     branch: Schema.optionalKey(Schema.String),
+    /**
+     * Which copy a person woke beside the other (previews protocol 6): `draft` the Draft's dev
+     * copies on its branch whatever `previews` reads, `preview` or none what `open` is.
+     */
+    copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
     delivery: DeliveryId,
   }),
   /**

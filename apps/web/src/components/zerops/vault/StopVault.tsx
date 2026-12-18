@@ -4,13 +4,19 @@
  * over the page (`PlaceDoors`), closed by default: open beside the page it took a third of the
  * screen on every visit (the owner, 2026-11-09).
  */
-import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 
 import { PreviewPanelShell } from "../../RightPanelShell";
 import { Sheet, SheetPopup } from "../../ui/sheet";
 import type { PlaceVault } from "./placeVault.logic";
-import { ProjectVaultPanel } from "./VaultPanelContainer";
 import { Text } from "~/components/ui/text";
+import { Loading } from "~/components/ui/loading";
+import { appLazy } from "~/lib/appChunks";
+
+/** The vault's panel (`VaultPanelContainer.tsx`) loads the first time a drawer opens. */
+const ProjectVaultPanel = appLazy(() =>
+  import("./VaultPanelContainer").then((module) => ({ default: module.ProjectVaultPanel })),
+);
 
 /** The environment's vault in a drawer over its page, from the right edge. */
 export function StopVaultDrawer({
@@ -52,14 +58,17 @@ export function StopVaultDrawer({
             Vault
             <span className="font-normal text-muted-foreground">· {name}</span>
           </Text>
-          {body ?? (
-            <ProjectVaultPanel
-              actor="environment"
-              project={{ orgId, projectId }}
-              who={{ kind: "environment", name }}
-            />
-          )}
-          {part === undefined ? null : <ShowsPart part={part} />}
+          <Suspense fallback={<Loading label="The vault" />}>
+            {body ?? (
+              <ProjectVaultPanel
+                actor="environment"
+                project={{ orgId, projectId }}
+                who={{ kind: "environment", name }}
+              />
+            )}
+            {/* Under the same wait: the part is scrolled to once the list stands. */}
+            {part === undefined ? null : <ShowsPart part={part} />}
+          </Suspense>
         </PreviewPanelShell>
       </SheetPopup>
     </Sheet>

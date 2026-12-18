@@ -1596,3 +1596,38 @@ export class ZeropsGitRemoteProbeError extends Schema.TaggedError<ZeropsGitRemot
     return `The remote could not be probed: ${this.reason}`;
   }
 }
+
+/**
+ * `zerops.frame.check`'s input: the exact address Mate's pane is about to frame, and the origin
+ * the pane stands on (the page's own `window.location.origin`), which the page's framing headers
+ * are compared with.
+ */
+export const ZeropsFrameCheckInput = Schema.Struct({
+  url: TrimmedNonEmptyString,
+  origin: TrimmedNonEmptyString,
+});
+export type ZeropsFrameCheckInput = typeof ZeropsFrameCheckInput.Type;
+
+/**
+ * Why the Mate did not check an address: it is none of the Mate's own project's addresses (or no
+ * project names them here), a redirect led out of them, or the page did not answer in time.
+ */
+export const ZeropsFrameUnchecked = Schema.Literals([
+  "not-own",
+  "left-own",
+  "unanswered",
+  "failed",
+]);
+export type ZeropsFrameUnchecked = typeof ZeropsFrameUnchecked.Type;
+
+/**
+ * Whether the page lets the pane frame it, as its own answer's headers say (Karel 12-17 #904):
+ * `frames`, `refuses` with the header that refuses (`X-Frame-Options: DENY`), or `unchecked`,
+ * where the pane frames the page as it always has.
+ */
+export const ZeropsFrameCheckResult = Schema.Union([
+  Schema.Struct({ verdict: Schema.Literal("frames") }),
+  Schema.Struct({ verdict: Schema.Literal("refuses"), header: Schema.String }),
+  Schema.Struct({ verdict: Schema.Literal("unchecked"), reason: ZeropsFrameUnchecked }),
+]);
+export type ZeropsFrameCheckResult = typeof ZeropsFrameCheckResult.Type;

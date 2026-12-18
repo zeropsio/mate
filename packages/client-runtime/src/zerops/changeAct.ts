@@ -67,6 +67,10 @@ function reviewWrite(
     }
     case "rebuild":
       return version === undefined ? undefined : { kind: "rebuild-version" as const, ...version };
+    case "rebuild-merge":
+      return version === undefined
+        ? undefined
+        : { kind: "rebuild-version" as const, ...version, wish: "merge" as const };
     case "merge": {
       const pin = version ?? (recipeHead == null ? undefined : { expectedHead: recipeHead });
       return pin === undefined ? undefined : { kind: "merge-reviewed-change" as const, ...pin };
@@ -85,13 +89,20 @@ function reviewWrite(
         : { kind: "take-back-version-merge-ask" as const, ...version };
     case "ask-mate":
       return version === undefined ? undefined : { kind: "ask-mate" as const, ...version };
-    // Its note is the person's, written where the press opens; HQ pins nothing else.
+    // Its note is the person's, written where the press opens; it answers the revision on screen.
     case "send-back":
-      return { kind: "send-back-draft" as const, note: "" };
+      return described === undefined
+        ? undefined
+        : { kind: "send-back-draft" as const, note: "", ...described };
     case "drop": {
       const kind = "close-reviewed-change" as const;
+      // With a newer Draft beside the version, its revision goes too, whichever of them is on screen:
+      // the sheet shows both, and unseen newer work is never dropped.
       if (change.acceptedVersion !== undefined) {
-        return { kind, expectedVersion: change.acceptedVersion.number };
+        const newer = look.revision ?? change.revision;
+        const draft =
+          newer === undefined ? {} : { expectedHeads: newer.heads, expectedText: newer.text };
+        return { kind, expectedVersion: change.acceptedVersion.number, ...draft };
       }
       if (recipeHead !== undefined) return { kind, expectedHead: recipeHead };
       if (look.revision !== undefined) {

@@ -9,7 +9,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type {
-  ProcessMate,
   ProcessPerson,
   ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -237,13 +236,17 @@ export function releaseOfferProcess(input: {
   readonly frontDoor: ReleaseProcess["frontDoor"];
   /** Production is a Git repository: a merger releases it. */
   readonly git: boolean;
-  /** The Mate that asked: a failure is told to it. */
-  readonly fixer: ProcessMate;
   /** Read in someone else's conversation: nothing there is the reader's to press. */
   readonly watching: boolean;
+  /** HQ's cause of the failed job its steps draw (`useReleaseFinding`): it heads the failed step. */
+  readonly finding?: string | undefined;
 }): ReleaseProcess | undefined {
   const { state, steps } = input;
-  const base = { process: "release", tag: input.tag, fixer: input.fixer } as const;
+  const base = {
+    process: "release",
+    tag: input.tag,
+    ...(input.finding === undefined ? {} : { finding: input.finding }),
+  } as const;
   const pressed = {
     mayRelease: false,
     released: { by: input.released?.by ?? NOBODY, at: input.released?.at ?? "" },

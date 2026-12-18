@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { ConversationId, wakeId, type Principal } from "@t3tools/contracts";
 import type { Command, EffectDraft } from "./command.ts";
+import { HELD_FOR_SEND } from "./decide.lostWork.ts";
 import {
   ended,
   fired,
@@ -158,7 +159,7 @@ it("ED85: Lost work wakes no one after a person's Stop or an archive, and work a
   ).not.toContain("lost-work");
 });
 
-// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (wake === undefined || wake.dueAt !== HELD_FOR_SEND || runPending(b.state)) return; → if (wake === undefined || wake.dueAt !== HELD_FOR_SEND || !runPending(b.state)) return;
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (runPending(b.state)) return; → if (!runPending(b.state)) return;
 it("ED86: A note of lost work held for a message that never went fires on its own", () => {
   const held = [...running, work("w1", SLEEP), send("next"), ended(1), recovered()];
   const { log } = play([...held, stop(2)]);
@@ -167,4 +168,65 @@ it("ED86: A note of lost work held for a message that never went fires on its ow
   ).toMatchObject({ dueAt: T0, text: lostNote(`“${SLEEP}”`) });
   const woken = [...held, stop(2), lostFired, prepared(3), opened(3)];
   expect(sendText(play(woken))).toEqual([lostNote(`“${SLEEP}”`)]);
+});
+
+const MCP_NOTE = "Linear is connected for Claude (MCP server `linear`, 12 tools).";
+const cardFinished: Command = {
+  _tag: "ArmWake",
+  kind: "mcp-ready",
+  key: "proposal-1",
+  dueAt: T0,
+  text: MCP_NOTE,
+};
+const cardFired = fired("mcp-ready", "proposal-1", T0);
+const mcpRuns = (scene: ReturnType<typeof play>) =>
+  Object.values(scene.state.runs).filter(
+    (run) => run.trigger.kind === "wake" && run.trigger.cause === "mcp-ready",
+  );
+const cardDue = (scene: ReturnType<typeof play>) =>
+  scene.log.findLast((event) => event._tag === "WakeArmed" && event.kind === "mcp-ready");
+
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | ...mcpReadyNotes(b), → ...mcpReadyNotes(b).filter((wake) => wake.dueAt === HELD_FOR_SEND),
+it("ED-MCPREADY: A finished MCP card wakes a Mate at rest once with its note, goes with a person's message already waiting instead, fired or not, and wakes nothing in an archived conversation; breaks: the Mate answers the card beside the person's message, or twice", () => {
+  const atRest = play([...running, ended(1), cardFinished, cardFired, prepared(2)]);
+  expect(mcpRuns(atRest)).toHaveLength(1);
+  expect(sendText(atRest)).toEqual([MCP_NOTE]);
+
+  const messages = [
+    [...running, cardFinished, send("next"), cardFired, ended(1)],
+    [...running, send("next"), cardFinished, cardFired, ended(1)],
+    [...running, ended(1), send("next"), cardFinished, cardFired],
+    [...running, ended(1), cardFinished, send("next")],
+  ];
+  for (const steps of messages) {
+    const scene = play([...steps, prepared(2)]);
+    expect(sendText(scene)).toEqual([`${MCP_NOTE}\n\nnext`]);
+    expect(mcpRuns(scene)).toEqual([]);
+    const sentScene = play([...steps, prepared(2), sent(2), ended(2)]);
+    expect(Object.values(sentScene.state.wakes).map((wake) => wake.kind)).not.toContain(
+      "mcp-ready",
+    );
+  }
+
+  const archived = play([
+    ...running,
+    ended(1),
+    { _tag: "Archive" } as Command,
+    cardFinished,
+    cardFired,
+  ]);
+  expect(Object.keys(archived.state.runs)).toEqual([r(1)]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | for (const wake of [b.state.wakes[lostWorkWakeId(b)], ...mcpReadyNotes(b)]) { → for (const wake of [b.state.wakes[lostWorkWakeId(b)]]) {
+it("ED-MCPREADYREST: A finished MCP card's note waits out a running turn and comes due the moment the conversation is at rest, waking it once; breaks: the card finished while the Mate worked is never told", () => {
+  const busy = [...running, cardFinished, cardFired];
+  const held = play(busy);
+  expect(mcpRuns(held)).toEqual([]);
+  expect(cardDue(held)).toMatchObject({ dueAt: HELD_FOR_SEND });
+  const rest = [...busy, { command: ended(1), at: T0 + 5_000 }];
+  expect(cardDue(play(rest))).toMatchObject({ dueAt: T0 + 5_000 });
+  const after = play([...rest, fired("mcp-ready", "proposal-1", T0 + 5_000), prepared(2)]);
+  expect(mcpRuns(after)).toHaveLength(1);
+  expect(sendText(after)).toEqual([MCP_NOTE]);
 });

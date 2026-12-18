@@ -64,6 +64,7 @@ import {
   type ChangeMetadataQuery,
   type ChangePressRequest,
   type ChangeVersionPin,
+  type RebuildChangePin,
   type CloseChangePin,
   CloseChangeReceipt,
   HqChange,
@@ -96,6 +97,7 @@ import {
   type HqCurrentWork,
   type HqHiddenEnvironment,
   type HqMateOpenWork,
+  type HqMateStage,
   type HqNavigationApp,
   type HqNavigationIntake,
   type HqNavigationMateTask,
@@ -104,6 +106,8 @@ import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools
 import {
   type HqDropDeletesBranch,
   HqDropDeletesBranchAnswer,
+  type HqPreviewsFollowMain,
+  HqPreviewsFollowMainAnswer,
   type HqNewWorkStart,
   HqNewWorkStartAnswer,
   type HqNewWorkStartValue,
@@ -231,6 +235,8 @@ export interface HqMate extends Partial<HqMateRecord> {
   readonly task?: HqNavigationMateTask | null | undefined;
   /** Zerops refused its key and HQ dropped it, until a hand-over admits a new one. */
   readonly keyRefused?: true | undefined;
+  /** Its stage, its main's preview (`HqMateStage`); absent where HQ names none. */
+  readonly stage?: HqMateStage | undefined;
 }
 
 /**
@@ -324,6 +330,7 @@ export interface HqStructure {
     readonly mergers?: HqMergers;
     readonly newWorkStart?: HqNewWorkStart;
     readonly dropDeletesBranch?: HqDropDeletesBranch;
+    readonly previewsFollowMain?: HqPreviewsFollowMain;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
   }>;
@@ -840,8 +847,16 @@ export interface HqApi {
     on: Parameters<OpenHqSocket>[1],
     signal: AbortSignal,
   ) => Promise<HqSocket>;
-  /** A Mate's face, as HQ records it (`PATCH /api/mates/{projectId}`). */
-  readonly updateMate: (projectId: string, change: { readonly face: string }) => Promise<void>;
+  /**
+   * A Mate's face, or whether its stage follows main, as HQ records it (`PATCH
+   * /api/mates/{projectId}`).
+   */
+  readonly updateMate: (
+    projectId: string,
+    change: { readonly face: string } | { readonly stageFollowsMain: boolean },
+  ) => Promise<void>;
+  /** Deploys today's main on a held stage (`POST /api/mates/{projectId}/stage-update`). */
+  readonly updateMateStage: (projectId: string) => Promise<void>;
   /** One use of the person's session to open the support console. */
   readonly operatorExchange: () => Promise<{ readonly exchange: string }>;
   readonly webFailure: (report: WebFailureReport) => Promise<void>;
@@ -1221,6 +1236,8 @@ export interface HqApi {
   readonly setNewWorkStart: (appId: string, value: HqNewWorkStartValue) => Promise<HqNewWorkStart>;
   /** Whether a person's Drop also deletes the change's GitHub branch (`PUT /api/apps/:appId/drop-deletes-branch`). */
   readonly setDropDeletesBranch: (appId: string, value: boolean) => Promise<HqDropDeletesBranch>;
+  /** Whether accepted changes' Previews follow main by themselves (`PUT /api/apps/:appId/previews-follow-main`). */
+  readonly setPreviewsFollowMain: (appId: string, value: boolean) => Promise<HqPreviewsFollowMain>;
   /**
    * Says the application's production is deployed outside Mate
    * (`PUT /api/apps/:appId/outside-production`), at `address` or at none given; `null` lifts it.
@@ -1315,15 +1332,16 @@ export interface HqApi {
   ) => Promise<CommittedAnswer<StopBuildReceipt>>;
   readonly rebuildVersion: (
     link: ChangeLink,
-    request: ChangePressRequest<ChangeVersionPin>,
+    request: ChangePressRequest<RebuildChangePin>,
   ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
   /**
    * Wakes a change's asleep previews, or its Draft's asleep dev copies where its `open` is the dev
-   * copy (`POST …/changes/:n/wake`), allowed to every reader of the change; HQ answers `202` once
+   * copy (`POST …/changes/:n/wake`), allowed to every reader of the change; `copy: "draft"` wakes
+   * the Draft's dev copies beside a running Preview (`draftCopy`). HQ answers `202` once
    * it delivered the wake to the change's Mate. Whether they woke is the Mate's runs value to say
    * (`waking`, then `running`), never this answer.
    */
-  readonly wakePreviews: (link: ChangeLink) => Promise<void>;
+  readonly wakePreviews: (link: ChangeLink, copy?: "draft") => Promise<void>;
   readonly mergeReviewedChange: (
     link: ChangeLink,
     request: ChangePressRequest<MergeChangePin>,
@@ -2167,7 +2185,7 @@ export function makeHqApi(input: {
 
   const putAppMode = (
     appId: string,
-    key: "new-work-start" | "drop-deletes-branch",
+    key: "new-work-start" | "drop-deletes-branch" | "previews-follow-main",
     body: { readonly value: HqNewWorkStartValue | boolean },
   ) =>
     authorized(
@@ -2625,6 +2643,13 @@ export function makeHqApi(input: {
         true,
       );
     },
+    updateMateStage: async (projectId) => {
+      await authorized(
+        `/api/mates/${encodeURIComponent(projectId)}/stage-update`,
+        { method: "POST", body: "{}" },
+        true,
+      );
+    },
     // A session refusal is the page's answer; never ask for a second exchange.
     operatorExchange: async () =>
       readOperatorExchange(
@@ -2684,8 +2709,16 @@ export function makeHqApi(input: {
     stopPreviewBuild: (link, request) =>
       changePress(link, "stop", request, decodeChangeWrite(StopBuildReceipt, "a Stop receipt")),
     rebuildVersion: (link, request) => changePress(link, "rebuild", request, readRebuiltVersion),
-    wakePreviews: async (link) => {
-      await authorized(`${changePath(link)}/wake`, { method: "POST" }, true, false, "no-retry");
+    wakePreviews: async (link, copy) => {
+      await authorized(
+        `${changePath(link)}/wake`,
+        copy === undefined
+          ? { method: "POST" }
+          : { method: "POST", body: JSON.stringify({ copy }) },
+        true,
+        false,
+        "no-retry",
+      );
     },
     mergeReviewedChange: (link, request) =>
       "expectedVersion" in request
@@ -3211,6 +3244,15 @@ export function makeHqApi(input: {
         return (
           await decoded(HqDropDeletesBranchAnswer, "what Drop does to the GitHub branch")(response)
         ).dropDeletesBranch;
+      } catch {
+        throw uncertain();
+      }
+    },
+    setPreviewsFollowMain: async (appId, value) => {
+      const response = await putAppMode(appId, "previews-follow-main", { value });
+      try {
+        return (await decoded(HqPreviewsFollowMainAnswer, "whether Previews follow main")(response))
+          .previewsFollowMain;
       } catch {
         throw uncertain();
       }

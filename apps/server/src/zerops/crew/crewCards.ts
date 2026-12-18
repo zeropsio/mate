@@ -287,7 +287,8 @@ export const crewRunReport = (
 
 /**
  * The turn that hands a builder's own piece to its Mate once it landed: the Draft is the Mate's to
- * open, at the landing, on a branch of its own; a crewmate opens no Draft.
+ * open, at the landing, on a branch of its own, with a working note; the Mate hands it over once,
+ * when the person's ask is done. A crewmate opens no Draft.
  */
 export const builderDraftAsk = (piece: {
   readonly taskId: string;
@@ -302,7 +303,8 @@ export const builderDraftAsk = (piece: {
     text:
       `${CREW_REPORT_OPENER}\n${why} ` +
       `Create a new branch at ${piece.commit} on ${JSON.stringify(piece.place)} and push it; that branch holds this work alone. ` +
-      `Then use zerops_workflow action="open-change" and then action="describe-change" handover=true for that branch and service: the landed piece is that Draft's whole work. ` +
+      `Then use zerops_workflow action="open-change" for that branch and service, and action="describe-change" for it as a working note, without handover: it hands nothing over. ` +
+      `Once the person's ask is done, describe it again with handover=true: that one handover has HQ check that it builds. ` +
       `${piece.builder} opens no Draft: the Draft is yours. Report the Draft link or the reason you could not open it.`,
     card: {
       kind: "draft",

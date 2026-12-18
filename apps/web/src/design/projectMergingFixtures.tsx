@@ -12,7 +12,12 @@
 import type { MergersPeople } from "@t3tools/client-runtime/data";
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { draftSettingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftSettings";
-import { draftSettingRows } from "@t3tools/client-runtime/zerops/draftSettings";
+import {
+  draftSettingRows,
+  followMainAsk,
+  type FollowMainAsk,
+} from "@t3tools/client-runtime/zerops/draftSettings";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqApplicationModes } from "@t3tools/shared/hqModes";
 import { useState, type ReactNode } from "react";
 
@@ -94,16 +99,24 @@ interface MergingState {
   readonly modes?: HqApplicationModes;
   /** A draft setting HQ is answering, as its line says it. */
   readonly modeWorking?: {
-    readonly setting: "new-work-start" | "drop-branch";
+    readonly setting: "new-work-start" | "drop-branch" | "previews";
     readonly word: string;
     readonly cue: boolean;
   };
   /** A draft setting HQ refused, its words under it. */
   readonly modeRefusal?: {
-    readonly setting: "new-work-start" | "drop-branch";
+    readonly setting: "new-work-start" | "drop-branch" | "previews";
     readonly words: string;
   };
+  /** Previews just turned on to follow main, asking about the accepted changes Behind main. */
+  readonly followAsk?: FollowMainAsk | undefined;
 }
+
+const behindMain = (number: number) => ({
+  number,
+  ...standingLiterals.mainMovedMerger,
+  acceptedVersion: { number: 1 },
+});
 
 const MERGING_STATES = {
   everyone: {
@@ -177,10 +190,37 @@ const MERGING_STATES = {
 
 const MODE_STATES = {
   "G-base": {
-    title: "Where new work starts, and what Drop does to the branch",
+    title: "Previews behind main, where new work starts, and what Drop does to the branch",
     current: null,
     editable: true,
     modes: draftSettingLiterals.all,
+  },
+  "G-previews-follow": {
+    title: "Previews kept on today’s main",
+    current: null,
+    editable: true,
+    modes: draftSettingLiterals.following,
+  },
+  "G-follow-ask": {
+    title: "Previews turned on to follow main, three accepted changes behind it",
+    current: null,
+    editable: true,
+    modes: draftSettingLiterals.following,
+    followAsk: followMainAsk([behindMain(14), behindMain(9), behindMain(6)]),
+  },
+  "G-follow-ask-one": {
+    title: "Previews turned on to follow main, one accepted change behind it",
+    current: null,
+    editable: true,
+    modes: draftSettingLiterals.following,
+    followAsk: followMainAsk([behindMain(14)]),
+  },
+  "G-follow-updating": {
+    title: "Update all pressed: the Previews behind main being updated",
+    current: null,
+    editable: true,
+    modes: draftSettingLiterals.following,
+    modeWorking: { setting: "previews", word: "Updating 3 Previews…", cue: true },
   },
   "G-saving": {
     title: "A draft setting saving, past a second",
@@ -222,7 +262,11 @@ function Section({ children }: { readonly children: ReactNode }) {
 /** The section's body in one state; where it can be edited, the draft is live. */
 function MergingBody({ state }: { readonly state: MergingState }) {
   const [draft, setDraft] = useState(state.draft ?? mergingDraft(state.current));
-  const settings = draftSettingRows(state.modes?.newWorkStart, state.modes?.dropDeletesBranch);
+  const settings = draftSettingRows(
+    state.modes?.newWorkStart,
+    state.modes?.dropDeletesBranch,
+    state.modes?.previewsFollowMain,
+  );
   const choices: MergingPeopleView =
     state.reading === true
       ? { kind: "reading" }
@@ -252,6 +296,10 @@ function MergingBody({ state }: { readonly state: MergingState }) {
             refusal: state.modeRefusal,
             setNewWorkStart: nothing,
             setDropDeletesBranch: nothing,
+            setPreviewsFollowMain: nothing,
+            followAsk: state.followAsk,
+            updateBehind: nothing,
+            leaveBehind: nothing,
           },
         }}
       />
@@ -273,7 +321,11 @@ function MergingRow({
         people: state.current,
         editable: state.editable,
         drafts: {
-          rows: draftSettingRows(state.modes?.newWorkStart, state.modes?.dropDeletesBranch),
+          rows: draftSettingRows(
+            state.modes?.newWorkStart,
+            state.modes?.dropDeletesBranch,
+            state.modes?.previewsFollowMain,
+          ),
         },
       }}
       onManage={onManage}

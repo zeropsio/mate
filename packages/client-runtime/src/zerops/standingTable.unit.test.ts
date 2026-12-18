@@ -1,9 +1,11 @@
 import { mateTaskSourceLabel, type MateTaskSource } from "@t3tools/contracts";
 import { HqChange } from "@t3tools/shared/hqChanges";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import {
   baseStandingLiterals as B,
+  changeNoticeLiterals,
   cutoverPreviewBuild,
   readyNoteColleagueLiterals,
   standingLiterals as baseLiterals,
@@ -395,4 +397,19 @@ it("ZV348: A person who takes a task keeps their ordinary change standing and an
     noteKey: "accepted-by-rule",
   });
   expect(standingFacts(T.withoutTask)?.taskWords).toBeUndefined();
+});
+
+// witness: packages/shared/src/hqChanges.ts | versionsNext: Schema.optionalKey(Schema.Union([Schema.String, VersionsCursor])), → versionsNext: Schema.optionalKey(Schema.String),
+it("ZV-VERSIONSNEXT: A change with more Accepted versions than one page decodes with HQ's numeric cursor of the next page, read as the word it is asked back with; breaks: past a hundred versions the change's branch answer stops decoding, so its Mate's notices wait on HQ for good and its sheet cannot page", () => {
+  const {
+    acceptedVersion: _accepted,
+    versions: _versions,
+    ...record
+  } = changeNoticeLiterals.accepted;
+  const cursor = (versionsNext: unknown) =>
+    Schema.decodeUnknownOption(HqChange)({ ...record, versionsNext }).pipe(
+      Option.map((change) => change.versionsNext),
+      Option.getOrElse(() => "undecodable"),
+    );
+  expect([cursor(2), cursor("2")]).toEqual(["2", "2"]);
 });

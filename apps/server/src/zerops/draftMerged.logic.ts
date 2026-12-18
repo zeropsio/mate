@@ -38,6 +38,24 @@ export const mainHeadsOf = (repos: HqMateState["repos"]): ReadonlyMap<string, st
   new Map(repos.map((repo) => [repo.name, repo.mainHead]));
 
 /**
+ * The repositories whose main's preview the Mate holds off `main` (`stageHead` named and not
+ * `main`'s head): a merged Draft's wake waits on none of them, as they never run the merge.
+ */
+const heldStagesOf = (repos: HqMateState["repos"]): ReadonlySet<string> =>
+  new Set(
+    repos.flatMap((repo) =>
+      repo.stageHead !== undefined && repo.stageHead !== repo.mainHead ? [repo.name] : [],
+    ),
+  );
+
+/** The merged Draft with only the merges of repositories whose main's preview follows `main`. */
+export const followedMergesOf = (draft: MergedDraft, repos: HqMateState["repos"]): MergedDraft => {
+  const held = heldStagesOf(repos);
+  if (held.size === 0) return draft;
+  return { ...draft, merges: new Map([...draft.merges].filter(([repo]) => !held.has(repo))) };
+};
+
+/**
  * Where a merged Draft's main's previews stand: each one of its repositories runs `main` since its
  * merge (`runs`), one failed building the Draft's own merge (`failed`), its repositories have none
  * (`none`), or they are still on their way (`waiting`), while zcp's runs could not be read too.

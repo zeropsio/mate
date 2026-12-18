@@ -23,6 +23,9 @@ export interface PlaceSheetAsk {
   readonly elsewhere?: true;
 }
 
+/** Production's other answer, on its row and in its sheet: its repository ships elsewhere. */
+export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
+
 interface PlaceSheetState {
   readonly asked: PlaceSheetAsk | null;
   readonly ask: (ask: PlaceSheetAsk) => void;

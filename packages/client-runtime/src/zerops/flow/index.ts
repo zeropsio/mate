@@ -2,3 +2,4 @@
 export * from "./deployment.ts";
 export * from "./groupFlow.ts";
 export * from "./stopDetail.ts";
+export * from "./wayOut.ts";

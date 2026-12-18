@@ -55,6 +55,8 @@ import { useKnownMate, useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import {
+  DECISION_UNREAD,
+  decisionUnknownWords,
   useProposalDecision,
   useProposalOperationId,
   type ProposalDecision,
@@ -222,6 +224,12 @@ function Proposal({
   );
   // A value's write is this tab's; every other approval HQ carries out for every tab.
   const hqCarries = hqCarriesApproval(proposal.kind);
+  const decisionHandle = useProposalDecision(
+    proposal.id,
+    home?.projectId,
+    proposal.kind,
+    hqCarries ? `${proposalEffectMoved(effect)}/${proposalEffectMoved(own?.operation)}` : undefined,
+  );
   const {
     decision,
     known,
@@ -230,12 +238,8 @@ function Proposal({
     unreachable,
     record,
     approve: startApproval,
-  } = useProposalDecision(
-    proposal.id,
-    home?.projectId,
-    proposal.kind,
-    hqCarries ? `${proposalEffectMoved(effect)}/${proposalEffectMoved(own?.operation)}` : undefined,
-  );
+    readAgain,
+  } = decisionHandle;
   const stage = proposalCardStage({ kind: proposal.kind, decision, runningHere, sending });
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   // Who decided it when: the card's settled line.
@@ -426,7 +430,7 @@ function Proposal({
       : unreachable
         ? "Reaching your organization's HQ…"
         : !known
-          ? "Reading what was decided…"
+          ? decisionUnknownWords(decisionHandle)
           : proposal.kind === "chief.message" && chief.kind === "unknown"
             ? "Finding this Mate's Chief…"
             : envWrite !== null && "refused" in envWrite
@@ -688,6 +692,7 @@ function Proposal({
   return (
     <ProposalCard
       approveBlocked={approveBlocked}
+      onReadAgain={approveBlocked === DECISION_UNREAD ? readAgain : undefined}
       domainState={
         proposal.kind === "domain.add" ? domainProposalState(place, proposal) : undefined
       }

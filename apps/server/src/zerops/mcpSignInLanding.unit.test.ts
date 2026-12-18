@@ -384,7 +384,13 @@ const settling = (withCrew: boolean) =>
           installedDrivers: Effect.succeed([ProviderDriverKind.make("codex")]),
           status: () => Effect.succeed(undefined),
           statusAll: Effect.map(control.statusAll, (servers) => [
-            { instanceId: codexLogin, driver: ProviderDriverKind.make("codex"), sessions: servers },
+            {
+              instanceId: codexLogin,
+              driver: ProviderDriverKind.make("codex"),
+              running: true,
+              reports: true,
+              sessions: servers,
+            },
           ]),
           instanceOf: () => Effect.succeed(codexLogin),
           signIn: () =>

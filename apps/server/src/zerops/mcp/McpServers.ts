@@ -8,7 +8,9 @@
  * `zerops` is shown and reconnected, never changed. An agent whose config
  * can't be changed safely is left alone and named; the others are written. A
  * running session hears of a change where its agent can (`spi/mcpLive.ts`);
- * otherwise the next conversation reads the new config.
+ * otherwise the next conversation reads the new config. A server added from
+ * a Mate's proposal card tells the conversation that proposed it once its
+ * agent can use it (`mcpReady.ts`).
  *
  * @module McpServers
  */
@@ -48,7 +50,7 @@ import * as Semaphore from "effect/Semaphore";
 import { HttpClient } from "effect/http";
 
 import { ServerConfig } from "../../config.ts";
-import { currentProviderThread } from "../../engineSessionDirectory.ts";
+import { currentProviderThread, mcpReadyEngine } from "../../engineSessionDirectory.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import * as McpLiveModule from "../../spi/mcpLive.ts";
 import {
@@ -59,6 +61,7 @@ import {
   type McpLiveServer,
   type McpSignInStart,
 } from "../../spi/mcpLive.ts";
+import { makeMcpReady } from "./mcpReady.ts";
 import { mcpLoginSignIn, mcpServerSignsIn } from "./mcpSignIn.ts";
 import { resolveMcpAgentPaths } from "./mcpAgentPaths.ts";
 import {
@@ -265,7 +268,8 @@ interface AgentServers {
 /**
  * One entry per name across the agents, zcp's first, the rest by name. `live` is the
  * conversation's session, whose agent's state each entry carries; `running` is every agent's
- * logins' running sessions, which say each login's sign-in (`mcpLoginSignIn`).
+ * logins, whether each runs, and what their sessions say of each login's sign-in
+ * (`mcpLoginSignIn`).
  */
 export function mergeMcpServers(
   agents: ReadonlyArray<AgentServers>,
@@ -330,12 +334,22 @@ export function mergeMcpServers(
       const signsIn = mcpServerSignsIn(signing, running.flatMap(reportsOf));
       const serverAgents = listed.map((agent): McpServerAgent => {
         // A login with no running session has no say.
-        const signIns = running.flatMap((login) => {
-          if (login.driver !== agent.driver) return [];
+        const own = running.filter((login) => login.driver === agent.driver);
+        const signIns = own.flatMap((login) => {
           const signIn = mcpLoginSignIn(signsIn, reportsOf(login));
           return signIn === undefined ? [] : [{ instanceId: login.instanceId, signIn }];
         });
-        return signIns.length === 0 ? agent : { ...agent, signIns };
+        return {
+          ...agent,
+          ...(signIns.length === 0 ? {} : { signIns }),
+          // Whether its logins run now and report at all, as the live side lists them.
+          ...(own.length === 0
+            ? {}
+            : {
+                logins: own.map(({ instanceId, running: runs }) => ({ instanceId, running: runs })),
+                reportsState: own.some((login) => login.reports),
+              }),
+        };
       });
       // An installed agent without it, that couldn't take it as it is set up, says why.
       const cannot = agents.flatMap(({ store }) => {
@@ -439,6 +453,22 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         agents: loaded.installed,
       } satisfies McpServersList;
     }).pipe(Effect.withSpan(`McpServers.${operation}`));
+
+  const cards = yield* makeMcpReady({
+    engine: yield* mcpReadyEngine,
+    list: (threadId) => list("mcp.servers.ready", threadId),
+    started: (threadId, name) =>
+      Effect.flatMap(sessionThread(threadId), (session) =>
+        session === undefined ? Effect.void : live.started(session, name),
+      ),
+  });
+  /** The proposal cards' readiness, read apart from the press: the answer never waits on it. */
+  const ready = {
+    added: (proposal: string, name: string) =>
+      Effect.asVoid(Effect.forkDetach(cards.added(proposal, name))),
+    changed: (name: string) => Effect.asVoid(Effect.forkDetach(cards.changed(name))),
+    removed: cards.removed,
+  };
 
   /** Each agent's edits, or the sentence that says why its config was left alone. */
   const plan = (
@@ -570,7 +600,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
               ? { auth: input.auth }
               : {}),
           };
-    return change({
+    const added = change({
       operation,
       name: input.name,
       done: "added",
@@ -599,6 +629,10 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         store.cannot(server) === null ? store.add(loaded.files, server) : [],
       nudge: (store) => ({ kind: "added", name: server.name, entry: store.entry(server) }),
     });
+    const proposal = input.proposal;
+    return proposal === undefined
+      ? added
+      : added.pipe(Effect.tap(() => ready.added(proposal, input.name)));
   };
 
   const remove: McpServers["Service"]["remove"] = (input) =>
@@ -610,7 +644,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       check: target("mcp.servers.remove", input.name),
       edit: (store, loaded) => store.remove(loaded.files, input.name),
       nudge: () => ({ kind: "removed", name: input.name }),
-    });
+    }).pipe(Effect.tap(() => ready.removed(input.name)));
 
   const setEnabled: McpServers["Service"]["setEnabled"] = (input) =>
     change({
@@ -636,6 +670,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
             ),
           );
       }
+      yield* ready.changed(input.name);
       return yield* list(operation, input.threadId);
     });
 
@@ -743,6 +778,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       if (started.kind === "signed-in") {
         // Held already: the login's other sessions take it before the answer, as after a landing.
         yield* started.refresh;
+        yield* ready.changed(name);
         return { kind: "signed-in" } as const;
       }
       // The server names its own sign-in page: only a web address is handed to a browser.
@@ -788,6 +824,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       yield* Effect.uninterruptible(
         handOver(flow, landed, refuse).pipe(
           Effect.andThen(settle(flow)),
+          Effect.andThen(ready.changed(flow.name)),
           Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
         ),
       );
@@ -940,7 +977,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         name: input.name,
         entry: changed.get(store.driver) ?? {},
       }),
-    });
+    }).pipe(Effect.tap(() => ready.changed(input.name)));
   };
 
   const signOut: McpServers["Service"]["signOut"] = (input) =>

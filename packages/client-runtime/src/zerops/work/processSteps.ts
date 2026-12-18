@@ -15,6 +15,7 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
+import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
@@ -397,8 +398,6 @@ export interface ReleaseProcess {
   readonly releaser?: string | undefined;
   /** A roll back: an earlier version released again, its first step named so. */
   readonly rollback?: boolean | undefined;
-  /** The Mate a failure is told to. */
-  readonly fixer: ProcessMate;
   /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
   /**
@@ -410,6 +409,14 @@ export interface ReleaseProcess {
     | undefined;
   /** Why its failed step failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
+  /** HQ's cause of the failed job its steps draw (`deployCauseOf`): it names the failed step. */
+  readonly finding?: string | undefined;
+  /**
+   * The surface offers the reader a way out on its failed step (`failedDeployWayOut`): the step is
+   * theirs, its presses the surface's own (`ProcessLine`'s `yours`); otherwise a failed step alike
+   * for everyone.
+   */
+  readonly failedYours?: boolean | undefined;
   /** The values added to production's vault for it, by key: its first step says them once pressed. */
   readonly added?: ReadonlyArray<string> | undefined;
 }
@@ -445,6 +452,13 @@ export interface PutLiveProcess {
   readonly site?: { readonly host: string; readonly url: string } | undefined;
   /** Why a step of its release failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
+  /** HQ's cause of the failed job its release's steps draw (`deployCauseOf`): it names the step. */
+  readonly finding?: string | undefined;
+  /**
+   * The sheet offers the reader a way out on its release's failed step (`failedDeployWayOut`),
+   * as a release's sheet does (`ReleaseProcess.failedYours`).
+   */
+  readonly failedYours?: boolean | undefined;
 }
 
 /**
@@ -583,6 +597,7 @@ export type ProcessAct =
   | "what-changed"
   | "release"
   | "release-again"
+  | "run-again"
   | "open-log"
   | "open-release"
   | "reconnect-github"
@@ -592,6 +607,8 @@ export type ProcessAct =
   | "rebuild-copy"
   | "sign-in"
   | "tell-crew"
+  | "update-preview"
+  | "update-merge"
   | "end";
 
 /**
@@ -609,6 +626,8 @@ export interface ProcessPress {
   readonly choice?: string | undefined;
   /** The page on GitHub an open press opens in a new tab: the review that asked for changes. */
   readonly url?: string | undefined;
+  /** Its act is on its way: the press holds until it answers (*Running again…*). */
+  readonly disabled?: boolean | undefined;
 }
 
 export type ProcessStepMark = "done" | "running" | "waiting" | "yours" | "failed" | "stopped";
@@ -1370,21 +1389,19 @@ function releaseStepViews(
               : { note: PROCESS_STEP.valuesAdded(release.added) }),
           },
         );
-  const presser = release.released?.by;
   const rest = release.steps.map((fact): ProcessStepView => {
     const time = fact.at === null ? undefined : reader.clock(fact.at);
     const act =
       fact.name !== "live"
-        ? PROCESS_STEP.rolloutStep(fact.name, fact.state)
+        ? rolloutStepAct(fact.name, fact.state, release.finding)
         : fact.state === "failed"
           ? PROCESS_STEP.notLive
           : release.frontDoor === undefined || release.frontDoor.open
             ? PROCESS_STEP.liveAt(release.frontDoor?.host)
             : PROCESS_STEP.opensAt(release.frontDoor.host, release.frontDoor.part);
     if (fact.state === "failed") {
-      // A failed release asks the person who pressed Release.
-      const fix = PROCESS_PRESS.askToFix(release.fixer.name);
-      if (presser !== undefined && presser.id === reader.person.id)
+      // The reader's own step where the surface offers them a way out: its presses stand on it.
+      if (release.failedYours === true)
         return {
           kind: "person",
           key: fact.name,
@@ -1392,9 +1409,7 @@ function releaseStepViews(
           person: reader.person,
           tone: "failed",
           cause: release.cause,
-          presses: [{ act: "release-again", ...PROCESS_PRESS.releaseAgain, look: "primary" }],
-          quiet: [{ act: "ask-to-fix", ...fix, look: "quiet" }],
-          opens: { act: "open-log", ...PROCESS_PRESS.openLog, look: "quiet", target: fact.name },
+          presses: [],
         };
       // Its act names what failed, so no state word beside it: why, in HQ's words.
       return step(fact.name, "failed", act, { cause: release.cause, time });
@@ -1436,6 +1451,21 @@ const PUT_LIVE_STEP = {
 } as const;
 
 /**
+ * A release's build, deploy or check step as every surface heads it: by its name and state, but a
+ * build HQ's cause says Zerops never started (`deploy_not_built`) reads Didn't build, never a
+ * build of the person's that failed.
+ */
+function rolloutStepAct(
+  name: "build" | "deploy" | "check",
+  state: RolloutStep["state"],
+  finding: string | undefined,
+): string {
+  return state === "failed" && name === "build" && finding === DEPLOY_NOT_BUILT
+    ? PROCESS_STEP.notBuilt
+    : PROCESS_STEP.rolloutStep(name, state);
+}
+
+/**
  * A first Put it live's steps as its sheet draws them: the reader's press (theirs while it is not
  * pressed, or once it stopped) or who started it, or where it went live once it did; production
  * set up; then its first release's steps in production (`releaseStepViews`' words), its deploy
@@ -1475,8 +1505,19 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
         : fact.state === "done"
           ? step(fact.name, "done", PUT_LIVE_STEP.live, { time })
           : step(fact.name, "waiting", PUT_LIVE_STEP.liveAhead);
-    const act = PROCESS_STEP.rolloutStep(fact.name, fact.state);
-    if (fact.state === "failed") return step(fact.name, "failed", act, { cause: run.cause });
+    const act = rolloutStepAct(fact.name, fact.state, run.finding);
+    if (fact.state === "failed")
+      return run.failedYours === true
+        ? {
+            kind: "person",
+            key: fact.name,
+            title: act,
+            person: reader.person,
+            tone: "failed",
+            cause: run.cause,
+            presses: [],
+          }
+        : step(fact.name, "failed", act, { cause: run.cause });
     return step(
       fact.name,
       fact.state === "done" ? "done" : fact.state === "now" ? "running" : "waiting",

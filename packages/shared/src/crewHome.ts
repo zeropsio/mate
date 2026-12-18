@@ -60,7 +60,7 @@
  *     host: appdev                  # writers choose a dev service (host) or a dev pool (pool)
  *     pinned: true                  # Works in: its host or pool alone, the crewmate of that part; unset = Anywhere
  *     setup: npm ci                 # run in its copy at Apply and when the lockfile moves
- *     check: npm test               # run in its copy on the tree that will land
+ *     check: npm run build          # run in its copy on the tree that will land
  *     run: npm run dev -- --port $CREW_PORT   # its own app on its crew port
  *     restartAfterMerge: false      # restart its app after a merge-in or a landing
  *     afterLandRestart: false       # after landing, restart the dev server from the tree

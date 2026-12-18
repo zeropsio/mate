@@ -6,6 +6,8 @@ import {
   navigationStandingLiteral,
   standingLiterals as L,
 } from "./standingLiterals.ts";
+import { draftVersionParts } from "./draftAddress.ts";
+import { COPY_WORDS } from "./phaseWords.ts";
 import { yourAppHas } from "./yourAppHas.ts";
 
 const older = {
@@ -105,5 +107,25 @@ it("ZV-ACCEPTEDAT: A preview's Accepted version is dated by its Accept's press, 
   expect([at(latest.number), at(latest.number + 1)]).toEqual([
     "2026-01-15T08:58:30Z",
     latest.acceptedAt,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/yourAppHas.ts | ...(main === undefined ? {} : { main }), →
+it("ZV-PREVIEW-ON-MAIN: The Browser's address menu says the main a Preview was built on and the Draft beside it in its card's words: before a repository's main moved, today's while a Draft copy stands beside it, and its Draft newer than the accepted version; breaks: the menu's Preview reads version 4 where its card reads version 4 on main as it was before api moved", () => {
+  const input = { runs: undefined, mateProjectId: change.mateProjectId, change: change.number };
+  const main = (record: typeof change) =>
+    yourAppHas({ ...input, changes: [record], history: [] })?.main;
+  const moved = navigationStandingLiteral(7, latest.title, L.mainMovedMerger);
+  const open = { kind: "preview", state: "running", url: "https://draft.example", parts: [] };
+  expect([
+    main(change),
+    main({ ...moved, acceptedVersion: latest }),
+    main({ ...change, draftCopy: open } as unknown as typeof change),
+    draftVersionParts({ title: "Layout", number: 7, newerThan: 4 }),
+  ]).toEqual([
+    undefined,
+    COPY_WORDS.onMainBefore("api"),
+    COPY_WORDS.onTodaysMain,
+    ["Layout", "#7", COPY_WORDS.newerThan(4), "temporary"],
   ]);
 });

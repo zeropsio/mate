@@ -310,10 +310,12 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
 };
 
 /** The acts that free a change GitHub holds (C13), by the step's press. */
-const GITHUB_HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
+const HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
   reconnect: "reconnect-github",
   disconnect: "disconnect-github",
   unarchive: "unarchive-github",
+  "rebuild-merge": "update-merge",
+  rebuild: "update-preview",
 };
 
 /** The step's Open the review, beside the hold's own press: the review on GitHub that asked for changes. */
@@ -324,11 +326,11 @@ function holdReviewPress(press: WorkStepPress | undefined): ProcessPress | undef
     : { act: "open-review", label: press.label, look: "secondary", url };
 }
 
-function holdGithubPress(
+function holdPress(
   press: WorkStepPress | undefined,
   look: ProcessPress["look"],
 ): ProcessPress | undefined {
-  const act = press === undefined ? undefined : GITHUB_HOLD_ACTS[press.id];
+  const act = press === undefined ? undefined : HOLD_ACTS[press.id];
   return act === undefined || press === undefined ? undefined : { act, label: press.label, look };
 }
 
@@ -362,9 +364,11 @@ export function workHold(
   },
 ): ProcessHold | undefined {
   const word = workWordWithoutTurn(step.word);
-  if (step.cell === "C13") {
-    const press = holdGithubPress(step.primary, "primary");
-    const also = holdGithubPress(step.secondary, "secondary");
+  // Behind main (C10-main-moved) as on GitHub's lost connection: the step's own presses, Update
+  // and merge for a merger with Update Preview beside it, Update Preview alone for its author.
+  if (step.cell === "C13" || step.cell === "C10-main-moved") {
+    const press = holdPress(step.primary, "primary");
+    const also = holdPress(step.secondary, "secondary");
     return {
       word,
       failed: false,

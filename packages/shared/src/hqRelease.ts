@@ -314,6 +314,13 @@ export const ReleaseRollout = Schema.Struct({
    * production. Absent from a recording made before HQ said so: not known.
    */
   steps: Schema.optionalKey(Schema.Array(ReleaseStep)),
+  /**
+   * The id of each job of its rollout there its steps read, in id order: its own, those it reuses,
+   * and a Run again HQ reads in place of a failed one. A reader takes the release's jobs from the
+   * environment's `jobs` by these ids. `[]` for a Git production and a release live by what its
+   * production runs. A reader takes an absent one as `[]`: the release reads no job.
+   */
+  jobs: Schema.optionalKey(Schema.Array(Schema.String)),
 }).check(Schema.makeFilter((value) => releaseTargetMatches({ ...value, entries: [] })));
 export type ReleaseRollout = typeof ReleaseRollout.Type;
 

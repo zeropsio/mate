@@ -13,6 +13,7 @@
  */
 import { ArrowLeftIcon, CircleCheckIcon, EllipsisIcon, Maximize2Icon, XIcon } from "lucide-react";
 import {
+  Suspense,
   createContext,
   useContext,
   useMemo,
@@ -33,7 +34,13 @@ import { cn } from "~/lib/utils";
 
 import { MateFace } from "../primitives";
 
-import { ReviewQueueSteps, type ReviewQueueLine } from "./ZeropsReviewSurface";
+import type { ReviewQueueLine } from "./ZeropsReviewSurface";
+import { appLazy } from "~/lib/appChunks";
+
+/** The queue's steps (`ZeropsReviewSurface.tsx`) load with the first review shown: the always-mounted dialog reads this file's constants without them. */
+const ReviewQueueSteps = appLazy(() =>
+  import("./ZeropsReviewSurface").then((module) => ({ default: module.ReviewQueueSteps })),
+);
 
 /**
  * Where the sheet stands, over the page, which never narrows for it: 12 in from the window's right
@@ -328,7 +335,11 @@ export function WorkSheet({
           )
         ) : (
           <span className="-me-2 -mt-0.5 flex shrink-0 items-center gap-0.5">
-            {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
+            {walk === undefined ? null : (
+              <Suspense fallback={null}>
+                <ReviewQueueSteps queue={walk} />
+              </Suspense>
+            )}
             {menu === undefined || menu.length === 0 ? null : <WorkMenu items={menu} />}
             {onExpand === undefined ? null : (
               <HeadPress
@@ -549,7 +560,11 @@ export function WorkCardSheet({
               )
             ) : (
               <span className="-me-2 flex h-7 shrink-0 items-center gap-0.5">
-                {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
+                {walk === undefined ? null : (
+                  <Suspense fallback={null}>
+                    <ReviewQueueSteps queue={walk} />
+                  </Suspense>
+                )}
                 {items.length === 0 ? null : <WorkMenu items={items} />}
                 {onClose === undefined ? null : (
                   <HeadPress label="Close" onPress={onClose} tip="Close · Esc">

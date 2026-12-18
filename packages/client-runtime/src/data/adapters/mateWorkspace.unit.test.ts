@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
-import { EnvironmentId, type ProjectReadFileResult } from "@t3tools/contracts";
+import { EnvironmentId, type ProjectReadFileResult, ThreadId } from "@t3tools/contracts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { makeWorkspaceReads, workspaceFailure, type WorkspaceWire } from "./mateWorkspace.ts";
 import { workspaceReading } from "../projections/mateWorkspace.ts";
@@ -172,6 +172,46 @@ it("AD54: A save the Mate accepted is not confirmed by a read-back holding other
     expect(record?.unresolved?.nextAction).toContain("Read the file");
   } finally {
     reads.close();
+    registry.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateWorkspace.ts | const changes = yield* Queue.dropping<void>(1); → const changes = yield* Queue.unbounded<void>();
+it("AD-MCPREADONCE: Three views of one conversation's MCP servers that each read again on the same turn change cost the Mate one read, not three; breaks: every MCP card and the Tools tab ask the Mate for the list on every turn", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const target = {
+    environmentId: EnvironmentId.make("env"),
+    input: { threadId: ThreadId.make("t1") },
+  };
+  let reads = 0;
+  const workspace = makeWorkspaceReads(store, {
+    read: () =>
+      Effect.sync(() => {
+        reads++;
+        return { servers: [], agents: [] };
+      }),
+  } as unknown as WorkspaceWire);
+  // The answer's receipt: the read's sequence as the store holds it.
+  const answered = (sequence: number) =>
+    waitFor(store, () => {
+      const revision = [...store.state().facts.values()].find(
+        (fact) => fact.revision?.kind === "mate-link",
+      )?.revision;
+      return revision?.kind === "mate-link" && revision.sequence >= sequence;
+    });
+  const views = [1, 2, 3].map(() => workspace.demand("mcp", target, false));
+  try {
+    await answered(1);
+    const first = reads;
+    for (const _view of views) workspace.refresh("mcp", target);
+    await answered(2);
+    // The reader's loop runs on to its next wait before the count is read.
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect([first, reads]).toEqual([1, 2]);
+  } finally {
+    for (const release of views) release();
+    workspace.close();
     registry.dispose();
   }
 });

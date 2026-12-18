@@ -11,11 +11,14 @@
  * carried out only once HQ took it; one HQ did not take is taken back, with why — and where HQ
  * holds another decision already, that one is drawn. A read that answers after this tab's own
  * write takes nothing back (`furtherDecision`). Until HQ answered for a card, it offers no Approve.
+ * A read HQ did not answer is said on its cards, each of which can ask again, and is asked again
+ * when the tab wakes (shown again after a while away, back online).
  *
  * Which approvals this tab carries out itself (a value's vault write) is memory only: one a reload
  * interrupted is not running here, and its card says its end was not seen.
  */
 import { PROPOSAL_DECIDED_ELSEWHERE, readProposalDecisions } from "@t3tools/client-runtime/data";
+import type { PlatformSignals } from "@t3tools/client-runtime/zerops/knowledge";
 import type {
   HqProposalApproval,
   HqProposalDecision,
@@ -24,6 +27,7 @@ import type {
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { onAccountLifetimeClose } from "./accountLifetime";
+import { browserPlatformSignals } from "./browserSignals";
 import { useOfficialHq } from "./accountHq";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "./accountOperations";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
@@ -161,6 +165,8 @@ interface ProposalRecordEntry {
   readonly decision: ProposalDecision | undefined;
   /** HQ answered what was decided of it: until then it offers no Approve. */
   readonly known: boolean;
+  /** Its last read was not answered: it is asked again on its card's press or the tab's wake. */
+  readonly unread: boolean;
   readonly runningHere: boolean;
   /** Its approval is sent to HQ, not answered yet: it runs nowhere so far, and is pressed once. */
   readonly sending: boolean;
@@ -184,10 +190,23 @@ interface ApprovalRefusal {
 }
 const DECIDED_ELSEWHERE = "It was decided elsewhere.";
 
-export function makeProposalRecord() {
+/** A card's blocked line once HQ did not answer what was decided of it: it offers Try again. */
+export const DECISION_UNREAD = "Couldn't read what was decided.";
+
+/** A card's blocked line while HQ has not answered what was decided of it. */
+export function decisionUnknownWords(entry: ProposalRecordEntry): string | undefined {
+  if (entry.known) return undefined;
+  return entry.unread ? DECISION_UNREAD : "Reading what was decided…";
+}
+
+/** `wakes`: the tab's signals, heard only while a read is left unanswered. */
+export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
   let decisions: ProposalDecisions = {};
   const answered = new Set<string>();
   const asking = new Set<string>();
+  /** Each id whose last read HQ did not answer, with the HQ it was asked of. */
+  const unread = new Map<string, ProposalDecisionsAt>();
+  let unlisten: (() => void) | null = null;
   /** Asked for in this task: read together, in one call, once it ends. */
   let pending: { at: ProposalDecisionsAt; ids: Set<string> } | null = null;
   const runningHere = new Set<string>();
@@ -197,6 +216,7 @@ export function makeProposalRecord() {
   const draw = (): ProposalRecordDrawing => {
     const held = decisions;
     const known = new Set(answered);
+    const missed = new Set(unread.keys());
     const running = new Set(runningHere);
     const sent = new Set(sending);
     return {
@@ -204,6 +224,7 @@ export function makeProposalRecord() {
       entry: (id) => ({
         decision: held[id],
         known: known.has(id),
+        unread: missed.has(id),
         runningHere: running.has(id),
         sending: sent.has(id),
       }),
@@ -214,6 +235,20 @@ export function makeProposalRecord() {
     drawing = draw();
     for (const listener of listeners) listener();
   };
+  /** Hears the tab's wakes while some read is unanswered, and only then. */
+  const hearWakes = () => {
+    if (unread.size === 0) {
+      unlisten?.();
+      unlisten = null;
+    } else if (unlisten === null) {
+      unlisten = wakes((signal) => {
+        if (signal.type !== "wake" || !signal.visible) return;
+        const byAt = new Map<ProposalDecisionsAt, string[]>();
+        for (const [id, at] of unread) byAt.set(at, [...(byAt.get(at) ?? []), id]);
+        for (const [at, ids] of byAt) void read(at, ids);
+      });
+    }
+  };
 
   const adopt = (records: ReadonlyArray<HqProposalDecision>) => {
     const next: Record<string, ProposalDecision> = { ...decisions };
@@ -221,6 +256,48 @@ export function makeProposalRecord() {
       next[record.id] = furtherDecision(next[record.id], decisionFromHq(record));
     }
     decisions = next;
+  };
+
+  /**
+   * Asks HQ what it holds of `ids`: every id asked for in one task — a conversation's cards as
+   * they mount — read in one call once it ends, none read or being read already. A card asks with
+   * the `seen` generation it drew; one drawn before an account change asks nothing, since it is
+   * drawn again and asks then. Ids HQ did not answer stay unread until a later read answers them.
+   */
+  const read = (at: ProposalDecisionsAt, ids: ReadonlyArray<string>, seen = generation) => {
+    if (seen !== generation) return Promise.resolve();
+    const unasked = ids.filter((id) => !answered.has(id) && !asking.has(id));
+    if (unasked.length === 0) return Promise.resolve();
+    if (pending === null || pending.at !== at) pending = { at, ids: new Set() };
+    for (const id of unasked) pending.ids.add(id);
+    const batch = pending;
+    return Promise.resolve().then(async () => {
+      if (pending === batch) pending = null;
+      const asked = [...batch.ids].filter((id) => !answered.has(id) && !asking.has(id));
+      if (asked.length === 0) return;
+      const asOf = generation;
+      for (const id of asked) asking.add(id);
+      let missed = false;
+      try {
+        const records = await batch.at.read(asked);
+        // An account change since took back what this read was for: it puts nothing in.
+        if (generation !== asOf) return;
+        adopt(records);
+        for (const id of asked) answered.add(id);
+      } catch {
+        missed = true;
+      } finally {
+        if (generation === asOf) {
+          for (const id of asked) {
+            asking.delete(id);
+            if (missed) unread.set(id, batch.at);
+            else unread.delete(id);
+          }
+          hearWakes();
+          changed();
+        }
+      }
+    });
   };
 
   return {
@@ -232,41 +309,7 @@ export function makeProposalRecord() {
     },
     drawing: () => drawing,
     entry: (id: string): ProposalRecordEntry => drawing.entry(id),
-    /**
-     * Asks HQ what it holds of `ids`: every id asked for in one task — a conversation's cards as
-     * they mount — read in one call once it ends, none read or being read already. A card asks with
-     * the `seen` generation it drew; one drawn before an account change asks nothing, since it is
-     * drawn again and asks then.
-     */
-    read(at: ProposalDecisionsAt, ids: ReadonlyArray<string>, seen = generation): Promise<void> {
-      if (seen !== generation) return Promise.resolve();
-      const unread = ids.filter((id) => !answered.has(id) && !asking.has(id));
-      if (unread.length === 0) return Promise.resolve();
-      if (pending === null || pending.at !== at) pending = { at, ids: new Set() };
-      for (const id of unread) pending.ids.add(id);
-      const batch = pending;
-      return Promise.resolve().then(async () => {
-        if (pending === batch) pending = null;
-        const asked = [...batch.ids].filter((id) => !answered.has(id) && !asking.has(id));
-        if (asked.length === 0) return;
-        const asOf = generation;
-        for (const id of asked) asking.add(id);
-        try {
-          const records = await batch.at.read(asked);
-          // An account change since took back what this read was for: it puts nothing in.
-          if (generation !== asOf) return;
-          adopt(records);
-          for (const id of asked) answered.add(id);
-        } catch {
-          // HQ did not answer: the cards wait, and the next read asks again.
-        } finally {
-          if (generation === asOf) {
-            for (const id of asked) asking.delete(id);
-            changed();
-          }
-        }
-      });
-    },
+    read,
     /**
      * Records `next` for `id`, drawn at once, and writes it to HQ under `projectId`. Answers null
      * once HQ took a decision, or why not — then the card is as it was, or as HQ holds it. An
@@ -380,6 +423,8 @@ export function makeProposalRecord() {
       pending = null;
       answered.clear();
       asking.clear();
+      unread.clear();
+      hearWakes();
       runningHere.clear();
       sending.clear();
       changed();
@@ -387,7 +432,7 @@ export function makeProposalRecord() {
   };
 }
 
-const record = makeProposalRecord();
+const record = makeProposalRecord(browserPlatformSignals.listen);
 onAccountLifetimeClose(() => record.forget());
 
 /**
@@ -446,6 +491,8 @@ export function useProposalDecisions(
 interface ProposalDecisionHandle extends ProposalRecordEntry {
   /** HQ is not open here yet: nothing can be decided. */
   readonly unreachable: boolean;
+  /** Asks HQ again what was decided of it, after a read HQ did not answer (`unread`). */
+  readonly readAgain: () => void;
   /** Records `next`; null once HQ took it, else why not (`makeProposalRecord`'s `record`). */
   readonly record: (next: ProposalDecision) => Promise<string | null>;
   /**
@@ -496,6 +543,9 @@ export function useProposalDecision(
         : record.approve(at, id, { id: operationId, projectId, effect }),
     [at, id, projectId],
   );
+  const readAgain = useCallback(() => {
+    if (at !== null) void record.read(at, [id]);
+  }, [at, id]);
   const write = useCallback(
     async (next: ProposalDecision) =>
       at === null || projectId === undefined
@@ -506,6 +556,7 @@ export function useProposalDecision(
   return {
     ...drawn.entry(id),
     unreachable: at === null || projectId === undefined,
+    readAgain,
     record: write,
     approve,
   };

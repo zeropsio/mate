@@ -7,7 +7,7 @@
 import type { HqRun } from "@t3tools/shared/hqChanges";
 import { changeWorkKey, type HqWork } from "@t3tools/shared/hqWork";
 
-import { mateMainSites, type ChangeSites } from "./changeSites.ts";
+import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
 import { mainPreviewFailure, type MainPreviewFailure } from "./mainPreview.ts";
 import type { FlowReleaseRow } from "./release.ts";
 import { sameCommit } from "./versionName.ts";
@@ -176,9 +176,11 @@ export function mateNextRelease(
   /** Each repository's `main` head as HQ records it, by the repository's name. */
   mainHeads: ReadonlyMap<string, string>,
   place: { readonly groupId: string; readonly mateProjectId: string },
+  /** Its stage, where HQ names it (`mateMainSites`). */
+  stage?: StageHold | undefined,
 ): MateNextRelease {
   return {
-    sites: mateMainSites(runs, mainHeads, place),
+    sites: mateMainSites(runs, mainHeads, place, stage),
     failure: mainPreviewFailure(runs),
     runs: runs?.some(({ slot }) => slot === "main") === true,
   };

@@ -588,6 +588,7 @@ const HqChangePress = Schema.Literals([
   "try-again",
   "stop",
   "rebuild",
+  "rebuild-merge",
   "merge",
   "ask",
   "take-back",
@@ -938,6 +939,17 @@ export const HqChangeLifecycleFields = {
   next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
   /** The address the change offers to open, `null` for none; absent from an HQ that names none. */
   open: Schema.optionalKey(Schema.NullOr(HqOpen)),
+  /**
+   * The Draft's dev copy beside its Preview after Accept, the same shape as `open`: its Mate's
+   * current work, which may be newer than the accepted version. `null`: no dev copy runs (its
+   * Mate released it, or it never ran); absent from an HQ that names none.
+   */
+  draftCopy: Schema.optionalKey(Schema.NullOr(HqOpen)),
+  /**
+   * Why HQ would refuse a wake of the asleep Draft copy beside a running Preview (its Mate cannot
+   * wake it by name yet); absent where it would take one.
+   */
+  wakeDraftRefusal: Schema.optionalKey(Schema.String),
 };
 
 export function withoutUnknownStandingOffers<
@@ -1006,6 +1018,17 @@ export type HqChangeRepo = typeof HqChangeRepo.Type;
  * HQ's view of a change for this reader. The working branch and revision are present only
  * when HQ admits the reader to the Draft.
  */
+/** HQ's cursor of older versions is a number (internal/changes wire.go); the web asks it back as a word. */
+const VersionsCursor = Schema.Number.pipe(
+  Schema.decodeTo(
+    Schema.String,
+    SchemaTransformation.transform<string, number>({
+      decode: (cursor) => String(cursor),
+      encode: (cursor) => Number(cursor),
+    }),
+  ),
+);
+
 const HqChangeRecord = Schema.Struct({
   ...HqChangeLifecycleFields,
   /** HQ's Work verdict on this change: only the application's detail record carries it. */
@@ -1022,7 +1045,8 @@ const HqChangeRecord = Schema.Struct({
   ),
   acceptedVersion: Schema.optionalKey(HqAcceptedVersion),
   versions: Schema.optionalKey(Schema.Array(HqVersionSummary)),
-  versionsNext: Schema.optionalKey(Schema.String),
+  /** The cursor of the next page of versions: HQ sends a version number, kept as the word it is asked back with. */
+  versionsNext: Schema.optionalKey(Schema.Union([Schema.String, VersionsCursor])),
   recipeValidation: Schema.optionalKey(HqRecipeValidation),
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
   appId: Schema.String,
@@ -1671,20 +1695,27 @@ export interface ChangeVersionPin {
   readonly expectedVersion: number;
 }
 
+/** An Update Preview that also carries the presser's merge wish: it merges once it passes. */
+export type RebuildChangePin = ChangeVersionPin & { readonly wish?: "merge" };
+
 export type AcceptChangeWish = "change" | "merge";
 export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChangeWish };
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 /** A code change merges its Accepted version; a recipe change its reviewed head. */
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
 export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
-/** Send back's note: the presser's comment HQ hands the Draft's Mate. */
-export type SendBackNote = { readonly note: string };
 /**
- * An Accepted change closes at its version, a Draft at its revision (`expectedHeads` `{}` with no
- * head), a recipe change at its reviewed head (`null` with none).
+ * Send back's note, the presser's comment HQ hands the Draft's Mate, and the handed-over revision it
+ * answers: HQ refuses it (`revision_moved`) once another revision stands.
+ */
+export type SendBackNote = { readonly note: string } & ChangeRevisionPin;
+/**
+ * An Accepted change closes at its version, and with the newer Draft on screen at that revision too;
+ * a Draft at its revision (`expectedHeads` `{}` with no head), a recipe change at its reviewed head
+ * (`null` with none).
  */
 export type CloseChangePin = (
-  | ChangeVersionPin
+  | (ChangeVersionPin & Partial<ChangeRevisionPin>)
   | ChangeRevisionPin
   | { readonly expectedHead: string | null }
 ) & { readonly endTask?: boolean };

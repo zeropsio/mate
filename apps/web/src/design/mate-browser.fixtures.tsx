@@ -146,7 +146,11 @@ const ignore = () => {};
 function browserProps(
   addresses: ReadonlyArray<AppAddress>,
   url: string | undefined,
-  { read = "ready", panel = true }: { read?: BrowserProps["read"]; panel?: boolean } = {},
+  {
+    read = "ready",
+    panel = true,
+    frameRefusal,
+  }: { read?: BrowserProps["read"]; panel?: boolean; frameRefusal?: string } = {},
 ): BrowserProps & { readonly panel: boolean } {
   return {
     addresses,
@@ -156,6 +160,7 @@ function browserProps(
     onShow: ignore,
     groupId: "nextstore",
     panel,
+    frameRefusal,
     ...(panel ? {} : { onClose: ignore }),
   };
 }
@@ -197,10 +202,20 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     "dev-site": fixture([...all, devSite], devSite.url),
     "empty-preview": fixture([emptyPreview, stage, production], emptyPreview.url),
     "asleep-preview": fixture([asleepPreview, stage, production], asleepPreview.url),
+    // An account whose operations the kit refuses: the wake it sends is refused, with Try again.
+    "refused-preview": {
+      ...fixture([asleepPreview, stage, production], asleepPreview.url),
+      evidence: {
+        viewer: { user: null, activeOrganization: null },
+        account: { orgId: "nextstore-fixture", commits: [] },
+      },
+    },
     "waking-preview": fixture(
       [{ ...asleepPreview, sleep: "waking" }, stage, production],
       asleepPreview.url,
     ),
+    // A Preview whose page sends X-Frame-Options SAMEORIGIN, as Django does by default.
+    "frame-refused": fixture(all, preview.url, { frameRefusal: "X-Frame-Options: SAMEORIGIN" }),
     "unknown-host": fixture(all, "https://other.example/"),
     reading: fixture([], undefined, { read: "reading" }),
     // Stage and Production, no front door named, opened from a conversation whose Mate has none.

@@ -1,4 +1,4 @@
-import { PipelineDialogHost } from "~/components/zerops/pipeline/PipelineDialog";
+import { PipelineDialogHost } from "~/components/zerops/pipeline/PipelineDialogHost";
 
 import { pipelineDialogFixtures } from "./pipeline-dialog.fixtures";
 import states from "./pipeline-dialog.states";

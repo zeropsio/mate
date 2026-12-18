@@ -413,11 +413,6 @@ export interface RunRecord {
     readonly head: string;
     /** The run's landings the crew handed to the Draft; absent until the first. */
     readonly handed?: ReadonlyArray<string>;
-    /**
-     * The Mate's own copies of the Draft (lease aliases) the crew brought to `head`, where its lead
-     * describes the Draft; absent until the first, and none once the head moves on.
-     */
-    readonly copies?: ReadonlyArray<string>;
   };
   /**
    * A run in no Draft: the dev services its builders land into, each with the branch it had
