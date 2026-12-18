@@ -290,7 +290,6 @@ export default defineConfig({
           "apps/server/src/engine/store/EngineStore.ts",
           "apps/server/src/provider/Layers/CodexAdapter.ts",
           "apps/server/src/spi/openCodeThreadProfile.ts",
-          "apps/server/src/testUtils/waitForFileContent.ts",
           "apps/server/src/vcs/GitVcsDriver.ts",
           "apps/server/src/zerops/registerZeropsRpc.ts",
           "apps/web/src/components/PersistentThreadTerminals.tsx",
