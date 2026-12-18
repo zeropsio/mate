@@ -188,6 +188,71 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
   expect(release?.runs).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | : !gitTarget && read !== undefined && offer.entries.length === 0 && ownerGate.allowed → : false
+it("PJ-EMPTYOFFER: An offer whose production setup names no part to deploy closes the release gate and says so", () => {
+  const GROUP_MAIN = "9".repeat(40);
+  const production: Input = {
+    projectId: "prod-1",
+    name: "harbor production",
+    tier: "production",
+    sources: "release",
+    environment: "production",
+    keyHeld: true,
+    keyInvalid: false,
+    services: [{ hostname: "app", appVersionName: `v0.1.0 ${"1".repeat(7)}` }],
+  };
+  const repos: ReadonlyArray<RepoListEntry> = [
+    {
+      role: "project" as const,
+      name: "appdev",
+      mainHead: "2".repeat(40),
+      updatedAt: "2026-09-24T09:30:00Z",
+    },
+    {
+      role: "setup" as const,
+      name: "group",
+      mainHead: GROUP_MAIN,
+      updatedAt: "2026-09-24T09:30:00Z",
+    },
+  ];
+  const databaseOnly: AppRecipe = {
+    tiers: ["stage", "production"],
+    repositories: new Map(),
+    productionRepositories: new Map(),
+    productionSetups: new Map(),
+    declared: new Map([["production", ["db"]]]),
+  };
+  const release = join({
+    review: true,
+    navigationOffers: {
+      g1: {
+        head: GROUP_MAIN,
+        suggestion: "v0.1.1",
+        inFlight: null,
+        gate: { allow: true },
+        summary: {
+          total: 1,
+          changeCount: 1,
+          more: 0,
+          subjects: ["Add api, worker"],
+          atLeast: false,
+        },
+      },
+    },
+    stops: new Map([["g1", stopsOf([production])]]),
+    releases: new Map([["g1", []]]),
+    repos: new Map([["g1", repos]]),
+    recipes: new Map([["g1", databaseOnly]]),
+    permissions: new Map([["g1", { allowed: true }]]),
+    live: new Map([["g1", { moved: { state: "known", moved: [] }, untold: [], runs: undefined }]]),
+  }).get("g1")?.release;
+  expect(release?.entries).toEqual([]);
+  expect(release?.gate).toEqual({
+    allowed: false,
+    reason: "Production's setup lists no part to deploy.",
+  });
+});
+
 const GIT_AT = "2026-10-13T10:00:00Z";
 const GIT_SHA = "a".repeat(40);
 const GIT_OLD = "b".repeat(40);

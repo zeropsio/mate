@@ -593,7 +593,10 @@ function projectFlow(
                 allowed: false,
                 reason: `Can't check what can be released: ${live.moved.reason.replace(/\.$/u, "")}.`,
               }
-            : ownerGate;
+            : !gitTarget && read !== undefined && offer.entries.length === 0 && ownerGate.allowed
+              ? // Production's own setup names what a release deploys: naming no part, it has none.
+                { allowed: false, reason: "Production's setup lists no part to deploy." }
+              : ownerGate;
   return {
     groupId: group.groupId,
     declarations: stops?.declarations ?? [],

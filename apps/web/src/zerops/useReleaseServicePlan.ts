@@ -53,6 +53,8 @@ export function useReleaseServicePlan(
     offer !== undefined &&
     required &&
     offer.groupHead !== undefined &&
+    // A release lists one service at least: an offer naming none has nothing to review (its gate says so).
+    offer.entries.length > 0 &&
     tag !== undefined &&
     candidate != null
       ? releaseReviewOwner({
