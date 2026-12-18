@@ -1214,7 +1214,7 @@ function ReleaseSheet(props: {
         }
         titleId={props.titleId}
       >
-        <div className="grid min-h-0 gap-4 overflow-y-auto px-5 pb-5">
+        <div className="grid min-h-0 gap-4 overflow-y-auto px-5 pt-4 pb-5">
           {props.alone === undefined ? null : (
             <div className="grid gap-2">
               <SheetLine words={props.alone} />

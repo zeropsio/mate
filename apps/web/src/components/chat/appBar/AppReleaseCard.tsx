@@ -74,7 +74,7 @@ export function ReleaseSaidCard({
       title={head}
     >
       {setUp === undefined && sites === undefined ? null : (
-        <div className="grid gap-4 px-5 pb-5">
+        <div className="grid gap-4 px-5 pt-4 pb-5">
           {sites}
           {setUp === undefined ? null : (
             <Button onClick={setUp.onPress} size="lg">
@@ -149,7 +149,7 @@ export function AppReleaseCard({
   if (flow === undefined)
     return (
       <ReleaseCardFrame title={RELEASE_CARD_WORDS.title.offered}>
-        <div className="px-5 pb-5">
+        <div className="px-5 pt-4 pb-5">
           <Loading label={LINK_WORDS.next} shape="words" />
         </div>
       </ReleaseCardFrame>

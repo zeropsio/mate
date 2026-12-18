@@ -121,6 +121,7 @@ export function ReleaseCardFrame({
           {line}
         </div>
       </div>
+      {children === undefined || children === null ? null : <Separator />}
       {children}
       {foot === undefined ? null : (
         <>
@@ -179,7 +180,7 @@ export function ReleaseSlide({
   readonly onRelease: () => void;
 }) {
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <SlideGo
         busyLabel={busy ? RELEASE_CARD_WORDS.busy : undefined}
         held={held}
