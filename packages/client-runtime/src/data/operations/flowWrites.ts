@@ -45,6 +45,7 @@ import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import { jobsByService } from "../../zerops/hq/environments.ts";
 import { committedReached, hqDeliveryKey } from "./committed.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
+import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
 import type { ZeropsReleaseOffer } from "../projections/projectFlowJoin.ts";
@@ -433,8 +434,10 @@ const MERGE_DISPLACED: Settlement = {
 };
 
 /**
- * A versioned Merge follows the exact HQ attempt named by its claim: merged or refused as that
- * attempt ends, and unresolved once a read that holds its claim shows a newer attempt in its place.
+ * A versioned Merge follows the exact HQ attempt named by its claim: refused as that attempt ends,
+ * merged once it ended merged and the record the change's card stands from (`navigationRowDrawn`)
+ * no longer stands open, and unresolved once a read that holds its claim shows a newer attempt in
+ * its place.
  */
 function mergeSettled(
   read: ProjectionReads,
@@ -444,14 +447,15 @@ function mergeSettled(
   if (intent.kind !== "merge-reviewed-change" || !("expectedVersion" in intent)) return null;
   const result = receipt.acceptance.kind === "accepted" ? receipt.acceptance.result : undefined;
   if (result === undefined || !("merge" in result)) return null;
+  const { appId, number } = intent.link;
+  const fact = read.fact("hqAppDetail", `${appId}/changes`);
+  const record =
+    fact.kind === "known" && fact.value.kind === "changes"
+      ? fact.value.value.find((change) => change.number === number)
+      : undefined;
   let attempt = result.merge;
   if (attempt.state === "claimed" || attempt.state === "unknown") {
-    const { appId, number } = intent.link;
-    const fact = read.fact("hqAppDetail", `${appId}/changes`);
-    const latest =
-      fact.kind === "known" && fact.value.kind === "changes"
-        ? fact.value.value.find((change) => change.number === number)?.merge
-        : undefined;
+    const latest = record?.merge;
     if (latest === undefined) return null;
     if (latest.id !== attempt.id) {
       // Another attempt in a read that already holds this claim is a newer one that took its
@@ -464,7 +468,15 @@ function mergeSettled(
     }
     attempt = latest;
   }
-  if (attempt.state === "merged") return { kind: "succeeded" };
+  if (attempt.state === "merged") {
+    // Merged once the record the change's card stands from no longer offers it open: until
+    // navigation's row catches up (or the detail's record is newer), every surface still draws
+    // the old offers, so the hold stays on. Unread navigation draws no card at all.
+    const app = read.fact("hqApp", appId);
+    if (app.kind !== "known") return { kind: "succeeded" };
+    const listed = app.value.changes?.find((change) => change.number === number);
+    return navigationRowDrawn(listed, record)?.state === "open" ? null : { kind: "succeeded" };
+  }
   if (attempt.state !== "refused") return null;
   return {
     kind: "failed",

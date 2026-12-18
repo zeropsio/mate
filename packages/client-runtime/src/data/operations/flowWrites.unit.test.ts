@@ -634,6 +634,69 @@ it.effect(
     }),
 );
 
+/** Navigation's row for the press's application, listing these of its changes open. */
+function navigationLists(store: AccountStore, changes: ReadonlyArray<HqChange>) {
+  store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: [{ scope: hqAppsScope(ORG), generation: 0 }],
+    reset: false,
+    rows: [
+      {
+        family: "hqApp",
+        id: "shop",
+        revision: { kind: "hq", incarnation: "i", revision: (revision += 1) },
+        value: {
+          id: "shop",
+          name: "Shop",
+          contents: { empty: false, deletingProjectIds: [] },
+          projectIds: [],
+          births: [],
+          environments: [],
+          changes: changes.map((change) => ({
+            repos: [],
+            number: change.number,
+            mateProjectId: change.mateProjectId,
+            title: change.title,
+            state: "open",
+            updatedAt: change.updatedAt,
+            standing: { draft: null, change: null },
+            may: ["merge"],
+            asks: false,
+          })),
+        },
+      } as never,
+    ],
+    removals: [],
+  });
+}
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | return navigationRowDrawn(listed, record)?.state === "open" ? null : { kind: "succeeded" }; → return { kind: "succeeded" };
+it.effect(
+  "OP-MERGEDRAWN: A Merge whose attempt merged holds while the record its change's card stands from still lists the change open, and ends merged once that record no longer does; breaks: a card that did not press Merge offers Merge and Ask again between HQ's merge and navigation catching up",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const { status, body } = CHANGE_PRESSES.merge;
+      const { merge } = yield* decodeMerge(body);
+      navigationLists(store, [draftChange]);
+      const operations = changeOperations(store, () => Response.json(body, { status }));
+      const requestId = yield* operations.submit(pressIntents.merge);
+      const progress = () => operationProgress.derive(readsOfState(store.state()), requestId);
+
+      detail(store, {
+        changes: {
+          kind: "changes",
+          value: [{ ...draftChange, state: "merged", merge: { ...merge, state: "merged" } }],
+          unread: 0,
+        },
+      });
+      expect(progress().stage).toBe("accepted");
+      navigationLists(store, []);
+      expect(progress()).toMatchObject({ stage: "done", outcome: "succeeded" });
+    }),
+);
+
 /** HQ's app-work stream for the press's application, at a cursor, with no rows of its own. */
 function workAt(store: AccountStore, cursor: string) {
   store.dispatch({

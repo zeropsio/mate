@@ -13,6 +13,7 @@ import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
 import { isRecipeChange, type ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { type ChangeFold, changeFolds } from "../../../zerops/work/changeFold.ts";
 import type { WorkNextRelease } from "../../../zerops/work/workCard.ts";
+import { navigationRowDrawn } from "./changeRecordDrawn.ts";
 import type { WorkChange } from "./index.ts";
 
 /** What a change's work is joined from, each as HQ said it for the application. */
@@ -39,11 +40,8 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
   const same = (candidate: { readonly number: number }) => candidate.number === own;
   const listed = sources.rows.find(same);
   const detail = sources.ended?.find(same);
-  const newer =
-    listed !== undefined &&
-    detail !== undefined &&
-    Date.parse(detail.updatedAt) > Date.parse(listed.updatedAt);
-  const navigation = newer ? undefined : listed;
+  const navigation = navigationRowDrawn(listed, detail);
+  const newer = listed !== undefined && navigation === undefined;
   const change =
     navigation !== undefined
       ? {

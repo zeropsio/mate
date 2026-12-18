@@ -29,7 +29,7 @@ it("PJ-FOLDJOIN: A Mate's reading of its changes says, on each, where its work w
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/workReading.ts |   const navigation = newer ? undefined : listed; →   const navigation = listed;
+// witness: packages/client-runtime/src/data/projections/work/changeRecordDrawn.ts | Date.parse(detail.updatedAt) > Date.parse(listed.updatedAt) ? undefined : listed; → listed;
 it("PJ-NEWERRECORD: A change navigation still lists stands from its detail record where that record is newer, offers and all, and from navigation's row while they are the same moment; breaks: after a press HQ answered, the card offers Merge again for a moment until navigation catches up", () => {
   const listed = navigationStandingLiteral(8, "Filter", standingLiterals.readyMergeFirst);
   const sentBack = {
