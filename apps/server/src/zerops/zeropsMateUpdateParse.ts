@@ -67,17 +67,20 @@ export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): numbe
 
 /**
  * The changes protocol zcp's capabilities allow (spec-mate §2.8e, "Who reads a change across
- * repositories"): 3 while it also reads HQ's next move on a change (`change-next` beside
- * `change-repos`), 2 while it reads a change's repositories (`change-repos`), 1 while it only names a
+ * repositories"): 4 while it also carries a Draft's new parts into the recipe repository
+ * (`change-new-parts` beside `change-next` and `change-repos`), 3 while it also reads HQ's next
+ * move on a change (`change-next` beside `change-repos`), 2 while it reads a change's repositories (`change-repos`), 1 while it only names a
  * change by its application's number alone (`change-numbers`); none otherwise. A number includes
  * every one below it, so `change-next` alone allows no more than zcp's other capabilities do.
  */
 export const zcpChangesProtocol = (status: MateStatusResult | undefined): number | undefined => {
   const capabilities = status?.capabilities ?? [];
-  if (capabilities.includes("change-repos"))
-    return capabilities.includes("change-next")
-      ? MATE_CHANGES_PROTOCOL.next
-      : MATE_CHANGES_PROTOCOL.repos;
+  if (capabilities.includes("change-repos")) {
+    if (!capabilities.includes("change-next")) return MATE_CHANGES_PROTOCOL.repos;
+    return capabilities.includes("change-new-parts")
+      ? MATE_CHANGES_PROTOCOL.newParts
+      : MATE_CHANGES_PROTOCOL.next;
+  }
   return capabilities.includes("change-numbers") ? MATE_CHANGES_PROTOCOL.numbers : undefined;
 };
 
