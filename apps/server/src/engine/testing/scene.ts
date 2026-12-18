@@ -102,6 +102,7 @@ export const opened = (
     steer?: boolean;
     steerAttachments?: boolean;
     selfTurns?: boolean;
+    steerTaken?: boolean;
     stopClosesSession?: boolean;
     n?: number;
   } = {},
@@ -122,6 +123,7 @@ export const opened = (
             ? {}
             : { steerAttachments: options.steerAttachments }),
           ...(options.selfTurns === undefined ? {} : { selfTurns: options.selfTurns }),
+          ...(options.steerTaken === undefined ? {} : { steerTaken: options.steerTaken }),
           ...(options.stopClosesSession === undefined
             ? {}
             : { stopClosesSession: options.stopClosesSession }),

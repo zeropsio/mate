@@ -158,7 +158,7 @@ const AGENT_ITEM: ReadonlySet<Item["kind"]> = new Set([
 interface MessagePlace {
   readonly at: number;
   readonly runId?: string | null;
-  /** Steered into this run, which the person stopped before its agent read the message. */
+  /** Steered into this run, which the person stopped before its agent read it (`unread`). */
   readonly stoppedIn?: string;
 }
 
@@ -215,7 +215,12 @@ interface EngineMessage extends OrchestrationMessage {
    * Steered into a turn the person stopped before its agent read it: not read, and nothing reads
    * it later (a Stop cancels what waits). They send it again or take it back (`TakeBack`).
    */
-  readonly stoppedUnread?: { readonly runId: string; readonly itemId: string };
+  readonly stoppedUnread?: {
+    readonly runId: string;
+    readonly itemId: string;
+    /** The person may still take it back (`delivery.unread` `waits`); else a later run lapsed it. */
+    readonly waits: boolean;
+  };
 }
 
 /**
@@ -373,7 +378,13 @@ function messageOf(
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
         ...(place?.stoppedIn === undefined
           ? {}
-          : { stoppedUnread: { runId: place.stoppedIn, itemId: item.id as string } }),
+          : {
+              stoppedUnread: {
+                runId: place.stoppedIn,
+                itemId: item.id as string,
+                waits: item.delivery.unread === "waits",
+              },
+            }),
         ...(place?.runId === undefined
           ? {}
           : {
@@ -1325,8 +1336,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // agent's came after it in that run) is read by the agent's next turn: Claude takes it into the
   // next turn it runs, whatever that turn is (the engine's `/compact` 0.7 s later, production).
   // It stands with that turn, a line of its card where it began; with none begun yet, alone under
-  // the ended card. An ended card never stands under a message it never read. A turn the person
-  // stopped is different: the Stop cancels what waits, so no later turn reads it. It stands alone
+  // the ended card. An ended card never stands under a message it never read. One the engine marked
+  // unread at a Stop is different: the Stop cancelled it, so no later turn reads it. It stands alone
   // under the stopped card, not read, whatever runs after (b80 R3: the run ending ends any promise).
   const lastAgentSeq = new Map<string, number>();
   for (const item of items)
@@ -1338,11 +1349,12 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
       continue;
     const run = byId.get(item.runId);
     if (run?.state !== "ended" || run.endedAt === null) continue;
-    if ((lastAgentSeq.get(run.id) ?? 0) > item.seq) continue;
-    if (run.end?.kind === "stopped") {
+    // The engine's verdict at the Stop: not read, whatever the agent did after it.
+    if (item.delivery.unread !== undefined) {
       steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id });
       continue;
     }
+    if ((lastAgentSeq.get(run.id) ?? 0) > item.seq) continue;
     const taker = runs.find((later) => later.ordinal > run.ordinal && later.startedAt !== null);
     steeredPast.set(
       item.id,
@@ -2014,7 +2026,7 @@ export function wordsBackOf(
     .flatMap((item): EngineWordsBack[] => {
       if (item.kind !== "person" || item.runId === null) return [];
       // Taken back after the Stop that left it unread: its words go back as a withdrawn one's do.
-      if (item.takenBack === "back")
+      if (item.takenBack === true)
         return [
           {
             messageId: personMessageId(item),

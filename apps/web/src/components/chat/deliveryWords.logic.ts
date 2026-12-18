@@ -13,8 +13,11 @@ export type MessageDelivery =
   | { readonly kind: "sent" }
   /** Its steer did not reach the agent (refused) or may not have (unknown), with the driver's reason. */
   | { readonly kind: "refused" | "unknown"; readonly why?: string }
-  /** Steered into a run the person stopped before its agent read it: never read (b80 R3). */
-  | { readonly kind: "stopped" }
+  /**
+   * Steered into a run stopped before its agent read it: never read (b80 R3). `mine`: the viewer
+   * is the person who may act on it; `waits`: it may still be sent again or taken back.
+   */
+  | { readonly kind: "stopped"; readonly mine: boolean; readonly waits: boolean }
   /** The agent moved it behind the run as another task (`queue_after_this`). */
   | { readonly kind: "moved" }
   /** Waiting in the engine's queue behind the run at work: sent so, or moved there by the agent. */
@@ -73,9 +76,16 @@ export function deliveryWords(
           .join(" "),
       };
     case "stopped":
+      if (!delivery.mine)
+        return {
+          line: `Not read: ${speaker} was stopped`,
+          why: `${speaker} was stopped before it read this message, so ${speaker} never got it.`,
+        };
       return {
         line: `Not read: you stopped ${speaker}`,
-        why: `You stopped ${speaker} before it read this message, and nothing runs after a Stop by itself, so ${speaker} never got it. Send it again, or take it back to change it.`,
+        why: delivery.waits
+          ? `You stopped ${speaker} before it read this message, so ${speaker} never got it, and nothing runs after a Stop by itself. Send it again, or take it back to change it.`
+          : `You stopped ${speaker} before it read this message, so ${speaker} never got it. You sent more since; it stays here as it was.`,
       };
     case "moved":
       return { line: "Moved to its own task", why: separate };

@@ -11,6 +11,7 @@ const ACP_HOLDS_THE_TURN = {
   // ProviderService holds a per-thread lane around it: a follow-up waits for
   // the turn's end and opens a turn of its own.
   steer: "none",
+  steerTaken: false,
   selfTurns: false,
   closedSendUndelivered: false,
   usage: { context: false, spend: false },
@@ -26,6 +27,8 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
   claudeAgent: {
     sendReturns: "on-accept",
     steer: "native",
+    // Its command lifecycle says when the model took a steer; interrupt cancels the rest.
+    steerTaken: true,
     // interruptTurn closes the session: the CLI, every helper and shell die.
     interrupt: { confirmedByAgent: false, closesSession: true },
     crashTerminal: "driver",
@@ -48,6 +51,7 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     sendReturns: "on-accept",
     // A mid-turn turn/start is queued by Codex as a new turn; turn/steer is unwired.
     steer: "driver-queue",
+    steerTaken: false,
     interrupt: { confirmedByAgent: true, closesSession: false },
     // An app-server exit gives session.exited and no turn end.
     crashTerminal: "bridge",
@@ -98,6 +102,8 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
   opencode: {
     sendReturns: "on-accept",
     steer: "native",
+    // It never says when its model took a steer: one may sit in its session already.
+    steerTaken: false,
     // session.abort, acknowledged by a MessageAbortedError.
     interrupt: { confirmedByAgent: true, closesSession: false },
     // A server exit gives runtime.error(process_exit) and session.exited, no turn end.

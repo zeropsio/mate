@@ -255,8 +255,9 @@ export const engineWithdrawMessage =
     });
 
 /**
- * Send again, or take back: the person's message steered into a turn they stopped before its agent
- * read it. `runId` is that turn: an engine before `TakeBack` reads this as its Withdraw, refused.
+ * Takes back the person's message a Stop left unread: its words come back to the composer, to
+ * change or send again. `runId` is that turn: an engine before `TakeBack` reads this as its
+ * Withdraw, refused.
  */
 export const engineTakeBackStopped =
   (
@@ -265,7 +266,6 @@ export const engineTakeBackStopped =
       readonly threadId: string;
       readonly runId: string;
       readonly itemId: string;
-      readonly again: boolean;
     },
   ) =>
   (host: MateEngineHost) =>
@@ -275,7 +275,6 @@ export const engineTakeBackStopped =
       runId: input.runId,
       withdraw: true,
       itemId: input.itemId,
-      ...(input.again ? { again: true as const } : {}),
     });
 
 /** The notice's Continue: the work a usage limit holds tries the provider now. */

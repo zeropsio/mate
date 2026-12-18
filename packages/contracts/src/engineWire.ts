@@ -514,12 +514,11 @@ export const EngineStopInput = Schema.Struct({
   expectTurnId: Schema.optionalKey(RunId),
   withdraw: Schema.optionalKey(Schema.Literal(true)),
   /**
-   * With `withdraw`: the person takes back their message steered into the named run, which they
-   * stopped before its agent read it; `again` sends it again as a turn of its own. An engine
-   * before this field reads it as a Withdraw of that ended run, and refuses it.
+   * With `withdraw`: the person takes back their message a Stop left unread in the named run
+   * (`delivery.unread`). An engine before this field reads it as a Withdraw of that ended run,
+   * and refuses it.
    */
   itemId: Schema.optionalKey(ItemId),
-  again: Schema.optionalKey(Schema.Literal(true)),
 });
 export type EngineStopInput = typeof EngineStopInput.Type;
 

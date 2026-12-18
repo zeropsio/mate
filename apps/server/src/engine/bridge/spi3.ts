@@ -348,6 +348,12 @@ export interface DriverCapabilities {
   readonly sendReturns: "on-accept" | "on-turn-end";
   /** native: joins the running turn; driver-queue: the driver runs it after; none: the engine must hold it. */
   readonly steer: "native" | "driver-queue" | "none";
+  /**
+   * The driver reports when the agent's model takes a steered message, and its Stop cancels the
+   * ones not taken (Claude's command lifecycle, `cancelQueued`): a steer not taken at a Stop was
+   * never read.
+   */
+  readonly steerTaken: boolean;
   readonly interrupt: {
     /** The agent itself acknowledges a Stop (otherwise the end is local). */
     readonly confirmedByAgent: boolean;

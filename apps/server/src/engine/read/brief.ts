@@ -30,8 +30,15 @@ const cut = (text: string, max: number) =>
 export const briefLine = (body: ItemBody): string | null => {
   switch (body.kind) {
     case "person": {
-      // A message not yet delivered goes to the new agent as its own; a refused one never went.
-      if (body.delivery.state === "queued" || body.delivery.state === "refused") return null;
+      // A message not yet delivered goes to the new agent as its own; a refused one never went,
+      // nor one a Stop left unread (its agent never read it) or the person then took back.
+      if (
+        body.delivery.state === "queued" ||
+        body.delivery.state === "refused" ||
+        body.delivery.unread !== undefined ||
+        body.takenBack !== undefined
+      )
+        return null;
       const text = body.text.trim();
       if (text === "") return null;
       return `${body.from.kind === "mate" ? "Another Mate" : "Person"}: ${cut(text, MESSAGE_MAX)}`;

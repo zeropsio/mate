@@ -600,16 +600,21 @@ it("PJ-STEERED-PAST: A message steered into a turn that ended before the agent r
   expect(story(read).find(([text]) => text === asked)).toEqual([asked, run1, ended - 700]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if (run.end?.kind === "stopped") { →     if (run.end?.kind === "never") {
-it("PJ-STOPPED-UNREAD: A message steered into a turn the person stopped before the agent read it stands alone under the stopped card, marked unread with its turn and item, and never moves to a later turn; taken back it is drawn nowhere, and taken back to change it its words go back; breaks: the stopped turn's message reads as one the Mate reads at its next step, or it rides into the next turn as if read", () => {
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if (item.delivery.unread !== undefined) { →     if (item.delivery.unread === undefined) {
+it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone under the stopped card, marked unread with its turn and item and whether it may still be taken back, even when the agent did something after it and a later turn began; an unmarked one goes on as before; taken back it is drawn nowhere and its words go back; breaks: the stopped turn's message reads as read or as one the Mate reads at its next step, or its buttons stay after a later run lapsed it", () => {
   const run2 = "thread-ada/r/2";
   const T = engineRun("thread-ada", 1).startedAt ?? 0;
   const ended = T + 10_000;
   const asked = "And the docs";
-  const steeredIn = personItem(run1, 2, asked, {
-    at: ended - 3_000,
-    delivery: { state: "steered", at: ended - 3_000 },
-  });
+  const unread = (mark: "waits" | "lapsed" | undefined) =>
+    personItem(run1, 2, asked, {
+      at: ended - 3_000,
+      delivery: {
+        state: "steered",
+        at: ended - 3_000,
+        ...(mark === undefined ? {} : { unread: mark }),
+      } as never,
+    });
   const first = engineRun("thread-ada", 1, {
     endedAt: ended,
     end: { kind: "stopped", by: { kind: "person", subject: "ana" } } as never,
@@ -622,7 +627,9 @@ it("PJ-STOPPED-UNREAD: A message steered into a turn the person stopped before t
     end: null,
     endedAt: null,
   });
-  const items = [personItem(run1, 1, "Rebuild the site", { at: T }), steeredIn];
+  const head = personItem(run1, 1, "Rebuild the site", { at: T });
+  // The model wrote on after it arrived, before the Stop: the order alone would say read.
+  const after = noteItem(run1, 3, "Checking the build.", { at: ended - 1_000 });
   const of = (state: AccountState) =>
     thread(state)?.messages.find((message) => message.text === asked) as
       | {
@@ -631,31 +638,33 @@ it("PJ-STOPPED-UNREAD: A message steered into a turn the person stopped before t
           readonly stoppedUnread?: unknown;
         }
       | undefined;
-  for (const state of [
-    held({ runs: [first], items }),
-    held({
-      runs: [first, later],
-      items: [...items, personItem(run2, 1, "Now the footer", { at: ended + 60_000 })],
-    }),
-  ]) {
-    expect(of(state)?.turnId).toBeNull();
-    expect(Date.parse(of(state)?.createdAt ?? "")).toBe(ended);
-    expect(of(state)?.stoppedUnread).toEqual({ runId: run1, itemId: `${run1}/i/2` });
-  }
+  const waits = held({ runs: [first], items: [head, unread("waits"), after] });
+  expect(of(waits)?.turnId).toBeNull();
+  expect(Date.parse(of(waits)?.createdAt ?? "")).toBe(ended);
+  expect(of(waits)?.stoppedUnread).toEqual({ runId: run1, itemId: `${run1}/i/2`, waits: true });
+  const lapsed = held({
+    runs: [first, later],
+    items: [
+      head,
+      unread("lapsed"),
+      after,
+      personItem(run2, 1, "Now the footer", { at: ended + 60_000 }),
+    ],
+  });
+  expect(of(lapsed)?.turnId).toBeNull();
+  expect(of(lapsed)?.stoppedUnread).toEqual({ runId: run1, itemId: `${run1}/i/2`, waits: false });
+  // Unmarked (an older record, or an agent that reports no pickup): as before, read by order.
+  const unmarked = held({ runs: [first], items: [head, unread(undefined), after] });
+  expect(of(unmarked)?.stoppedUnread).toBeUndefined();
+  expect(of(unmarked)?.turnId).toBe(run1);
   const back = held({
     runs: [first],
-    items: [items[0]!, { ...steeredIn, takenBack: "back" } as never],
+    items: [head, { ...unread("waits"), takenBack: true } as never],
   });
   expect(of(back)).toBeUndefined();
   expect(engineWordsBack.derive(readsOfState(back), key)).toMatchObject([
     { text: asked, withdrawn: true },
   ]);
-  const again = held({
-    runs: [first],
-    items: [items[0]!, { ...steeredIn, takenBack: "again" } as never],
-  });
-  expect(of(again)).toBeUndefined();
-  expect(engineWordsBack.derive(readsOfState(again), key)).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |         ? waitsBehind(run) →         ? queuedBehind(runs, run)

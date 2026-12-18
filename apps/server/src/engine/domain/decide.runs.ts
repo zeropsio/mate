@@ -112,6 +112,7 @@ export const queueRun = (
     readonly about?: RunDraft;
   },
 ): RunId => {
+  lapseUnread(b);
   const ordinal = b.state.nextRunOrdinal;
   const id = deriveRunId(b.state.conversationId, ordinal);
   b.emit({
@@ -434,9 +435,23 @@ export const endRun = (
 ): void => {
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work") continue;
-    // A message the person steered in and stopped before the agent read it stays open: they send
-    // it again or take it back (`takeBack`), and that closes it (b80 R3).
-    if (end.kind === "stopped" && unreadSteer(item)) continue;
+    // A message the person steered in and stopped before the agent took it: the Stop cancelled
+    // it (Claude reports pickup, so the engine knows), and it stays open, unread, until they take
+    // it back or the next run is queued (b80 R3).
+    if (
+      end.kind === "stopped" &&
+      item.body.kind === "person" &&
+      unreadSteer(item) &&
+      reportsPickup(b.state)
+    ) {
+      b.emit({
+        _tag: "ItemUpdated",
+        runId: run.id,
+        itemId: item.id,
+        body: { ...item.body, delivery: { ...item.body.delivery, unread: "waits" } },
+      });
+      continue;
+    }
     b.emit({
       _tag: "ItemClosed",
       runId: run.id,
@@ -492,13 +507,37 @@ export const sendAgain = (
 };
 
 /** A person's message steered into a turn whose agent never took it. */
-export const unreadSteer = (item: OpenItem): boolean =>
+const unreadSteer = (item: OpenItem): boolean =>
   item.by.kind === "person" &&
   item.body.kind === "person" &&
   item.body.delivery.state === "steered" &&
   item.body.delivery.takenAt === undefined &&
-  item.body.movedTo === undefined &&
-  item.body.takenBack === undefined;
+  item.body.delivery.unread === undefined &&
+  item.body.movedTo === undefined;
+
+/**
+ * The agent's driver reports when its model takes a steered message and its Stop cancels the rest
+ * (`steerTaken`, Claude): only then does "not taken" mean "not read". Another agent's steer may
+ * sit in its session already.
+ */
+const reportsPickup = (state: ConversationState): boolean =>
+  state.session?.capabilities.steerTaken === true;
+
+/**
+ * The messages a Stop left unread lapse as the next run is queued: they stay unread, and are no
+ * longer taken back. So at most one stopped run's messages wait at a time.
+ */
+const lapseUnread = (b: StepBuilder): void => {
+  for (const item of Object.values(b.state.items)) {
+    if (item.body.kind !== "person" || item.body.delivery.unread !== "waits") continue;
+    b.emit({
+      _tag: "ItemClosed",
+      runId: item.runId,
+      itemId: item.id,
+      body: { ...item.body, delivery: { ...item.body.delivery, unread: "lapsed" } },
+    });
+  }
+};
 
 export const settledBody = (body: ItemBody, end: RunEnd): ItemBody => {
   switch (body.kind) {

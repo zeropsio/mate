@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 
 import { steeredNote } from "./told.ts";
+import { briefLine } from "../read/brief.ts";
 import {
   ended,
   opened,
@@ -436,50 +437,64 @@ it("ED-REQUEUE-STOPPED: A move of a message behind a turn the person stopped is 
   expect(after.state.queue).toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/decide.steer.ts |   if (run === undefined || run.state !== "ended" || run.end?.kind !== "stopped") →   if (run === undefined)
-it("ED-TAKE-BACK-STOPPED: A message steered into a turn the person stopped before the agent took it is taken back on their word, its words back to them, or sent again as a turn of its own with its words; one the agent took, or one in a turn still going, is refused; breaks: a message Stop left unread can neither be sent again nor taken back, or one the Mate read is unsaid", () => {
-  const steered = [
-    ...runningWithSteer,
-    { _tag: "Steer", runId: r(1), text: "and the docs" } as const,
-  ];
+// witness: apps/server/src/engine/domain/decide.runs.ts |   state.session?.capabilities.steerTaken === true; →   state.session?.capabilities.steer === true;
+it("ED-UNREAD-AT-STOP: A message steered into a turn the person stopped before the agent took it, on a driver that reports pickup, is marked unread and stays open until the person takes it back or the next run is queued, then lapses; taken back it closes and goes from the agent's brief; one the agent took, or on a driver that reports no pickup, closes as before; breaks: a message the Stop cancelled reads as read, its take back fails forever, or a message an agent may hold is offered to send again", () => {
+  const claude = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
+  const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
   const into = `${r(1)}/i/2`;
-  const stopped = [...steered, stop(), ended(1, { kind: "interrupted" })];
-  expect(play(stopped as never).state.runs[r(1)]?.end).toMatchObject({ kind: "stopped" });
-  const back = play([...stopped, { _tag: "TakeBack", itemId: into, again: false }] as never);
-  expect(play(stopped as never).state.items[into]?.body).toMatchObject({ text: "and the docs" });
+  const interrupted = ended(1, { kind: "interrupted" });
+  const stopped = [...claude, steer, stop(), interrupted];
+  const left = play(stopped as never).state;
+  expect(left.runs[r(1)]?.end).toMatchObject({ kind: "stopped" });
+  expect(left.items[into]?.body).toMatchObject({
+    text: "and the docs",
+    delivery: { state: "steered", unread: "waits" },
+  });
+  expect(briefLine(left.items[into]!.body)).toBeNull();
+  const back = play([...stopped, { _tag: "TakeBack", itemId: into }] as never);
   expect(back.decision).not.toMatchObject({ _tag: "Reject" });
   expect(back.events).toMatchObject([
-    { _tag: "ItemClosed", itemId: into, body: { takenBack: "back" } },
+    { _tag: "ItemClosed", itemId: into, body: { takenBack: true } },
   ]);
   expect(back.state.items[into]).toBeUndefined();
   expect(back.state.queue).toEqual([]);
-  expect(back.state.activeRunId).toBeNull();
-  const again = play([...stopped, { _tag: "TakeBack", itemId: into, again: true }] as never);
-  expect(again.events[0]).toMatchObject({ _tag: "ItemClosed", body: { takenBack: "again" } });
-  const next = again.state.runs[r(2)];
-  expect(next?.personBody).toMatchObject({ text: "and the docs", delivery: { state: "queued" } });
-  expect(next?.text).toBe("and the docs");
-  // Twice: the first took it.
   expect(
     play([
       ...stopped,
-      { _tag: "TakeBack", itemId: into, again: false },
-      { _tag: "TakeBack", itemId: into, again: true },
+      { _tag: "TakeBack", itemId: into },
+      { _tag: "TakeBack", itemId: into },
     ] as never).decision,
   ).toMatchObject({ _tag: "Reject" });
-  // The agent took it before the Stop: it was read.
+  // The next run lapses it: it stays unread, no longer taken back.
+  const next = play([...stopped, send("now the footer")] as never);
+  expect(next.events).toContainEqual(
+    expect.objectContaining({
+      _tag: "ItemClosed",
+      itemId: into,
+      body: expect.objectContaining({ delivery: expect.objectContaining({ unread: "lapsed" }) }),
+    }),
+  );
+  expect(
+    play([...stopped, send("now the footer"), { _tag: "TakeBack", itemId: into }] as never)
+      .decision,
+  ).toMatchObject({ _tag: "Reject" });
+  // Taken before the Stop: read, closed as before.
   const taken = signal({ kind: "message-taken", turn: into as TurnHandle });
+  const read = play([...claude, steer, taken, stop(), interrupted] as never);
+  expect(read.state.items[into]).toBeUndefined();
   expect(
     play([
-      ...steered,
+      ...claude,
+      steer,
       taken,
       stop(),
-      ended(1, { kind: "interrupted" }),
-      { _tag: "TakeBack", itemId: into, again: true },
+      interrupted,
+      { _tag: "TakeBack", itemId: into },
     ] as never).decision,
   ).toMatchObject({ _tag: "Reject" });
-  // Its turn still goes: the agent reads it at its next step.
-  expect(
-    play([...steered, { _tag: "TakeBack", itemId: into, again: false }] as never).decision,
-  ).toMatchObject({ _tag: "Reject" });
+  // A driver that reports no pickup: nothing says it was not read.
+  const silent = play([...runningWithSteer, steer, stop(), interrupted] as never);
+  expect(silent.state.items[into]).toBeUndefined();
+  // A turn that ended by itself leaves no message unread.
+  expect(play([...claude, steer, turnEnded] as never).state.items[into]).toBeUndefined();
 });

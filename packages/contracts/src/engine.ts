@@ -847,11 +847,10 @@ const itemBodyFields = {
      */
     movedTo: Schema.optionalKey(ItemId),
     /**
-     * Steered into a turn the person stopped before its agent read it, then taken back by them
-     * (`TakeBack`): `back`, its words went back to their composer; `again`, it was sent again as
-     * a turn of its own. Drawn nowhere: it never reached the agent.
+     * Left unread by a Stop, then taken back by the person (`TakeBack`): its words went back to
+     * their composer, to change or send again. Drawn nowhere: it never reached the agent.
      */
-    takenBack: Schema.optionalKey(Schema.Literals(["back", "again"])),
+    takenBack: Schema.optionalKey(Schema.Literal(true)),
     delivery: Schema.Struct({
       /** `unknown`: a restart cut its send mid-flight; it may or may not have arrived. */
       state: forwardCompatibleLiterals(["queued", "delivered", "steered", "refused", "unknown"]),
@@ -860,6 +859,13 @@ const itemBodyFields = {
       takenAt: Schema.optionalKey(Millis),
       /** Steered and refused or unknown: why its steer did not reach the agent, in the driver's words. */
       why: Schema.optionalKey(Schema.String),
+      /**
+       * Steered into a turn the person stopped before its agent took it, as the engine judged at the
+       * Stop, on a driver that reports pickup (Claude): the Stop cancelled it, so it was never read.
+       * `waits` while the person may take it back (`TakeBack`); `lapsed` once a later run was
+       * queued, when it stays as it was.
+       */
+      unread: Schema.optionalKey(Schema.Literals(["waits", "lapsed"])),
     }),
   },
   note: {
@@ -1438,6 +1444,11 @@ export const SessionCapabilities = Schema.Struct({
   steerAttachments: Schema.optionalKey(Schema.Boolean),
   /** The agent opens a turn of its own when its background work ends (Claude). Absent: never. */
   selfTurns: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The driver reports when the agent's model takes a steered message, and its Stop cancels the
+   * ones not taken (Claude): a steer not taken at a Stop was never read. Absent: unknown.
+   */
+  steerTaken: Schema.optionalKey(Schema.Boolean),
   /**
    * The driver's own Stop closes the session, and every helper and shell in it (Claude). Absent:
    * its Stop ends the turn alone, and the engine closes the session to stop what the turn started.

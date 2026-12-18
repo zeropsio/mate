@@ -1330,7 +1330,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           input.commandId,
           caller,
           input.withdraw === true && input.itemId !== undefined
-            ? { _tag: "TakeBack", itemId: input.itemId, again: input.again === true }
+            ? { _tag: "TakeBack", itemId: input.itemId }
             : input.withdraw === true && input.runId !== undefined
               ? { _tag: "Withdraw", runId: input.runId }
               : {

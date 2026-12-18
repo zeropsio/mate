@@ -276,7 +276,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       : null;
   const stoppedUnread = row.message.stoppedUnread;
   const takeBackStopped =
-    stoppedUnread !== undefined && ctx.onTakeBackStopped
+    stoppedUnread?.waits === true && ctx.onTakeBackStopped
       ? (again: boolean) =>
           ctx.onTakeBackStopped?.(row.message.id, stoppedUnread.runId, stoppedUnread.itemId, again)
       : null;
@@ -446,8 +446,14 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       ) : null}
       {row.receipt === "stopped" ? (
         <StoppedMessageLine
-          why={deliveryWords({ kind: "stopped" }, ctx.speaker.name, (at) =>
-            formatDayAwareTimestamp(at, ctx.timestampFormat),
+          why={deliveryWords(
+            {
+              kind: "stopped",
+              mine: ctx.onTakeBackStopped != null,
+              waits: stoppedUnread?.waits === true,
+            },
+            ctx.speaker.name,
+            (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
           )}
           onSendAgain={takeBackStopped === null ? null : () => takeBackStopped(true)}
           onTakeBack={takeBackStopped === null ? null : () => takeBackStopped(false)}

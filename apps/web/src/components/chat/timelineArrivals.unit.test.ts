@@ -208,7 +208,13 @@ it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped befo
           message: {
             ...entry.message,
             ...(stopped
-              ? { stoppedUnread: { runId: "thread-ada/r/1", itemId: "thread-ada/r/1/i/2" } }
+              ? {
+                  stoppedUnread: {
+                    runId: "thread-ada/r/1",
+                    itemId: "thread-ada/r/1/i/2",
+                    waits: true,
+                  },
+                }
               : {}),
           },
         };
@@ -232,9 +238,16 @@ it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped befo
   };
   expect(receiptOf(true)).toEqual(["stopped"]);
   expect(receiptOf(false)).not.toEqual(["stopped"]);
-  const words = deliveryWords({ kind: "stopped" }, "Rhea", (time) => time);
+  const said = (mine: boolean, waits: boolean) =>
+    deliveryWords({ kind: "stopped", mine, waits }, "Rhea", (time) => time);
+  const words = said(true, true);
   expect(words.line).toBe("Not read: you stopped Rhea");
   expect(words.why).toMatch(/never got it/u);
   expect(words.why).toMatch(/Send it again, or take it back/u);
-  expect(`${words.line} ${words.why}`).not.toMatch(/reads it|next step|may not have/iu);
+  expect(said(true, false).why).not.toMatch(/Send it again/u);
+  // A read-along viewer did not stop it and may do nothing with it.
+  expect(said(false, true).line).toBe("Not read: Rhea was stopped");
+  expect(said(false, true).why).not.toMatch(/You |Send it again/u);
+  for (const each of [words, said(true, false), said(false, true)])
+    expect(`${each.line} ${each.why}`).not.toMatch(/reads it|next step|may not have/iu);
 });

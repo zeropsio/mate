@@ -147,10 +147,7 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
-    /**
-     * Send again, or take back: the message steered into a turn the person stopped before its
-     * agent read it.
-     */
+    /** Takes back the message a Stop left unread: its words come back to the composer. */
     takeBackStopped: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:take-back-stopped",
       execute: (
@@ -158,7 +155,6 @@ export function createThreadEnvironmentAtoms<R, E>(
           readonly threadId: string;
           readonly runId: string;
           readonly itemId: string;
-          readonly again: boolean;
         },
         registry,
         environmentId,

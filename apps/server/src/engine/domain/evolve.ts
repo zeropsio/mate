@@ -485,9 +485,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               // A steer the agent refused never reached it, and one it moved behind the turn is
               // another run's: the run is not about its Draft.
               const refused =
-                (body.delivery.state === "refused" ||
-                  body.movedTo !== undefined ||
-                  body.takenBack !== undefined) &&
+                (body.delivery.state === "refused" || body.movedTo !== undefined) &&
                 run.aimed.some((message) => message.itemId === event.itemId);
               return own || refused
                 ? {
@@ -526,8 +524,18 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       };
     }
     case "ItemClosed": {
+      const body = event.body;
+      // A message taken back after the Stop that left it unread never reached the agent: the run
+      // is not about its Draft.
+      const unsaid =
+        body.kind === "person" && body.takenBack === true
+          ? withRun(state, event.runId, (run) => ({
+              ...run,
+              aimed: run.aimed.filter((message) => message.itemId !== event.itemId),
+            }))
+          : state;
       const touched = touch(
-        said(state, event.runId, state.items[event.itemId]?.by, event.body),
+        said(unsaid, event.runId, state.items[event.itemId]?.by, event.body),
         event.runId,
         event.at,
       );

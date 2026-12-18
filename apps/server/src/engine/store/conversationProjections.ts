@@ -163,11 +163,12 @@ const projectWith = (
                 WHERE item_id = ${event.itemId}
               `,
         ),
-        // A steer naming a Draft the agent refused: its run is not about that Draft after all.
+        // A steer naming a Draft the agent refused, or one taken back after a Stop left it unread:
+        // its run is not about that Draft after all.
         Effect.andThen(
-          event._tag === "ItemUpdated" &&
-            event.body.kind === "person" &&
-            event.body.delivery.state === "refused" &&
+          event.body.kind === "person" &&
+            ((event._tag === "ItemUpdated" && event.body.delivery.state === "refused") ||
+              (event._tag === "ItemClosed" && event.body.takenBack === true)) &&
             messageAbout(event.body) !== undefined
             ? upsertRun(sql, state, event.runId, event.seq)
             : Effect.void,

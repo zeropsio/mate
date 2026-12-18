@@ -2183,6 +2183,8 @@ function ConversationView(props: ChatViewProps) {
   // Stop that takes back the words still waiting) goes back after whatever is there, oldest first,
   // into its conversation's draft with what it carried (`putWordsBack`).
   const sentHereRef = useRef(new Set<string>());
+  // Messages a Stop left unread that the person sends again: their words, once back, are sent.
+  const sendAgainRef = useRef(new Set<string>());
   const conversationKey =
     activeThreadRef === null
       ? null
@@ -2190,8 +2192,9 @@ function ConversationView(props: ChatViewProps) {
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     if (activeThreadRef === null || conversationKey === null) return;
+    const composerHeld = promptRef.current.length > 0;
     const here = wordsBackHere({
-      composerHolds: promptRef.current.length > 0,
+      composerHolds: composerHeld,
       back: wordsBack,
       takenBackHere: takenBackIn(conversationKey),
       sentHere: sentHereRef.current,
@@ -2210,6 +2213,11 @@ function ConversationView(props: ChatViewProps) {
       prompt,
       detectTrigger: true,
     });
+    // Send again: the composer sends them as its own (it waits while their pictures are read);
+    // with other words already there it leaves them all for the person to send.
+    const again = here.items.filter((item) => sendAgainRef.current.delete(item.messageId));
+    if (again.length > 0 && !composerHeld && again.length === here.items.length)
+      useComposerDraftStore.getState().requestSend(activeThreadRef, prompt);
   }, [
     activeThreadRef,
     composerDraftTarget,
@@ -2448,8 +2456,9 @@ function ConversationView(props: ChatViewProps) {
     if (result._tag === "Failure") takenBack.delete(messageId);
   };
   /**
-   * A message the person's Stop left unread: Send again starts a turn with it; Take it back gives
-   * its words back to the composer (`engineWordsBack`). Either way it goes from where it stood.
+   * A message the person's Stop left unread: Take it back gives its words back to the composer
+   * (`engineWordsBack`); Send again does too, and then sends them as the composer's own send,
+   * when the composer held nothing else. Either way it goes from where it stood.
    */
   const onTakeBackStopped = async (
     messageId: string,
@@ -2459,13 +2468,15 @@ function ConversationView(props: ChatViewProps) {
   ) => {
     if (!activeThread) return;
     const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
-    if (!again) takenBack.add(messageId);
+    takenBack.add(messageId);
+    if (again) sendAgainRef.current.add(messageId);
     const result = await takeBackStoppedMessage({
       environmentId: activeThread.environmentId,
-      input: { threadId: activeThread.id, runId, itemId, again },
+      input: { threadId: activeThread.id, runId, itemId },
     });
     if (result._tag === "Failure") {
       takenBack.delete(messageId);
+      sendAgainRef.current.delete(messageId);
       setThreadError(
         activeThread.id,
         again ? "Sending it again failed." : "Taking it back failed.",

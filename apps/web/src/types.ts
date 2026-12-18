@@ -111,7 +111,9 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    * On an engine conversation, steered into a turn the person stopped before its agent read it:
    * not read, and nothing reads it later. Sent again or taken back by its turn and engine item.
    */
-  readonly stoppedUnread?: { readonly runId: string; readonly itemId: string } | undefined;
+  readonly stoppedUnread?:
+    | { readonly runId: string; readonly itemId: string; readonly waits: boolean }
+    | undefined;
   /**
    * This tab's own message whose Mate has not confirmed it for a while
    * (`UNCONFIRMED_SEND_AFTER_MS`): its send still waits for the answer.

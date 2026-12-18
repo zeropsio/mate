@@ -197,13 +197,17 @@ where a test sentence names that row, and updates the row in the same commit.
   words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
   or sent. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
   came. _Held by:_ CS-NOT-DELIVERED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY
-- A message sent into a run the person then stopped before the agent read it stands alone under
-  the stopped card as "Not read: you stopped <Mate>", with Send again (a new run with its words and
-  pictures) and Take it back (its words back to the composer); either removes it. It never joins a
-  later run: Stop cancels the agent's queued messages, and nothing runs after a Stop by itself.
+- A message sent into a run the person then stopped before the agent took it is the engine's to
+  judge, on a driver that reports pickup (Claude, `steerTaken`): Stop cancels the agent's queued
+  messages, and the engine marks each one not taken `unread`. The web draws only that mark: alone
+  under the stopped card, "Not read: you stopped <Mate>" ("<Mate> was stopped" to a read-along
+  viewer), never joining a later run. Until the next run is queued it offers Take it back (its words
+  back to the composer) and Send again (the same, then the composer's own send, so a refusal brings
+  the words back as any send's does); after that it stays as it was, with neither. Its words never
+  reach a later agent's brief. An unmarked message (an older record, another agent) reads as before.
   _Why:_ It read "reads it at its next step" though the Stop had killed the agent with the message
-  still queued, so no step ever read it. _Held by:_ CS-STOPPED-UNREAD, PJ-STOPPED-UNREAD,
-  ED-TAKE-BACK-STOPPED
+  still queued, so no step ever read it; the web guessing from item order offered actions the
+  engine then refused. _Held by:_ CS-STOPPED-UNREAD, PJ-STOPPED-UNREAD, ED-UNREAD-AT-STOP
 - The agent's reply to a mid-turn message is its next public note after it: the steer note asks
   the agent to answer in words before its next tool call, and nothing enforces it. An agent that
   answers only in thinking shows no reply under the bubble; the run's answer still comes at its end
