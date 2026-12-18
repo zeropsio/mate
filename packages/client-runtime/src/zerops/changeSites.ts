@@ -333,6 +333,30 @@ function buildPartStanding(
 }
 
 /**
+ * The parts a Preview build says another part of its set calls (`calls`), by part name (`partName`)
+ * so a Stage's and a Production's services match them: the entry part is the one nothing calls.
+ */
+export function calledParts(
+  builds: ReadonlyArray<Pick<PreviewBuild, "parts"> | undefined>,
+): ReadonlySet<string> {
+  return new Set(
+    builds.flatMap((build) =>
+      (build?.parts ?? []).flatMap(({ calls }) => (calls ?? []).map(partName)),
+    ),
+  );
+}
+
+/** Parts in their order, each one another part calls (`calledParts`) after its callers. */
+function callersFirst<Part>(
+  parts: ReadonlyArray<Part>,
+  called: ReadonlySet<string>,
+  name: (part: Part) => string,
+): ReadonlyArray<Part> {
+  const isCalled = (part: Part) => Number(called.has(partName(name(part))));
+  return [...parts].sort((left, right) => isCalled(left) - isCalled(right));
+}
+
+/**
  * The parts of a build, each once in order: the copy's tiles it keeps the seats of (`seats`), then
  * each part its result or its steps name. A part nothing says of yet builds while the build runs;
  * once it failed, every part but the one that did not build is off.
@@ -347,14 +371,11 @@ function buildTiles(
     if (!tiles.has(name)) tiles.set(name, { key: name, name, changed, mark: "busy" });
   };
   for (const seat of seats) place(seat.name, seat.changed);
-  // The entry part first, as the copy's runs stand: a part another part of the build calls comes
-  // after its caller, whatever order HQ recorded the results in.
+  // The entry part first, as the copy's runs stand, whatever order HQ recorded the results in.
   const parts = build?.parts ?? [];
-  const called = new Set(parts.flatMap((said) => said.calls ?? []));
-  const entryFirst = [...parts].sort(
-    (left, right) => Number(called.has(left.part)) - Number(called.has(right.part)),
-  );
-  for (const said of entryFirst) place(partName(said.part), said.role !== "caller");
+  const called = calledParts([build]);
+  for (const said of callersFirst(parts, called, ({ part }) => part))
+    place(partName(said.part), said.role !== "caller");
   for (const step of build?.steps ?? []) place(partName(step.part), true);
   // Nothing names a part yet: the build stands as its preview.
   if (tiles.size === 0)
@@ -565,7 +586,8 @@ export function withBuilds(
  * (`placeDoors` of its open addresses), opened beside the conversation of the Mate it is shown
  * for, where there is one. Each stands as the platform answers for its service: running where it
  * serves, quiet where the platform cannot tell (a service starting, one running a process of its
- * own).
+ * own). The front door leads, then the entry part before the parts it calls, as a change's build
+ * tiles stand: never the order of the services' names.
  */
 export function placeSites(
   place: "stage" | "production",
@@ -575,11 +597,19 @@ export function placeSites(
     readonly url: string;
     readonly host: string;
     readonly answers: Answers;
+    readonly frontDoor?: boolean;
   }>,
   at: PartPlace,
+  /** The parts another part calls (`calledParts`): each stands after its callers. */
+  called: ReadonlySet<string>,
 ): ChangeSites | undefined {
   if (doors.length === 0) return undefined;
-  const parts = doors.map(({ serviceId, service, url, host, answers }): ChangePart => ({
+  const ordered = callersFirst(doors, called, ({ service }) => service);
+  const led = [
+    ...ordered.filter(({ frontDoor }) => frontDoor === true),
+    ...ordered.filter(({ frontDoor }) => frontDoor !== true),
+  ];
+  const parts = led.map(({ serviceId, service, url, host, answers }): ChangePart => ({
     key: serviceId,
     name: service,
     ...(answers === "serves" ? MARK.running : MARK.unknown),

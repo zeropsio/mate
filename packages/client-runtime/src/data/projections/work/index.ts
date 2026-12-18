@@ -9,6 +9,7 @@ import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
+  calledParts,
   changeCardLinks,
   openCopyAt,
   placeSites,
@@ -199,6 +200,14 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     ...(changeCardLinksOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
   ],
 };
+
+/** The parts the application's changes' Preview builds say another part calls (`calledParts`). */
+const appCalledParts = (read: ProjectionReads, orgId: string, appId: string) =>
+  calledParts(
+    (read.derived(hqAppDetail, { orgId, appId }).changes ?? []).map(
+      ({ previewBuild }) => previewBuild,
+    ),
+  );
 
 /** Where a change's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
 function changeCopyAt(
@@ -470,10 +479,12 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
         where: {
           kind: "stage",
           projectId,
-          sites: placeSites("stage", doors, {
-            groupId: appId,
-            mateProjectId: mateProjectId ?? undefined,
-          }),
+          sites: placeSites(
+            "stage",
+            doors,
+            { groupId: appId, mateProjectId: mateProjectId ?? undefined },
+            appCalledParts(read, orgId, appId),
+          ),
         },
       };
     }
@@ -546,10 +557,12 @@ export const productionSitesOf: Projection<
     const production = read.derived(productionPlace, { orgId, appId });
     if (production?.target.kind !== "zerops") return undefined;
     const place = read.derived(placePage, { orgId, projectId: production.target.projectId });
-    return placeSites("production", placeDoors(place.open), {
-      groupId: appId,
-      mateProjectId: mateProjectId ?? undefined,
-    });
+    return placeSites(
+      "production",
+      placeDoors(place.open),
+      { groupId: appId, mateProjectId: mateProjectId ?? undefined },
+      appCalledParts(read, orgId, appId),
+    );
   },
   equals: sameValue,
   // Its addresses, read from Production's own services and routings (`placePage`).
