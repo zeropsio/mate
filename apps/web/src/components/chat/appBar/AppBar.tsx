@@ -337,7 +337,12 @@ export function AppBarView({
   const { open: openTasks, waits } = tasksView;
 
   const mateLook = (current: BarFace) => {
-    const face = <BarMateFace face={current} size={20} />;
+    // A face's shape sits high in its square; a pixel down centres it on the press's line.
+    const face = (
+      <span className="flex shrink-0 translate-y-px">
+        <BarMateFace face={current} size={20} />
+      </span>
+    );
     return crewmate === null && mateFaceSlot !== undefined ? mateFaceSlot(face) : face;
   };
 
