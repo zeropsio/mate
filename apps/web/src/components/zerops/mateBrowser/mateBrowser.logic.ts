@@ -8,6 +8,7 @@ import {
   addressAt,
   addressAtUrl,
   firstAddress,
+  servesCopy,
   type AddressCopy,
 } from "@t3tools/client-runtime/zerops/addressFirst";
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
@@ -87,16 +88,6 @@ export type BrowserView =
  * pooled copy, that copy's acquisition. A switch shows an address with none.
  */
 export type BrowserCopy = AddressCopy;
-
-/** Whether the address still serves the copy the browser was opened on. */
-function servesCopy(address: AppAddress, copy: BrowserCopy): boolean {
-  const served = address.change;
-  if (address.kind !== "draft" || served?.number !== copy.number) return false;
-  if (copy.acquiredAt === undefined) return true;
-  return (
-    served.acquiredAt !== undefined && Date.parse(served.acquiredAt) === Date.parse(copy.acquiredAt)
-  );
-}
 
 function closedAddressMessage(address: AppAddress): string {
   if (address.answers === "stopped") return `${address.tab} is stopped.`;

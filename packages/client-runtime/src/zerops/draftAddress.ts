@@ -1,6 +1,6 @@
 import { changeOfZcpAnswer, type ChangeLink, type HqChange } from "@t3tools/shared/hqChanges";
 
-import { addressAt, openFrontDoor } from "./addressFirst.ts";
+import { addressAt, openFrontDoor, servesCopy } from "./addressFirst.ts";
 import type { AppAddress } from "./placeAddresses.ts";
 import { readRecord, readString, readZeropsCardSource } from "./cards/decode.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
@@ -25,9 +25,13 @@ function sameChange(left: ChangeLink, right: ChangeLink): boolean {
   return left.appId === right.appId && left.number === right.number;
 }
 
+const readList = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
+
 /**
- * The ready Draft's copies in a handover (zcp spec-mate, describe-change `draftCopies`): its own
- * answer, or the description an open-change with `description=` nests under `description`.
+ * The ready Draft's addresses in a handover (zcp spec-mate, describe-change `draftUrls`), each with
+ * its pooled copy's lease acquisition where `draftCopies` names one: its own answer, or the
+ * description an open-change with `description=` nests under `description`. Every zcp writes
+ * `draftUrls`, so a handover from before `draftCopies` still names its change.
  */
 function handedCopies(action: unknown, answer: Readonly<Record<string, unknown>>) {
   const described =
@@ -36,14 +40,19 @@ function handedCopies(action: unknown, answer: Readonly<Record<string, unknown>>
       : action === "open-change"
         ? readRecord(answer.description)
         : undefined;
-  const copies = described?.draftCopies;
-  if (!Array.isArray(copies)) return [];
-  return copies.flatMap((entry: unknown) => {
+  if (described === undefined) return [];
+  const acquired = new Map<string, string>();
+  for (const entry of readList(described.draftCopies)) {
     const copy = readRecord(entry);
     const url = readString(copy?.url);
-    if (url === undefined) return [];
     const acquiredAt = readString(copy?.acquiredAt);
-    return [{ url, ...(acquiredAt === undefined ? {} : { acquiredAt }) }];
+    if (url !== undefined && acquiredAt !== undefined) acquired.set(url, acquiredAt);
+  }
+  return readList(described.draftUrls).flatMap((entry) => {
+    const url = readString(entry);
+    if (url === undefined) return [];
+    const acquiredAt = acquired.get(url);
+    return [acquiredAt === undefined ? { url } : { url, acquiredAt }];
   });
 }
 
@@ -70,21 +79,6 @@ export function handedDraftAddresses(
   return addresses;
 }
 
-const sameInstant = (left: string, right: string) =>
-  left === right || Date.parse(left) === Date.parse(right);
-
-/**
- * Whether the address serves the handed copy: the same change, and for a pooled copy the same
- * lease acquisition — a pool hands the host out again, to another change or to this one anew.
- */
-function servesCopy(address: AppAddress, groupId: string, handed: HandedCopy): boolean {
-  const served = address.change;
-  if (address.kind !== "draft" || served === undefined) return false;
-  if (!sameChange(handed.change, { appId: groupId, number: served.number })) return false;
-  if (handed.acquiredAt === undefined) return true;
-  return served.acquiredAt !== undefined && sameInstant(served.acquiredAt, handed.acquiredAt);
-}
-
 /** Undefined leaves an unrelated link alone. An exact owned address or handover answers here. */
 export function draftAddress(input: {
   readonly url: string;
@@ -98,20 +92,30 @@ export function draftAddress(input: {
   const handed = (input.handovers.get(host) ?? []).filter(
     ({ change }) => change.appId === input.groupId,
   );
+  // Every handover of the host names one change, and the address serves the latest one's copy: a
+  // pooled host's earlier acquisitions by that change are its past, never a reason to refuse now.
+  const latest = handed.at(-1);
+  const oneChange = handed.every(
+    ({ change }) => latest !== undefined && sameChange(change, latest.change),
+  );
   if (
     address !== undefined &&
-    (handed.length === 0 || handed.every((copy) => servesCopy(address, input.groupId, copy)))
+    (latest === undefined ||
+      (oneChange &&
+        servesCopy(
+          address,
+          latest.acquiredAt === undefined
+            ? { number: latest.change.number }
+            : { number: latest.change.number, acquiredAt: latest.acquiredAt },
+        )))
   ) {
     return address.open
       ? { kind: "live", address, href: input.url }
       : { kind: "unavailable", address };
   }
-  const first = handed[0];
-  if (first === undefined) return undefined;
+  if (latest === undefined) return undefined;
   // The copy no longer serves there: the link names its change where every handover agrees.
-  return handed.every(({ change }) => sameChange(change, first.change))
-    ? { kind: "unavailable", change: first.change }
-    : { kind: "unavailable" };
+  return oneChange ? { kind: "unavailable", change: latest.change } : { kind: "unavailable" };
 }
 
 /** A Draft's version as its address names it: its title and number. */

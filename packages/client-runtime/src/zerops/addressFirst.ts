@@ -32,6 +32,22 @@ export function addressCopy(address: AppAddress): AddressCopy | undefined {
   return acquiredAt === undefined ? { number } : { number, acquiredAt };
 }
 
+/**
+ * Whether the address still serves the copy: the same change and, for a pooled copy, the same lease
+ * acquisition, since a pool hands its host out again, to another change or to the same one anew.
+ * The one answer a chat link's handover and the browser opened on a copy both read.
+ */
+export function servesCopy(address: AppAddress, copy: AddressCopy): boolean {
+  const served = addressCopy(address);
+  if (served === undefined || served.number !== copy.number) return false;
+  if (copy.acquiredAt === undefined) return true;
+  return (
+    served.acquiredAt !== undefined &&
+    (served.acquiredAt === copy.acquiredAt ||
+      Date.parse(served.acquiredAt) === Date.parse(copy.acquiredAt))
+  );
+}
+
 /** A site link names an address by host and keeps its own path, scheme and port. */
 export function addressAtUrl(list: ReadonlyArray<AppAddress>, url: string): AppAddress | undefined {
   if (!isBrowsableUrl(url)) return undefined;

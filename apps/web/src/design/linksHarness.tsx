@@ -10,7 +10,7 @@
  * Draft in the one browser beside the chat, Production in a new tab).
  *
  * Served by the dev server at `/design-links.html` (`?theme=dark`). Open it at 1786 × 1000; the
- * column is the conversation's (max-w-3xl) beside the owner's 435 px menu.
+ * column is the conversation's (max-w-3xl) beside the owner's 435 px menu, which a phone hides.
  *
  * Fixtures only. Nothing here ships — `design-links.html` is not `index.html`, and no route
  * imports this module.
@@ -77,6 +77,7 @@ const handover = [
     resultText: JSON.stringify({
       pullRequest: contactChange.number,
       pullRequestUrl: changeUrl(HQ, contactChange.appId, contactChange.number),
+      draftUrls: [contactDraftAddress.url],
       draftCopies: [{ url: contactDraftAddress.url }],
     }),
   },
@@ -350,7 +351,7 @@ function Harness() {
   };
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      <div className="w-[435px] shrink-0 border-e border-border bg-sidebar" />
+      <div className="hidden w-[435px] shrink-0 border-e border-border bg-sidebar md:block" />
       <ReviewContext value={openReview}>
         <div className="min-w-0 flex-1">
           {state === "change-tokens" ? (
