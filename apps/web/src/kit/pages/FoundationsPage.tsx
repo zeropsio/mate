@@ -210,7 +210,7 @@ function ColourPage() {
 function TypePage() {
   return (
     <KitDocument
-      line="Every size from packages/shared/src/brand.ts: the five steps, the dense metadata below them, the conversation's own two and a phone's field. A size between two steps takes the nearer one."
+      line="Every size from packages/shared/src/brand.ts: the five steps, the dense metadata below them, the conversation's own two, a phone's field and a dialog's title. A size between two steps takes the nearer one."
       title="Type"
     >
       <Card variant="flat">

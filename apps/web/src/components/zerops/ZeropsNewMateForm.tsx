@@ -309,7 +309,9 @@ export function ZeropsNewMateForm({
     >
       <DialogHeader>
         {/* Refused, it leads with why: never a title promising a form it then takes back. */}
-        <DialogTitle className="text-title">{newMateDoorTitle(groupName, closed)}</DialogTitle>
+        <DialogTitle className="text-lead leading-8">
+          {newMateDoorTitle(groupName, closed)}
+        </DialogTitle>
       </DialogHeader>
       {/* Why the project takes no Mate now, where it takes none: its room opens as the form
           gives its own back below, so the dialog's height follows in one move. */}

@@ -33,7 +33,7 @@ const VARIANT_OF_LOOK: ReadonlyMap<string, string> = new Map([
 
 /** A class that says how words look: a step, an ink, a weight, the mono family, even figures. */
 const LOOK =
-  /^(?:text-(?:5xs|4xs|3xs|2xs|caption|line|body|prose|emphasis|typed|title|display|foreground|muted-foreground|status-failed-text)|font-(?:mono|medium|semibold)|tabular-nums)$/u;
+  /^(?:text-(?:5xs|4xs|3xs|2xs|caption|line|body|prose|emphasis|typed|lead|title|display|foreground|muted-foreground|status-failed-text)|font-(?:mono|medium|semibold)|tabular-nums)$/u;
 
 /** A step's own leading, written again: it changes nothing. */
 const STEP_LEADING: Readonly<Record<string, string>> = {

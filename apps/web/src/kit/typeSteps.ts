@@ -14,6 +14,7 @@ export const TYPE_CLASS: Readonly<Record<TypeStep, string>> = {
   prose: "text-prose",
   emphasis: "text-emphasis",
   typed: "text-typed",
+  lead: "text-lead",
   title: "text-title",
   display: "text-display",
 };
@@ -30,6 +31,7 @@ export const TYPE_USE: Readonly<Record<TypeStep, string>> = {
   prose: "The conversation's prose: what the person wrote, the Mate's answer",
   emphasis: "A section's or a card's heading",
   typed: "What a phone's field types at: iOS zooms under 16 px",
+  lead: "A dialog's title, a step under a page's",
   title: "A page's title",
   display: "A figure, a hero's one line",
 };
