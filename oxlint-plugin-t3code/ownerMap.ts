@@ -238,7 +238,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "actState",
       "ActState",
       "ActEnd",
-      "useAct",
       "actView",
       "ActView",
       "ActWords",

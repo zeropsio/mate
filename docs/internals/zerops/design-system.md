@@ -515,12 +515,12 @@ did. Each situation a press can cause has one place to show, and the press's sta
 the data layer, never a component's own flag or toast. Most answers are instant, and a second's wait
 is fine.
 
-| Piece               | Where                                                 | What it does                                                                                                                                                                        |
-| ------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `actState`          | `packages/client-runtime/src/data/projections/act.ts` | an act's one state (working, unconfirmed, failed, done) derived from its attempt's operation record; `end` is `answer`, `applied` or `settled`; no clock decides it                 |
-| `actView`, `useAct` | `apps/web/src/zerops/act.ts`                          | the one display function: the working word in the same frame, the cue at `ACT_CUE_MS` (1 s), "Waiting on {who} · N s" at `ACT_WHOSE_MS` (10 s), the failure under the press         |
-| `failureWords`      | `packages/shared/src/failureWords.ts`                 | turns a caught failure into words: its `detail`, else its `message`, else the caller's fallback; lint `t3code/failure-words-owner` refuses a new `instanceof Error ? .message` copy |
-| `noticeDoor`        | `apps/web/src/lib/notices.ts`                         | the only way to raise a notice (`add`, `addAnchored`, `update`, `close`, `stacked`); lint `t3code/notice-door` keeps the toast managers private to it, `lib/toasts.ts` and the kit  |
+| Piece          | Where                                                 | What it does                                                                                                                                                                        |
+| -------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `actState`     | `packages/client-runtime/src/data/projections/act.ts` | an act's one state (working, unconfirmed, failed, done) derived from its attempt's operation record; `end` is `answer`, `applied` or `settled`; no clock decides it                 |
+| `actView`      | `apps/web/src/zerops/act.ts`                          | the one display function: the working word in the same frame, the cue at `ACT_CUE_MS` (1 s), "Waiting on {who} · N s" at `ACT_WHOSE_MS` (10 s), the failure under the press         |
+| `failureWords` | `packages/shared/src/failureWords.ts`                 | turns a caught failure into words: its `detail`, else its `message`, else the caller's fallback; lint `t3code/failure-words-owner` refuses a new `instanceof Error ? .message` copy |
+| `noticeDoor`   | `apps/web/src/lib/notices.ts`                         | the only way to raise a notice (`add`, `addAnchored`, `update`, `close`, `stacked`); lint `t3code/notice-door` keeps the toast managers private to it, `lib/toasts.ts` and the kit  |
 
 ### The situations
 
@@ -574,8 +574,8 @@ conversation is their process.
 ### One owner: act state in the data layer
 
 `actState` is a projection beside `pressProgress` in
-`packages/client-runtime/src/data/projections`, derived, never kept in a component. A surface calls
-`useAct(words, end, intent)` and gets the view and the press; it keeps no flag and writes no words. The
+`packages/client-runtime/src/data/projections`, derived, never kept in a component. A surface reads
+it and draws it with `actView(words, state, nowMs)`; it keeps no flag and writes no words. The
 clock for the 1 s and 10 s words stays in the surface (§1's motion rule).
 
 | State       | The press                        | Under it, or on the object                                                                                   |
