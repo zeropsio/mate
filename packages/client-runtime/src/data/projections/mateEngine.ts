@@ -1968,7 +1968,16 @@ export function wordsBackOf(
       const withdrawn = withdrawnRun(run);
       const refused = run.state === "ended" && run.startedAt === null && run.end?.kind === "failed";
       return withdrawn || refused
-        ? [{ messageId: personMessageId(item), text: item.text, withdrawn }]
+        ? [
+            {
+              messageId: personMessageId(item),
+              text: item.text,
+              withdrawn,
+              ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
+                ? { about: item.from.about }
+                : {}),
+            },
+          ]
         : [];
     });
   return back.length === 0 ? NO_WORDS_BACK : back;

@@ -215,6 +215,37 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? { about: item.from.about } → ? {}
+it("PJ-WORDSBACK-AIM: Messages taken back by one Stop go back oldest first, each with the Draft it was aimed at; breaks: a fix asked of a Draft comes back as plain words and its next send names no Draft", () => {
+  const stopped = {
+    kind: "stopped" as const,
+    by: { kind: "person" as const, subject: "user-ada" },
+  };
+  const run2 = "thread-ada/r/2";
+  const run3 = "thread-ada/r/3";
+  const about = { kind: "change" as const, appId: "app-1", number: 7 };
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1),
+      engineRun("thread-ada", 2, { end: stopped, admittedAt: null, startedAt: null }),
+      engineRun("thread-ada", 3, { end: stopped, admittedAt: null, startedAt: null }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem(run2, 1, "Also the header", { delivery: { state: "refused", at: null } }),
+      personItem(run3, 1, "Fix its check", {
+        delivery: { state: "refused", at: null },
+        from: { kind: "aimed", about },
+      }),
+    ],
+    header: { latestRunId: run3 as never },
+  });
+  expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([
+    { messageId: `send-${run2}-1`, text: "Also the header", withdrawn: true },
+    { messageId: `send-${run3}-1`, text: "Fix its check", withdrawn: true, about },
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | item.delivery.state === "queued" && started !== null → item.delivery.state === "queued" && started === null
 it("PJ168: A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it", () => {
   const state = held({

@@ -2,6 +2,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/errors";
 import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { SentAsk } from "@t3tools/client-runtime/data";
+import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { accountMemory } from "../zerops/accountMemory";
 import { continueTooLate } from "../zerops/sendRefusal";
@@ -1297,4 +1298,41 @@ export function turnSendAsk(input: {
     text: input.trimmedPrompt,
     at: input.at,
   };
+}
+
+/**
+ * What the composer holds once words went back to it (`engineWordsBack`, oldest first). Each
+ * message taken back from here follows what the composer holds, in that order, so several taken
+ * back by one Stop read oldest first, as they were sent; a send admission refused goes back only
+ * into an empty composer. The sets say which messages are this composer's; each is taken once.
+ * `about` is the Draft the newest taken-back message was aimed at. Null: nothing went back here.
+ */
+export function composerWithWordsBack(input: {
+  readonly prompt: string;
+  readonly back: ReadonlyArray<EngineWordsBack>;
+  readonly takenBackHere: Set<string>;
+  readonly sentHere: Set<string>;
+}): {
+  readonly text: string;
+  readonly withdrawn: boolean;
+  readonly about?: EngineWordsBack["about"];
+} | null {
+  let text = input.prompt;
+  let changed = false;
+  let withdrawn = false;
+  let about: EngineWordsBack["about"];
+  for (const back of input.back) {
+    if (back.withdrawn) {
+      if (!input.takenBackHere.delete(back.messageId)) continue;
+      text = text.trim().length === 0 ? back.text : `${text.trimEnd()}\n\n${back.text}`;
+      withdrawn = true;
+      if (back.about !== undefined) about = back.about;
+    } else {
+      if (!input.sentHere.delete(back.messageId) || text.length > 0) continue;
+      text = back.text;
+    }
+    changed = true;
+  }
+  if (!changed) return null;
+  return about === undefined ? { text, withdrawn } : { text, withdrawn, about };
 }

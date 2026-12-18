@@ -447,6 +447,7 @@ import {
   shouldWriteThreadErrorToCurrentServerThread,
   startNewThreadForProject,
   shouldRefocusComposerOnWindowFocus,
+  composerWithWordsBack,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
 import { conversationIsIn } from "./chat/workspaceSnapshotRefresh.logic";
@@ -817,7 +818,9 @@ function ConversationView(props: ChatViewProps) {
     const draft = store.getComposerDraft(composerDraftTarget);
     return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
   });
-  const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
+  // The store's setters never change: read once, not subscribed.
+  const { setPrompt: setComposerDraftPrompt, aimComposer: aimComposerAt } =
+    useComposerDraftStore.getState();
   const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
@@ -2177,32 +2180,38 @@ function ConversationView(props: ChatViewProps) {
   // The engine answers a send before admission does: a message sent from here that admission
   // then refused goes back into the composer, as a refused send always did, unless the person has
   // started writing something else there. A message taken back from here (Take it back, or the
-  // Stop that takes back the words still waiting) goes back in front of whatever is there.
+  // Stop that takes back the words still waiting) goes back after whatever is there, oldest first.
   const sentHereRef = useRef(new Set<string>());
   const takenBackHereRef = useRef(new Set<string>());
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
-    for (const back of wordsBack) {
-      const prompt = promptRef.current;
-      let text: string;
-      if (back.withdrawn) {
-        if (!takenBackHereRef.current.delete(back.messageId)) continue;
-        text = prompt.trim().length === 0 ? back.text : `${back.text}\n\n${prompt}`;
-        // The send it began is over: its message is gone, so nothing will acknowledge it.
-        resetLocalDispatch();
-      } else {
-        if (!sentHereRef.current.delete(back.messageId) || prompt.length > 0) continue;
-        text = back.text;
-      }
-      promptRef.current = text;
-      setComposerDraftPrompt(composerDraftTarget, text);
-      composerRef.current?.resetCursorState({
-        cursor: collapseExpandedComposerCursor(text, text.length),
-        prompt: text,
-        detectTrigger: true,
-      });
-    }
-  }, [composerDraftTarget, composerRef, wordsBack, resetLocalDispatch, setComposerDraftPrompt]);
+    const restored = composerWithWordsBack({
+      prompt: promptRef.current,
+      back: wordsBack,
+      takenBackHere: takenBackHereRef.current,
+      sentHere: sentHereRef.current,
+    });
+    if (restored === null) return;
+    const { text } = restored;
+    // The send it began is over: its message is gone, so nothing will acknowledge it.
+    if (restored.withdrawn) resetLocalDispatch();
+    if (restored.about?.appId !== undefined)
+      aimComposerAt(composerDraftTarget, { ...restored.about, appId: restored.about.appId });
+    promptRef.current = text;
+    setComposerDraftPrompt(composerDraftTarget, text);
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(text, text.length),
+      prompt: text,
+      detectTrigger: true,
+    });
+  }, [
+    aimComposerAt,
+    composerDraftTarget,
+    composerRef,
+    wordsBack,
+    resetLocalDispatch,
+    setComposerDraftPrompt,
+  ]);
   const admission = agentAdmission({
     environmentId,
     operate: watching
