@@ -29,8 +29,8 @@
   Merge waits for it. Merge or Drop deletes it.
 - A change's **entry parts** are its affected parts that serve HTTP and that no other affected
   part's values point at: the parts a person opens it through. They differ from the application's
-  front door, below, which opens a change first whenever the change affects it, so a two-way pair
-  (a storefront and its api naming each other) opens at the front door. A change's **Open** is the
+  front door, below, which HQ puts first in a change's Open whenever the change's runs include it,
+  so a two-way pair (a storefront and its api naming each other) opens at the front door. A change's **Open** is the
   one place that runs its code now, at that first part: its Draft's dev copies before Accept and
   after newer work, its preview after a passing Accept; none once it is merged or closed, and none
   while that place builds. The change's card lists every affected part with an address there as
