@@ -21,7 +21,10 @@
   preview**, the part's stage, which runs only `main`. Only Accept builds the preview, and its
   build is the change's check; taking an Accept's build ends the change's dev copies. A failed build
   keeps the Accept: the Mate's repair builds again with no person's press, and its pass is the version
-  Merge lands. Newer work after a passing build runs in a new dev copy and stops the preview until the
+  Merge lands. A clash with `main` is such a failure: HQ tells the Mate at once, and its merge of
+  `main` is the repair. **Ask <Mate> to change it** (HQ's send back), offered beside Merge in every In
+  review state, withdraws the Accept: the change is In progress again, the composer aims at it, and
+  the preview keeps running until the Mate's next handover, which waits for a new Accept. Newer work after a passing build runs in a new dev copy and stops the preview until the
   next Accept. When `main` moves under it, the preview builds again on today's `main` by itself and
   Merge waits for it. Merge or Drop deletes it.
 - A change's **entry parts** are its affected parts that serve HTTP and that no other affected
