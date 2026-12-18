@@ -1208,13 +1208,10 @@ export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string
 }
 
 /**
- * An accepted change's Preview and the Draft newer than it, in the words its sheet and the
- * Browser's address menu say (`previewCopyLead`, `yourAppHas`): its version, the main it was built
- * on, and its Draft newer than the accepted version.
+ * An accepted change's Preview and the Draft newer than it, in the words the Browser's address
+ * menu says (`yourAppHas`): the main it was built on, and its Draft newer than the accepted version.
  */
 export const COPY_WORDS = {
-  /** An accepted change's Preview by its change and version, as the address menu's tab says it. */
-  previewOf: (change: number, version: number) => `Preview #${change} v${version}`,
   onMainBefore: (repo: string) => `on main as it was before ${repo} moved`,
   newerThan: (version: number) => `newer than version ${version}`,
 } as const;

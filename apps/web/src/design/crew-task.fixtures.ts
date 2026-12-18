@@ -5,7 +5,7 @@
  * stills that draw it are `CrewTaskStill` and `CrewTaskScene`.
  */
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import type { ChangePart, ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
+import type { CardPart, ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
   ProcessMate,
@@ -289,46 +289,48 @@ export const CHANGES = {
 } as const satisfies Record<string, WorkProcess>;
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
-const part = (name: string, host: string): ChangePart => ({
+const part = (name: string, host: string): CardPart => ({
   key: `${name}:${host}`,
   name,
+  changed: true,
   mark: "running",
   words: "Running",
   address: { url: `https://${host}`, host, groupId: "plant-shop", mateProjectId: JUNO.id },
 });
 
 /**
- * Where the change runs right now, as its card is handed it (`ChangeCardFacts.sites`): the card
- * only keeps the place for it, under the crew's line, and draws what it is given.
+ * Where the change runs right now, as its card and its sheet are handed it
+ * (`ChangeCardFacts.links`): its tiles on the card, its rows in the sheet.
  */
 export const SITES = {
   /** Before Accept: its Draft's dev copy. */
   dev: {
+    kind: "copy",
     place: "draft",
-    changed: [part("web", "webpool-2-a001-3000.prg1.zerops.app")],
-    unchanged: [],
+    parts: [part("web", "webpool-2-a001-3000.prg1.zerops.app")],
   },
   /** After a passing Accept: its preview. */
   preview: {
+    kind: "copy",
     place: "preview",
-    changed: [
+    parts: [
       part("api", "apic12-a001-3000.prg1.zerops.app"),
       part("web", "webc12-a001-3000.prg1.zerops.app"),
     ],
-    unchanged: [],
+    version: 1,
   },
-} as const satisfies Record<string, ChangeSites>;
+} as const satisfies Record<string, ChangeCardLinks>;
 
 const press = () => {};
 export const changeOf = (
   process: WorkProcess,
   waits = false,
-  sites?: ChangeSites,
+  links?: ChangeCardLinks,
   number = NUMBER,
 ): CrewTaskChange => ({
   process,
   number,
-  facts: { ...FACTS, number, ...(sites === undefined ? {} : { sites }) },
+  facts: { ...FACTS, number, ...(links === undefined ? {} : { links }) },
   waits,
   onPress: press,
 });

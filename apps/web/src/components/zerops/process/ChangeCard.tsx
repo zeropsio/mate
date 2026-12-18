@@ -1670,8 +1670,7 @@ function PhaseTipBody({ tip, mark }: { readonly tip: PhaseTip; readonly mark: St
  * scale, `note` under it, its Mate's main's preview where it did not build, then its line grown
  * into `steps`, handed the check the card runs and the card's own presses (`null`: none), so the
  * reader's step offers what the card does. Where its card says it runs (`links`), the card's tiles
- * as rows under the path, led by whose copy it is (`mate`); a sheet handed none says where it runs
- * in the head's line under the title (`ChangeHeadMeta`).
+ * as rows under the path, led by whose copy it is (`mate`), the same in every sheet.
  */
 export function ChangeCardExpanded({
   process,
@@ -1690,7 +1689,7 @@ export function ChangeCardExpanded({
   readonly reader: ProcessReader;
   readonly facts: ChangeCardFacts;
   /** Its Mate's name, which leads its rows as it leads its card's tiles. */
-  readonly mate?: string | undefined;
+  readonly mate: string;
   /** Its Draft's number; none before its Mate saves it (a Board task's sheet). */
   readonly number: number | undefined;
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
@@ -1729,7 +1728,7 @@ export function ChangeCardExpanded({
         toward={pressing ? undefined : hovered?.toward}
         waits={waits && mayWait(model)}
       />
-      {model.links === undefined || mate === undefined ? null : (
+      {model.links === undefined ? null : (
         <ChangePartRows
           lead={cardLinksLead(model.links, mate)}
           parts={model.links.parts}

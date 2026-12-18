@@ -62,7 +62,6 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { TaskBrief } from "../TaskBrief";
-import { ChangeHeadMeta } from "../addresses/ChangeSiteTiles";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
@@ -1146,15 +1145,11 @@ export function ChangeReviewView({
     title: look.title,
     titleId: props.titleId,
     meta: (
-      <ChangeHeadMeta
-        by={
-          <ChangeBylineMark
-            byline={verdict.byline}
-            className="flex-wrap"
-            face={sources.mate}
-            names="always"
-          />
-        }
+      <ChangeBylineMark
+        byline={verdict.byline}
+        className="flex-wrap"
+        face={sources.mate}
+        names="always"
       />
     ),
     trail: props.trail,

@@ -438,8 +438,8 @@ export interface WorkCardSheetProps {
   /** Where it sits, over its title: on its own page its trail, in a sheet its project's press. */
   readonly trail?: ReactNode;
   /**
-   * Under its title, on the sheet's edge: who it is by and what it changes (`ChangeHeadMeta`), one
-   * line close under the title.
+   * Under its title, on the sheet's edge: who it is by (`ChangeBylineMark`), one line close under
+   * the title.
    */
   readonly meta?: ReactNode;
   /** Under its title, the running app it is of: a release's service links, a tile each. */

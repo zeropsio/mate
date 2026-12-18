@@ -22,7 +22,7 @@ import {
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
-import { COPY_WORDS, PLACE_WORDS } from "./phaseWords.ts";
+import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 import { previewCheckRuns } from "./work/workStep.ts";
 
@@ -76,11 +76,6 @@ export interface ChangeSites {
   readonly place: ChangePlace;
   readonly changed: ReadonlyArray<ChangePart>;
   readonly unchanged: ReadonlyArray<ChangePart>;
-  /**
-   * The accepted version its Preview runs, as the Browser's address menu names it (Preview #14 v1):
-   * only where the place is an accepted change's Preview.
-   */
-  readonly accepted?: { readonly change: number; readonly version: number };
 }
 
 /** A Mate's stage as its main's previews are judged by (`HqMateStage`): what it is held at. */
@@ -117,26 +112,12 @@ export function stageBehindRepos(stage: StageHold | undefined): ReadonlyArray<st
   return stage.repos.flatMap(({ repo, behind }) => (behind ? [repo] : []));
 }
 
-/**
- * The word before an accepted change's Preview parts on its sheet's line: the copy by its change and
- * version, as the address menu names it, so the Preview stays named while newer work builds in its
- * Draft. None where its place is no accepted Preview.
- */
-export function previewCopyLead(sites: ChangeSites | undefined): string | undefined {
-  return sites?.place !== "preview" || sites.accepted === undefined
-    ? undefined
-    : COPY_WORDS.previewOf(sites.accepted.change, sites.accepted.version);
-}
-
 export const CHANGE_SITES_WORDS = {
   wakeAndOpen: "Wakes and opens beside the chat",
   building: "Building",
   running: "Running",
   /** A part that runs with no address of its own while its public address is on its way. */
   noAddress: "No public address yet",
-  unchanged: (count: number) => `+${count} unchanged`,
-  /** Before its parts' names on a sheet's line under the title, where no place is named: what it changes. */
-  changes: "Changes",
   /** A service a release creates in production, while HQ creates it. */
   creating: "Creating",
   /** A service a release was to create, where HQ's creation of it failed. */
@@ -144,15 +125,6 @@ export const CHANGE_SITES_WORDS = {
   /** A held main's preview that runs an older main than main's head. */
   behindMain: "Behind main",
 } as const;
-
-/**
- * How a part stands, said after its name on a line of words: nothing while it serves or while
- * nothing reports it, else its state ("asleep", "building", "didn't build").
- */
-export function partStandingWords(part: ChangePart): string | undefined {
-  if (part.mark === "running" || part.mark === "unknown") return undefined;
-  return part.words?.toLowerCase();
-}
 
 const MARK: Readonly<
   Record<HqRun["state"], { readonly mark: ChangePartMark; readonly words?: string }>
@@ -308,9 +280,7 @@ const copyPlace = (
  */
 export function changeSites(
   runs: ReadonlyArray<HqRun> | undefined,
-  change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open"> & {
-    readonly acceptedVersion?: { readonly number: number } | undefined;
-  },
+  change: Pick<HqChange, "appId" | "mateProjectId" | "open">,
   /** Which of its Mate's services have a public address on its way. */
   awaitsAddress: AwaitsAddress,
 ): ChangeSites | undefined {
@@ -326,16 +296,7 @@ export function changeSites(
     const part = runPart(run, runStanding(run, false), place, awaitsAddress);
     (changesIt(said, run) ? changed : unchanged).push(part);
   }
-  const accepted =
-    at === "preview" && change.acceptedVersion !== undefined
-      ? { change: change.number, version: change.acceptedVersion.number }
-      : undefined;
-  return {
-    place: at,
-    changed,
-    unchanged,
-    ...(accepted === undefined ? {} : { accepted }),
-  };
+  return { place: at, changed, unchanged };
 }
 
 /** A part on a change's card: whether the change changed it, or it runs as on main (a caller). */

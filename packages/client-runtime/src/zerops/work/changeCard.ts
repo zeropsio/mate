@@ -11,7 +11,7 @@
 import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
-import type { ChangeCardLinks, ChangeSites } from "../changeSites.ts";
+import type { ChangeCardLinks } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
   BUILDING_AGAIN_WORD,
@@ -200,11 +200,6 @@ export interface ChangeCardFacts {
   readonly mainBuilding?: true | undefined;
   /** Where its card says it runs (`changeCardLinksOf`); none before its record and runs are read. */
   readonly links?: ChangeCardLinks | undefined;
-  /**
-   * Every part of the copy that runs its code now (`changeSitesOf`), as its sheet lists them; none
-   * before its record and runs are read.
-   */
-  readonly sites?: ChangeSites | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>

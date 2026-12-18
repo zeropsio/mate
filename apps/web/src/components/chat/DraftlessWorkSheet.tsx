@@ -20,7 +20,6 @@ import { useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
 import { Loading } from "../ui/loading";
 import { Text } from "../ui/text";
-import { ChangeHeadMeta } from "../zerops/addresses/ChangeSiteTiles";
 import { ChangeCardExpanded, HeadSeat, WorkPath } from "../zerops/process/ChangeCard";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { CopyFilesFold } from "../zerops/review/CopyFilesFold";
@@ -72,6 +71,7 @@ export function DraftlessWorkSheet({
         ) : (
           <ChangeCardExpanded
             facts={facts}
+            mate={mate.name}
             number={undefined}
             onPress={NO_PRESS}
             process={process}
@@ -83,7 +83,6 @@ export function DraftlessWorkSheet({
           />
         )
       }
-      meta={process === null ? undefined : <ChangeHeadMeta sites={facts.sites} />}
       number={<HeadSeat knownBy={name.kind} number={undefined} size="sheet" />}
       onClose={onClose}
       title={name.words}
