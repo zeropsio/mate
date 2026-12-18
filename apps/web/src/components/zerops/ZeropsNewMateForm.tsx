@@ -338,8 +338,11 @@ export function ZeropsNewMateForm({
             {/* The face ring and the name, centred. As on the first run, the face wears its pencil;
                 pressed, the Mate is edited: the colours and shapes stand as a ring around it with
                 the die under it, and the name takes its underline. */}
-            <div className="flex flex-col items-center px-6 pb-6">
-              <div className={cn("relative", styling ? "z-1 my-2" : "-my-6")}>
+            <div className={cn("flex flex-col items-center px-6", styling ? "pb-6" : "pb-8")}>
+              {/* The ring's room stands 41.5 px past the face each way: shut, the face sits 16 px under
+                  the header and the name 12 px under it; open, the ring 16 px under the header and
+                  the name 32 px under the ring. */}
+              <div className={cn("relative", styling ? "z-1 mt-4" : "-mt-[25.5px] -mb-[29.5px]")}>
                 <MateFaceRing
                   face={face}
                   onPickShape={(shape) => {
@@ -367,7 +370,7 @@ export function ZeropsNewMateForm({
                   </span>
                 ) : (
                   // On the face's lower right, as on the first run.
-                  <span className="absolute top-[calc(50%+34px)] left-[calc(50%+34px)] grid rounded-full bg-background/60 p-1">
+                  <span className="absolute top-[calc(50%+38.5px)] left-[calc(50%+38.5px)] grid rounded-full bg-background/60 p-1">
                     <Button
                       aria-label={`Edit ${bot === "" ? "the Mate" : bot}`}
                       onClick={edit}
@@ -383,7 +386,7 @@ export function ZeropsNewMateForm({
               </div>
               {/* The Mate's name, at the headline's size, cut to one line; typed while edited. */}
               {styling ? (
-                <div className="mt-4 max-w-full border-b border-border px-0.5 pb-1.5">
+                <div className="mt-8 max-w-full border-b border-border px-0.5 pb-1.5">
                   <p className="m-0 max-w-full truncate text-display tracking-tight text-foreground">
                     <MateNameText
                       describedBy={`${id}-line`}
@@ -395,7 +398,7 @@ export function ZeropsNewMateForm({
                   </p>
                 </div>
               ) : (
-                <p className="m-0 mt-4 max-w-full truncate text-display tracking-tight text-foreground">
+                <p className="m-0 max-w-full truncate text-display tracking-tight text-foreground">
                   {bot}
                 </p>
               )}
