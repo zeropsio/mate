@@ -43,7 +43,7 @@ import type {
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import { jobsByService } from "../../zerops/hq/environments.ts";
-import { committedReached } from "./committed.ts";
+import { committedReached, hqDeliveryKey } from "./committed.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
 import type { ZeropsReleaseOffer } from "../projections/projectFlowJoin.ts";
@@ -388,14 +388,32 @@ export type ChangePressIntent = IntentOf<ChangePressKind>;
 export const isChangePress = (intent: { readonly kind: string }): intent is ChangePressIntent =>
   CHANGE_PRESS_KINDS.some((kind) => kind === intent.kind);
 
+/**
+ * A change press is reflected once the application's Work the account follows holds HQ's write:
+ * its offers, which the card and the sheet press from, are then the write's, never the ones it
+ * answered. It waits on nothing else: not the application's detail, whose build progress moves on
+ * its own, and not a delivery to the Mate. A Work the account does not follow holds nothing back.
+ */
+function changeWorkReflected(
+  read: ProjectionReads,
+  intent: ChangePressIntent,
+  receipt: OperationReceipt,
+): boolean {
+  if (receipt.acceptance.kind !== "accepted") return false;
+  const work = (receipt.acceptance.committed ?? []).filter(
+    ({ scope }) =>
+      scope.kind === "app-work" && read.delivery(hqDeliveryKey(intent.orgId, scope)) !== undefined,
+  );
+  return committedReached(read, intent.orgId, work);
+}
+
 const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKind> => ({
   kind,
   executor: "hq",
   replayByRequestId: true,
-  reflected: () => false,
   ...(kind === "merge-reviewed-change"
-    ? { observedIn: mergeObservedIn, settledBy: mergeSettled }
-    : {}),
+    ? { reflected: () => false, observedIn: mergeObservedIn, settledBy: mergeSettled }
+    : { reflected: changeWorkReflected }),
 }));
 
 const MERGE_DISPLACED: Settlement = {

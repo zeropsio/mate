@@ -28,8 +28,9 @@ type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 
 /**
  * A change's presses through HQ, for its card and its sheet alike: whether a press of an act can be
- * sent now (`stateOf`, `changePressState`), the one request it submitted, followed until HQ
- * records it, and what came of the last press (`outcome`).
+ * sent now (`stateOf`, `changePressState`), the one request it submitted, followed until the
+ * change's Work holds HQ's write (its offers are then the write's), and what came of the last
+ * press (`outcome`).
  *
  * A Merge is an act that ends on its own attempt (design-system §9, Followed): the account's
  * operations keep its request id (`pressId`, so a press after a lost answer asks again under it),
@@ -105,8 +106,9 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [merging, mergeStage]);
 
-  // HQ recorded the press: it is done, and every press is free again. What it set going (the
-  // Preview build an Accept starts) is the change's own state, never this press's.
+  // The change's Work holds HQ's write: the press is done, and every press is free again on the
+  // offers it left. What it set going (the Preview build an Accept starts) is the change's own
+  // state, never this press's.
   const acceptedId = answer === "read" ? request?.id : undefined;
   const action = request?.action;
   useEffect(() => {

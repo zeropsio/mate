@@ -213,7 +213,10 @@ export function baseRepairWords(
   }
 }
 
-/** A receipt acknowledges the press. The refreshed HQ read tells where the change stands. */
+/**
+ * A receipt acknowledges the press once the change's Work holds the write (`reflected`); the
+ * refreshed HQ read tells where the change stands.
+ */
 export function changeReviewReceipt(progress: OperationProgress) {
   switch (progress.stage) {
     case "refused":
@@ -221,7 +224,9 @@ export function changeReviewReceipt(progress: OperationProgress) {
       return progress.notSent === true
         ? { kind: "not-sent" as const, reason: progress.reason }
         : { kind: "refused" as const, reason: progress.reason };
+    // HQ accepted it; the press holds until the change's Work holds the write.
     case "accepted":
+      return { kind: "pending" as const };
     case "reflected":
       return { kind: "read" as const };
     case "done":
