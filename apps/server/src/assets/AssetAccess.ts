@@ -869,19 +869,35 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         ),
       )))
   ) {
-    const retained = yield* retainMedia({
+    const copied = retainMedia({
       resource: mediaResource,
       sourcePath: retainedSource,
       canonicalFile: canonicalMediaPath,
       ...(claims.kind === "media-file-exact" ? { identity: claims } : {}),
-    }).pipe(
-      Effect.mapError(
-        (cause) => new AssetWorkspaceAssetInspectionError({ resource: input.resource, cause }),
-      ),
-    );
-    if (!retained) return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
-    claims = { version: 1, kind: "retained-media", relativePath: retained, expiresAt };
-    fileName = path.basename(retained);
+    });
+    // A zcp picture whose copy could not be written (a full disk) is served from zcp's pinned
+    // file for now; its next serve tries the copy again.
+    const retained =
+      zcpPicture !== null
+        ? yield* copied.pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("A zcp picture could not be kept.", { cause }).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          )
+        : yield* copied.pipe(
+            Effect.mapError(
+              (cause) =>
+                new AssetWorkspaceAssetInspectionError({ resource: input.resource, cause }),
+            ),
+          );
+    if (retained === null)
+      return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
+    if (retained !== undefined) {
+      claims = { version: 1, kind: "retained-media", relativePath: retained, expiresAt };
+      fileName = path.basename(retained);
+    }
   }
 
   if (claims.kind === "project-favicon" || claims.kind === "project-favicon-external") {

@@ -261,7 +261,11 @@ export const makeSessionHost = Effect.fnUntraced(function* (
       // An answer's zcp pictures are kept with its conversation before its record names them.
       if (signal.kind === "item-closed" && signal.body.kind === "note") {
         if (deps.pictures !== undefined)
-          yield* deps.pictures.answer(ThreadId.make(input.conversationId), signal.body.text);
+          yield* deps.pictures.answer(
+            ThreadId.make(input.conversationId),
+            // A long answer's record holds its start; its detail holds all of it.
+            signal.detail ?? signal.body.text,
+          );
         return signal;
       }
       if (signal.kind !== "item-closed" || signal.body.kind !== "call") return signal;

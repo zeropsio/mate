@@ -103,7 +103,7 @@ it.effect(
       yield* fs.writeFile(file("shot-6"), PNG);
 
       // Recorded: the answer names shot-5 (and shot-7, which zcp never kept).
-      yield* keepAnswerPictures(thread, "Home: ![home](shot-5), and ![none](shot-7).");
+      yield* keepAnswerPictures(thread, 'Home: ![home](shot-5 "Homepage"), and ![none](shot-7).');
       // An older answer's shot-6 is kept at its first serve.
       yield* asked(cwd, "shot-6");
       yield* fs.remove(file("shot-5"));

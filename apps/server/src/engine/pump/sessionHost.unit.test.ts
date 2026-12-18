@@ -10,7 +10,7 @@ import { SessionId, type TurnHandle } from "@t3tools/contracts";
 
 import { hostEvent, makeHostHarness } from "../testing/pump/hostHarness.ts";
 import type { CallPictures } from "./callPictures.ts";
-import type { SendEvidence } from "./toCore.ts";
+import { ITEM_TEXT_LIMIT, type SendEvidence } from "./toCore.ts";
 
 const S1 = SessionId.make("mate/s/1.1");
 const H1 = "mate/r/1" as TurnHandle;
@@ -283,6 +283,54 @@ it.effect(
         assert.deepStrictEqual(stored, ["mate/r/1.i1: shots/home.png"]);
         assert.strictEqual(body?.shows?.imagePath, "mate-asset:asset-2");
         assert.strictEqual(body?.shows?.imageName, "home.png");
+      }),
+    ),
+);
+
+// witness: apps/server/src/engine/pump/SessionHost.ts | signal.detail ?? signal.body.text, → signal.body.text,
+it.effect(
+  "PU-LONG-ANSWER: An answer longer than its record's text is kept whole for its pictures; breaks: a picture past the record's first 16 KiB vanishes when zcp prunes its store",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const kept: Array<string> = [];
+        const keep = (): never => {
+          throw new Error("no call here");
+        };
+        const pictures: CallPictures = {
+          answer: (_conversation, text) =>
+            Effect.sync(() => {
+              kept.push(text);
+            }),
+          results: keep,
+          looked: keep,
+          page: keep,
+        };
+        const { host } = yield* sending({ pictures });
+        yield* host.record({ kind: "sent", turn: H1, nativeTurn: "T1" });
+        yield* host.offer(hostEvent("turn.started", { turnId: "T1" }));
+        const answer = `${"a".repeat(ITEM_TEXT_LIMIT)} ![home](shot-3)`;
+        const at = { turnId: "T1", itemId: "reply" };
+        yield* host.offer(
+          hostEvent("item.started", {
+            ...at,
+            payload: { itemType: "assistant_message", status: "inProgress" },
+          }),
+        );
+        yield* host.offer(
+          hostEvent("content.delta", {
+            ...at,
+            payload: { streamKind: "assistant_text", delta: answer },
+          }),
+        );
+        yield* host.offer(
+          hostEvent("item.completed", {
+            ...at,
+            payload: { itemType: "assistant_message", status: "completed" },
+          }),
+        );
+        yield* host.settled;
+        assert.deepStrictEqual(kept, [answer]);
       }),
     ),
 );
