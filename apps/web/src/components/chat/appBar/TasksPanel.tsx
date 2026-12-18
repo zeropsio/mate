@@ -306,13 +306,13 @@ export function TasksList({
               <CircleCheckIcon
                 aria-hidden="true"
                 absoluteStrokeWidth
-                className="size-12 text-muted-foreground"
+                className="size-12 text-muted-foreground/50"
                 size={48}
                 strokeWidth={1.5}
               />
             </EmptyMedia>
             <EmptyHeader>
-              <Text className="font-medium text-muted-foreground" render={<p />} variant="title">
+              <Text className="text-muted-foreground/70" render={<p />} variant="voice">
                 {MATE_BAR_WORDS.noTasks}
               </Text>
             </EmptyHeader>
