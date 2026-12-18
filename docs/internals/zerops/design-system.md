@@ -104,7 +104,7 @@ One word for each thing:
   A change that reached main is **merged**. Its merge says **Adds this change to main**. Squash and commit counts
   belong in the Commits fold. A Board task whose change merged says **Merged** until a production runs it, then
   **Live**; never "On main".
-- A merged **setup change** says where it goes in one set of words: **Production takes it with its next
+- A merged **setup change**, or a merged change that adds parts, says where it goes in one set of words: **Production takes it with its next
   release**, or **Production gets ‹services› with its next release** where it adds them, then what no release
   changes on a running service ("a release can't make its running db highly available"); **Production doesn't
   change** where HQ judged it to leave Production's setup as it was; nothing of Production where no release

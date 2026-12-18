@@ -35,7 +35,10 @@
 - A **lease** is one container of a dev pool held for one branch of the part's repository, with that
   branch checked out; `main` is never leased.
 - A **pooled part** is a part of an application whose development runs in a dev pool: its pool and
-  its stage, paired by name. Its first build is zcp's (`zeropsio/zcp:docs/spec-mate.md` §2.8b).
+  its stage, paired by name. Its first build is zcp's (`zeropsio/zcp:docs/spec-mate.md` §2.8b). A
+  part a Draft adds comes with that Draft, its setups and tier entries on the Draft's branch: its
+  pool while it is a Draft, its preview at Accept, its main's preview at Merge, and production with
+  the next release.
 - A **repository** is one codebase's durable history.
 - A project's **code standing** is how its code stands in HQ: in use, asked, kept (nothing placed,
   with code or only setup held), or being deleted.
