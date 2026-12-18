@@ -59,7 +59,6 @@ import { MateNameText } from "./MateNameText";
 import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
 import { PressLine } from "./PressLine";
 import { useMateShuffle } from "./useMateShuffle";
-import { Separator } from "~/components/ui/separator";
 
 /** What the form hands over: the Mate's own name, which its project's is built from, the recipe and the face. */
 interface NewMateChoice {
@@ -401,6 +400,47 @@ export function ZeropsNewMateForm({
                 </p>
               )}
             </div>
+            {/* Add and *More settings* under the Mate; the settings open under them, scrolled to. */}
+            {closed === undefined && !styling ? (
+              <div className="mx-[calc(24px-(100cqw-100%)/2)] flex flex-col gap-2.5 pb-4">
+                <Button
+                  aria-busy={waiting || undefined}
+                  className="w-full"
+                  disabled={waiting || shuffle.rolling}
+                  size="lg"
+                  type="submit"
+                >
+                  {words.button}
+                </Button>
+                {/* The one quiet line under the button it is about: what Add waits on, or why it
+                          refused. Saying nothing, it gives the foot's gap back. */}
+                <PressLine
+                  className="text-center empty:-mt-2.5"
+                  id={`${id}-line`}
+                  refusal={error}
+                  waiting={error === undefined ? line : undefined}
+                />
+                <Button
+                  aria-expanded={options}
+                  className="w-full"
+                  onClick={() => {
+                    setOptions(!options);
+                  }}
+                  size="lg"
+                  type="button"
+                  variant="ghost-muted"
+                >
+                  {options ? "Close" : "More settings"}
+                  <ChevronDownIcon
+                    aria-hidden
+                    className={cn(
+                      "transition-[rotate] duration-200 ease-out-strong",
+                      options ? "rotate-180" : undefined,
+                    )}
+                  />
+                </Button>
+              </div>
+            ) : null}
             {/* The options open as a glide, the dialog growing with them (`useOptionsGlide`),
                 their words fading in behind it. */}
             <div
@@ -411,7 +451,7 @@ export function ZeropsNewMateForm({
               <div className="min-h-0 overflow-hidden" inert={!options}>
                 {/* Where no one but its person can be given access (`draftSpeaks`), the access
                     section draws nothing, and the persona's rule goes with it: nothing follows it. */}
-                <div className="mx-[calc(24px-(100cqw-100%)/2)] pb-2 opacity-0 transition-opacity duration-200 ease-out-strong group-data-open/room:opacity-100 group-data-open/room:delay-200 group-data-open/room:duration-260 [&:not(:has([data-mate-access]>*))>section]:border-b-0">
+                <div className="mx-[calc(24px-(100cqw-100%)/2)] pb-4 opacity-0 transition-opacity duration-200 ease-out-strong group-data-open/room:opacity-100 group-data-open/room:delay-200 group-data-open/room:duration-260 [&:not(:has([data-mate-access]>*))>section]:border-b-0">
                   <NewMatePersona mate={bot} onChange={setPersona} persona={persona} />
                   {/* Who can work with it: 20 px under the persona's rule, its press 20 px under
                       its line. */}
@@ -452,50 +492,7 @@ export function ZeropsNewMateForm({
             Cancel
           </Button>
         </div>
-      ) : closed === undefined ? (
-        // The line saying what Add does over the press, a rule above while the options show.
-        <>
-          {options ? <Separator /> : null}
-          <div className="flex flex-col gap-2.5 px-6 py-4">
-            <Button
-              aria-busy={waiting || undefined}
-              className="w-full"
-              disabled={waiting || shuffle.rolling}
-              size="lg"
-              type="submit"
-            >
-              {words.button}
-            </Button>
-            {/* The one quiet line under the button it is about: what Add waits on, or why it
-              refused. Saying nothing, it gives the foot's gap back. */}
-            <PressLine
-              className="text-center empty:-mt-2.5"
-              id={`${id}-line`}
-              refusal={error}
-              waiting={error === undefined ? line : undefined}
-            />
-            <Button
-              aria-expanded={options}
-              className="w-full"
-              onClick={() => {
-                setOptions(!options);
-              }}
-              size="lg"
-              type="button"
-              variant="ghost-muted"
-            >
-              {options ? "Close" : "More settings"}
-              <ChevronDownIcon
-                aria-hidden
-                className={cn(
-                  "transition-[rotate] duration-200 ease-out-strong",
-                  options ? "rotate-180" : undefined,
-                )}
-              />
-            </Button>
-          </div>
-        </>
-      ) : (
+      ) : closed === undefined ? null : (
         <DialogFooter>
           <Button onClick={onCancel} type="button" variant="ghost">
             Close
