@@ -309,6 +309,12 @@ it("PJ-DOORELSEWHERE: A place that does not run the named front door while sever
   expect(row?.action).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |   if (door === undefined && runsDoor) return {}; →   if (door === undefined && runsDoor && gone) return {};
+it("PJ-DOORNOTUP: A place that runs its named front door with no address yet, its first deploy failed, is marked at no part, never at the one other part that answers, while a place that does not run the front door still opens at its one part; breaks: a failed first release says Live at the API's address instead of the landing page's", () => {
+  expect(frontDoorAt([door("api")], "app", false, true)).toEqual({});
+  expect(frontDoorAt([door("api")], "app").opened?.service).toBe("api");
+});
+
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts |       (facts.unmarked?.kind === "unnamed" || facts.unmarked?.kind === "gone") && →       facts.unmarked?.kind === "unnamed" &&
 it("PJ-DOORGONEASK: A place whose front door runs in no place says so and offers the reader's own Mate the same ask that picks the front door, naming the part gone and the parts that answer; breaks: a renamed storefront leaves every place saying it does not run there, with no way to pick another", () => {
   const gone = frontDoorAt([door("app"), door("api")], "shop", true).unmarked;

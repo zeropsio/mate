@@ -242,7 +242,12 @@ export function publicAddresses(
         byDoorThenOwnThenServiceThenPort(frontDoor?.name)(left, right),
     )
     .map((address) => ({ ...address, open: isOpen(address) }));
-  const { opened, unmarked } = frontDoorAt(sorted, frontDoor?.name, frontDoor?.gone === true);
+  const { opened, unmarked } = frontDoorAt(
+    sorted,
+    frontDoor?.name,
+    frontDoor?.gone === true,
+    frontDoor !== undefined && services.some((service) => service.name === frontDoor.name),
+  );
   return {
     addresses: sorted.map((address) =>
       address === opened ? { ...address, frontDoor: true } : address,
@@ -254,7 +259,9 @@ export function publicAddresses(
 /**
  * The address people open at a place, or why it has none (`UnmarkedDoor`). The front door's where
  * the place runs it: a front door it runs no address of (a part only another place has, or one
- * renamed or removed) is none here, and the place stands at no part by name. Where it runs none,
+ * renamed or removed) is none here, and the place stands at no part by name. A front door the
+ * place runs with no address yet (`runsDoor`: its first deploy failed before it had one) is where
+ * it opens, not up yet: none is marked, never another part. Where it runs none,
  * its one part's where a single service holds a live or pending address; none where several do,
  * since no name says which people open. Of that part, its first open address, else its first live
  * or pending one in the place's order: a part not up yet is still where the place opens. An
@@ -265,8 +272,11 @@ export function frontDoorAt<Address extends Pick<PublicAddress, "service" | "sta
   frontDoor: string | undefined,
   /** The named front door runs in no place of the application (`placeFrontDoor`'s `gone`). */
   gone = false,
+  /** The place runs a service by the front door's name, whatever addresses it has. */
+  runsDoor = false,
 ): { readonly opened?: Address; readonly unmarked?: UnmarkedDoor } {
   const door = addresses.some(({ service }) => service === frontDoor) ? frontDoor : undefined;
+  if (door === undefined && runsDoor) return {};
   const reached = addresses.filter(({ state }) => state !== "off");
   const parts = [...new Set(reached.map(({ service }) => service))];
   const part =
