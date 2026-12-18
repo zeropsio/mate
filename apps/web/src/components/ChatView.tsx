@@ -5589,7 +5589,11 @@ function ConversationView(props: ChatViewProps) {
           data-chat-header
           electron={isElectron}
           reserveNativeControls={reserveTitleBarControlInset && !inlineRightPanelOwnsTitleBar}
-          className="relative bg-toolbar text-toolbar-foreground"
+          className={cn(
+            "relative bg-toolbar text-toolbar-foreground",
+            // Across the app bar its end stands as far from the edge as its presses from the top.
+            appBarHeads && "pr-(--workspace-bar-end)",
+          )}
         >
           {/* A phone's sheet covers the whole header, so the header stays as it is under it: its
               toggle and its actions stand where they stood as the sheet comes and goes. */}

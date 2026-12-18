@@ -221,6 +221,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-gutter: 0.75rem;
   --workspace-gutter-start: calc(env(safe-area-inset-left) + var(--workspace-gutter));
   --workspace-gutter-end: calc(env(safe-area-inset-right) + var(--workspace-gutter));
+  /* The app bar's end: as far from the header's edge as its 32 px presses stand from its top. */
+  --workspace-bar-end: calc(
+    env(safe-area-inset-right) + (var(--workspace-topbar-height) - 2rem) / 2
+  );
 
   @variant sm {
     --workspace-gutter: 1.25rem;

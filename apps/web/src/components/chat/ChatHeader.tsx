@@ -564,7 +564,12 @@ export const ChatHeader = memo(function ChatHeader({
     // A Chief's face is the product's own mark here as in its conversation.
     <MateFaceAsMark.Provider value={mate?.chief === true}>
       <div
-        className="@container/header-actions flex min-w-0 flex-1 items-center gap-1 sm:gap-3"
+        className={cn(
+          "@container/header-actions flex min-w-0 flex-1 items-center",
+          // Across the app bar, what follows it takes its gap only while it shows something, so
+          // Release ends where the header's edge begins.
+          lead === "strip" ? "gap-0" : "gap-1 sm:gap-3",
+        )}
         onContextMenu={handleHeaderContextMenu}
       >
         {lead === "reserved" ? (
@@ -593,15 +598,17 @@ export const ChatHeader = memo(function ChatHeader({
             </AppBarSeat>
             {linkVoice.surface === "header" ? (
               // A link that is only reconnecting says so here, in the status's seat: no banner.
-              <MateLinkMarker
-                cause={linkVoice.details}
-                onTryNow={
-                  linkVoice.actions.includes("try-now")
-                    ? () => tryMateAgain(activeThreadEnvironmentId)
-                    : undefined
-                }
-                words={linkVoice.text ?? "Reconnecting…"}
-              />
+              <span className="ms-3 flex shrink-0">
+                <MateLinkMarker
+                  cause={linkVoice.details}
+                  onTryNow={
+                    linkVoice.actions.includes("try-now")
+                      ? () => tryMateAgain(activeThreadEnvironmentId)
+                      : undefined
+                  }
+                  words={linkVoice.text ?? "Reconnecting…"}
+                />
+              </span>
             ) : null}
           </>
         ) : (
@@ -647,7 +654,10 @@ export const ChatHeader = memo(function ChatHeader({
         {/* The sync indicator's seat: always this size, so a thread catching up
           with its server spins here and moves nothing (`threadSyncSlot.ts`). */}
         <span
-          className="flex size-4 shrink-0 items-center justify-center"
+          className={cn(
+            "flex shrink-0 items-center justify-center",
+            lead === "strip" ? "size-0 has-[*]:ms-3 has-[*]:size-4" : "size-4",
+          )}
           data-thread-sync-slot="true"
           ref={registerThreadSyncSlot}
         />
@@ -662,6 +672,7 @@ export const ChatHeader = memo(function ChatHeader({
             // A Mate's header is a row of borderless buttons, 4 px apart like
             // the panel toggles beside it — held so while its Mate is not named yet.
             lead === "breadcrumb" ? "gap-2 @3xl/header-actions:gap-3" : "gap-1",
+            lead === "strip" && "has-[button:not(.hidden)]:ms-3",
             // Reserve two panel toggles (28px at sm) with their 4px gap and
             // 1px edge inset, plus the gap the actions keep between themselves so
             // the terminal toggle does not sit against the last action. The page

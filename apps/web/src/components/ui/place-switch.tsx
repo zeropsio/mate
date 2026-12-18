@@ -21,7 +21,7 @@ export function PlaceSwitch({
   return (
     <nav
       aria-label={label}
-      className="flex h-8.5 min-w-0 items-center gap-0.5 rounded-card bg-(--place-switch-ground) p-0.75 [--place-switch-ground:color-mix(in_oklab,var(--color-foreground)_8%,var(--color-background))] [-webkit-app-region:no-drag]"
+      className="flex h-8.5 min-w-0 items-center gap-0.5 rounded-card bg-(--place-switch-ground) p-0.75 [--place-switch-ground:var(--color-sidebar)] [-webkit-app-region:no-drag]"
       data-slot="place-switch"
     >
       {children}
