@@ -202,8 +202,8 @@ export function proposalOutcomeWords(
   proposal: ZeropsProposal,
   stage: Exclude<ProposalStage, "open" | "failed" | "declined">,
 ): string {
-  if (stage === "unseen")
-    return "Approved before the page reloaded. How it ended was not seen here.";
+  // Its end was not seen in this tab: the card says what is known, the approval, and no more.
+  if (stage === "unseen") return "Approved.";
   const running = stage === "running";
   switch (proposal.kind) {
     case "service.restart":
@@ -724,6 +724,9 @@ export function proposalAskState(input: {
     case "declined":
       return { kind: "notNow", words: notNowWords(by, at) };
     case "unseen":
-      return { kind: "replaced", words: proposalOutcomeWords(proposal, "unseen") };
+      return {
+        kind: "replaced",
+        words: answeredWords(proposalOutcomeWords(proposal, "unseen").replace(/\.$/u, ""), by, at),
+      };
   }
 }

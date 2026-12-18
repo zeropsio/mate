@@ -380,7 +380,7 @@ function outcomeOf(
     case "adding":
       return { tone: "working", words: `Adding ${title}…` };
     case "unseen":
-      return { tone: "quiet", words: "Approved. This tab didn't see it added." };
+      return { tone: "quiet", words: "Approved." };
     case "add-failed":
       return { tone: "failed", words: status.words };
     case "reading":
