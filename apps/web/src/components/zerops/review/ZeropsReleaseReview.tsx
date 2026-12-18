@@ -85,6 +85,7 @@ import {
   ReleaseCardRows,
   ReleaseHost,
   ReleaseSlide,
+  ReleaseVersionMenu,
   useReleaseLook,
 } from "./ReleaseCard";
 import { ZeropsChangeReview } from "./ZeropsChangeReview";
@@ -1117,6 +1118,8 @@ function ReleaseSheet(props: {
   /** Under its one line alone: what the reader may do about it (`RollbackAskFoot`). */
   readonly aloneFoot?: ReactNode;
   readonly menu?: ReadonlyArray<WorkSheetMenuItem> | undefined;
+  /** The card's version field, behind its settings press beside the title (the sheet keeps it under). */
+  readonly version?: ReactNode;
   readonly titleId: string | undefined;
   readonly onClose: () => void;
   readonly children?: ReactNode;
@@ -1199,6 +1202,11 @@ function ReleaseSheet(props: {
           props.frontDoor === undefined ? undefined : (
             <ReleaseHost host={props.frontDoor.host} url={props.url} />
           )
+        }
+        action={
+          slides && props.version !== undefined ? (
+            <ReleaseVersionMenu>{props.version}</ReleaseVersionMenu>
+          ) : undefined
         }
         live={live}
         title={
@@ -1316,6 +1324,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     props.version === undefined || !offered
       ? undefined
       : releaseVersionField(props.version.value, props.version.tags);
+  const card = useReleaseLook().kind === "card";
   const [allRows, setAllRows] = useState(false);
   const [logShown, setLogShown] = useState<string>();
   const [changing, setChanging] = useState(false);
@@ -1587,7 +1596,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             }
           />
         )}
-        {!fieldShown || props.version === undefined ? null : (
+        {!fieldShown || card || props.version === undefined ? null : (
           <ReleaseVersionField
             disabled={press.kind === "running"}
             error={checkedVersion?.error}
@@ -1643,11 +1652,20 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           <Text render={<span />} variant="remark">
             {valuesHoldWords(lacking)}
           </Text>
-        ) : offers.version === "another" ? (
+        ) : offers.version === "another" && !card ? (
           <AnotherVersion onPress={() => setChanging(true)} />
         ) : null
       }
       foot={foot}
+      version={
+        !card || offers.version === null || props.version === undefined ? undefined : (
+          <ReleaseVersionField
+            disabled={press.kind === "running"}
+            error={checkedVersion?.error}
+            version={props.version}
+          />
+        )
+      }
       menu={
         outcome.kind === "released" && frontDoor?.open === true
           ? [
@@ -1760,6 +1778,7 @@ function GitReleaseView(
     version === undefined || !offered
       ? undefined
       : releaseVersionField(version.value, version.tags);
+  const card = useReleaseLook().kind === "card";
   const [changing, setChanging] = useState(false);
   const model = releaseReview({
     tag,
@@ -1812,7 +1831,18 @@ function GitReleaseView(
     <ReleaseSheet
       project={props.project}
       beside={
-        offers.version === "another" ? <AnotherVersion onPress={() => setChanging(true)} /> : null
+        offers.version === "another" && !card ? (
+          <AnotherVersion onPress={() => setChanging(true)} />
+        ) : null
+      }
+      version={
+        !card || offers.version === null || version === undefined ? undefined : (
+          <ReleaseVersionField
+            disabled={press.kind === "running"}
+            error={checkedVersion?.error}
+            version={version}
+          />
+        )
       }
       foot={
         <>
@@ -1848,7 +1878,7 @@ function GitReleaseView(
           {props.comparisonFailure === undefined ? null : (
             <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
           )}
-          {!fieldShown || version === undefined ? null : (
+          {!fieldShown || card || version === undefined ? null : (
             <ReleaseVersionField
               disabled={press.kind === "running"}
               error={checkedVersion?.error}

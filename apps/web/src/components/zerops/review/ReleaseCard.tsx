@@ -6,11 +6,12 @@
  * a refusal, a release that stopped) stands in the sheet's own words and presses.
  */
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
-import { ArrowRightIcon, CheckIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, SettingsIcon } from "lucide-react";
 import { createContext, use, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { SlideGo } from "~/components/ui/slide-go";
 import { Text } from "~/components/ui/text";
@@ -25,6 +26,8 @@ export const ReleaseLookContext = createContext<ReleaseLook>({ kind: "sheet" });
 export const useReleaseLook = () => use(ReleaseLookContext);
 
 export const RELEASE_CARD_WORDS = {
+  settings: "Release settings",
+  version: "Version number",
   title: {
     offered: "Release to production",
     releasing: "Releasing to production",
@@ -92,6 +95,7 @@ export function ReleaseCardFrame({
   titleId,
   line,
   live = false,
+  action,
   foot,
   children,
 }: {
@@ -100,6 +104,8 @@ export function ReleaseCardFrame({
   readonly line?: ReactNode;
   /** It is out: its check leads the title. */
   readonly live?: boolean;
+  /** At the title's end: the card's settings press (`ReleaseVersionMenu`). */
+  readonly action?: ReactNode;
   readonly foot?: ReactNode;
   readonly children?: ReactNode;
 }) {
@@ -114,12 +120,13 @@ export function ReleaseCardFrame({
             </span>
           </>
         ) : null}
-        <div className="relative grid min-w-0 gap-1">
+        <div className="relative grid min-w-0 flex-1 gap-1">
           <Text className="font-medium" id={titleId} render={<h3 />} variant="title">
             {title}
           </Text>
           {line}
         </div>
+        {action}
       </div>
       {children === undefined || children === null ? null : <Separator />}
       {children}
@@ -190,5 +197,31 @@ export function ReleaseSlide({
       />
       {beside == null ? null : <div className="flex justify-center">{beside}</div>}
     </div>
+  );
+}
+
+/** The card's settings press beside its title: the version the slide names, set in its popup. */
+export function ReleaseVersionMenu({ children }: { readonly children: ReactNode }) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            aria-label={RELEASE_CARD_WORDS.settings}
+            className="self-start"
+            size="icon-sm"
+            variant="ghost-muted"
+          />
+        }
+      >
+        <SettingsIcon aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverPopup align="end" collisionPadding={8} data-zerops-surface="release-settings">
+        <div className="grid gap-3">
+          <PopoverTitle>{RELEASE_CARD_WORDS.version}</PopoverTitle>
+          {children}
+        </div>
+      </PopoverPopup>
+    </Popover>
   );
 }
