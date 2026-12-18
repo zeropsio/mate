@@ -291,17 +291,21 @@ it("MN261: The Board holds the author's ready Draft as theirs to review, in its 
   ).toEqual([[draft.number, "Review"]]);
   const { inProgress, inReview } = overviewSections({
     changes: literals.colleague.map((change) =>
-      flowChange(
-        withWork(
-          change.standing?.draft === null
-            ? {
+      change.standing?.draft === null
+        ? {
+            ...flowChange(
+              withWork({
                 ...change,
                 open: { slot: "preview", address: "https://webc1.example.test", state: "running" },
-              }
-            : { ...change, next: { who: ["sam"], move: "accept" } },
-        ),
-        "https://hq.example",
-      ),
+              }),
+              "https://hq.example",
+            ),
+            copyAt: "preview" as const,
+          }
+        : flowChange(
+            withWork({ ...change, next: { who: ["sam"], move: "accept" } }),
+            "https://hq.example",
+          ),
     ),
     mateOf: () => ({ name: "Mate" }),
     reader: {

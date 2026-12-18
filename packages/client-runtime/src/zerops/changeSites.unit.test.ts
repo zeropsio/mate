@@ -5,6 +5,7 @@ import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
   changeCardLinks,
+  openCopyAt,
   mainPreviewBuilds,
   mateMainSites,
   partBuilds,
@@ -574,4 +575,16 @@ it("ZV-STAGEHELDTILE: A Mate's main's preview held behind main keeps its next re
     mateMainSites([quiet], heads, mate, stage)?.changed.map((part) => part.words),
     mateMainSites([quiet], heads, mate),
   ]).toEqual([["Behind main"], undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | return open == null ? undefined : copyPlace(openCopyRuns(open, runs)); → return open?.slot === "preview" ? "preview" : open?.slot === "dev" ? "draft" : undefined;
+it("ZV-COPYAT: Where a change's open copy runs is its runs' own slot in its Mate's report, also while HQ names no slot because none of them has an address; unknown while the report holds none of them; breaks: a preview whose parts have no address yet reads as no preview, its accepted version not on it", () => {
+  const previews = runs.filter((run) => run.slot === "preview" && run.change === change.number);
+  expect([
+    openCopyAt(openOf("preview", runs), runs),
+    openCopyAt(quietOpen("preview", previews), previews.map(withoutAddress)),
+    openCopyAt(openOf("dev", runs), runs),
+    openCopyAt(openOf("preview", runs), []),
+    openCopyAt(null, runs),
+  ]).toEqual(["preview", "preview", "draft", undefined, undefined]);
 });

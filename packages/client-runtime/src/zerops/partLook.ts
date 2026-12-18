@@ -39,15 +39,15 @@ export function previewBuildParts(
 }
 
 /**
- * The Accepted version on the change's preview: its latest, while HQ's `open` is that preview; none
- * while newer work stopped it or it has none.
+ * The Accepted version on the change's preview: its latest, while HQ's `open` stands on that preview
+ * by its runs' own slot (`openCopyAt`); none while newer work stopped it or it has none.
  */
 export function reviewPreviewOf(change: {
-  readonly open?: HqChange["open"];
+  readonly copyAt?: "draft" | "preview" | undefined;
   readonly acceptedVersion?: { readonly number: number } | undefined;
 }): ReadonlyArray<number> {
   const version = change.acceptedVersion?.number;
-  return change.open?.slot === "preview" && version !== undefined ? [version] : [];
+  return change.copyAt === "preview" && version !== undefined ? [version] : [];
 }
 
 /** How many of a repository's latest passed builds its usual check time is read from. */

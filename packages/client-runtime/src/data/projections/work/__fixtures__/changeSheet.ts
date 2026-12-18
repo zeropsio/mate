@@ -143,6 +143,10 @@ export type ChangeSheetKitState = {
   readonly links?: ChangeCardLinks;
 };
 
+/** Where a kit change's open copy runs: the kit's runs stand where its open's slot says. */
+const copyAtOf = (open: HqChange["open"]): "draft" | "preview" | undefined =>
+  open?.slot === "dev" ? "draft" : open?.slot === "preview" ? "preview" : undefined;
+
 const B = standingLiterals;
 
 /** A part a kit change runs on: serving, asleep, or building with nothing to open yet. */
@@ -817,6 +821,8 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     atWork: state.atWork === true ? "changing" : null,
     mainFailed: state.mainFailed,
     links: state.links,
+    // The kit's runs report stands where its open says.
+    copyAt: copyAtOf(detail.change.open),
     pausedRepos: [],
     dropDeletesBranch: false,
     related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],
@@ -826,7 +832,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     detail,
     sources,
     viewerId,
-    previewVersions: reviewPreviewOf(detail.change),
+    previewVersions: reviewPreviewOf({ ...detail.change, copyAt: copyAtOf(detail.change.open) }),
     comments: [
       kitComment(1, "u-dana", "These colours should match the welcome email.", 8),
       {

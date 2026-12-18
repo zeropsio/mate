@@ -57,13 +57,14 @@ it("ZV379: Every ended Accept build closes a retained active check, saying stopp
     expect(part?.steps).toEqual([{ ...stoppedAcceptBuild.steps[0], state: "unfinished" }]);
 });
 
-// witness: packages/client-runtime/src/zerops/partLook.ts | return change.open?.slot === "preview" && version !== undefined ? [version] : []; → return version !== undefined ? [version] : [];
-it("ZV242: A change's latest Accepted version is on its Preview only while HQ's open is that preview; breaks: the Versions fold marks a version on the Preview after newer work stopped it", () => {
+// witness: packages/client-runtime/src/zerops/partLook.ts | return change.copyAt === "preview" && version !== undefined ? [version] : []; → return version !== undefined ? [version] : [];
+it("ZV242: A change's latest Accepted version is on its Preview only while HQ's open copy runs on that preview; breaks: the Versions fold marks a version on the Preview after newer work stopped it", () => {
   const { change } = sitesStandingLiterals.version;
-  expect(reviewPreviewOf(change)).toEqual([change.acceptedVersion.number]);
-  const dev = { slot: "dev", address: "https://webpool-2.example.test", state: "running" } as const;
-  expect(reviewPreviewOf({ ...change, open: dev })).toEqual([]);
-  expect(reviewPreviewOf({ ...change, open: null })).toEqual([]);
+  expect(reviewPreviewOf({ ...change, copyAt: "preview" })).toEqual([
+    change.acceptedVersion.number,
+  ]);
+  expect(reviewPreviewOf({ ...change, copyAt: "draft" })).toEqual([]);
+  expect(reviewPreviewOf({ ...change, copyAt: undefined })).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | .slice(0, USUAL_OF) → .slice(0)

@@ -97,6 +97,8 @@ export interface ChangeSheetSources {
   readonly mainBuilding?: boolean | undefined;
   /** Where its card says it runs (`changeCardLinksOf`), which its sheet lists part by part. */
   readonly links: ChangeCardLinks | undefined;
+  /** Where HQ's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
+  readonly copyAt: "draft" | "preview" | undefined;
   /** How long its first repository's Preview check usually takes, as its card's check is paced. */
   readonly checkUsualMs?: number | undefined;
   /** The application's repositories whose GitHub mirror is paused. */
@@ -156,7 +158,7 @@ export function changeSheetOf(
   sources: ChangeSheetSources,
   ask: ChangeSheetAsk,
 ) {
-  const { change } = detail;
+  const change = { ...detail.change, copyAt: sources.copyAt };
   const mateName = sources.mate.name;
   const nameOf = (id: string): string | undefined => sources.people[id];
   const pictureOf = (id: string): string | undefined => sources.pictures[id];
@@ -354,7 +356,7 @@ export type ChangeSheetRead = ReturnType<typeof changeSheetOf>;
 export function changeSheetSourcesOf(
   read: ProjectionReads,
   { orgId, appId, mateProjectId, number, viewer }: ChangeSheetKey,
-): Omit<ChangeSheetSources, "nextRelease" | "links"> {
+): Omit<ChangeSheetSources, "nextRelease" | "links" | "copyAt"> {
   const row = read.derived(mateRow, { orgId, projectId: mateProjectId });
   const people: Record<string, string> = {};
   const pictures: Record<string, string> = {};

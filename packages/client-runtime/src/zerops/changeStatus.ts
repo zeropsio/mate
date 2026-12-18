@@ -67,6 +67,8 @@ type ChangeIdentity = Pick<HqChange, "number">;
 type ChangeFacts = ChangeIdentity &
   Pick<HqChange, "title"> & {
     readonly liveTag?: string | undefined;
+    /** Where HQ's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
+    readonly copyAt?: "draft" | "preview" | undefined;
     /** Each repository the change touches, with its pull request and landing there. */
     readonly repos?: WorkChangeEvidence["repos"];
     readonly acceptedVersion?: WorkChangeEvidence["acceptedVersion"];
@@ -132,15 +134,15 @@ export interface ChangeStatus {
 const ON_PREVIEW = "on the Preview";
 const OFF_PREVIEW = "not on the Preview now";
 
-/** HQ's `open` is the change's preview: its latest Accepted version runs there. */
-const previewOpen = (change: Pick<ChangeFacts, "open">): boolean => change.open?.slot === "preview";
+/** HQ's `open` is the change's preview, by its runs' own slot: its latest Accepted version runs there. */
+const previewOpen = (change: Pick<ChangeFacts, "copyAt">): boolean => change.copyAt === "preview";
 
 /**
  * Name the version the change's preview runs in place of an earlier Accepted version the sheet
  * shows: a preview runs only the latest.
  */
 export function previewReplacementNote(
-  change: Pick<ChangeFacts, "open" | "acceptedVersion"> & {
+  change: Pick<ChangeFacts, "copyAt" | "acceptedVersion"> & {
     readonly versions?: ReadonlyArray<{ readonly number: number }> | undefined;
   },
   version: number | undefined,
@@ -365,10 +367,15 @@ function workStatus(
   const draft = facts?.draft || (facts === undefined && version === undefined);
   const onPreview = version !== undefined && previewOpen(change);
   const place = draft ? "draft" : onPreview ? "preview" : undefined;
-  // Where HQ names what the change offers to open: whether that is its preview. Nothing to open
-  // says nothing: a passed check's preview is offered once its Mate reports it runs.
+  // Where HQ names what the change offers to open: whether that is its preview, by its runs. Nothing
+  // to open, or runs not read yet, says nothing: a passed check's preview is offered once its Mate
+  // reports it runs.
   const previewNote =
-    mergeable && change.open?.address != null ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined;
+    mergeable && change.open?.address != null && change.copyAt !== undefined
+      ? onPreview
+        ? ON_PREVIEW
+        : OFF_PREVIEW
+      : undefined;
   const kind =
     step.state === "ended" ? "stopped" : step.tone === "failed" ? "stuck" : asks ? "asks" : "open";
   return {

@@ -10,6 +10,7 @@ import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
   changeCardLinks,
+  openCopyAt,
   placeSites,
   releaseEffectParts,
   turnParts,
@@ -189,6 +190,7 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
       mateProjectId: key.mateProjectId,
       number: key.number,
     }),
+    copyAt: changeCopyAt(read, key),
   }),
   equals: sameValue,
   // What its card holds too, so the sheet and the card say the same of its parts.
@@ -196,6 +198,47 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     ...(nextRelease.demand?.(read, { orgId, appId }) ?? []),
     ...(changeCardLinksOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
   ],
+};
+
+/** Where a change's open copy runs, by its runs' own slot (`openCopyAt`); unknown while unread. */
+function changeCopyAt(
+  read: ProjectionReads,
+  { orgId, appId, mateProjectId, number }: ChangeSitesKey,
+): "draft" | "preview" | undefined {
+  const change = read
+    .derived(hqAppDetail, { orgId, appId })
+    .changes?.find((candidate) => candidate.number === number);
+  const parts = read.fact("mateParts", mateProjectId);
+  return change === undefined || parts.kind !== "known"
+    ? undefined
+    : openCopyAt(change.open, parts.value.runs?.runs);
+}
+
+/**
+ * Where each open change of an application runs its open copy, by number (`openCopyAt`), from
+ * each change's own Mate's runs report: for the surfaces that list an application's changes (the
+ * Board), as a change's sheet reads it for one. A change whose runs are unread is absent.
+ */
+export const appChangeCopies: Projection<
+  { readonly orgId: string; readonly appId: string },
+  Readonly<Record<number, "draft" | "preview">>
+> = {
+  name: "appChangeCopies",
+  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+  derive: (read, { orgId, appId }) => {
+    const copies: Record<number, "draft" | "preview"> = {};
+    for (const change of read.derived(hqAppDetail, { orgId, appId }).changes ?? []) {
+      const at = changeCopyAt(read, {
+        orgId,
+        appId,
+        mateProjectId: change.mateProjectId,
+        number: change.number,
+      });
+      if (at !== undefined) copies[change.number] = at;
+    }
+    return copies;
+  },
+  equals: sameValue,
 };
 
 /** One change of one application, and the Mate whose runs report says where it runs. */

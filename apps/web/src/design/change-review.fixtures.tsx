@@ -118,6 +118,7 @@ function Change({
         atWork: null,
         mainFailed: undefined,
         links: undefined,
+        copyAt: undefined,
         pausedRepos: [],
         dropDeletesBranch: false,
         related: [],

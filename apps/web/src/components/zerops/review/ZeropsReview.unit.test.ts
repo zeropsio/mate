@@ -284,10 +284,11 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
     ...changeNoticeLiterals.acceptedByRule,
     ...standingLiterals.mergeableOtherMerger,
     open: { slot: "preview", address: "https://webc1.example.test", state: "running" },
+    copyAt: "preview",
   } as const;
   const latest = change.acceptedVersion.number;
   const older = { ...change, acceptedVersion: { ...change.acceptedVersion, number: latest - 1 } };
-  const sheet = (value: HqChange) =>
+  const sheet = (value: HqChange & { readonly copyAt?: "draft" | "preview" }) =>
     changeSheetVerdict(value, changeReviewLook(value, value.acceptedVersion?.number), {
       canViewBase: false,
       conflictCount: 0,
@@ -311,7 +312,7 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
     address: "https://webpool-2.example.test",
     state: "running",
   } as const;
-  expect(sheet({ ...older, versions, open: devOpen }).notes).toEqual([
+  expect(sheet({ ...older, versions, open: devOpen, copyAt: "draft" }).notes).toEqual([
     "This version is not on the Preview now.",
   ]);
 });
@@ -393,6 +394,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
     const change = {
       ...row,
       open: { slot: "preview", address: "https://webc7.example.test", state: "running" } as const,
+      copyAt: "preview" as const,
       acceptedVersion: {
         ...changeNoticeLiterals.accepted.acceptedVersion,
         number: 1,

@@ -263,6 +263,19 @@ function openCopyRuns(
   });
 }
 
+/**
+ * Where the copy HQ's `open` stands on runs, by its runs' own slot in its Mate's runs report: a
+ * Draft's dev copy, or its preview; unknown while the report holds none of them. The one answer the
+ * card, the sheet and the change's status read, never `open.slot`, which HQ leaves null while no
+ * run has an address.
+ */
+export function openCopyAt(
+  open: HqOpen | null | undefined,
+  runs: ReadonlyArray<HqRun> | undefined,
+): "draft" | "preview" | undefined {
+  return open == null ? undefined : copyPlace(openCopyRuns(open, runs));
+}
+
 /** Whether HQ names a run of a change's copy one the change changed, not a caller. */
 const changesIt = (said: HqOpenRun, run: HqRun): boolean => (said.role ?? run.role) !== "caller";
 

@@ -108,7 +108,10 @@ export type BoardChangeMateOf = (projectId: string) =>
  * whose work goes on in that one.
  */
 export function overviewSections(input: {
-  readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
+  /** Each with where its open copy runs, by its runs (`appChangeCopies`). */
+  readonly changes:
+    | ReadonlyArray<FlowPullRequest & { readonly copyAt?: "draft" | "preview" | undefined }>
+    | undefined;
   readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
   readonly ladder?: ChangePlacement["ladder"];
