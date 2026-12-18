@@ -27,7 +27,6 @@ import {
 interface NewProjectStageProps {
   readonly input: NewProjectFormInput;
   readonly noMate?: ReactNode;
-  readonly note?: string | undefined;
   readonly opensAt: NewProjectStageStep | "edit";
   /** Leaves the project's step; without it, back to meeting the Mate. */
   readonly onClose?: () => void;
@@ -58,7 +57,7 @@ export type NewProjectStageStep = "meet" | "project";
  * colours and shapes as a ring around the face, the die at the ring's foot, the name, and *Save
  * changes* or *Cancel*, which puts the Mate back as it was.
  */
-export function NewProjectStage({ input, noMate, note, opensAt, onClose }: NewProjectStageProps) {
+export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectStageProps) {
   const nameField = useRef<HTMLInputElement>(null);
   const form = useNewProjectForm(input, nameField);
   const [step, setStep] = useState<NewProjectStageStep>(opensAt === "project" ? "project" : "meet");
@@ -174,11 +173,6 @@ export function NewProjectStage({ input, noMate, note, opensAt, onClose }: NewPr
                 <Text className="m-0" render={<p />} variant="description">
                   {closed}
                 </Text>
-              )}
-              {note === undefined ? null : (
-                <p className="m-0 text-caption leading-4.25 text-pretty text-muted-foreground">
-                  {note}
-                </p>
               )}
               <div className="empty:hidden">{noMate}</div>
             </div>

@@ -81,7 +81,7 @@ export function FirstRunView({
       data-zerops-surface="first-run"
     >
       {words.kind === "start" && input !== undefined ? (
-        <NewProjectStage input={input} noMate={noMate} note={words.note} opensAt={opensAt} />
+        <NewProjectStage input={input} noMate={noMate} opensAt={opensAt} />
       ) : words.kind === "wait" ? (
         <EmptyState
           action={
