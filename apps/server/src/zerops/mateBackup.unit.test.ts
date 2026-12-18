@@ -8,18 +8,33 @@ import * as Path from "effect/Path";
 import * as ServerConfig from "../config.ts";
 import { KNOWN_ENGINE_MIGRATION_ID } from "../engine/layer.ts";
 import { KNOWN_MIGRATION_ID } from "../persistence/Migrations.ts";
-import { answerOf, FORMAT, isDue, placePoint, strippedSettings } from "./mateBackup.ts";
+import {
+  answerOf,
+  FORMAT,
+  isDue,
+  placePoint,
+  retryAfter,
+  strippedSettings,
+  unanswered,
+} from "./mateBackup.ts";
 
-// witness: apps/server/src/zerops/mateBackup.ts |   for (const line of stdout.trim().split("\n").reverse()) { →   for (const line of stdout.trim().split("\n")) {
-it("MB-ANSWER: zcp's answer is its last JSON line, after its own notices, and an older zcp's usage text is no answer; breaks: a notice line read as the answer, or a usage line read as no backup", () => {
+// witness: apps/server/src/zerops/mateBackup.ts | /usage: zcp mate <status/u.test(text) → /usage: zcp mate backup/u.test(text)
+it("RH-BACKUPANSWER: zcp's answer is its last JSON line, after its own notices, and an older zcp's usage text is a zcp with no backup; breaks: a notice line read as the answer, or a Mate whose zcp keeps no backup holds its uploads for good after its first start", () => {
   expect(
     answerOf('[zcp] connected\n{"outcome":"unreachable"}\n{"outcome":"uploaded","point":"p2"}\n'),
   ).toEqual({ outcome: "uploaded", point: "p2" });
   expect(answerOf("Usage: zcp mate <status|update>\n")).toBeUndefined();
+  expect(unanswered("2026/12/18 usage: zcp mate <status|update> [--json]\n").outcome).toBe(
+    "unsupported",
+  );
+  expect(unanswered("dial tcp: i/o timeout\n")).toEqual({
+    outcome: "unreachable",
+    error: "dial tcp: i/o timeout",
+  });
 });
 
 // witness: apps/server/src/zerops/mateBackup.ts | const SECRET_KEY = /password|secret|token|apikey|managementkey|^environment$|^env$/iu; → const SECRET_KEY = /password/iu;
-it("MB-STRIP: Settings go into a point without any field that may hold a secret, nested ones too; breaks: a provider's server password or a usage hub's key sits in the project's bucket", () => {
+it("RH-BACKUPSTRIP: Settings go into a point without any field that may hold a secret, nested ones too; breaks: a provider's server password or a usage hub's key sits in the project's bucket", () => {
   expect(
     strippedSettings({
       theme: "dark",
@@ -33,18 +48,23 @@ it("MB-STRIP: Settings go into a point without any field that may hold a secret,
   });
 });
 
-// witness: apps/server/src/zerops/mateBackup.ts | }) => input.nudged || input.lastAt === undefined || input.now - input.lastAt >= DAY_MS; → }) => input.nudged || input.now - (input.lastAt ?? 0) >= DAY_MS;
-it("MB-DUE: An upload is due a day after the last, at once when none was ever made, and when nudged", () => {
+// witness: apps/server/src/zerops/mateBackup.ts | ((input.retryAt === undefined || input.now >= input.retryAt) && → ((true) &&
+it("RH-BACKUPDUE: An upload is due a day after the last, at once when none was ever made, and when nudged; after a failed one not before its retry time, an hour or a day when zcp keeps no backup; breaks: a Mate whose upload fails stages and sends its whole state every minute", () => {
   const day = 24 * 60 * 60 * 1000;
   expect(isDue({ lastAt: undefined, now: 5, nudged: false })).toBe(true);
   expect(isDue({ lastAt: 0, now: day - 1, nudged: false })).toBe(false);
   expect(isDue({ lastAt: 0, now: day, nudged: false })).toBe(true);
   expect(isDue({ lastAt: 0, now: 1, nudged: true })).toBe(true);
+  expect(isDue({ lastAt: undefined, now: 5, nudged: false, retryAt: 10 })).toBe(false);
+  expect(isDue({ lastAt: undefined, now: 10, nudged: false, retryAt: 10 })).toBe(true);
+  expect(isDue({ lastAt: undefined, now: 5, nudged: true, retryAt: 10 })).toBe(true);
+  expect(retryAfter("unsupported")).toBe(day);
+  expect(retryAfter("grow_failed")).toBe(day / 24);
 });
 
-// witness: apps/server/src/zerops/mateBackup.ts |   if (heads === undefined || heads.main > KNOWN_MIGRATION_ID || heads.engine > KNOWN_ENGINE_MIGRATION_ID) { →   if (heads === undefined) {
+// witness: apps/server/src/zerops/mateBackup.ts | if (heads === undefined || heads.main > known.main || heads.engine > known.engine) { → if (heads === undefined) {
 it.effect(
-  "MB-PLACE: A fetched point fills an empty disk: its database, its attachments and its environment id over the new ones the server made; a newer Mate's point is not placed; breaks: a restored Mate starts empty, opens a database it cannot read, or answers under a new environment id so every link to its conversations leads nowhere",
+  "RH-BACKUPPLACE: A fetched point fills an empty disk: its database, its attachments and its environment id over the new ones the server made; a newer Mate's point is not placed; breaks: a restored Mate starts empty, opens a database it cannot read, or answers under a new environment id so every link to its conversations leads nowhere",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

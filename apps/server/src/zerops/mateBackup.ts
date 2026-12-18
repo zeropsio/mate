@@ -31,7 +31,8 @@ const ZCP = "zcp";
 /** zcp retries a failed upload for about 6 minutes and grows the quota first: 30 minutes bounds it. */
 const PUT_TIMEOUT = Duration.minutes(31);
 const GET_TIMEOUT = Duration.minutes(20);
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 export const FORMAT = 1;
 
 /** The two migration chains of the database: their tables, or the heads this server knows. */
@@ -95,12 +96,29 @@ const readJson = (text: string): unknown => {
   }
 };
 
-/** Whether an upload is due: never uploaded, a day since the last, or nudged. */
+/** Whether an upload is due: nudged, or never uploaded or a day since the last, once past a failed one's retry time. */
 export const isDue = (input: {
   readonly lastAt: number | undefined;
   readonly now: number;
   readonly nudged: boolean;
-}): boolean => input.nudged || input.lastAt === undefined || input.now - input.lastAt >= DAY_MS;
+  readonly retryAt?: number | undefined;
+}): boolean =>
+  input.nudged ||
+  ((input.retryAt === undefined || input.now >= input.retryAt) &&
+    (input.lastAt === undefined || input.now - input.lastAt >= DAY_MS));
+
+/** How long a failed upload waits before the next: a day when this zcp keeps no backup at all. */
+export const retryAfter = (outcome: string): number =>
+  outcome === "unsupported" ? DAY_MS : HOUR_MS;
+
+/**
+ * What zcp's output with no answer line means: an older zcp's usage text is a zcp with no backup,
+ * anything else an unreachable one.
+ */
+export const unanswered = (text: string): BackupAnswer =>
+  /usage: zcp mate <status/u.test(text)
+    ? { outcome: "unsupported", error: "this zcp keeps no backup" }
+    : { outcome: "unreachable", error: text.trim().split("\n")[0] || "no answer" };
 
 export interface Manifest {
   readonly format: number;
@@ -153,12 +171,7 @@ const runZcp = (args: ReadonlyArray<string>, timeout: Duration.Duration) =>
       return { outcome: "unreachable", error: "zcp did not run" } as BackupAnswer;
     if (result.value.timedOut)
       return { outcome: "unreachable", error: "zcp timed out" } as BackupAnswer;
-    return (
-      answerOf(result.value.stdout) ?? {
-        outcome: "unreachable",
-        error: (result.value.stderr || result.value.stdout).trim().split("\n")[0] ?? "no answer",
-      }
-    );
+    return answerOf(result.value.stdout) ?? unanswered(result.value.stderr || result.value.stdout);
   });
 
 /**
@@ -219,8 +232,10 @@ export const restoreOnEmptyDisk = Effect.fn("restoreOnEmptyDisk")(
     const answer = yield* runZcp(["get", fetched], GET_TIMEOUT).pipe(
       Effect.provide(ProcessRunner.layer),
     );
-    if (answer.outcome === "none") {
-      yield* Effect.logInfo("mate backup: an empty disk and no backup point: starting fresh");
+    if (answer.outcome === "none" || answer.outcome === "unsupported") {
+      yield* Effect.logInfo(
+        `mate backup: an empty disk and no backup point (${answer.outcome}): starting fresh`,
+      );
       return;
     }
     if (answer.outcome !== "restored") {
@@ -369,8 +384,10 @@ export const backupOnce = Effect.fn("backupOnce")(function* (now: number, tables
   const last = (kept._tag === "Some" ? (readJson(kept.value) ?? {}) : {}) as {
     lastAt?: number;
     fingerprint?: string;
+    retryAt?: number;
   };
-  if (!isDue({ lastAt: last.lastAt, now, nudged })) return "not-due" as const;
+  if (!isDue({ lastAt: last.lastAt, now, nudged, retryAt: last.retryAt }))
+    return "not-due" as const;
   yield* fs.remove(at(NOW_FILE), { force: true });
   const stage = at("backup-stage");
   const manifest = yield* stagePoint(stage, tables);
@@ -383,6 +400,10 @@ export const backupOnce = Effect.fn("backupOnce")(function* (now: number, tables
   const answer = yield* runZcp(["put", stage], PUT_TIMEOUT);
   yield* fs.remove(stage, { recursive: true, force: true });
   if (answer.outcome !== "uploaded") {
+    yield* fs.writeFileString(
+      at(STATE_FILE),
+      jsonLine({ ...last, retryAt: now + retryAfter(answer.outcome) }),
+    );
     yield* Effect.logWarning(`mate backup: not uploaded: ${answer.outcome}`, answer);
     return answer.outcome;
   }
