@@ -43,11 +43,16 @@ export type PressIntent = OperationIntent | ((requestId: string) => OperationInt
 
 type OperationIntent = Parameters<Operations["submit"]>[0];
 
-/** What a press acts on, as `pressId` keys its attempts: one change's press of one kind. */
-export interface PressSubject {
-  readonly kind: OperationIntent["kind"];
+/** One change a press acts on, in its organization. */
+export interface PressedChange {
   readonly orgId: string;
   readonly link: { readonly appId: string; readonly number: number };
+}
+
+/** The last press on a change (`lastChangePressOf`). */
+export interface ChangePressed {
+  readonly requestId: string;
+  readonly kind: OperationIntent["kind"];
 }
 
 /** What an owner answered a press, or a submit: where it stands and what it said of its end. */
@@ -94,11 +99,11 @@ export interface AccountOperations {
    */
   readonly progressOf: (intent: PressIntent) => Atom.Atom<RepositoryPressRead | null>;
   /**
-   * The request id of the last press on a subject (`pressId`'s: its kind, organization and
-   * change), whatever its body and wherever it was made; `null` before any. Every surface of one
-   * change follows the same press by it, so a press made on one holds it on all.
+   * The last press on one change (`pressId`'s, of any kind, whatever its body and wherever it was
+   * made): its request id and its kind; `null` before any. Every surface of the change follows
+   * the same press by it, so a press made on one holds it on all.
    */
-  readonly lastPressOf: (subject: PressSubject) => Atom.Atom<string | null>;
+  readonly lastChangePressOf: (change: PressedChange) => Atom.Atom<ChangePressed | null>;
   /**
    * Asks the owner again after a lost answer — by its facts where it keeps no ids: never a send.
    * What it cannot tell yet stays uncertain.
@@ -211,9 +216,8 @@ export function accountOperations(
    * What a press acts on: its kind, in its organization, on its project or application, and on
    * the application's repository where it names one.
    */
-  const subjectOf = (intent: PressIntent | PressSubject) => {
-    const body = (typeof intent === "function" ? bodyOf(intent) : intent) as {
-      readonly kind: OperationIntent["kind"];
+  const subjectOf = (intent: PressIntent) => {
+    const body = bodyOf(intent) as OperationIntent & {
       readonly orgId?: string;
       readonly projectId?: string;
       readonly appId?: string;
@@ -248,11 +252,26 @@ export function accountOperations(
       stage === "unresolved"
     );
   };
+  const changeKey = ({ orgId, link }: PressedChange) =>
+    JSON.stringify([currentAccountEpoch(), orgId, link.appId, link.number]);
+  const changePresses = Atom.family((change: string) =>
+    Atom.make<ChangePressed | null>(null).pipe(
+      Atom.keepAlive,
+      Atom.withLabel(`change-press:${change}`),
+    ),
+  );
   const pressId: AccountOperations["pressId"] = (intent) => {
     const slot = attempts(subjectOf(intent));
     const held = registry.get(slot);
-    const attempt = pressAttemptFor(held, JSON.stringify(bodyOf(intent)), randomUUID, open);
+    const body = bodyOf(intent) as OperationIntent & Partial<PressedChange>;
+    const attempt = pressAttemptFor(held, JSON.stringify(body), randomUUID, open);
     if (attempt !== held) registry.set(slot, attempt);
+    // A change's press, of any kind, is the one every surface of that change follows.
+    if (body.orgId !== undefined && body.link !== undefined)
+      registry.set(changePresses(changeKey({ orgId: body.orgId, link: body.link })), {
+        requestId: attempt.id,
+        kind: body.kind,
+      });
     return { requestId: attempt.id };
   };
   const progressOf = Atom.family((subject: string) =>
@@ -264,12 +283,9 @@ export function accountOperations(
       return get(store.data.project(repositoryPress, { requestId: attempt.id, orgId }));
     }),
   );
-  const lastPressOf = Atom.family((subject: string) =>
-    Atom.make((get) => get(attempts(subject))?.id ?? null),
-  );
   return {
     pressId,
-    lastPressOf: (subject) => lastPressOf(subjectOf(subject)),
+    lastChangePressOf: (change) => changePresses(changeKey(change)),
     press: async (intent) => {
       const { requestId } = pressId(intent);
       if (stageOf(requestId) === "unknown")

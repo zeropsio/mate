@@ -85,22 +85,32 @@ it("CDS18: A press whose request id a screen read first goes under that id, and 
   expect(sent).toEqual([requestId, other]);
 });
 
-// witness: apps/web/src/zerops/accountOperations.ts |     Atom.make((get) => get(attempts(subject))?.id ?? null), →     Atom.make((): string | null => null),
-it("CDS-ONEMERGE: A change's Merge pressed on one surface is the press every surface of that change follows, and no other change's; breaks: Merge pressed in Needs you leaves the change's card offering Merge again while it is on its way", async () => {
+// witness: apps/web/src/zerops/accountOperations.ts |     if (body.orgId !== undefined && body.link !== undefined) →     if (body.orgId === undefined && body.link !== undefined)
+it("CDS-ONEPRESS: A change's press of any kind made on one surface is the press every surface of that change follows, the newest one, and no other change's; breaks: an Accept or a Merge pressed in Needs you leaves the change's card offering it again while it is on its way", async () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const operations = accountOperations(store, registry, kitExecutors);
-  const subject = (number: number) =>
-    ({
-      kind: "merge-reviewed-change",
-      orgId: "example",
-      link: { appId: "shop", number },
-    }) as const;
-  const before = registry.get(operations.lastPressOf(subject(12)));
-  const { requestId } = operations.pressId({ ...subject(12), expectedVersion: 2 });
-  expect([
-    before,
-    registry.get(operations.lastPressOf(subject(12))),
-    registry.get(operations.lastPressOf(subject(11))),
-  ]).toEqual([null, requestId, null]);
+  const change = (number: number) =>
+    ({ orgId: "example", link: { appId: "shop", number } }) as const;
+  const last = (number: number) => registry.get(operations.lastChangePressOf(change(number)));
+  const before = last(12);
+  const accept = operations.pressId({
+    ...change(12),
+    kind: "accept-revision",
+    expectedHeads: { web: "b".repeat(40) },
+    expectedText: "text-2",
+    wish: "change",
+  });
+  const accepted = last(12);
+  const merge = operations.pressId({
+    ...change(12),
+    kind: "merge-reviewed-change",
+    expectedVersion: 2,
+  });
+  expect([before, accepted, last(12), last(11)]).toEqual([
+    null,
+    { requestId: accept.requestId, kind: "accept-revision" },
+    { requestId: merge.requestId, kind: "merge-reviewed-change" },
+    null,
+  ]);
 });

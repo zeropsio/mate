@@ -357,6 +357,7 @@ function useChangePresses({
   };
   return {
     pressing,
+    busy: operation.busy,
     heldOf,
     said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
     // HQ offers the reader Drop.
@@ -594,7 +595,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, heldOf, said, mayDrop, onAct, fixMain } = useChangePresses({
+  const { pressing, busy, heldOf, said, mayDrop, onAct, fixMain } = useChangePresses({
     card,
     change,
     mateProjectId,
@@ -615,7 +616,7 @@ function PressingChatChangeCard({
       onOpen={() => openReview(target)}
       onPress={onAct}
       heldOf={heldOf}
-      pressing={pressing !== undefined}
+      pressing={busy}
       process={process}
       said={said}
       reader={reader}
