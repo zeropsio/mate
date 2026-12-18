@@ -699,7 +699,7 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | row.held === true || row.failed === true || row.act === undefined → row.act === undefined
-it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what the reader does with it: Drafts to accept, accepted ones to merge, what waits on them with no such press (a question, a held or failed one), then what is still worked on, and a group with nothing in it stands nowhere; breaks: a Draft whose check failed offers Merge among the ready ones, or a work shows in two groups", () => {
+it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what the reader does with it: Drafts to accept, accepted ones to merge, what waits on them with no such press (a question, a held or failed one); a work still worked on stands in its step's group after those that wait on the reader, and a group with nothing in it stands nowhere; breaks: a Draft whose check failed offers Merge among the ready ones, or a work shows in two groups", () => {
   const row = (key: string, extra: Partial<MateBarRow>): MateBarRow => ({
     key,
     title: key,
@@ -721,10 +721,9 @@ it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what th
     ],
   });
   expect(groups.map((group) => [group.id, group.rows.map(({ key }) => key)])).toEqual([
-    ["accept", ["draft"]],
+    ["accept", ["draft", "building"]],
     ["merge", ["checked"]],
     ["you", ["question", "red", "held"]],
-    ["working", ["building"]],
   ]);
   expect(mateTaskGroups({ inProgress: null, inReview: null })).toEqual([]);
 });
