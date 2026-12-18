@@ -311,6 +311,8 @@ export interface ChatComposerHandle {
   /** `keepOriginal`: each picture sends its untouched file beside the copy fitted for the agent. */
   /** Settles once every picture is read into the draft, so a send after it carries them. */
   addDroppedFiles: (files: File[], options?: ComposerPictureOptions) => Promise<void>;
+  /** A send in this conversation waits until `settled`: attachments being read into its draft. */
+  holdSendUntil: (settled: Promise<void>) => void;
   insertTextAtEnd: (text: string, options?: { ensureLeadingBoundary?: boolean }) => boolean;
   openModelPicker: () => void;
   toggleModelPicker: () => void;
@@ -2786,21 +2788,29 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const pictureCount = () =>
       useComposerDraftStore.getState().getComposerDraft(target)?.images.length ?? 0;
     const before = pictureCount();
-    const pendingCount = pendingImageCompressionsRef.current.get(threadId) ?? 0;
-    pendingImageCompressionsRef.current.set(threadId, pendingCount + files.length);
+    await whileReading(threadId, files.length, composerPictures.add(files, options));
+    // A picture that could not be read is none to wait for: the send stays with the person.
+    if (pictureCount() - before < files.length) {
+      setHeldSend((held) => (held?.threadId === threadId ? null : held));
+    }
+  };
+
+  /** A send in `threadId` waits while `count` reads into its draft run (`sendRefusal`'s compressing). */
+  const whileReading = async (
+    threadId: NonNullable<typeof activeThreadId>,
+    count: number,
+    reading: Promise<void>,
+  ) => {
+    pendingImageCompressionsRef.current.set(
+      threadId,
+      (pendingImageCompressionsRef.current.get(threadId) ?? 0) + count,
+    );
     try {
-      await composerPictures.add(files, options);
+      await reading;
     } finally {
-      const remaining = (pendingImageCompressionsRef.current.get(threadId) ?? 0) - files.length;
-      if (remaining > 0) {
-        pendingImageCompressionsRef.current.set(threadId, remaining);
-      } else {
-        pendingImageCompressionsRef.current.delete(threadId);
-      }
-      // A picture that could not be read is none to wait for: the send stays with the person.
-      if (pictureCount() - before < files.length) {
-        setHeldSend((held) => (held?.threadId === threadId ? null : held));
-      }
+      const remaining = (pendingImageCompressionsRef.current.get(threadId) ?? 0) - count;
+      if (remaining > 0) pendingImageCompressionsRef.current.set(threadId, remaining);
+      else pendingImageCompressionsRef.current.delete(threadId);
       setImageReadsSettled((settled) => settled + 1);
     }
   };
@@ -3013,6 +3023,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       // editor has caught up. Focused now, the editor writes its text from
       // before the drop back over the files that just landed.
       addDroppedFiles: addComposerAttachments,
+      holdSendUntil: (settled) => {
+        if (activeThreadId) void whileReading(activeThreadId, 1, settled);
+      },
       insertTextAtEnd: insertComposerTextAtEnd,
       openModelPicker: () => {
         setIsComposerModelPickerOpen(true);

@@ -125,25 +125,19 @@ export interface StoredAttachment {
 /**
  * The pictures and files of messages taken back to the composer, read again from the Mate that
  * holds them, so the composer attaches them anew as a drop would (a stored attachment is its
- * message's; a send claims only fresh uploads). Renders nothing; once each is read or failed, it
- * hands the files over in their order with the names of those it could not read.
+ * message's; a send claims only fresh uploads). Renders nothing; once each is read or failed for
+ * good (a transient fault is retried by the reads' own supervisor), it hands each one's file over
+ * in their order, null for one that could not be read.
  */
 export function StoredAttachmentsReader(props: {
   readonly environmentId: StoredKey["environmentId"];
   readonly attachments: ReadonlyArray<StoredAttachment>;
-  readonly onRead: (files: File[], lost: string[]) => void;
+  readonly onRead: (files: ReadonlyArray<File | null>) => void;
 }) {
   const [reads, setReads] = useState<ReadonlyMap<StoredAttachment, File | null>>(new Map());
   const settled = useEffectEvent(() => {
     if (props.attachments.some((attachment) => !reads.has(attachment))) return;
-    const files: File[] = [];
-    const lost: string[] = [];
-    for (const attachment of props.attachments) {
-      const file = reads.get(attachment);
-      if (file) files.push(file);
-      else lost.push(attachment.name);
-    }
-    props.onRead(files, lost);
+    props.onRead(props.attachments.map((attachment) => reads.get(attachment) ?? null));
   });
   useEffect(() => settled(), [reads, props.attachments]);
   return props.attachments.map((attachment, index) => (
@@ -175,7 +169,7 @@ function StoredAttachmentBytes(props: {
           type: value.blob.type || props.attachment.mimeType,
         }),
       );
-    else if (value.kind === "failed") props.onSettled(null);
+    else if (value.kind === "failed" && !value.retryable) props.onSettled(null);
   });
   useEffect(() => settle(read), [read]);
   return null;

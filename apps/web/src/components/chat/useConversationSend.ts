@@ -338,7 +338,15 @@ export function useConversationSend(input: ConversationSendInput) {
   };
 
   // Stop and Cancel put queued content back without dropping any attachments.
-  const restoreQueuedMessagesToComposer = (messages: ReadonlyArray<QueuedComposerMessage>) => {
+  const restoreQueuedMessagesToComposer = (
+    // A queued message's content, or words taken back with what they carried.
+    messages: ReadonlyArray<
+      Pick<
+        QueuedComposerMessage,
+        "prompt" | "images" | "files" | "terminalContexts" | "reviewComments" | "sendIds"
+      >
+    >,
+  ) => {
     if (messages.length === 0) return;
     // A queued request back in the composer never went: its asker hears so.
     for (const message of messages) {
