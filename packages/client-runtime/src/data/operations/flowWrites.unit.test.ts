@@ -15,7 +15,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { GIT_PREFLIGHT_PENDING, readyGitPreflight } from "../../zerops/release.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
-import { changeReviewActions } from "../../zerops/changeAct.ts";
+import { changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import {
@@ -28,6 +28,7 @@ import {
 } from "../__fixtures__/hqProtocol2.ts";
 import { ORG } from "../__fixtures__/account.ts";
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
+import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
@@ -626,6 +627,46 @@ it.effect(
       expect(progress().stage).toBe("accepted");
       detail(store, newer, "7");
       expect(progress()).toMatchObject({ stage: "unresolved", operationId: merge.id });
+    }),
+);
+
+/** HQ's app-work stream for the press's application, at a cursor, with no rows of its own. */
+function workAt(store: AccountStore, cursor: string) {
+  store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: [{ scope: hqAppWorkScope(ORG, "shop"), generation: 0 }],
+    reset: false,
+    hq: { key: hqDeliveryKey(ORG, { kind: "app-work", appId: "shop" }), cursor },
+    rows: [],
+    removals: [],
+  });
+}
+
+// witness: packages/client-runtime/src/data/projections/operation.ts | kind.endsReflected === true && → false &&
+it.effect(
+  "OP-PRESSWORK: A change press HQ answers as done holds until the application's Work the account follows holds HQ's write, then ends; one whose Work the account does not follow ends at HQ's answer; breaks: the card ends the press at HQ's 202 and, until its Work catches up, offers again the press it just made",
+  () =>
+    Effect.gen(function* () {
+      const { status, body } = CHANGE_PRESSES.accept;
+      const committed = [{ scope: { kind: "app-work", appId: "shop" }, cursor: "7" }];
+      const press = (store: AccountStore) =>
+        Effect.gen(function* () {
+          const operations = changeOperations(store, () =>
+            Response.json({ ...body, committed }, { status }),
+          );
+          const requestId = yield* operations.submit(pressIntents.accept);
+          return () =>
+            changeReviewReceipt(operationProgress.derive(readsOfState(store.state()), requestId))
+              .kind;
+        });
+      const followed = makeAccountStore(AtomRegistry.make());
+      workAt(followed, "6");
+      const held = yield* press(followed);
+      const before = held();
+      workAt(followed, "7");
+      const unfollowed = yield* press(makeAccountStore(AtomRegistry.make()));
+      expect([before, held(), unfollowed()]).toEqual(["pending", "read", "read"]);
     }),
 );
 

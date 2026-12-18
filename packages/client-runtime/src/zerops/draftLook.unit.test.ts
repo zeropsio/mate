@@ -310,13 +310,11 @@ it("ZV238: HQ's missing-change answer clears the previously shown change; breaks
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts |     case "accepted": →     case "done":
-it("ZV239: A stale revision press shows the moved refusal; HQ's acceptance holds the press until the change's Work holds the write, which ends it; breaks: the sheet shows acceptance before HQ accepts a version, or between HQ's answer and its Work's update the card offers again the press it just made", () => {
-  expect([
+// witness: packages/client-runtime/src/zerops/changeAct.ts | if (progress.code === "revision_moved") return { kind: "moved" as const }; → if (progress.code === "revision_moved") return { kind: "refused" as const, reason: progress.reason };
+it("ZV239: A stale revision press shows the moved refusal; breaks: a press HQ refused because the change moved under it reads as HQ refusing it", () => {
+  expect(
     changeReviewReceipt({ stage: "refused", code: "revision_moved", reason: "Moved" }),
-    changeReviewReceipt({ stage: "accepted", operationId: "receipt" }),
-    changeReviewReceipt({ stage: "reflected", operationId: "receipt" }),
-  ]).toEqual([{ kind: "moved" }, { kind: "pending" }, { kind: "read" }]);
+  ).toEqual({ kind: "moved" });
 });
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | return progress.notSent === true → return progress.notSent !== true

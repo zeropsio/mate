@@ -413,7 +413,7 @@ const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKi
   replayByRequestId: true,
   ...(kind === "merge-reviewed-change"
     ? { reflected: () => false, observedIn: mergeObservedIn, settledBy: mergeSettled }
-    : { reflected: changeWorkReflected }),
+    : { reflected: changeWorkReflected, endsReflected: true as const }),
 }));
 
 const MERGE_DISPLACED: Settlement = {

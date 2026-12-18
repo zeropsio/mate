@@ -25,6 +25,8 @@ const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
 // No Merge followed here: read as nothing pressed (`merging` guards every use).
 const UNMERGED = Atom.make<ActState>({ stage: "working", sinceMs: null });
 type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
+/** How long a press HQ answered waits for the change's Work to show its write. */
+const WORK_WAIT_MS = 10_000;
 
 /**
  * A change's presses through HQ, for its card and its sheet alike: whether a press of an act can be
@@ -106,10 +108,22 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [merging, mergeStage]);
 
-  // The change's Work holds HQ's write: the press is done, and every press is free again on the
-  // offers it left. What it set going (the Preview build an Accept starts) is the change's own
-  // state, never this press's.
-  const acceptedId = answer === "read" ? request?.id : undefined;
+  // HQ answered and its Work has not shown the write yet: the press waits for it a bounded while,
+  // then ends and the card draws the Work as it stands.
+  const awaitingWork =
+    answer === "pending" && progress.stage === "accepted" ? request?.id : undefined;
+  const [outwaited, setOutwaited] = useState<string>();
+  useEffect(() => {
+    if (awaitingWork === undefined) return;
+    const timer = setTimeout(() => setOutwaited(awaitingWork), WORK_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [awaitingWork]);
+
+  // The change's Work holds HQ's write, or the wait for it ran out: the press is done, and every
+  // press is free again on the offers it left. What it set going (the Preview build an Accept
+  // starts) is the change's own state, never this press's.
+  const acceptedId =
+    answer === "read" || (request !== null && outwaited === request.id) ? request?.id : undefined;
   const action = request?.action;
   useEffect(() => {
     if (acceptedId === undefined || action === undefined) return;
