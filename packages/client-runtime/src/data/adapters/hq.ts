@@ -315,17 +315,38 @@ export function hqNavigationLink(options: {
    * fresh ask's answer, a delivery answers the access as it was: it never restores a position.
    */
   const fenced = new Map<string, number | "unasked">();
+  /**
+   * A fenced scope's position from the last delivery after its older asks ended, held until HQ
+   * readies the fresh ask: a value HQ pushed on the access as it was can land after the fresh ask
+   * left, and only the answer just before its ready covers the access as it stands.
+   */
+  const fencedPosition = new Map<string, { readonly cursor: string; readonly scope: HqScope }>();
+  /** A scope holds no complete state at any position: its next ask names none. */
+  const forgetPosition = (scopeKey: string) => {
+    positions.delete(scopeKey);
+    fencedPosition.delete(scopeKey);
+  };
   /** Each scope's asks on the open socket that HQ has not ended yet by a ready or an error. */
   const unended = new Map<string, number>();
   const asking = (scopeKey: string) => unended.set(scopeKey, (unended.get(scopeKey) ?? 0) + 1);
-  /** HQ ended one ask of a scope: a fence counts down to its fresh ask, and lifts with its end. */
-  const ended = (scopeKey: string) => {
+  /**
+   * HQ ended one ask of a scope, by its ready or an error: a fence counts down to its fresh ask, and
+   * lifts with its end, the position held for it applied once HQ readied it.
+   */
+  const ended = (scopeKey: string, readied: boolean) => {
     const left = unended.get(scopeKey) ?? 0;
     if (left <= 1) unended.delete(scopeKey);
     else unended.set(scopeKey, left - 1);
     const fence = fenced.get(scopeKey);
-    if (fence === 0) fenced.delete(scopeKey);
-    else if (typeof fence === "number") fenced.set(scopeKey, fence - 1);
+    if (fence === 0) {
+      fenced.delete(scopeKey);
+      const held = fencedPosition.get(scopeKey);
+      fencedPosition.delete(scopeKey);
+      if (readied && held !== undefined) {
+        positions.set(scopeKey, held.cursor);
+        positionScopes.set(scopeKey, held.scope);
+      }
+    } else if (typeof fence === "number") fenced.set(scopeKey, fence - 1);
   };
   /**
    * The order of HQ's deliveries as this link applies them: what orders the facts they carry. HQ
@@ -678,6 +699,7 @@ export function hqNavigationLink(options: {
             if (changedSummary && !decodedSummary) {
               incompleteWork.add(scopeKey);
               positions.delete(scopeKey);
+              fencedPosition.delete(scopeKey);
             } else if (resets) {
               incompleteWork.delete(scopeKey);
             }
@@ -713,9 +735,12 @@ export function hqNavigationLink(options: {
           // answering an ask begun before the person's access moved covers the access as it was.
           const fence = fenced.get(scopeKey);
           if (positioned)
-            if (commitCursor === undefined) positions.delete(scopeKey);
-            else if (fence !== undefined && fence !== 0) positions.delete(scopeKey);
-            else {
+            if (commitCursor === undefined) forgetPosition(scopeKey);
+            else if (fence !== undefined && fence !== 0) forgetPosition(scopeKey);
+            else if (fence === 0) {
+              positions.delete(scopeKey);
+              fencedPosition.set(scopeKey, { cursor: commitCursor, scope });
+            } else {
               positions.set(scopeKey, commitCursor);
               positionScopes.set(scopeKey, scope);
             }
@@ -796,7 +821,7 @@ export function hqNavigationLink(options: {
               const scopeKey = hqScopeKey(message.scope);
               const entry = subscribed.get(scopeKey);
               answering.delete(scopeKey);
-              ended(scopeKey);
+              ended(scopeKey, true);
               if (entry === undefined) return;
               const core = decodeHqProtocol(message.core);
               if (workServed === undefined) {
@@ -855,7 +880,7 @@ export function hqNavigationLink(options: {
               const scopeKey = hqScopeKey(message.scope);
               pendingChanges.delete(scopeKey);
               answering.delete(scopeKey);
-              ended(scopeKey);
+              ended(scopeKey, false);
               workBaselining.delete(scopeKey);
               const entry = subscribed.get(scopeKey);
               if (entry === undefined) return;
@@ -1120,6 +1145,7 @@ export function hqNavigationLink(options: {
             // The last socket's asks end with it: a fenced scope waits for this one's ask.
             unended.clear();
             for (const scopeKey of fenced.keys()) fenced.set(scopeKey, "unasked");
+            fencedPosition.clear();
             // A socket that asked for the navigation as it opened: it is this attempt's, as if
             // subscribed here, before anything HQ answered it is read.
             if (opened.navigationAsked === true) {
@@ -1296,6 +1322,7 @@ export function hqNavigationLink(options: {
         positions.delete(positionKey);
         positionScopes.delete(positionKey);
         fenced.set(positionKey, "unasked");
+        fencedPosition.delete(positionKey);
       }
       for (const registered of [nav, ...held]) {
         if (!ofMoved(registered.wire)) continue;

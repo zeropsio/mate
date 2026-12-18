@@ -1129,7 +1129,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | if (commitCursor === undefined) positions.delete(scopeKey); → if (commitCursor === undefined) void scopeKey;
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (commitCursor === undefined) forgetPosition(scopeKey); → if (commitCursor === undefined) void scopeKey;
 it.effect(
   "AD137: A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0",
   () =>
@@ -1810,7 +1810,46 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | else if (fence !== undefined && fence !== 0) positions.delete(scopeKey); → else if (false) positions.delete(scopeKey);
+// witness: packages/client-runtime/src/data/adapters/hq.ts | fencedPosition.set(scopeKey, { cursor: commitCursor, scope }); → positions.set(scopeKey, commitCursor);
+it.effect(
+  "AD-PUSH-FENCED: Values HQ pushed on the person's access as it was, landing after the fresh ask for the moved access left, never restore a position: a socket ending before that ask's ready asks the navigation again from position 0, and the answer HQ readies is the one the next socket resumes from",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
+      yield* fixture.send({ ...reset, commitCursor: "41" });
+      yield* fixture.send(ready);
+      yield* settle;
+
+      link.accessChanged([]);
+      yield* settle;
+      // A push HQ read on the access as it was lands after the fresh subscribe left.
+      yield* fixture.send({
+        type: "scope-values",
+        scope: { kind: "navigation" },
+        commitCursor: "42",
+        values: [],
+        removals: [],
+      });
+      yield* settle;
+      yield* fixture.endSegment;
+      yield* settle;
+      expect(askedFrom(fixture, 2, "navigation")).toBe("0");
+
+      yield* fixture.send({ ...reset, commitCursor: "43" });
+      yield* fixture.send(ready);
+      yield* settle;
+      yield* fixture.endSegment;
+      yield* settle;
+      expect(askedFrom(fixture, 3, "navigation")).toBe("43");
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | else if (fence !== undefined && fence !== 0) forgetPosition(scopeKey); → else if (false) forgetPosition(scopeKey);
 it.effect(
   "AD-ACCESS-EARLIER: HQ's answer to an ask sent before the person's access moved never restores a position: a socket ending before the fresh answer asks the navigation again from position 0, and once the fresh answer lands it resumes from that answer's",
   () =>
