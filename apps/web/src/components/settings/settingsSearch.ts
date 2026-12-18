@@ -220,7 +220,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "mate-backup",
     title: "Daily backup",
-    to: "/settings/general",
+    to: "/settings/providers",
     searchTerms: ["backup restore disk copy bucket"],
   },
   {

@@ -1706,18 +1706,6 @@ export function GeneralSettingsPanel() {
         />
 
         <SettingsRow
-          {...searchableSetting("mate-backup")}
-          description="Once a day, keep a copy of this Mate's conversations and settings in your Zerops project, so a lost disk comes back."
-          control={
-            <Switch
-              checked={settings.mateBackupEnabled}
-              onCheckedChange={(checked) => updateSettings({ mateBackupEnabled: Boolean(checked) })}
-              aria-label="Daily backup"
-            />
-          }
-        />
-
-        <SettingsRow
           title={
             <span className="inline-flex items-center gap-1.5">
               Background activity

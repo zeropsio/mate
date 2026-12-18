@@ -63,6 +63,7 @@ import { OpenCodeProviderKeys } from "./OpenCodeProviderKeys";
 import { DRIVER_OPTIONS, getDriverOption } from "./providerDriverMeta";
 import { Tab, TabStrip } from "../ui/tab-strip";
 import { searchableSetting } from "./settingsSearch";
+import { MateBackupSetting } from "./MateBackupSetting";
 import {
   buildProviderInstanceUpdatePatch,
   defaultProviderInstanceConfig,
@@ -1036,6 +1037,12 @@ function EnvironmentProviderSettingsBody({
           onOpenChange={setIsAddInstanceDialogOpen}
         />
       ) : null}
+
+      <MateBackupSetting
+        enabled={settings.mateBackupEnabled}
+        onChange={(enabled) => updateSettings({ mateBackupEnabled: enabled })}
+        readOnly={readOnly}
+      />
     </>
   );
 }
