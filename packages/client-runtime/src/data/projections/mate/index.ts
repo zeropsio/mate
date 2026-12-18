@@ -5,6 +5,7 @@
  *
  * @module data/projections/mate
  */
+import type { MessageAbout, PersonAttachment } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ZeropsMateFace } from "@t3tools/shared/mateFaces";
 import type { MateReach } from "@t3tools/shared/mateReach";
@@ -689,6 +690,10 @@ export interface EngineWordsBack {
   readonly text: string;
   /** Taken back while it waited; else admission refused it. */
   readonly withdrawn: boolean;
+  /** The Draft it was aimed at from a card or a fix: taken back, the composer is aimed there again. */
+  readonly about?: MessageAbout;
+  /** The pictures and files it carried, as it carried them: they come back with its words. */
+  readonly attachments: ReadonlyArray<PersonAttachment>;
 }
 
 /**

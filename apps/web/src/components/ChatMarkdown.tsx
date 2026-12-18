@@ -16,6 +16,7 @@ import {
   ChevronRightIcon,
   CodeIcon,
   CopyIcon,
+  ExternalLinkIcon,
   GlobeIcon,
   PlayIcon,
   TriangleAlertIcon,
@@ -1212,9 +1213,12 @@ function brandLinkIcon(host: string): typeof GitHubIcon | null {
 const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
   host,
   service = false,
+  newTab = false,
 }: {
   host: string;
   service?: boolean;
+  /** An address of the application the browser never frames (Production): it reads ↗. */
+  newTab?: boolean;
 }) {
   const [failedHost, setFailedHost] = useState<string | null>(null);
   const BrandIcon = brandLinkIcon(host);
@@ -1222,7 +1226,11 @@ const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
   const faviconUrl = service || zeropsSubdomain ? null : faviconUrlForOrigin(`https://${host}`);
   return (
     <span className="me-[0.25em]" aria-hidden>
-      {BrandIcon ? (
+      {newTab ? (
+        <ExternalLinkIcon
+          className={cn(MARKDOWN_LINK_FAVICON_CLASS_NAME, "text-muted-foreground")}
+        />
+      ) : BrandIcon ? (
         <BrandIcon className={MARKDOWN_LINK_FAVICON_CLASS_NAME} />
       ) : faviconUrl === null || failedHost === host || failedFaviconHosts.has(host) ? (
         <GlobeIcon className={cn(MARKDOWN_LINK_FAVICON_CLASS_NAME, "text-muted-foreground")} />
@@ -1715,10 +1723,12 @@ function handleMarkdownFragmentClick(event: ReactMouseEvent<HTMLAnchorElement>, 
 function MarkdownExternalLinkContent({
   host,
   service,
+  newTab = false,
   children,
 }: {
   host: string;
   service: boolean;
+  newTab?: boolean;
   children: ReactNode;
 }) {
   const [firstChild, ...rest] = Children.toArray(children);
@@ -1728,7 +1738,7 @@ function MarkdownExternalLinkContent({
     return (
       <>
         <span className="whitespace-nowrap">
-          <MarkdownLinkFavicon host={host} service={service} />
+          <MarkdownLinkFavicon host={host} service={service} newTab={newTab} />
           {firstLetter}
         </span>
         {firstChild.slice(firstLetter.length)}
@@ -1740,7 +1750,7 @@ function MarkdownExternalLinkContent({
   return (
     <>
       <span className="whitespace-nowrap">
-        <MarkdownLinkFavicon host={host} service={service} />
+        <MarkdownLinkFavicon host={host} service={service} newTab={newTab} />
         {firstChild}
       </span>
       {rest}
@@ -2621,7 +2631,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
           }}
         >
           {faviconHost && hastHasText(node) ? (
-            <MarkdownExternalLinkContent host={faviconHost} service={destination === "preview"}>
+            <MarkdownExternalLinkContent
+              host={faviconHost}
+              service={destination === "preview"}
+              newTab={addressLink?.kind === "new-tab"}
+            >
               {bareUrl ?? plainText ?? children}
             </MarkdownExternalLinkContent>
           ) : (

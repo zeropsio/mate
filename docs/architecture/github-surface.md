@@ -17,6 +17,9 @@ hold them.
   app's `dropDeletesBranch` setting reads; only who HQ's `may` allows changes that setting.
 - What GitHub holds a change for is said as GitHub said it (`githubWait.ts`): a wait for checks
   names the required checks HQ lists (`requiredChecks`) and reads as failed only when one of them
-  failed, never for an optional check; a review that asked for changes (`githubReview`) says so with
+  failed, never for an optional check, and the pull requests' aggregate decides none; a mergeable
+  change calls a check still running or failed optional; a review that asked for changes (`githubReview`) says so with
   its words, opens the review's page and goes to the Mate as its ask; a Merge HQ refused for the
-  version that still stands says it did not happen, and why, while the recheck runs.
+  version that still stands says it did not happen, or which repositories it already landed in
+  (`repos[].mergedSha`), and why, while the recheck runs; a Drop after such a partial landing says
+  what stays on main.

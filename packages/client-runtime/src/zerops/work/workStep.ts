@@ -510,7 +510,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     prompt === undefined
       ? []
       : [offered("ask-mate-work", prompt.label, { kind: "prompt", prompt: prompt.prompt })];
-  const revising = workRevisionInProgress(standing, { ...row, mine: own });
+  const revising = workRevisionInProgress(standing);
   const writes =
     detail === undefined || look === undefined || watcher
       ? []
@@ -927,13 +927,13 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (waiting === "checks") {
       const checks = new Set(repos.map((entry) => entry.pullRequest?.checks));
       // HQ names the required checks not passed: only a failed one of them is a failure, never an
-      // optional check's; without the names the pull requests' aggregate speaks.
+      // optional check's, so the pull requests' aggregate (optional checks too) decides none.
       const required = requiredChecksOf(change);
       return cell(
         "C6",
         {
           taken: checks.has("pending"),
-          checksFailed: required === undefined ? checks.has("failing") : required.failed.length > 0,
+          checksFailed: required !== undefined && required.failed.length > 0,
           ...(required === undefined ? {} : { required }),
         },
         writesWith(),

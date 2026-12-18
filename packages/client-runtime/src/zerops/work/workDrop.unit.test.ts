@@ -2,7 +2,8 @@ import { expect, it } from "vite-plus/test";
 
 import { KIT_CHANGE } from "../../data/projections/work/__fixtures__/changeSheet.ts";
 import { pullRequestTextNotes } from "./changeSheetWords.ts";
-import { workDropConfirmation } from "./workDrop.ts";
+import { missedMergeOf } from "../githubWait.ts";
+import { workAftermath, workDropConfirmation } from "./workDrop.ts";
 
 const PULL = { number: 13, url: "https://github.com/acme/web/pull/13", state: "open" } as const;
 const WITH_PULL = {
@@ -48,4 +49,57 @@ it("WSA-PR-TEXT: A change whose open pull request's text people edited on GitHub
   expect(pullRequestTextNotes(edited)).toEqual([
     "The pull request's text on GitHub is now people's own, so Mate no longer writes it.",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workDrop.ts | landed.length === 0 ? undefined : → landed.length !== 0 ? undefined :
+it("WSA-DROP-LANDED: After the Merge landed one repository and was refused in the next, Drop and a missed Merge name the repository on main and the rest as out; breaks: Drop says nothing of it reaches main and the Merge did not happen though the API is on main", () => {
+  const [first] = KIT_CHANGE.repos;
+  const partly = {
+    ...KIT_CHANGE,
+    repos: [
+      { ...first!, repo: "acme/api", mergedSha: "a".repeat(40) },
+      { ...first!, repo: "acme/web", mergedSha: null },
+    ],
+  };
+  const reader = { mateName: "Nova", userId: "ada", person: () => undefined };
+  const drop = workDropConfirmation({
+    action: DROP,
+    change: partly,
+    title: KIT_CHANGE.title,
+    mateName: "Nova",
+    deletesBranch: false,
+  });
+  expect(drop.consequences[0]).toMatch(
+    /^Its merge into acme\/api stays on main; the rest never reaches main, Stage or production\./,
+  );
+  expect(workAftermath(partly, true, KIT_CHANGE.title, reader, false)).toMatchObject({
+    line: "Dropped. Its merge into acme/api stays on main; the rest is kept on its branch.",
+  });
+  const missed = missedMergeOf(
+    {
+      ...partly,
+      acceptedVersion: { number: 2 },
+      merge: {
+        id: "merge-1",
+        version: 2,
+        by: "ada",
+        state: "refused",
+        reason: "main_moved",
+        repo: "acme/web",
+        repos: [],
+      },
+    },
+    { kind: "main-moved" } as Parameters<typeof missedMergeOf>[1],
+    reader,
+  );
+  expect(missed?.pressed).toBe("The Merge you pressed landed in acme/api, not in acme/web.");
+  expect(
+    workDropConfirmation({
+      action: DROP,
+      change: KIT_CHANGE,
+      title: "",
+      mateName: "Nova",
+      deletesBranch: false,
+    }).consequences[0],
+  ).toMatch(/^Nothing of it reaches main/);
 });

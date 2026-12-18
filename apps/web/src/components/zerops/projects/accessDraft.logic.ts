@@ -147,11 +147,12 @@ export function draftView(input: DraftInput): ProjectPeopleView {
   if (view.kind !== "people") return view;
   const chosen = (key: string) => input.list.some((entry) => entry.clientUserId === key);
   const people = view.people.map((person): ProjectPerson =>
-    person.change === null
+    person.change === null || person.change.end !== "withdraw"
       ? person
       : {
           ...person,
-          // An invitation is withdrawn on the Team page; here only a chosen grant goes.
+          // An invitation is withdrawn on the Team page; here only a chosen grant goes, as
+          // anyone else's ends only where it is their one way in.
           change: { ...person.change, end: chosen(person.key) ? "remove" : null },
         },
   );

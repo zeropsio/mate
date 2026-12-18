@@ -1,22 +1,21 @@
 import { changeOfZcpAnswer, type ChangeLink, type HqChange } from "@t3tools/shared/hqChanges";
 
-import { addressAt, openFrontDoor } from "./addressFirst.ts";
+import { addressAt, openFrontDoor, servesCopy } from "./addressFirst.ts";
 import type { AppAddress } from "./placeAddresses.ts";
-import { readRecord, readStringArray, readZeropsCardSource } from "./cards/decode.ts";
+import { readRecord, readString, readZeropsCardSource } from "./cards/decode.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { COPY_WORDS, PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsCall } from "./model/types.ts";
 
-type HandedDraft = { readonly change: ChangeLink; readonly at: number };
-type AddressChange = Pick<HqChange, keyof ChangeLink | "acceptedVersion" | "versions">;
+/** A Draft copy a handover named: its change, and a pooled copy's lease acquisition. */
+type HandedCopy = { readonly change: ChangeLink; readonly acquiredAt?: string };
 
 export type DraftAddress =
   | { readonly kind: "live"; readonly address: AppAddress; readonly href: string }
-  | { readonly kind: "accepted"; readonly change: ChangeLink; readonly version: number }
   | {
       readonly kind: "unavailable";
       readonly address?: AppAddress;
-      /** The change a handover named for it, where no listed address answers. */
+      /** The change a handover named for it, where its copy no longer serves there. */
       readonly change?: ChangeLink;
     };
 
@@ -26,62 +25,58 @@ function sameChange(left: ChangeLink, right: ChangeLink): boolean {
   return left.appId === right.appId && left.number === right.number;
 }
 
+const readList = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
+
 /**
- * The ready Draft's addresses in a handover: describe-change's own answer, or the description an
- * open-change with `description=` nests under `description` (zcp spec-mate, describe-change).
+ * The ready Draft's addresses in a handover (zcp spec-mate, describe-change `draftUrls`), each with
+ * its pooled copy's lease acquisition where `draftCopies` names one: its own answer, or the
+ * description an open-change with `description=` nests under `description`. Every zcp writes
+ * `draftUrls`, so a handover from before `draftCopies` still names its change.
  */
-function handedDraftUrls(action: unknown, answer: Readonly<Record<string, unknown>>) {
-  switch (action) {
-    case "describe-change":
-      return readStringArray(answer.draftUrls);
-    case "open-change":
-      return readStringArray(readRecord(answer.description)?.draftUrls);
-    default:
-      return [];
+function handedCopies(action: unknown, answer: Readonly<Record<string, unknown>>) {
+  const described =
+    action === "describe-change"
+      ? answer
+      : action === "open-change"
+        ? readRecord(answer.description)
+        : undefined;
+  if (described === undefined) return [];
+  const acquired = new Map<string, string>();
+  for (const entry of readList(described.draftCopies)) {
+    const copy = readRecord(entry);
+    const url = readString(copy?.url);
+    const acquiredAt = readString(copy?.acquiredAt);
+    if (url !== undefined && acquiredAt !== undefined) acquired.set(url, acquiredAt);
   }
+  return readList(described.draftUrls).flatMap((entry) => {
+    const url = readString(entry);
+    if (url === undefined) return [];
+    const acquiredAt = acquired.get(url);
+    return [acquiredAt === undefined ? { url } : { url, acquiredAt }];
+  });
 }
 
-/** zcp's handover records the exact addresses it saw serving a ready Draft. */
+/** zcp's handover names the copies it saw serving a ready Draft, each by its address. */
 export function handedDraftAddresses(
-  calls: ReadonlyArray<
-    Pick<ZeropsCall, "toolName" | "input" | "status" | "resultText" | "startedAt" | "settledAt">
-  >,
-): ReadonlyMap<string, ReadonlyArray<HandedDraft>> {
-  const addresses = new Map<string, HandedDraft[]>();
+  calls: ReadonlyArray<Pick<ZeropsCall, "toolName" | "input" | "status" | "resultText">>,
+): ReadonlyMap<string, ReadonlyArray<HandedCopy>> {
+  const addresses = new Map<string, HandedCopy[]>();
   for (const call of calls) {
     if (call.toolName !== "zerops_workflow" || call.status !== "completed") continue;
     const answer = readZeropsCardSource(call)?.document;
     if (answer === undefined) continue;
-    const urls = handedDraftUrls(call.input.action, answer);
-    const change = urls.length === 0 ? null : changeOfZcpAnswer(answer);
+    const copies = handedCopies(call.input.action, answer);
+    const change = copies.length === 0 ? null : changeOfZcpAnswer(answer);
     if (change === null) continue;
-    const at = Date.parse(call.settledAt ?? call.startedAt);
-    if (!Number.isFinite(at)) continue;
-    for (const url of urls) {
+    for (const { url, acquiredAt } of copies) {
       const host = hostOf(url);
       if (host === undefined) continue;
       const entries = addresses.get(host) ?? [];
-      entries.push({ change, at });
+      entries.push({ change, ...(acquiredAt === undefined ? {} : { acquiredAt }) });
       addresses.set(host, entries);
     }
   }
   return addresses;
-}
-
-/** The first acceptance after this handover, where HQ's loaded history can prove which one. */
-function versionAfter(change: AddressChange, at: number): number | undefined {
-  const versions = [
-    ...(change.versions ?? []),
-    ...(change.acceptedVersion === undefined ? [] : [change.acceptedVersion]),
-  ];
-  const next = versions
-    .sort((left, right) => left.number - right.number)
-    .find((version) => Date.parse(version.acceptedAt) >= at);
-  if (next === undefined) return undefined;
-  // A page of version history can start after this handover's acceptance.
-  if (next.number > 1 && !versions.some((version) => version.number === next.number - 1))
-    return undefined;
-  return next.number;
 }
 
 /** Undefined leaves an unrelated link alone. An exact owned address or handover answers here. */
@@ -89,8 +84,7 @@ export function draftAddress(input: {
   readonly url: string;
   readonly groupId: string;
   readonly addresses: ReadonlyArray<AppAddress>;
-  readonly handovers: ReadonlyMap<string, ReadonlyArray<HandedDraft>>;
-  readonly changes: ReadonlyArray<AddressChange> | undefined;
+  readonly handovers: ReadonlyMap<string, ReadonlyArray<HandedCopy>>;
 }): DraftAddress | undefined {
   const host = hostOf(input.url);
   if (host === undefined) return undefined;
@@ -98,34 +92,30 @@ export function draftAddress(input: {
   const handed = (input.handovers.get(host) ?? []).filter(
     ({ change }) => change.appId === input.groupId,
   );
-  const first = handed[0];
-  const currentChange = address?.change;
+  // Every handover of the host names one change, and the address serves the latest one's copy: a
+  // pooled host's earlier acquisitions by that change are its past, never a reason to refuse now.
+  const latest = handed.at(-1);
+  const oneChange = handed.every(
+    ({ change }) => latest !== undefined && sameChange(change, latest.change),
+  );
   if (
     address !== undefined &&
-    (first === undefined ||
-      (address.kind === "draft" &&
-        currentChange !== undefined &&
-        handed.every(({ change }) =>
-          sameChange(change, { appId: input.groupId, ...currentChange }),
+    (latest === undefined ||
+      (oneChange &&
+        servesCopy(
+          address,
+          latest.acquiredAt === undefined
+            ? { number: latest.change.number }
+            : { number: latest.change.number, acquiredAt: latest.acquiredAt },
         )))
   ) {
     return address.open
       ? { kind: "live", address, href: input.url }
       : { kind: "unavailable", address };
   }
-  if (first === undefined) return undefined;
-  const change = input.changes?.find((change) => sameChange(change, first.change));
-  if (change === undefined) return { kind: "unavailable", change: first.change };
-  const version = versionAfter(change, first.at);
-  if (
-    version === undefined ||
-    !handed.every(
-      (draft) =>
-        sameChange(draft.change, first.change) && versionAfter(change, draft.at) === version,
-    )
-  )
-    return { kind: "unavailable", change: first.change };
-  return { kind: "accepted", change: first.change, version };
+  if (latest === undefined) return undefined;
+  // The copy no longer serves there: the link names its change where every handover agrees.
+  return oneChange ? { kind: "unavailable", change: latest.change } : { kind: "unavailable" };
 }
 
 /** A Draft's version as its address names it: its title and number. */

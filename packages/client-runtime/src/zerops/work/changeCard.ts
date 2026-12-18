@@ -347,7 +347,12 @@ export const CHANGE_CARD_WORDS = {
     word: `Waits for #${String(number)}`,
   }),
   /** Live, before the version it runs in. */
-  live: { line: "Your users have it since", word: "Live since" },
+  live: {
+    line: "Your users have it since",
+    word: "Live since",
+    /** Live where HQ names no release that carried it. */
+    untagged: { line: "Your users have it.", word: "Live" },
+  },
   /** The step is a colleague's to take, after their face. */
   waitsFor: (name: string) => `Waits for ${name}`,
   includes: "Includes",
@@ -983,6 +988,11 @@ export function changeCard(
         return own(said(words, words));
       }
       case "live": {
+        if (process.live === undefined)
+          return own({
+            line: { said: CHANGE_CARD_WORDS.live.untagged.line },
+            word: { said: CHANGE_CARD_WORDS.live.untagged.word },
+          });
         const version = { tag: process.live.tag };
         return own({
           line: { said: CHANGE_CARD_WORDS.live.line, version },

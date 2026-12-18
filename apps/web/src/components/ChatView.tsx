@@ -108,6 +108,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
+import { putWordsBack, takenBackIn } from "../composerWordsBack";
 import {
   createMessageAttachmentPreviewProjector,
   derivePhase,
@@ -165,7 +166,6 @@ import { RightPanelBoundary } from "./RightPanelBoundary";
 import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { PanelBrowser } from "./zerops/mateBrowser/PanelBrowser";
-import { DraftPanels } from "./zerops/DraftPanel";
 import { MateTaskWatch } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
@@ -446,6 +446,7 @@ import {
   shouldWriteThreadErrorToCurrentServerThread,
   startNewThreadForProject,
   shouldRefocusComposerOnWindowFocus,
+  wordsBackHere,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
 import { conversationIsIn } from "./chat/workspaceSnapshotRefresh.logic";
@@ -2176,32 +2177,44 @@ function ConversationView(props: ChatViewProps) {
   // The engine answers a send before admission does: a message sent from here that admission
   // then refused goes back into the composer, as a refused send always did, unless the person has
   // started writing something else there. A message taken back from here (Take it back, or the
-  // Stop that takes back the words still waiting) goes back in front of whatever is there.
+  // Stop that takes back the words still waiting) goes back after whatever is there, oldest first,
+  // into its conversation's draft with what it carried (`putWordsBack`).
   const sentHereRef = useRef(new Set<string>());
-  const takenBackHereRef = useRef(new Set<string>());
+  const conversationKey =
+    activeThreadRef === null
+      ? null
+      : `${activeThreadRef.environmentId}:${activeThreadRef.threadId}`;
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
-    for (const back of wordsBack) {
-      const prompt = promptRef.current;
-      let text: string;
-      if (back.withdrawn) {
-        if (!takenBackHereRef.current.delete(back.messageId)) continue;
-        text = prompt.trim().length === 0 ? back.text : `${back.text}\n\n${prompt}`;
-        // The send it began is over: its message is gone, so nothing will acknowledge it.
-        resetLocalDispatch();
-      } else {
-        if (!sentHereRef.current.delete(back.messageId) || prompt.length > 0) continue;
-        text = back.text;
-      }
-      promptRef.current = text;
-      setComposerDraftPrompt(composerDraftTarget, text);
-      composerRef.current?.resetCursorState({
-        cursor: collapseExpandedComposerCursor(text, text.length),
-        prompt: text,
-        detectTrigger: true,
-      });
-    }
-  }, [composerDraftTarget, composerRef, wordsBack, resetLocalDispatch, setComposerDraftPrompt]);
+    if (activeThreadRef === null || conversationKey === null) return;
+    const here = wordsBackHere({
+      composerHolds: promptRef.current.length > 0,
+      back: wordsBack,
+      takenBackHere: takenBackIn(conversationKey),
+      sentHere: sentHereRef.current,
+    });
+    if (here === null) return;
+    // The send it began is over: its message is gone, so nothing will acknowledge it.
+    if (here.withdrawn) resetLocalDispatch();
+    const prompt = putWordsBack({
+      target: composerDraftTarget,
+      environmentId: activeThreadRef.environmentId,
+      messages: here.items,
+      ...(here.aim === undefined ? {} : { aim: here.aim }),
+    });
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+      prompt,
+      detectTrigger: true,
+    });
+  }, [
+    activeThreadRef,
+    composerDraftTarget,
+    composerRef,
+    conversationKey,
+    wordsBack,
+    resetLocalDispatch,
+  ]);
   const admission = agentAdmission({
     environmentId,
     operate: watching
@@ -2403,9 +2416,10 @@ function ConversationView(props: ChatViewProps) {
     );
     // The engine's Stop takes back the person's words still waiting behind the turn: they come
     // back here as the engine says so.
+    const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
     for (const message of activeThread.messages) {
       if ((message as { readonly heldRunId?: string }).heldRunId !== undefined)
-        takenBackHereRef.current.add(message.id);
+        takenBack.add(message.id);
     }
     const answer = await stopConversation({
       environmentId: activeThread.environmentId,
@@ -2422,12 +2436,13 @@ function ConversationView(props: ChatViewProps) {
    */
   const onWithdrawHeldMessage = async (messageId: string, runId: string) => {
     if (!activeThread) return;
-    takenBackHereRef.current.add(messageId);
+    const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
+    takenBack.add(messageId);
     const result = await withdrawMessage({
       environmentId: activeThread.environmentId,
       input: { threadId: activeThread.id, runId },
     });
-    if (result._tag === "Failure") takenBackHereRef.current.delete(messageId);
+    if (result._tag === "Failure") takenBack.delete(messageId);
   };
   const canInterruptRunningThread =
     buildRunningThreadTurnInterruptInput(activeThread, phase) !== null;
@@ -2858,7 +2873,6 @@ function ConversationView(props: ChatViewProps) {
   );
   const {
     addresses: appAddresses,
-    changes: addressChanges,
     browserAddresses,
     read: appAddressesRead,
     from: appAddressesFrom,
@@ -2882,7 +2896,6 @@ function ConversationView(props: ChatViewProps) {
     viewGroupId,
     drawnRightPanel.draws,
     appAddresses,
-    addressChanges,
     zeropsThreadModel.calls,
   );
   const zeropsChrome = resolveZeropsChatChrome(activeThreadRef, {
@@ -5248,9 +5261,7 @@ function ConversationView(props: ChatViewProps) {
     });
     // The browser is its site under its Mate bar, drawn by `PanelBrowser`: no page and no head over it.
     const rightPanelPageBody =
-      activeRightPanelSurface &&
-      activeRightPanelSurface.kind !== "draft" &&
-      activeRightPanelSurface.kind !== "browser" ? (
+      activeRightPanelSurface && activeRightPanelSurface.kind !== "browser" ? (
         <Suspense fallback={<Loading label="The panel" shape="room" />}>
           {(() => {
             switch (activeRightPanelSurface.kind) {
@@ -5445,9 +5456,7 @@ function ConversationView(props: ChatViewProps) {
       ) : null;
     // Every page opens the same way, its head painted before the page itself has read anything.
     const rightPanelContent =
-      rightPanelPageBody === null ||
-      activeRightPanelSurface === null ||
-      activeRightPanelSurface.kind === "draft" ? null : (
+      rightPanelPageBody === null || activeRightPanelSurface === null ? null : (
         <RightPanelPage kind={activeRightPanelSurface.kind} mate={pageMateName}>
           {rightPanelPageBody}
         </RightPanelPage>
@@ -5515,11 +5524,6 @@ function ConversationView(props: ChatViewProps) {
         getShortcutContext={getShortcutContext}
       >
         {rightPanelContent}
-        <DraftPanels
-          addresses={appAddresses}
-          surfaces={rightPanelState.surfaces}
-          activeSurfaceId={activeRightPanelSurface?.id ?? null}
-        />
         <PanelBrowser
           key={activeThreadKey}
           threadRef={threadRef}

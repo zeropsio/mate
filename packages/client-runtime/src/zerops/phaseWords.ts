@@ -351,7 +351,7 @@ export const PROCESS_STEP_WORDS = {
   releaser: (git: boolean) => (git ? "a merger" : "someone with Full access to production"),
   releaseFailed: "Release failed",
   goesOut: (tag: string) => `Goes out in ${tag}`,
-  liveIn: (tag: string) => `Live in ${tag}`,
+  liveIn: (tag: string | undefined) => (tag === undefined ? "Live" : `Live in ${tag}`),
   /** A release HQ ended without production running it, no step of it failed. */
   notLive: "Not live",
   liveAt: (host: string | undefined) =>

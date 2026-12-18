@@ -1,26 +1,19 @@
 import type { HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
-import type { HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import { changePressWords, changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { changeReviewActions } from "../changeAct.ts";
 import type { ChangeReviewLook } from "../draftLook.ts";
 
-/** The current Work answer can advance before the pinned revision read does. */
-export function workRevisionInProgress(
-  standing: HqChange["standing"] | undefined,
-  work?: {
-    readonly state?: HqWorkVerdict["state"] | undefined;
-    readonly ask?: HqWorkRow["ask"] | undefined;
-    readonly mine?: boolean | undefined;
-  },
-) {
+/**
+ * Whether HQ says a newer revision of the change is being worked on: its Draft not described yet,
+ * or newer work over an accepted version that stands no ready Draft. HQ's standing alone answers:
+ * its Work row's `making` holds for every Draft it stands, ready ones too, so an Accept HQ asks
+ * nobody for (a setup change its Draft brings, a reader HQ offers none) is no revision at work.
+ */
+export function workRevisionInProgress(standing: HqChange["standing"] | undefined) {
   return (
     standing?.draft?.kind === "working" ||
-    (standing?.change?.kind === "newer-work" && standing.draft?.kind !== "ready") ||
-    (work?.state === "making" &&
-      work.ask === null &&
-      work.mine === true &&
-      standing?.draft?.kind === "ready")
+    (standing?.change?.kind === "newer-work" && standing.draft?.kind !== "ready")
   );
 }
 

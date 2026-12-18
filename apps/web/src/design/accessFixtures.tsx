@@ -58,14 +58,17 @@ export function HarnessAccess({
   label = "Who gets access to this project",
   addLabel,
   onOpen,
+  initial = [],
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
   readonly addLabel?: string;
   /** The section shut: its one line (`ProjectAccessDraft`'s `line`). */
   readonly onOpen?: (() => void) | undefined;
+  /** The grants chosen when it opens. */
+  readonly initial?: ReadonlyArray<ProjectGrant>;
 }) {
-  const [list, setList] = useState<ReadonlyArray<ProjectGrant>>([]);
+  const [list, setList] = useState<ReadonlyArray<ProjectGrant>>(initial);
   const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
   useEffect(() => onChange(list), [list, onChange]);
   if (onOpen !== undefined)

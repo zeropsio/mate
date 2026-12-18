@@ -259,3 +259,47 @@ it("ZV-MERGE-MISSED: A Merge the reader pressed that HQ refused for the version 
   );
   expect(missedMergeOf(refused(acceptedVersion.number + 1), side, presser)).toBeUndefined();
 });
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const failed = required !== undefined && required.failed.length > 0; → const failed = required !== undefined && required.failed.length >= 0;
+it("ZV-REQUIRED-CHECKS: A change's line says a check failed only for a required check HQ names as failed, and calls a failed check on a mergeable change optional; breaks: an optional check's failure reads as the change's checks failed", () => {
+  const github = { number: 25, url: "https://github.example/postcards/web/pull/25" };
+  const failingPr = { ...github, state: "open", checks: "failing" } as const;
+  const { task: _task, ...mergeable } = taskStandingLiterals.mergeableMerger;
+  const merger = { ...reader, userId: "ada", person: () => "Dana" };
+  const ready = JSON.stringify(
+    changeStandingLine(
+      { ...mergeable, authorUserId: "ada", repos: [{ repo: "web", pullRequest: failingPr }] },
+      merger,
+    ) ?? {},
+  );
+  expect(ready).toContain("an optional check failed");
+  expect(ready).not.toContain("checks failed");
+  const waiting = (
+    requiredChecks?: ReadonlyArray<{ repo: string; name: string; state: "failed" | "waiting" }>,
+  ) =>
+    JSON.stringify(
+      changeStandingLine(
+        {
+          ...standingLiterals.githubWaitChecks,
+          number: 7,
+          title: "Colours",
+          standing: {
+            ...standingLiterals.githubWaitChecks.standing,
+            change: {
+              kind: "github-wait",
+              reason: "checks",
+              ...(requiredChecks === undefined ? {} : { requiredChecks }),
+            },
+          },
+          repos: [{ repo: "web", pullRequest: failingPr }],
+        } as Parameters<typeof changeStandingLine>[0],
+        merger,
+      )?.review?.detail ?? "",
+    );
+  expect(waiting([{ repo: "web", name: "build", state: "waiting" }])).toContain(
+    "waiting for “build”",
+  );
+  expect(waiting([{ repo: "web", name: "build", state: "failed" }])).toContain("“build” failed");
+  expect(waiting()).toContain("required checks have not passed");
+  expect(waiting()).not.toContain("failed");
+});

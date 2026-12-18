@@ -1,12 +1,14 @@
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import { addressCopy, framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { draftAddress, handedDraftAddresses } from "@t3tools/client-runtime/zerops/draftAddress";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
-import { draftOpening, type DrawsDraft } from "./draftOpening";
-import { showDraft } from "./openInMatePanel";
 import { useOpenReview } from "./review";
+
+/** Whether the conversation's panel draws its browser for the person in it. */
+export type DrawsBrowser = (surface: { readonly kind: "browser"; readonly url: string }) => boolean;
 
 /** The conversation's own change a Draft address serves: the link is drawn as its token. */
 export interface DraftAddressChange {
@@ -22,10 +24,12 @@ export type DraftAddressLink =
       readonly change?: DraftAddressChange;
       readonly open: () => void;
     }
+  /** An address the browser never frames (Production): a new tab at the link as written, ↗. */
   | {
-      readonly kind: "accepted";
-      readonly change: DraftAddressChange;
-      readonly open: (from: HTMLElement) => void;
+      readonly kind: "new-tab";
+      readonly href: string;
+      readonly address: AppAddress;
+      readonly change?: undefined;
     }
   | {
       readonly kind: "unavailable";
@@ -45,9 +49,8 @@ export type DraftAddressResolver = (url: string) => DraftAddressLink | null;
 export function useDraftAddresses(
   threadRef: ScopedThreadRef | null,
   groupId: string | undefined,
-  draws: DrawsDraft,
+  draws: DrawsBrowser,
   addresses: ReadonlyArray<AppAddress>,
-  changes: Parameters<typeof draftAddress>[0]["changes"],
   calls: Parameters<typeof handedDraftAddresses>[0],
 ): DraftAddressResolver {
   const openReview = useOpenReview();
@@ -55,17 +58,15 @@ export function useDraftAddresses(
   return useCallback<DraftAddressResolver>(
     (url) => {
       if (threadRef === null || groupId === undefined) return null;
-      const link = draftAddress({ url, groupId, addresses, handovers, changes });
+      const link = draftAddress({ url, groupId, addresses, handovers });
       if (link === undefined) return null;
-      const address = link.kind === "accepted" ? undefined : link.address;
+      const { address } = link;
       const served =
-        link.kind === "accepted"
-          ? link.change
-          : address?.kind === "draft" && address.change !== undefined
-            ? address.change
-            : link.kind === "unavailable"
-              ? link.change
-              : undefined;
+        address?.kind === "draft" && address.change !== undefined
+          ? address.change
+          : link.kind === "unavailable"
+            ? link.change
+            : undefined;
       const change = served === undefined ? undefined : { groupId, number: served.number };
       // A Draft that no longer opens still names its change, whose sheet its token opens.
       const unavailable: DraftAddressLink =
@@ -79,33 +80,22 @@ export function useDraftAddresses(
             };
       switch (link.kind) {
         case "live": {
-          const { address, href } = link;
-          if (change !== undefined) {
-            const opening = draftOpening(draws, change, { service: address.host, url: href });
-            return opening === undefined
-              ? unavailable
-              : { ...link, change, open: () => showDraft(threadRef, opening) };
-          }
-          return draws({ kind: "browser", url: href })
-            ? {
-                ...link,
-                open: () => useRightPanelStore.getState().openSite(threadRef, href),
-              }
-            : { kind: "unavailable" };
-        }
-        case "accepted": {
-          const accepted = { groupId, number: link.change.number };
-          return {
-            kind: "accepted",
-            change: accepted,
-            open: (from) =>
-              openReview({ kind: "change", ...accepted }, { from, version: link.version }),
-          };
+          // The Draft opens in the one browser at the link's own page (`linkOpening`), naming the
+          // copy it served, which the browser checks its host still serves.
+          // An address the browser never frames (Production) opens in a new tab at the link as
+          // written, marked ↗ (`browserShows`).
+          const { href } = link;
+          if (!framedPlace(link.address.place))
+            return { kind: "new-tab", href, address: link.address };
+          if (!draws({ kind: "browser", url: href })) return unavailable;
+          const copy = addressCopy(link.address);
+          const open = () => useRightPanelStore.getState().openSite(threadRef, href, copy);
+          return change === undefined ? { ...link, open } : { ...link, change, open };
         }
         case "unavailable":
           return unavailable;
       }
     },
-    [addresses, changes, draws, groupId, handovers, openReview, threadRef],
+    [addresses, draws, groupId, handovers, openReview, threadRef],
   );
 }

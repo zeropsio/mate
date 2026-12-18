@@ -120,6 +120,7 @@ import {
   watchComposerDraftWords,
 } from "../../composerDraftStore";
 import type { DraftId } from "../../composerDraftId";
+import { useWordsBackReading } from "../../composerWordsBack";
 import { usePromptStashStore } from "../../promptStashStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { FULL_COMPOSER_MS, fullComposerHeight } from "./fullComposer.logic";
@@ -633,6 +634,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // reads what it shows of them and no more — that there are any, that they could be sent, that
   // they set the effort — so a key typed draws none of it again.
   const composerDraft = useComposerThreadDraftBesideWords(composerDraftTarget);
+  // Pictures and files of words taken back still read from the Mate (`putWordsBack`): a send
+  // waits for them as for a pasted picture.
+  const wordsComingBack = useWordsBackReading(composerDraftTarget);
   const promptHasSendableWords = useComposerDraftStore(
     (store) => composerSendableWords(composerDraftWords(store, composerDraftTarget)).length > 0,
   );
@@ -2302,8 +2306,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         providerPicked: !noProviderAvailable,
         sendBlocked: isSendDisabled,
         compressing:
-          activeThreadId !== null &&
-          (pendingImageCompressionsRef.current.get(activeThreadId) ?? 0) > 0,
+          wordsComingBack ||
+          (activeThreadId !== null &&
+            (pendingImageCompressionsRef.current.get(activeThreadId) ?? 0) > 0),
       });
       if (refusal !== null) {
         event?.preventDefault();
@@ -2361,6 +2366,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       sendDisabledReason,
       sendSettingsKey,
       shouldBlurMobileComposerOnSubmit,
+      wordsComingBack,
     ],
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases a held send in the render where its pictures joined the draft and stopped holding it
@@ -2377,7 +2383,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setHeldSend(null);
       return;
     }
-    const reading = (pendingImageCompressionsRef.current.get(heldSend.threadId) ?? 0) > 0;
+    const reading =
+      wordsComingBack || (pendingImageCompressionsRef.current.get(heldSend.threadId) ?? 0) > 0;
     if (reading || attachmentBlockReason !== null) return;
     setHeldSend(null);
     const { intent } = heldSend;
@@ -2392,10 +2399,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     imageReadsSettled,
     sendSettingsKey,
     submitComposer,
+    wordsComingBack,
   ]);
   // The person's own change to the draft takes a waiting send back: words edited, a picture
-  // removed. The pictures it waits on landing (their place and its line break written with them,
-  // in one store write) are no change of theirs; new pictures added take it back where they start.
+  // removed. The pictures and files it waits on landing (their place written with them, in one
+  // store write) are no change of theirs; new ones added take it back where they start.
   useEffect(() => {
     if (heldSend === null) return;
     const draftOf = (state: ReturnType<typeof useComposerDraftStore.getState>) =>
@@ -2404,8 +2412,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return useComposerDraftStore.subscribe((state) => {
       const next = draftOf(state);
       if (next === last) return;
-      const before = new Set((last?.images ?? []).map((image) => image.id));
-      const after = new Set((next?.images ?? []).map((image) => image.id));
+      const idsOf = (draft: typeof next) => [
+        ...(draft?.images ?? []).map((image) => image.id),
+        ...(draft?.files ?? []).map((file) => file.id),
+      ];
+      const before = new Set(idsOf(last));
+      const after = new Set(idsOf(next));
       const removed = [...before].some((id) => !after.has(id));
       const landed = [...after].some((id) => !before.has(id));
       const edited = !landed && (next?.prompt ?? "") !== (last?.prompt ?? "");
@@ -2426,8 +2438,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       connecting: false,
       threadOpen: Boolean(activeThreadId),
       compressing:
-        activeThreadId !== null &&
-        (pendingImageCompressionsRef.current.get(activeThreadId) ?? 0) > 0,
+        wordsComingBack ||
+        (activeThreadId !== null &&
+          (pendingImageCompressionsRef.current.get(activeThreadId) ?? 0) > 0),
     });
     if (refusal !== null) {
       if (refusal === "compressing") {
@@ -2449,6 +2462,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     noProviderAvailable,
     onCompactContext,
     phase,
+    wordsComingBack,
   ]);
   const expandMobileComposer = useCallback(() => {
     if (composerBlurFrameRef.current !== null) {

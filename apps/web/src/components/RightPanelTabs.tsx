@@ -629,8 +629,6 @@ function surfaceTitle(
       return "Overview";
     case "change":
       return `#${String(surface.number)}`;
-    case "draft":
-      return "Draft";
   }
 }
 
@@ -686,21 +684,7 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <LayersIcon className="size-3 shrink-0" />;
     case "change":
       return <GitPullRequestArrow className="size-3 shrink-0" />;
-    case "draft":
-      return <Globe className="size-3 shrink-0" />;
   }
-}
-
-function DraftTabFace(props: {
-  readonly surface: Extract<RightPanelSurface, { kind: "draft" }>;
-  readonly active: boolean;
-  readonly icon: ReactNode;
-  readonly pending: boolean;
-  readonly onActivate: () => void;
-  readonly onClose: () => void;
-}) {
-  const { groupId, number } = props.surface;
-  return <ChangeTabFace {...props} change={{ groupId, number }} />;
 }
 
 /**
@@ -1017,16 +1001,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 onMouseDown={handleTabMouseDown}
                 tabId={surface.id}
               >
-                {surface.kind === "draft" ? (
-                  <DraftTabFace
-                    surface={surface}
-                    active={active}
-                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
-                    onActivate={() => props.onActivate(surface)}
-                    onClose={() => props.onCloseSurface(surface)}
-                    pending={pending}
-                  />
-                ) : drafted !== undefined ? (
+                {drafted !== undefined ? (
                   <ChangeTabFace
                     active={active}
                     change={drafted}

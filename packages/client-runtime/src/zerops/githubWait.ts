@@ -4,7 +4,8 @@
  *
  * @module zerops/githubWait
  */
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import { changeLandings, type HqChange } from "@t3tools/shared/hqChanges";
+import { listWords } from "@t3tools/shared/listWords";
 
 import { mergeReasonWords } from "./mergeRefusal.ts";
 
@@ -16,7 +17,7 @@ const waitSide = (side: Side | null | undefined) =>
 /**
  * The required checks a wait for checks names, by name (with its repository where the change
  * lands in several): those GitHub reports failed, and those running or never reported. Undefined
- * where HQ names none, so a reader falls back to the pull request's aggregate.
+ * where HQ names none: the pull requests' aggregate holds optional checks too, so it decides nothing.
  */
 export function requiredChecksOf(side: Side | null | undefined) {
   const wait = waitSide(side);
@@ -56,11 +57,17 @@ export function requestedChangesPrompt(
 
 /**
  * A Merge pressed for the accepted version that still stands and refused by HQ, while the change
- * waits for its recheck: whose press it was ("you" for the reader) and HQ's reason. Undefined once
- * a later Merge or version replaced it, and where the standing says why it did not merge itself.
+ * waits for its recheck: whose press it was ("you" for the reader), the repositories it already
+ * landed in (a merged repository stays merged, HQ's `repos[].mergedSha`) and HQ's reason.
+ * Undefined once a later Merge or version replaced it, and where the standing says why it did not
+ * merge itself.
  */
 export function missedMergeOf(
   change: {
+    /** Absent where the reader holds no repositories (a menu row): no landing is named then. */
+    readonly repos?:
+      | ReadonlyArray<{ readonly repo: string; readonly mergedSha?: string | null | undefined }>
+      | undefined;
     readonly merge?: HqChange["merge"] | undefined;
     readonly acceptedVersion?: Pick<NonNullable<HqChange["acceptedVersion"]>, "number"> | undefined;
   },
@@ -75,9 +82,15 @@ export function missedMergeOf(
   if (merge?.state !== "refused" || merge.version !== change.acceptedVersion?.number)
     return undefined;
   const who = merge.by === reader.userId ? "you" : reader.person(merge.by);
+  const press = who === undefined ? "The Merge" : `The Merge ${who} pressed`;
+  const repos = change.repos ?? [];
+  const landed = changeLandings({ repos }).map(({ repo }) => repo);
+  const out = repos.filter(({ repo }) => !landed.includes(repo)).map(({ repo }) => repo);
   return {
     pressed:
-      who === undefined ? "The Merge did not happen." : `The Merge ${who} pressed did not happen.`,
+      landed.length === 0
+        ? `${press} did not happen.`
+        : `${press} landed in ${listWords(landed)}, not in ${listWords(out)}.`,
     why: merge.reason === undefined ? undefined : mergeReasonWords(merge.reason),
   };
 }

@@ -52,10 +52,17 @@ const FileSurface = Schema.Struct({
  * The panel's one browser: the address it shows, switched in place by its Mate bar. Without one it
  * shows the conversation's first address (`firstAddress`).
  */
+/** A change of the application by its number: a change tab's, a Draft copy's. */
+const changeNumber = { number: PositiveInt };
+
 const BrowserSurface = Schema.Struct({
   id: Schema.Literal("browser"),
   kind: Schema.Literal("browser"),
   url: Schema.optionalKey(Schema.String.check(Schema.makeFilter(isBrowsableUrl))),
+  /** The Draft copy the link that opened it named (`BrowserCopy`); a switch drops it. */
+  copy: Schema.optionalKey(
+    Schema.Struct({ ...changeNumber, acquiredAt: Schema.optionalKey(Schema.String) }),
+  ),
 });
 
 const DataSurface = Schema.Struct({
@@ -64,18 +71,16 @@ const DataSurface = Schema.Struct({
   service: Schema.NonEmptyString,
 }).check(Schema.makeFilter(({ id, service }) => id === `data:${service}`));
 
-const changeSurfaceId = <Kind extends "change" | "draft">(
-  kind: Kind,
-  { groupId, number }: { groupId: string; number: number },
-) => `${kind}:${groupId}:${number}` as const;
+const changeSurfaceId = ({ groupId, number }: { groupId: string; number: number }) =>
+  `change:${groupId}:${number}` as const;
 
-const changeSurface = <Kind extends "change" | "draft">(kind: Kind) =>
-  Schema.Struct({
-    id: Schema.TemplateLiteral([`${kind}:`, Schema.String]),
-    kind: Schema.Literal(kind),
-    groupId: Schema.NonEmptyString,
-    number: PositiveInt,
-  }).check(Schema.makeFilter((surface) => surface.id === changeSurfaceId(kind, surface)));
+// A Draft is no tab of its own: the browser draws it (`linkOpening`); a stored Draft tab is dropped.
+const ChangeSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["change:", Schema.String]),
+  kind: Schema.Literal("change"),
+  groupId: Schema.NonEmptyString,
+  ...changeNumber,
+}).check(Schema.makeFilter((surface) => surface.id === changeSurfaceId(surface)));
 
 const SingletonSurface = Schema.Union([
   singleton("files"),
@@ -97,8 +102,7 @@ const Surface = Schema.Union([
   TerminalSurface,
   FileSurface,
   DataSurface,
-  changeSurface("change"),
-  changeSurface("draft"),
+  ChangeSurface,
 ]);
 
 export type RightPanelSurface = typeof Surface.Type;
@@ -142,15 +146,17 @@ type ThreadPanels = typeof ThreadPanels.Type;
 interface RightPanelStoreState {
   byThreadKey: ThreadPanels;
   open: (ref: ScopedThreadRef, kind: SingletonSurfaceKind) => void;
-  /** Shows an address in the panel's one browser and focuses it. */
-  openSite: (ref: ScopedThreadRef, url: string) => void;
+  /**
+   * Shows an address in the panel's one browser at the page given (`url` keeps its path, query and
+   * fragment) and focuses it; `copy` is the Draft copy a link named (`linkOpening`).
+   */
+  openSite: (
+    ref: ScopedThreadRef,
+    url: string,
+    copy?: { readonly number: number; readonly acquiredAt?: string },
+  ) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
-  /** One draft tab per change, focused when it is already open. */
-  openDraft: (
-    ref: ScopedThreadRef,
-    change: { readonly groupId: string; readonly number: number },
-  ) => void;
   /** One change's own tab, focused when it is already open. */
   openChange: (
     ref: ScopedThreadRef,
@@ -312,11 +318,16 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             upsertSurface(current, singletonSurface(kind)),
           ),
         })),
-      openSite: (ref, url) => {
+      openSite: (ref, url, copy) => {
         if (!isBrowsableUrl(url)) return;
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
-            const surface: RightPanelSurface = { id: "browser", kind: "browser", url };
+            const surface: RightPanelSurface = {
+              id: "browser",
+              kind: "browser",
+              url,
+              ...(copy === undefined ? {} : { copy }),
+            };
             const shown = current.surfaces.some((entry) => entry.id === surface.id);
             return {
               isOpen: true,
@@ -328,22 +339,11 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           }),
         }));
       },
-      openDraft: (ref, change) =>
-        set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
-            upsertSurface(current, {
-              id: changeSurfaceId("draft", change),
-              kind: "draft",
-              groupId: change.groupId,
-              number: change.number,
-            }),
-          ),
-        })),
       openChange: (ref, change) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
             const surface: RightPanelSurface = {
-              id: changeSurfaceId("change", change),
+              id: changeSurfaceId(change),
               kind: "change",
               groupId: change.groupId,
               number: change.number,

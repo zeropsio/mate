@@ -32,9 +32,6 @@ export const PANEL_DOORS = {
   git: "work",
   data: "work",
   terminal: "work",
-  // Opening one runs `zcp preview` in the container (`zerops.draft.preview`): a press on a draft
-  // opens its address where the draft is not drawn (`draftOpening`).
-  draft: "work",
   // The operator's own: their paired Mac, and pictures that end in their message.
   mac: "operate",
   express: "operate",

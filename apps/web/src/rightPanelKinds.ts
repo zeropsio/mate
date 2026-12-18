@@ -250,7 +250,6 @@ export const RIGHT_PANEL_KIND_META = {
     availability: (input) => (input.express === true ? "available" : "hidden"),
   },
   change: resourcePage,
-  draft: resourcePage,
 } satisfies Record<RightPanelKind, RightPanelKindMeta>;
 
 export const RIGHT_PANEL_KINDS = Object.keys(RIGHT_PANEL_KIND_META) as readonly RightPanelKind[];

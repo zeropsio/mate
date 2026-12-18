@@ -131,6 +131,26 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Words a Stop or Take it back took back, and a send admission refused: from the engine's
+    // answer they are their conversation's draft's, whichever view is shown, each picture and file
+    // a label its bytes replace when read again; the conversation view writes them, the account's
+    // reads land them, and both sends wait on this answer while they are read.
+    concept: "words back",
+    owner: [`${WEB}/composerWordsBack.ts`, `${WEB}/zerops/WordsBackReads.tsx`],
+    answer: [
+      "putWordsBack",
+      "landWordsBack",
+      "WordsBackReads",
+      "takenBackIn",
+      "useWordsBackReading",
+      "useWordsBackReadStore",
+      "wordsBackReadEnd",
+      "WordsBackRead",
+      "StoredAttachment",
+    ],
+    derive: [],
+  },
+  {
     // A folder's commands and skills as the Mate states them: absent, marked pending, or complete.
     // The composer asks and draws from this answer; it never guesses the scan's state.
     concept: "workspace snapshot state",

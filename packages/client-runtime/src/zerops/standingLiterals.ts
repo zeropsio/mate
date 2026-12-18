@@ -1228,6 +1228,15 @@ export const overviewStandingLiterals = {
     {
       ...colours,
       ...standingLiterals.githubWaitChecks,
+      // HQ names a failed required check; the pull request's aggregate decides nothing.
+      standing: {
+        ...standingLiterals.githubWaitChecks.standing,
+        change: {
+          kind: "github-wait",
+          reason: "checks",
+          requiredChecks: [{ repo: "web", name: "build", state: "failed" }],
+        },
+      },
       repos: [
         {
           ...changeRepoLiteral("web", overviewHead),

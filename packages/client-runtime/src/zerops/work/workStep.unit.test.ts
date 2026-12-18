@@ -189,19 +189,9 @@ it("WSA81: HQ's Accept offers stay available during Preview and while a revision
     detail: ready,
     standing: ready.standing,
   } as const;
-  const step = workStep(stale, reader);
-  expect(step).toMatchObject({ cell: "D1", composer: "row", waits: false });
-  expect(step.primary).toBeUndefined();
-  expect(step.secondary).toBeUndefined();
   const checking = workStep({ ...stale, ask: ask("accept"), busy: ["preview"] }, reader);
   expect(checking.cell).toBe("C1");
-  expect({
-    revising: step.menu.map(({ id }) => id),
-    checking: checking.menu.map(({ id }) => id),
-  }).toEqual({
-    revising: ["accept", "accept-merge", "drop"],
-    checking: ["accept", "accept-merge", "drop"],
-  });
+  expect(checking.menu.map(({ id }) => id)).toEqual(["accept", "accept-merge", "drop"]);
   check(
     {
       ...change,
@@ -211,6 +201,15 @@ it("WSA81: HQ's Accept offers stay available during Preview and while a revision
     },
     { cell: "D3", composer: "row", waits: true, primary: "accept", menu: ["drop"] },
   );
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts |     (standing?.change?.kind === "newer-work" && standing.draft?.kind !== "ready") →     (standing?.change?.kind === "newer-work" && standing.draft?.kind !== "ready") || standing?.draft?.kind === "ready"
+it("WSA-READYNOASK: A Work row's making with no ask over HQ's ready Draft is no revision at work: its step is HQ's ready one, never its Mate changing it; breaks: setup change #4, described and asked of nobody, reads Ellis is changing it with no turn running", () => {
+  const step = workStep(
+    { ...change, state: "making", ask: null, detail: ready, standing: ready.standing },
+    reader,
+  );
+  expect(step).toMatchObject({ cell: "D3", composer: "row", waits: false, readyDraft: true });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "D4" : "D3", → ? "D4" : "D4",
@@ -1030,6 +1029,8 @@ it("WSA-REQUIRED-CHECKS: A wait for GitHub checks reads as failed only when a re
   );
   expect({ cell: failing.cell, tone: failing.tone }).toEqual({ cell: "C6", tone: "failed" });
   expect(failing.explain).toContain(never.name);
+  const unnamed = stepOf(waitingOnGithub({ kind: "github-wait", reason: "checks" }, "failing"));
+  expect(unnamed.tone).not.toBe("failed");
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | const requested = requestedChangesOf(change); → const requested = undefined;

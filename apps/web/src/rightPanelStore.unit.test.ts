@@ -106,12 +106,17 @@ it("RP2: An open saved panel selects the first surviving tab when its active tab
   expect(storage.getItem(legacyKey)).toBe(legacyBytes);
 });
 
-// witness: apps/web/src/rightPanelStore.ts | surface.id === changeSurfaceId(kind, surface) → surface.id.startsWith(`${kind}:`)
-it("RP3: Unknown and malformed saved tabs are discarded while every readable tab can render its page", () => {
+// witness: apps/web/src/rightPanelStore.ts | surface.id === changeSurfaceId(surface) → surface.id.startsWith("change:")
+it("RP3: Unknown and malformed saved tabs are discarded while every readable tab can render its page; a saved Draft tab of before is dropped, its Draft being the browser's", () => {
   const surfaces = [
     { id: "files", kind: "files" },
     { id: "agents", kind: "agents" },
-    { id: "browser", kind: "browser", url: "https://app.example" },
+    {
+      id: "browser",
+      kind: "browser",
+      url: "https://app.example/admin?view=orders#today",
+      copy: { number: 2, acquiredAt: "2026-12-17T10:00:00Z" },
+    },
     { id: "mac", kind: "mac" },
     { id: "data", kind: "data" },
     { id: "data:db", kind: "data", service: "db" },
@@ -138,7 +143,6 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
       revealRequestId: 1,
     },
     { id: "change:g:1", kind: "change", groupId: "g", number: 1 },
-    { id: "draft:g:2", kind: "draft", groupId: "g", number: 2 },
   ] satisfies RightPanelSurface[];
   const panel = openWithPanel({
     surfaces: [
@@ -147,6 +151,7 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
       { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
       { id: "change:g:3", kind: "change", groupId: "g" },
       { id: "change:g:4", kind: "change", groupId: "g", number: 5 },
+      { id: "draft:g:2", kind: "draft", groupId: "g", number: 2 },
       ...surfaces,
     ],
     activeSurfaceId: "git",

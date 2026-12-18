@@ -336,7 +336,8 @@ type WorkMoment =
       readonly onGithub?: boolean | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
-      readonly live: { readonly tag: string; readonly at?: string | undefined };
+      /** The release that carried it there; absent where HQ names none (`liveIn` null). */
+      readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
       /** Its host can open its live site: the live step offers Open its site. */
       readonly site?: true | undefined;
     };
@@ -1200,9 +1201,9 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       if (work.at === "live")
         return [
           ...head,
-          step("live", "done", PROCESS_STEP.liveIn(work.live.tag), {
+          step("live", "done", PROCESS_STEP.liveIn(work.live?.tag), {
             actor: place(PLACE_WORDS.production),
-            time: work.live.at === undefined ? undefined : reader.clock(work.live.at),
+            time: work.live?.at === undefined ? undefined : reader.clock(work.live.at),
             presses:
               work.site === true
                 ? [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }]

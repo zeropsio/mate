@@ -38,6 +38,8 @@ export interface AppAddress {
   readonly change?: {
     readonly number: number;
     readonly preview?: PreviewPlacement;
+    /** A Draft's pooled copy's lease acquisition, which tells this lease from a later one. */
+    readonly acquiredAt?: string;
   };
   /** Where its routing stands (`applicationPlaces`). */
   readonly state: PublicAddressState;

@@ -845,17 +845,17 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           : {}),
       };
     case "live":
-      return change.live === undefined
-        ? null
-        : {
-            ...work,
-            step,
-            at: "live",
-            ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
-            ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
-            ...(stage === undefined ? {} : { stage }),
-            live: change.live,
-          };
+      // HQ's Work state is the verdict: live work stands live whether or not HQ names the release
+      // that carried it (`liveIn` null).
+      return {
+        ...work,
+        step,
+        at: "live",
+        ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
+        ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(stage === undefined ? {} : { stage }),
+        ...(change.live === undefined ? {} : { live: change.live }),
+      };
   }
 }
 

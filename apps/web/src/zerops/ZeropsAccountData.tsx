@@ -5,6 +5,7 @@ import { useMateFeeds } from "./useMateFeeds";
  * hold. Components read the store through projections only.
  */
 import { MateImages } from "../assets/MateImagesProvider";
+import { WordsBackReads } from "./WordsBackReads";
 import { RegistryContext } from "@effect/atom-react";
 import {
   makeAccountStore,
@@ -243,6 +244,7 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
   return (
     <AccountStoreContext value={store}>
       <MateImages store={store}>
+        <WordsBackReads />
         <AccountDataContext value={value}>
           <MateBrowserFrames store={store}>
             <MateMacViews store={store}>

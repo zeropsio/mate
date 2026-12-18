@@ -4,7 +4,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { useRightPanelStore } from "../rightPanelStore";
-import { browserShows } from "./zerops/mateBrowser/mateBrowser.logic";
+import { linkOpening } from "./zerops/mateBrowser/linkOpening";
 import type { DraftAddressLink, DraftAddressResolver } from "../zerops/useDraftAddresses";
 
 export type ServicePreviewResolver = (url: string) => (() => void) | null;
@@ -94,6 +94,14 @@ export function useLinkDestination(
   if (href === undefined || !isBrowsableUrl(href))
     return { destination: undefined, open: null, href };
   const known = addressLink ?? resolveDraft?.(href);
+  if (known?.kind === "new-tab")
+    return {
+      destination: "external",
+      open: null,
+      href: known.href,
+      role: known.address.place,
+      addressLink: known,
+    };
   if (known)
     return known.kind === "live"
       ? {
@@ -141,21 +149,19 @@ export function ServiceBrowserLink({
     appAddressesOnly,
   });
   // The link's words are the writer's own, often mid-sentence: a Draft that is no longer running
-  // changes where they go (its accepted version) or takes their link away, never what they say.
+  // takes their link away, never what they say.
   if (known?.kind === "unavailable") {
     return <span className={props.className}>{children}</span>;
   }
-  const accepted = known?.kind === "accepted" ? known : undefined;
   return (
     <a
       {...props}
-      href={accepted === undefined ? href : props.href}
+      href={href}
       data-link-destination={destination}
-      data-link-state={accepted === undefined ? undefined : "accepted"}
       onClick={(event) => {
         onClick?.(event);
         if (
-          (!open && accepted === undefined) ||
+          !open ||
           event.defaultPrevented ||
           event.button !== 0 ||
           event.metaKey ||
@@ -165,8 +171,7 @@ export function ServiceBrowserLink({
         )
           return;
         event.preventDefault();
-        if (accepted === undefined) open?.();
-        else accepted.open(event.currentTarget);
+        open();
       }}
     >
       {children}
@@ -199,8 +204,9 @@ export function ServiceBrowserScope({
 }) {
   const resolve = useCallback<ServicePreviewResolver>(
     (url) => {
-      if (threadRef === null || !browserShows(addresses, url)) return null;
-      return () => useRightPanelStore.getState().openSite(threadRef, url);
+      const opening = linkOpening(addresses, url);
+      if (threadRef === null || opening?.kind !== "browser") return null;
+      return () => useRightPanelStore.getState().openSite(threadRef, opening.url, opening.copy);
     },
     [addresses, threadRef],
   );

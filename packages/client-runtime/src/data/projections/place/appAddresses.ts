@@ -156,6 +156,8 @@ type AddressSite = {
   | {
       readonly kind: "draft";
       readonly change: number;
+      /** Its pooled copy's lease acquisition: a pool hands the host out again to a later lease. */
+      readonly acquiredAt?: string;
       readonly version: Extract<AddressVersion, { role: "draft" }>;
       /** Its dev run asleep or waking, where its Mate wakes dev copies: then it says how it stands. */
       readonly run?: Extract<HqRun["state"], "asleep" | "waking">;
@@ -294,6 +296,9 @@ export function mateAddressSites(mate: MateAddressFacts) {
           routePort,
           kind: "draft",
           change: draft.number,
+          ...(part.pooled && lease?.acquiredAt !== undefined
+            ? { acquiredAt: lease.acquiredAt }
+            : {}),
           version: {
             role: "draft",
             title: changeWorkTitle(draft),
@@ -557,6 +562,9 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
                   change: {
                     number: change,
                     ...(placement === undefined ? {} : { preview: placement }),
+                    ...(site.kind === "draft" && site.acquiredAt !== undefined
+                      ? { acquiredAt: site.acquiredAt }
+                      : {}),
                   },
                 }),
             tab: siteTab(site, name),

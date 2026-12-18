@@ -5,7 +5,6 @@ import { useCallback } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
 import { openBrowserOverApp } from "./browserOverApp";
-import type { DraftOpening } from "./draftOpening";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { useOpenMate } from "./useOpenMate";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
@@ -25,16 +24,6 @@ function useCurrentConversation() {
 /** Shows the site in the browser beside the conversation. */
 export function openSiteInPanel(conversation: ScopedThreadRef, url: string) {
   useRightPanelStore.getState().openSite(conversation, url);
-}
-
-/** Opens what a press on a draft opens (`draftOpening`) in the conversation's panel. */
-export function showDraft(conversation: ScopedThreadRef, opening: DraftOpening) {
-  switch (opening.kind) {
-    case "draft":
-      return useRightPanelStore.getState().openDraft(conversation, opening.change);
-    case "site":
-      return openSiteInPanel(conversation, opening.site.url);
-  }
 }
 
 /**
