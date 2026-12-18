@@ -26,14 +26,17 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ConversationId, ThreadId, type SpiEvent } from "@t3tools/contracts";
 
+import { keepAnswerPictures } from "../../assets/RetainedMedia.ts";
 import { ServerConfig } from "../../config.ts";
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { ProviderRuntimeEventBus } from "../../spi/ProviderRuntimeEventBus.ts";
@@ -100,17 +103,30 @@ export const makeTurnPump = Effect.gen(function* () {
   const live = yield* LiveBus;
   const scope = yield* Effect.scope;
   const config = yield* Effect.serviceOption(ServerConfig);
+  const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
+  const paths = yield* Effect.serviceOption(Path.Path);
   // A call's pictures go to the Mate's asset store; a looked-at file resolves in its session's
-  // directory.
-  const pictures = Option.isSome(config)
-    ? makeCallPictures(config.value.stateDir, (thread) =>
-        provider
-          .listSessions()
-          .pipe(
-            Effect.map((sessions) => sessions.find((session) => session.threadId === thread)?.cwd),
-          ),
-      )
-    : undefined;
+  // directory. The zcp pictures an answer shows go to its conversation's retained media.
+  const pictures =
+    Option.isSome(config) && Option.isSome(fileSystem) && Option.isSome(paths)
+      ? makeCallPictures(
+          config.value.stateDir,
+          (thread) =>
+            provider
+              .listSessions()
+              .pipe(
+                Effect.map(
+                  (sessions) => sessions.find((session) => session.threadId === thread)?.cwd,
+                ),
+              ),
+          (conversation, text) =>
+            keepAnswerPictures(conversation, text).pipe(
+              Effect.provideService(ServerConfig, config.value),
+              Effect.provideService(FileSystem.FileSystem, fileSystem.value),
+              Effect.provideService(Path.Path, paths.value),
+            ),
+        )
+      : undefined;
   const queue = yield* Queue.unbounded<{
     readonly sequence: number | null;
     readonly event: SpiEvent;

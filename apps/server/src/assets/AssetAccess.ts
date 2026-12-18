@@ -475,9 +475,20 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   let sourcePath: string | undefined;
   let imageDimensions: ImageDimensions | null = null;
   let canonicalMediaPath: string | undefined;
+  // A picture zcp keeps, named by its id as a Mate's words show it (`![x](shot-3)`). zcp prunes
+  // its store (a week), so the conversation keeps its own copy, as it keeps a temporary screenshot.
+  const zcpPicture =
+    input.resource._tag === "workspace-file"
+      ? keptPictureFile(
+          (yield* ServerConfig.ServerConfig).cwd,
+          input.resource.path,
+          input.workspaceRoot,
+        )
+      : null;
   const mediaResource =
     input.resource._tag === "media-file" ||
-    (input.resource._tag === "workspace-file" && isWorkspaceImagePreviewPath(input.resource.path))
+    (input.resource._tag === "workspace-file" &&
+      (zcpPicture !== null || isWorkspaceImagePreviewPath(input.resource.path)))
       ? input.resource
       : undefined;
   const requestedMediaPath = mediaResource
@@ -487,9 +498,11 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         ? path.resolve(input.workspaceRoot, mediaResource.path)
         : undefined
     : undefined;
+  // A zcp picture is kept by its zcp file, as its answer's record kept it (`keepAnswerPictures`).
+  const retainedSource = zcpPicture ?? requestedMediaPath;
   const retainedPath =
-    mediaResource && requestedMediaPath
-      ? yield* findRetainedMedia(mediaResource, requestedMediaPath).pipe(
+    mediaResource && retainedSource
+      ? yield* findRetainedMedia(mediaResource, retainedSource).pipe(
           Effect.mapError(
             (cause) => new AssetWorkspaceAssetInspectionError({ resource: input.resource, cause }),
           ),
@@ -570,17 +583,12 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       break;
     }
     case "workspace-file": {
-      // A picture zcp keeps, named by its id as a Mate's words show it: served from zcp's file,
-      // pinned as it is now; one zcp no longer keeps is not found.
-      const picture = keptPictureFile(
-        (yield* ServerConfig.ServerConfig).cwd,
-        input.resource.path,
-        input.workspaceRoot,
-      );
-      if (picture !== null) {
+      // Its first serve pins zcp's file as it is now and keeps it below; one neither the
+      // conversation nor zcp keeps is not found.
+      if (zcpPicture !== null) {
         const inspectionFailed = (cause: unknown) =>
           new AssetWorkspaceAssetInspectionError({ resource: input.resource, cause });
-        const canonicalFile = yield* resolveCanonicalFile(picture).pipe(
+        const canonicalFile = yield* resolveCanonicalFile(zcpPicture).pipe(
           Effect.mapError(inspectionFailed),
         );
         const pinned =
@@ -599,6 +607,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
           expiresAt,
         };
         fileName = path.basename(canonicalFile);
+        canonicalMediaPath = canonicalFile;
         break;
       }
       if (!input.workspaceRoot) {
@@ -851,17 +860,18 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
 
   if (
     mediaResource &&
-    requestedMediaPath &&
+    retainedSource &&
     canonicalMediaPath &&
-    (yield* isTemporaryMediaPath(canonicalMediaPath).pipe(
-      Effect.mapError(
-        (cause) => new AssetWorkspaceAssetInspectionError({ resource: input.resource, cause }),
-      ),
-    ))
+    (zcpPicture !== null ||
+      (yield* isTemporaryMediaPath(canonicalMediaPath).pipe(
+        Effect.mapError(
+          (cause) => new AssetWorkspaceAssetInspectionError({ resource: input.resource, cause }),
+        ),
+      )))
   ) {
     const retained = yield* retainMedia({
       resource: mediaResource,
-      sourcePath: requestedMediaPath,
+      sourcePath: retainedSource,
       canonicalFile: canonicalMediaPath,
       ...(claims.kind === "media-file-exact" ? { identity: claims } : {}),
     }).pipe(

@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 
-import type { AssetResource } from "@t3tools/contracts";
+import type { AssetResource, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream";
 
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
+import { keptPictureFile } from "../zerops/zcpPictures.ts";
 import { openMediaFile, streamMediaFile } from "./MediaFile.ts";
 
 /** Tests can distinguish disposable screenshots from workspace fixtures on the same temp volume. */
@@ -113,4 +114,37 @@ export const retainMedia = Effect.fn("retainMedia")(function* (input: {
       return relativePath;
     }).pipe(retentionLock.withPermits(1)),
   );
+});
+
+/** zcp's picture ids an answer shows, as `![what it shows](shot-3)`. */
+const ANSWER_PICTURE = /!\[[^\]]*\]\(\s*(shot-[1-9][0-9]*)\s*\)/g;
+
+/**
+ * The pictures zcp keeps that an answer shows, kept with the answer's conversation as it is
+ * recorded: zcp prunes its store after a week, the conversation keeps its copy as long as retained
+ * media is kept. The chat's ask for the id finds it by the same thread and zcp file. One zcp no
+ * longer holds is skipped: the chat shows it unavailable.
+ */
+export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
+  threadId: ThreadId,
+  text: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const { cwd } = yield* ServerConfig;
+  const ids = new Set(Array.from(text.matchAll(ANSWER_PICTURE), (match) => match[1] ?? ""));
+  for (const id of ids) {
+    const file = keptPictureFile(cwd, id);
+    if (file === null) continue;
+    const canonicalFile = yield* fs.realPath(file).pipe(Effect.orElseSucceed(() => null));
+    if (canonicalFile === null) continue;
+    yield* retainMedia({
+      resource: { _tag: "workspace-file", threadId, path: id },
+      sourcePath: file,
+      canonicalFile,
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("An answer's picture could not be kept.", { id, cause }),
+      ),
+    );
+  }
 });

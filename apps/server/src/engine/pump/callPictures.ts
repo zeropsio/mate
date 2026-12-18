@@ -55,6 +55,8 @@ export interface CallPictures {
     key: string,
     file: string,
   ) => Effect.Effect<{ readonly asset: PageOccurrence; readonly bytes: number } | null>;
+  /** The zcp pictures an answer shows (`![x](shot-3)`), kept with its conversation. */
+  readonly answer: (conversation: ThreadId, text: string) => Effect.Effect<void>;
 }
 
 /** The tool a Mate's agent publishes a page with (zcp's `zerops_publish_page`). */
@@ -121,6 +123,7 @@ async function readPage(cwd: string, file: string): Promise<Uint8Array | null> {
 export const makeCallPictures = (
   stateDir: string,
   cwdOf: (thread: ThreadId) => Effect.Effect<string | undefined>,
+  answer: CallPictures["answer"],
 ): CallPictures => {
   // Opened on first use: a host that never meets a picture never touches the store.
   let opened: ReturnType<typeof contentAssetsAt> | undefined;
@@ -131,6 +134,7 @@ export const makeCallPictures = (
     provenance: "capture" as const,
   });
   return {
+    answer,
     results: (thread, key, images) =>
       Effect.forEach(images, (image) =>
         Effect.tryPromise(() => {

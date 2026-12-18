@@ -4,7 +4,7 @@
  *
  * The engine lives in `apps/server/src/engine/**` and reaches outside only to its neutral seams,
  * named in `ENGINE_ALLOWED_OUTSIDE` and `ENGINE_ALLOWED_OUTSIDE_DIRS`: the tool-activity projection and
- * the Zerops result it carries, the content assets, the update fence and drains, the config, the
+ * the Zerops result it carries, the content assets and retained media, the update fence and drains, the config, the
  * provider service, the transport's stream window, the migrations' newer-state guard and the SPI.
  * It never reaches `orchestration/**` or `zerops/**`:
  * what both sides need lives in a neutral seam, added to the lists in review. Zerops reaches the
@@ -65,6 +65,8 @@ export const ENGINE_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/activity/zeropsActivityResult.ts",
   // The Mate's content-addressed picture store.
   "apps/server/src/assets/ContentAssets.ts",
+  // A conversation's retained media: the zcp pictures an answer shows are kept there as it is recorded.
+  "apps/server/src/assets/RetainedMedia.ts",
   ...UPDATE_NEUTRAL_SEAMS,
   "apps/server/src/config.ts",
   "apps/server/src/provider/Services/ProviderService.ts",

@@ -27,13 +27,13 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
-import type {
-  ConversationId,
-  SpiEvent,
-  SpiToolCallImage,
+import {
+  type ConversationId,
+  type SpiEvent,
+  type SpiToolCallImage,
   ThreadId,
-  TurnHandle,
-  TurnId,
+  type TurnHandle,
+  type TurnId,
 } from "@t3tools/contracts";
 
 import type { ProviderServiceShape } from "../../provider/Services/ProviderService.ts";
@@ -258,6 +258,12 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     pictures: ReadonlyMap<string, ReadonlyArray<SpiToolCallImage>>,
   ): Effect.Effect<ProviderSignal> =>
     Effect.gen(function* () {
+      // An answer's zcp pictures are kept with its conversation before its record names them.
+      if (signal.kind === "item-closed" && signal.body.kind === "note") {
+        if (deps.pictures !== undefined)
+          yield* deps.pictures.answer(ThreadId.make(input.conversationId), signal.body.text);
+        return signal;
+      }
       if (signal.kind !== "item-closed" || signal.body.kind !== "call") return signal;
       let body = signal.body;
       const images = pictures.get(signal.key);

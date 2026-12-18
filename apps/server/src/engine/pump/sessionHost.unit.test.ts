@@ -52,6 +52,10 @@ const turnWith = (item: Record<string, unknown>) =>
   Effect.gen(function* () {
     const stored: Array<string> = [];
     const pictures: CallPictures = {
+      answer: (conversation, text) =>
+        Effect.sync(() => {
+          stored.push(`answer of ${conversation}: ${text}`);
+        }),
       results: (_thread, key, images) =>
         Effect.sync(() => {
           stored.push(`${key}: ${images.length} picture`);
