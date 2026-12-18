@@ -29,6 +29,22 @@ it("PJ-FOLDJOIN: A Mate's reading of its changes says, on each, where its work w
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |   const navigation = newer ? undefined : listed; →   const navigation = listed;
+it("PJ-NEWERRECORD: A change navigation still lists stands from its detail record where that record is newer, offers and all, and from navigation's row while they are the same moment; breaks: after a press HQ answered, the card offers Merge again for a moment until navigation catches up", () => {
+  const listed = navigationStandingLiteral(8, "Filter", standingLiterals.readyMergeFirst);
+  const sentBack = {
+    ...changeDetailLiteral(navigationStandingLiteral(8, "Filter", standingLiterals.conflictAuthor)),
+    updatedAt: "2026-01-15T08:16:00.000Z",
+  };
+  const mate = { id: "mate", name: "Opal", tint: "violet" } as const;
+  const offers = (ended: ReadonlyArray<HqChange>) =>
+    handedReading({ rows: [listed], ended, mate }).changes.map(({ may }) => may);
+  expect([offers([changeDetailLiteral(listed)]), offers([sentBack])]).toEqual([
+    [listed.may],
+    [sentBack.may],
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |   if ((sources.undecoded ?? 0) > 0) return []; →   if ((sources.undecoded ?? 0) < 0) return [];
 it("PJ-UNDECODED: A Draft HQ's detail sent but this build could not read counts as read: its Work verdict is waited for no longer; breaks: a press on a Draft HQ sent in a shape this build cannot read waits twenty seconds before its sheet opens", () => {
   const read = navigationStandingLiteral(8, "Filter", standingLiterals.ready);

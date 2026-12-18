@@ -30,12 +30,20 @@ export interface WorkSources {
  * One change from what the application reads: navigation's row with its current offers, and its
  * detail record at the same revision for who set it; once navigation drops an ended change, its
  * detail record says how it ended. Navigation drops it a moment before its detail record says it
- * ended: in between it stands from that record, ending. `undefined` while HQ lists it nowhere.
+ * ended: in between it stands from that record, ending. Each record is HQ's at its own moment, so
+ * where the detail's is newer (`updatedAt`) it stands from that record, offers included: a write
+ * HQ answered shows as soon as either read holds it, never the older offers it withdrew.
+ * `undefined` while HQ lists it nowhere.
  */
 function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined {
   const same = (candidate: { readonly number: number }) => candidate.number === own;
-  const navigation = sources.rows.find(same);
+  const listed = sources.rows.find(same);
   const detail = sources.ended?.find(same);
+  const newer =
+    listed !== undefined &&
+    detail !== undefined &&
+    Date.parse(detail.updatedAt) > Date.parse(listed.updatedAt);
+  const navigation = newer ? undefined : listed;
   const change =
     navigation !== undefined
       ? {
@@ -51,7 +59,9 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
           (detail?.state === "closed" && (detail.task == null || detail.landedWith !== undefined))
         ? detail
         : detail?.state === "open"
-          ? { ...detail, ending: true as const }
+          ? newer
+            ? detail
+            : { ...detail, ending: true as const }
           : undefined;
   // Its Work is the detail record's, the one the pill and the sheet read: navigation carries none.
   const work = change === undefined ? undefined : detail?.work;
