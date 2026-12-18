@@ -311,8 +311,14 @@ export function changeSheetOf(
         heldBy: change.heldBy ?? (sources.fold?.carried === true ? undefined : sources.fold?.into),
       }),
     ),
-    /** Its check phase by phase for the Checks fold; none while the check shows its progress under Now. */
-    checkSteps: words.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
+    /**
+     * Its check phase by phase for the Checks fold; none while the check shows its progress under
+     * Now, nor on a Draft, whose last build checked an earlier version.
+     */
+    checkSteps:
+      words.previewProgress === undefined && process?.at !== "draft"
+        ? previewCheckSteps(change.previewBuild)
+        : [],
     /** Its files and history as HQ recorded them, where no comparison was read. */
     readout: changeReadoutOfRecord(change, detail.review),
     /** Drop's question and consequences for the drop the reader pressed. */
