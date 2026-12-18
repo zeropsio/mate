@@ -1,6 +1,7 @@
 /**
  * Whether a new project in an organization meets Zerops' project limit, as a create dialog says it
- * before Create. Zerops lets an organization nobody verified hold `UNVERIFIED_PROJECT_LIMIT` projects
+ * before Create: only where it would not fit — the organization already holds the limit — and
+ * nothing below it. Zerops lets an organization nobody verified hold `UNVERIFIED_PROJECT_LIMIT` projects
  * and refuses the next with "Verify your account by topping up credit to create more than 2
  * projects." (`clientProjectCountLimitExceededTopUp`); promo credit verifies nothing. The answer is the
  * organization's project count where its record says no top-up and no Zerops hand verified it and
@@ -28,8 +29,8 @@ interface CreditForecastKey {
 }
 
 /**
- * An organization Zerops has not verified: the projects it holds (each Mate, Stage, Production one)
- * and the most Zerops lets it hold until a top-up verifies it.
+ * An organization Zerops has not verified, at its limit: the projects it holds (each Mate, Stage,
+ * Production one), as many as Zerops lets it hold until a top-up verifies it.
  */
 export interface CreditForecast {
   readonly projects: number;
@@ -53,7 +54,7 @@ export const creditForecast: Projection<CreditForecastKey, CreditForecast | null
     const credit = read.fact("organizationCredit", orgId);
     if (credit.kind !== "known" || credit.value.verified) return null;
     const projects = read.members(projectsScope(orgId));
-    return projects.coverage === "complete" && projects.ids.length <= UNVERIFIED_PROJECT_LIMIT
+    return projects.coverage === "complete" && projects.ids.length === UNVERIFIED_PROJECT_LIMIT
       ? { projects: projects.ids.length, limit: UNVERIFIED_PROJECT_LIMIT }
       : null;
   },

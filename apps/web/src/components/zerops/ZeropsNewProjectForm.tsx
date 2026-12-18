@@ -102,6 +102,9 @@ export interface NewProjectFormInput {
   readonly access?: ProjectAccessSlot | undefined;
   /** The line on Zerops' project limit before Create (`ZeropsCreditForecast`); absent, none. */
   readonly forecast?: ReactNode;
+  /** The organization holds as many projects as Zerops lets it unverified: Create waits, the
+   * forecast line saying why and how to verify it. */
+  readonly limitReached?: boolean;
 }
 
 /** What a Create pressed with no project name says, at the name. */
@@ -252,6 +255,7 @@ export function useNewProjectForm(
         mateRefused !== undefined ||
         (retry === undefined &&
           (input.loading ||
+            input.limitReached === true ||
             input.locationError !== null ||
             (input.locations.length > 0 && !input.locationId) ||
             submit.kind === "wait"))

@@ -22,7 +22,7 @@ function text(node: ReactTestInstance | string): string {
 }
 
 /** The page with Quinn to meet, and what its *Project access* section was last given. */
-function stage() {
+function stage(more: Partial<NewProjectFormInput> = {}) {
   const given: { held: AccessHeld | undefined } = { held: undefined };
   const input: NewProjectFormInput = {
     locations: [],
@@ -41,6 +41,7 @@ function stage() {
       given.held = held;
       return createElement("output", null, "access");
     },
+    ...more,
   };
   act(() => {
     view = create(createElement(NewProjectStage, { input, opensAt: "project" }));
@@ -55,7 +56,9 @@ function stage() {
   };
   const submit = () =>
     act(() => root.findByType("form").props.onSubmit({ preventDefault: () => undefined }));
-  return { given, press, submit };
+  const startDisabled = () =>
+    root.find((node) => node.type === "button" && text(node) === "Start a project").props.disabled;
+  return { given, press, submit, startDisabled, root };
 }
 
 const developerHidden: ReadonlyArray<ProjectGrant> = [];
@@ -72,4 +75,22 @@ it("MN-ACCESS-KEPT: Who a person chose in New project's access stays chosen thro
   page.press("Edit Quinn");
   page.submit();
   expect(page.given.held?.chosen).toBe(developerHidden);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | input.limitReached === true || → false ||
+it("MN-LIMIT-HOLDS: New project holds Start while the organization holds as many projects as Zerops lets an unverified one, and Enter makes nothing then; below the limit Start is offered; breaks: a Create Zerops is certain to refuse is sent", () => {
+  let created = 0;
+  const full = stage({ limitReached: true, onCreate: () => (created += 1) });
+  act(() =>
+    full.root
+      .find((node) => node.type === "input" && node.props.id !== undefined && node.props.onChange)
+      .props.onChange({ currentTarget: { value: "Shop" }, target: { value: "Shop" } }),
+  );
+  full.submit();
+  expect(full.startDisabled()).toBe(true);
+  expect(created).toBe(0);
+  act(() => view?.unmount());
+
+  view = undefined;
+  expect(stage({ limitReached: false }).startDisabled()).toBe(false);
 });
