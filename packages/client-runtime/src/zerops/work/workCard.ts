@@ -640,6 +640,8 @@ export interface WorkChangeFacts {
   readonly mayTryAgain?: boolean | undefined;
   /** HQ offers the reader Send back on it, "Ask ‹Mate› to change it" (`may`). */
   readonly maySendBack?: boolean | undefined;
+  /** Its head clashes with main (`copyStanding`): its Mate brings main in. */
+  readonly clashes?: boolean | undefined;
   /** HQ offers the reader Stop on its open build (`may`). */
   readonly mayStop?: boolean | undefined;
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
@@ -700,6 +702,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     ...frame,
     liveStop: workLiveStop(state, change.reach),
     ...(change.maySendBack === true ? { maySendBack: true as const } : {}),
+    ...(change.clashes === true ? { clashes: true as const } : {}),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.setup === true
       ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }

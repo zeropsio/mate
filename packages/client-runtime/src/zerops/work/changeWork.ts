@@ -34,7 +34,12 @@ import {
 } from "./workCard.ts";
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
 import type { DraftWork } from "./turnSubject.ts";
-import { previewFailedRepo, previewFailureReason, type WorkStep } from "./workStep.ts";
+import {
+  copyStanding,
+  previewFailedRepo,
+  previewFailureReason,
+  type WorkStep,
+} from "./workStep.ts";
 
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
 export interface ChangeWorkRecord extends WorkChangeRecord {
@@ -224,6 +229,7 @@ export function changeWorkProcess(
     mayDrop: presses.includes("drop"),
     mayTryAgain: presses.includes("try-again"),
     maySendBack: presses.includes("send-back"),
+    clashes: copyStanding(change).clashes === true,
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     changing,

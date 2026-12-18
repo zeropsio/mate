@@ -1,4 +1,9 @@
-import type { HqAcceptedVersionFacts, HqChange, HqMergeRoute } from "@t3tools/shared/hqChanges";
+import {
+  CLASHES_WITH_MAIN,
+  type HqAcceptedVersionFacts,
+  type HqChange,
+  type HqMergeRoute,
+} from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
@@ -54,9 +59,16 @@ export function copyStanding(change: {
   readonly accepting: boolean;
   readonly settled: boolean;
   readonly behind?: string | undefined;
+  /** Git judges its head clashes with main: on its Draft's side (HQ's note), or its accepted version's. */
+  readonly clashes?: true | undefined;
 } {
   const moved = change.standing?.change;
+  const draft = change.standing?.draft;
+  const clashes =
+    (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN) ||
+    moved?.kind === "conflict";
   return {
+    ...(clashes ? { clashes: true } : {}),
     ahead: change.standing?.draft != null,
     accepting: change.standing?.draft?.kind === "accepting",
     settled: change.state !== undefined && change.state !== "open",
