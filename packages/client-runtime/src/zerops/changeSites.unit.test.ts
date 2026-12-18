@@ -235,6 +235,36 @@ it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the ca
     expect(links({ draft, change: null })).toMatchObject({ kind: "copy", place: "draft" });
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   for (const said of entryFirst) place(partName(said.part), said.role !== "caller"); →   for (const said of parts) place(partName(said.part), said.role !== "caller");
+it("ZV-FAILENTRY: A failed build's tiles keep the entry part first, a part another part calls after its caller, whatever order HQ recorded the results in; breaks: on a failed build the API's tile jumps ahead of the landing page's", () => {
+  const links = changeCardLinks(
+    {
+      ...change,
+      state: "open",
+      open: null,
+      previewBuild: {
+        ...failedFirstAccept,
+        parts: [
+          { repo: "app", part: "apistage", setup: "api", role: "changed", outcome: "failed" },
+          {
+            repo: "app",
+            part: "webstage",
+            setup: "web",
+            role: "caller",
+            calls: ["apistage"],
+            outcome: "ok",
+          },
+        ],
+      },
+      standing: { draft: { kind: "failed" }, change: null },
+    },
+    recorded,
+    NO_ADDRESS_COMING,
+  );
+  if (links.kind === "none") throw new Error("the card shows nothing");
+  expect(links.parts.map((part) => part.name)).toEqual(["web", "api"]);
+});
+
 /** A dev copy reset to main: it runs for no change, and has since gone to sleep. */
 const resetCopy = Schema.decodeUnknownSync(HqRun)({
   slot: "dev",

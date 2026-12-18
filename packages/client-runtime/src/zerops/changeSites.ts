@@ -347,7 +347,14 @@ function buildTiles(
     if (!tiles.has(name)) tiles.set(name, { key: name, name, changed, mark: "busy" });
   };
   for (const seat of seats) place(seat.name, seat.changed);
-  for (const said of build?.parts ?? []) place(partName(said.part), said.role !== "caller");
+  // The entry part first, as the copy's runs stand: a part another part of the build calls comes
+  // after its caller, whatever order HQ recorded the results in.
+  const parts = build?.parts ?? [];
+  const called = new Set(parts.flatMap((said) => said.calls ?? []));
+  const entryFirst = [...parts].sort(
+    (left, right) => Number(called.has(left.part)) - Number(called.has(right.part)),
+  );
+  for (const said of entryFirst) place(partName(said.part), said.role !== "caller");
   for (const step of build?.steps ?? []) place(partName(step.part), true);
   // Nothing names a part yet: the build stands as its preview.
   if (tiles.size === 0)
