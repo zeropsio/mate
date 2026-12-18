@@ -59,14 +59,13 @@ it("WSA-PRESSNOTSENT: A press answered in the tab because HQ was out of reach is
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { line: CHANGE_PRESS_WORDS.accepted, failed: false }; →       return { line: CHANGE_PRESS_WORDS.accepted, failed: true };
-it("WSA-PRESSSAID: A press HQ accepted, or one the change moved under, is never said as failed; a refusal and an unconfirmed press are; breaks: an Accept that went through reported as HQ could not complete the request", () => {
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { line: CHANGE_PRESS_WORDS.moved, failed: false }; →       return { line: CHANGE_PRESS_WORDS.moved, failed: true };
+it("WSA-PRESSSAID: A press the change moved under is never said as failed; a refusal and an unconfirmed press are; breaks: a press nothing came of because the change moved reported as HQ could not complete the request", () => {
   expect(
     [
-      changePressSaid({ kind: "accepted" }),
       changePressSaid({ kind: "moved" }),
       changePressSaid({ kind: "refused", reason: "revision_conflict" }),
       changePressSaid({ kind: "unanswered", reason: undefined }),
     ].map(({ failed }) => failed),
-  ).toEqual([false, false, true, true]);
+  ).toEqual([false, true, true]);
 });

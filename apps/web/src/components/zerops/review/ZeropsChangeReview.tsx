@@ -680,7 +680,7 @@ export function ChangeReviewView({
   // offers are its presses, so only the record's own state holds them.
   const pressState = props.operation?.stateOf(true);
   const outcome = props.operation?.outcome;
-  // A moved press says so in its own words below; an accepted one is no failure.
+  // A moved press says so in its own words below.
   const said =
     outcome === undefined || outcome.kind === "moved" ? undefined : changePressSaid(outcome);
   const failure =
