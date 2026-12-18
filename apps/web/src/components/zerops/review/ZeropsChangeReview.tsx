@@ -40,11 +40,10 @@ import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMate
 import { useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { DiffStat } from "~/components/ui/diff-stat";
 import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
+import { Stops } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import {
   changePressSaid,
@@ -68,13 +67,15 @@ import { ChangeHeadMeta } from "../addresses/ChangeSiteTiles";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
-import { HeadSeat, WorkPath } from "../process/ChangeCard";
+import { ChangeCardExpanded, HeadSeat, WorkPath } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
+import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
-import { CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
+import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
+import { descriptionPicture, TaskPreviewCard } from "./TaskPreviewCard";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
@@ -86,9 +87,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import { useOpenReview } from "~/zerops/review";
 import type { ReviewFrame } from "./ZeropsReview.logic";
-import { useReviewWide } from "./WorkSheet";
-import { TaskDetailHead } from "./TaskDetailHead";
-import { descriptionPicture, taskDetailHead } from "./taskDetailHead.logic";
+import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
 import { useReviewHold } from "./ZeropsReviewDialog";
 import {
   ReviewFailed,
@@ -933,27 +932,25 @@ export function ChangeReviewView({
         githubRecovery !== undefined ||
         footReconnect !== undefined ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {extraPresses
-            .filter((action) => process === undefined || action.press !== "send-back")
-            .map((action) => (
-              <PressWithSentence
-                disabled={writeDisabled || (action.press === "send-back" && sendingBack !== null)}
-                key={
-                  action.write.kind === "ask-version-merge"
-                    ? `ask:${action.write.userId}`
-                    : action.press
-                }
-                label={action.label}
-                onClick={() =>
-                  action.write.kind === "send-back-draft"
-                    ? setSendingBack(action)
-                    : pressWrite(action)
-                }
-                sentence={action.sentence}
-                size="sm"
-                variant={unmapped && leads(action) ? "primary" : "secondary"}
-              />
-            ))}
+          {extraPresses.map((action) => (
+            <PressWithSentence
+              disabled={writeDisabled || (action.press === "send-back" && sendingBack !== null)}
+              key={
+                action.write.kind === "ask-version-merge"
+                  ? `ask:${action.write.userId}`
+                  : action.press
+              }
+              label={action.label}
+              onClick={() =>
+                action.write.kind === "send-back-draft"
+                  ? setSendingBack(action)
+                  : pressWrite(action)
+              }
+              sentence={action.sentence}
+              size="sm"
+              variant={unmapped && leads(action) ? "primary" : "secondary"}
+            />
+          ))}
           {basePresses.map(({ press, label }, index) => {
             const viewing = press.kind === "view-base";
             return (
@@ -1043,63 +1040,17 @@ export function ChangeReviewView({
       )}
     </>
   );
-  // The task's head: its way as a column of steps, a pill where it stands, its presses in a row.
-  const head =
-    line === undefined && process === undefined
-      ? undefined
-      : taskDetailHead({
-          line,
-          checks: checkRows,
-          steps: verdict.steps,
-          yours: verdict.step.waits,
-        });
-  const sitesNow = process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts);
-  // The first part that opens: what it changed, else its Draft's copy beside an accepted Preview,
-  // else a part it only reaches.
-  const previewAddress = [
-    ...(sitesNow?.changed ?? []),
-    ...(sitesNow?.draft?.changed ?? []),
-    ...(sitesNow?.unchanged ?? []),
-  ].find((part) => part.address !== undefined)?.address;
-  const builtAt = look.version?.acceptedAt ?? look.versions.at(-1)?.acceptedAt;
-  // The task's head always leads with its Preview: its address where one opens, else that none
-  // runs yet.
-  const preview =
-    head === undefined
-      ? undefined
-      : {
-          address:
-            previewAddress === undefined
-              ? undefined
-              : { host: previewAddress.host, url: previewAddress.url },
-          picture: descriptionPicture(look.body),
-          by: `Built by ${mateName}`,
-          at: builtAt,
-          now,
-        };
-  const acceptMerge = head?.acceptMerge;
-  // Beside the row's Discard, the ··· holds Accept and merge; without the head, Drop stays there.
   const menu =
-    head !== undefined
-      ? acceptMerge === undefined
-        ? []
-        : [
-            {
-              label: acceptMerge.label,
-              tip: acceptMerge.tip,
-              onPress: () => onProcessPress(acceptMerge),
-            },
-          ]
-      : offeredDrop === undefined
-        ? []
-        : [
-            {
-              label: offeredDrop.label,
-              tip: offeredDrop.sentence,
-              destructive: true,
-              onPress: () => setConfirmation(offeredDrop),
-            },
-          ];
+    offeredDrop === undefined
+      ? []
+      : [
+          {
+            label: offeredDrop.label,
+            tip: offeredDrop.sentence,
+            destructive: true,
+            onPress: () => setConfirmation(offeredDrop),
+          },
+        ];
   // Where it touches several repositories, its files and history are read one repository at a time.
   const repoChoice =
     props.repoChoice === undefined ? null : (
@@ -1109,15 +1060,8 @@ export function ChangeReviewView({
     );
   const filesSection = (
     <ReviewSection
-      action={
-        readout.filesKnown && readout.files.length > 0 ? (
-          <DiffStat
-            additions={readout.files.reduce((sum, file) => sum + file.additions, 0)}
-            deletions={readout.files.reduce((sum, file) => sum + file.deletions, 0)}
-          />
-        ) : undefined
-      }
       title="Files"
+      count={readout.filesKnown ? String(readout.files.length) : undefined}
       fold={files}
     >
       {repoChoice}
@@ -1154,6 +1098,12 @@ export function ChangeReviewView({
   );
   // A crew's run at work in it: the crew's line under its path, who works and how far, its pieces.
   const crewRun = tellsCrew?.run;
+  // A crew's run that ended in it is its history: its pieces open under the crew's step.
+  const built = process?.crew?.built;
+  const crewBuilt =
+    built === undefined
+      ? undefined
+      : { crew: <CrewBuiltPieces built={built} onClose={props.onClose ?? NOTHING_TO_CLOSE} /> };
   const crewNote =
     crewRun === undefined ? undefined : (
       <CrewInDraftNote onClose={props.onClose ?? NOTHING_TO_CLOSE} run={crewRun} />
@@ -1200,26 +1150,24 @@ export function ChangeReviewView({
     onExpand: frame === "page" ? undefined : sheetWide?.toggle,
     title: look.title,
     titleId: props.titleId,
-    meta:
-      preview?.address !== undefined ? undefined : (
-        <ChangeHeadMeta
-          by={
-            <ChangeBylineMark
-              byline={verdict.byline}
-              className="flex-wrap"
-              face={sources.mate}
-              names="always"
-            />
-          }
-          sites={process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts)}
-        />
-      ),
+    meta: (
+      <ChangeHeadMeta
+        by={
+          <ChangeBylineMark
+            byline={verdict.byline}
+            className="flex-wrap"
+            face={sources.mate}
+            names="always"
+          />
+        }
+        sites={process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts)}
+      />
+    ),
     trail: props.trail,
     walk: props.queue,
   } satisfies WorkCardSheetProps;
   const folds = (
-    // One rule between each fold, as the task's list draws its rows.
-    <div className="grid min-w-0 divide-y divide-rule *:py-2 first:*:pt-0 last:*:pb-0">
+    <>
       <ReviewDescription
         code={repoAt}
         description={look.body}
@@ -1236,13 +1184,7 @@ export function ChangeReviewView({
       {wide ? null : filesSection}
       {checkCount === 0 ? null : (
         <ReviewSection
-          action={
-            <Badge tone={checksPassed ? "success" : "neutral"}>
-              {checksPassed
-                ? `${String(checkCount)}/${String(checkCount)} Passed`
-                : `${String(checkRows.filter((row) => row.glyph === "done").length)}/${String(checkCount)}`}
-            </Badge>
-          }
+          count={checksPassed ? <WorkSheetChecksPassed count={checkCount} /> : String(checkCount)}
           title="Checks"
           fold={checks}
         >
@@ -1253,9 +1195,7 @@ export function ChangeReviewView({
         <ReviewSection
           action={
             // A version picked over the latest: the way back to it.
-            selected === undefined || latest === undefined ? (
-              <Badge count>{look.versions.length}</Badge>
-            ) : (
+            selected === undefined || latest === undefined ? undefined : (
               <Button
                 disabled={props.operation?.changing === true}
                 size="sm"
@@ -1266,11 +1206,7 @@ export function ChangeReviewView({
               </Button>
             )
           }
-          count={
-            selected === undefined || latest === undefined
-              ? undefined
-              : String(look.versions.length)
-          }
+          count={String(look.versions.length)}
           fold={versions}
           title="Versions"
         >
@@ -1316,31 +1252,71 @@ export function ChangeReviewView({
           }}
         />
       )}
-    </div>
+    </>
+  );
+  const cardBody =
+    process === undefined ? (
+      // A moment the card draws no step for keeps HQ's line of stops, with no card to grow.
+      <>
+        {line === undefined ? null : (
+          <Stops at={line.at} labelled pulse={line.pulse} stops={line.stops} tone={line.tone} />
+        )}
+        {note}
+      </>
+    ) : (
+      <ChangeCardExpanded
+        facts={cardFacts}
+        note={note}
+        number={change.number}
+        onFixMain={props.onFixMain}
+        onPress={onProcessPress}
+        pressing={writeDisabled}
+        process={process}
+        reader={reader}
+        steps={(run, yours) => (
+          <ProcessLine
+            onPress={onProcessPress}
+            process={process}
+            reader={reader}
+            run={run}
+            under={crewBuilt}
+            writing={writeDisabled}
+            yours={yours}
+          />
+        )}
+        waits={verdict.step.waits}
+      />
+    );
+  // Every task leads with its Preview, so its work opens in one press from wherever it is read: the
+  // first part that opens (what it changed, its Draft's copy beside an accepted Preview, a part it
+  // only reaches), else that none runs right now.
+  const sitesNow = process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts);
+  const previewAddress = [
+    ...(sitesNow?.changed ?? []),
+    ...(sitesNow?.draft?.changed ?? []),
+    ...(sitesNow?.unchanged ?? []),
+  ].find((part) => part.address !== undefined)?.address;
+  const previewCard = (
+    <TaskPreviewCard
+      address={
+        previewAddress === undefined
+          ? undefined
+          : { host: previewAddress.host, url: previewAddress.url }
+      }
+      at={look.version?.acceptedAt ?? look.versions.at(-1)?.acceptedAt}
+      by={`Built by ${mateName}`}
+      now={now}
+      picture={descriptionPicture(look.body)}
+    />
   );
   return (
     <WorkCardSheet
       {...sheet}
       card={
-        head === undefined ? (
-          note
-        ) : (
-          <>
-            {note}
-            <TaskDetailHead
-              disabled={writeDisabled}
-              head={head}
-              onAskForChange={
-                process === undefined || offeredSendBack === undefined
-                  ? undefined
-                  : () => setSendingBack(offeredSendBack)
-              }
-              onDiscard={offeredDrop === undefined ? undefined : () => setConfirmation(offeredDrop)}
-              onPress={onProcessPress}
-              preview={preview}
-            />
-          </>
-        )
+        <>
+          {previewCard}
+          {cardBody}
+        </>
       }
     >
       {folds}
