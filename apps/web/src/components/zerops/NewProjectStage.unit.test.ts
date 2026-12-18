@@ -1,7 +1,7 @@
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import { act, createElement } from "react";
 import { create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { NewProjectStage } from "./NewProjectStage";
 import type { AccessHeld } from "./projects/ProjectAccessChips";
@@ -9,11 +9,14 @@ import type { NewProjectFormInput } from "./ZeropsNewProjectForm";
 
 let view: ReactTestRenderer | undefined;
 // A touch screen: the page focuses no field, which the renderer has none of.
-beforeEach(() => vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) }));
+const globals = globalThis as Record<string, unknown>;
+beforeEach(() => {
+  globals.window = { matchMedia: () => ({ matches: false }) };
+});
 afterEach(() => {
   act(() => view?.unmount());
   view = undefined;
-  vi.unstubAllGlobals();
+  delete globals.window;
 });
 
 /** What a node says, its own words and its children's. */

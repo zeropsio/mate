@@ -649,6 +649,33 @@ function ArrivalComposition({
       ),
     [mate, onRestartCycle, stoodUp, pacing, restarting, state, pace, tracks],
   );
+  // One headline: the state's words, or, while its progress stands in its place, unseen.
+  const heading = (
+    <h1
+      aria-describedby={spokenSentence.length === 0 ? undefined : sentenceId}
+      aria-live="polite"
+      className={cn(
+        MATE_EMPTY_HEADLINE_CLASS,
+        "text-balance outline-none",
+        // A press's words on a narrow screen wrap to two lines where a stop's take one: the
+        // headline holds two lines' room from the press, set on its last lines, next to its
+        // sentence, so a stop and Try again move nothing.
+        pressed === "" && "max-sm:flex max-sm:min-h-16 max-sm:flex-col max-sm:justify-end",
+      )}
+      ref={headline}
+      tabIndex={-1}
+    >
+      {/* One run of words, set on the room's last lines where it holds more than it says. */}
+      <span ref={setHeadlineWords}>
+        {clauses.map((clause, at) => (
+          <Fragment key={clause}>
+            {at === 0 ? null : " "}
+            <span className="inline-block max-w-full">{clause}</span>
+          </Fragment>
+        ))}
+      </span>
+    </h1>
+  );
   return (
     <div
       // A scrollbar coming as the options unfold takes no width from the stage: nothing moves.
@@ -703,9 +730,7 @@ function ArrivalComposition({
           <>
             {/* Its progress stands in the headline's place; the headline stays, unseen, the page's
                 heading and where focus lands on arrival. */}
-            <h1 className="sr-only" ref={headline} tabIndex={-1}>
-              {clauses.join(" ")}
-            </h1>
+            <div className="sr-only">{heading}</div>
             {notice}
             {progress}
           </>
@@ -722,31 +747,7 @@ function ArrivalComposition({
               id={clauses.join(" ")}
               kind="words"
             >
-              <h1
-                aria-describedby={spokenSentence.length === 0 ? undefined : sentenceId}
-                aria-live="polite"
-                className={cn(
-                  MATE_EMPTY_HEADLINE_CLASS,
-                  "text-balance outline-none",
-                  // A press's words on a narrow screen wrap to two lines where a stop's take one: the
-                  // headline holds two lines' room from the press, set on its last lines, next to its
-                  // sentence, so a stop and Try again move nothing.
-                  pressed === "" &&
-                    "max-sm:flex max-sm:min-h-16 max-sm:flex-col max-sm:justify-end",
-                )}
-                ref={headline}
-                tabIndex={-1}
-              >
-                {/* One run of words, set on the room's last lines where it holds more than it says. */}
-                <span ref={setHeadlineWords}>
-                  {clauses.map((clause, at) => (
-                    <Fragment key={clause}>
-                      {at === 0 ? null : " "}
-                      <span className="inline-block max-w-full">{clause}</span>
-                    </Fragment>
-                  ))}
-                </span>
-              </h1>
+              {heading}
             </ArrivalSwap>
             {spokenSentence.length === 0 ? null : (
               <ArrivalSwap
