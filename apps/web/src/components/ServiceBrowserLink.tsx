@@ -141,21 +141,19 @@ export function ServiceBrowserLink({
     appAddressesOnly,
   });
   // The link's words are the writer's own, often mid-sentence: a Draft that is no longer running
-  // changes where they go (its accepted version) or takes their link away, never what they say.
+  // takes their link away, never what they say.
   if (known?.kind === "unavailable") {
     return <span className={props.className}>{children}</span>;
   }
-  const accepted = known?.kind === "accepted" ? known : undefined;
   return (
     <a
       {...props}
-      href={accepted === undefined ? href : props.href}
+      href={href}
       data-link-destination={destination}
-      data-link-state={accepted === undefined ? undefined : "accepted"}
       onClick={(event) => {
         onClick?.(event);
         if (
-          (!open && accepted === undefined) ||
+          !open ||
           event.defaultPrevented ||
           event.button !== 0 ||
           event.metaKey ||
@@ -165,8 +163,7 @@ export function ServiceBrowserLink({
         )
           return;
         event.preventDefault();
-        if (accepted === undefined) open?.();
-        else accepted.open(event.currentTarget);
+        open();
       }}
     >
       {children}

@@ -23,11 +23,6 @@ export type DraftAddressLink =
       readonly open: () => void;
     }
   | {
-      readonly kind: "accepted";
-      readonly change: DraftAddressChange;
-      readonly open: (from: HTMLElement) => void;
-    }
-  | {
       readonly kind: "unavailable";
       readonly address?: AppAddress;
       readonly change?: undefined;
@@ -47,7 +42,6 @@ export function useDraftAddresses(
   groupId: string | undefined,
   draws: DrawsDraft,
   addresses: ReadonlyArray<AppAddress>,
-  changes: Parameters<typeof draftAddress>[0]["changes"],
   calls: Parameters<typeof handedDraftAddresses>[0],
 ): DraftAddressResolver {
   const openReview = useOpenReview();
@@ -55,17 +49,15 @@ export function useDraftAddresses(
   return useCallback<DraftAddressResolver>(
     (url) => {
       if (threadRef === null || groupId === undefined) return null;
-      const link = draftAddress({ url, groupId, addresses, handovers, changes });
+      const link = draftAddress({ url, groupId, addresses, handovers });
       if (link === undefined) return null;
-      const address = link.kind === "accepted" ? undefined : link.address;
+      const { address } = link;
       const served =
-        link.kind === "accepted"
-          ? link.change
-          : address?.kind === "draft" && address.change !== undefined
-            ? address.change
-            : link.kind === "unavailable"
-              ? link.change
-              : undefined;
+        address?.kind === "draft" && address.change !== undefined
+          ? address.change
+          : link.kind === "unavailable"
+            ? link.change
+            : undefined;
       const change = served === undefined ? undefined : { groupId, number: served.number };
       // A Draft that no longer opens still names its change, whose sheet its token opens.
       const unavailable: DraftAddressLink =
@@ -93,19 +85,10 @@ export function useDraftAddresses(
               }
             : { kind: "unavailable" };
         }
-        case "accepted": {
-          const accepted = { groupId, number: link.change.number };
-          return {
-            kind: "accepted",
-            change: accepted,
-            open: (from) =>
-              openReview({ kind: "change", ...accepted }, { from, version: link.version }),
-          };
-        }
         case "unavailable":
           return unavailable;
       }
     },
-    [addresses, changes, draws, groupId, handovers, openReview, threadRef],
+    [addresses, draws, groupId, handovers, openReview, threadRef],
   );
 }

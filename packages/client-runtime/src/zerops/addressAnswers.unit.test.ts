@@ -262,7 +262,6 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
         groupId: change.appId,
         addresses,
         handovers: new Map(),
-        changes: [change],
       }),
     ).toMatchObject({ kind: "live", href: page });
   }
@@ -312,8 +311,7 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
       url,
       groupId: change.appId,
       addresses,
-      handovers: new Map([[host, [{ change, at: Date.parse(lease.devServersReadAt!) }]]]),
-      changes: [change],
+      handovers: new Map([[host, [{ change }]]]),
     }),
   ).toMatchObject({ kind: "unavailable" });
 });

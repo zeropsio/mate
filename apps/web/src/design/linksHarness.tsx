@@ -75,19 +75,10 @@ const handover = [
     resultText: JSON.stringify({
       pullRequest: contactChange.number,
       pullRequestUrl: changeUrl(HQ, contactChange.appId, contactChange.number),
-      draftUrls: [contactDraftAddress.url],
+      draftCopies: [{ url: contactDraftAddress.url }],
     }),
   },
 ];
-const versions = [
-  { number: 2, acceptedAt: minutesAgo(3) },
-  { number: 1, acceptedAt: minutesAgo(7) },
-].map((version) => ({
-  ...version,
-  heads: { web: "31fa5e93a809158eb315a08cd3820aa1b98c699b" },
-  title: "Add a contact page",
-}));
-const acceptedChanges = [{ ...contactChange, versions }];
 const noAddresses: ReadonlyArray<AppAddress> = [];
 const drawsPublicSite = ({ kind }: { kind: string }) => kind === "browser";
 
@@ -147,7 +138,6 @@ function AddressAnswer({ state }: { state: string }) {
     "group-1",
     drawsPublicSite,
     addresses,
-    freed ? acceptedChanges : undefined,
     live || freed ? handover : [],
   );
   const panels = useRightPanelStore((store) => store.byThreadKey[threadKey]);
@@ -329,10 +319,9 @@ function CarriedAnswer() {
 
 function Harness() {
   const state = new URLSearchParams(location.search).get("state") ?? "default";
-  const [version, setVersion] = useState<number>();
-  const openReview: OpenReview = (target, options) => {
-    if (target.kind === "change" && target.number === contactChange.number)
-      setVersion(options?.version);
+  const [opened, setOpened] = useState(false);
+  const openReview: OpenReview = (target) => {
+    if (target.kind === "change" && target.number === contactChange.number) setOpened(true);
   };
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -350,11 +339,11 @@ function Harness() {
           ) : (
             <AddressAnswer state={state} />
           )}
-          {version === undefined ? null : (
-            <p className="mx-auto max-w-3xl px-8" data-opened-version={version}>
-              Opened change #{contactChange.number}, version {version}
+          {opened ? (
+            <p className="mx-auto max-w-3xl px-8" data-opened-change={contactChange.number}>
+              Opened change #{contactChange.number}
             </p>
-          )}
+          ) : null}
         </div>
       </ReviewContext>
     </div>

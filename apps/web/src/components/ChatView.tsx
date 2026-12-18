@@ -2859,7 +2859,6 @@ function ConversationView(props: ChatViewProps) {
   );
   const {
     addresses: appAddresses,
-    changes: addressChanges,
     browserAddresses,
     read: appAddressesRead,
     from: appAddressesFrom,
@@ -2883,7 +2882,6 @@ function ConversationView(props: ChatViewProps) {
     viewGroupId,
     drawnRightPanel.draws,
     appAddresses,
-    addressChanges,
     zeropsThreadModel.calls,
   );
   const zeropsChrome = resolveZeropsChatChrome(activeThreadRef, {
