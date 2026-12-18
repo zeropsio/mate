@@ -346,6 +346,8 @@ import {
 } from "../state/entities";
 import { environmentShell } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
+import { StoredAttachmentsReader } from "~/assets/MateImages";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { useMatePersona } from "./persona/useMatePersonaAsk";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
@@ -448,6 +450,7 @@ import {
   startNewThreadForProject,
   shouldRefocusComposerOnWindowFocus,
   composerWithWordsBack,
+  type AttachmentBack,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
 import { conversationIsIn } from "./chat/workspaceSnapshotRefresh.logic";
@@ -2183,6 +2186,8 @@ function ConversationView(props: ChatViewProps) {
   // Stop that takes back the words still waiting) goes back after whatever is there, oldest first.
   const sentHereRef = useRef(new Set<string>());
   const takenBackHereRef = useRef(new Set<string>());
+  // What those messages carried, read again from the Mate and attached anew (`StoredAttachmentsReader`).
+  const [attachmentsBack, setAttachmentsBack] = useState<ReadonlyArray<AttachmentBack>>([]);
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     const restored = composerWithWordsBack({
@@ -2193,6 +2198,8 @@ function ConversationView(props: ChatViewProps) {
     });
     if (restored === null) return;
     const { text } = restored;
+    const carried = restored.attachments;
+    if (carried !== undefined) setAttachmentsBack((held) => [...held, ...carried]);
     // The send it began is over: its message is gone, so nothing will acknowledge it.
     if (restored.withdrawn) resetLocalDispatch();
     if (restored.about?.appId !== undefined)
@@ -5984,6 +5991,25 @@ function ConversationView(props: ChatViewProps) {
                               onAction={openAgentAuthDialog}
                             />
                           </div>
+                          {attachmentsBack.length > 0 &&
+                          zeropsFooter !== "held" &&
+                          colleagueReadOnly === null &&
+                          composerPlace === null ? (
+                            <StoredAttachmentsReader
+                              environmentId={environmentId}
+                              attachments={attachmentsBack}
+                              onRead={(files, lost) => {
+                                setAttachmentsBack([]);
+                                if (files.length > 0)
+                                  void composerRef.current?.addDroppedFiles(files);
+                                if (lost.length > 0 && activeThread)
+                                  setThreadError(
+                                    activeThread.id,
+                                    `${lost.join(", ")} could not come back with the words: attach ${oneOrMany(lost.length, "it", "them")} again.`,
+                                  );
+                              }}
+                            />
+                          ) : null}
                           {zeropsFooter === "held" ? (
                             <ComposerRoomHeld draft={zeropsHeldDraft} />
                           ) : colleagueReadOnly !== null ? (

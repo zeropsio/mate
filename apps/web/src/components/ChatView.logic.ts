@@ -3,6 +3,7 @@ import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/error
 import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { SentAsk } from "@t3tools/client-runtime/data";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
+import { messagePictures, pictureWords } from "@t3tools/shared/composerPictures";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { accountMemory } from "../zerops/accountMemory";
 import { continueTooLate } from "../zerops/sendRefusal";
@@ -1301,11 +1302,67 @@ export function turnSendAsk(input: {
 }
 
 /**
+ * A picture or file a taken-back message carried, to be read again and attached anew: a stored
+ * attachment is its message's, and a send claims only fresh uploads.
+ */
+export interface AttachmentBack {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly resource: {
+    readonly _tag: "attachment";
+    readonly attachmentId: string;
+    readonly fileName: string;
+    readonly mimeType: string;
+    readonly occurrenceId?: string;
+  };
+}
+
+/**
+ * A taken-back message as the composer gets it again: its words without the labels the send wrote
+ * for its pictures and files, and those pictures and files, in the order it carried them. A
+ * picture's kept original stays with the message: the picture comes back as it went.
+ */
+export function wordsBackParts(back: Pick<EngineWordsBack, "text" | "attachments">): {
+  readonly words: string;
+  readonly attachments: AttachmentBack[];
+} {
+  const known = back.attachments.flatMap((attachment) =>
+    attachment.type === "image" || attachment.type === "file" ? [attachment] : [],
+  );
+  if (known.length === 0) return { words: back.text, attachments: [] };
+  const originals = new Set(
+    messagePictures(back.text, known).flatMap((picture) =>
+      picture.original === null ? [] : [picture.original],
+    ),
+  );
+  const kept = known.filter((attachment) => !originals.has(attachment));
+  const images = kept.filter((attachment) => attachment.type === "image").length;
+  return {
+    words: pictureWords(back.text, images, kept.length - images),
+    attachments: kept.map((attachment) => ({
+      name: attachment.name,
+      mimeType: attachment.mimeType,
+      resource: {
+        _tag: "attachment",
+        attachmentId: attachment.id,
+        fileName: attachment.name,
+        mimeType: attachment.mimeType,
+        ...(attachment.type === "image" && attachment.asset !== undefined
+          ? { occurrenceId: attachment.asset.id }
+          : {}),
+      },
+    })),
+  };
+}
+
+/**
  * What the composer holds once words went back to it (`engineWordsBack`, oldest first). Each
  * message taken back from here follows what the composer holds, in that order, so several taken
  * back by one Stop read oldest first, as they were sent; a send admission refused goes back only
  * into an empty composer. The sets say which messages are this composer's; each is taken once.
- * `about` is the Draft the newest taken-back message was aimed at. Null: nothing went back here.
+ * `about` is the Draft the newest taken-back message was aimed at.
+ * `attachments`: what they carried, in their order, for the composer to read and attach again.
+ * Null: nothing went back here.
  */
 export function composerWithWordsBack(input: {
   readonly prompt: string;
@@ -1316,23 +1373,32 @@ export function composerWithWordsBack(input: {
   readonly text: string;
   readonly withdrawn: boolean;
   readonly about?: EngineWordsBack["about"];
+  readonly attachments?: ReadonlyArray<AttachmentBack>;
 } | null {
   let text = input.prompt;
   let changed = false;
   let withdrawn = false;
   let about: EngineWordsBack["about"];
+  const attachments: AttachmentBack[] = [];
   for (const back of input.back) {
+    const parts = wordsBackParts(back);
     if (back.withdrawn) {
       if (!input.takenBackHere.delete(back.messageId)) continue;
-      text = text.trim().length === 0 ? back.text : `${text.trimEnd()}\n\n${back.text}`;
+      text = text.trim().length === 0 ? parts.words : `${text.trimEnd()}\n\n${parts.words}`;
       withdrawn = true;
       if (back.about !== undefined) about = back.about;
     } else {
       if (!input.sentHere.delete(back.messageId) || text.length > 0) continue;
-      text = back.text;
+      text = parts.words;
     }
+    attachments.push(...parts.attachments);
     changed = true;
   }
   if (!changed) return null;
-  return about === undefined ? { text, withdrawn } : { text, withdrawn, about };
+  return {
+    text,
+    withdrawn,
+    ...(about === undefined ? {} : { about }),
+    ...(attachments.length === 0 ? {} : { attachments }),
+  };
 }

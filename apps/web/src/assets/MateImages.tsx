@@ -11,7 +11,7 @@ import {
   type MateImageRead,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { imagePresentationsOf } from "./imagePresentation";
 
 export const MateImagesContext = createContext<{
@@ -111,4 +111,72 @@ export function useMateImageDimensions(references: ReadonlyArray<MateImageRefere
   return useAtomValue(
     context === null ? NO_DIMENSIONS : context.store.data.project(mateImageDimensions, references),
   );
+}
+
+type StoredKey = NonNullable<Parameters<typeof useMateImage>[0]>;
+
+/** A stored picture or file to read again: its name and type, and where the Mate holds it. */
+export interface StoredAttachment {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly resource: StoredKey["resource"];
+}
+
+/**
+ * The pictures and files of messages taken back to the composer, read again from the Mate that
+ * holds them, so the composer attaches them anew as a drop would (a stored attachment is its
+ * message's; a send claims only fresh uploads). Renders nothing; once each is read or failed, it
+ * hands the files over in their order with the names of those it could not read.
+ */
+export function StoredAttachmentsReader(props: {
+  readonly environmentId: StoredKey["environmentId"];
+  readonly attachments: ReadonlyArray<StoredAttachment>;
+  readonly onRead: (files: File[], lost: string[]) => void;
+}) {
+  const [reads, setReads] = useState<ReadonlyMap<StoredAttachment, File | null>>(new Map());
+  const settled = useEffectEvent(() => {
+    if (props.attachments.some((attachment) => !reads.has(attachment))) return;
+    const files: File[] = [];
+    const lost: string[] = [];
+    for (const attachment of props.attachments) {
+      const file = reads.get(attachment);
+      if (file) files.push(file);
+      else lost.push(attachment.name);
+    }
+    props.onRead(files, lost);
+  });
+  useEffect(() => settled(), [reads, props.attachments]);
+  return props.attachments.map((attachment, index) => (
+    <StoredAttachmentBytes
+      key={String(index)}
+      environmentId={props.environmentId}
+      attachment={attachment}
+      onSettled={(file) =>
+        setReads((held) => (held.has(attachment) ? held : new Map(held).set(attachment, file)))
+      }
+    />
+  ));
+}
+
+function StoredAttachmentBytes(props: {
+  readonly environmentId: StoredKey["environmentId"];
+  readonly attachment: StoredAttachment;
+  readonly onSettled: (file: File | null) => void;
+}) {
+  const { read } = useMateImage({
+    environmentId: props.environmentId,
+    resource: props.attachment.resource,
+    rendition: "original",
+  });
+  const settle = useEffectEvent((value: typeof read) => {
+    if (value.kind === "ready")
+      props.onSettled(
+        new File([value.blob], props.attachment.name, {
+          type: value.blob.type || props.attachment.mimeType,
+        }),
+      );
+    else if (value.kind === "failed") props.onSettled(null);
+  });
+  useEffect(() => settle(read), [read]);
+  return null;
 }

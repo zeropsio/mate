@@ -1973,6 +1973,7 @@ export function wordsBackOf(
               messageId: personMessageId(item),
               text: item.text,
               withdrawn,
+              attachments: item.attachments,
               ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
                 ? { about: item.from.about }
                 : {}),
