@@ -5,7 +5,7 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
  *
  * Its title names the version; its card is the release's steps (`ProcessLine`), the one timeline:
  * the reader's own block first, holding the values production's vault lacks, a row each, and
- * their press with Another number beside it, or whom the step waits on; then build, deploy,
+ * their press with Change version number beside it, or whom the step waits on; then build, deploy,
  * `v0.1.8 → v0.1.9` at its end, the check and production answering. Pressed, the same steps tick
  * in place, the first saying under it what it added to production's vault, and it ends live, or
  * stopped on the step that stopped with the way out of that failure (S6). A verdict or why is one
@@ -141,6 +141,7 @@ import {
   type GitLink,
 } from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
+import { Separator } from "~/components/ui/separator";
 import {
   useReleaseDeployAnswer,
   useReleaseSheetData,
@@ -1161,6 +1162,32 @@ function ReleaseSheet(props: {
     const live = outcome.kind === "released";
     // The one press the card makes a slide of; any other stands on its step, as in the sheet.
     const slides = offered && presses.some((press) => press.act === "release");
+    // The steps lead, the changes under them past a rule (the card's failed release, 2026-12-18).
+    const stepsShown = props.alone === undefined && !live && !slides;
+    const changesShown = outcome.kind !== "releasing" && props.children !== undefined;
+    const steps = (
+      <ProcessLine
+        needs={props.needs}
+        onPress={onPress}
+        process={process}
+        reader={reader}
+        writing={props.writing}
+        yours={
+          presses.length === 0 ? null : (
+            <>
+              {presses.map((press) => (
+                <StepPress
+                  key={`${press.act}:${press.target ?? ""}`}
+                  onPress={onPress}
+                  press={press}
+                />
+              ))}
+              {props.beside}
+            </>
+          )
+        }
+      />
+    );
     return (
       <ReleaseCardFrame
         foot={
@@ -1194,30 +1221,9 @@ function ReleaseSheet(props: {
               {props.aloneFoot}
             </div>
           )}
-          {outcome.kind === "releasing" ? null : props.children}
-          {props.alone !== undefined || live || slides ? null : (
-            <ProcessLine
-              needs={props.needs}
-              onPress={onPress}
-              process={process}
-              reader={reader}
-              writing={props.writing}
-              yours={
-                presses.length === 0 ? null : (
-                  <>
-                    {presses.map((press) => (
-                      <StepPress
-                        key={`${press.act}:${press.target ?? ""}`}
-                        onPress={onPress}
-                        press={press}
-                      />
-                    ))}
-                    {props.beside}
-                  </>
-                )
-              }
-            />
-          )}
+          {stepsShown ? steps : null}
+          {stepsShown && changesShown ? <Separator /> : null}
+          {changesShown ? props.children : null}
           {slides ? props.needs : null}
           {props.alone !== undefined ? null : foot}
           {slides || outcome.kind === "releasing" ? (

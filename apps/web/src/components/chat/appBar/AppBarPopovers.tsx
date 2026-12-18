@@ -102,7 +102,7 @@ const WORK_COLUMNS = "grid-cols-[auto_minmax(0,1fr)_fit-content(15rem)] gap-x-2.
 export function WorkLead({ row }: { readonly row: MateBarRow }) {
   const tone = row.failed === true ? "failed" : "own";
   return row.number !== undefined ? (
-    <Chip form="change" ink={{ stop: row.stop, tone }}>
+    <Chip form="change" ink={tone}>
       {WORK_CARD_WORDS.number(row.number)}
     </Chip>
   ) : (

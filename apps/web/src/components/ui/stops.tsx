@@ -423,7 +423,15 @@ const TONE_INK = {
   muted: "text-muted-foreground",
 } as const;
 
-/** Share the mark's ink with its change number. */
+/**
+ * A change's number: the secondary ink at every stop, red once it failed (its stop's colour stays
+ * on its mark).
+ */
+export function numberInk(tone: StopGlyphTone = "own"): string {
+  return tone === "failed" ? TONE_INK.failed : TONE_INK.muted;
+}
+
+/** A stop's own ink, for its mark and the words beside it. */
 export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
   return tone === "own" ? STOP_INK[stop] : TONE_INK[tone];
 }

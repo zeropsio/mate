@@ -30,7 +30,7 @@ import { usePersonFace } from "~/zerops/useZeropsMateOwners";
 
 import { GitHubIcon } from "../../Icons";
 import { Meter } from "../../ui/meter";
-import { StopGlyph, stopInk, Stops } from "../../ui/stops";
+import { numberInk, StopGlyph, stopInk, Stops } from "../../ui/stops";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace, PersonAvatar } from "../primitives";
@@ -253,9 +253,7 @@ export function TaskRowState({
         <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={tone} />
       )}
       {phase !== null && showsWorkNumber(phase) && number !== undefined ? (
-        <span className={cn("shrink-0 text-line tabular-nums", stopInk(phase, tone))}>
-          {number}
-        </span>
+        <span className={cn("shrink-0 text-line tabular-nums", numberInk(tone))}>{number}</span>
       ) : null}
       <span className={cn("truncate text-line", phase === null ? undefined : stopInk(phase, tone))}>
         {life.words}

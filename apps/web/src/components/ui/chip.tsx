@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { Badge } from "./badge";
-import { stopInk, type StopGlyphTone, type StopIndex } from "./stops";
+import { numberInk, type StopGlyphTone } from "./stops";
 
 /**
  * What a place or a work holds, said as a short code: a version (`v0.4.1`), the next release with
@@ -12,8 +12,8 @@ import { stopInk, type StopGlyphTone, type StopIndex } from "./stops";
  *
  * - `version`: monospace on a step of the ink; what runs there now.
  * - `next`: a dashed outline, not yet; its count stands inside the outline (`count`).
- * - `change`: a change's number, in the sans figures of the line around it; with `ink`, in its
- *   phase's ink (`stopInk`), as its stop's glyph wears it.
+ * - `change`: a change's number, in the sans figures of the line around it; with `ink`, in the
+ *   secondary ink, red once failed (`numberInk`).
  * - `mark`: what a work is known by before it has a number, a glyph on the number's own ground
  *   and footprint, so the number takes its place without moving what stands beside it.
  * - `muted`: the secondary ink, for what a place runs that is not the subject (a stage in step with
@@ -49,8 +49,8 @@ type ChipProps = Omit<ComponentProps<"span">, "children"> & {
   readonly muted?: boolean;
   /** `lg`: 24 px high, a change's number at the head of its sheet. */
   readonly size?: "md" | "lg";
-  /** The stop a change stands at, and how: its number takes that phase's ink. */
-  readonly ink?: { readonly stop: StopIndex; readonly tone?: StopGlyphTone } | undefined;
+  /** A change's number: how it stands, its ink the secondary one, red once failed. */
+  readonly ink?: StopGlyphTone | undefined;
   /** How many wait for it, inside the outline: only on `next`. */
   readonly count?: number | undefined;
   readonly children: ReactNode;
@@ -71,7 +71,7 @@ function Chip({
       {...props}
       className={cn(
         chipVariants({ form, muted, size }),
-        ink === undefined ? null : stopInk(ink.stop, ink.tone),
+        ink === undefined ? null : numberInk(ink),
         className,
       )}
       data-form={form}

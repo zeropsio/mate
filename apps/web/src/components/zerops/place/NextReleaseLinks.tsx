@@ -20,7 +20,6 @@ import {
 import {
   LINK_WORDS,
   matePreviewWords,
-  PLACE_STOP,
   PLACE_WORDS,
   WORK_CARD_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -181,7 +180,7 @@ export function NextReleaseStandingWords({
 /** A change a release carries, by its `#N` in Merged's ink: how every release surface leads with it. */
 export function ReleaseChangeChip({ number }: { readonly number: number }) {
   return (
-    <Chip form="change" ink={{ stop: PLACE_STOP.stage }}>
+    <Chip form="change" ink="own">
       {WORK_CARD_WORDS.number(number)}
     </Chip>
   );

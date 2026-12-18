@@ -535,7 +535,7 @@ function WaitingRow({
                 {row.mark?.number === undefined ? (
                   leadOf(item)
                 ) : (
-                  <Chip form="change" ink={{ stop: row.mark.phase, tone: row.mark.tone }}>
+                  <Chip form="change" ink={row.mark.tone}>
                     {WORK_CARD_WORDS.number(row.mark.number)}
                   </Chip>
                 )}

@@ -41,7 +41,7 @@ export const RELEASE_CARD_WORDS = {
     `${countWords(changes, "change")} shipped in release ${tag}`,
   /** A release that is neither offered nor live: what it carries. */
   carried: (changes: number, tag: string) => `${countWords(changes, "change")} in ${tag}`,
-  slide: "slide to release",
+  slide: (tag: string) => `slide to release ${tag}`,
   slideSaid: (tag: string) => `Slide to release ${tag} to production`,
   busy: "Releasing…",
   all: "Show all releases",
@@ -185,7 +185,7 @@ export function ReleaseSlide({
         held={held}
         label={RELEASE_CARD_WORDS.slideSaid(tag)}
         onGo={onRelease}
-        words={RELEASE_CARD_WORDS.slide}
+        words={RELEASE_CARD_WORDS.slide(tag)}
       />
       {beside == null ? null : <div className="flex justify-center">{beside}</div>}
     </div>
