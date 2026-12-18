@@ -1,7 +1,3 @@
-import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import { changeWorkKey } from "@t3tools/client-runtime/data";
-import type { HqWorkAsk } from "@t3tools/shared/hqWork";
-
 /**
  * The kit on the design harness's own page, where no app runs: the components and the harness's
  * pages as flows, its view in the address like `/kit`'s. Fixtures only: no account, no Mate.
@@ -82,25 +78,4 @@ export function mountHarnessKit() {
       </StrictMode>,
     );
   }
-}
-
-export interface StandingScenario {
-  readonly label: string;
-  readonly changes: ReadonlyArray<MateFlowChange>;
-  readonly mateName?: string;
-  readonly viewerUserId?: string;
-  /** Who owns the Mate: Dana unless named; null for an automated Mate, which no person owns. */
-  readonly ownerUserId?: string | null;
-  readonly related?: ReadonlyArray<MateFlowChange>;
-}
-export function fixtureWorkAsks(
-  changes: ReadonlyArray<MateFlowChange>,
-): ReadonlyMap<string, HqWorkAsk> {
-  return new Map(
-    changes.flatMap((change) =>
-      change.asks === true
-        ? [[changeWorkKey(change.number), { kind: "review", since: change.updatedAt }]]
-        : [],
-    ),
-  );
 }

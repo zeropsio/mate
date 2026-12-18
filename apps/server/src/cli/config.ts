@@ -218,11 +218,6 @@ export interface CliAuthLocationFlags {
   readonly devUrl?: Option.Option<URL>;
 }
 
-export const sharedServerLocationFlags = {
-  baseDir: baseDirFlag,
-  devUrl: devUrlFlag,
-} as const;
-
 export const projectLocationFlags = {
   baseDir: baseDirFlag,
 } as const;

@@ -1,5 +1,5 @@
 import type { PlaceAddressesView } from "~/zerops/usePlaceAddresses";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
 /**
@@ -40,26 +40,5 @@ export function StopPublicAccessStatus({
         </Button>
       ) : null}
     </Text>
-  );
-}
-
-export function StopPublicAccessLinks({ access }: { readonly access: PlaceAddressesView }) {
-  if (!access.bound) return null;
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <StopPublicAccessStatus access={access} />
-      {access.addresses
-        .filter(({ state }) => state === "live")
-        .map((route) => (
-          <span className="flex min-w-0 text-caption" key={route.url}>
-            <InlineButton
-              className="min-w-0 shrink"
-              render={<a href={route.url} rel="noreferrer" target="_blank" />}
-            >
-              <span className="truncate">{route.host}</span>
-            </InlineButton>
-          </span>
-        ))}
-    </div>
   );
 }

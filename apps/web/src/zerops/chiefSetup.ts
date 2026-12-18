@@ -25,7 +25,7 @@ import { onAccountLifetimeClose } from "./accountLifetime";
 import { chiefNames, chiefSetupEntry, chiefSetupLine } from "@t3tools/client-runtime/zerops/chief";
 import { beginCreation, dismissCreation, tryCreationAgain, useCreation } from "./creations";
 import type { NewProjectAsk } from "./newProjectBirth";
-import { useHqOwnChief, useOwnChief } from "./ownChief";
+import { useOwnChief } from "./ownChief";
 import { useOrgOffers } from "./useHqOffers";
 import { useCreateBirth } from "./useRunNewProject";
 import { useZeropsSession } from "./ZeropsSessionProvider";
@@ -87,7 +87,7 @@ export function useChiefSetup(): ChiefSetupState {
  * offered none.
  */
 export function useChiefSetupEntry(): boolean {
-  const own = useHqOwnChief();
+  const own = useOwnChief();
   const { setup } = useChiefSetup();
   const offered = useRoleOffers().setUpChief;
   const birth = useOwnChiefBirth();

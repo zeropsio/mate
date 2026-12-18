@@ -323,12 +323,6 @@ const unmatched = (
   return additions;
 };
 
-/** Metadata edits cannot buy another identity or another occurrence of the same identity. */
-export const ratchetAdditions = (
-  entries: ReadonlyArray<ExceptionEntry>,
-  baseline: ReadonlyArray<ExceptionEntry>,
-): ReadonlyArray<string> => unmatched(entries, baseline).map(formatAddition);
-
 /**
  * The additions a landing makes to a ledger, less the exceptions that only moved: an entry that left one
  * path and an entry that arrived at another with the same kind and fingerprint are one exception whose

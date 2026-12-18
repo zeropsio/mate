@@ -100,8 +100,6 @@ export const MIGRATIONS = {
   },
 } as const satisfies Record<string, { readonly by: string; readonly end: string }>;
 
-export type MigrationId = keyof typeof MIGRATIONS;
-
 /** The migrations whose day has come on `today` (YYYY-MM-DD). */
 export const endedMigrations = (today: string): ReadonlyArray<string> =>
   Object.entries(MIGRATIONS)

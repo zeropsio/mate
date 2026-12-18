@@ -21,14 +21,11 @@ export function useOwnChief(): OwnChief {
   return useAtomValue(ownChiefAtom);
 }
 
-/** Setup and the header share current source evidence; browser memory grants no Chief. */
-export const useHqOwnChief = useOwnChief;
-
 /**
  * The Chief the menu's top row paints: HQ's word once it has said, and until then the one the last
  * visit had it say for this organization, so a reload's first frame names the row it will keep.
  * A remembered Chief is a label only: it offers no setup, opens nothing of its own and grants
- * nothing (`useHqOwnChief` stays the evidence).
+ * nothing (`useOwnChief` stays the evidence).
  *
  * It is written under the organization the data account answered for (HQ's navigation says whose
  * it is, read from the same account as the Chief), never

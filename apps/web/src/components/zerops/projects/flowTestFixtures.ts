@@ -60,7 +60,6 @@ function groupOf(items: ReadonlyArray<Item>): CanonicalGroup {
 }
 export const STAGE = item("fixture-stage", placed("aaa", "sm-fixture", "stage"), false);
 export const PROD = item("fixture-prod", placed("aaa", "sm-fixture", "production"), false);
-export const UMA = item("uma-dev", placed("bbb", "hokuspokus"));
 
 export function entry(
   members: ReadonlyArray<Item>,
