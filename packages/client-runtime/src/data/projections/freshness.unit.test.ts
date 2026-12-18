@@ -103,3 +103,30 @@ it("PJ-RETRYSTEADY: A link that failed is catching up through each attempt it ma
     again: scopeFreshness(reads, scope).reconnecting,
   }).toEqual({ first: false, failed: true, again: true });
 });
+
+// witness: packages/client-runtime/src/data/projections/freshness.ts | if (stream.fault?.code === "reload_required") return "refused"; →
+it("PJ-RELOADNOTSIGNIN: A scope HQ refused because this web is older than it serves reads as not read, never as a session to sign in again; any other definitive refusal still does; breaks: a tab on an outdated web is told to sign in again", () => {
+  const link = linkKeys.hq(ORG);
+  const scope = hqAppsScope(ORG);
+  const refusedWith = (code: string | undefined) =>
+    scopeFreshness(
+      readsOfState(
+        apply(emptyAccount, [
+          event(link, { kind: "demand", demanded: true }),
+          event(scope, { kind: "demand", demanded: true }),
+          event(link, {
+            kind: "fault",
+            fault: {
+              outcome: "definitive-refusal",
+              ...(code === undefined ? {} : { code }),
+              message: "refused",
+            },
+            jitter: 0,
+          }),
+        ]),
+      ),
+      scope,
+    ).unavailableReason;
+  expect(refusedWith("reload_required")).toBe("refused");
+  expect(refusedWith(undefined)).toBe("expired-session");
+});

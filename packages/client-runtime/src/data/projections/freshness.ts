@@ -58,7 +58,13 @@ export function scopeSlow(read: ProjectionReads, scope: ScopeKey): boolean {
   );
 }
 
-function refusalReason(stream: StreamState): UnavailableReason {
+/**
+ * Why a refused stream gives nothing: HQ's denial, a session that ended, or anything else. HQ's
+ * "reload required" (a web older than it serves) is no sign-in matter: the page's new-version
+ * notice says what to do, so it reads as not read.
+ */
+export function refusalReason(stream: StreamState): UnavailableReason {
+  if (stream.fault?.code === "reload_required") return "refused";
   switch (stream.fault?.outcome) {
     case "authoritative-denial":
       return "forbidden";

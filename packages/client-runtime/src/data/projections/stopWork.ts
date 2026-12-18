@@ -13,6 +13,7 @@
 import { processEnded } from "../../zerops/platformStatus.ts";
 import { runningScope } from "../families/process.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
+import { refusalReason } from "./freshness.ts";
 import { activeVersionsOf } from "./versionSource.ts";
 import type { EndedBuild, StopBuild, StopWork, WorkSource } from "../../zerops/flow/stopWork.ts";
 import type { VersionValue } from "../../zerops/serviceVersion.ts";
@@ -29,18 +30,6 @@ export interface StopWorkKey {
 }
 
 const CATCHING_UP: ReadonlySet<StreamState["phase"]> = new Set(["recovering", "reauthenticating"]);
-
-function refusalReason(stream: StreamState): "expired-session" | "forbidden" | "refused" {
-  switch (stream.fault?.outcome) {
-    case "authoritative-denial":
-      return "forbidden";
-    case "definitive-refusal":
-    case "recoverable-session":
-      return "expired-session";
-    default:
-      return "refused";
-  }
-}
 
 function sourceOf(read: ProjectionReads, orgId: string, projectId: string): WorkSource {
   const link = read.stream(linkKeys.zerops(orgId));
