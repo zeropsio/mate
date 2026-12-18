@@ -25,9 +25,11 @@
   part's values point at: the parts a person opens it through. They differ from the application's
   front door, below, which opens a change first whenever the change affects it, so a two-way pair
   (a storefront and its api naming each other) opens at the front door. A change's **Open** is the
-  one place that runs its code now, at that first part: its Draft's dev copy before Accept and after newer work, its preview after a passing
-  Accept; none once it is merged or closed, and none while that place builds. Main's previews show
-  only at the Mate's level.
+  one place that runs its code now, at that first part: its Draft's dev copies before Accept and
+  after newer work, its preview after a passing Accept; none once it is merged or closed, and none
+  while that place builds. The change's card lists every affected part with an address there as
+  its links, each marked as changed by the change or come along unchanged (a caller). Main's
+  previews show only at the Mate's level.
 - **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Drafts, its
   changes' previews and its main's previews. Work moves Dev → Stage → Production.
 - A **dev pool** is the Zerops Swarm service a part's development runs in, beside the part's stage.
