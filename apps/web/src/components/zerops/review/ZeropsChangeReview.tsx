@@ -21,6 +21,7 @@ import {
   type ChangeSheetSideAsk,
   type ChangeSheetTarget,
 } from "~/zerops/useChangeSheet";
+import { useOpenNextRelease } from "~/zerops/putLive";
 import {
   BASE_NOTE_WORDS,
   type BaseNote,
@@ -76,13 +77,12 @@ import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
-import { stepPressOpens, stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
+import { stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
 import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gitMirror.logic";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
-import { useOpenReview } from "~/zerops/review";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
 import { useReviewHold } from "./ZeropsReviewDialog";
@@ -563,7 +563,7 @@ export function ChangeReviewView({
   const now = props.now ?? clock;
   const timeOf = useSheetClock();
   const navigate = useNavigate();
-  const openReview = useOpenReview();
+  const openNextRelease = useOpenNextRelease(detail?.change.appId ?? props.known?.appId ?? "");
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
   // Send back's note field: open once its press is pressed, closed again by Cancel or the send. It
   // holds the offer as it stood when pressed, so a send names the revision the person read, and a
@@ -772,9 +772,9 @@ export function ChangeReviewView({
   const selected = props.selectedVersion;
   const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
   const onProcessPress = (press: ProcessPress) => {
-    const opens = stepPressOpens(press.act, change.appId);
-    if (opens !== undefined) {
-      openReview(opens);
+    // Its way to its users: Put it live while the application has no production, else its release.
+    if (press.act === "open-release") {
+      openNextRelease();
       return;
     }
     // Telling the crew writes nothing to HQ: it opens the crew's own tell field.

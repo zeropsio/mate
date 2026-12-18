@@ -13,6 +13,7 @@
  * (`piece`), named after the builder who built it, its steps in its side panel.
  */
 import { useNowMs } from "~/zerops/useNowMs";
+import { useOpenNextRelease } from "~/zerops/putLive";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import {
   mainPreviewBuilding,
@@ -36,7 +37,6 @@ import type {
   ProcessPress,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { stepPressOpens } from "@t3tools/client-runtime/zerops/work/sheetPresses";
 import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
@@ -245,6 +245,7 @@ function useChangePresses({
   const { link } = change;
   const target = targetOf(change);
   const openReview = useOpenReview();
+  const openNextRelease = useOpenNextRelease(link.appId);
   const askMate = useAskMate();
   const navigate = useNavigate();
   const mateSettings = useMateSettingsLocation(link.appId, mateProjectId);
@@ -319,8 +320,8 @@ function useChangePresses({
     UNREAD_REPOSITORIES,
   );
   const onAct = (act: ProcessPress["act"]) => {
-    const opens = stepPressOpens(act, link.appId);
-    if (opens !== undefined) return openReview(opens);
+    // Its way to its users: Put it live while the application has no production, else its release.
+    if (act === "open-release") return openNextRelease();
     if (act === "ask-to-change") {
       write(act);
       return askAbout();

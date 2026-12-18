@@ -93,7 +93,7 @@ export function useProductionSlot(
  * The one press of every door to the application's next release (`nextReleaseDoor`): Put it live
  * while it has no production, else the release's sheet, from the element pressed.
  */
-export function useOpenNextRelease(groupId: string): (from: HTMLElement) => void {
+export function useOpenNextRelease(groupId: string): (from?: HTMLElement) => void {
   const release = useProjectRelease(groupId);
   const openPutLive = useOpenPutLive();
   const openReview = useOpenReview();

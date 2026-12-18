@@ -10,7 +10,7 @@ import {
   type ReleaseProcess,
   type WorkProcess,
 } from "./processSteps.ts";
-import { sheetFootPresses, stepPressOpens } from "./sheetPresses.ts";
+import { sheetFootPresses } from "./sheetPresses.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
@@ -123,8 +123,8 @@ it("WSA101: Merged work ends in a link to the release that will carry it, carryi
   expect(merged({ tag: "v0.4.2", state: "failed" })).not.toMatchObject({ word: undefined });
 });
 
-// witness: packages/client-runtime/src/zerops/work/sheetPresses.ts | return act === "open-release" ? { kind: "release", groupId: appId } : undefined; → return act === "open-site" ? { kind: "release", groupId: appId } : undefined;
-it("WSA-GOESOUT: Merged work's Goes out in ‹tag› opens its application's next release, the same from its card and its sheet; breaks: the underlined line looks pressable and does nothing, or opens the change again", () => {
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | press: { act: "open-release", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" }, → press: { act: "open-site", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" },
+it("WSA-GOESOUT: Merged work's Goes out in ‹tag› is the press to its application's next release, the one the card and the sheet open through the next release's door; breaks: the underlined line looks pressable and does nothing, or opens the change again", () => {
   const link = processSteps(
     {
       process: "work",
@@ -138,7 +138,7 @@ it("WSA-GOESOUT: Merged work's Goes out in ‹tag› opens its application's nex
     reader(dana),
   ).steps.at(-1);
   if (link?.kind !== "link") throw new Error("no release link");
-  expect(stepPressOpens(link.press.act, "app-1")).toEqual({ kind: "release", groupId: "app-1" });
+  expect(link.press.act).toBe("open-release");
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (release.failedYours === true) →       if (release.released !== undefined)
