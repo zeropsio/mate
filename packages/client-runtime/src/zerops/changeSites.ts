@@ -24,7 +24,7 @@ import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
 import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
-import { previewCheckRuns } from "./work/workStep.ts";
+import { previewCheckRuns, previewFailureKept } from "./work/workStep.ts";
 
 /** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
 export type ChangePartMark = "running" | "asleep" | "busy" | "failed" | "unknown";
@@ -312,6 +312,7 @@ export type ChangeCardLinks =
   | { readonly kind: "none" };
 
 const NO_LINKS: ChangeCardLinks = { kind: "none" };
+const OFF = { mark: "unknown" } as const;
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
 
@@ -333,8 +334,8 @@ function buildPartStanding(
 
 /**
  * The parts of a build, each once in order: the copy's tiles it keeps the seats of (`seats`), then
- * each part its result or its steps name. A part nothing says of yet builds while the build runs,
- * and rests where it ended.
+ * each part its result or its steps name. A part nothing says of yet builds while the build runs;
+ * once it failed, every part but the one that did not build is off.
  */
 function buildTiles(
   build: PreviewBuild | undefined,
@@ -366,7 +367,8 @@ function buildTiles(
     const standing =
       build === undefined || host === undefined ? undefined : buildPartStanding(build, host);
     const { words: _words, ...bare } = tile;
-    return { ...bare, ...(standing ?? { mark: running ? "busy" : "unknown" }) };
+    if (!running) return { ...bare, ...(standing?.mark === "failed" ? standing : OFF) };
+    return { ...bare, ...(standing ?? { mark: "busy" }) };
   });
 }
 
@@ -407,17 +409,29 @@ export function changeCardLinks(
     };
   })();
   const buildVersion = build?.version ?? accepted;
+  // The version a build makes: a Rebuild's own, an Accept's the next after the accepted one.
+  const builds =
+    build?.origin === "rebuild" && buildVersion !== undefined
+      ? buildVersion
+      : accepted === undefined
+        ? 1
+        : accepted + 1;
   if (previewCheckRuns(change))
     return {
       kind: "building",
       place: "preview",
       parts: buildTiles(build, copy?.parts ?? [], true),
-      ...(build?.origin === "rebuild" && buildVersion !== undefined
-        ? { version: buildVersion }
-        : accepted === undefined
-          ? { version: 1 }
-          : { version: accepted + 1 }),
+      version: builds,
     };
+  // A failed build whose Accept HQ keeps outranks every copy, the Mate's repair in a new dev copy
+  // included: its parts are the build's own.
+  const failed = (): ChangeCardLinks => ({
+    kind: "failed",
+    place: "preview",
+    parts: buildTiles(build, [], false),
+    version: builds,
+  });
+  if (previewFailureKept(change)) return failed();
   const version = (at: "draft" | "preview") =>
     at === "preview"
       ? accepted === undefined
@@ -426,16 +440,11 @@ export function changeCardLinks(
       : accepted === undefined
         ? {}
         : { version: accepted + 1 };
-  // A copy with an address outranks a failed build; a failed build, a copy with none.
+  // Once HQ hands the Draft back, a copy with an address outranks the failed build; the failed
+  // build, a copy with none.
   if (copy?.addressed === true)
     return { kind: "copy", place: copy.place, parts: copy.parts, ...version(copy.place) };
-  if (build?.state === "failed")
-    return {
-      kind: "failed",
-      place: "preview",
-      parts: buildTiles(build, copy?.parts ?? [], false),
-      ...(buildVersion === undefined ? {} : { version: buildVersion }),
-    };
+  if (build?.state === "failed") return failed();
   if (copy === undefined || copy.parts.length === 0) return NO_LINKS;
   return { kind: "copy", place: copy.place, parts: copy.parts, ...version(copy.place) };
 }

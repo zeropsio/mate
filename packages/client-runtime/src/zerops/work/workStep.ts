@@ -62,6 +62,27 @@ export function previewCheckRuns(change: {
 }
 
 /**
+ * Whether its Preview build failed and HQ keeps its Accept (_A failed build keeps the Accept_): the
+ * failure is the Mate's to repair until HQ hands the Draft back to a person, `ready` (the kept Accept
+ * ended, or a carried one was refused), stopped by the rule, or blocked.
+ */
+export function previewFailureKept(change: {
+  readonly standing?:
+    | { readonly draft?: { readonly kind: string } | null | undefined }
+    | null
+    | undefined;
+  readonly previewBuild?: Pick<NonNullable<HqChange["previewBuild"]>, "state"> | undefined;
+}): boolean {
+  const kind = change.standing?.draft?.kind;
+  return (
+    change.previewBuild?.state === "failed" &&
+    kind !== "ready" &&
+    kind !== "rule-stopped" &&
+    kind !== "blocked"
+  );
+}
+
+/**
  * How an accepted change's Preview and Draft stand, as the address menu, the Browser and its card's
  * links say them: its Draft is newer than the accepted version where HQ stands it again, its Accept
  * is being taken while HQ stands it accepting, its Preview is behind main in the repository whose

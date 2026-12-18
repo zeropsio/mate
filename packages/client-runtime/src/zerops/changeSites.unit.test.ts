@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
+  cardLinksLead,
   changeCardLinks,
   openCopyAt,
   mainPreviewBuilds,
@@ -100,7 +101,7 @@ const webUnaddressed = runs.map((run) =>
 );
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |       parts: (linked.length > 0 ? linked : matched).map(({ said, run }) => →       parts: matched.map(({ said, run }) =>
-it("ZV-CARDLINKS: A change's card links every part of its open copy that has an address, in the report's order with its entry part first, each marked changed or unchanged; while none has one, each part in its state; while its preview builds, each part keeps its seat, building, with each part its build names; after a failed build each part again, the one that did not build saying so; none once merged; breaks: the card shows one link of several, a caller reads as changed, a part with no address takes a link's seat, or the tiles jump to one as the build starts", () => {
+it("ZV-CARDLINKS: A change's card links every part of its open copy that has an address, in the report's order with its entry part first, each marked changed or unchanged; while none has one, each part in its state; while its preview builds, each part keeps its seat, building, with each part its build names; after a failed build each part of the build, the one that did not build saying so; none once merged; breaks: the card shows one link of several, a caller reads as changed, a part with no address takes a link's seat, or the tiles jump to one as the build starts", () => {
   const open = "open" as const;
   expect(cardLinks({ state: open, open: offering("preview") })).toEqual([
     "copy",
@@ -159,15 +160,52 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
         steps: [{ part: "apistage", phase: "build", state: "failed" }],
       },
     }),
-  ).toEqual([
-    "failed",
-    "preview",
-    [
-      ["web", false, "unknown", undefined],
-      ["api", true, "failed", undefined],
-    ],
-  ]);
+  ).toEqual(["failed", "preview", [["api", true, "failed", undefined]]]);
   expect(cardLinks({ state: "merged", open: null })).toBe("none");
+});
+
+/** A first Accept whose build failed at api, as HQ records its parts: web, its caller, built. */
+const failedFirstAccept = {
+  ...acceptingPreviewBuild,
+  state: "failed",
+  steps: [],
+  parts: [
+    { repo: "app", part: "webstage", setup: "web", role: "caller", outcome: "ok" },
+    { repo: "app", part: "apistage", setup: "api", role: "changed", outcome: "failed" },
+  ],
+} as const satisfies NonNullable<HqChange["previewBuild"]>;
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | if (previewFailureKept(change)) return failed(); → if (false) return failed();
+it("ZV-KEPTFAIL: While HQ keeps a failed first Accept, the card stands at the build that failed, Preview · version 1, its parts the build's, the one that did not build saying so and the rest off, even while the Mate repairs it in a dev copy with an address; once HQ hands the Draft back, the card opens that copy; breaks: the Mate's repair copy hides the failed build, or the card offers parts the build never ran", () => {
+  // HQ's shape: its previews stopped, `open` names the Mate's repair dev copy, which has an address.
+  const repairing = [
+    ...recorded.filter((run) => !(run.slot === "preview" && run.change === change.number)),
+    { ...devCopy, state: "running" as const },
+  ];
+  const links = (draft: HqChange["standing"]) =>
+    changeCardLinks(
+      {
+        ...change,
+        acceptedVersion: undefined,
+        state: "open",
+        open: openOf("dev", repairing),
+        previewBuild: failedFirstAccept,
+        standing: draft,
+      },
+      repairing,
+      NO_ADDRESS_COMING,
+    );
+  const kept = links({ draft: { kind: "working" }, change: null });
+  if (kept.kind === "none") throw new Error("the card shows nothing");
+  expect([kept.kind, cardLinksLead(kept, "Lark")]).toEqual(["failed", "Preview · version 1"]);
+  expect(kept.parts.map((part) => [part.name, part.changed, part.mark, part.words])).toEqual([
+    ["web", false, "unknown", undefined],
+    ["api", true, "failed", "Didn't build"],
+  ]);
+  expect(links({ draft: { kind: "ready", note: "after failure" }, change: null })).toMatchObject({
+    kind: "copy",
+    place: "draft",
+  });
 });
 
 /** A dev copy reset to main: it runs for no change, and has since gone to sleep. */
