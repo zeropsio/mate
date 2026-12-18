@@ -346,7 +346,7 @@ function CrewAskCard({
       crewCardWrite(crew.status) === "named"
         ? (await commands.writeFiles(files)) && (await commands.send(plan.apply)) !== null
         : (await commands.createCrew(files, undefined, plan.apply)) !== null;
-    if (!created) setRefused(crewPressFailedWords(commands.lastFailure(), mateName));
+    if (!created) setRefused(crewPressFailedWords(commands.lastFailure()));
   };
 
   /**
@@ -369,7 +369,7 @@ function CrewAskCard({
           ? await commands.writeFiles(files)
           : (await commands.writeNewCrew(files)) !== null;
       if (!written) {
-        setRefused(crewPressFailedWords(commands.lastFailure(), mateName));
+        setRefused(crewPressFailedWords(commands.lastFailure()));
         return;
       }
     }
@@ -398,7 +398,7 @@ function CrewAskCard({
         // The lead is told to plan it as the run begins: now, or once the crew at work is done.
         goal: goal.title,
       })) !== null;
-    if (!started) setRefused(crewPressFailedWords(commands.lastFailure(), mateName));
+    if (!started) setRefused(crewPressFailedWords(commands.lastFailure()));
   };
 
   /** A copy that could not be made: the Mate is asked to fix it, in this conversation. */

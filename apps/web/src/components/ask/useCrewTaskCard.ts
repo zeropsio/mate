@@ -180,7 +180,7 @@ export function useCrewRunOffer({
         // The lead is told to plan it as the run begins: now, or once the crew at work is done.
         goal: brief.title,
       })) !== null;
-    if (!started) setPressed({ refused: crewPressFailedWords(commands.lastFailure(), mateName) });
+    if (!started) setPressed({ refused: crewPressFailedWords(commands.lastFailure()) });
   };
   const closed = where?.closed === true;
   const proposal: CrewProposal | null =

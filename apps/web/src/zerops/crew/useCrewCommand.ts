@@ -16,8 +16,7 @@ import type { MateCrewmate } from "@t3tools/shared/crewHome";
  * until the next request or for {@link CREW_FAILURE_SHOWN_MS}, whichever comes
  * first: a refusal is news about a press, not a state of the crew.
  */
-import { CREW_TASK_WORDS, crewRefusalSentence } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
+import { crewRefusalSentence } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -54,32 +53,9 @@ export function crewFailureSentence(cause: unknown): string {
 export interface CrewFailureCause {
   readonly reason: CrewRefusalReason | null;
   readonly detail: string | null;
-  /** A Mate not yet updated refused it before its crew saw it (`crewStartNeedsUpdate`). */
-  readonly needsUpdate?: true;
-}
-
-/**
- * The start fields this client stopped sending when crew runs lost their spend and time limits and
- * the lead's ask became the crew's setting. A Mate whose release predates that still requires them.
- */
-const REMOVED_START_FIELDS = ["budgetUsd", "timeLimitHours", "leadMayStart"] as const;
-
-/**
- * A Mate not yet updated refused a start in its command decoder, before any crew saw it: its RPC
- * answers with a defect, the decoder's own text naming a removed start field as missing (`Missing
- * key at ["start"]["options"]["budgetUsd"]`). No crew refusal and no lost answer reads that way.
- * It holds until every Mate has taken the release that dropped them, which each takes when idle.
- */
-function crewStartNeedsUpdate(cause: unknown): boolean {
-  return (
-    typeof cause === "string" &&
-    cause.includes("Missing key") &&
-    REMOVED_START_FIELDS.some((field) => cause.includes(`["${field}"]`))
-  );
 }
 
 export function crewFailureCauseOf(cause: unknown): CrewFailureCause {
-  if (crewStartNeedsUpdate(cause)) return { reason: null, detail: null, needsUpdate: true };
   return isCrewCommandError(cause)
     ? { reason: cause.reason, detail: cause.detail }
     : { reason: null, detail: pressFailureWords(cause) };
@@ -169,17 +145,12 @@ const CREW_PRESS_CUT =
   "The Mate restarted or went away before it answered. Check the crew's line, then press again.";
 
 /**
- * Why a crew press did not take, in words beside it: the crew's refusal, that the Mate needs its
- * update before it starts this, or — with no answer at all — that the Mate restarted or went away
- * before it answered. Never nothing, never a decoder's text. `mateName` names the Mate in the
- * update's words, which only a start meets.
+ * Why a crew press did not take, in words beside it: the crew's refusal, or — with no answer at
+ * all — that the Mate restarted or went away before it answered. Never nothing, never a decoder's
+ * text.
  */
-export function crewPressFailedWords(
-  failure: CrewFailureCause | null,
-  mateName: string = MATE_WORD,
-): string {
+export function crewPressFailedWords(failure: CrewFailureCause | null): string {
   if (failure === null) return CREW_PRESS_CUT;
-  if (failure.needsUpdate === true) return CREW_TASK_WORDS.needsUpdate(mateName);
   return failure.reason === null
     ? (failure.detail ?? CREW_PRESS_CUT)
     : crewRefusalSentence(failure.reason, failure.detail);
@@ -372,11 +343,11 @@ export function useCrewCommand(
             () => runCommand({ environmentId, input }),
             origin ?? null,
           );
-          // Refused only by the crew's own refusal (a reason), or by a Mate whose decoder never
-          // took the Apply: any other failure may have come after the Mate made the crew.
+          // Refused only by the crew's own refusal (a reason): any other failure may have come
+          // after the Mate made the crew.
           if (applied.ok) return "made";
           const cause = lastCause.current;
-          return cause?.reason == null && cause?.needsUpdate !== true ? "unanswered" : "refused";
+          return cause?.reason == null ? "unanswered" : "refused";
         },
         // Untracked: the Apply's refusal stays the one shown.
         remove: async (made) => {

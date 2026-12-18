@@ -130,13 +130,12 @@ export interface CrewAct {
 
 /**
  * The press on `subject` (the crew's environment and id), whose record `snapshot` is, sent through
- * the crew's `commands`; a press that does not take is said in the crew's words for `mateName`.
+ * the crew's `commands`; a press that does not take is said in the crew's words.
  */
 export function useCrewAct(
   subject: string | null,
   snapshot: CrewSnapshot | null,
   commands: Pick<UseCrewCommand, "send" | "lastFailure">,
-  mateName: string,
 ): CrewAct {
   const press = useCrewPresses((state) =>
     subject === null ? null : (state.presses[subject] ?? null),
@@ -182,7 +181,7 @@ export function useCrewAct(
           if (result === null)
             return setPress(subject, {
               ...pressed,
-              failure: crewPressFailedWords(commands.lastFailure(), mateName),
+              failure: crewPressFailedWords(commands.lastFailure()),
             });
         }
         // Taken, it stays under way until the crew's record shows it (`crewPressState`).

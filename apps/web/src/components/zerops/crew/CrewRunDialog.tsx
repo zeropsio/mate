@@ -102,7 +102,7 @@ export function CrewRunDialog({
   // Why the last press did not take, kept until the next press: a refusal in the crew's words, or
   // a press the Mate never answered (it restarted, or the connection went) — never dropped silently.
   const [dropped, setDropped] = useState<string | null>(null);
-  const failedWords = () => crewPressFailedWords(commands.lastFailure(), mateName);
+  const failedWords = () => crewPressFailedWords(commands.lastFailure());
   const submit = (command: Extract<CrewCommand, { readonly _tag: "start" }>, onMain: boolean) => {
     const card = ask?.card;
     const sent: CrewCommand =

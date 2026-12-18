@@ -286,12 +286,7 @@ export function CrewLeadPlan({
   const mate = useZeropsMate(environmentId);
   const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
   // The crew's one press, every surface of the crew drawing it: the task's card does too.
-  const crewAct = useCrewAct(
-    `${environmentId}:${snapshot?.crewId ?? crewId}`,
-    snapshot,
-    commands,
-    mateName,
-  );
+  const crewAct = useCrewAct(`${environmentId}:${snapshot?.crewId ?? crewId}`, snapshot, commands);
   const [runDialog, setRunDialog] = useState<CrewRunDialogAsk | null>(null);
   const cost = useCrewMeter(environmentId, snapshot);
   if (snapshot === null || view === null) return null;
