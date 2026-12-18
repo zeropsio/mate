@@ -56,12 +56,15 @@ export function HarnessAccess({
   onChange,
   label = "Who gets access to this project",
   addLabel,
+  initial = [],
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
   readonly addLabel?: string;
+  /** The grants chosen when it opens. */
+  readonly initial?: ReadonlyArray<ProjectGrant>;
 }) {
-  const [list, setList] = useState<ReadonlyArray<ProjectGrant>>([]);
+  const [list, setList] = useState<ReadonlyArray<ProjectGrant>>(initial);
   const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
   useEffect(() => onChange(list), [list, onChange]);
   const summary = draftSummary({ view, organization: "Acme s.r.o.", prefill: [], list });
