@@ -312,6 +312,10 @@ interface MessagesTimelineProps {
   continueOn?: ContinueOn | null;
   usageContinueTries?: boolean;
   onWithdrawHeldMessage?: ((messageId: string, runId: string) => void) | null;
+  /** `TimelineRowSharedState.onTakeBackStopped`. */
+  onTakeBackStopped?:
+    | ((messageId: string, runId: string, itemId: string, again: boolean) => void)
+    | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
   asker?: string | undefined;
   /** `TimelineRowSharedState.onTryAgain`. */
@@ -406,6 +410,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   continueOn = null,
   usageContinueTries = false,
   onWithdrawHeldMessage = null,
+  onTakeBackStopped = null,
   onTryAgain = null,
   onAimMessage = null,
   onSummarise = null,
@@ -1036,6 +1041,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       continueOn,
       usageContinueTries,
       onWithdrawHeldMessage,
+      onTakeBackStopped,
       onTryAgain,
       onAimMessage,
       onSummarise,
@@ -1088,6 +1094,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       continueOn,
       usageContinueTries,
       onWithdrawHeldMessage,
+      onTakeBackStopped,
       onTryAgain,
       onAimMessage,
       onSummarise,

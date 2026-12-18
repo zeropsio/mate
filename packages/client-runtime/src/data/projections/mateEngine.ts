@@ -158,6 +158,8 @@ const AGENT_ITEM: ReadonlySet<Item["kind"]> = new Set([
 interface MessagePlace {
   readonly at: number;
   readonly runId?: string | null;
+  /** Steered into this run, which the person stopped before its agent read the message. */
+  readonly stoppedIn?: string;
 }
 
 /**
@@ -209,6 +211,11 @@ interface EngineMessage extends OrchestrationMessage {
   readonly notDelivered?: { readonly state: "refused" | "unknown"; readonly why?: string };
   /** A person's message whose run is still queued: no agent has it, and the person may withdraw it. */
   readonly heldRunId?: string;
+  /**
+   * Steered into a turn the person stopped before its agent read it: not read, and nothing reads
+   * it later (a Stop cancels what waits). They send it again or take it back (`TakeBack`).
+   */
+  readonly stoppedUnread?: { readonly runId: string; readonly itemId: string };
 }
 
 /**
@@ -327,6 +334,8 @@ function messageOf(
       // Refused before anything of its run ran (admission), or taken back while it waited: its
       // words go back to its sender.
       if (item.delivery.state === "refused" && wentBack(item.runId)) return null;
+      // Taken back after the Stop that left it unread: it never reached the agent.
+      if (item.takenBack !== undefined) return null;
       // An answer to a question asked by message stands on that question, as every agent's does.
       if (item.from.kind === "answer") return null;
       // Its own run started: it waits no more, whatever its delivery says yet (it lags the run's
@@ -362,6 +371,9 @@ function messageOf(
           : {}),
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
+        ...(place?.stoppedIn === undefined
+          ? {}
+          : { stoppedUnread: { runId: place.stoppedIn, itemId: item.id as string } }),
         ...(place?.runId === undefined
           ? {}
           : {
@@ -1313,7 +1325,9 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // agent's came after it in that run) is read by the agent's next turn: Claude takes it into the
   // next turn it runs, whatever that turn is (the engine's `/compact` 0.7 s later, production).
   // It stands with that turn, a line of its card where it began; with none begun yet, alone under
-  // the ended card. An ended card never stands under a message it never read.
+  // the ended card. An ended card never stands under a message it never read. A turn the person
+  // stopped is different: the Stop cancels what waits, so no later turn reads it. It stands alone
+  // under the stopped card, not read, whatever runs after (b80 R3: the run ending ends any promise).
   const lastAgentSeq = new Map<string, number>();
   for (const item of items)
     if (item.runId !== null && AGENT_ITEM.has(item.kind) && item.by.kind !== "person")
@@ -1325,6 +1339,10 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     const run = byId.get(item.runId);
     if (run?.state !== "ended" || run.endedAt === null) continue;
     if ((lastAgentSeq.get(run.id) ?? 0) > item.seq) continue;
+    if (run.end?.kind === "stopped") {
+      steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id });
+      continue;
+    }
     const taker = runs.find((later) => later.ordinal > run.ordinal && later.startedAt !== null);
     steeredPast.set(
       item.id,
@@ -1994,8 +2012,21 @@ export function wordsBackOf(
   const back = valuesOf(read, "mateEngineItem", "engineItemsIn", id)
     .sort((left, right) => left.seq - right.seq)
     .flatMap((item): EngineWordsBack[] => {
-      if (item.kind !== "person" || item.runId === null || item.delivery.state !== "refused")
-        return [];
+      if (item.kind !== "person" || item.runId === null) return [];
+      // Taken back after the Stop that left it unread: its words go back as a withdrawn one's do.
+      if (item.takenBack === "back")
+        return [
+          {
+            messageId: personMessageId(item),
+            text: item.text,
+            withdrawn: true,
+            attachments: item.attachments,
+            ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
+              ? { about: item.from.about }
+              : {}),
+          },
+        ];
+      if (item.delivery.state !== "refused") return [];
       const own = runs.get(item.runId);
       // A message folded into a later run's turn went, or went back, with that run.
       const run = own?.end?.kind === "folded" ? runs.get(own.end.into) : own;

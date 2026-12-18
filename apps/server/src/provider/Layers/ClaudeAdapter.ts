@@ -1051,7 +1051,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     if (context.stopped || !context.turnState || !interrupt) return;
     const settled = yield* Deferred.make<void>();
     context.interruptedTurnSettled = settled;
-    yield* Effect.tryPromise(interrupt).pipe(
+    // Stop means stop: a message steered into the turn and not yet taken is cancelled with it, never
+    // read by a later turn (the person's line says it was not read; they send it again or take it back).
+    yield* Effect.tryPromise(() => interrupt({ cancelQueued: true })).pipe(
       Effect.ignore,
       Effect.andThen(Deferred.await(settled)),
       Effect.timeoutOption(CLAUDE_INTERRUPT_GRACE),

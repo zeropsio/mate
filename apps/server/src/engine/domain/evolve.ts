@@ -485,7 +485,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               // A steer the agent refused never reached it, and one it moved behind the turn is
               // another run's: the run is not about its Draft.
               const refused =
-                (body.delivery.state === "refused" || body.movedTo !== undefined) &&
+                (body.delivery.state === "refused" ||
+                  body.movedTo !== undefined ||
+                  body.takenBack !== undefined) &&
                 run.aimed.some((message) => message.itemId === event.itemId);
               return own || refused
                 ? {

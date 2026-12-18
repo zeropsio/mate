@@ -275,8 +275,12 @@ export interface ClaudeSessionContext {
 }
 
 export interface ClaudeQueryRuntime extends AsyncIterable<SDKMessage>, ClaudeMcpQuery {
-  /** SDK Query.interrupt — present on real queries; optional for test doubles. */
-  readonly interrupt?: () => Promise<unknown>;
+  /**
+   * SDK Query.interrupt — present on real queries; optional for test doubles. `cancelQueued`: the
+   * CLI also cancels every message still in its queue (each closed with a `cancelled` lifecycle),
+   * so none runs after the Stop; the SDK's declaration does not name the option yet, its code reads it.
+   */
+  readonly interrupt?: (options?: { readonly cancelQueued?: boolean }) => Promise<unknown>;
   readonly setModel: (model?: string) => Promise<void>;
   readonly setPermissionMode: (mode: PermissionMode) => Promise<void>;
   readonly setMaxThinkingTokens: (maxThinkingTokens: number | null) => Promise<void>;

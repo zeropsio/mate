@@ -197,6 +197,13 @@ where a test sentence names that row, and updates the row in the same commit.
   words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
   or sent. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
   came. _Held by:_ CS-NOT-DELIVERED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY
+- A message sent into a run the person then stopped before the agent read it stands alone under
+  the stopped card as "Not read: you stopped <Mate>", with Send again (a new run with its words and
+  pictures) and Take it back (its words back to the composer); either removes it. It never joins a
+  later run: Stop cancels the agent's queued messages, and nothing runs after a Stop by itself.
+  _Why:_ It read "reads it at its next step" though the Stop had killed the agent with the message
+  still queued, so no step ever read it. _Held by:_ CS-STOPPED-UNREAD, PJ-STOPPED-UNREAD,
+  ED-TAKE-BACK-STOPPED
 - The agent's reply to a mid-turn message is its next public note after it: the steer note asks
   the agent to answer in words before its next tool call, and nothing enforces it. An agent that
   answers only in thinking shows no reply under the bubble; the run's answer still comes at its end

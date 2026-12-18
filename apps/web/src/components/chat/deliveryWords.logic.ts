@@ -13,6 +13,8 @@ export type MessageDelivery =
   | { readonly kind: "sent" }
   /** Its steer did not reach the agent (refused) or may not have (unknown), with the driver's reason. */
   | { readonly kind: "refused" | "unknown"; readonly why?: string }
+  /** Steered into a run the person stopped before its agent read it: never read (b80 R3). */
+  | { readonly kind: "stopped" }
   /** The agent moved it behind the run as another task (`queue_after_this`). */
   | { readonly kind: "moved" }
   /** Waiting in the engine's queue behind the run at work: sent so, or moved there by the agent. */
@@ -69,6 +71,11 @@ export function deliveryWords(
         ]
           .filter((part) => part !== undefined)
           .join(" "),
+      };
+    case "stopped":
+      return {
+        line: `Not read: you stopped ${speaker}`,
+        why: `You stopped ${speaker} before it read this message, and nothing runs after a Stop by itself, so ${speaker} never got it. Send it again, or take it back to change it.`,
       };
     case "moved":
       return { line: "Moved to its own task", why: separate };

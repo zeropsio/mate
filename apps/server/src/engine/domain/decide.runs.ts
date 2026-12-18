@@ -26,7 +26,13 @@ import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import type { EventDraft } from "./command.ts";
 import * as told from "./told.ts";
-import { activeRun, attachmentsOf, type ConversationState, type RunRecord } from "./state.ts";
+import {
+  activeRun,
+  attachmentsOf,
+  type ConversationState,
+  type OpenItem,
+  type RunRecord,
+} from "./state.ts";
 import {
   ENGINE,
   ENGINE_ACTOR,
@@ -428,6 +434,9 @@ export const endRun = (
 ): void => {
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work") continue;
+    // A message the person steered in and stopped before the agent read it stays open: they send
+    // it again or take it back (`takeBack`), and that closes it (b80 R3).
+    if (end.kind === "stopped" && unreadSteer(item)) continue;
     b.emit({
       _tag: "ItemClosed",
       runId: run.id,
@@ -481,6 +490,15 @@ export const sendAgain = (
   }
   b.emit({ _tag: "RunRequeued", runId: run.id, ...why });
 };
+
+/** A person's message steered into a turn whose agent never took it. */
+export const unreadSteer = (item: OpenItem): boolean =>
+  item.by.kind === "person" &&
+  item.body.kind === "person" &&
+  item.body.delivery.state === "steered" &&
+  item.body.delivery.takenAt === undefined &&
+  item.body.movedTo === undefined &&
+  item.body.takenBack === undefined;
 
 export const settledBody = (body: ItemBody, end: RunEnd): ItemBody => {
   switch (body.kind) {

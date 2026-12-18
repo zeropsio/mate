@@ -290,6 +290,35 @@ export function QueuedMessageLine({
 }
 
 /**
+ * A message steered into a turn the person stopped before the Mate read it, under its bubble: it
+ * was not read, and nothing reads it later. Send again starts a turn with it; Take it back puts
+ * its words back in the composer. Both gone where the person may not (a read-along viewer).
+ */
+export function StoppedMessageLine({
+  why,
+  onSendAgain,
+  onTakeBack,
+}: {
+  /** What happened, as the record holds it (`deliveryWords`): shown on hover, or a tap on touch. */
+  readonly why: DeliveryWords;
+  readonly onSendAgain: (() => void) | null;
+  readonly onTakeBack: (() => void) | null;
+}) {
+  return (
+    <Text
+      className="mt-1 flex items-center justify-end gap-3 pe-1.5"
+      render={<p />}
+      variant="note"
+      data-stopped-message-line=""
+    >
+      <DeliveryWhy words={why} />
+      {onSendAgain === null ? null : <InlineButton onClick={onSendAgain}>Send again</InlineButton>}
+      {onTakeBack === null ? null : <InlineButton onClick={onTakeBack}>Take it back</InlineButton>}
+    </Text>
+  );
+}
+
+/**
  * A message's delivery line whose reason opens beside it: on hover with a pointer, on a tap where
  * nothing hovers, in a tooltip's look.
  */

@@ -104,6 +104,10 @@ export interface EngineCallWire {
           readonly runId: string | null;
           /** Takes back the person's message still waiting in `runId`: never a Stop of work. */
           readonly withdraw?: true;
+          /** With `withdraw`: the message steered into the stopped `runId`, unread (`TakeBack`). */
+          readonly itemId?: string;
+          /** With `itemId`: sent again as a turn of its own. */
+          readonly again?: true;
           /** The turn the person saw: the engine refuses the Stop once a later turn runs. */
           readonly expectTurnId?: string;
         }
@@ -218,6 +222,8 @@ export function makeEngineCallWire(
               ...base,
               ...(command.runId === null ? {} : { runId: command.runId as never }),
               ...(command.withdraw === true ? { withdraw: true as const } : {}),
+              ...(command.itemId === undefined ? {} : { itemId: command.itemId as never }),
+              ...(command.again === true ? { again: true as const } : {}),
               ...(command.expectTurnId === undefined
                 ? {}
                 : { expectTurnId: command.expectTurnId as never }),
@@ -572,6 +578,8 @@ export function makeMateEngineOperations(options: {
       target: EngineOperationTarget & {
         readonly runId?: string;
         readonly withdraw?: true;
+        readonly itemId?: string;
+        readonly again?: true;
         readonly expectTurnId?: string;
       },
     ) =>
@@ -588,6 +596,8 @@ export function makeMateEngineOperations(options: {
           commandId,
           runId: target.runId ?? null,
           ...(target.withdraw === true ? { withdraw: true as const } : {}),
+          ...(target.itemId === undefined ? {} : { itemId: target.itemId }),
+          ...(target.again === true ? { again: true as const } : {}),
           ...(target.expectTurnId === undefined ? {} : { expectTurnId: target.expectTurnId }),
         }),
       ),

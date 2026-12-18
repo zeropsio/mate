@@ -600,6 +600,64 @@ it("PJ-STEERED-PAST: A message steered into a turn that ended before the agent r
   expect(story(read).find(([text]) => text === asked)).toEqual([asked, run1, ended - 700]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if (run.end?.kind === "stopped") { →     if (run.end?.kind === "never") {
+it("PJ-STOPPED-UNREAD: A message steered into a turn the person stopped before the agent read it stands alone under the stopped card, marked unread with its turn and item, and never moves to a later turn; taken back it is drawn nowhere, and taken back to change it its words go back; breaks: the stopped turn's message reads as one the Mate reads at its next step, or it rides into the next turn as if read", () => {
+  const run2 = "thread-ada/r/2";
+  const T = engineRun("thread-ada", 1).startedAt ?? 0;
+  const ended = T + 10_000;
+  const asked = "And the docs";
+  const steeredIn = personItem(run1, 2, asked, {
+    at: ended - 3_000,
+    delivery: { state: "steered", at: ended - 3_000 },
+  });
+  const first = engineRun("thread-ada", 1, {
+    endedAt: ended,
+    end: { kind: "stopped", by: { kind: "person", subject: "ana" } } as never,
+  });
+  const later = engineRun("thread-ada", 2, {
+    queuedAt: ended + 60_000,
+    admittedAt: ended + 60_000,
+    startedAt: ended + 61_000,
+    state: "running",
+    end: null,
+    endedAt: null,
+  });
+  const items = [personItem(run1, 1, "Rebuild the site", { at: T }), steeredIn];
+  const of = (state: AccountState) =>
+    thread(state)?.messages.find((message) => message.text === asked) as
+      | {
+          readonly turnId: string | null;
+          readonly createdAt: string;
+          readonly stoppedUnread?: unknown;
+        }
+      | undefined;
+  for (const state of [
+    held({ runs: [first], items }),
+    held({
+      runs: [first, later],
+      items: [...items, personItem(run2, 1, "Now the footer", { at: ended + 60_000 })],
+    }),
+  ]) {
+    expect(of(state)?.turnId).toBeNull();
+    expect(Date.parse(of(state)?.createdAt ?? "")).toBe(ended);
+    expect(of(state)?.stoppedUnread).toEqual({ runId: run1, itemId: `${run1}/i/2` });
+  }
+  const back = held({
+    runs: [first],
+    items: [items[0]!, { ...steeredIn, takenBack: "back" } as never],
+  });
+  expect(of(back)).toBeUndefined();
+  expect(engineWordsBack.derive(readsOfState(back), key)).toMatchObject([
+    { text: asked, withdrawn: true },
+  ]);
+  const again = held({
+    runs: [first],
+    items: [items[0]!, { ...steeredIn, takenBack: "again" } as never],
+  });
+  expect(of(again)).toBeUndefined();
+  expect(engineWordsBack.derive(readsOfState(again), key)).toEqual([]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |         ? waitsBehind(run) →         ? queuedBehind(runs, run)
 it("PJ-QUEUE-ORDER: Two messages queued behind a working turn keep their order once that turn answers: the first heads the run that took it, the second waits behind that run, under its head and a line of its card, and after that run answers it stands under that answer; breaks: the message still waiting jumps above the one taken before it, under an answer a later turn already followed", () => {
   const T = engineRun("thread-ada", 1).startedAt ?? 0;

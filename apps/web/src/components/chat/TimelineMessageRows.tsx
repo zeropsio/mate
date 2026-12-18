@@ -44,6 +44,7 @@ import {
   HeldMessageLine,
   MessageReceipt,
   QueuedMessageLine,
+  StoppedMessageLine,
   UnconfirmedMessageLine,
 } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
@@ -273,6 +274,12 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
     heldRunId !== undefined && ctx.onWithdrawHeldMessage
       ? () => ctx.onWithdrawHeldMessage?.(row.message.id, heldRunId)
       : null;
+  const stoppedUnread = row.message.stoppedUnread;
+  const takeBackStopped =
+    stoppedUnread !== undefined && ctx.onTakeBackStopped
+      ? (again: boolean) =>
+          ctx.onTakeBackStopped?.(row.message.id, stoppedUnread.runId, stoppedUnread.itemId, again)
+      : null;
   const held = row.receipt === "held";
   // Queued behind the run, its line under the bubble says so and takes it back.
   const queued = row.receipt === "queued";
@@ -410,7 +417,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
               ) : null}
             </div>
           </div>
-          {row.receipt !== null && row.receipt !== "queued" ? (
+          {row.receipt !== null && row.receipt !== "queued" && row.receipt !== "stopped" ? (
             <MessageReceipt
               receipt={row.receipt}
               speaker={ctx.speaker}
@@ -435,6 +442,15 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           onWithdraw={withdrawHeld}
           resetsAt={ctx.limit?.kind === "limited" ? ctx.limit.resetsAt : null}
           timestampFormat={ctx.timestampFormat}
+        />
+      ) : null}
+      {row.receipt === "stopped" ? (
+        <StoppedMessageLine
+          why={deliveryWords({ kind: "stopped" }, ctx.speaker.name, (at) =>
+            formatDayAwareTimestamp(at, ctx.timestampFormat),
+          )}
+          onSendAgain={takeBackStopped === null ? null : () => takeBackStopped(true)}
+          onTakeBack={takeBackStopped === null ? null : () => takeBackStopped(false)}
         />
       ) : null}
       {row.receipt === "unconfirmed" ? (

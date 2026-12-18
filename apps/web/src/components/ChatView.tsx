@@ -683,6 +683,9 @@ function ConversationView(props: ChatViewProps) {
   const withdrawMessage = useAtomCommand(threadEnvironment.withdrawMessage, {
     reportFailure: false,
   });
+  const takeBackStoppedMessage = useAtomCommand(threadEnvironment.takeBackStopped, {
+    reportFailure: false,
+  });
   const continueAfterLimit = useAtomCommand(threadEnvironment.continueAfterLimit);
   const respondToThreadApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
@@ -2443,6 +2446,31 @@ function ConversationView(props: ChatViewProps) {
       input: { threadId: activeThread.id, runId },
     });
     if (result._tag === "Failure") takenBack.delete(messageId);
+  };
+  /**
+   * A message the person's Stop left unread: Send again starts a turn with it; Take it back gives
+   * its words back to the composer (`engineWordsBack`). Either way it goes from where it stood.
+   */
+  const onTakeBackStopped = async (
+    messageId: string,
+    runId: string,
+    itemId: string,
+    again: boolean,
+  ) => {
+    if (!activeThread) return;
+    const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
+    if (!again) takenBack.add(messageId);
+    const result = await takeBackStoppedMessage({
+      environmentId: activeThread.environmentId,
+      input: { threadId: activeThread.id, runId, itemId, again },
+    });
+    if (result._tag === "Failure") {
+      takenBack.delete(messageId);
+      setThreadError(
+        activeThread.id,
+        again ? "Sending it again failed." : "Taking it back failed.",
+      );
+    }
   };
   const canInterruptRunningThread =
     buildRunningThreadTurnInterruptInput(activeThread, phase) !== null;
@@ -5128,6 +5156,7 @@ function ConversationView(props: ChatViewProps) {
     usageContinueOn,
     crewContinueOn,
     withdrawHeldMessage: onWithdrawHeldMessage,
+    takeBackStopped: onTakeBackStopped,
     tryAgain,
     aimMessage,
     startFreshConversation: () => void startFreshConversation(),
@@ -5770,6 +5799,8 @@ function ConversationView(props: ChatViewProps) {
                       usageContinueTries: engineConversation || inCrewChat,
                       onWithdrawHeldMessage:
                         !watching && engineConversation ? handed.withdrawHeldMessage : null,
+                      onTakeBackStopped:
+                        !watching && engineConversation ? handed.takeBackStopped : null,
                       // The viewer's own Mate heads their messages You: absent, as the timeline reads it.
                       asker:
                         admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),

@@ -254,6 +254,30 @@ export const engineWithdrawMessage =
       withdraw: true,
     });
 
+/**
+ * Send again, or take back: the person's message steered into a turn they stopped before its agent
+ * read it. `runId` is that turn: an engine before `TakeBack` reads this as its Withdraw, refused.
+ */
+export const engineTakeBackStopped =
+  (
+    environmentId: string,
+    input: {
+      readonly threadId: string;
+      readonly runId: string;
+      readonly itemId: string;
+      readonly again: boolean;
+    },
+  ) =>
+  (host: MateEngineHost) =>
+    host.operations.stop({
+      environmentId,
+      conversationId: input.threadId,
+      runId: input.runId,
+      withdraw: true,
+      itemId: input.itemId,
+      ...(input.again ? { again: true as const } : {}),
+    });
+
 /** The notice's Continue: the work a usage limit holds tries the provider now. */
 export const engineContinueAfterLimit =
   (environmentId: string, input: { readonly threadId: string }) => (host: MateEngineHost) =>

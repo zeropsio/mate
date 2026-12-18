@@ -846,6 +846,12 @@ const itemBodyFields = {
      * as this queued item; drawn there alone, not also in the turn.
      */
     movedTo: Schema.optionalKey(ItemId),
+    /**
+     * Steered into a turn the person stopped before its agent read it, then taken back by them
+     * (`TakeBack`): `back`, its words went back to their composer; `again`, it was sent again as
+     * a turn of its own. Drawn nowhere: it never reached the agent.
+     */
+    takenBack: Schema.optionalKey(Schema.Literals(["back", "again"])),
     delivery: Schema.Struct({
       /** `unknown`: a restart cut its send mid-flight; it may or may not have arrived. */
       state: forwardCompatibleLiterals(["queued", "delivered", "steered", "refused", "unknown"]),

@@ -183,3 +183,66 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
   b.result = { ...b.result, itemId: queued };
   admitNext(b);
 };
+
+/**
+ * The person takes back their message steered into a turn they stopped before its agent read it:
+ * Stop ended the turn, the agent never took the message (its driver told no pickup), and nothing
+ * starts after a Stop by itself. Taken back, it is drawn nowhere: `back` gives its words to the
+ * person's composer; `again` sends it again as a turn of its own, queued as their send would be.
+ */
+export const takeBack = (b: StepBuilder, command: Extract<Command, { _tag: "TakeBack" }>): void => {
+  actsForSomeone(b);
+  if (b.state.archived) throw new Rejected("archived");
+  const item = b.state.items[command.itemId];
+  if (
+    item === undefined ||
+    item.runId === null ||
+    item.body.kind !== "person" ||
+    item.by.kind !== "person" ||
+    item.body.delivery.state !== "steered" ||
+    item.body.movedTo !== undefined ||
+    item.body.takenBack !== undefined
+  )
+    throw new Rejected("unknown-run", "No message the person steered into a turn has that id.");
+  const run = b.state.runs[item.runId];
+  if (run === undefined || run.state !== "ended" || run.end?.kind !== "stopped")
+    throw new Rejected("run-not-running", "That message's turn was not stopped.");
+  if (item.body.delivery.takenAt !== undefined)
+    throw new Rejected("run-not-running", "The agent read that message before the Stop.");
+  const body = item.body;
+  b.emit({
+    _tag: "ItemClosed",
+    runId: run.id,
+    itemId: item.id,
+    body: { ...body, takenBack: command.again ? "again" : "back" },
+  });
+  if (!command.again) {
+    b.result = { ...b.result, runId: run.id, itemId: item.id };
+    return;
+  }
+  const again = deriveItemId(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal), 1);
+  const queued = queueRun(b, {
+    trigger: () => ({ kind: "person", itemId: again }),
+    joins: null,
+    principal: b.envelope.principal,
+    maintenance: false,
+    text: toldWith(body.text, undefined),
+  });
+  b.emit({
+    _tag: "ItemOpened",
+    runId: queued,
+    itemId: again,
+    key: null,
+    by: { kind: "person", principal: b.envelope.principal },
+    body: {
+      kind: "person",
+      text: body.text,
+      attachments: [...body.attachments],
+      sendId: b.envelope.commandId,
+      from: body.from,
+      delivery: { state: "queued", at: null },
+    },
+  });
+  b.result = { ...b.result, runId: queued, itemId: again };
+  admitNext(b);
+};

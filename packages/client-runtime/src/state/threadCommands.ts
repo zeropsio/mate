@@ -41,6 +41,7 @@ import {
   engineInterruptTurn,
   type InterruptConversationInput,
   engineWithdrawMessage,
+  engineTakeBackStopped,
   engineRespondToApproval,
   engineRespondToUserInput,
   engineStartTurn,
@@ -143,6 +144,25 @@ export function createThreadEnvironmentAtoms<R, E>(
         registry,
         environmentId,
       ) => viaEngine(registry, environmentId, engineWithdrawMessage(environmentId, input)),
+      scheduler,
+      concurrency,
+    }),
+    /**
+     * Send again, or take back: the message steered into a turn the person stopped before its
+     * agent read it.
+     */
+    takeBackStopped: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:take-back-stopped",
+      execute: (
+        input: {
+          readonly threadId: string;
+          readonly runId: string;
+          readonly itemId: string;
+          readonly again: boolean;
+        },
+        registry,
+        environmentId,
+      ) => viaEngine(registry, environmentId, engineTakeBackStopped(environmentId, input)),
       scheduler,
       concurrency,
     }),

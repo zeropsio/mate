@@ -135,6 +135,13 @@ export interface TimelineRowSharedState {
   /** Takes back a message no agent has yet: it goes, unsent, and its words back to the composer. */
   onWithdrawHeldMessage?: ((messageId: string, runId: string) => void) | null;
   /**
+   * Sends again (`again`) or takes back a message steered into a turn the person stopped before
+   * the Mate read it; null where they may not.
+   */
+  onTakeBackStopped?:
+    | ((messageId: string, runId: string, itemId: string, again: boolean) => void)
+    | null;
+  /**
    * Who the person's messages are headed with (`mateAsker`): the owner a read-along viewer reads
    * along with; absent, *You*.
    */

@@ -12,6 +12,7 @@ import {
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
+import { deliveryWords } from "./deliveryWords.logic";
 import { endReach } from "./timelineEndFollow";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -180,4 +181,60 @@ it("CS-ARRIVAL-GLIDES: A row new at the conversation's end since the view last s
     endReach({ gap: 12, tail: "answer", stoodWith: "answer" }),
     endReach({ gap: 120, tail: "answer", stoodWith: "answer" }),
   ]).toEqual(["glide", "at-once", "glide"]);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         entry.message.stoppedUnread !== undefined →         entry.message.stoppedUnread === undefined
+it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped before the Mate read it stands under the stopped card as not read because they stopped the Mate, with why and what they can do; a message read stays plain; breaks: it reads as a message the Mate reads at its next step, though nothing runs after a Stop", () => {
+  const turn = TurnId.make("thread-ada/r/1");
+  const step: TimelineEntry = {
+    id: "build",
+    kind: "work",
+    createdAt: at("10:01"),
+    entry: {
+      id: "build",
+      createdAt: at("10:01"),
+      label: "Ran the build",
+      tone: "tool",
+      turnId: turn,
+    },
+  };
+  const asked = message("asks", "10:00");
+  const steered = (stopped: boolean): TimelineEntry => {
+    const entry = message("docs", "10:05");
+    return entry.kind !== "message"
+      ? entry
+      : {
+          ...entry,
+          message: {
+            ...entry.message,
+            ...(stopped
+              ? { stoppedUnread: { runId: "thread-ada/r/1", itemId: "thread-ada/r/1/i/2" } }
+              : {}),
+          },
+        };
+  };
+  const receiptOf = (stopped: boolean) => {
+    const timelineEntries = [
+      {
+        ...asked,
+        message: { ...(asked as { message: object }).message, turnId: turn },
+      } as TimelineEntry,
+      step,
+      steered(stopped),
+    ];
+    return deriveMessagesTimelineRows({
+      runCards: turnRunCards(timelineEntries, false),
+      isWorking: false,
+      activeTurnStartedAt: null,
+      runningTurnId: null,
+      timelineEntries,
+    }).flatMap((row) => (row.kind === "message" && row.id === "docs" ? [row.receipt] : []));
+  };
+  expect(receiptOf(true)).toEqual(["stopped"]);
+  expect(receiptOf(false)).not.toEqual(["stopped"]);
+  const words = deliveryWords({ kind: "stopped" }, "Rhea", (time) => time);
+  expect(words.line).toBe("Not read: you stopped Rhea");
+  expect(words.why).toMatch(/never got it/u);
+  expect(words.why).toMatch(/Send it again, or take it back/u);
+  expect(`${words.line} ${words.why}`).not.toMatch(/reads it|next step|may not have/iu);
 });

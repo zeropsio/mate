@@ -321,6 +321,11 @@ export type Command =
   /** The person takes back their message while it still waits: refused once an agent has it. */
   | { readonly _tag: "Withdraw"; readonly runId: RunId }
   /**
+   * The person takes back their message steered into a turn they stopped before its agent read
+   * it; `again`: sent again as a turn of its own.
+   */
+  | { readonly _tag: "TakeBack"; readonly itemId: ItemId; readonly again: boolean }
+  /**
    * The agent moves a person's message sent into its running turn behind that turn
    * (`queue_after_this`): another task, run as a turn of its own when this one ends.
    */

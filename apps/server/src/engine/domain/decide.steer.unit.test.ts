@@ -435,3 +435,51 @@ it("ED-REQUEUE-STOPPED: A move of a message behind a turn the person stopped is 
   expect(after.state.activeRunId).toBeNull();
   expect(after.state.queue).toEqual([]);
 });
+
+// witness: apps/server/src/engine/domain/decide.steer.ts |   if (run === undefined || run.state !== "ended" || run.end?.kind !== "stopped") →   if (run === undefined)
+it("ED-TAKE-BACK-STOPPED: A message steered into a turn the person stopped before the agent took it is taken back on their word, its words back to them, or sent again as a turn of its own with its words; one the agent took, or one in a turn still going, is refused; breaks: a message Stop left unread can neither be sent again nor taken back, or one the Mate read is unsaid", () => {
+  const steered = [
+    ...runningWithSteer,
+    { _tag: "Steer", runId: r(1), text: "and the docs" } as const,
+  ];
+  const into = `${r(1)}/i/2`;
+  const stopped = [...steered, stop(), ended(1, { kind: "interrupted" })];
+  expect(play(stopped as never).state.runs[r(1)]?.end).toMatchObject({ kind: "stopped" });
+  const back = play([...stopped, { _tag: "TakeBack", itemId: into, again: false }] as never);
+  expect(play(stopped as never).state.items[into]?.body).toMatchObject({ text: "and the docs" });
+  expect(back.decision).not.toMatchObject({ _tag: "Reject" });
+  expect(back.events).toMatchObject([
+    { _tag: "ItemClosed", itemId: into, body: { takenBack: "back" } },
+  ]);
+  expect(back.state.items[into]).toBeUndefined();
+  expect(back.state.queue).toEqual([]);
+  expect(back.state.activeRunId).toBeNull();
+  const again = play([...stopped, { _tag: "TakeBack", itemId: into, again: true }] as never);
+  expect(again.events[0]).toMatchObject({ _tag: "ItemClosed", body: { takenBack: "again" } });
+  const next = again.state.runs[r(2)];
+  expect(next?.personBody).toMatchObject({ text: "and the docs", delivery: { state: "queued" } });
+  expect(next?.text).toBe("and the docs");
+  // Twice: the first took it.
+  expect(
+    play([
+      ...stopped,
+      { _tag: "TakeBack", itemId: into, again: false },
+      { _tag: "TakeBack", itemId: into, again: true },
+    ] as never).decision,
+  ).toMatchObject({ _tag: "Reject" });
+  // The agent took it before the Stop: it was read.
+  const taken = signal({ kind: "message-taken", turn: into as TurnHandle });
+  expect(
+    play([
+      ...steered,
+      taken,
+      stop(),
+      ended(1, { kind: "interrupted" }),
+      { _tag: "TakeBack", itemId: into, again: true },
+    ] as never).decision,
+  ).toMatchObject({ _tag: "Reject" });
+  // Its turn still goes: the agent reads it at its next step.
+  expect(
+    play([...steered, { _tag: "TakeBack", itemId: into, again: false }] as never).decision,
+  ).toMatchObject({ _tag: "Reject" });
+});
