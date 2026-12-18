@@ -428,31 +428,49 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
   ),
 );
 
-// The Accept's wish past its check, as HQ notes it: `merge` reads then merges, `live` then puts live.
-const AcceptanceNote = Schema.optionalKey(Schema.Literals(["then merges", "then puts live"]));
+/**
+ * A Draft whose head Git judges to clash with a `main` of its repositories, as HQ notes it on a
+ * `working`, `accepting` or `ready` side (with `repo`, the first such repository in merge order):
+ * its Mate merges `main` in on its dev copy, and Accept stays possible.
+ */
+export const CLASHES_WITH_MAIN = "clashes with main";
+// The Accept's wish past its check, as HQ notes it: `merge` reads then merges, `live` then puts
+// live; or that its head clashes with main.
+const AcceptanceNote = Schema.optionalKey(
+  Schema.Literals(["then merges", "then puts live", CLASHES_WITH_MAIN]),
+);
+const ClashRepo = Schema.optionalKey(RepoName);
 const HqChangeNotice = Schema.Literals(["waiting", "taken"]);
 export type HqChangeNotice = typeof HqChangeNotice.Type;
 const Notice = Schema.optionalKey(HqChangeNotice);
 
 export const HqDraftStanding = Schema.Union([
-  Schema.Struct({ kind: Schema.Literals(["working", "rule-stopped"]) }),
+  Schema.Struct({
+    kind: Schema.Literal("working"),
+    note: Schema.optionalKey(Schema.Literal(CLASHES_WITH_MAIN)),
+    repo: ClashRepo,
+  }),
+  Schema.Struct({ kind: Schema.Literal("rule-stopped") }),
   Schema.Struct({ kind: Schema.Literal("failed"), notice: Notice }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("building"),
     note: AcceptanceNote,
+    repo: ClashRepo,
   }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("waiting"),
     wait: Schema.Literal("offline"),
     note: AcceptanceNote,
+    repo: ClashRepo,
   }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("unavailable"),
     retryAt: Instant,
     note: AcceptanceNote,
+    repo: ClashRepo,
   }),
   // HQ transfers open code changes with a personal Mate. Blocked describes included work.
   Schema.Struct({
@@ -463,6 +481,7 @@ export const HqDraftStanding = Schema.Union([
     kind: Schema.Literal("ready"),
     /** One of {@link HqReadyNote} today; a note HQ adds later decodes and reads as a plain ready. */
     note: Schema.optionalKey(Schema.String),
+    repo: ClashRepo,
   }),
   UnrecognizedStanding,
 ]);
@@ -474,7 +493,8 @@ export type HqReadyNote =
   | "after failure"
   | "stopped"
   | "could not build"
-  | "first version";
+  | "first version"
+  | typeof CLASHES_WITH_MAIN;
 
 export const HqNotMergedReason = Schema.Literals([
   "conflict",

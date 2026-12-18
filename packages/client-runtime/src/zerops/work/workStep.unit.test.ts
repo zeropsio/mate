@@ -1,5 +1,5 @@
 import { HqEnvironmentId } from "@t3tools/contracts";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import { HqDraftStanding, type HqChange } from "@t3tools/shared/hqChanges";
 import { HqWorkVerdict, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
@@ -18,6 +18,8 @@ import {
   type WorkStepRow,
 } from "./workStep.ts";
 import { reviewGithubRecovery } from "./changeSheetWords.ts";
+
+const decodeDraftStanding = Schema.decodeUnknownSync(HqDraftStanding);
 
 const reader = {
   mateName: "Wren",
@@ -346,6 +348,29 @@ it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
       busy: ["preview"],
     },
     { cell: "C2", tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |           (draft.note === "then merges" || draft.note === "then puts live")) || →           draft.note !== undefined) ||
+it("WSA-CLASHNOTE: A running Accept whose Draft HQ notes clashes with main decodes and runs as a plain Accept's check, never as one that then merges; breaks: the first clash HQ notes turns the card into Accept and merge, or into a standing it cannot read", () => {
+  const standing = decodeDraftStanding({
+    kind: "accepting",
+    reason: "building",
+    note: "clashes with main",
+    repo: "web",
+  });
+  check(
+    {
+      ...change,
+      detail: {
+        ...draft,
+        ...standingLiterals.acceptingBuilding,
+        standing: { draft: standing, change: null },
+        previewBuild: acceptingPreviewBuild,
+      },
+      busy: ["preview"],
+    },
+    { cell: "C1", tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
   );
 });
 

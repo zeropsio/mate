@@ -712,7 +712,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
           : workStepWords(index + 1, build.steps.length, true);
       // An update that carries a waiting merge: HQ offers Not now only while that merge waits.
       const automatic =
-        (draft?.kind === "accepting" && draft.note !== undefined) ||
+        (draft?.kind === "accepting" &&
+          (draft.note === "then merges" || draft.note === "then puts live")) ||
         (change?.kind === "rebuilding" && write("not-now") !== undefined);
       return cell(
         automatic ? "C2" : "C1",
