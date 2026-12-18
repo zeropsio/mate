@@ -2025,19 +2025,17 @@ export function wordsBackOf(
     .sort((left, right) => left.seq - right.seq)
     .flatMap((item): EngineWordsBack[] => {
       if (item.kind !== "person" || item.runId === null) return [];
+      const entry = (withdrawn: boolean): EngineWordsBack => ({
+        messageId: personMessageId(item),
+        text: item.text,
+        withdrawn,
+        attachments: item.attachments,
+        ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
+          ? { about: item.from.about }
+          : {}),
+      });
       // Taken back after the Stop that left it unread: its words go back as a withdrawn one's do.
-      if (item.takenBack === true)
-        return [
-          {
-            messageId: personMessageId(item),
-            text: item.text,
-            withdrawn: true,
-            attachments: item.attachments,
-            ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
-              ? { about: item.from.about }
-              : {}),
-          },
-        ];
+      if (item.takenBack === true) return [entry(true)];
       if (item.delivery.state !== "refused") return [];
       const own = runs.get(item.runId);
       // A message folded into a later run's turn went, or went back, with that run.
@@ -2045,19 +2043,7 @@ export function wordsBackOf(
       if (run === undefined) return [];
       const withdrawn = withdrawnRun(run);
       const refused = run.state === "ended" && run.startedAt === null && run.end?.kind === "failed";
-      return withdrawn || refused
-        ? [
-            {
-              messageId: personMessageId(item),
-              text: item.text,
-              withdrawn,
-              attachments: item.attachments,
-              ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
-                ? { about: item.from.about }
-                : {}),
-            },
-          ]
-        : [];
+      return withdrawn || refused ? [entry(withdrawn)] : [];
     });
   return back.length === 0 ? NO_WORDS_BACK : back;
 }

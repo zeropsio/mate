@@ -1069,7 +1069,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/conversationProjections.ts |             event.body.delivery.state === "refused" && → false &&
+// witness: apps/server/src/engine/store/conversationProjections.ts | ((event._tag === "ItemUpdated" && event.body.delivery.state === "refused") || → (false ||
 it.effect(
   "ES-ABOUT-REFUSED: A steer naming a Draft that the agent refused leaves the run's record about what its delivered messages name; breaks: every client holds that Draft's Accept until the run ends",
   () =>
