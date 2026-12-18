@@ -111,7 +111,6 @@ const NAME_YOUR_PROJECT = "Name your project.";
 const PROJECT_FIELD = "zerops-new-project";
 const REGION_LABEL = "zerops-new-project-region";
 const LINE = "zerops-new-project-line";
-const NAME_LINE = "zerops-new-project-name-line";
 
 /**
  * A New project form's state, wherever it is drawn — the dialog (`ZeropsNewProjectForm`) or an
@@ -444,8 +443,8 @@ export function NewProjectLine({
     <PressLine
       className={className}
       id={LINE}
-      refusal={form.failed}
-      waiting={form.failed === undefined ? form.line : undefined}
+      refusal={form.nameRefused ?? form.failed}
+      waiting={form.nameRefused === undefined && form.failed === undefined ? form.line : undefined}
     />
   );
 }
@@ -506,7 +505,7 @@ export function NewProjectNameInput({
   return (
     <div className="flex flex-col gap-2">
       <Input
-        aria-describedby={refused ? NAME_LINE : form.unnamed ? LINE : undefined}
+        aria-describedby={refused || form.unnamed ? LINE : undefined}
         aria-invalid={refused || form.unnamed || undefined}
         aria-label="Project name"
         autoComplete="off"
@@ -521,8 +520,6 @@ export function NewProjectNameInput({
         spellCheck={false}
         value={form.name}
       />
-      {/* Saying nothing, it gives the column's gap back. */}
-      <PressLine className="text-center empty:-mt-2" id={NAME_LINE} refusal={form.nameRefused} />
     </div>
   );
 }

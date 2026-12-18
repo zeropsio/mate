@@ -391,6 +391,17 @@ it("PJ159: A Chief cleanup reads each deletion phase and failure in one row and 
     actions: ["end-operation"],
     waitsOnMaker: true,
   });
+  // A birth that failed before its Mate was added says so plainly over its line; one waiting or
+  // deleting does not.
+  expect(birthPresentation(waiting).headline).toBeUndefined();
+  expect(
+    birthPresentation({
+      ...waiting,
+      progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
+      state: "failed",
+      offers: [],
+    }).headline,
+  ).toBe(`${readBirthIntent(plan)?.placement.name ?? "Mate"} could not be added to Shop.`);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts |     "delete_requested", →     "unknown_requested",

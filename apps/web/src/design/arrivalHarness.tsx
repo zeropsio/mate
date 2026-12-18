@@ -70,7 +70,11 @@ import {
   ZeropsAgentSignInDialogPopup,
   type SignInAgent,
 } from "~/components/zerops/ZeropsAgentSignIn";
-import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMateComingPage";
+import {
+  BirthStopBelow,
+  ComingBelow,
+  type ArrivalProgress,
+} from "~/components/zerops/ZeropsMateComingPage";
 import { MateLinkLineView, MateLinkProcessesView } from "~/components/zerops/MateLinkLine";
 import { MateEmptyStateView, type MateEmptyComing } from "~/components/zerops/ZeropsMateEmptyState";
 import type { Spoken } from "~/components/zerops/MateLinkLine";
@@ -914,7 +918,7 @@ function FixtureSignIn({
       onStart={onStart}
       onSubmitCode={onSubmitCode}
       terminal={(agentId) => (
-        <pre className="h-full overflow-auto whitespace-pre-wrap break-all p-3 font-mono text-caption leading-4">
+        <pre className="h-full overflow-auto whitespace-pre p-3 font-mono text-caption leading-4">
           {TERMINAL[agentId]}
         </pre>
       )}
@@ -990,27 +994,23 @@ function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
       birth.failure === undefined ? null : operationFailureDetails(birth.failure);
     return {
       kind: "failed",
-      headline: state.mate.name,
+      headline: presentation.headline ?? state.mate.name,
       sentence: presentation.line,
       severity: "attention",
       below: (
-        <div className="flex flex-wrap justify-center gap-2">
-          {zeropsAnswer === null ? null : (
-            <FailureDetails align="center">{zeropsAnswer}</FailureDetails>
-          )}
-          {presentation.actions.map((action) => (
-            <Button
-              key={action}
-              variant={action === "continue-operation" ? "primary" : "destructive-ghost"}
-            >
-              {action === "continue-operation"
+        <BirthStopBelow
+          actions={presentation.actions.map((action) => ({
+            id: action,
+            label:
+              action === "continue-operation"
                 ? presentation.press
                 : action === "end-operation"
                   ? "End"
-                  : "Delete"}
-            </Button>
-          ))}
-        </div>
+                  : "Delete",
+            destructive: action !== "continue-operation",
+          }))}
+          details={zeropsAnswer}
+        />
       ),
     };
   }

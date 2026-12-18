@@ -196,9 +196,10 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
           <div className="relative flex w-full flex-col gap-4 pt-10">
             <NewProjectNameInput form={form} inputRef={nameField} />
             <CreateProjectButton className="w-full" form={form} label="Start a project" size="lg" />
-            {/* What is wrong or what it waits on; saying nothing, it gives the gap back. */}
+            {/* What is wrong or what it waits on, the name's own too, in one place under Start;
+                saying nothing, it gives the gap back. */}
             <NewProjectLine className="text-center empty:-mt-4" form={form} />
-            {forecast}
+            {forecast == null ? null : <div className="text-center">{forecast}</div>}
             <NewProjectSetupLines form={form} />
           </div>
         )}

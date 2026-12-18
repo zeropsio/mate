@@ -381,6 +381,8 @@ export function birthPresentation(birth: SharedBirth): {
   /** The step it is on; absent where it is stopped, waits on somebody or is being deleted. */
   readonly step?: ArrivalStep;
   readonly stopped: boolean;
+  /** A birth that failed before its Mate was added, said plainly over `line`'s why. */
+  readonly headline?: string;
   readonly attention: boolean;
   readonly actions: ReadonlyArray<"continue-operation" | "end-operation" | "delete">;
   readonly waitsOnMaker: boolean;
@@ -467,6 +469,11 @@ export function birthPresentation(birth: SharedBirth): {
         ? stage.going
         : [stage.detail, detail].filter((part) => part !== null).join(" · ")),
     stopped,
+    ...(birth.state === "failed" && phase !== "deleting-project"
+      ? {
+          headline: `${birth.intent?.placement.name ?? "Mate"} could not be added to ${birth.appName}.`,
+        }
+      : {}),
     attention,
     waitsOnMaker: waits && !continues,
     press: waitingWords(failure?.code ?? "").press,

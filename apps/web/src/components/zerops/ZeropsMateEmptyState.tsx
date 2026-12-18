@@ -565,6 +565,16 @@ export type MateFaceSlot = ReactNode | ((face: ReactElement<MateFaceProps>) => R
  * footer, so it only grows downward. The sign-in and the new project's film centre on their
  * own height. Each place hands over in place (`ArrivalSwap`).
  */
+/** The kinds drawn as the setup page, beside the sign-in and a progress. */
+const SETUP_PAGE_KINDS: ReadonlySet<ArrivalKind> = new Set([
+  "coming",
+  "coming-failed",
+  "standing-up",
+  "setup-stopped",
+  "setup-stopped-plain",
+  "sign-in-watching",
+]);
+
 function ArrivalComposition({
   kind,
   mate,
@@ -608,8 +618,10 @@ function ArrivalComposition({
   // Standing up, it paces the headline's width; done, it gives a satisfied little dance.
   const pacing = kind === "standing-up" && slot.id !== "stand-up-failed";
   const signingIn = SIGN_IN_KINDS.has(kind);
-  // A new Mate's own steps, from coming up to its sign-in: its face large, the block centred.
-  const large = signingIn || progress !== undefined;
+  // A new Mate's own steps, from coming up through a stop to its sign-in: one setup page, its face
+  // large and the block centred (the owner, 2026-12-18 #1015). Reaching a Mate that is up, or its
+  // question, keeps the small face over the conversation's place.
+  const large = signingIn || progress !== undefined || SETUP_PAGE_KINDS.has(kind);
   const [headlineWords, setHeadlineWords] = useState<HTMLSpanElement | null>(null);
   const [faceElement, setFaceElement] = useState<HTMLDivElement | null>(null);
   const pace = useHeadlineReach(headlineWords, faceElement, pacing);

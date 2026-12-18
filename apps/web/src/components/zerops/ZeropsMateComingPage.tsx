@@ -246,6 +246,55 @@ export function ZeropsMateComingPage({
 }
 
 /** A birth's own detail reads the same progress and actions as its row on every device. */
+/** One of a birth's verbs, as a stop draws it (`BirthStopBelow`). */
+export interface BirthStopAction {
+  readonly id: string;
+  readonly label: string;
+  readonly destructive: boolean;
+  readonly disabled?: boolean | undefined;
+  readonly onSelect?: (() => void) | undefined;
+}
+
+/**
+ * Under a stopped birth, as every stop draws it: Zerops' answer in Details, what is to read, then
+ * one primary, the first verb that is not Delete (a lone Delete is the destructive press itself),
+ * the rest quiet beside it (the owner, 2026-12-18 #1015).
+ */
+export function BirthStopBelow({
+  details,
+  notes,
+  actions,
+}: {
+  readonly details: ReactNode;
+  readonly notes?: ReactNode;
+  readonly actions: ReadonlyArray<BirthStopAction>;
+}) {
+  const lead = actions.find((action) => !action.destructive) ?? actions[0];
+  return (
+    <div className="flex flex-col items-center gap-5.5">
+      {details === null ? null : <FailureDetails align="center">{details}</FailureDetails>}
+      {notes}
+      {actions.length === 0 ? null : (
+        <div className={ARRIVAL_ACTS_CLASS}>
+          {actions.map((action) => (
+            <Button
+              disabled={action.disabled}
+              key={action.id}
+              onClick={action.onSelect}
+              size={action === lead ? "md" : "sm"}
+              variant={
+                action !== lead ? "ghost-muted" : action.destructive ? "destructive" : "primary"
+              }
+            >
+              {action.label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
   const actions = useMateActions({ levels: NO_LEVELS });
   const candidates = useHeldZeropsDetailCandidates();
@@ -270,32 +319,33 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
   const failure = birth.deletion === undefined ? birth.failure : birth.deletion.failure;
   const zeropsAnswer = failure === undefined ? null : operationFailureDetails(failure);
   const birthBelow = (withoutDelete: boolean) => (
-    <div className="flex flex-wrap justify-center gap-2">
-      {zeropsAnswer === null ? null : (
-        <FailureDetails align="center">{zeropsAnswer}</FailureDetails>
+    <BirthStopBelow
+      actions={actions.birthActionsFor(birth.id).flatMap((action) =>
+        "separator" in action || (withoutDelete && action.id === "delete")
+          ? []
+          : [
+              {
+                id: action.id,
+                label: action.label,
+                destructive: action.variant === "destructive",
+                disabled: action.disabled,
+                onSelect: action.onSelect,
+              },
+            ],
       )}
-      {birth.adopted === true && presentation.actions.includes("delete") ? (
-        <p className="w-full">
-          Delete removes the identified Mate key and imported service. The project and its existing
-          services stay.
-        </p>
-      ) : null}
-      {!withoutDelete && actions.trouble !== null ? (
-        <p className="w-full">{actions.trouble}</p>
-      ) : null}
-      {actions.birthActionsFor(birth.id).map((action) =>
-        "separator" in action || (withoutDelete && action.id === "delete") ? null : (
-          <Button
-            disabled={action.disabled}
-            key={action.id}
-            onClick={action.onSelect}
-            variant={action.variant === "destructive" ? "destructive-ghost" : "primary"}
-          >
-            {action.label}
-          </Button>
-        ),
-      )}
-    </div>
+      details={zeropsAnswer}
+      notes={
+        <>
+          {birth.adopted === true && presentation.actions.includes("delete") ? (
+            <p>
+              Delete removes the identified Mate key and imported service. The project and its
+              existing services stay.
+            </p>
+          ) : null}
+          {!withoutDelete && actions.trouble !== null ? <p>{actions.trouble}</p> : null}
+        </>
+      }
+    />
   );
   // A bound birth remains in HQ until deletion finishes; deletion takes its page while it stands.
   if (candidate !== undefined && deletion !== undefined && stage.takesPage)
@@ -316,7 +366,12 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
           kind: attention ? "failed" : "coming",
           since: birth.startedAt,
           // On its way, its step stands over its bar; stopped or being deleted, HQ's line says why.
-          ...(step === undefined ? { headline: mate.name, sentence: presentation.line } : { step }),
+          ...(step === undefined
+            ? {
+                headline: presentation.headline ?? mate.name,
+                sentence: presentation.line,
+              }
+            : { step }),
           severity: attention ? "attention" : "info",
           below: birthBelow(false),
         }}
@@ -1490,10 +1545,10 @@ export function ComingBelow({
         )}
         {onRemove === undefined ? null : (
           <Button
-            size="sm"
+            size={onTryAgain === undefined ? "md" : "sm"}
             disabled={removeDisabled || setupFailureDetails.retrying}
             onClick={onRemove}
-            variant="secondary"
+            variant={onTryAgain === undefined ? "primary" : "ghost-muted"}
           >
             Remove
           </Button>
@@ -1510,12 +1565,12 @@ export function ComingBelow({
             {MATE_STAND_UP_RETRY_LABEL}
           </Button>
           {ends?.onStartOver === undefined ? null : (
-            <Button size="sm" onClick={ends.onStartOver} variant="secondary">
+            <Button size="sm" onClick={ends.onStartOver} variant="ghost-muted">
               Start over
             </Button>
           )}
           {ends === undefined ? null : (
-            <Button size="sm" onClick={ends.onDismiss} variant="ghost">
+            <Button size="sm" onClick={ends.onDismiss} variant="ghost-muted">
               Dismiss
             </Button>
           )}
@@ -1532,17 +1587,17 @@ export function ComingBelow({
           {/* Credit may come from another tab, another device or before a reload: *Try again*
               stands beside the way to HQ for as long as the refusal does. */}
           {onTryAgain === undefined ? null : (
-            <Button variant="secondary" size="sm" onClick={onTryAgain}>
+            <Button variant="ghost-muted" size="sm" onClick={onTryAgain}>
               {MATE_STAND_UP_RETRY_LABEL}
             </Button>
           )}
           {ends?.onStartOver === undefined ? null : (
-            <Button size="sm" onClick={ends.onStartOver} variant="secondary">
+            <Button size="sm" onClick={ends.onStartOver} variant="ghost-muted">
               Start over
             </Button>
           )}
           {ends === undefined ? null : (
-            <Button size="sm" onClick={ends.onDismiss} variant="ghost">
+            <Button size="sm" onClick={ends.onDismiss} variant="ghost-muted">
               Dismiss
             </Button>
           )}
@@ -1553,7 +1608,7 @@ export function ComingBelow({
             Go to projects
           </Button>
           {ends === undefined ? null : (
-            <Button size="sm" onClick={ends.onDismiss} variant="ghost">
+            <Button size="sm" onClick={ends.onDismiss} variant="ghost-muted">
               Dismiss
             </Button>
           )}
@@ -1566,7 +1621,11 @@ export function ComingBelow({
               Start over
             </Button>
           )}
-          <Button size="sm" onClick={ends.onDismiss} variant="ghost">
+          <Button
+            size={ends.onStartOver === undefined ? "md" : "sm"}
+            onClick={ends.onDismiss}
+            variant={ends.onStartOver === undefined ? "primary" : "ghost-muted"}
+          >
             Dismiss
           </Button>
         </>
@@ -1615,11 +1674,19 @@ export function ComingBelow({
             <Loading count={3} label="The setup log" shape="lines" />
           ) : null}
           {setupFailureDetails?.status === "error" ? (
-            <Failure
-              cause="The setup log couldn't be read. Open the process in Platform."
-              size="line"
-            />
+            <Failure cause="The setup log couldn't be read." size="line" />
           ) : null}
+          {/* The whole process stays in Platform: a quiet link inside the details, never a
+              second primary beside the way on. */}
+          {setupFailureDetails?.projectUrl === undefined ? null : (
+            <Button
+              render={<a href={setupFailureDetails.projectUrl} target="_blank" rel="noreferrer" />}
+              size="sm"
+              variant="link"
+            >
+              Open the process in Platform
+            </Button>
+          )}
         </FailureDetails>
       )}
       {/* Under the steps: what they leave to read whole (a stop's reason, a registration not
@@ -1633,22 +1700,7 @@ export function ComingBelow({
             {read.text}
           </p>
         )}
-        {acts === null && setupFailureDetails?.projectUrl === undefined ? null : (
-          <div className={ARRIVAL_ACTS_CLASS}>
-            {acts}
-            {setupFailureDetails?.projectUrl === undefined ? null : (
-              <Button
-                render={
-                  <a href={setupFailureDetails.projectUrl} target="_blank" rel="noreferrer" />
-                }
-                size="md"
-                variant="primary"
-              >
-                Open the process in Platform
-              </Button>
-            )}
-          </div>
-        )}
+        {acts === null ? null : <div className={ARRIVAL_ACTS_CLASS}>{acts}</div>}
       </div>
     </div>
   );

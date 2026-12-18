@@ -8,7 +8,7 @@ export const refusedChief = {
 } satisfies NewProjectFailure;
 
 export const refusedProject = {
-  reason: "Your Zerops identity is required to create the project.",
+  reason: "Your Zerops sign-in ran out. Sign in again.",
   code: "token_required",
   uncertain: false,
 } satisfies NewProjectFailure;

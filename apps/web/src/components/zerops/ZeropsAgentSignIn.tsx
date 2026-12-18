@@ -618,22 +618,6 @@ function OpenCard({
           </div>
         )}
       </div>
-      {/* What the login prints, behind *Show what's happening*: unfolding under the steps in
-          260 ms, 128 px tall, in the theme's own colours (the terminal reads them here). */}
-      <div
-        className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-260 ease-out-strong data-open:grid-rows-[1fr] motion-reduce:transition-none"
-        data-open={showTerminal ? "" : undefined}
-      >
-        <div className="min-h-0 overflow-hidden">
-          {terminalAddress === undefined ? null : (
-            <CodeFrame className="mx-3.5 mb-3.5 h-32" data-arrival-terminal>
-              <div className="size-full [--terminal-background:var(--color-code)] [--terminal-cursor:var(--color-code-foreground)] [--terminal-foreground:var(--color-code-foreground)] [--terminal-selection-background:color-mix(in_oklab,var(--color-code-foreground)_20%,transparent)]">
-                {showTerminal ? terminal(agentId, terminalAddress) : null}
-              </div>
-            </CodeFrame>
-          )}
-        </div>
-      </div>
       {/* The open card's foot over a rule, in the list as in a dialog: whose account it runs on,
           and *Show what's happening*, for a sign-in that seems stuck. */}
       <Separator />
@@ -650,6 +634,23 @@ function OpenCard({
             {watching ? HIDE_WHATS_HAPPENING : SHOW_WHATS_HAPPENING}
           </InlineButton>
         )}
+      </div>
+      {/* What the login prints, as the foot's details: *Show what's happening* unfolds it under
+          itself in 260 ms, 128 px tall, scrolling, its lines never broken mid-word, in the theme's
+          own colours (the terminal reads them here). */}
+      <div
+        className="grid grid-rows-[0fr] transition-[grid-template-rows] duration-260 ease-out-strong data-open:grid-rows-[1fr] motion-reduce:transition-none"
+        data-open={showTerminal ? "" : undefined}
+      >
+        <div className="min-h-0 overflow-hidden">
+          {terminalAddress === undefined ? null : (
+            <CodeFrame className="mx-3.5 mb-3.5 h-32" data-arrival-terminal>
+              <div className="size-full [--terminal-background:var(--color-code)] [--terminal-cursor:var(--color-code-foreground)] [--terminal-foreground:var(--color-code-foreground)] [--terminal-selection-background:color-mix(in_oklab,var(--color-code-foreground)_20%,transparent)]">
+                {showTerminal ? terminal(agentId, terminalAddress) : null}
+              </div>
+            </CodeFrame>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -910,7 +911,9 @@ function PasteCodeStep({
               />
               <InputGroupAddon align="inline-end">
                 <Spinner aria-hidden="true" size="sm" tone="muted" />
-                <Text variant="description">{words.checking}</Text>
+                <Text className="whitespace-nowrap" variant="description">
+                  {words.checking}
+                </Text>
               </InputGroupAddon>
             </InputGroup>
           )}
