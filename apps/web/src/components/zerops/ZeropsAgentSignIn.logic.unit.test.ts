@@ -1,7 +1,7 @@
-import type { ZeropsAgentLoginState } from "@t3tools/contracts";
+import type { ZeropsAgentAuth, ZeropsAgentLoginState } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
-import { agentSignInSteps, currentAttempt } from "./ZeropsAgentSignIn.logic.ts";
+import { agentSignInSteps, currentAttempt, signInAgents } from "./ZeropsAgentSignIn.logic.ts";
 
 const opened = Date.parse("2026-11-20T10:00:00Z");
 
@@ -50,4 +50,36 @@ it("MN-TYPED: The provider's page opens by itself for every agent but one whose 
     ["antigravity", true],
     ["grok", true],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | return sent === undefined → return true
+it("MN-CODE-REFUSED: A Claude code the sign-in refused is said under the code as it was sent; a sign-in that failed before any code fails the whole card", () => {
+  const refused = { ...login("failed", "2026-11-20T10:00:05Z"), message: "invalid code" };
+  const input = { agentId: "claude-code", login: refused, opened: true, codeField: true } as const;
+  expect(agentSignInSteps({ ...input, sent: "abc#def" })).toEqual({
+    kind: "failed",
+    why: "Invalid code.",
+    code: "abc#def",
+  });
+  expect(agentSignInSteps({ ...input, sent: undefined })).toEqual({
+    kind: "failed",
+    why: "Invalid code.",
+  });
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | codex: 1, grok: 2, → codex: 2, grok: 1,
+it("MN-OFFERED-ORDER: A sign-in offers Claude, Codex, Grok, then Antigravity, the person's usual agent first", () => {
+  const signedOut = (agentId: ZeropsAgentAuth["agentId"]): ZeropsAgentAuth => ({
+    agentId,
+    credPresent: false,
+    flagOAuth: false,
+    flagToken: false,
+    providerAuth: "unauthenticated",
+    state: "not-authorized",
+  });
+  const agents = (["antigravity", "grok", "codex", "claude-code"] as const).map(signedOut);
+  const order = (usual: ZeropsAgentAuth["agentId"] | null) =>
+    signInAgents(agents, usual).map(({ agentId }) => agentId);
+  expect(order(null)).toEqual(["claude-code", "codex", "grok", "antigravity"]);
+  expect(order("grok")).toEqual(["grok", "claude-code", "codex", "antigravity"]);
 });

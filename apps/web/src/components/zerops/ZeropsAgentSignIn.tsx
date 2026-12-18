@@ -521,11 +521,16 @@ function OpenCard({
     setOpenedAt(Date.now());
   }, [readyUrl, available]);
 
-  // A code sent is checked until the login says how it went.
+  // A code sent is checked until the login says how it went; a failure is said under it, until
+  // the person tries again.
   const phase = attempt?.phase;
   useEffect(() => {
-    if (phase === "failed" || phase === "succeeded" || phase === undefined) setSent(undefined);
+    if (phase === "succeeded" || phase === undefined) setSent(undefined);
   }, [phase]);
+  const retry = () => {
+    setSent(undefined);
+    onRetry();
+  };
 
   const openPage = (event: MouseEvent) => {
     if (!available) {
@@ -575,7 +580,7 @@ function OpenCard({
             disabled={!available}
             agentId={agentId}
             onOpenPage={openPage}
-            onRetry={onRetry}
+            onRetry={retry}
             onSubmit={submit}
             sendFailed={sendFailed}
             steps={steps}
@@ -723,6 +728,33 @@ function OpenCardSteps({
       <div className={STEP_CLASS} data-sign-in-outcome="signed-in">
         <StepNumber n={1} state="done" />
         <span className={STEP_WORDS_CLASS}>{words.signedIn}</span>
+      </div>
+    );
+  }
+  if (steps.kind === "failed" && steps.code !== undefined) {
+    // Claude's code was checked and refused: the code as it was sent, the reason under it.
+    return (
+      <div className={STEP_CLASS} data-sign-in-outcome="failed" data-sign-in-step="code">
+        <StepNumber n={2} state="failed" />
+        <span className={STEP_WORDS_CLASS}>{words.paste}</span>
+        <span className={STEP_FIELD_CLASS}>
+          <InputGroup>
+            <InputGroupInput
+              aria-invalid
+              aria-label={words.paste}
+              font="mono"
+              readOnly
+              size="xl"
+              value={abbreviatedCode(steps.code)}
+            />
+          </InputGroup>
+        </span>
+        <span className={cn(STEP_HINT_CLASS, "text-status-failed-text")} role="alert">
+          {steps.why}{" "}
+          <InlineButton disabled={disabled} onClick={onRetry}>
+            {words.tryAgain}
+          </InlineButton>
+        </span>
       </div>
     );
   }

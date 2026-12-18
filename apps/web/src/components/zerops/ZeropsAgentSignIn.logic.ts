@@ -166,7 +166,12 @@ export type AgentSignInSteps =
       readonly page: SignInPageStep;
       readonly second: SignInSecondStep;
     }
-  | { readonly kind: "failed"; readonly why: string }
+  | {
+      readonly kind: "failed";
+      readonly why: string;
+      /** The code this card sent before the sign-in failed: the failure is said under it. */
+      readonly code?: string;
+    }
   | { readonly kind: "signed-in" };
 
 /** What a sign-in says where its login stopped without a reason. */
@@ -186,14 +191,17 @@ export function agentSignInSteps(input: {
   readonly opened: boolean;
   /** The Mate takes a pasted code in a field (`agentLoginCode`). */
   readonly codeField: boolean;
-  /** The code this card sent, while it is checked. */
+  /** The code this card sent, while it is checked and once the check failed. */
   readonly sent: string | undefined;
 }): AgentSignInSteps {
   const { agentId, login, opened, codeField, sent } = input;
   if (login?.phase === "succeeded") return { kind: "signed-in" };
   if (login?.phase === "failed") {
     const why = login.message?.trim() ?? "";
-    return { kind: "failed", why: why.length > 0 ? sentence(why) : SIGN_IN_FAILED_LINE };
+    const said = why.length > 0 ? sentence(why) : SIGN_IN_FAILED_LINE;
+    return sent === undefined
+      ? { kind: "failed", why: said }
+      : { kind: "failed", why: said, code: sent };
   }
   const url = login?.url;
   const { flow } = AGENT_SIGN_IN_CARDS[agentId];
@@ -259,7 +267,7 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
         : "Paste the code the page shows you.",
     pastePlaceholder: "Paste the code",
     pasteHint: `${it} signs in as soon as you paste it.`,
-    checking: "Checking",
+    checking: "Checking the code…",
     terminal: "Paste the code into the terminal below.",
     type: `Type this code on ${site}'s page.`,
     typeHint: `${it} signs in by itself once you do.`,
