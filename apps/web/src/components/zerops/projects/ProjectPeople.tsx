@@ -846,7 +846,7 @@ export function ProjectPeopleRow({
   const view = useMemo(() => accessTable({ ...base, projects }), [base, projects]);
   return <ProjectPeopleRowView onManage={onManage} view={view} />;
 }
-export function ProjectPeopleRowView({
+function ProjectPeopleRowView({
   view,
   onManage,
 }: {

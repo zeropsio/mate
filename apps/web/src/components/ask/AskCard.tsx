@@ -296,7 +296,7 @@ export function AskCard(props: AskCardProps) {
 }
 
 /** ··· on an ask's head, holding Not now: the Mate can ask again. */
-export function NotNowMenu({
+function NotNowMenu({
   disabled,
   onNotNow,
 }: {

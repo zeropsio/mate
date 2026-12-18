@@ -50,7 +50,7 @@ export function PiecesMeter({
 }
 
 /** A task's glyph, leading the card as it leads every task's card. */
-export const CrewTaskGlyph = () => <SquareKanbanIcon />;
+const CrewTaskGlyph = () => <SquareKanbanIcon />;
 
 /** A run that ended at `at`: today its time, earlier its day. */
 export function endedWhen(at: string | null, nowMs: number, clock: HourClock): string | null {

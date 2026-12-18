@@ -62,7 +62,7 @@ export interface ZeropsGitRepository {
   readonly checking?: boolean | undefined;
 }
 
-export interface ZeropsGitPanelModel {
+interface ZeropsGitPanelModel {
   readonly repositories: ReadonlyArray<ZeropsGitRepository>;
   /** What it says while there is no repository (`gitEmptyLine`); no repository yet when absent. */
   readonly emptyLine?: string;

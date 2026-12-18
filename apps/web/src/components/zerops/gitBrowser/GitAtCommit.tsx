@@ -39,7 +39,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
 };
 
 /** What a repository says once HQ denies a read the offers allowed. */
-export const NO_LONGER_ALLOWED = "You no longer have access to this repository.";
+const NO_LONGER_ALLOWED = "You no longer have access to this repository.";
 
 /** A read that ended in no answer. */
 export type GitReadStop = Extract<

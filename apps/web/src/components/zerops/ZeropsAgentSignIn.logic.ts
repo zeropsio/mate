@@ -135,7 +135,7 @@ export function currentAttempt(
  * the browser still allows it after the person's press, else on their press. Never an empty tab
  * that waits for its address.
  */
-export type SignInPageStep =
+type SignInPageStep =
   | { readonly state: "preparing" }
   | {
       readonly state: "ready";
@@ -153,7 +153,7 @@ export type SignInPageStep =
  * Step two: a code to paste, the code being checked, a code to confirm on the page, an approval the
  * agent waits for, or the terminal.
  */
-export type SignInSecondStep =
+type SignInSecondStep =
   | { readonly kind: "paste" }
   | { readonly kind: "checking"; readonly code: string | undefined }
   | { readonly kind: "type"; readonly code: string | undefined }
@@ -175,7 +175,7 @@ export type AgentSignInSteps =
   | { readonly kind: "signed-in" };
 
 /** What a sign-in says where its login stopped without a reason. */
-export const SIGN_IN_FAILED_LINE = "The sign-in didn't finish.";
+const SIGN_IN_FAILED_LINE = "The sign-in didn't finish.";
 
 /**
  * The open card's steps for where its login stands: the page is ready once the login printed its

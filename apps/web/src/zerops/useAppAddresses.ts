@@ -56,7 +56,7 @@ function useMatesWaking(
 
 export type AppAddressesRead = "reading" | "ready" | "unavailable";
 
-export interface AddressConversation {
+interface AddressConversation {
   readonly mateProjectId: string;
   readonly conversationId: string;
 }

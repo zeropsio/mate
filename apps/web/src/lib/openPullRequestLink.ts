@@ -7,7 +7,7 @@ import { readLocalApi } from "../localApi";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
 
-export class PullRequestLinkOpenError extends Schema.TaggedError<PullRequestLinkOpenError>()(
+class PullRequestLinkOpenError extends Schema.TaggedError<PullRequestLinkOpenError>()(
   "PullRequestLinkOpenError",
   {
     targetOrigin: Schema.NullOr(Schema.String),

@@ -19,13 +19,13 @@ import {
 import type { ReleaseStandingOf } from "@t3tools/client-runtime/data";
 
 /** Where a task is followed: in this app where HQ links to it, else where HQ says. */
-export type UsageTaskTarget =
+type UsageTaskTarget =
   | { readonly kind: "conversation"; readonly environmentId: string; readonly threadId: string }
   | { readonly kind: "mate"; readonly projectId: string }
   | { readonly kind: "external"; readonly href: string };
 
 /** HQ links a task to the hosted app (`mateTaskLink`): its own routes, followed in this app. */
-export function usageTaskTarget(link: string | null): UsageTaskTarget | null {
+function usageTaskTarget(link: string | null): UsageTaskTarget | null {
   if (link === null) return null;
   let url: URL;
   try {

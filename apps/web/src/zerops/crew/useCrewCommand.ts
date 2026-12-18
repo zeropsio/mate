@@ -75,10 +75,10 @@ function crewFailureAt(failure: CrewFailure | null, origin: string | null): stri
   return failure !== null && failure.origin === origin ? failure.sentence : null;
 }
 
-export type CrewCommandTag = CrewCommand["_tag"];
+type CrewCommandTag = CrewCommand["_tag"];
 
 /** Files a surface writes into the crew its requests reach, which names them. */
-export type CrewFilesWritten = Pick<CrewFiles, "files">;
+type CrewFilesWritten = Pick<CrewFiles, "files">;
 
 const UNREAD_FILES = Atom.make<Known<CrewFiles>>({ state: "unread", waitingFor: "mate-session" });
 export interface UseCrewCommand {

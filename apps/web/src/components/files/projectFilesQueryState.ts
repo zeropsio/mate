@@ -43,7 +43,7 @@ function getProjectEntriesQueryAtom(environmentId: EnvironmentId, cwd: string) {
   return projectEnvironment.listEntries({ environmentId, input: { cwd } });
 }
 
-export function getWorkspaceFileAtom(
+function getWorkspaceFileAtom(
   environmentId: EnvironmentId,
   cwd: string,
   relativePath: string | null,

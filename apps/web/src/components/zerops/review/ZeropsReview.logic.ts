@@ -124,7 +124,7 @@ export function absoluteDescription(text: string, hqAddress: string | undefined)
 }
 
 /** How many of a change's commits stand before "Show all N". */
-export const REVIEW_COMMITS_SHOWN = 5;
+const REVIEW_COMMITS_SHOWN = 5;
 
 /**
  * How many commits stand (D4): all of a short run — folding one or two away saves nothing — and
@@ -141,9 +141,9 @@ export function commitFold(input: { readonly total: number; readonly all: boolea
 }
 
 /** How many lines of one file's diff stand before "Show all N lines" opens the rest. */
-export const REVIEW_DIFF_LINES_SHOWN = 400;
+const REVIEW_DIFF_LINES_SHOWN = 400;
 /** A file's diff longer than this is never drawn whole here. */
-export const REVIEW_DIFF_LINES_MAX = 2_000;
+const REVIEW_DIFF_LINES_MAX = 2_000;
 
 /** What follows the lines a file's diff shows: the way to the rest, or that it is not here. */
 type DiffRest =

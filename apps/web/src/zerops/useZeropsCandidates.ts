@@ -140,7 +140,7 @@ export interface ZeropsConnections {
 }
 
 /** Authenticated environments by project and by origin, so a candidate row can be matched. */
-export function authenticatedZeropsOrigins(
+function authenticatedZeropsOrigins(
   environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly displayUrl: string | null;
@@ -176,10 +176,7 @@ export function authenticatedZeropsOrigins(
  * conversation found it by its environment while /zerops, matching by origin alone, called it
  * unconnected (2026-10-10). `selectCandidates` mixes no socket phase in; this is the join.
  */
-export function withZeropsConnection(
-  row: CandidateRow,
-  connections: ZeropsConnections,
-): CandidateRow {
+function withZeropsConnection(row: CandidateRow, connections: ZeropsConnections): CandidateRow {
   if (row.group !== "ready") return row;
   const origin =
     row.containerOrigin === undefined
@@ -235,7 +232,7 @@ export const allCandidateListingAtom = Atom.make(
 ).pipe(Atom.withLabel("zerops:candidate-listing"));
 
 /** Ordinary Mates and the personal header read the same presentation, partitioned by the data layer. */
-export const candidateListingAtom = Atom.make((get) => {
+const candidateListingAtom = Atom.make((get) => {
   const directory = get(shownHqMateDirectoryAtom);
   return keepCandidates(get(allCandidateListingAtom), (candidate) =>
     isListedMateProject(directory, candidate.project),
@@ -243,7 +240,7 @@ export const candidateListingAtom = Atom.make((get) => {
 });
 
 /** Known-ID detail readers may read ordinary Mates and the Chief HQ identifies as this person's. */
-export const detailCandidateListingAtom = Atom.make((get) => {
+const detailCandidateListingAtom = Atom.make((get) => {
   const directory = get(shownHqMateDirectoryAtom);
   return keepCandidates(
     get(allCandidateListingAtom),
@@ -263,7 +260,7 @@ export const ownChiefCandidateAtom = Atom.make((get) => {
     : undefined;
 });
 
-export const heldCandidateRowsAtom = Atom.make(
+const heldCandidateRowsAtom = Atom.make(
   (get) => heldCandidates(get(candidateListingAtom)).rows,
 ).pipe(Atom.withEquality(sameValue));
 
@@ -272,7 +269,7 @@ export function useHeldZeropsCandidates() {
   return useAtomValue(heldCandidateRowsAtom);
 }
 
-export const heldDetailCandidateRowsAtom = Atom.make(
+const heldDetailCandidateRowsAtom = Atom.make(
   (get) => heldCandidates(get(detailCandidateListingAtom)).rows,
 ).pipe(Atom.withEquality(sameValue));
 

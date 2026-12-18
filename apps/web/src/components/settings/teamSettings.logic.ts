@@ -83,7 +83,7 @@ export type TeamReach =
     };
 
 /** What the viewer may change of a person's place on the team. */
-export interface TeamChange {
+interface TeamChange {
   readonly clientUserId: string;
   /** Their preset now; `null` for a Zerops role no preset names. */
   readonly current: TeamRole | null;
@@ -135,7 +135,7 @@ export const ROLE_CODE_WORDS = {
 } as const;
 
 /** An invitation not joined yet, as its row says it. */
-export const INVITED_LINE = "Invited · waiting for them to join";
+const INVITED_LINE = "Invited · waiting for them to join";
 
 /** Whether a membership's role reaches no project by itself: its grants say what it reaches. */
 const byGrants = (member: ZeropsOrganizationMember) =>
@@ -156,7 +156,7 @@ export function reachWords(reach: TeamReach): string {
   return `on ${total} projects`;
 }
 
-export function reachedProjectCount(reach: Extract<TeamReach, { kind: "projects" }>): number {
+function reachedProjectCount(reach: Extract<TeamReach, { kind: "projects" }>): number {
   return reach.projects.length + reach.unnamed;
 }
 

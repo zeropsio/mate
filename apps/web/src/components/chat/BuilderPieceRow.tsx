@@ -250,7 +250,7 @@ export function BuilderPieceRow({
 const NO_PRESS = () => {};
 
 /** A builder's own piece before a Draft carries it: the change card with no number yet, minimised by hand. */
-export function OwnPieceCard({
+function OwnPieceCard({
   process,
   reader,
   title,

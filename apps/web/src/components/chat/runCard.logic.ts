@@ -122,17 +122,17 @@ export function selectChatItems(
  * A two-hour run drew nine hundred bubbles at once and froze the page for
  * 0.7 s as it opened (Juno, 2026-09-27).
  */
-export const CHAT_OPENS_WITH = 40;
+const CHAT_OPENS_WITH = 40;
 
 /**
  * How many earlier lines the scroll draws at a time as the person scrolls up
  * to them: about three screens of them. Two hundred at once held the frame
  * they were drawn in for a tenth of a second, in the middle of a scroll.
  */
-export const EARLIER_CHUNK = 40;
+const EARLIER_CHUNK = 40;
 
 /** How near its top the scroll draws the earlier lines: before the person reaches them. */
-export const EARLIER_REACH_PX = 480;
+const EARLIER_REACH_PX = 480;
 
 /** Where a chat of `lines` lines opens: its newest `CHAT_OPENS_WITH`, the rest before them. */
 export function chatOpensAt(lines: number): number {
@@ -143,7 +143,7 @@ export function chatOpensAt(lines: number): number {
  * What the scroll draws next when the chat starts at line `from`: the chunk
  * just before it — `shows` lines — and where the chat starts after.
  */
-export function earlierShown(from: number): { readonly shows: number; readonly next: number } {
+function earlierShown(from: number): { readonly shows: number; readonly next: number } {
   const next = Math.max(0, from - EARLIER_CHUNK);
   return { shows: from - next, next };
 }
@@ -567,7 +567,7 @@ export function reachesEarlier(
  * shows and the one the now line carries: its markdown's marks dropped, a
  * callout said as its word (`quoteWords`), its paragraphs run together.
  */
-export function thoughtRunText(text: string): string {
+function thoughtRunText(text: string): string {
   return (
     quoteWords(text)
       .split(/\n\s*\n/u)
@@ -608,7 +608,7 @@ export function noteText(text: string, streaming: boolean): string {
  * The latest of a thought the Mate is thinking, for the now line's one muted
  * line: the last sentence of its last paragraph, however far it got.
  */
-export function thoughtTicker(text: string): string | null {
+function thoughtTicker(text: string): string | null {
   const last = text
     .split(/\n\s*\n/u)
     .map((paragraph) => paragraph.trim())
@@ -762,7 +762,7 @@ export function saidNothing(status: RunStatus): boolean {
 }
 
 /** Its line is how it failed: only its ending's words take the failed ink, never its counts. */
-export function workedFailed(status: RunStatus): boolean {
+function workedFailed(status: RunStatus): boolean {
   return (
     !status.live &&
     status.face === "brokeOff" &&
@@ -1354,7 +1354,7 @@ export function chooseLiveRunFold(
  * run that joins the card (an engine card draws each run that joins it) is
  * watched again.
  */
-export function liveRunFold(conversation: string, run: string): "watched" | "folded" {
+function liveRunFold(conversation: string, run: string): "watched" | "folded" {
   return hiddenLive.get(conversation)?.has(run) === true ? "folded" : "watched";
 }
 

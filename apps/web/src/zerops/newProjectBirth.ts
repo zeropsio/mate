@@ -32,7 +32,7 @@ import { asSentence, type MateComing } from "@t3tools/client-runtime/data";
 import { newMateView, type NewMateAgain } from "./newMate";
 
 /** A step of a New project's creation, before the platform has taken its first Mate's project. */
-export type NewProjectStep = "registry" | "create";
+type NewProjectStep = "registry" | "create";
 
 /** What Create or Add asked for: the project, its Mate, and where. */
 export interface NewProjectAsk {
@@ -186,7 +186,7 @@ function stateOf(birth: NewProjectBirth, own: NewProjectStep): ArrivalSubstep["s
 }
 
 /** Why a project was refused for want of credit, and the way on (the owner: HQ takes the top-up). */
-export const CREDIT_REFUSED_LINE =
+const CREDIT_REFUSED_LINE =
   "This organization needs credit before Zerops makes another project. Add it in HQ, then try again.";
 
 /**

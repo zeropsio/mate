@@ -1,7 +1,7 @@
 import * as React from "react";
 import * as Schema from "effect/Schema";
 
-export class ClipboardApiUnavailableError extends Schema.TaggedError<ClipboardApiUnavailableError>()(
+class ClipboardApiUnavailableError extends Schema.TaggedError<ClipboardApiUnavailableError>()(
   "ClipboardApiUnavailableError",
   {
     target: Schema.String,
@@ -12,13 +12,10 @@ export class ClipboardApiUnavailableError extends Schema.TaggedError<ClipboardAp
   }
 }
 
-export class ClipboardWriteError extends Schema.TaggedError<ClipboardWriteError>()(
-  "ClipboardWriteError",
-  {
-    target: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
+class ClipboardWriteError extends Schema.TaggedError<ClipboardWriteError>()("ClipboardWriteError", {
+  target: Schema.String,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `Failed to copy ${this.target} to the clipboard.`;
   }

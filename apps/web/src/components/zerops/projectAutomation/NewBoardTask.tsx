@@ -50,7 +50,7 @@ interface Draft {
 const freshDraft = (): Draft => ({ id: randomUUID(), title: "", brief: "" });
 
 /** Where a draft's pictures wait in the composer's draft store: under the draft's own id. */
-export const draftPictures = (id: string): DraftId => DraftId.make(`board-task:${id}`);
+const draftPictures = (id: string): DraftId => DraftId.make(`board-task:${id}`);
 
 /** A draft's pictures let go. */
 const dropPictures = (id: string) =>

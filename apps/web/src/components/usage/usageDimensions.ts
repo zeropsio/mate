@@ -60,7 +60,7 @@ export interface UsagePersonRow extends UsageAmounts {
   readonly mates: readonly UsageMateRow[];
 }
 
-export interface UsageProjectRow extends UsageAmounts {
+interface UsageProjectRow extends UsageAmounts {
   /** Stable HQ app ID; null while placement is unknown or no app is named. */
   readonly projectId: string | null;
   readonly projectName: string | null;

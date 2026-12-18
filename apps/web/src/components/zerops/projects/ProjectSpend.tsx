@@ -397,7 +397,7 @@ function spendSplit(
  * the panel leaves — each bar's tooltip the day's split, its two fills named at the label's end —
  * and under the bars where it went. Holds its room while read; not drawn where it is unknown.
  */
-export function ProjectSpendRowView({
+function ProjectSpendRowView({
   state,
   split,
 }: {

@@ -114,7 +114,7 @@ export function ZeropsHqSignInFrame({
  * product is Mate; Zerops is the company, and this is where its name lives on
  * a page that otherwise says it only where the account is meant.
  */
-export function ZeropsByline() {
+function ZeropsByline() {
   return (
     <span className="text-caption">
       <InlineButton

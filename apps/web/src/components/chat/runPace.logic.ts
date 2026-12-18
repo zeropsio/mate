@@ -20,10 +20,10 @@
  */
 
 /** The gap between two entrances when only a few wait. */
-export const PACE_GAP_MS = 150;
+const PACE_GAP_MS = 150;
 
 /** The shortest gap: never three entrances within 100 ms. */
-export const PACE_MIN_GAP_MS = 60;
+const PACE_MIN_GAP_MS = 60;
 
 /** The gap shrinks so that what waits enters within about this long. */
 const PACE_DRAIN_MS = 540;
@@ -39,7 +39,7 @@ export interface Pace {
 }
 
 /** The gap before the next entrance with `backlog` waiting. */
-export function paceGap(backlog: number): number {
+function paceGap(backlog: number): number {
   return Math.max(PACE_MIN_GAP_MS, Math.min(PACE_GAP_MS, PACE_DRAIN_MS / Math.max(1, backlog)));
 }
 

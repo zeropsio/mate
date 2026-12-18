@@ -123,7 +123,7 @@ export function dismissSharedCreation(birth: SharedBirth): void {
 }
 
 /** *Start over*: an Add refused for certain (`creationEnds`) is let go of, and asked for again, prefilled. */
-export function startAddOver(creation: NewProjectBirth): void {
+function startAddOver(creation: NewProjectBirth): void {
   const startOver = creationEnds(creation)?.startOver;
   if (startOver == null) return;
   dismissCreation(creation.birthId);

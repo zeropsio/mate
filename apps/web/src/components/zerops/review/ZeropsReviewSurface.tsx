@@ -350,7 +350,7 @@ function FileRow({
  * so nothing ever scrolls sideways. What is too long to show here says so. Under it, *Open file*
  * reads the whole file in the Git browser — one press away however little the diff can show.
  */
-export function ReviewDiff({
+function ReviewDiff({
   diff,
   previousPath,
   open,

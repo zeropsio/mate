@@ -178,10 +178,7 @@ function hasExternalScheme(path: string): boolean {
   return !POSITION_ONLY_PATTERN.test(rest);
 }
 
-export function resolveMarkdownFileLinkTarget(
-  href: string | undefined,
-  cwd?: string,
-): string | null {
+function resolveMarkdownFileLinkTarget(href: string | undefined, cwd?: string): string | null {
   if (!href) return null;
   const rawHref = normalizeMarkdownLinkDestination(href);
   if (rawHref.length === 0 || rawHref.startsWith("#")) return null;

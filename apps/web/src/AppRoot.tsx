@@ -27,7 +27,7 @@ import {
   useZeropsSession,
 } from "./zerops/ZeropsSessionProvider";
 
-export function ZeropsProductHosts({ status }: { readonly status: ZeropsSessionStatus }) {
+function ZeropsProductHosts({ status }: { readonly status: ZeropsSessionStatus }) {
   if (status !== "signed-in") return null;
 
   return <QuitHoldOverlay />;
@@ -45,7 +45,7 @@ function RoutedMateScreen({ projectId }: { readonly projectId: string | null }) 
  * The verified account's platform-data owner precedes every inventory consumer; beside the
  * product, the organization's structure from its HQ, which places the inventory's projects.
  */
-export function ZeropsAccountDataBoundary({
+function ZeropsAccountDataBoundary({
   children,
   mateProjectId,
 }: {

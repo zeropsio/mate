@@ -54,7 +54,7 @@ function parseHostname(url: string): string | null {
   }
 }
 
-export function resolveRemoteOpenState(input: {
+function resolveRemoteOpenState(input: {
   readonly target: ConnectionTarget | null;
   /** Real ssh alias for desktop-SSH environments; null elsewhere. */
   readonly sshAlias: string | null;

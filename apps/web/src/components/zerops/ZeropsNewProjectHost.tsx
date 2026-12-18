@@ -94,7 +94,7 @@ import { ZeropsOrganizationWait } from "./ZeropsOrganizationScope";
 const UNREAD_NEW_PROJECT = Atom.make({ kind: "unread" } as const);
 
 /** How long New project waits for its reads before it opens with whatever is still out. */
-export const NEW_PROJECT_OPEN_WAIT_MS = 600;
+const NEW_PROJECT_OPEN_WAIT_MS = 600;
 
 const NO_RECOMMENDATION = Atom.make<string | null>(null);
 const NO_CHOICES = Atom.make<ReadonlyArray<LocationChoice>>([]);

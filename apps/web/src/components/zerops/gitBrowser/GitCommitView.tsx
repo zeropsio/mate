@@ -40,7 +40,7 @@ function pageAnchor(
 }
 
 /** The commit's message and people, and the files it changed, each a jump to its diff. */
-export function GitCommitSummary({
+function GitCommitSummary({
   commit,
   navigate,
   hrefOf,

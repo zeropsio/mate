@@ -1,7 +1,7 @@
 import type { MessagesTimelineRow, RunStatus } from "./MessagesTimeline.logic";
 
 /** What a stretch came to, as the turn map colours its mark. */
-export type TimelineMinimapTone = "produced" | "failed" | "paused" | "quiet";
+type TimelineMinimapTone = "produced" | "failed" | "paused" | "quiet";
 
 export interface TimelineMinimapItem {
   readonly id: string;

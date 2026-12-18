@@ -45,7 +45,7 @@ let nextObservedRpcRequestId = 0;
  * attempt and no error. A browser that calls itself offline is "unknown", so its Mates still try
  * and a real outage shows as their failed attempts.
  */
-export function browserNetworkStatus(onLine: boolean | undefined): "unknown" | "online" {
+function browserNetworkStatus(onLine: boolean | undefined): "unknown" | "online" {
   return onLine === true ? "online" : "unknown";
 }
 

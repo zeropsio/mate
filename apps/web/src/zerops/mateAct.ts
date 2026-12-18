@@ -53,10 +53,7 @@ onAccountLifetimeClose(() => {
 const NO_RECORD = Atom.make<ActState | null>(null);
 
 /** Where a press stands: the engine's record, else working since the press or failed on the way. */
-export function matePressState(
-  press: MatePress | null,
-  recorded: ActState | null,
-): ActState | null {
+function matePressState(press: MatePress | null, recorded: ActState | null): ActState | null {
   if (press === null) return null;
   if (recorded !== null)
     return recorded.stage === "working" ? { ...recorded, sinceMs: press.pressedAt } : recorded;

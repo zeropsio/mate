@@ -22,7 +22,7 @@ interface ZeropsDataCellProps {
 }
 
 /** `true` when the inline one-liner is not the whole value, so the cell needs its expander. */
-export function cellNeedsExpander(value: unknown): boolean {
+function cellNeedsExpander(value: unknown): boolean {
   const detail = describeCell(value);
   return detail.hasMore || detail.kind === "json";
 }

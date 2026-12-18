@@ -54,7 +54,7 @@ const ACRONYMS = new Set([
 ]);
 
 /** A key's words, upper-case: `SMTP_FROM_NAME` → SMTP, FROM, NAME; `apiKey` → API, KEY. */
-export function keyWords(key: string): ReadonlyArray<string> {
+function keyWords(key: string): ReadonlyArray<string> {
   return key
     .replace(/([a-z0-9])([A-Z])/gu, "$1_$2")
     .toUpperCase()
@@ -155,7 +155,7 @@ type VaultGroupKind =
   | "app"
   | "other";
 
-export interface VaultGroupRef {
+interface VaultGroupRef {
   readonly id: string;
   readonly title: string;
   /** Where the group sits: what a person looks for first comes first, machines' keys last. */

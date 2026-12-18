@@ -126,7 +126,7 @@ function clampDrawerHeight(height: number): number {
   });
 }
 
-export function terminalDrawerHeightForKey(
+function terminalDrawerHeightForKey(
   key: string,
   currentHeight: number,
   bounds: { minHeight: number; maxHeight: number } = {
@@ -155,7 +155,7 @@ function writeSystemMessage(
   terminal.write(`\r\n[terminal] ${message}\r\n`);
 }
 
-export function writeTerminalOutputUpdate(
+function writeTerminalOutputUpdate(
   terminal: Pick<GhosttyTerminalSurface, "resetAndWrite" | "write">,
   update: TerminalOutputUpdate,
 ): void {
@@ -366,7 +366,7 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
   };
 }
 
-export function resolveTerminalSelectionActionPosition(options: {
+function resolveTerminalSelectionActionPosition(options: {
   bounds: { left: number; top: number; width: number; height: number };
   selectionRect: { right: number; bottom: number } | null;
   pointer: { x: number; y: number } | null;
@@ -401,21 +401,21 @@ export function resolveTerminalSelectionActionPosition(options: {
   };
 }
 
-export function terminalSelectionActionDelayForClickCount(clickCount: number): number {
+function terminalSelectionActionDelayForClickCount(clickCount: number): number {
   return clickCount >= 2 ? MULTI_CLICK_SELECTION_ACTION_DELAY_MS : 0;
 }
 
-export function shouldHandleTerminalSelectionMouseUp(
+function shouldHandleTerminalSelectionMouseUp(
   selectionGestureActive: boolean,
   button: number,
 ): boolean {
   return selectionGestureActive && button === 0;
 }
 
-export function terminalSelectionLineRange(position: {
-  start: { y: number };
-  end: { y: number };
-}): { lineStart: number; lineEnd: number } {
+function terminalSelectionLineRange(position: { start: { y: number }; end: { y: number } }): {
+  lineStart: number;
+  lineEnd: number;
+} {
   const lineStart = position.start.y + 1;
   return {
     lineStart,
@@ -466,7 +466,7 @@ function shouldClearTerminalSelectionAction(options: {
   return options.timerPending || options.openMenuRequestId === options.currentRequestId;
 }
 
-export function shouldHandleTerminalExit(
+function shouldHandleTerminalExit(
   current: TerminalSessionState["status"],
   synchronized: TerminalSessionState["status"],
   alreadyHandled: boolean,
@@ -1262,7 +1262,7 @@ interface TerminalDrawerResizeHandleProps {
   onPointerEnd: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
-export function TerminalDrawerResizeHandle({
+function TerminalDrawerResizeHandle({
   height,
   minHeight,
   maxHeight,

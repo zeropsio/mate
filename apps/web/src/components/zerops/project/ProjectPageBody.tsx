@@ -136,7 +136,7 @@ export interface ProjectPageFacts {
 }
 
 /** The one verb on a place that is not well: the person's Mate, asked with the problem written. */
-export interface PlaceFix {
+interface PlaceFix {
   readonly name: string;
   readonly onAsk: () => void;
 }

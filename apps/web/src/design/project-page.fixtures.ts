@@ -10,7 +10,7 @@ import { changeWorkKey } from "@t3tools/client-runtime/zerops/__fixtures__/overv
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 
-export interface ProjectPageProps {
+interface ProjectPageProps {
   readonly groupId: string;
 }
 

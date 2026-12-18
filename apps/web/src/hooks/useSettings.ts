@@ -242,7 +242,7 @@ export function useClientSettings<T = ClientSettings>(
   return value;
 }
 
-export function mergeEnvironmentSettings(
+function mergeEnvironmentSettings(
   serverSettings: ServerSettings,
   clientSettings: ClientSettings,
 ): UnifiedSettings {

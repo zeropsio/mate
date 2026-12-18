@@ -93,9 +93,9 @@ export const CREW_ROW_NO_THREAD: CrewRowThread = {
 };
 
 /** A line's ink: the task in the second ink, the job and steps muted, a need in ink, broken in red. */
-export type CrewRowTone = "ink-2" | "muted" | "ink" | "failed";
+type CrewRowTone = "ink-2" | "muted" | "ink" | "failed";
 
-export interface CrewRowLine {
+interface CrewRowLine {
   readonly text: string;
   readonly tone: CrewRowTone;
   /** Finished work's size, after its words, in the diff's colours. */
@@ -123,7 +123,7 @@ export type CrewRowAction =
   | (Labelled & { readonly kind: "ask"; readonly ask: string })
   | (Labelled & { readonly kind: "command"; readonly command: CrewCommand });
 
-export interface CrewRowNeed {
+interface CrewRowNeed {
   /** Its row in the snapshot's list: stable while it stands. */
   readonly id: string;
   readonly line: CrewRowLine;
@@ -131,7 +131,7 @@ export interface CrewRowNeed {
   readonly actions: ReadonlyArray<CrewRowAction>;
 }
 
-export type CrewRowSlot =
+type CrewRowSlot =
   | { readonly kind: "clock"; readonly since: string }
   | { readonly kind: "age"; readonly at: string }
   | { readonly kind: "none" };
@@ -168,7 +168,7 @@ export interface CrewRowModel {
  * A crewmate's corner mark, `MateDot`'s meanings: amber while it needs you, red while something
  * of it is broken.
  */
-export type CrewMark = "attention" | "failed";
+type CrewMark = "attention" | "failed";
 
 const labelled = (verb: keyof typeof CREW_ROW_VERBS, mateName: string): Labelled => ({
   label: CREW_ROW_VERBS[verb],

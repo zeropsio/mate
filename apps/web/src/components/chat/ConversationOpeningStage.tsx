@@ -74,7 +74,7 @@ const OpeningWaitContext = createContext<OpeningWait>("");
  * stage after a ready one on another surface. The Mate named where nobody was yet — a name and
  * face arriving — is the same opening.
  */
-export function opensAnew(
+function opensAnew(
   previous: Pick<OpeningProps, "threadKey" | "ready" | "mate"> & { readonly node: unknown },
   next: Pick<OpeningProps, "threadKey" | "ready" | "mate"> & { readonly node: unknown },
   completed: boolean,

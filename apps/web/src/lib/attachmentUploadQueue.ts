@@ -114,7 +114,7 @@ function clearUploadState(imageId: string): void {
   });
 }
 
-export function readAttachmentUpload(imageId: string): AttachmentUploadState | undefined {
+function readAttachmentUpload(imageId: string): AttachmentUploadState | undefined {
   return useAttachmentUploadStore.getState().uploadsByImageId[imageId];
 }
 

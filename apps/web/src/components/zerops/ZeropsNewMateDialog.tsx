@@ -319,7 +319,7 @@ export function NewMateDialog({
  * *Add automated Mates*, over whatever the person looks at: the project's sources, the limits on a
  * task and the project's people are read while it is open (`AddAutomatedMatesForm`).
  */
-export function AutomatedMatesDialog({
+function AutomatedMatesDialog({
   groupId,
   again,
   recipe,

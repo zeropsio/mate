@@ -21,7 +21,7 @@ import { jobLost, type LiveJobs } from "./liveJobs";
 
 export type StepKind = "command" | "look" | "read" | "edit" | "search" | "web" | "tool";
 
-export type StepState = "running" | "done" | "failed" | "stopped";
+type StepState = "running" | "done" | "failed" | "stopped";
 
 /**
  * A call said plainly, in its parts: what it did and what it did it to — the
@@ -96,7 +96,7 @@ export interface BackgroundJob {
  * A command a task tracked: the task's words, where it has its own, and the
  * task (its end is the command's).
  */
-export interface TrackedCommand {
+interface TrackedCommand {
   readonly description?: string;
   readonly task: WorkLogEntry;
 }
@@ -176,7 +176,7 @@ function firstShellWord(text: string): { readonly word: string; readonly end: nu
  * argument: whatever follows it — a pipe, a fallback, a second command — is
  * the command too, and the call stands as it is.
  */
-export function unwrapShell(command: string): string {
+function unwrapShell(command: string): string {
   const match = SHELL_CALL.exec(command.trim());
   if (match === null) return command;
   const lastFlag = match[1]!.trim().split(/\s+/u).at(-1) ?? "";
@@ -193,7 +193,7 @@ const STATEMENT_PREAMBLE =
  * A command as a person reads it: the `cd <dir> &&` and `NAME=value;` it
  * opens with dropped, its first line, its whitespace folded — never nothing.
  */
-export function commandShown(command: string): string {
+function commandShown(command: string): string {
   let rest = withoutScratch(command);
   for (let match = STATEMENT_PREAMBLE.exec(rest); match; match = STATEMENT_PREAMBLE.exec(rest)) {
     rest = rest.slice(match[0].length);
@@ -242,7 +242,7 @@ export function commandWords(shown: string, running: boolean): string {
 }
 
 /** A command whole, as a bubble draws it: its preamble dropped, every line kept. */
-export function commandWhole(command: string): string {
+function commandWhole(command: string): string {
   let rest = withoutScratch(command);
   for (let match = STATEMENT_PREAMBLE.exec(rest); match; match = STATEMENT_PREAMBLE.exec(rest)) {
     rest = rest.slice(match[0].length);

@@ -50,7 +50,7 @@ function toolKind(name: string): ActivityKind | null {
 }
 
 /** What a card's calls came to, by kind, from its runs' summaries: its worked line's effort. */
-export function effortOfCounts(counts: EngineCardCounts): OutcomeActivity[] {
+function effortOfCounts(counts: EngineCardCounts): OutcomeActivity[] {
   const by = new Map<ActivityKind, number>();
   const add = (kind: ActivityKind, count: number) => {
     if (count > 0) by.set(kind, (by.get(kind) ?? 0) + count);

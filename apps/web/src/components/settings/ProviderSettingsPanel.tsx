@@ -524,7 +524,7 @@ interface EnvironmentProviderSettingsProps {
   readonly readOnly?: boolean;
 }
 
-export function EnvironmentProviderSettings(props: EnvironmentProviderSettingsProps) {
+function EnvironmentProviderSettings(props: EnvironmentProviderSettingsProps) {
   const query = useEnvironmentQuery(
     serverEnvironment.configProjection({
       environmentId: props.environmentId,

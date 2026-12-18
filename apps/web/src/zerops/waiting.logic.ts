@@ -98,7 +98,7 @@ export interface WaitingRelease {
 }
 
 /** A developer's ask that the viewer, who may roll back, roll production back to an earlier release. */
-export interface WaitingRollback {
+interface WaitingRollback {
   readonly groupId: string;
   readonly name: string;
   /** The release production would go back to. */
@@ -108,7 +108,7 @@ export interface WaitingRollback {
 }
 
 /** Who on a Mate's crew needs the viewer, as its face shows it. */
-export interface WaitingCrewmate {
+interface WaitingCrewmate {
   readonly handle: string;
   readonly name: string;
   readonly tint: MateTintId;
@@ -291,7 +291,7 @@ export function waitingPhrase(item: WaitingItem): string {
 }
 
 /** The press a Mate's wait offers on the overview's card, by its kind: it opens where it is met. */
-export const WAIT_LABELS = {
+const WAIT_LABELS = {
   plan: "See plan",
   question: "Answer",
   failed: "Ask to fix it",
@@ -346,7 +346,7 @@ export function changeNeedPhrase(item: WaitingItem, what: string): string {
 }
 
 /** How many Mates to sign in again stand open under their line; more all fold behind it. */
-export const SIGN_INS_SHOWN = 3;
+const SIGN_INS_SHOWN = 3;
 
 /** The line over the Mates whose coding agent needs them to sign in again: their need, once. */
 export const SIGN_IN_AGAIN_LINE = SIGN_IN_WORDS.needs;
@@ -568,7 +568,7 @@ export const NEEDS_YOU_OPENS_WORDS = {
  * A Needs-you row's change, as its lead: its number in its phase's own ink or the failure ink; the
  * row's word says what it needs of the reader.
  */
-export interface NeedsYouMark {
+interface NeedsYouMark {
   readonly phase: WorkStop;
   readonly number?: number | undefined;
   readonly tone: "own" | "failed";

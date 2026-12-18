@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { storedValue } from "./lib/storedState";
 
-export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
+const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
 const THREAD_CHANGED_FILES_EXPANSION_VERSION = 1;
 const LEGACY_PERSISTED_STATE_KEYS = [
   "t3code:renderer-state:v8",
@@ -26,7 +26,7 @@ const uiStatePreferences = [PERSISTED_STATE_KEY, ...LEGACY_PERSISTED_STATE_KEYS]
   storedValue(key, Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)), null),
 );
 
-export interface PersistedUiState {
+interface PersistedUiState {
   threadLastVisitedAtById?: Record<string, string>;
   threadChangedFilesExpansionVersion?: typeof THREAD_CHANGED_FILES_EXPANSION_VERSION;
   threadChangedFilesExpandedById?: Record<string, Record<string, boolean>>;
@@ -179,7 +179,7 @@ export function markThreadUnread(
   };
 }
 
-export function setThreadChangedFilesExpanded(
+function setThreadChangedFilesExpanded(
   state: UiState,
   threadId: string,
   turnId: string,

@@ -138,7 +138,7 @@ const AT_REST: MarkStep = { moving: false, due: Number.POSITIVE_INFINITY };
  * What the loop needs from the page: a clock, frames, timers and the viewport. The page's own is
  * `browserHost`; a test hands it a fake one and steps time itself.
  */
-export interface MarkLoopHost {
+interface MarkLoopHost {
   readonly now: () => number;
   readonly requestFrame: (callback: (now: number) => void) => number;
   readonly cancelFrame: (handle: number) => void;
@@ -195,7 +195,7 @@ const SETTLE_AFTER_INPUT_MS = 300;
  */
 const unseenRereadMs = (age: number) => (age < 600 ? 120 : age < 2400 ? 300 : 1000);
 
-export function createMarkLoop(host: MarkLoopHost): MarkLoop {
+function createMarkLoop(host: MarkLoopHost): MarkLoop {
   const marks = new Set<MarkRuntime>();
   const pointer: Pointer = { x: 0, y: 0, on: false, activeAt: host.now(), asleep: false };
   let frame: number | undefined;
@@ -478,7 +478,7 @@ export const MARK_BREATH_DEPTH = 0.2;
  * swell (`matePose`) rides on top of it in the stylesheet (`mate-mark-swell`), so the loop has
  * nothing to move while it waits.
  */
-export function markBandTarget(state: MateMarkState): number {
+function markBandTarget(state: MateMarkState): number {
   return state === "sleep" || state === "waking" ? 0 : 1;
 }
 

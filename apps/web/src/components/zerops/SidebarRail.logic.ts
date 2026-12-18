@@ -52,7 +52,7 @@ export interface RailComing {
 }
 
 /** A group's one dot: the most urgent of its Mates'. */
-export function railTileDot(dots: ReadonlyArray<RailDot | undefined>): RailDot | undefined {
+function railTileDot(dots: ReadonlyArray<RailDot | undefined>): RailDot | undefined {
   return dots.reduce<RailDot | undefined>(
     (best, dot) =>
       dot !== undefined && (best === undefined || DOT_RANK[dot] < DOT_RANK[best]) ? dot : best,
@@ -97,7 +97,7 @@ export interface RailTileMate extends LeadReading {
 }
 
 /** A face in a group tile's cluster: a listed Mate, or one being created. */
-export type RailGroupFace<M extends RailTileMate> =
+type RailGroupFace<M extends RailTileMate> =
   | { readonly kind: "mate"; readonly mate: M }
   | ({ readonly kind: "coming" } & RailComing);
 

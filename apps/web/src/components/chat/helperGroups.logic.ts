@@ -31,7 +31,7 @@ export interface HelperGroup {
   readonly workflow: AgentPanelWorkflowGroup | undefined;
 }
 
-export interface HelperGroupRow {
+interface HelperGroupRow {
   readonly helper: RuntimeSubagent;
   readonly depth: number;
 }

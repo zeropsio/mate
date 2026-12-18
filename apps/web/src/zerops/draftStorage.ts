@@ -45,7 +45,7 @@ function serializeEntries(name: string, state: Record<string, unknown>): Map<str
  * not a record and `name:field:key` one entry of a record field. Writes compare against what the
  * store hydrated or this tab last saved, so editing one draft leaves the other keys intact.
  */
-export function createEntryStorage(storage: DraftStorage) {
+function createEntryStorage(storage: DraftStorage) {
   /** The stored version marker and the last persisted projection of the store's entries. */
   const known = new Map<string, string>();
   const owns = (name: string, key: string) => key === name || key.startsWith(`${name}:`);

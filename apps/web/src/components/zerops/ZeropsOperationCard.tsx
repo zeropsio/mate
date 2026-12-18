@@ -433,7 +433,7 @@ interface OperationAddress {
   readonly addressLink?: Extract<DraftAddressLink, { kind: "live" }>;
 }
 
-export function UrlChip({ label, url, addressLink }: OperationAddress) {
+function UrlChip({ label, url, addressLink }: OperationAddress) {
   return (
     <Button
       aria-label={addressLink ? label : `Open ${url}`}

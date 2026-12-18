@@ -84,7 +84,7 @@ export interface ComposerPicture {
   readonly preparing: boolean;
 }
 
-export function countInlinePicturePlaceholders(prompt: string): number {
+function countInlinePicturePlaceholders(prompt: string): number {
   let count = 0;
   for (const char of prompt) {
     if (char === INLINE_PICTURE_PLACEHOLDER) count += 1;

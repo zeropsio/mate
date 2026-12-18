@@ -56,13 +56,13 @@ import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 
 /** One automated Mate the form hands over: its name and its face. */
-export interface AutomatedMateChoice {
+interface AutomatedMateChoice {
   readonly name: string;
   readonly face: ZeropsMateFace;
 }
 
 /** What Add hands over: the Mates, the project's recipe, and the project's people for each. */
-export interface AutomatedMatesChoice {
+interface AutomatedMatesChoice {
   readonly mates: ReadonlyArray<AutomatedMateChoice>;
   readonly recipe: EnvironmentRecipeChoice;
   readonly userRoles: ReadonlyArray<{ readonly clientUserId: string; readonly roleCode: string }>;

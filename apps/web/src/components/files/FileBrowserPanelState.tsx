@@ -15,7 +15,7 @@ type FileBrowserPanelViewState =
   | { readonly kind: "error"; readonly message: string; readonly retryPending: boolean }
   | { readonly kind: "ready" };
 
-export function resolveFileBrowserPanelState(
+function resolveFileBrowserPanelState(
   input: FileBrowserPanelStateInput,
 ): FileBrowserPanelViewState {
   if (input.hasData) return { kind: "ready" };

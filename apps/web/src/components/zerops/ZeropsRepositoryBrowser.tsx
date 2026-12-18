@@ -16,7 +16,7 @@ import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { repositoryChanges, repositoryPage } from "./ZeropsRepositoryBrowser.logic";
 
-export function RepositoryGone({ onBack }: { readonly onBack: () => void }) {
+function RepositoryGone({ onBack }: { readonly onBack: () => void }) {
   return (
     <EmptyState
       action={

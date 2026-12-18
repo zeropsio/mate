@@ -292,7 +292,7 @@ const INVITATION_HINT = "Invited — accept from the Zerops email";
  * organization, then where to go, then the way out. Split from the trigger so
  * it can be rendered — and read — without a popup being open.
  */
-export function SidebarZeropsAccountMenu({
+function SidebarZeropsAccountMenu({
   account,
   organizations,
   invitations = [],

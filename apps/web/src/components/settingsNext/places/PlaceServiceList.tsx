@@ -46,7 +46,7 @@ const COLUMNS = {
  * A Places list's grid under its one CPU, RAM and Disk head. `led` gives each row a leading
  * column, where Dev stands each Mate's face on its computer's row and indents its other parts.
  */
-export function ServiceListGrid({
+function ServiceListGrid({
   led = false,
   children,
   ...props
@@ -101,7 +101,7 @@ function ServiceMarkTile({ mark }: { readonly mark: ServiceMark }) {
  * whole row opens the service on Zerops. A service whose use nobody read has no meters, and one
  * billing named no cost for has none: never zeros. The core opens nothing.
  */
-export function ServiceLineRow({
+function ServiceLineRow({
   line,
   cents,
   led = false,
@@ -139,7 +139,7 @@ export function ServiceLineRow({
 }
 
 /** A service's scaling under its name, where Places is too narrow for the scaling column. */
-export function NarrowScaling({ scaling }: { readonly scaling: string | undefined }) {
+function NarrowScaling({ scaling }: { readonly scaling: string | undefined }) {
   return scaling === undefined ? null : (
     <Text className="@2xl/places:hidden" truncate variant="meta">
       {scaling}
@@ -151,7 +151,7 @@ export function NarrowScaling({ scaling }: { readonly scaling: string | undefine
  * A service's figures in a Places list's columns after its name: how it scales, its three bare
  * meters and its cost; no meters where nobody read its use, no cost where billing named none.
  */
-export function ServiceFigures({
+function ServiceFigures({
   line,
   cents,
 }: {

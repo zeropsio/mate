@@ -13,8 +13,8 @@ import { hqPlacementsAtom } from "../state/zerops";
 /** HQ's placements are read: only then does a project without one say HQ places it nowhere. */
 export const hqPlacementKnownAtom = Atom.make((get) => get(hqPlacementsAtom) !== null);
 
-export const PLATFORM_PROJECTS_STORAGE_KEY = "mate:zerops:platform-projects";
-export const PlatformProjectsSchema = Schema.Literals(["hidden", "shown"]);
+const PLATFORM_PROJECTS_STORAGE_KEY = "mate:zerops:platform-projects";
+const PlatformProjectsSchema = Schema.Literals(["hidden", "shown"]);
 export type PlatformProjects = typeof PlatformProjectsSchema.Type;
 const platformProjectsPreference = storedValue(
   PLATFORM_PROJECTS_STORAGE_KEY,

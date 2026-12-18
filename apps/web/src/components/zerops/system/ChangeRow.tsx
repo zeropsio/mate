@@ -77,7 +77,7 @@ export function CutText({
 }
 
 /** When something last moved, in a row's facts: muted, its figures on one edge. */
-export const CHANGE_TIME =
+const CHANGE_TIME =
   "pt-0.5 text-caption leading-4.5 whitespace-nowrap text-muted-foreground tabular-nums";
 
 /** A change's git mark where no face of its own stands, in the face's 20 px seat. */
@@ -404,7 +404,7 @@ const ACT_LEDGER =
   "col-start-6 ms-3 min-h-5.5 min-w-14.5 items-center @max-[639px]/changes:row-[1/span_2]";
 
 /** Where a row leads: shown while it is pointed at or focused, and always where nothing hovers. */
-export function goClass(atRest: boolean): string {
+function goClass(atRest: boolean): string {
   return cn(
     "size-4 flex-none text-muted-foreground opacity-0 transition-opacity duration-150 ease-out-strong group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100",
     atRest && "opacity-55",

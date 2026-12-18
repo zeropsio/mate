@@ -115,7 +115,7 @@ import { CrewmateJob } from "./CrewmateJob";
 const NOBODY_ASKS: ReadonlySet<string> = new Set();
 
 /** A new crew the page holds: nothing of it is written until *Create crew*. */
-export interface CrewHeld {
+interface CrewHeld {
   readonly definition: CrewDefinition | null;
   readonly onChange: (definition: CrewDefinition) => void;
   /** Create crew wrote it as a new crew under the id the Mate picked. */

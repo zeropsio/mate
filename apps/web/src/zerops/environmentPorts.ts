@@ -199,7 +199,7 @@ const intentStorage: AccountEnvironmentPorts["intents"] = {
  * HQ's index of the Mates the reader observes (`hqMatesAtom`): the project whose Mate serves an
  * environment, for a route or an action no record or descriptor names yet.
  */
-export function hqIndexPort(
+function hqIndexPort(
   registry: AtomRegistry.AtomRegistry,
 ): NonNullable<AccountEnvironmentPorts["hqIndex"]> {
   return {

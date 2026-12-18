@@ -86,7 +86,7 @@ function terminalMetadataIndex(metadata: ReadonlyArray<TerminalSummary>): Termin
 }
 
 /** Share one ordered index per immutable snapshot without changing metadata subscriptions. */
-export function selectKnownTerminalSessions(
+function selectKnownTerminalSessions(
   metadata: ReadonlyArray<TerminalSummary> | null,
   environmentId: EnvironmentId | null,
   threadId: ThreadId | null,

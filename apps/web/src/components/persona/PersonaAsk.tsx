@@ -22,7 +22,7 @@ import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 
 /** The templates about the person, as the sentence offers them: how the Mate talks with them. */
-export const PERSONA_CHOICES = PREMADE_PERSONA_TEMPLATES.filter(
+const PERSONA_CHOICES = PREMADE_PERSONA_TEMPLATES.filter(
   (template) => template.about === "you",
 ).map((template) => ({
   key: template.id,
@@ -53,13 +53,7 @@ function personaWayWords(view: MatePersonaView): string {
  * The sentence. `who` begins it: the Mate's name on a line of its own. A press that did not take
  * says why under the sentence, with the way to press it again.
  */
-export function PersonaSentence({
-  view,
-  who,
-}: {
-  readonly view: MatePersonaView;
-  readonly who: string;
-}) {
+function PersonaSentence({ view, who }: { readonly view: MatePersonaView; readonly who: string }) {
   return (
     <div className="grid min-w-0 gap-1" data-persona-sentence="">
       <Text render={<p />} variant="voice">

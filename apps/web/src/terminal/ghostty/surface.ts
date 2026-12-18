@@ -35,12 +35,12 @@ const TERMINAL_GLYPH_FALLBACKS =
 // The platform's own monospace faces; concrete names only, because an
 // unknown keyword (like ui-monospace) makes canvas font shorthand parsing
 // reject the whole string.
-export const DEFAULT_TERMINAL_FONT_FAMILY =
+const DEFAULT_TERMINAL_FONT_FAMILY =
   '"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", ' + TERMINAL_GLYPH_FALLBACKS;
 // The grid's gutter inside the canvas: the same inset every right-panel
 // surface keeps, and part of the terminal, so a click, wheel or drag there
 // still lands on it (padding outside the mount would be dead space).
-export const TERMINAL_CONTENT_PADDING = 12;
+const TERMINAL_CONTENT_PADDING = 12;
 const MIN_SCROLLBAR_THUMB_HEIGHT = 18;
 /** Half a blink cycle: the visible and hidden phases are equally long. */
 const CURSOR_BLINK_INTERVAL_MS = 500;
@@ -116,7 +116,7 @@ export function terminalFontFamily(family?: string): string {
 }
 
 /** Load every style the renderer can request, then validate the actual face. */
-export async function loadTerminalFontFamily(
+async function loadTerminalFontFamily(
   family: string | undefined,
   size: number,
   environment?: {
@@ -149,7 +149,7 @@ export function terminalFontSize(size?: number): number {
  * hollow cursor instead of blinking, and a reduced-motion reader gets a steady
  * cursor too rather than a permanently animating element.
  */
-export function shouldBlinkTerminalCursor(state: {
+function shouldBlinkTerminalCursor(state: {
   readonly focused: boolean;
   readonly cursorBlinking: boolean;
   readonly cursorVisible: boolean;
@@ -165,7 +165,7 @@ export function shouldBlinkTerminalCursor(state: {
  * edge instead: the sub-row remainder moves above row 0 and resizing within a
  * row boundary keeps the prompt pinned instead of snapping up and down.
  */
-export function terminalContentOriginY(
+function terminalContentOriginY(
   mountHeight: number,
   padding: number,
   rows: number,
@@ -183,7 +183,7 @@ interface TerminalScrollbarGeometry {
   readonly maxOffset: number;
 }
 
-export function terminalScrollbarGeometry(
+function terminalScrollbarGeometry(
   state: GhosttyScrollbar,
   trackHeight: number,
 ): TerminalScrollbarGeometry | null {
@@ -204,7 +204,7 @@ export function terminalScrollbarGeometry(
   };
 }
 
-export function terminalScrollbarOffsetAtPointer(
+function terminalScrollbarOffsetAtPointer(
   state: GhosttyScrollbar,
   trackHeight: number,
   pointerY: number,
@@ -218,7 +218,7 @@ export function terminalScrollbarOffsetAtPointer(
   return Math.round((thumbTop / travel) * geometry.maxOffset);
 }
 
-export function terminalGridCellAt(options: {
+function terminalGridCellAt(options: {
   bounds: { left: number; top: number };
   clientX: number;
   clientY: number;
@@ -287,7 +287,7 @@ function terminalColumnAtOffset(row: GhosttySnapshot["rowData"][number], offset:
   return Math.max(0, row.cells.length - 1);
 }
 
-export function terminalLinkAtPositionWithRange(
+function terminalLinkAtPositionWithRange(
   rows: GhosttySnapshot["rowData"],
   rowIndex: number,
   column: number,
@@ -352,7 +352,7 @@ export function terminalLinkAtPositionWithRange(
   return null;
 }
 
-export function isTerminalCopyShortcut(
+function isTerminalCopyShortcut(
   event: Pick<KeyboardEvent, "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey">,
   platform = navigator.platform,
 ) {
@@ -369,7 +369,7 @@ export function isTerminalCopyShortcut(
  * menu `role: "copy"` both read the focused textarea, so an empty IME field
  * writes blankness to the clipboard. Park the Ghostty selection there first.
  */
-export function primeTerminalCopyInput(
+function primeTerminalCopyInput(
   input: Pick<HTMLTextAreaElement, "value" | "select">,
   selection: string,
 ): void {
@@ -378,7 +378,7 @@ export function primeTerminalCopyInput(
   input.select();
 }
 
-export function clearPrimedTerminalCopyInput(
+function clearPrimedTerminalCopyInput(
   input: Pick<HTMLTextAreaElement, "value">,
   primedSelection: string,
 ): void {
@@ -394,7 +394,7 @@ export function clearPrimedTerminalCopyInput(
  * menu Copy) used to preventDefault an empty write and skip the fallback,
  * which is how Cmd+C copied blankness.
  */
-export function applyTerminalCopyEvent(
+function applyTerminalCopyEvent(
   selection: string,
   clipboardData: { setData: (type: string, data: string) => void } | null | undefined,
 ): { preventDefault: boolean; claimWriteFallback: boolean } {
@@ -405,7 +405,7 @@ export function applyTerminalCopyEvent(
   return { preventDefault: true, claimWriteFallback: true };
 }
 
-export function isTerminalPasteShortcut(
+function isTerminalPasteShortcut(
   event: Pick<KeyboardEvent, "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey">,
   platform = navigator.platform,
 ) {
@@ -426,7 +426,7 @@ function isMiddleClickPastePlatform(): boolean {
   return /linux|bsd/i.test(navigator.platform);
 }
 
-export function isTerminalCompositionCommitInput(event: Pick<InputEvent, "inputType">): boolean {
+function isTerminalCompositionCommitInput(event: Pick<InputEvent, "inputType">): boolean {
   return (
     event.inputType === "" ||
     event.inputType === "insertCompositionText" ||
@@ -435,20 +435,18 @@ export function isTerminalCompositionCommitInput(event: Pick<InputEvent, "inputT
 }
 
 /** IME keydowns must not touch the hidden textarea; it holds the candidate. */
-export function isTerminalCompositionKey(
+function isTerminalCompositionKey(
   event: Pick<KeyboardEvent, "isComposing" | "key" | "keyCode">,
   composing: boolean,
 ): boolean {
   return event.isComposing || composing || event.key === "Process" || event.keyCode === 229;
 }
 
-export function isTerminalAltGraphText(
-  event: Pick<KeyboardEvent, "getModifierState" | "key">,
-): boolean {
+function isTerminalAltGraphText(event: Pick<KeyboardEvent, "getModifierState" | "key">): boolean {
   return event.getModifierState("AltGraph") && [...event.key].length === 1;
 }
 
-export function shouldReportTerminalMouse(
+function shouldReportTerminalMouse(
   tracking: boolean,
   event: Pick<MouseEvent, "ctrlKey" | "metaKey" | "shiftKey">,
 ): boolean {
@@ -462,7 +460,7 @@ function isTerminalPrimaryPress(event: Pick<MouseEvent, "button" | "ctrlKey">): 
 
 type TerminalMouseAction = "press" | "release" | "motion";
 
-export function resolveTerminalMouseData(
+function resolveTerminalMouseData(
   action: TerminalMouseAction,
   data: string,
   previousMotionData: string,
@@ -474,7 +472,7 @@ export function resolveTerminalMouseData(
   };
 }
 
-export function resolveTerminalMouseTrackingState(
+function resolveTerminalMouseTrackingState(
   previousTracking: boolean,
   tracking: boolean,
   motionData: string,
@@ -485,7 +483,7 @@ export function resolveTerminalMouseTrackingState(
   };
 }
 
-export function terminalWheelDeltaRows(
+function terminalWheelDeltaRows(
   event: Pick<WheelEvent, "deltaY" | "deltaMode">,
   cellHeight: number,
   viewportRows: number,
@@ -514,7 +512,7 @@ function terminalSelectionAutoscrollRows(clientY: number, top: number, bottom: n
   return Math.sign(ramp) + Math.round(ramp * (SELECTION_AUTOSCROLL_MAX_ROWS - 1));
 }
 
-export function terminalWheelArrowData(rows: number, applicationCursorKeys: boolean): string {
+function terminalWheelArrowData(rows: number, applicationCursorKeys: boolean): string {
   if (rows === 0) return "";
   const sequence =
     rows < 0
@@ -527,7 +525,7 @@ export function terminalWheelArrowData(rows: number, applicationCursorKeys: bool
   return sequence.repeat(Math.abs(rows));
 }
 
-export function ghosttyMouseButton(button: number): number | null {
+function ghosttyMouseButton(button: number): number | null {
   switch (button) {
     case 0:
       return 1;
@@ -553,7 +551,7 @@ interface TerminalSelectionClickSequence {
 
 const TERMINAL_LINK_DRAG_THRESHOLD_PX = 4;
 
-export function advanceTerminalSelectionClickSequence(
+function advanceTerminalSelectionClickSequence(
   previous: TerminalSelectionClickSequence | null,
   event: Pick<PointerEvent, "clientX" | "clientY" | "timeStamp">,
 ): TerminalSelectionClickSequence {

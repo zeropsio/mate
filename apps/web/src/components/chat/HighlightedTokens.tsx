@@ -103,7 +103,7 @@ export function HighlightedTokens({
  * outermost first so nested scripts win. A script whose grammar is missing
  * keeps the colors around it.
  */
-export function withEmbeddedScripts(
+function withEmbeddedScripts(
   code: string,
   lines: TokenLines,
   embedded: ReadonlyArray<EmbeddedScript>,

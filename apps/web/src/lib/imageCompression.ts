@@ -30,7 +30,7 @@ export const MAX_STASH_IMAGE_DATA_URL_CHARS = 1_300_000;
  * proxy for pixel count, and decoding hundreds of megapixels into an
  * ImageBitmap can OOM the tab — beyond this we refuse rather than risk it.
  */
-export const MAX_COMPRESSIBLE_SOURCE_BYTES = 50 * 1024 * 1024;
+const MAX_COMPRESSIBLE_SOURCE_BYTES = 50 * 1024 * 1024;
 /** The most pixels a picture is decoded with: 256 MB of pixels at 64 megapixels. */
 const MAX_DECODE_PIXELS = 64_000_000;
 const MAX_HEIC_METADATA_BYTES = 1024 * 1024;
@@ -39,7 +39,7 @@ const MAX_HEIC_METADATA_BYTES = 1024 * 1024;
  * its view. A bigger one is decoded at this size, and its copy is made from
  * its crop, decoded afresh at the size the copy is drawn at.
  */
-export const PICTURE_KEPT_MAX_EDGE = 4096;
+const PICTURE_KEPT_MAX_EDGE = 4096;
 /**
  * Quality ladder tried in order until the encoded image fits the budget.
  * The floor stays high enough to avoid visible blocking on UI screenshots;
@@ -376,7 +376,7 @@ export async function compressImageForStash(
  * converted image can provide its original source size when the intermediate
  * format expands beyond that ceiling.
  */
-export async function compressImageToByteLimit(
+async function compressImageToByteLimit(
   file: File,
   maxBytes: number,
   options?: { preferredMimeType?: "image/jpeg"; sourceSizeBytes?: number },
@@ -473,7 +473,7 @@ export function pictureFitSize(crop: Pick<PictureRect, "w" | "h">): {
 }
 
 /** PNG first so a screenshot's text stays sharp, then the JPEG ladder; a photo goes straight to JPEG. */
-export function pictureEncodeSteps(sourceType: string): PictureEncodeStep[] {
+function pictureEncodeSteps(sourceType: string): PictureEncodeStep[] {
   const jpeg = QUALITY_STEPS.map((quality) => ({ type: "image/jpeg" as const, quality }));
   return sourceType === "image/jpeg" ? jpeg : [{ type: "image/png" }, ...jpeg];
 }

@@ -349,7 +349,7 @@ export function GithubConnectReading({ footerEnd }: { readonly footerEnd?: React
   );
 }
 
-export interface GithubConnectActions {
+interface GithubConnectActions {
   /**
    * Sends a connect through the org app; the press follows it through its operation's record.
    * Resolves with what stopped it where it could not be sent, else `null`.

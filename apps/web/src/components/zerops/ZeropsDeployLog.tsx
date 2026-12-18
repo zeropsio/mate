@@ -63,7 +63,7 @@ export function ZeropsDeployLog({
 }
 
 /** Whether Zerops' recent processes no longer hold the deploy: its history is checked instead. */
-export function useDeployLogUnavailable(projectId: string, target: DeployLogTarget): boolean {
+function useDeployLogUnavailable(projectId: string, target: DeployLogTarget): boolean {
   const history = useProjectActivityRead(projectId);
   return (
     history.processHistory === "read" &&

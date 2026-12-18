@@ -11,7 +11,7 @@ const NON_ENVIRONMENT_PREFIXES = new Set([
   "view",
 ]);
 
-export function environmentIdFromPathname(pathname: string): string | null {
+function environmentIdFromPathname(pathname: string): string | null {
   const match = /^\/([^/]+)\/[^/]+\/?$/.exec(pathname);
   const prefix = match?.[1];
   if (prefix === undefined || NON_ENVIRONMENT_PREFIXES.has(prefix)) return null;

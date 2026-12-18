@@ -91,7 +91,7 @@ export type SourceRow =
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** "Every Monday 09:00": when a schedule runs, its time zone left to its form. */
-export function scheduleWhen(rule: HqScheduleRule): string {
+function scheduleWhen(rule: HqScheduleRule): string {
   const when =
     rule.every === "day"
       ? "Every day"

@@ -51,7 +51,7 @@ function halfOf(operation: ZeropsOperation): StandupHalf {
  * (`services`): every one there when it ended, up where it succeeded, not
  * checked where it failed; never as the project stands today.
  */
-export function settledStandupReading(
+function settledStandupReading(
   operation: ZeropsOperation,
   services?: ReadonlyArray<StandupService>,
 ): StandupReading {
@@ -95,7 +95,7 @@ function standupServices(
 }
 
 /** The services a running call builds, when the report before it named them (the stages it queued). */
-export function standupExpected(operation: ZeropsOperation): ReadonlyArray<string> | undefined {
+function standupExpected(operation: ZeropsOperation): ReadonlyArray<string> | undefined {
   const next = operation.steps.filter((step) => standupStepRole(step) === "next");
   return next.length === 0 ? undefined : next.map((step) => step.label);
 }
@@ -142,7 +142,7 @@ function ranOnReading(
  * stands: each service its report said still builds has a build that ended.
  * Not read yet, or a build not seen yet, is not done.
  */
-export function standupBuildsDone(
+function standupBuildsDone(
   operation: ZeropsOperation,
   read: {
     readonly services?: ReadonlyArray<StandupService>;
@@ -207,7 +207,7 @@ const NONE: ReadonlySet<string> = new Set();
  * left it (`settledStandupReading`) — one whose builds ran on, read as they
  * stand only while its turn runs (`live`).
  */
-export function standupReadingFor(
+function standupReadingFor(
   operation: ZeropsOperation,
   read: {
     readonly services?: ReadonlyArray<StandupService>;

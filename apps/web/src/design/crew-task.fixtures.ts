@@ -175,7 +175,7 @@ const copy = (
   ...(reason === undefined ? {} : { reason }),
 });
 
-export const COPIES = {
+const COPIES = {
   coming: {
     rows: [
       copy("backend", "Theo", "done"),

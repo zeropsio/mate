@@ -400,7 +400,7 @@ export function TeamMemberPage({ clientUserId }: { readonly clientUserId: string
   );
 }
 
-export function TeamMember({
+function TeamMember({
   clientUserId,
   embedded = false,
   onRemoved,

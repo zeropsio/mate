@@ -85,7 +85,7 @@ export type MateMenuIntent =
 export type StagePress = "hold" | "follow" | "update";
 
 /** The stage presses' labels (spec vocabulary: Main's preview, Behind main, Update). */
-export const STAGE_MENU_WORDS = {
+const STAGE_MENU_WORDS = {
   hold: "Hold main's preview",
   follow: "Keep main's preview on the latest main",
   update: "Update main's preview",
@@ -126,7 +126,7 @@ export function stageMenuOffers(
 type MateMenuAction = Omit<ZeropsMenuAction, "onSelect"> & { readonly intent: MateMenuIntent };
 export type MateMenuOffer = MateMenuAction | ZeropsMenuSeparator;
 
-export function mateFaceOffered(face: MateVerbs["face"], busy: boolean): boolean {
+function mateFaceOffered(face: MateVerbs["face"], busy: boolean): boolean {
   return face === "offered" && !busy;
 }
 

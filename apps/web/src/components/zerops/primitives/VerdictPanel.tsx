@@ -1,7 +1,5 @@
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type * as React from "react";
-
-import { Skeleton } from "../../ui/skeleton";
 import { STATUS_BADGE_TONE } from "./statusBadgeTone";
 import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
@@ -74,32 +72,4 @@ function VerdictPanel({ children, detail, text, tone, ...props }: VerdictPanelPr
   );
 }
 
-/**
- * The place an answer will take, held open while it is still being read.
- *
- * A surface that opens with a verdict cannot open with a *guess* at one: the
- * Git tab used to say "No code here yet." before its forge had answered, list
- * the Mate's commits under that sentence, and then replace the whole panel
- * (measured on the live account, 2026-09-19). Saying nothing is right; saying
- * nothing in a box of a different height only moves the jump, so the shape is
- * the panel's own and the line inside it is the `StatusDot`'s 20 px.
- */
-function VerdictPanelWaiting(props: Omit<React.ComponentProps<"div">, "className">) {
-  return (
-    <Card
-      {...props}
-      aria-hidden="true"
-      data-zerops-primitive="verdict-panel-waiting"
-      variant="flat"
-    >
-      <div className={VERDICT_PANEL_CLASS}>
-        <span className="flex h-5 min-w-0 items-center gap-1.5">
-          <Skeleton shape="pill" className="size-2 shrink-0" />
-          <Skeleton className="h-3 w-44 max-w-full" />
-        </span>
-      </div>
-    </Card>
-  );
-}
-
-export { VerdictPanel, VerdictPanelWaiting };
+export { VerdictPanel };

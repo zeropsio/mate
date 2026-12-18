@@ -167,7 +167,7 @@ export function personaFromTemplate(
 type WrittenPersona = ServerSettings["writtenPersona"];
 
 /** What the Mate's settings say: the persona it follows and the one it keeps written. */
-export interface PersonaReading {
+interface PersonaReading {
   readonly persona: MatePersona | null;
   readonly written: WrittenPersona;
 }

@@ -32,7 +32,7 @@ export const MAX_STASH_ENTRIES = 20;
  * (`MAX_STASH_IMAGE_DATA_URL_CHARS`) so a typical before/after screenshot
  * pair survives intact.
  */
-export const MAX_STASH_ENTRY_ATTACHMENT_CHARS = 2_700_000;
+const MAX_STASH_ENTRY_ATTACHMENT_CHARS = 2_700_000;
 
 /**
  * A stashed prompt carries only what every provider can accept: text and

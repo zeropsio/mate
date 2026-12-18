@@ -209,7 +209,7 @@ export const CARD_SECTION =
  * Who reaches a project, as people chips: as many columns of at least 168 px as fit (232 px for
  * `wide` chips, a person's projects, whose names are longer).
  */
-export const ACCESS_CHIPS = "mt-0.5 grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2";
+const ACCESS_CHIPS = "mt-0.5 grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2";
 export const ACCESS_CHIPS_WIDE =
   "mt-0.5 grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-2";
 

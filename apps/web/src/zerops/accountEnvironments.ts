@@ -109,7 +109,7 @@ export function useMateScreenLease(projectId: string | null): void {
  * One snapshot of the bound stage, re-read after its publications — once per task, however many
  * a reconnect lands in it; `empty` while none is.
  */
-export function useAccountEnvironmentsSnapshot<T>(
+function useAccountEnvironmentsSnapshot<T>(
   read: (environments: AccountEnvironments) => T,
   empty: T,
 ): T {
@@ -267,14 +267,14 @@ export const MATE_HOLD_WAIT_MS = 30_000;
  * What an action's lease reaches: the stage's `hold`, and the Mates as the account's store holds
  * them — read now, and heard as they change.
  */
-export interface HeldEnvironments {
+interface HeldEnvironments {
   readonly hold: AccountEnvironments["hold"];
   readonly machines: () => ReadonlyMap<TargetKey, EnvironmentMachine>;
   readonly subscribe: (listener: () => void) => () => void;
 }
 
 /** The stage's lease over the Mates as `registry` holds them; null while no stage is bound. */
-export function heldEnvironments(
+function heldEnvironments(
   environments: AccountEnvironments | null,
   registry: AtomRegistry.AtomRegistry,
 ): HeldEnvironments | null {
@@ -333,7 +333,7 @@ function untilReadyToSend(
  * `MATE_HOLD_WAIT_MS`. It lets the Mate go however the command ends. Where no account is bound,
  * the command runs as it is.
  */
-export async function whileMateHeld<T>(
+async function whileMateHeld<T>(
   environments: HeldEnvironments | null,
   environmentId: EnvironmentId,
   command: () => Promise<T>,
@@ -397,7 +397,7 @@ const TERMINAL_CONNECT: ReadonlySet<string> = new Set([
 ]);
 
 /** A settled Connect as the projects page reads it. */
-export function connectResult(outcome: ConnectOutcome): ZeropsIdentityExchangeResult {
+function connectResult(outcome: ConnectOutcome): ZeropsIdentityExchangeResult {
   switch (outcome._tag) {
     case "Connected":
       return { _tag: "Success", environmentId: outcome.environmentId };
@@ -489,7 +489,7 @@ export function hqNamedTarget(
  * The target a Mate link's verdict speaks for, as the route gate finds it: the one a machine or a
  * descriptor names for the environment, else the listed Mate of the project HQ names for it.
  */
-export function tryAgainTarget(input: {
+function tryAgainTarget(input: {
   readonly machines: ReadonlyMap<TargetKey, EnvironmentMachine>;
   readonly index: DescriptorIndex;
   readonly environmentId: EnvironmentId;

@@ -150,7 +150,7 @@ export function liveStepWords(step: ThreadLiveStep): LiveStepWords {
 export const LIVE_STEP_HOLD_MS = 1200;
 
 /** A step a row shows, and since when it has shown it. */
-export interface ShownLiveStep {
+interface ShownLiveStep {
   readonly step: LiveStepWords;
   readonly since: number;
 }

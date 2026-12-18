@@ -15,7 +15,7 @@ import type { ProviderApprovalDecision, ProviderRequestKind } from "@t3tools/con
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
 /** An option a Mate offers, and what choosing it sends. */
-export interface MateChoice {
+interface MateChoice {
   readonly label: string;
   /** The answer's value (a question's), or the decision (an approval's). */
   readonly value: string;

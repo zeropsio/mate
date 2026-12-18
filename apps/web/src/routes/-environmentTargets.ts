@@ -89,7 +89,7 @@ const NO_PREVIEW = Atom.make<RoutePreview | null>(null).pipe(
 
 export type Machines = ReadonlyMap<TargetKey, EnvironmentMachine>;
 
-export type RouteOrganization = "chosen" | "choosing" | "not-chosen";
+type RouteOrganization = "chosen" | "choosing" | "not-chosen";
 
 /**
  * What is read of the project HQ names for the route's environment: `none` where HQ (or what
@@ -97,7 +97,7 @@ export type RouteOrganization = "chosen" | "choosing" | "not-chosen";
  * Mate; `without-mate` once they read it without one — its services, or the listing read again
  * after HQ named it, without the project; `with-mate` once a Mate is read there.
  */
-export type NamedProject =
+type NamedProject =
   | "none"
   | "reading"
   | "without-mate"
@@ -118,7 +118,7 @@ export type NamedProject =
  * conversation is gone. An absence the route said is not taken back while HQ still
  * names nothing: its index waiting again later is no evidence the conversation is there.
  */
-export function namedProject(input: {
+function namedProject(input: {
   readonly hqProject: string | null;
   /** Where HQ's index of the reader's Mates stands for the organization (`hqIndexWord`). */
   readonly hqIndex: HqIndexWord;
@@ -308,7 +308,7 @@ const tabNow = (): Instant => ({ wall: Date.now(), mono: performance.now() });
  * `selectConversation` on the tab's clocks, judged again the moment its bound ends: a
  * conversation shown on a dropped link is hidden then, whatever else renders.
  */
-export function useConversationView(
+function useConversationView(
   access: ConversationAccess,
   machine: Pick<EnvironmentMachine, "link" | "linkLostAt"> | undefined,
 ): ConversationView {

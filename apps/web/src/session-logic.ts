@@ -79,20 +79,20 @@ export type { PendingApproval, PendingUserInput } from "@t3tools/client-runtime/
 export type { WorkLogToolLifecycleStatus } from "@t3tools/client-runtime/work-log/activity-normalization";
 
 /** A question the Mate asked with its question tool, as it asked it. */
-export interface InputQuestion {
+interface InputQuestion {
   readonly id: string;
   readonly header: string;
   readonly question: string;
 }
 
 /** The person's answer to one of the Mate's questions, keyed as the tool keys it. */
-export interface InputAnswer {
+interface InputAnswer {
   readonly key: string;
   readonly answer: string;
 }
 
 /** A call's own words and target: see `WorkLogEntry.callInput`. */
-export interface WorkCallInput {
+interface WorkCallInput {
   readonly description?: string;
   readonly filePath?: string;
   readonly path?: string;

@@ -45,9 +45,7 @@ export function expressPictureName(
 }
 
 /** What a picture's name says of where it came from: `null` for one the panel did not save. */
-export function expressPictureOrigin(
-  name: string,
-): { readonly documentId: string | undefined } | null {
+function expressPictureOrigin(name: string): { readonly documentId: string | undefined } | null {
   const match = PICTURE_NAME.exec(name);
   if (match === null) return null;
   if (match[1] === undefined) return { documentId: undefined };

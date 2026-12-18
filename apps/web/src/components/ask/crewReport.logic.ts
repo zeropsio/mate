@@ -19,7 +19,7 @@ export interface CrewReportPiece {
 }
 
 /** Pieces that landed in one place, under the words that say where. */
-export interface CrewReportLanded {
+interface CrewReportLanded {
   /** "Added" for a Draft's or a tree's finished work; where a stopped run left it otherwise. */
   readonly heading: string;
   /** What takes them on from there, where something does; `null` for none. */
@@ -28,7 +28,7 @@ export interface CrewReportLanded {
 }
 
 /** A crewmate and the pieces still in its own copy, not yet in the Mate's code. */
-export interface CrewReportHolder {
+interface CrewReportHolder {
   /** The crewmate's display name, as the receipt carries it. */
   readonly name: string;
   readonly pieces: ReadonlyArray<CrewReportPiece>;

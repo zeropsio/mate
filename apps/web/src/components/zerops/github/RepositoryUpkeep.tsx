@@ -505,7 +505,7 @@ const DOT_WORDS = { ok: "Working", warn: "Needs attention", bad: "Stopped" } as 
  * (nothing needs a hover to be read). Its mark (a dot, or a spinner while a press is on its way)
  * stands on the words' x-height.
  */
-export function StateLine({ state }: { readonly state: RepoState }) {
+function StateLine({ state }: { readonly state: RepoState }) {
   return (
     <Text className="min-w-0" render={<p />} variant="note">
       {stateSays(state) ? (

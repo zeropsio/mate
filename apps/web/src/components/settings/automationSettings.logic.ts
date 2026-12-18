@@ -24,7 +24,7 @@ export const GITHUB_WHO_CAN = "Owners and Admins change this.";
 const WITHHELD = "Only the organization's Owner and Admins see this.";
 
 /** A Mate code repository connected through an app: HQ's application id, its repository, and GitHub's. */
-export interface GithubAppUse {
+interface GithubAppUse {
   /** `null` (with `repo`) for an application the viewer may not read. */
   readonly application: string | null;
   readonly repo: string | null;
@@ -179,7 +179,7 @@ function makePublicAt(app: HqGithubApp) {
  * repositories are connected to one of them through this app — "3 repositories Mate may use · 1
  * connected". The two counts are different things, so each says what it counts.
  */
-export function accountLine(
+function accountLine(
   installation: Pick<HqGithubReadInstallation, "repositorySelection" | "repositories">,
   githubAppId: number,
 ): string {

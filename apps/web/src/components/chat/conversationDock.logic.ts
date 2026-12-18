@@ -123,10 +123,7 @@ export function bandKeys(dock: DockModel | null): ReadonlySet<string> {
 }
 
 /** Of what the band drew running before, what has ended since: it shows its ending a moment. */
-export function endedSince(
-  before: ReadonlySet<string>,
-  dock: DockModel | null,
-): ReadonlyArray<string> {
+function endedSince(before: ReadonlySet<string>, dock: DockModel | null): ReadonlyArray<string> {
   const running = bandKeys(dock);
   const ended = new Set([
     ...(dock?.endings?.todo == null ? [] : ["tasks"]),

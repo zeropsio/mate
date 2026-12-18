@@ -200,7 +200,7 @@ interface ChatMarkdownProps {
 
 type ChatMarkdownVariant = "answer" | "person" | "quoted" | "log" | "remark";
 
-export function canUseMarkdownFileShellActions(
+function canUseMarkdownFileShellActions(
   environmentId: EnvironmentId | null,
   remoteOpenMode: RemoteOpenMode,
   isRemoteOpenResolved: boolean,
@@ -208,7 +208,7 @@ export function canUseMarkdownFileShellActions(
   return environmentId !== null && isRemoteOpenResolved && remoteOpenMode === "local-exec";
 }
 
-export function hasMarkdownFilePrimaryAction(input: {
+function hasMarkdownFilePrimaryAction(input: {
   canOpenInEditor: boolean;
   canOpenInPanel: boolean;
 }): boolean {

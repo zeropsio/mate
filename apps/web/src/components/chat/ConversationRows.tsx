@@ -90,7 +90,7 @@ export function NoteMark() {
  * Something that went wrong, as the conversation says every such thing: one grey line with one
  * mark, in plain words, whole (it wraps, it is never cut), with what to do after it.
  */
-export function NoteLine({
+function NoteLine({
   children,
   ...marks
 }: {
@@ -109,7 +109,7 @@ export function NoteLine({
  * failed ink ("Didn't start"), the rest read as any line, so a long reason is not a red paragraph
  * and the eye finds what failed first. Words with no colon are all headline.
  */
-export function failureParts(words: string): { readonly head: string; readonly rest: string } {
+function failureParts(words: string): { readonly head: string; readonly rest: string } {
   const at = words.indexOf(": ");
   return at === -1
     ? { head: words, rest: "" }

@@ -11,7 +11,7 @@ type DesktopUpdateBridge = Pick<DesktopBridge, "getUpdateState" | "onUpdateState
 
 const INITIAL_STATE_READ_ATTEMPT_COUNT = 3;
 
-export class DesktopUpdateStateReadError extends Schema.TaggedError<DesktopUpdateStateReadError>()(
+class DesktopUpdateStateReadError extends Schema.TaggedError<DesktopUpdateStateReadError>()(
   "DesktopUpdateStateReadError",
   {
     attemptCount: Schema.Number,
@@ -27,7 +27,7 @@ function getDesktopUpdateBridge(): DesktopUpdateBridge | undefined {
   return typeof window === "undefined" ? undefined : window.desktopBridge;
 }
 
-export function createDesktopUpdateStateAtom(getBridge: () => DesktopUpdateBridge | undefined) {
+function createDesktopUpdateStateAtom(getBridge: () => DesktopUpdateBridge | undefined) {
   const updates = Stream.callback<DesktopUpdateState | null>((queue) =>
     Effect.gen(function* () {
       const bridge = getBridge();

@@ -106,7 +106,7 @@ export function findMateMentions(
 }
 
 /** What the Mate hears of one Mate its person named: who it is and how to ask it. */
-export function mateMentionNote(mate: MentionableMate): string {
+function mateMentionNote(mate: MentionableMate): string {
   const project = mate.project?.trim();
   const where = project ? `, in the project "${project}"` : "";
   return `@${mate.name} is ${mate.name}, another Mate of your person${where} (projectId ${mate.projectId}). To ask it something, use zerops_message_mate with to set to that projectId.`;

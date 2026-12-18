@@ -100,7 +100,7 @@ export interface ProjectPageSlot {
 }
 
 /** A wait on a project's card: what waits, its Mate's face, and what its verb does. */
-export interface CardWait {
+interface CardWait {
   readonly wait: ProjectWait;
   readonly face: ReactNode;
   readonly onVerb: (from: HTMLElement) => void;

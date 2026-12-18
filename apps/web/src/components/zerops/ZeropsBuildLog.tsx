@@ -31,7 +31,7 @@ import { Loading } from "~/components/ui/loading";
 import { LogView } from "~/components/ui/code-block";
 import { Text } from "~/components/ui/text";
 
-export interface ZeropsBuildLogLine {
+interface ZeropsBuildLogLine {
   readonly id: string;
   readonly at: string;
   readonly text: string;
@@ -144,7 +144,7 @@ export function ZeropsBuildLog({
  * Every line of the log, in full and wrapped, scrollable; while the build
  * runs and the reader is at the bottom, it follows the newest line.
  */
-export function BuildLogLines({
+function BuildLogLines({
   lines,
   live,
 }: {

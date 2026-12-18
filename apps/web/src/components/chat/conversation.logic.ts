@@ -209,7 +209,7 @@ export function crewCardOf(message: Pick<ChatMessage, "text" | "crewCard">): Cre
 }
 
 /** A crew task card (`@t3tools/shared/userAsk`) split into its title and text, or null for anything else. */
-export function readCrewCard(text: string): CrewCard | null {
+function readCrewCard(text: string): CrewCard | null {
   if (!isCrewCard(text)) return null;
   const [title = "", ...rest] = text.trimStart().slice(CREW_CARD_OPENER.length).trim().split("\n");
   return { title: title.trim(), text: rest.join("\n").trim() };
@@ -302,7 +302,7 @@ function deriveUnsettledTurnId(
  * the timeline, and the entries it owns. A turn exists from the moment a
  * message is sent (before the server has named it) until forever.
  */
-export interface TurnSpan {
+interface TurnSpan {
   readonly key: string;
   /** Null only between a send and the server creating the turn. */
   readonly turnId: TurnId | null;
@@ -1319,7 +1319,7 @@ export function splitBatchDeploy(operation: ZeropsOperation): ZeropsOperation[] 
  * its address, or broken with its build's reason — the result reads them as
  * it reads any deploy. A running one is its bar's, not the result's.
  */
-export function splitStandup(operation: ZeropsOperation): ZeropsOperation[] {
+function splitStandup(operation: ZeropsOperation): ZeropsOperation[] {
   if (operation.kind !== "standup" || operation.phase === "running") return [operation];
   const { explanation: _explanation, closing: _closing, ...shared } = operation;
   // A stage the call queued or held back runs nothing yet; a build the call
@@ -1350,7 +1350,7 @@ export function splitStandup(operation: ZeropsOperation): ZeropsOperation[] {
   return parts.length === 0 ? [operation] : parts;
 }
 
-export function stretchOperations(stretch: Stretch): ZeropsOperation[] {
+function stretchOperations(stretch: Stretch): ZeropsOperation[] {
   return stretch.entries.flatMap((entry) => (entry.kind === "operation" ? [entry.operation] : []));
 }
 
@@ -1435,7 +1435,7 @@ export const TAKE_ASPECT: Record<BrowserDevice, number> = {
  * size where zcp sent it, else the viewport the check set, else its device's
  * frame.
  */
-export function browserCheckShape(check: ZeropsOperation): number {
+function browserCheckShape(check: ZeropsOperation): number {
   const shot = check.screenshot;
   if (shot?.width !== undefined && shot.height !== undefined && shot.width > 0 && shot.height > 0) {
     return shot.width / shot.height;
@@ -1624,7 +1624,7 @@ export function checksVerdict(strip: BrowserStripModel): string | null {
 }
 
 /** `rest`: not running where nothing is meant to run — said, never as a fault. */
-export type IncidentTone = "attention" | "ok" | "failed" | "rest";
+type IncidentTone = "attention" | "ok" | "failed" | "rest";
 
 export interface IncidentModel {
   readonly key: string;
@@ -1954,7 +1954,7 @@ export interface OutcomeService {
 }
 
 /** Why something is still broken: what its row says and a fix request carries (S6). */
-export interface OutcomeFailure {
+interface OutcomeFailure {
   /** The failure's own words: "3 type errors in session.ts". */
   readonly reason: string;
   readonly at: string;

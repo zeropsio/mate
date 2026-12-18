@@ -11,7 +11,7 @@ import { CopyLine } from "~/components/ui/copy-line";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
 
-export function ZeropsGitCredentialsView({
+function ZeropsGitCredentialsView({
   state,
   cloneUrl,
   onIssue,

@@ -44,14 +44,14 @@
  * takes its place: an item, and "Thinking" too — against words; a call takes
  * its place once it has stood `SLOT_BUSY_SHOW_MS`.
  */
-export const SLOT_MIN_SHOW_MS = 800;
+const SLOT_MIN_SHOW_MS = 800;
 
 /**
  * How long an item stands while `SLOT_BUSY_WAITING` or more wait behind it,
  * and the least time between two plops: a burst passes as a quick sequence,
  * never as one plop.
  */
-export const SLOT_BUSY_SHOW_MS = 250;
+const SLOT_BUSY_SHOW_MS = 250;
 
 /** How many waiting items make the slot hurry. */
 const SLOT_BUSY_WAITING = 3;
@@ -62,7 +62,7 @@ const SLOT_BUSY_WAITING = 3;
  * in two seconds) passes as a ticker, and what follows it is seconds behind
  * at most.
  */
-export const SLOT_RUSH_SHOW_MS = 125;
+const SLOT_RUSH_SHOW_MS = 125;
 
 /** How many waiting items make the slot rush. */
 const SLOT_RUSH_WAITING = 8;
@@ -73,7 +73,7 @@ const SLOT_RUSH_WAITING = 8;
  * reads as one step after another, never step, "Thinking", step (run 9: the
  * slot changed 277 times in 25 minutes, its median state stood 1.0 s).
  */
-export const SLOT_HOLD_MS = 1200;
+const SLOT_HOLD_MS = 1200;
 
 /** How many items waiting behind what stands make a burst: "more than two". */
 const SLOT_BURST_WAITING = 3;

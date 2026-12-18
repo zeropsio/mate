@@ -27,7 +27,7 @@ import { Text } from "~/components/ui/text";
  * Exported and pure so the rules are tested directly: this card is rendered by
  * `renderToStaticMarkup` in tests, which cannot press a key.
  */
-export function pendingUserInputKeyAction(
+function pendingUserInputKeyAction(
   key: string,
   optionCount: number,
   highlightedIndex: number,

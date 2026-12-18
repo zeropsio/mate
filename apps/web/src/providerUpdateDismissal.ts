@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { storedValue } from "./lib/storedState";
 
-export const PROVIDER_UPDATE_DISMISSALS_STORAGE_KEY = "t3code:provider-update-dismissals:v1";
+const PROVIDER_UPDATE_DISMISSALS_STORAGE_KEY = "t3code:provider-update-dismissals:v1";
 
 const providerUpdateDismissals = storedValue(
   PROVIDER_UPDATE_DISMISSALS_STORAGE_KEY,

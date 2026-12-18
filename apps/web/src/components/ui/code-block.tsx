@@ -287,12 +287,4 @@ function LogView({
   );
 }
 
-export {
-  CodeBlock,
-  CodeFrame,
-  LogView,
-  type CodeHeight,
-  type CodeTone,
-  type LogLine,
-  type LogTone,
-};
+export { CodeBlock, CodeFrame, LogView, type LogLine, type LogTone };

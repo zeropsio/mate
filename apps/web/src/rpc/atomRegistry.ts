@@ -24,7 +24,7 @@ export function holdRegistryUntil(teardown: Promise<unknown>): void {
  * The next account gets a fresh registry at once; the closing one's goes once every teardown that
  * held it has settled — one ordered account teardown, nothing written into a disposed registry.
  */
-export function resetAppAtomRegistry() {
+function resetAppAtomRegistry() {
   const closing = appAtomRegistry;
   const held = teardowns;
   teardowns = [];

@@ -8,7 +8,7 @@ import { ArrowRightIcon, SquareKanbanIcon } from "lucide-react";
 import { Badge } from "~/components/ui/badge";
 
 /** A version: one monospace chip, wherever a version stands. */
-export function VersionChip({ version }: { readonly version: string }) {
+function VersionChip({ version }: { readonly version: string }) {
   return (
     <Badge className="font-mono" render={<span translate="no" />}>
       {version}

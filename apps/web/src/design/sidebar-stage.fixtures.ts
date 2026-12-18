@@ -30,7 +30,7 @@ const stageVersion = (sha: string) => ({
   label: sha.slice(0, 7),
 });
 
-export const sidebarStageChange = {
+const sidebarStageChange = {
   ...sitesDraftLiterals.change,
   appId,
   mateProjectId: mateId,
@@ -81,7 +81,7 @@ const mergeJob = {
   change: { number: sidebarStageChange.number, title: sidebarStageChange.title },
 } satisfies Omit<HqNavigationJob, "state">;
 
-export const sidebarStageJobs = {
+const sidebarStageJobs = {
   building: { ...mergeJob, state: "building" },
   failed: {
     ...mergeJob,

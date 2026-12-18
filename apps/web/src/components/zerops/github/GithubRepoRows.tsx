@@ -91,7 +91,7 @@ const NO_CODE = {
   line: "Each part's repository shows here once a Mate writes its first code",
 } as const;
 
-export function RepoRowsView(props: RepoRowsViewProps) {
+function RepoRowsView(props: RepoRowsViewProps) {
   const listed = props.repos?.filter((entry) => entry.name !== RECIPE_REPO);
   if (listed === undefined)
     return <Loading className="mx-2" count={3} label="Repositories" shape="rows" />;

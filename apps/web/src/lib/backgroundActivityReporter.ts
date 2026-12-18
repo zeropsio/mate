@@ -87,7 +87,7 @@ function resolveClientKind(): ClientActivityReportInput["clientKind"] {
  * report only once the last one reported is INTERACTION_REPORT_SPACING_MS old, so continued use
  * reaches the server without a report per pointer move, and an idle client sends nothing.
  */
-export function makeInteractionTracker(startedAtMs: number) {
+function makeInteractionTracker(startedAtMs: number) {
   let lastInteractionAtMs = startedAtMs;
   let reportedInteractionAtMs = startedAtMs;
   return {
@@ -164,7 +164,7 @@ function retainBackgroundScope(environmentId: EnvironmentId, scope: BackgroundSc
   };
 }
 
-export function observeBackgroundActivitySubscription(
+function observeBackgroundActivitySubscription(
   observation: EnvironmentRpcSubscriptionObservation,
 ): Effect.Effect<Effect.Effect<void>> {
   const scope = scopeForSubscription(observation);
@@ -189,7 +189,7 @@ export const backgroundActivityObserverLayer = Layer.succeed(
  * holds it, and a report to a parked one would wake it — so one parked, connecting or blocked
  * hears nothing until it is up again. A report that fails is passed by.
  */
-export const reportToConnected = <A, E, R>(
+const reportToConnected = <A, E, R>(
   registry: Pick<EnvironmentRegistry["Service"], "entries" | "state" | "run">,
   report: (environmentId: EnvironmentId) => Effect.Effect<A, E, R>,
 ) =>

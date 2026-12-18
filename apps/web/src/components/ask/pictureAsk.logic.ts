@@ -17,7 +17,7 @@ export const PICTURE_SHAPES = {
   landscape: "Landscape",
   widescreen: "Widescreen",
 } as const;
-export type PictureShape = keyof typeof PICTURE_SHAPES;
+type PictureShape = keyof typeof PICTURE_SHAPES;
 
 /**
  * The editing tools an edit can open on, by Adobe's ids, and their names as Adobe Express says
@@ -33,7 +33,7 @@ export const PICTURE_TOOLS = {
   "auto-enhance": "Enhance image",
   erase: "Erase",
 } as const;
-export type PictureTool = keyof typeof PICTURE_TOOLS;
+type PictureTool = keyof typeof PICTURE_TOOLS;
 
 /** The places in an app a design can be made for, and the words the card says. */
 export const PICTURE_CANVASES = {
@@ -177,9 +177,7 @@ export function pictureAnswerName(key: string, step: number, name: string): stri
 }
 
 /** The ask and step a picture's name answers, or `null` for any other picture. */
-export function pictureAnswerOf(
-  name: string,
-): { readonly key: string; readonly step: number } | null {
+function pictureAnswerOf(name: string): { readonly key: string; readonly step: number } | null {
   const match = ANSWER.exec(name);
   return match === null ? null : { key: match[1]!, step: Number(match[2]) };
 }

@@ -36,7 +36,7 @@ import { findInventoryProjectRef, projectAuthority, useInventoryRead } from "../
 import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
 import { type ProjectActivitySnapshot, useProjectActivityDemand } from "./useProjectActivity";
 
-export interface DeployBuildsInput {
+interface DeployBuildsInput {
   readonly signedIn: boolean;
   /** The project the thread works in (threadProjectOf). */
   readonly thread: ThreadProject;
@@ -52,9 +52,7 @@ const UNREAD = (): DeployBuildRead => "unread";
 const UNOBSERVABLE = (): DeployBuildRead => "unobservable";
 
 /** Pure: the lookup a derivation reads a deploy's build by. */
-export function deployBuildLookup(
-  input: DeployBuildsInput,
-): (appVersionId: string) => DeployBuildRead {
+function deployBuildLookup(input: DeployBuildsInput): (appVersionId: string) => DeployBuildRead {
   const { thread } = input;
   if (
     !input.signedIn ||
@@ -73,7 +71,7 @@ export function deployBuildLookup(
 }
 
 /** A build card reads process evidence; transport recovery does not erase a completed history. */
-export const projectBuildProcesses: Projection<ProjectKey, DeployBuildsInput["snapshot"]> = {
+const projectBuildProcesses: Projection<ProjectKey, DeployBuildsInput["snapshot"]> = {
   name: "projectBuildProcesses",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, key) => {

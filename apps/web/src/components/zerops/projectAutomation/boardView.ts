@@ -122,7 +122,7 @@ export interface BoardView {
 }
 
 /** Live's history as the Board's page reads it (`useBoardHistory`). */
-export interface BoardLiveHistory {
+interface BoardLiveHistory {
   /** The version Live holds; `null`: every one. */
   readonly picked: string | null;
   readonly onPick: (tag: string | null) => void;

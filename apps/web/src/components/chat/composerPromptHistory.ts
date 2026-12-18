@@ -123,7 +123,7 @@ function stripInlineTerminalLabels(prompt: string, headers: ReadonlyArray<string
  * are stripped so a recalled prompt
  * never carries stale context from another turn.
  */
-export function recallableComposerPrompt(messageText: string): string {
+function recallableComposerPrompt(messageText: string): string {
   let prompt = messageText.trim();
   if (prompt.startsWith(CLAUDE_ULTRATHINK_PREFIX)) {
     prompt = prompt.slice(CLAUDE_ULTRATHINK_PREFIX.length);

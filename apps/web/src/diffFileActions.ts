@@ -45,7 +45,7 @@ function repositoryRelativeWorkspaceSegments(
     .filter(Boolean);
 }
 
-export function resolveDiffPathForWorkspace(input: {
+function resolveDiffPathForWorkspace(input: {
   readonly filePath: string;
   readonly workspaceRoot: string | undefined;
   readonly repositoryRoot: string | undefined;

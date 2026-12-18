@@ -27,7 +27,7 @@ import { storedValue } from "../lib/storedState";
 import { onAccountLifetimeClose } from "./accountLifetime";
 
 export const PROJECT_ORDER_STORAGE_KEY = "mate:zerops:project-order";
-export const PROJECT_CUSTOM_ORDER_STORAGE_KEY = "mate:zerops:project-custom-order";
+const PROJECT_CUSTOM_ORDER_STORAGE_KEY = "mate:zerops:project-custom-order";
 
 /** Newest first unless the viewer chose otherwise (the owner, 2026-09-24). */
 const DEFAULT_PROJECT_ORDER: ZeropsProjectOrder = "newest";
@@ -62,7 +62,7 @@ export const PROJECT_ORDER_CHOICES: ReadonlyArray<{
  * in the same state without any one of them owning it. A stored value that
  * no longer decodes (the removed *Next step first*) reads as the default.
  */
-export function useProjectOrderPreference(): readonly [
+function useProjectOrderPreference(): readonly [
   ZeropsProjectOrder,
   (next: ZeropsProjectOrder) => void,
 ] {
@@ -75,7 +75,7 @@ export interface ProjectOrderOptions {
   readonly customOrder?: ReadonlyArray<string>;
 }
 
-export function projectOrderOptionsOf(
+function projectOrderOptionsOf(
   order: ZeropsProjectOrder,
   customOrder: ReadonlyArray<string>,
 ): ProjectOrderOptions {
@@ -87,11 +87,7 @@ export function projectOrderOptionsOf(
  * a place past either end is that end. An id the order does not hold leaves
  * it as it is: there is nothing of it to move.
  */
-export function movedInOrder(
-  order: ReadonlyArray<string>,
-  id: string,
-  to: number,
-): ReadonlyArray<string> {
+function movedInOrder(order: ReadonlyArray<string>, id: string, to: number): ReadonlyArray<string> {
   const from = order.indexOf(id);
   if (from === -1) return order;
   const rest = order.filter((entry) => entry !== id);

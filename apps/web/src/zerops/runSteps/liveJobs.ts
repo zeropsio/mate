@@ -18,7 +18,7 @@ export interface LiveJobs {
 }
 
 /** How long a job the server stopped naming still counts as live, while watched: its report may be on its way. */
-export const LIVE_JOB_GRACE_MS = 3000;
+const LIVE_JOB_GRACE_MS = 3000;
 
 /** What the thread's shell says of its background work, as `LiveJobs`. */
 export function liveJobsOf(input: {

@@ -214,4 +214,4 @@ function PersonAvatarStack({
 }
 
 export { PersonAvatar, PersonAvatarStack };
-export type { PersonAvatarSize, PersonAvatarStackSize };
+export type { PersonAvatarSize };

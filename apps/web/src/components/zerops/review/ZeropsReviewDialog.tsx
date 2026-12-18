@@ -104,7 +104,7 @@ export function useReviewEscape(onEscape: ReviewEscape | undefined): void {
 }
 
 /** The longest a review's entrance waits for what it shows to be read. */
-export const REVIEW_HOLD_MS = 600;
+const REVIEW_HOLD_MS = 600;
 
 /** Holds the entrance until the returned call lets it go. */
 type TakeHold = () => () => void;

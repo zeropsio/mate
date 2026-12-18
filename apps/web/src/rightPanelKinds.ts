@@ -80,7 +80,7 @@ const resourcePage = {
 } as const satisfies RightPanelKindMeta;
 
 /** Launcher order: the steady pages first, then those that come and go (Helpers, Crew, Express). */
-export const RIGHT_PANEL_KIND_META = {
+const RIGHT_PANEL_KIND_META = {
   // The organization's cards, a Chief's alone: its header's Overview opens them too.
   overview: {
     launcher: {

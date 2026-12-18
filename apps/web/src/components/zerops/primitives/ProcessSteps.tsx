@@ -212,4 +212,4 @@ function ProcessRows({
 }
 
 export { formatStepDuration, ProcessSteps };
-export type { ProcessStep, ProcessStepState, ProcessSubRow };
+export type { ProcessStep, ProcessSubRow };

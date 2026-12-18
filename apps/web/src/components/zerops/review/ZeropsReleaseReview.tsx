@@ -935,7 +935,7 @@ export function ReleaseReviewView(props: ReleaseReviewViewProps) {
 }
 
 /** The version's field with its rules and what the code declares: shown once asked for. */
-export function ReleaseVersionField({
+function ReleaseVersionField({
   version,
   error,
   disabled,

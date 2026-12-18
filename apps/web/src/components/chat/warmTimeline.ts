@@ -10,7 +10,7 @@ import { useRef } from "react";
 import { onAccountLifetimeClose } from "../../zerops/accountLifetime";
 
 /** How long the pointer, or a finger, rests on a row before its conversation warms. */
-export const WARM_AFTER_REST_MS = 100;
+const WARM_AFTER_REST_MS = 100;
 
 let asked: string | null = null;
 const listeners = new Set<() => void>();

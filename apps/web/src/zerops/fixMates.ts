@@ -34,7 +34,7 @@ interface FixMateOption extends FixMate {
   readonly name: string;
 }
 
-export function fixMatesOf(input: {
+function fixMatesOf(input: {
   /** The Mate the problem was found by: its project. */
   readonly projectId: string;
   /** The project (group) the problem is in; undefined outside one. */

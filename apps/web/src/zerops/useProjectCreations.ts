@@ -15,7 +15,7 @@ import { useAccountDataOptional, useProjection } from "./ZeropsAccountData";
 const ON_ITS_WAY: ReadonlySet<ProjectStatus> = new Set(["NEW", "CREATING"]);
 
 /** The projects whose creation is worth asking about: on their way up, each once. */
-export function creationVerdictTargets(
+function creationVerdictTargets(
   candidates: ReadonlyArray<
     Pick<ZeropsCandidate, "project"> & Partial<Pick<ZeropsCandidate, "missingContainer">>
   >,
@@ -29,7 +29,7 @@ export function creationVerdictTargets(
 }
 
 /** The creations the platform settled, by project: one still on its way is no verdict. */
-export function settledCreations(
+function settledCreations(
   creations: Readonly<Record<string, ZeropsProjectCreation>>,
 ): ReadonlyMap<string, ZeropsProjectCreation> {
   return new Map(

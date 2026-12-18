@@ -82,7 +82,7 @@ export function ProjectHistory({
   );
 }
 
-export function ProjectHistoryView({
+function ProjectHistoryView({
   releases,
   repo,
   face,

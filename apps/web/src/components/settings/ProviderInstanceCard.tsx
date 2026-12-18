@@ -149,7 +149,7 @@ function nextConfigBlobWithValue(
  * instantly; a bare entry falls back to the live row's driver-default
  * capabilities (the server fills those in on its next probe).
  */
-export function deriveProviderModelsForDisplay(input: {
+function deriveProviderModelsForDisplay(input: {
   readonly liveModels: ReadonlyArray<ServerProviderModel> | undefined;
   readonly customModels: ReadonlyArray<CustomModelDefinition>;
 }): ReadonlyArray<ServerProviderModel> {

@@ -17,7 +17,7 @@ const METER_TONE = {
   danger: "bg-status-failed",
 } as const;
 
-export type MeterTone = keyof typeof METER_TONE;
+type MeterTone = keyof typeof METER_TONE;
 
 /**
  * One quantity against its limit, as a filled track: a service's RAM of what it holds, a context

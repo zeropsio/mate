@@ -71,7 +71,7 @@ export type McpProposalStatus =
   | { readonly kind: "off" };
 
 /** One value the person types: a key (hidden), or their own app's client ID (shown). */
-export interface McpProposalField {
+interface McpProposalField {
   readonly key: string;
   readonly label: string;
   readonly where: string;
@@ -88,7 +88,7 @@ export type McpProposalStep =
     }
   | { readonly kind: "approve"; readonly label: string; readonly blocked: string | null };
 
-export interface McpProposalOutcome {
+interface McpProposalOutcome {
   readonly tone: "working" | "done" | "attention" | "failed" | "quiet";
   readonly words: string;
 }
@@ -263,7 +263,7 @@ const CANNOT_WORDS = {
  * The installed agents that can't use the server as proposed, by name and why (`MCP_AGENT_LIMITS`,
  * what each agent's config can take); `null` where every one can.
  */
-export function mcpCannot(
+function mcpCannot(
   proposal: McpProposal,
   agents: ReadonlyArray<ProviderDriverKind>,
 ): string | null {
@@ -318,8 +318,8 @@ function signsIn(proposal: McpProposal): string {
 }
 
 /** The fields its own app's sign-in takes: the client ID, and a client secret where it has one. */
-export const MCP_APP_CLIENT_ID = "oauth-app:clientId";
-export const MCP_APP_CLIENT_SECRET = "oauth-app:clientSecret";
+const MCP_APP_CLIENT_ID = "oauth-app:clientId";
+const MCP_APP_CLIENT_SECRET = "oauth-app:clientSecret";
 
 function fieldsOf(proposal: McpProposal): ReadonlyArray<McpProposalField> {
   const { server, credentials } = proposal.params;

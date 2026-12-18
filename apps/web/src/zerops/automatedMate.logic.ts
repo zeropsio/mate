@@ -149,9 +149,7 @@ export function pullRequestLinkWords(
 }
 
 /** A pull request's state in words, its checks while it is open: "open · checks passing". */
-export function pullRequestStateWords(
-  pullRequest: Pick<HqPullRequest, "state" | "checks">,
-): string {
+function pullRequestStateWords(pullRequest: Pick<HqPullRequest, "state" | "checks">): string {
   if (pullRequest.state !== "open" || pullRequest.checks === undefined) return pullRequest.state;
   const checks =
     pullRequest.checks === "pending"

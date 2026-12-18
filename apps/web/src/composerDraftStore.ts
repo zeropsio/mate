@@ -399,7 +399,7 @@ export function composerDraftHasUserContent(
  * Unlike a real server thread, a draft session can still change target
  * environment/worktree configuration before the first send.
  */
-export interface DraftSessionState {
+interface DraftSessionState {
   threadId: ThreadId;
   environmentId: EnvironmentId;
   projectId: ProjectId;

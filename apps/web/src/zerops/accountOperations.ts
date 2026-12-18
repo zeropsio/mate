@@ -44,7 +44,7 @@ export type PressIntent = OperationIntent | ((requestId: string) => OperationInt
 type OperationIntent = Parameters<Operations["submit"]>[0];
 
 /** One change a press acts on, in its organization. */
-export interface PressedChange {
+interface PressedChange {
   readonly orgId: string;
   readonly link: { readonly appId: string; readonly number: number };
 }
@@ -56,7 +56,7 @@ export interface ChangePressed {
 }
 
 /** What an owner answered a press, or a submit: where it stands and what it said of its end. */
-export interface PressAnswer {
+interface PressAnswer {
   readonly requestId: string;
   readonly progress: OperationProgress;
   /** What the owner said of how it ended, once it has; `null` before. */

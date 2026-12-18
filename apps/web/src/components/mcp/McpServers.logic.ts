@@ -40,9 +40,9 @@ import {
 } from "./mcpSignIns";
 
 /** A row's state: the agent's own, or `absent` when the server isn't set up for it. */
-export type McpRowState = McpServerState | "absent";
+type McpRowState = McpServerState | "absent";
 
-export interface McpToolRow {
+interface McpToolRow {
   readonly name: string;
   readonly description: string | null;
   /** From the tool's annotations: `reads` (read-only), `changes`, or unsaid. */
@@ -59,7 +59,7 @@ export type McpRowGroup = "waiting" | "ready" | "unchecked" | "off";
  * A row's right column says one thing: the one action it needs from the person (Sign in, Add
  * key, Try again), else its state in a word or two.
  */
-export type McpRowRight =
+type McpRowRight =
   | {
       readonly kind: "action";
       readonly action: "signIn" | "addKey" | "tryAgain";
@@ -68,14 +68,14 @@ export type McpRowRight =
   | { readonly kind: "state"; readonly words: string; readonly tone: ServiceStatusToneId };
 
 /** One agent's sign-in to a server as the Mate says it, and the press beside it. */
-export interface McpAgentSignInRow extends McpAgentSignIn {
+interface McpAgentSignInRow extends McpAgentSignIn {
   readonly words: string;
   /** Sign in where it needs one, Sign out where it holds one: writable only. */
   readonly press: "signIn" | "signOut" | null;
 }
 
 /** One installed agent as a mark on the row: its state, said in words for its tooltip. */
-export interface McpAgentMark {
+interface McpAgentMark {
   readonly driver: ProviderDriverKind;
   readonly tone: ServiceStatusToneId;
   readonly label: string;
@@ -210,7 +210,7 @@ function basename(path: string): string {
   return trimmed.slice(Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1) || path;
 }
 
-export function mcpRunsLabel(transport: McpServerTransport): string {
+function mcpRunsLabel(transport: McpServerTransport): string {
   if (transport.type !== "stdio") {
     try {
       return new URL(transport.url).host || transport.url;
@@ -239,7 +239,7 @@ type SplitCommandLine =
  * `` \` `` escapes, and a backslash outside quotes escapes the next character.
  * Nothing expands: `$HOME` stays `$HOME`.
  */
-export function splitCommandLine(line: string): SplitCommandLine {
+function splitCommandLine(line: string): SplitCommandLine {
   const words: string[] = [];
   let word = "";
   let inWord = false;
@@ -296,7 +296,7 @@ function quoteWord(word: string): string {
 }
 
 /** A command and its arguments as one line `splitCommandLine` reads back the same. */
-export function formatCommandLine(command: string, args: ReadonlyArray<string>): string {
+function formatCommandLine(command: string, args: ReadonlyArray<string>): string {
   return [command, ...args].map(quoteWord).join(" ");
 }
 
@@ -338,7 +338,7 @@ function parseLines(
 }
 
 /** `KEY=value` a line; blank lines and `#` notes are skipped. */
-export function parseEnvLines(text: string): ParsedLines {
+function parseEnvLines(text: string): ParsedLines {
   return parseLines(text, {
     separator: "=",
     shape: "KEY=value",
@@ -349,7 +349,7 @@ export function parseEnvLines(text: string): ParsedLines {
 }
 
 /** `Name: value` a line; header names are the same whatever their case. */
-export function parseHeaderLines(text: string): ParsedLines {
+function parseHeaderLines(text: string): ParsedLines {
   return parseLines(text, {
     separator: ":",
     shape: "Name: value",

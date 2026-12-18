@@ -427,7 +427,7 @@ export interface MateCrewRead {
 }
 
 /** A Mate's crew in HQ's last view of it. */
-export function mateCrewOf(mate: MateLiveView | undefined): MateCrewRead {
+function mateCrewOf(mate: MateLiveView | undefined): MateCrewRead {
   const crew = mate?.crew;
   return {
     status: crew?.status ?? null,
@@ -442,7 +442,7 @@ export function mateCrewOf(mate: MateLiveView | undefined): MateCrewRead {
  * none for no project.
  */
 const NO_MATE_CREW = Atom.make(mateCrewOf(undefined));
-export const mateCrewAtom = Atom.family((projectId: string) =>
+const mateCrewAtom = Atom.family((projectId: string) =>
   Atom.make((get) => mateCrewOf(get(hqMateOverviewAtom(projectId)) ?? undefined)).pipe(
     Atom.withEquality((a, b) => shareEqual(a, b) === a),
   ),

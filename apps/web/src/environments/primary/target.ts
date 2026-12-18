@@ -39,7 +39,7 @@ class PrimaryEnvironmentProtocolUnsupportedError extends Schema.TaggedError<Prim
   }
 }
 
-export interface PrimaryEnvironmentTarget {
+interface PrimaryEnvironmentTarget {
   readonly source: PrimaryEnvironmentTargetSource;
   readonly target: {
     readonly httpBaseUrl: string;
@@ -233,6 +233,6 @@ export function resolvePrimaryEnvironmentHttpUrl(
   return url.toString();
 }
 
-export function readPrimaryEnvironmentTarget(): PrimaryEnvironmentTarget {
+function readPrimaryEnvironmentTarget(): PrimaryEnvironmentTarget {
   return resolveConfiguredPrimaryTarget() ?? resolveWindowOriginPrimaryTarget();
 }

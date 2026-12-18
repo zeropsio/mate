@@ -4,13 +4,13 @@ export const DISCONNECTED_COMPOSER_PLACEHOLDER =
 export const DEFAULT_CONNECTED_COMPOSER_PLACEHOLDER =
   "Ask anything, @tag files/folders, $use skills, or / for commands";
 
-export const ZEROPS_CONNECTED_COMPOSER_PLACEHOLDER = "Describe what you want to build or change…";
+const ZEROPS_CONNECTED_COMPOSER_PLACEHOLDER = "Describe what you want to build or change…";
 
 /** A Chief builds nothing: its conversation is for asks across the organization. */
-export const CHIEF_COMPOSER_PLACEHOLDER = "Ask about anything across your projects…";
+const CHIEF_COMPOSER_PLACEHOLDER = "Ask about anything across your projects…";
 
 /** A task's conversation steers its task: what the person says goes to the task's Mate. */
-export function taskComposerPlaceholder(mate: string | null): string {
+function taskComposerPlaceholder(mate: string | null): string {
   return `Tell ${mate ?? "this Mate"} something about this task…`;
 }
 

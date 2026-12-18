@@ -79,7 +79,7 @@ function DetailRow({ label, children }: { readonly label: string; readonly child
   );
 }
 
-export function ZeropsHqCardView({
+function ZeropsHqCardView({
   view,
   open,
   onOpenChange,

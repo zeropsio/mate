@@ -11,8 +11,8 @@ import * as Schema from "effect/Schema";
 import { storedValue } from "../lib/storedState";
 import { useAccountOrgId, useProjection } from "./accountData";
 
-export const MATE_SCOPE_STORAGE_KEY = "mate:zerops:mate-scope";
-export const MateScopeSchema = Schema.Literals(["everyone", "mine"]);
+const MATE_SCOPE_STORAGE_KEY = "mate:zerops:mate-scope";
+const MateScopeSchema = Schema.Literals(["everyone", "mine"]);
 export type MateScope = typeof MateScopeSchema.Type;
 const mateScopePreference = storedValue(MATE_SCOPE_STORAGE_KEY, MateScopeSchema, "everyone");
 

@@ -28,7 +28,7 @@ import { AgentSettingsRow } from "./AgentSettingsRow";
  * one; unusable: that it has none, beside Add a key; unreachable: that the Mate could not reach it,
  * beside Try again.
  */
-export function OpenCodeAgentRow({
+function OpenCodeAgentRow({
   keyNames,
   models,
   modelCount,

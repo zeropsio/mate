@@ -282,7 +282,7 @@ function isConnectionInFlight(candidate: ZeropsRowCandidate): boolean {
  * trailing parenthesis goes, "container" gets its article, and the line ends
  * as a sentence does.
  */
-export function zeropsReasonSentence(reason: string): string {
+function zeropsReasonSentence(reason: string): string {
   const withoutParenthesis = reason.replace(/\s*\([^)]*\)\s*$/u, "").trim();
   const worded = withoutParenthesis.replace(/\b[A-Z][A-Z_]+\b/gu, (token) =>
     token.toLowerCase().replaceAll("_", " "),
@@ -299,7 +299,7 @@ export function zeropsReasonSentence(reason: string): string {
  * from an agent typing into them. An environment with no role is not
  * judged: it may well be somebody's dev box.
  */
-export function mateSetupOffered(role: ZeropsEnvironmentRole | undefined): boolean {
+function mateSetupOffered(role: ZeropsEnvironmentRole | undefined): boolean {
   return role !== "stage" && role !== "prod";
 }
 
@@ -379,7 +379,7 @@ export function plainEvidenceOf(input: {
  * Every project HQ's structure holds any record of: placed in an application or none, a
  * birth bound to it, an environment, or one whose removal HQ has not finished.
  */
-export function hqRecordedProjects(structure: HqStructure): ReadonlySet<string> {
+function hqRecordedProjects(structure: HqStructure): ReadonlySet<string> {
   const recorded = new Set<string>();
   for (const mate of structure.ungrouped) recorded.add(mate.projectId);
   for (const app of structure.apps) {

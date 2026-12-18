@@ -20,7 +20,7 @@ export interface UsageEnvironmentOwner {
   readonly isViewer: boolean;
 }
 
-export interface UsageEnvironmentIdentity {
+interface UsageEnvironmentIdentity {
   /** The Mate's display name as the left menu shows it, e.g. "Lena". */
   readonly mateName: string;
   /** Stable HQ app ID; it is never inferred from a name. */

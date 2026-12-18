@@ -21,7 +21,7 @@ export interface AddressesTarget extends Pick<SettingsSearch, "domain" | "intent
 }
 
 /** The Addresses page of a Zerops project, `null` while no read application lists it. */
-export function addressesLocation(
+function addressesLocation(
   groups: ReadonlyArray<MenuGroup>,
   apps:
     | ReadonlyArray<{

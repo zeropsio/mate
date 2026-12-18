@@ -42,7 +42,7 @@ function treePath(entry: ProjectEntry): string {
   return entry.kind === "directory" ? `${entry.path}/` : entry.path;
 }
 
-export function RefreshFilesButton(props: { isPending: boolean; onRefresh: () => void }) {
+function RefreshFilesButton(props: { isPending: boolean; onRefresh: () => void }) {
   return (
     <Tooltip>
       <TooltipTrigger

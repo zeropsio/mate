@@ -51,7 +51,7 @@ export function diffRepositories(input: {
 }
 
 /** What git says of a repository now: its status, the record the Git page reads too. */
-export type DiffRepositoryStatus = VcsStatusResult | "reading" | "failed";
+type DiffRepositoryStatus = VcsStatusResult | "reading" | "failed";
 
 export interface DiffRepositoryRead {
   readonly repository: DiffRepository;

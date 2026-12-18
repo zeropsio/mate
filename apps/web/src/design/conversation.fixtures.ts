@@ -329,7 +329,7 @@ interface DraftTurn {
   readonly detail?: ReadonlyArray<HqChange>;
 }
 
-export function draftConversation(
+function draftConversation(
   calls: ReadonlyArray<OrchestrationThreadActivity>,
   recovered: boolean,
   turn: DraftTurn = { change, ask, answer },

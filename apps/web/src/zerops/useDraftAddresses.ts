@@ -11,7 +11,7 @@ import { useOpenReview } from "./review";
 export type DrawsBrowser = (surface: { readonly kind: "browser"; readonly url: string }) => boolean;
 
 /** The conversation's own change a Draft address serves: the link is drawn as its token. */
-export interface DraftAddressChange {
+interface DraftAddressChange {
   readonly groupId: string;
   readonly number: number;
 }

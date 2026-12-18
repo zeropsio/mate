@@ -113,7 +113,7 @@ type CrewRunProgress = NonNullable<CrewDetailedStanding["progress"]>;
 export type CrewRunFace = CrewDetailedStanding["roster"][number];
 
 /** A crewmate as the fold lists the crew: face, name, what it does. */
-export interface CrewRunMember {
+interface CrewRunMember {
   readonly handle: string;
   readonly name: string;
   readonly tint: MateTintId;
@@ -154,7 +154,7 @@ export type CrewRunPressAction =
   | { readonly kind: "chat"; readonly handle: string };
 
 /** The card's one press. */
-export type CrewRunPress = CrewRunPressAction & {
+type CrewRunPress = CrewRunPressAction & {
   readonly label: string;
   /** What it does: its tooltip. */
   readonly does: string;
@@ -232,7 +232,7 @@ export interface CrewRunMeter {
  * A question of the crew's that waits on this reader, answered on the card: by one of the choices
  * its asker offers, else in the reader's own words.
  */
-export interface CrewRunReply {
+interface CrewRunReply {
   /** The crewmate who asks, by handle. */
   readonly handle: string;
   /** The piece it is about; `null` for the lead's own question. */

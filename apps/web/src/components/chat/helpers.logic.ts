@@ -40,7 +40,7 @@ function helperTurnId(helper: Pick<RuntimeSubagent, "id">): TurnId {
  * start draws the step at once — a Mate's start draws nothing until its
  * input has streamed in.
  */
-export function helperStepActivities(
+function helperStepActivities(
   activities: ReadonlyArray<OrchestrationThreadActivity>,
   helper: Pick<RuntimeSubagent, "id" | "toolUseId">,
 ): OrchestrationThreadActivity[] {
@@ -146,7 +146,7 @@ export function helperNowWords(helper: RuntimeSubagent): string | null {
 }
 
 /** Its report's first line, for a row that has room for one. */
-export function helperReportLine(helper: RuntimeSubagent): string | null {
+function helperReportLine(helper: RuntimeSubagent): string | null {
   const said = (helper.status === "failed" ? (helper.error ?? helper.result) : helper.result)
     ?.trim()
     .split("\n")

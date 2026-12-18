@@ -17,7 +17,7 @@ type CurrentChange = Pick<HqNavigationChange, "number" | "state" | "acceptedVers
 type Reason = NonNullable<StartAskValue["reason"]>;
 
 /** A change the Mate may build on: one zcp offered, at the accepted version HQ shows now. */
-export interface StartAskRow {
+interface StartAskRow {
   readonly number: number;
   readonly version: number;
   readonly title: string;
@@ -29,7 +29,7 @@ export interface StartAskRow {
 }
 
 /** A change zcp offered that is a choice no more: main has it once merged, else it is not open. */
-export interface StartAskGone {
+interface StartAskGone {
   readonly number: number;
   readonly title: string;
   readonly merged: boolean;

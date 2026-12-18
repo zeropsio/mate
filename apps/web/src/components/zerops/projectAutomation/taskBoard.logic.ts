@@ -157,7 +157,7 @@ export const LANE_STOP: Readonly<Record<Lane, WorkStop | null>> = {
 };
 
 /** A lane of ended tasks, which shows its latest few until the rest are asked for (`Board.shown`). */
-export const isEndedLane = (lane: Lane): boolean =>
+const isEndedLane = (lane: Lane): boolean =>
   lane === "merged" || lane === "live" || lane === "done" || lane === "stopped";
 
 /**
@@ -175,7 +175,7 @@ const TASK_LANE = {
 } as const;
 
 /** Who has a task: a Mate of the pool, or a person and their own Mate. */
-export type BoardHolder =
+type BoardHolder =
   | { readonly kind: "pool"; readonly projectId: string; readonly name: string | null }
   | {
       readonly kind: "person";
@@ -228,7 +228,7 @@ export interface BoardTaskRef {
 }
 
 /** One moment of a task, as its history says it: what happened, and how long ago. */
-export interface BoardEvent {
+interface BoardEvent {
   readonly kind: "put" | "taken" | "handed" | "asked" | "answered" | "ready" | "edited" | "ended";
   readonly words: string;
   /** "4m ago", "2d ago". */
@@ -372,7 +372,7 @@ export function costWords(usd: number | null | undefined): string {
 }
 
 /** Where a task's link opens inside Mate: its path, where it was made for Mate's own address. */
-export function taskRoute(link: string | null): string | null {
+function taskRoute(link: string | null): string | null {
   if (link === null || !link.startsWith(`${DEFAULT_HOSTED_APP_URL}/`)) return null;
   return link.slice(DEFAULT_HOSTED_APP_URL.length);
 }
@@ -1136,7 +1136,7 @@ export function boardLanes(
  * A read the Board could not take whole, in the words its line says: its tasks' (drawn with the
  * way to read them again) or its changes' (failed, or holding changes this build cannot read).
  */
-export interface BoardReadFailure {
+interface BoardReadFailure {
   readonly read: "tasks" | "changes";
   readonly words: string;
 }
@@ -1327,13 +1327,13 @@ export function taskStageWords(
 }
 
 /** Where a row's work stands, in its ink: quiet, or a failure's. Never the act it needs. */
-export interface RowWord {
+interface RowWord {
   readonly text: string;
   readonly tone: "failed" | "quiet";
 }
 
 /** Another person a row waits on, by their face and the words that name them. */
-export type RowWaits = { readonly kind: "person"; readonly said: string } & WaitsOn;
+type RowWaits = { readonly kind: "person"; readonly said: string } & WaitsOn;
 
 /**
  * The phase mark, number and state of a Board row, the reader's mark on its phase mark where HQ
@@ -1694,7 +1694,7 @@ function waitersOf(
  * asked and each answer its putter gave (who, never what), each edit of its words (who), and how it
  * ended.
  */
-export function historyOf(
+function historyOf(
   task: HqAppTask,
   status: TaskStatus,
   holder: BoardHolder | null,

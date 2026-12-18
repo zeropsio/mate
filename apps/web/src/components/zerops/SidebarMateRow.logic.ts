@@ -443,7 +443,7 @@ export function mateRowView(
  * no time, no dot, its name at rest. What was asked stays above the line
  * where there was a line under it.
  */
-export function mateDeletingView(view: MateRowView): MateRowView {
+function mateDeletingView(view: MateRowView): MateRowView {
   return {
     ...view,
     face: matePose(view.face, { life: "deleting" }),

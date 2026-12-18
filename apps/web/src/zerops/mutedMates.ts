@@ -18,7 +18,7 @@ const mutedMatesPreference = storedValue(
 );
 
 /** `muted` with `environmentId` muted if it was not, and unmuted if it was. */
-export function withMuteToggled(
+function withMuteToggled(
   muted: ReadonlyArray<string>,
   environmentId: string,
 ): ReadonlyArray<string> {

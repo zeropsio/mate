@@ -26,8 +26,8 @@ export type ProviderSettingsUpdateCandidate = ServerProvider & {
   };
 };
 
-export type ProviderUpdateToastType = "warning" | "loading" | "error" | "success";
-export type ProviderUpdateToastPhase = "initial" | "running" | "failed" | "unchanged" | "succeeded";
+type ProviderUpdateToastType = "warning" | "loading" | "error" | "success";
+type ProviderUpdateToastPhase = "initial" | "running" | "failed" | "unchanged" | "succeeded";
 
 export interface ProviderUpdateToastView {
   readonly phase: ProviderUpdateToastPhase;
@@ -37,7 +37,7 @@ export interface ProviderUpdateToastView {
   readonly dismissAfterVisibleMs?: number;
 }
 
-export type ProviderUpdateSidebarPillTone = "loading" | "warning" | "error" | "success";
+type ProviderUpdateSidebarPillTone = "loading" | "warning" | "error" | "success";
 
 export interface ProviderUpdateSidebarPillView {
   readonly key: string;
@@ -127,9 +127,7 @@ function getProviderFailedUpdateTitle(
     : `${providerName} update failed`;
 }
 
-export function isProviderUpdateCandidate(
-  provider: ServerProvider,
-): provider is ProviderUpdateCandidate {
+function isProviderUpdateCandidate(provider: ServerProvider): provider is ProviderUpdateCandidate {
   return (
     provider.enabled &&
     provider.compatibilityAdvisory?.latestVersionStatus !== "broken" &&
@@ -162,7 +160,7 @@ export function isProviderSettingsUpdateCandidate(
   );
 }
 
-export function hasOneClickUpdateProviderCandidate(
+function hasOneClickUpdateProviderCandidate(
   candidate: ProviderUpdateCandidate,
   providers: ReadonlyArray<ServerProvider>,
 ): boolean {

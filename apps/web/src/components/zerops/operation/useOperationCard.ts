@@ -98,7 +98,7 @@ function hostnamesFor(operation: ZeropsOperation): ReadonlyArray<string> {
  * nothing took on a later deploy's pipeline and log. Without them its card
  * shows what its call returned.
  */
-export function observationTargetFor(operation: ZeropsOperation): ObservationTarget | null {
+function observationTargetFor(operation: ZeropsOperation): ObservationTarget | null {
   if (!isObservedKind(operation.kind)) {
     return null;
   }
@@ -193,7 +193,7 @@ function toCardStep(step: ObservedStep): CardStep {
   };
 }
 
-export interface ObservedStepsRegion {
+interface ObservedStepsRegion {
   /** Empty for a deploy, whose body is its `pipeline`. */
   readonly steps: ReadonlyArray<CardStep>;
   /** `deploy` only: its pipeline as the Zerops GUI reads it, against the render clock. */
@@ -222,7 +222,7 @@ function provenanceFor(state: ObservationState): string {
 }
 
 /** The deployed service as a deploy step's sentence names it; any of it may not be known yet. */
-export interface PipelineService {
+interface PipelineService {
   readonly name: string | undefined;
   /** The platform's name for the type, e.g. `Node.js`. */
   readonly type: string | undefined;
@@ -237,7 +237,7 @@ const UNKNOWN_SERVICE: PipelineService = {
 };
 
 /** The operation's service, looked up by hostname in the client's own topology view. */
-export function pipelineServiceFor(
+function pipelineServiceFor(
   operation: ZeropsOperation,
   topology: ZeropsTopologyView | undefined,
 ): PipelineService {
@@ -278,7 +278,7 @@ function readoutOf(
  * counts on between pushes. A deploy reads its pipeline the way the Zerops GUI
  * does (`readPipeline`), naming `service`; every other kind lists the steps.
  */
-export function deriveObservedStepsRegion(
+function deriveObservedStepsRegion(
   kind: ZeropsOperationKind,
   phase: ZeropsOperationPhase,
   state: ObservationState,
@@ -376,7 +376,7 @@ export function browserScreenshotFor(operation: ZeropsOperation): BrowserScreens
  * running. Its own phase holds demand on the shared browser adapter; source call identity
  * selects its frame independently of other running calls.
  */
-export function isBrowserOperationLive(operation: ZeropsOperation): boolean {
+function isBrowserOperationLive(operation: ZeropsOperation): boolean {
   return operation.kind === "browser" && operation.phase === "running";
 }
 
@@ -463,7 +463,7 @@ const OUTCOME_ROW: Readonly<
  * runs, that it waits; else how its call ended. Undefined for any other
  * operation.
  */
-export function batchServiceRows(
+function batchServiceRows(
   operation: ZeropsOperation,
   services: ReadonlyArray<ObservedService> | undefined,
   topology: ZeropsTopologyView | undefined,
@@ -535,7 +535,7 @@ function landedRow(row: BatchServiceRow): BatchServiceRow {
  * Each of a batch's services' own build, by the name its row has: what its log is read by. None
  * for a service whose version or build the store does not hold.
  */
-export function batchBuildLogs(
+function batchBuildLogs(
   operation: ZeropsOperation,
   services: ReadonlyArray<ObservedService> | undefined,
   topology: ZeropsTopologyView | undefined,
@@ -555,7 +555,7 @@ export function batchBuildLogs(
 }
 
 /** A batch's service the observation's step source names, by the client's topology view. */
-export function batchServiceFor(
+function batchServiceFor(
   operation: ZeropsOperation,
   observation: Observation | undefined,
   topology: ZeropsTopologyView | undefined,

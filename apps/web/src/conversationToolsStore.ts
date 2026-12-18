@@ -9,7 +9,7 @@ import { create } from "zustand";
 
 import { useRightPanelStore } from "./rightPanelStore";
 
-export interface ConversationToolsRequest {
+interface ConversationToolsRequest {
   readonly threadKey: string;
   readonly focus?: { readonly server: string };
 }

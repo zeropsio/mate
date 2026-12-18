@@ -70,7 +70,7 @@ export function useHqPersonNames(clientId: string | undefined): HqPersonNames {
  * answer under: as the member list calls them, and the person looking by their own account where
  * the list does not hold them.
  */
-export function personNameOf(
+function personNameOf(
   subject: string,
   viewer: (ZeropsAccountSource & { readonly id?: string }) | null | undefined,
   people: (userId: string) => string | undefined,

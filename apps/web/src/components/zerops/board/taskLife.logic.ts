@@ -26,7 +26,7 @@ import { pullRequestName } from "~/zerops/automatedMate.logic";
 import type { BoardOrigin, BoardRow } from "../projectAutomation/taskBoard.logic";
 
 /** A stop of a piece of work's line: what it is, and its name, its lane's heading. */
-export type WorkLineStops = ReturnType<typeof workLine>["stops"];
+type WorkLineStops = ReturnType<typeof workLine>["stops"];
 
 /** Whom a wait names where HQ names nobody. */
 const A_PERSON = "a person";
@@ -47,7 +47,7 @@ export const APPROVAL_WORDS = {
  * What a task's line says over its stop's phase ink (`StopsTone`): red where it failed; otherwise
  * its stop wears its phase ink, also where it waits on the reader (its words say that).
  */
-export type TaskLifeTone = "neutral" | "danger";
+type TaskLifeTone = "neutral" | "danger";
 
 /**
  * A proposal its Mate made in a conversation, before the Board holds it: still asked, its put
@@ -56,7 +56,7 @@ export type TaskLifeTone = "neutral" | "danger";
 export type TaskProposal = "asking" | "putting" | "refused" | "declined" | "closed";
 
 /** What of the Board's row a task's life reads. */
-export type TaskLifeRow = Pick<
+type TaskLifeRow = Pick<
   BoardRow,
   | "status"
   | "lane"
@@ -150,7 +150,7 @@ export interface TaskOutcome {
 }
 
 /** Finished, stopped and dropped work use the outcome on every task surface. */
-export function taskOutcome(
+function taskOutcome(
   status: TaskStatus,
   reason: string | null,
   time: string,

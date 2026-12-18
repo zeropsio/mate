@@ -56,7 +56,7 @@ export function useProjectMateActivity(projectId: string): ZeropsAgentActivity |
  * come, and always to the latest. The step itself changes only when a step
  * does — the server relays nothing else — so this only calms a burst.
  */
-export function usePacedLiveSteps<K>(
+function usePacedLiveSteps<K>(
   activity: ReadonlyMap<K, ZeropsAgentActivity>,
 ): ReadonlyMap<K, ZeropsAgentActivity> {
   const [shown, setShown] = useState<ShownLiveSteps<K>>(() => new Map());

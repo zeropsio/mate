@@ -218,7 +218,7 @@ const GitMirrorDialog = appLazy(() =>
   import("./GitMirrorDialog").then((module) => ({ default: module.GitMirrorDialog })),
 );
 
-export function readContainerAgain(candidate: {
+function readContainerAgain(candidate: {
   readonly project: { readonly id: string };
   readonly service?: { readonly id: string } | undefined;
 }): void {
@@ -230,14 +230,14 @@ export function readContainerAgain(candidate: {
 }
 
 /** A row's start or restart: once the platform accepts the write, its container is read again. */
-export function readContainerAfter(
+function readContainerAfter(
   candidate: Parameters<typeof readContainerAgain>[0],
   write: Promise<unknown>,
 ): Promise<void> {
   return write.then(() => readContainerAgain(candidate));
 }
 
-export function retryZeropsProjectConnection(input: {
+function retryZeropsProjectConnection(input: {
   readonly connectError: string | null;
   readonly readyOrigin: string | null;
   readonly retryIdentity: (containerOrigin: string) => void;
@@ -272,7 +272,7 @@ interface ProjectsListingNotice {
  * names. Copy, delay and affordance are `knownPresentation`'s; "Still reading…" waits the
  * menu's hold (`STILL_READING_HOLD_MS`), so the re-read after a delete never flashes it.
  */
-export function projectsListingNotice(
+function projectsListingNotice(
   listing: Shown<ReadonlyArray<ZeropsCandidate>>,
   nowMs: number,
 ): ProjectsListingNotice | null {
@@ -315,7 +315,7 @@ export function projectsListingNotice(
  * stands and up when it goes (the cards jumped 40 px on every load). Nothing read yet, or a failed
  * read, is the page's own line (`projectsListingNotice`'s placeholder and message).
  */
-export function projectsFreshnessNotice(
+function projectsFreshnessNotice(
   listing: Shown<ReadonlyArray<ZeropsCandidate>>,
   nowMs: number,
 ): ProjectsListingNotice | null {
@@ -331,7 +331,7 @@ export function projectsFreshnessNotice(
  * the place of the listing's failed read, with no retry of their own. A
  * connect failure is another region's and always stands.
  */
-export function projectsTroubleView(input: {
+function projectsTroubleView(input: {
   readonly connectError: string | null;
   readonly inventoryError: string | null;
   readonly listingNotice: ProjectsListingNotice | null;
@@ -361,7 +361,7 @@ const PROJECTS_WAIT_FOR_ZEROPS = "Your projects will show here once Zerops answe
  * says it runs nothing. A first deploy on its way keeps its source: the
  * status beside it already says *Deploying*.
  */
-export function declaredEnvironmentSummary(
+function declaredEnvironmentSummary(
   row: Pick<EnvironmentRow, "line" | "tone" | "version">,
   /** A stage that runs nothing: where its first deploy stands, as its cell says it. */
   firstDeploy?: FirstDeploy | undefined,
@@ -381,7 +381,7 @@ export function declaredEnvironmentSummary(
  * the group's to show, in the page's words — the platform's own message is not
  * the person's to read, and a line under the page is nobody's.
  */
-export function projectsGroupLine(input: {
+function projectsGroupLine(input: {
   readonly placeholder: boolean;
   /** Its environment whose last finish did not go through. */
   readonly unfinished: GroupEnvironmentTier | undefined;
@@ -537,7 +537,7 @@ interface OpeningTarget {
  * container answers ready, landing the person in the conversation. A Mate this tab pressed is
  * connected by its coming view once it answers, and that success lands them there all the same.
  */
-export function useZeropsProjectConnection(): {
+function useZeropsProjectConnection(): {
   readonly opening: OpeningTarget | null;
   /** Opens a Mate that exists. */
   readonly open: (candidate: ZeropsCandidate) => void;

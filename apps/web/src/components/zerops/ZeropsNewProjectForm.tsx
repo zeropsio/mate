@@ -385,7 +385,7 @@ export function NewProjectFormFrame({
  * Where it lives, as tiles, the nearest to this browser marked *Fastest* where there is more than
  * one to choose from.
  */
-export function NewProjectLocation({
+function NewProjectLocation({
   form,
   className,
 }: {

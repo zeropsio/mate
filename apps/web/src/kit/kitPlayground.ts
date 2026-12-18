@@ -9,7 +9,7 @@ export type KitControl =
   | { readonly kind: "boolean"; readonly note?: string }
   | { readonly kind: "text"; readonly note?: string };
 
-export type KitArgValue = string | boolean;
+type KitArgValue = string | boolean;
 export type KitArgs = Readonly<Record<string, KitArgValue>>;
 
 type ArgOf<Control> = Control extends {

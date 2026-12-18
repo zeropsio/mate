@@ -198,7 +198,7 @@ export function chiefMessageTarget(
  * What a card says of an approved proposal; a failed one says the platform's own words instead,
  * and Not now says who and when (`proposalAskState`).
  */
-export function proposalOutcomeWords(
+function proposalOutcomeWords(
   proposal: ZeropsProposal,
   stage: Exclude<ProposalStage, "open" | "failed" | "declined">,
 ): string {

@@ -100,7 +100,7 @@ export interface ResultServiceNow {
 }
 
 /** A crew task now. */
-export interface ResultTask {
+interface ResultTask {
   readonly id: string;
   readonly state: string;
   /** The crewmate whose task it is. */
@@ -153,22 +153,22 @@ const NO_FACTS: ResultFacts = {};
 // ---------------------------------------------------------------------------
 
 /** Where a row stands: broken first, then what waits for the person, then what runs. */
-export type ResultGroup = "broken" | "waiting" | "running";
+type ResultGroup = "broken" | "waiting" | "running";
 
 const GROUP_ORDER: Readonly<Record<ResultGroup, number>> = { broken: 0, waiting: 1, running: 2 };
 
 /** What stands in the mark column: a state's dot, or a glyph for what the thing is. */
-export type ResultMark = "dot" | "alert" | "change" | "task" | "asleep";
+type ResultMark = "dot" | "alert" | "change" | "task" | "asleep";
 
 /** The mark's ink: green runs, a spinner works, blue asks, amber needs attention, red is broken. */
-export type ResultTone = "ok" | "busy" | "asks" | "attention" | "failed" | "muted";
+type ResultTone = "ok" | "busy" | "asks" | "attention" | "failed" | "muted";
 
-export type ResultSub =
+type ResultSub =
   | { readonly kind: "text"; readonly text: string }
   /** Broken since then: "Since 23:10". */
   | { readonly kind: "since"; readonly at: string };
 
-export type ResultAction =
+type ResultAction =
   /** Review: the one door to merging and landing (R1). */
   | {
       readonly kind: "review";
@@ -574,7 +574,7 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>, failedHere: b
 export type ChangeReader = StandingReader & { readonly mate: ProcessMate };
 
 /** A change's work as its card and its task's head read it: its moment, and who reads it. */
-export interface ChangeWork {
+interface ChangeWork {
   /** The moment it stands at (`changeWorkProcess`); `null` where it has no steps. */
   readonly process: WorkProcess | null;
   readonly reader: ProcessPerson;
@@ -1141,57 +1141,6 @@ export function resultReading(
  */
 export function wordsShowPicture(text: string): boolean {
   return /!\[[^\]]*\]\([^)\s]+/.test(text);
-}
-
-/** All result pictures keep their place, including files that are now unavailable. */
-export function placeResultPictures(
-  outcome: OutcomeModel,
-  rows: ReadonlyArray<ResultRow>,
-  hasWorkspace: boolean,
-): ReturnType<typeof rowPictures> {
-  const all = resultPictures(outcome);
-  return rowPictures(
-    outcome,
-    rows,
-    hasWorkspace ? all : all.filter((picture) => picture.kind === "check"),
-  );
-}
-
-/**
- * The run's pictures by the row they stand under (the owner, 2026-09-30:
- * "showing only one of the images", under another service's row): each
- * page's pictures under the row of the service the page is at, in the order
- * they were taken; the rest — a file the Mate looked at, a page of no service
- * the result shows — in the strip under the rows.
- */
-export function rowPictures(
-  outcome: OutcomeModel,
-  rows: ReadonlyArray<ResultRow>,
-  pictures: ReadonlyArray<ResultPicture>,
-): {
-  readonly byRow: ReadonlyMap<string, ReadonlyArray<ResultPicture>>;
-  readonly rest: ReadonlyArray<ResultPicture>;
-} {
-  const shown = new Set(rows.map((row) => row.key));
-  const byRow = new Map<string, ResultPicture[]>();
-  const rest: ResultPicture[] = [];
-  for (const picture of pictures) {
-    const host = picture.kind === "check" ? pageHost(picture.page) : null;
-    const service = host === null ? undefined : serviceAtHost(host, outcome.live);
-    const key = service === undefined ? null : `service:${service.hostname}`;
-    if (key === null || !shown.has(key)) {
-      rest.push(picture);
-      continue;
-    }
-    byRow.set(key, [...(byRow.get(key) ?? []), picture]);
-  }
-  return { byRow, rest };
-}
-
-/** A page's host, where its page names one: `host/path`; null for "the page". */
-function pageHost(page: string): string | null {
-  const host = page.split("/")[0] ?? "";
-  return host.includes(".") ? host : null;
 }
 
 // ---------------------------------------------------------------------------

@@ -395,7 +395,7 @@ export function TaskSheet({
 const NO_PRESS = () => {};
 
 /** A task's own folds under its work's: Brief and, where given, History. */
-export function TaskFolds({
+function TaskFolds({
   brief,
   related,
   history,
@@ -458,7 +458,7 @@ function taskHistory(row: BoardRow): ReactNode {
 }
 
 /** A task's sheet in the product: its Now read from its Mate's conversation (`useTaskSheetWork`). */
-export function LiveTaskSheet(props: Omit<ComponentProps<typeof TaskSheet>, "work">) {
+function LiveTaskSheet(props: Omit<ComponentProps<typeof TaskSheet>, "work">) {
   const work = useTaskSheetWork(props.row, faceOfRow(props.row, props.board), props.board.appId);
   return <TaskSheet {...props} work={work} />;
 }
@@ -551,7 +551,7 @@ export function TaskReview({
 }
 
 /** A task's sheet over the page, drawn from the Board's read and the way its change's sheet is read. */
-export function TaskSheetBesideView({
+function TaskSheetBesideView({
   board,
   taskId,
   changeSheet,
@@ -670,7 +670,7 @@ function useWordsDraft(row: BoardRow, open: boolean) {
  * A task's facts under its sheet's stops (`WorkSheetFacts`), while no Draft holds its work. Its
  * Mate's face wears the mood the reader's menu draws it in.
  */
-export function TaskSheetFacts({
+function TaskSheetFacts({
   row,
   board,
   crew,

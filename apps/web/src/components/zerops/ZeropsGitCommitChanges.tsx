@@ -63,7 +63,7 @@ export function ZeropsGitCommitChanges({
 }
 
 /** The commit's page for a state of its read: what the Git tab draws, apart from reading it. */
-export function ZeropsGitCommitView({
+function ZeropsGitCommitView({
   appId,
   environmentId,
   commit,

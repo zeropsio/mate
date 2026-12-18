@@ -295,7 +295,7 @@ function $createComposerMentionNode(path: string, source?: string): ComposerMent
  * A crewmate the composer offers (the lead's chat), as the lead writes to it: `@handle`; or another
  * of the person's Mates (`mate`), named by its name, read whatever its case, in its face and hue.
  */
-export interface ComposerCrewmateChip {
+interface ComposerCrewmateChip {
   readonly handle: string;
   readonly tint: MateTintId;
   readonly shape?: MateShapeId | undefined;
@@ -2034,7 +2034,7 @@ function ComposerInlineTokenPastePlugin() {
  * pictures' places, and their ids in the order they sit. A paste into a
  * composer of the same app reads it; anything else reads the plain words.
  */
-export const COMPOSER_CLIPBOARD_TYPE = "application/x-mate-composer-text";
+const COMPOSER_CLIPBOARD_TYPE = "application/x-mate-composer-text";
 
 interface CopiedComposerText {
   readonly text: string;

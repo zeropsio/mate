@@ -114,7 +114,7 @@ export function zeropsMateIdentityOf(candidate: ZeropsCandidate): ZeropsMateIden
  * Whether a Mate's opening wears its face awake: the account's listing has its container up — its
  * socket not open yet is this page's wait, not the Mate's sleep.
  */
-export function mateOpeningAwake(mate: Pick<ZeropsMateIdentity, "connected" | "running">): boolean {
+function mateOpeningAwake(mate: Pick<ZeropsMateIdentity, "connected" | "running">): boolean {
   return mate.connected || mate.running === true;
 }
 

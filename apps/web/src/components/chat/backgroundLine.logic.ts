@@ -128,7 +128,7 @@ export function backgroundSaid(line: Pick<BackgroundLineModel, "words" | "detail
 }
 
 /** How many jobs a run's card lists straight: past this, they fold behind their count. */
-export const JOBS_LISTED = 3;
+const JOBS_LISTED = 3;
 
 /** One job as its row of the list: its mark, its plain name, its time at the right. */
 export interface JobRow {

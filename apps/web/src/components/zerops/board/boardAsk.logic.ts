@@ -134,10 +134,10 @@ export function taskBeside(appId: string | null, taskId: string | null): OpenedT
 }
 
 /** The pressed Put on board's words while HQ takes it. */
-export const PUTTING_ON_BOARD = "Putting on board…";
+const PUTTING_ON_BOARD = "Putting on board…";
 
 /** A plan card's done line once its tasks are on the Board. */
-export const ON_THE_BOARD = "On the Board";
+const ON_THE_BOARD = "On the Board";
 
 /**
  * The card's state: the engine's record first (put, declined, closed), else this card's put to

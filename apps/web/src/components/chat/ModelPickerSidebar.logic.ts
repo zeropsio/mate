@@ -6,7 +6,7 @@
  * a started conversation every instance but the one it runs on says it continues the conversation.
  */
 
-export type ModelPickerRailTooltipKind = "unavailable" | "continue" | "default";
+type ModelPickerRailTooltipKind = "unavailable" | "continue" | "default";
 
 export interface ModelPickerRailButtonState {
   readonly isDisabled: boolean;

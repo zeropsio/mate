@@ -20,7 +20,7 @@ import type { BoardCrewGiving, TakeCrew } from "~/zerops/crew/useBoardCrewGive";
 import { crewGiveRefusalWords } from "../crew/CrewGive.logic";
 
 /** A crew the menu lists, and the start it is given its task with. */
-export interface TakeMenuCrew {
+interface TakeMenuCrew {
   readonly crewId: string;
   readonly name: string;
   readonly start: Extract<CrewCommand, { readonly _tag: "start" }>;
@@ -28,7 +28,7 @@ export interface TakeMenuCrew {
   readonly off: string | null;
 }
 
-export interface TakeMenuMate {
+interface TakeMenuMate {
   readonly projectId: string;
   readonly name: string;
   readonly crews: ReadonlyArray<TakeMenuCrew>;

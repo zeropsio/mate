@@ -51,7 +51,7 @@ const headerOnly = (sha: string, file: GitCommitFile): FileDiffMetadata => ({
 });
 
 /** What a file's header says beside its counts: why it has no lines, or how to read them. */
-export const fileNote = (
+const fileNote = (
   file: GitCommitFile,
   later: GitLaterHunks | undefined,
 ):

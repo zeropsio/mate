@@ -29,7 +29,7 @@ const INK_DISTANCE = 40;
  * aspect, when the content covers little of it; null for a picture with
  * content across it, or none. `pixels` is RGBA, row by row.
  */
-export function sparseCropBox(
+function sparseCropBox(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,

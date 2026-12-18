@@ -11,7 +11,7 @@ export type KitShellFlow = KitFlow & {
   readonly area?: string;
 };
 
-export const FOUNDATIONS = [
+const FOUNDATIONS = [
   { id: "colour", title: "Colour", line: "Theme roles and status tones, light and dark" },
   { id: "type", title: "Type", line: "Five steps, from caption to display" },
   { id: "spacing", title: "Spacing", line: "One 4 px grid" },
@@ -189,7 +189,7 @@ const FILLER = new Set([
 ]);
 
 /** The words a query looks for: lowercase, filler dropped, a plural read as its singular. */
-export function queryWords(query: string): readonly string[] {
+function queryWords(query: string): readonly string[] {
   return query
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
@@ -198,7 +198,7 @@ export function queryWords(query: string): readonly string[] {
 }
 
 /** Words of a text, each once, lowercase. */
-export function textWords(text: string): ReadonlySet<string> {
+function textWords(text: string): ReadonlySet<string> {
   return new Set(
     text
       .toLowerCase()

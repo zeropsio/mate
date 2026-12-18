@@ -207,7 +207,7 @@ function planDeploys(plan: ReleaseSheetServicePlan | undefined): ReadonlyArray<s
 }
 
 /** One production service's deploy of the release, as HQ's job of it stands. */
-export interface ReleaseDeployProgress {
+interface ReleaseDeployProgress {
   readonly service: string;
   readonly state: HqJob["state"];
   /** HQ's words for how it ended: the platform's message, or HQ's refusal. */

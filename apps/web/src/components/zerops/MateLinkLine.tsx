@@ -27,7 +27,7 @@ export type Spoken = Exclude<MateVoice, { readonly surface: "none" }>;
 type ContainerActions = Partial<Record<"start" | "restart", () => void>>;
 
 /** The platform's processes under the line, their names in the order first seen. */
-export function MateLinkProcesses({
+function MateLinkProcesses({
   projectId,
   mateServiceId,
 }: {

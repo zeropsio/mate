@@ -72,7 +72,7 @@ interface CrewPlanPresses {
  * with the plan's accept to follow; Change opens the dialog on how a new run
  * works; Drop the plan and a line's × drop what they name.
  */
-export function crewPlanPresses(input: {
+function crewPlanPresses(input: {
   readonly snapshot: CrewSnapshot;
   readonly plan: CrewPlanCard;
   /** The crew's one press (`useCrewAct`) and the press under way. */
@@ -132,7 +132,7 @@ export function crewPlanPresses(input: {
 }
 
 /** The plan as it is drawn, in the lead's row and in its chat. */
-export function CrewLeadPlanBlock({
+function CrewLeadPlanBlock({
   plan,
   words,
   limits,

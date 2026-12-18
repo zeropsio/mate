@@ -26,7 +26,7 @@ import { crewmateFace, type CrewmateFace } from "~/zerops/crew/crewmateFace";
 
 export { crewmateFace };
 
-export interface CrewPlanRow {
+interface CrewPlanRow {
   readonly taskId: string;
   readonly title: string;
   readonly owner: CrewmateFace;

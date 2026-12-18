@@ -80,7 +80,7 @@ export function useComingMateReading(member: ProjectMate) {
 const NO_WORK_MARKS = Atom.make<Readonly<Record<string, MateWorkMark>>>({});
 
 /** The Mate's state, on its page and on its rows: never its Work, which its rows' marks say. */
-export function useSettingsMateState(
+function useSettingsMateState(
   projectId: string,
   candidate: ZeropsCandidate | undefined,
   name: string,
@@ -211,7 +211,7 @@ export function useMateConfigurationReading(
  * its name its owner and the version HQ last heard (`mateRow`). The Overview's Mates door reads its
  * face and whether it can work.
  */
-export function useSettingsMateRowReading(
+function useSettingsMateRowReading(
   member: ProjectMate,
   projectId: string,
   candidate: ZeropsCandidate | undefined,

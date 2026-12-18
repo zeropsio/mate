@@ -28,7 +28,7 @@ export interface ProjectActivitySnapshot {
   readonly processHistory: HistoryRead;
 }
 
-export const EMPTY_PROJECT_ACTIVITY_SNAPSHOT: ProjectActivitySnapshot = {
+const EMPTY_PROJECT_ACTIVITY_SNAPSHOT: ProjectActivitySnapshot = {
   processes: undefined,
   live: false,
   processHistory: "unread",
@@ -37,7 +37,7 @@ export const EMPTY_PROJECT_ACTIVITY_SNAPSHOT: ProjectActivitySnapshot = {
 const NOT_READ_ATOM = Atom.make(NOT_READ_PROCESSES);
 const NONE_READ_ATOM = Atom.make<Readonly<Record<string, ProjectProcesses>>>({});
 
-export function projectActivitySnapshotOf(read: ProjectProcesses): ProjectActivitySnapshot {
+function projectActivitySnapshotOf(read: ProjectProcesses): ProjectActivitySnapshot {
   return {
     processes: read.processes,
     live: read.live,

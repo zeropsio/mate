@@ -143,13 +143,13 @@ const acceptedNavigation = {
 } satisfies HqNavigationChange;
 
 /** What HQ says of the change accepted on its own. */
-export const automaticAcceptWork = {
+const automaticAcceptWork = {
   ...readerWork,
   rows: [acceptedNavigation],
   ended: [automaticAccept],
 } satisfies HandedRunWork;
 
-export const automaticAcceptReport = {
+const automaticAcceptReport = {
   ...readerReport,
   outcome: {
     ...readerReport.outcome,

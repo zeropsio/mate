@@ -147,11 +147,11 @@ export function askMateThread<
  * has not answered, that it is still looking (§3.4) — and the ask is written once its
  * conversation opens. An ask never waits unseen.
  */
-export type AskMateTarget =
+type AskMateTarget =
   | { readonly kind: "mate" }
   | { readonly kind: "environment"; readonly environmentId: EnvironmentId };
 
-export function askMateTarget(
+function askMateTarget(
   lookup: CandidateLookup<{ readonly environmentId?: EnvironmentId }>,
 ): AskMateTarget {
   const environmentId = lookup.kind === "found" ? lookup.row.environmentId : undefined;
@@ -162,7 +162,7 @@ export function askMateTarget(
  * The ids a page's ask is sent with: its asker's, or new ones — marked as the page's, so the
  * conversation is never named by words the person did not type.
  */
-export function pageSendIds(
+function pageSendIds(
   ids: ComposerSendIds | undefined,
   mint: () => ComposerSendIds,
 ): ComposerSendIds {

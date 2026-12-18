@@ -61,7 +61,7 @@ export function normalizeTerminalContextText(text: string): string {
   return text.replace(/\r\n/g, "\n").replace(/^\n+|\n+$/g, "");
 }
 
-export function hasTerminalContextText(context: { text: string }): boolean {
+function hasTerminalContextText(context: { text: string }): boolean {
   return normalizeTerminalContextText(context.text).length > 0;
 }
 
@@ -143,9 +143,7 @@ function buildTerminalContextBodyLines(selection: TerminalContextSelection): str
   return lines.map((line, index) => `  ${selection.lineStart + index} | ${line}`);
 }
 
-export function buildTerminalContextBlock(
-  contexts: ReadonlyArray<TerminalContextSelection>,
-): string {
+function buildTerminalContextBlock(contexts: ReadonlyArray<TerminalContextSelection>): string {
   const normalizedContexts: TerminalContextSelection[] = [];
   for (const context of contexts) {
     const normalized = normalizeTerminalContextSelection(context);
@@ -179,7 +177,7 @@ export function buildTerminalContextBlock(
   return blocks.join("\n\n");
 }
 
-export function materializeInlineTerminalContextPrompt(
+function materializeInlineTerminalContextPrompt(
   prompt: string,
   contexts: ReadonlyArray<{
     terminalLabel: string;
@@ -316,7 +314,7 @@ function parseTerminalContextEntries(
   return entries;
 }
 
-export function countInlineTerminalContextPlaceholders(prompt: string): number {
+function countInlineTerminalContextPlaceholders(prompt: string): number {
   let count = 0;
   for (const char of prompt) {
     if (char === INLINE_TERMINAL_CONTEXT_PLACEHOLDER) {

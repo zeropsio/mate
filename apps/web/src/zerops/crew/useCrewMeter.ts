@@ -19,7 +19,7 @@ import { useServerConfigs } from "~/state/entities";
  * The plan the usage stop watches (`crewPlanWords`), by each crewmate's login: its agent as the
  * catalog lists it, else as the login names it.
  */
-export function crewPlanOf(
+function crewPlanOf(
   logins: ReadonlyArray<Pick<CrewLogin, "id" | "agent">>,
   providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver">> | undefined,
 ): string {

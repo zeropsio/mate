@@ -18,7 +18,7 @@ import type {
 import type { CrewRunCardInput, CrewRunViewer } from "~/components/ask/crewRunCard.logic";
 
 const FIXTURE = crewSnapshotFixture();
-export const CREW_RUN_CARD_KEY = "card-catalogue";
+const CREW_RUN_CARD_KEY = "card-catalogue";
 const at = (time: string) => `2026-09-27T${time}:00.000Z`;
 /** The harness's now: the run started two hours before. */
 const NOW = Date.parse(at("10:00"));

@@ -7,7 +7,7 @@ const BRACKETED_PASTE_END = "\x1b[201~";
 const ESCAPE_LOOKBACK = 16;
 
 /** One write's outcome; `stopped` means it was not sent because its shell is gone. */
-export type TerminalChunkResult = "sent" | "failed" | "stopped";
+type TerminalChunkResult = "sent" | "failed" | "stopped";
 
 export interface TerminalInput {
   readonly data: string;

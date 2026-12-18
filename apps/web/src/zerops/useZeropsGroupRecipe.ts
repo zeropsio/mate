@@ -36,7 +36,7 @@ import { useCallback, useState } from "react";
 import { useHqAppDetail } from "./useHqAppDetail";
 import { useAccountDataOptional } from "./ZeropsAccountData";
 
-export type GroupRecipeTier = Extract<EnvironmentRecipeChoice, { kind: "tier" }>;
+type GroupRecipeTier = Extract<EnvironmentRecipeChoice, { kind: "tier" }>;
 
 export interface GroupRecipe {
   readonly state: "loading" | "present" | "absent" | "unreadable";

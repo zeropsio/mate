@@ -40,7 +40,7 @@ export function isTimelineScrollTarget(
  */
 type TimelineKeyTarget = "page" | "content" | "control" | "editable" | "elsewhere";
 
-export function resolveTimelineKeyTarget(
+function resolveTimelineKeyTarget(
   target: EventTarget | null,
   timeline: HTMLElement,
 ): TimelineKeyTarget {
@@ -57,7 +57,7 @@ const TIMELINE_UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 const TIMELINE_DOWN_KEYS = new Set(["ArrowDown", "PageDown", "End"]);
 
 /** Which way a key scrolls the list, or null when it does not scroll it. */
-export function timelineScrollKeyDirection(input: {
+function timelineScrollKeyDirection(input: {
   readonly key: string;
   readonly shiftKey: boolean;
   readonly target: TimelineKeyTarget;
@@ -114,7 +114,7 @@ export function isVerticalWheel(
   return wheel.deltaY !== 0 && Math.abs(wheel.deltaY) > Math.abs(wheel.deltaX);
 }
 
-export const WHEEL_GESTURE_IDLE_MS = 100;
+const WHEEL_GESTURE_IDLE_MS = 100;
 
 export interface WheelGestureLatch {
   readonly at: number;

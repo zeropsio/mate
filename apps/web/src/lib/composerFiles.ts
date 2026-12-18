@@ -63,7 +63,7 @@ interface PersistedComposerFileAttachment {
   readonly uploadedAt: number;
 }
 
-export function countInlineFilePlaceholders(prompt: string): number {
+function countInlineFilePlaceholders(prompt: string): number {
   let count = 0;
   for (const char of prompt) {
     if (char === INLINE_FILE_PLACEHOLDER) count += 1;

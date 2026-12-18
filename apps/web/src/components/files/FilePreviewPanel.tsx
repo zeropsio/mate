@@ -527,7 +527,7 @@ function RenderedMarkdownSurface({
 }
 
 /** Why the file could not be shown, with the path it tried and the folder it looked in. */
-export function FileReadFailure({ message }: { readonly message: string }) {
+function FileReadFailure({ message }: { readonly message: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
       <Failure cause="This file couldn't be read." details={message} />

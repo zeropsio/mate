@@ -102,7 +102,7 @@ export function resolveModelPickerSelectedModel(input: {
   return input.options.find((option) => option.slug === input.model);
 }
 
-export function shouldIncludeModelPickerOption(input: {
+function shouldIncludeModelPickerOption(input: {
   readonly entry: ProviderInstanceEntry;
   readonly option: ModelEsque;
   readonly activeInstanceId: ProviderInstanceId;
@@ -132,14 +132,14 @@ function noopRequestClose(): void {}
  * `shouldIncludeModelPickerOption` alone would not catch it, so picking one
  * of its models from favorites or search would silently do nothing.
  */
-export function isModelPickerEntryPaneled(
+function isModelPickerEntryPaneled(
   entry: ProviderInstanceEntry,
   renderInstancePanel: ModelPickerRenderInstancePanel | undefined,
 ): boolean {
   return renderInstancePanel?.(entry, noopRequestClose) != null;
 }
 
-export function adjacentModelPickerProvider(input: {
+function adjacentModelPickerProvider(input: {
   entries: ReadonlyArray<ProviderInstanceEntry>;
   selectedInstanceId: ProviderInstanceId | "favorites";
   direction: 1 | -1;

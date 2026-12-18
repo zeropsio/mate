@@ -19,7 +19,7 @@ interface MoveApp {
 }
 
 /** An application the project may go into, as the roles it may take there. */
-export interface MoveGroupChoice {
+interface MoveGroupChoice {
   readonly id: string;
   readonly name: string;
   readonly roles: ReadonlyArray<ZeropsEnvironmentRole>;

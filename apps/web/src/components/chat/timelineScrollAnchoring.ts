@@ -22,7 +22,7 @@ interface AnchoredTurnMetrics {
   readonly scrollDeltaToRevealEnd: number;
 }
 
-export function getRowBottom(state: TimelineListMeasurementState, index: number): number | null {
+function getRowBottom(state: TimelineListMeasurementState, index: number): number | null {
   const top = state.positionAtIndex(index);
   const height = state.sizeAtIndex(index);
   if (
@@ -223,7 +223,7 @@ export function resolveTimelineRestoreTarget({
 }
 
 /** A declared CSS length in px: rem against the root's font size; anything else is none. */
-export function cssLengthToPx(value: string, rootFontSize: number): number {
+function cssLengthToPx(value: string, rootFontSize: number): number {
   const length = /^(\d+(?:\.\d+)?)(rem|px)$/u.exec(value.trim());
   if (length === null) return 0;
   return length[2] === "rem" ? Number(length[1]) * rootFontSize : Number(length[1]);
@@ -252,14 +252,14 @@ const OFF_BY_PX = 1;
  * How long a measurable conversation may keep moving before it is shown where it stands: a Mate
  * streaming its answer moves the end every frame and never stands still.
  */
-export const TIMELINE_PLACING_DEADLINE_MS = 400;
+const TIMELINE_PLACING_DEADLINE_MS = 400;
 
 /**
  * How long a conversation stays hidden while one of its rows still reads what it shows (an
  * approved domain's records, read once its card is drawn): it would grow under the reader once
  * shown. The opening's own beat (1 s); past it, it shows as it stands.
  */
-export const TIMELINE_ROW_READ_DEADLINE_MS = 1_000;
+const TIMELINE_ROW_READ_DEADLINE_MS = 1_000;
 
 /**
  * How long a conversation stays hidden while one of its rows is about to stand at a height of its

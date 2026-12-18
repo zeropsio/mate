@@ -14,7 +14,7 @@ import { mateSetUpBirth } from "./mateBirths.logic";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 /** One Create on a project that exists (`mateSetUpBirth`): resolves once HQ took it, rejects with its refusal. */
-export function useSendMateSetUp() {
+function useSendMateSetUp() {
   const operations = useAccountOperations();
   return useCallback(
     async (orgId: string, birth: Parameters<typeof mateSetUpBirth>[0]): Promise<void> => {

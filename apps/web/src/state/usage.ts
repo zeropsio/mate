@@ -107,7 +107,7 @@ export function useAgentUsage(
 }
 
 /** Display aggregates only; permanent identity and deduplication remain at HQ. */
-export function usageReportView(
+function usageReportView(
   report: UsageReport | null,
   models: UsageReport | null = null,
   providers: UsageReport | null = null,

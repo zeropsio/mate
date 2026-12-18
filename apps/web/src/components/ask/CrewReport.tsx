@@ -546,7 +546,7 @@ function PieceName({ piece }: { readonly piece: CrewReportPiece }) {
 /**
  * A crew's faces as one mark before its name: up to three, each over the edge of the one before.
  */
-export function CrewFaces({
+function CrewFaces({
   faces,
 }: {
   readonly faces: ReadonlyArray<{

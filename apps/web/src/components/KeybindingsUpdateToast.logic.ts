@@ -1,8 +1,8 @@
 import type { ServerConfigStreamEvent } from "@t3tools/contracts";
 
-export const KEYBINDINGS_TOAST_COOLDOWN_MS = 2_000;
+const KEYBINDINGS_TOAST_COOLDOWN_MS = 2_000;
 
-export type KeybindingsUpdateToastDecision =
+type KeybindingsUpdateToastDecision =
   | { readonly _tag: "Success" }
   | { readonly _tag: "InvalidConfiguration"; readonly message: string };
 

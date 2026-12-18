@@ -455,7 +455,7 @@ export interface RunStatus {
 }
 
 /** The usage limit a card waits on: when it resets, and whose it is as its record names it. */
-export interface RunPause {
+interface RunPause {
   readonly resetsAt: string | null;
   readonly provider?: string;
 }
@@ -1256,7 +1256,7 @@ export const waitsInQueue = (row: MovedRow): boolean =>
   row.message.queued === true;
 
 /** Streamed words carry their line, including its first words; other arrivals still glide. */
-export function streamedRecordGrowth(
+function streamedRecordGrowth(
   previous: Pick<Extract<MessagesTimelineRow, { kind: "record" }>, "items" | "slot"> | undefined,
   next: Pick<Extract<MessagesTimelineRow, { kind: "record" }>, "items" | "slot">,
 ): boolean {
@@ -1432,10 +1432,10 @@ export function headedTask(
 }
 
 /** A task a row heads in its conversation (`headedTask`). */
-export type HeadedTask = NonNullable<ReturnType<typeof headedTask>>;
+type HeadedTask = NonNullable<ReturnType<typeof headedTask>>;
 
 /** The chapter a row stands in: its task, and whether the row is the task's heading. */
-export interface RowChapter {
+interface RowChapter {
   readonly task: HeadedTask;
   readonly head: boolean;
 }
@@ -1546,7 +1546,7 @@ export interface AwaitedMateAnswer {
  * (`zerops_message_mate`, as its result says) that no message in it answers yet
  * (`mateMessage.inReplyTo`).
  */
-export function awaitedMateAnswers(
+function awaitedMateAnswers(
   entries: ReadonlyArray<TimelineEntry>,
 ): ReadonlyArray<AwaitedMateAnswer> {
   const answered = new Set<string>();
@@ -2874,7 +2874,7 @@ function localDayKey(iso: string): string | null {
 }
 
 /** Where a crewmate's conversation went on in a new session (engine `session-rotated`). */
-export function isRestartRow(row: MessagesTimelineRow): boolean {
+function isRestartRow(row: MessagesTimelineRow): boolean {
   return row.kind === "crew-seam" && row.seam.seam === "stint";
 }
 
@@ -2907,7 +2907,7 @@ export function idleSeamDrops(rows: ReadonlyArray<MessagesTimelineRow>): Readonl
  * time, "It started afresh" again. Of a stack its last restart stays, and of its dates the last
  * day, else the last time; where the import cut and where the person left off stay as they are.
  */
-export function bareLineDrops(rows: ReadonlyArray<MessagesTimelineRow>): ReadonlySet<number> {
+function bareLineDrops(rows: ReadonlyArray<MessagesTimelineRow>): ReadonlySet<number> {
   const drops = new Set<number>();
   let start = 0;
   while (start < rows.length) {

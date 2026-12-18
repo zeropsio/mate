@@ -50,7 +50,7 @@ import { ROLE_CODE_WORDS } from "./teamSettings.logic";
  * releasing there unless the project limits who does (`mergers`); a Guest
  * (`NO_ACCESS`) only the projects given them, read only, starting nothing.
  */
-export const PRESET_WORDS: Readonly<
+const PRESET_WORDS: Readonly<
   Record<TeamRole, { readonly label: string; readonly description: string }>
 > = {
   owner: { label: "Owner", description: "Everything, billing and the team included." },
@@ -271,7 +271,7 @@ export const draftOf = (
   Object.fromEntries(grants.map(({ projectId, roleCode }) => [projectId, roleCode]));
 
 /** A chip's level: full, a developer's, read only, hidden — or theirs, a project they own. */
-export type ProjectChipLevel = "full" | "basic" | "read" | "hidden" | "owner";
+type ProjectChipLevel = "full" | "basic" | "read" | "hidden" | "owner";
 
 /** One menu entry of a project chip: a level, or their own level there dropped. */
 export interface ProjectChipAction {

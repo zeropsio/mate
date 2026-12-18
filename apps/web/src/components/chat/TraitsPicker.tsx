@@ -51,7 +51,7 @@ function savedOptionLabel(id: string): string {
 }
 
 /** Read-only descriptors for saved values whose OpenCode model metadata is unavailable. */
-export function buildUnavailableModelOptionDescriptors(
+function buildUnavailableModelOptionDescriptors(
   selections: ProviderOptions | null | undefined,
 ): ReadonlyArray<ProviderOptionDescriptor> {
   return (selections ?? []).map((selection) =>
@@ -496,7 +496,7 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl(
  * fast mode is the only trait, where a bare bolt (or bare chevron) would leave
  * the trigger unreadable.
  */
-export function buildTraitsTriggerDisplay(input: {
+function buildTraitsTriggerDisplay(input: {
   provider: ProviderDriverKind;
   descriptors: ReadonlyArray<ProviderOptionDescriptor>;
   primarySelectDescriptorId: string | null;

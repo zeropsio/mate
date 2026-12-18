@@ -16,7 +16,7 @@ const RENAMES_LEFT = "renames_left";
 /** HQ's result of a project Zerops refused to rename, before Zerops' own code. */
 const REFUSED = "refused:";
 
-export interface AppRenameProject {
+interface AppRenameProject {
   readonly projectId: string;
   readonly words: string;
   readonly failed: boolean;

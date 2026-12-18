@@ -340,7 +340,7 @@ export function productionSlotOf(input: {
  * Where the sheet stands, from ready to live: its steps stay the same rows throughout, so nothing
  * moves; only their marks and the press's slot change.
  */
-export type PutLiveAt = "ready" | "running" | "review" | "waiting" | "failed" | "live";
+type PutLiveAt = "ready" | "running" | "review" | "waiting" | "failed" | "live";
 
 export interface PutLiveSheetView {
   readonly at: PutLiveAt;
@@ -421,7 +421,7 @@ export function firstReviewWanted(input: {
 type Finding = Parameters<typeof problemSaid>[0];
 
 /** HQ's review as the sheet reads it: what it answered, and whether it was asked at all. */
-export type FirstReview =
+type FirstReview =
   | { readonly kind: "pending" }
   | { readonly kind: "ready" }
   | {
@@ -437,7 +437,7 @@ export type FirstReview =
  * The start's own refusal as the sheet keeps it: HQ's findings on its review, whether what that
  * review read moved meanwhile (`reviewMoved`), and the review it was refused over (its owner).
  */
-export interface FirstReleaseStart {
+interface FirstReleaseStart {
   readonly problems: ReadonlyArray<Finding> | undefined;
   readonly moved: boolean;
   readonly over: string | null;
@@ -756,7 +756,7 @@ const notLiveTitle = (tag: string | undefined) =>
  * step failed, live once its Live step is done, else on its way. A release HQ draws no steps for
  * (a Git production's) is live once production stands.
  */
-export function releaseReached(steps: ReadonlyArray<RolloutStep>): "live" | "going" | "stopped" {
+function releaseReached(steps: ReadonlyArray<RolloutStep>): "live" | "going" | "stopped" {
   if (steps.some((step) => step.state === "failed")) return "stopped";
   if (steps.length === 0) return "live";
   return steps.some((step) => step.name === "live" && step.state === "done") ? "live" : "going";

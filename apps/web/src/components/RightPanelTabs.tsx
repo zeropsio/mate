@@ -162,7 +162,7 @@ type SurfaceShortcutEvent = Pick<
   "altKey" | "ctrlKey" | "defaultPrevented" | "isComposing" | "key" | "metaKey"
 >;
 
-export function surfaceShortcutActionForKey<
+function surfaceShortcutActionForKey<
   const Action extends { available: boolean; shortcut: string | null; alias?: string },
 >(actions: readonly Action[], event: SurfaceShortcutEvent): Action | null {
   if (event.defaultPrevented || event.isComposing) return null;
@@ -194,7 +194,7 @@ function launchFromKey(
  * non-editable islands (`contenteditable="false"`) to an editable host around
  * them, matching ComposerPendingUserInputPanel's typing guard.
  */
-export function surfaceShortcutTargetsTypingContext(
+function surfaceShortcutTargetsTypingContext(
   target: { closest(selectors: string): unknown } | null,
 ): boolean {
   return (

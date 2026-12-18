@@ -10,7 +10,7 @@ import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { MateThreadKind } from "@t3tools/shared/mateLink";
 
 /** One chat of a Mate as the watch reads it. */
-export interface WatchedThread {
+interface WatchedThread {
   readonly id: ThreadId;
   readonly title: string;
   readonly status: MateThreadKind;

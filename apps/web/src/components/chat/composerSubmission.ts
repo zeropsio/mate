@@ -17,9 +17,7 @@ export function getComposerPromptLengthValidationMessage(prompt: string): string
   return `Prompt is ${excessCharacters.toLocaleString("en-US")} ${characterLabel} over the ${PROVIDER_SEND_TURN_MAX_INPUT_CHARS.toLocaleString("en-US")}-character limit. Shorten or split it before sending.`;
 }
 
-export function getComposerSubmissionValidationMessage(
-  options: ComposerSubmissionInput,
-): string | null {
+function getComposerSubmissionValidationMessage(options: ComposerSubmissionInput): string | null {
   return options.submissionTarget === "provider-turn"
     ? getComposerPromptLengthValidationMessage(options.providerInput ?? options.prompt)
     : null;

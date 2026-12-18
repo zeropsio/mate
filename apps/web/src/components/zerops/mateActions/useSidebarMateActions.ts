@@ -16,7 +16,7 @@ import { useMateActions } from "./useMateActions";
 import { noticeDoor } from "~/lib/notices";
 
 /** A stopped operation's press on the row (`mateOperationPresses`). */
-export interface SidebarOperationPress {
+interface SidebarOperationPress {
   readonly id: string;
   readonly word: "End" | "Continue";
   readonly label: string;

@@ -9,7 +9,7 @@ import { LONG_GONE_MS } from "./runMotion.logic";
  * The longest step a timed ease counts: two frames at 60 Hz, so a step that
  * waits a frame on the list's hearing keeps its pace.
  */
-export const LATE_STEP_MS = 34;
+const LATE_STEP_MS = 34;
 
 /**
  * How far along a timed ease of `duration` stands after a frame `dtMs` past
@@ -18,7 +18,7 @@ export const LATE_STEP_MS = 34;
  * 41 px in one frame) — but a frame long gone, a tab out of sight coming
  * back, finds it at its end.
  */
-export function easedClock(elapsed: number, dtMs: number, duration: number): number {
+function easedClock(elapsed: number, dtMs: number, duration: number): number {
   if (dtMs <= 0) return elapsed;
   if (dtMs >= LONG_GONE_MS) return duration;
   return Math.min(duration, elapsed + Math.min(dtMs, LATE_STEP_MS));

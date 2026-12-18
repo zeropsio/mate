@@ -22,7 +22,7 @@ export function useHiddenEnvironments(groupId: string) {
     ?.hiddenEnvironments;
 }
 
-export function ReadAccessAsk({
+function ReadAccessAsk({
   asks,
   open,
   projectId,

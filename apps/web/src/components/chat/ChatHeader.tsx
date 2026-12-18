@@ -118,7 +118,7 @@ interface ChatHeaderProps {
  * Rename commit rule shared with the sidebar's inline rename: trim, reject
  * empty (the caller toasts), and skip the mutation when nothing changed.
  */
-export function resolveRenameCommit(input: {
+function resolveRenameCommit(input: {
   readonly title: string;
   readonly originalTitle: string;
 }): { action: "commit"; title: string } | { action: "reject-empty" } | { action: "noop" } {
@@ -136,7 +136,7 @@ export function resolveRenameCommit(input: {
 // opens immediately.
 const TITLE_MENU_OPEN_DELAY_MS = 500;
 
-export function shouldShowOpenInPicker(input: {
+function shouldShowOpenInPicker(input: {
   readonly activeProjectName: string | undefined;
   readonly activeThreadEnvironmentId: EnvironmentId;
   readonly primaryEnvironmentId: EnvironmentId | null;

@@ -16,7 +16,7 @@ const CARD_PITCH_PX = 396;
  * `fits` cards where the window holds more than the reference width's three, so the cards read a
  * moment later stand in the places it drew and none is added beside them.
  */
-export function standInCards(remembered: string | null, fits = MOST_CARDS): number {
+function standInCards(remembered: string | null, fits = MOST_CARDS): number {
   const count = remembered === null ? Number.NaN : Number.parseInt(remembered, 10);
   if (!Number.isFinite(count) || count < 0) return 1;
   return Math.min(count, Math.max(MOST_CARDS, fits));

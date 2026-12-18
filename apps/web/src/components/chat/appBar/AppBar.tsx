@@ -73,7 +73,7 @@ export interface BarFace {
 }
 
 /** Which of the bar's popups stands open on its first frame: the design harness opens one. */
-export type AppBarOpen = "mate" | "crew" | "tasks" | "release" | { readonly task: number };
+type AppBarOpen = "mate" | "crew" | "tasks" | "release" | { readonly task: number };
 
 export interface AppBarViewProps {
   readonly bar: MateBar;

@@ -47,7 +47,7 @@ export function useEnvironmentQuery<A, E>(
   };
 }
 
-export type CollectionReadState = "ready" | "failed" | "loading" | "unavailable";
+type CollectionReadState = "ready" | "failed" | "loading" | "unavailable";
 
 export interface CollectionPresentation<A> {
   readonly state: CollectionReadState;

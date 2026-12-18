@@ -26,7 +26,7 @@ interface LinkedPullRequestIndicator {
   url: string;
 }
 
-export function linkedPullRequestIndicator(
+function linkedPullRequestIndicator(
   linkedPullRequest: ThreadLinkedPullRequest,
 ): LinkedPullRequestIndicator {
   return {
@@ -36,11 +36,11 @@ export function linkedPullRequestIndicator(
   };
 }
 
-export function ChangeRequestStatusIcon({ className }: { className?: string }) {
+function ChangeRequestStatusIcon({ className }: { className?: string }) {
   return <GitPullRequestIcon className={className} />;
 }
 
-export function terminalStatusFromRunningIds(
+function terminalStatusFromRunningIds(
   runningTerminalIds: ReadonlyArray<string>,
 ): TerminalStatusIndicator | null {
   if (runningTerminalIds.length === 0) {
@@ -54,7 +54,7 @@ export function terminalStatusFromRunningIds(
 }
 
 /** Align newly started pulses with the document clock without a timer or frame loop. */
-export function synchronizeTerminalPulse(event: AnimationEvent<SVGSVGElement>) {
+function synchronizeTerminalPulse(event: AnimationEvent<SVGSVGElement>) {
   if (event.animationName !== "status-pulse") return;
 
   for (const animation of event.currentTarget.getAnimations()) {

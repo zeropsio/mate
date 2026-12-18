@@ -104,8 +104,8 @@ export const STATION_NAME =
 export const LINE_WORDS =
   "block h-4 max-w-full min-w-0 truncate text-caption text-muted-foreground";
 /** What the line says in full; compact (under 700 px of its own width) its short form instead. */
-export const LINE_FULL = "@max-[700px]/line:hidden";
-export const LINE_SHORT = "hidden @max-[700px]/line:block";
+const LINE_FULL = "@max-[700px]/line:hidden";
+const LINE_SHORT = "hidden @max-[700px]/line:block";
 /** A count's room while the project is read. */
 const HELD = "my-1 h-2 rounded-full bg-foreground/8";
 

@@ -83,7 +83,7 @@ export type ComposerSendOutcome =
 export type ComposerSendResult = ComposerSendOutcome | { readonly kind: "not-ready" };
 
 /** How long a request may wait for its conversation to take it before its asker hears it waits. */
-export const REQUESTED_SEND_WAIT_MS = 60_000;
+const REQUESTED_SEND_WAIT_MS = 60_000;
 
 const NOT_TAKEN = "Its conversation was not ready to send it.";
 const BROKE = "Something went wrong in its composer.";

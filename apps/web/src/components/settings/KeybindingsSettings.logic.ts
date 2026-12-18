@@ -15,7 +15,7 @@ import { formatShortcutLabel, hostedKeybindingAvailable } from "../../keybinding
 import { isMacPlatform } from "../../lib/utils";
 import { METRIC_OPTIONS, WINDOW_OPTIONS } from "../usage/usageShortcuts";
 
-export type KeybindingSource = "Default" | "Custom" | "Project";
+type KeybindingSource = "Default" | "Custom" | "Project";
 
 export interface KeybindingRow {
   readonly id: string;
@@ -68,7 +68,7 @@ function shortcutToKeybindingParts(shortcut: KeybindingShortcut): ReadonlyArray<
   return parts;
 }
 
-export function shortcutToKeybindingInput(
+function shortcutToKeybindingInput(
   shortcut: Parameters<typeof shortcutToKeybindingParts>[0],
 ): string {
   return shortcutToKeybindingParts(shortcut).join("+");

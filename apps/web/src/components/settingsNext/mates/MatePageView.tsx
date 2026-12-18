@@ -46,7 +46,7 @@ export const MATE_SUB_PAGE_TITLES = {
 } as const satisfies Record<MateSubPage, string>;
 
 /** A press the page draws: its words, whether it can be pressed now, and what it runs. */
-export interface MatePagePress {
+interface MatePagePress {
   readonly label: string;
   readonly disabled?: boolean | undefined;
   readonly onSelect?: (() => void) | undefined;
@@ -68,7 +68,7 @@ export interface MateHowItWorksAnswers {
 }
 
 /** Where the Mate runs: its own Zerops project's services and cost, its reach on Stage and Production, and its version. */
-export interface MateWhereItRuns {
+interface MateWhereItRuns {
   /** Its project's last 30 days, where billing reads it. */
   readonly costCents: number | undefined;
   /** Its own Zerops project's services (`bandServiceRows`), where the reader's role reads them. */

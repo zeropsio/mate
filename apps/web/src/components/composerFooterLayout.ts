@@ -1,4 +1,4 @@
-export const COMPOSER_FOOTER_WIDE_ACTIONS_COMPACT_BREAKPOINT_PX = 780;
+const COMPOSER_FOOTER_WIDE_ACTIONS_COMPACT_BREAKPOINT_PX = 780;
 
 /**
  * Whether the composer's labeled primary actions (Submit answers, Implement)

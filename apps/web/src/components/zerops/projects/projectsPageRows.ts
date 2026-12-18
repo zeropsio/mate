@@ -46,7 +46,7 @@ interface ProjectsRowsInput {
   readonly lines: ReadonlyMap<string, string | undefined>;
 }
 
-export function projectsRowsAtom(input: ProjectsRowsInput) {
+function projectsRowsAtom(input: ProjectsRowsInput) {
   const rows = input.groups.map(({ group, environments: allEnvironments }) =>
     Atom.make((get): Row => {
       const environments = allEnvironments.flatMap((entry) =>

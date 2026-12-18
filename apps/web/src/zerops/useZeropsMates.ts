@@ -35,7 +35,7 @@ import {
  * The one environment whose server says it serves a Zerops project — the connected one where
  * several do; none where that does not settle it.
  */
-export function environmentServing(
+function environmentServing(
   environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly zeropsProjectId?: string | null | undefined;

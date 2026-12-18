@@ -26,7 +26,7 @@ export type StopsTone = "neutral" | "danger";
  * The lit stop's ink, on a work's line of the ladder stops (`at` 0 is In progress): the failed ink
  * where it failed, else the one phase ink of the stop it stands at.
  */
-export function litInk(at: number, tone: StopsTone): string {
+function litInk(at: number, tone: StopsTone): string {
   if (tone === "danger") return TONE_INK.failed;
   return STOP_INK[Math.min(Math.max(at + 1, 1), 4) as StopIndex];
 }

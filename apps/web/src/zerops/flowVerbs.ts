@@ -104,7 +104,7 @@ export interface FlowVerbs {
 }
 
 /** What a second press of a verb that is still on its way says: the first one is the one that counts. */
-export const VERB_ALREADY_RUNNING = "It is already on its way.";
+const VERB_ALREADY_RUNNING = "It is already on its way.";
 /** What a verb says when its project's flow has not been read at all. */
 const NOT_READ_YET = "This project has not been read yet.";
 /** What a release says while the recipe has nothing on `main` to tag: HQ's own words for it. */

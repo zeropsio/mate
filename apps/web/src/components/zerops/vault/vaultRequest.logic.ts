@@ -61,7 +61,7 @@ export interface VaultAsk {
 }
 
 /** The stage or production an ask's vault is in. */
-export interface VaultAskEnvironment {
+interface VaultAskEnvironment {
   readonly kind: "stage" | "production";
   readonly projectId: string;
   /** As Mate's menu names it: "Production", a stage by its own name. */
@@ -156,7 +156,7 @@ const ZEROPS_SIGN_IN =
   /(^|_)ZEROPS_(.*_)?(TOKEN|PASSWORD|SECRET|API_KEY)(_|$)|^ZCP_(.*_)?(TOKEN|API_KEY|PASSWORD|SECRET)$/u;
 
 /** Whether a key is named like a Zerops credential: the card warns before it is given. */
-export function vaultAskLooksLikeZeropsSignIn(key: string): boolean {
+function vaultAskLooksLikeZeropsSignIn(key: string): boolean {
   return ZEROPS_SIGN_IN.test(key.toUpperCase());
 }
 
@@ -241,7 +241,7 @@ export function vaultAskLabel(ask: Pick<VaultAsk, "key" | "label">): string {
 }
 
 /** The one warning that matters: a Zerops sign-in is never the Mate's to have. */
-export function vaultAskWarning(ask: Pick<VaultAsk, "key">, mateName: string): string | null {
+function vaultAskWarning(ask: Pick<VaultAsk, "key">, mateName: string): string | null {
   return vaultAskLooksLikeZeropsSignIn(ask.key)
     ? `Looks like a Zerops sign-in. ${mateName} never needs yours.`
     : null;

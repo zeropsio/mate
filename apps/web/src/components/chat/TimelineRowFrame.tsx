@@ -250,7 +250,7 @@ export function opensRoom(row: TimelineRow): boolean {
  * not risen in yet: the person's words from their side, the Mate's up from
  * just below. What the conversation opened onto is simply there.
  */
-export function messageEnters(row: TimelineRow, arrivedAfter: number | null): boolean {
+function messageEnters(row: TimelineRow, arrivedAfter: number | null): boolean {
   if (arrivedAfter === null || row.kind !== "message") return false;
   if (enteredMessages.has(row.id)) return false;
   // Words the person read in the run's slot land from there: they are not new.

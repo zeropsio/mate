@@ -491,7 +491,7 @@ export function releaseProductionRuns(
  * menu's order (`waitingKindOf`): its error, its plan, then its question. A change waiting for
  * the viewer's review stands in Needs you, never as a lift.
  */
-export type MateLift =
+type MateLift =
   /** Accept, and Ask <Mate> to change it */
   | { readonly kind: "plan" }
   /** Answer… */
@@ -634,7 +634,7 @@ const replyText = (reply: MateRowReply): string | undefined =>
   reply?.kind === "words" ? reply.text : reply?.kind === "live" ? reply.words : undefined;
 
 /** An open change the Mate's card can show. */
-export function mateOpenChange(
+function mateOpenChange(
   flow: Pick<GroupFlow, "pullRequests">,
   mateProjectId: string,
 ): FlowPullRequest | undefined {
@@ -716,7 +716,7 @@ function setupChangeWaits(pull: FlowPullRequest): boolean {
  * HQ recorded): "Changes how Stage is built". Never guessed from which environments exist: until its
  * files are read, or where it changes none of them, it changes the project's setup.
  */
-export function setupChangeWords(reach: RecipeReach | undefined): string {
+function setupChangeWords(reach: RecipeReach | undefined): string {
   const stages = reach?.stages ?? 0;
   if (stages > 0 && reach?.production === true)
     return oneOrMany(

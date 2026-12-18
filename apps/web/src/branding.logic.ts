@@ -33,7 +33,7 @@ export function buildDocumentTitle(input: {
   });
 }
 
-export function resolveServerBackedAppStageLabel(input: {
+function resolveServerBackedAppStageLabel(input: {
   readonly primaryServerVersion: string | null | undefined;
   readonly fallbackStageLabel: string;
 }): string {

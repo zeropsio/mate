@@ -19,7 +19,7 @@ import { InlineButton } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
 /** What the line says of an unverified organization at its limit (`creditForecast`). */
-export function creditForecastWords({ projects, limit }: CreditForecastAnswer): string {
+function creditForecastWords({ projects, limit }: CreditForecastAnswer): string {
   return `This Zerops organization isn't verified, so Zerops lets it hold only ${String(limit)} projects. It holds ${String(projects)}, so Zerops will refuse this one. Verify it by buying $10 in credits, which also adds $50 in promo credits.`;
 }
 

@@ -16,7 +16,7 @@ export function formatElapsed(ms: number): string {
 }
 
 /** A measured duration as a promise: `about 20 s` under 40 s, else whole minutes. */
-export function formatEstimate(ms: number): string {
+function formatEstimate(ms: number): string {
   if (ms < 40_000) return `about ${Math.max(10, Math.round(ms / 10_000) * 10)} s`;
   return `about ${Math.max(1, Math.round(ms / 60_000))} min`;
 }

@@ -19,7 +19,7 @@ const ProjectVaultPanel = appLazy(() =>
 );
 
 /** The environment's vault in a drawer over its page, from the right edge. */
-export function StopVaultDrawer({
+function StopVaultDrawer({
   orgId,
   projectId,
   name,

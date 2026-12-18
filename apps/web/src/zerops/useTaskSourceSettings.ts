@@ -132,7 +132,7 @@ export function useAppTaskSource<F extends AppSetting>(
  * latest), as HQ answered for the tasks shown chapters name (`hqAppNamedTasks`): this chapter's
  * task among them while it is drawn; `null` while not read, or no task is named.
  */
-export function useNamedTasks(
+function useNamedTasks(
   appId: string | null,
   taskId: string | null,
 ): ReadonlyArray<HqAppTask> | null {

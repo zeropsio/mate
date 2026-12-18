@@ -14,7 +14,7 @@ import { threadSyncLabel, type ThreadSyncPhase } from "../../threadSync";
 import { useThreadSyncSlot } from "./threadSyncSlot";
 
 /** The indicator itself: what the slot shows while the thread syncs. */
-export function ThreadSyncIndicator({ phase }: { readonly phase: ThreadSyncPhase }) {
+function ThreadSyncIndicator({ phase }: { readonly phase: ThreadSyncPhase }) {
   const label = threadSyncLabel(phase);
   return (
     <Tooltip>

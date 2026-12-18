@@ -24,7 +24,7 @@ import {
 } from "../projects/projectCard.logic";
 
 /** How many recent changes the page holds for *All changes*. */
-export const CHANGES_HELD = 40;
+const CHANGES_HELD = 40;
 
 /**
  * The page's recent changes: the open ones first, then the merged ones newest first, each by where

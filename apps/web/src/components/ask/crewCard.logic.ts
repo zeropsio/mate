@@ -185,7 +185,7 @@ export type CrewCardStart =
   /** Create waits for the Crew tab: the person chooses there (Edit). */
   | { readonly kind: "edit"; readonly reason: string };
 
-export const CREW_CARD_WORDS = {
+const CREW_CARD_WORDS = {
   chooseWhere: "Choose where each builder works: Edit",
 } as const;
 

@@ -12,7 +12,7 @@ import type { RightPanelSurface } from "./rightPanelStore";
 import { onAccountLifetimeClose } from "./zerops/accountLifetime";
 
 /** A terminal's shell ends with its tab, so it is never reopened. */
-export type ReopenableSurface = Exclude<RightPanelSurface, { kind: "terminal" }>;
+type ReopenableSurface = Exclude<RightPanelSurface, { kind: "terminal" }>;
 
 export interface ClosedView {
   readonly threadRef: ScopedThreadRef;

@@ -23,7 +23,7 @@ import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject"
 const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
 
 /** What clears the aim: the press and its key. */
-export const COMPOSER_AIM_WORDS = {
+const COMPOSER_AIM_WORDS = {
   on: "On",
   clear: "Clear",
   clearKey: "Esc",

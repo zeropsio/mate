@@ -177,7 +177,7 @@ export function useComingClock(candidates: ReadonlyArray<ZeropsCandidate>): numb
 }
 
 /** The socket-loss timestamp is read through the target's keyed account state. */
-export const mateSocketLostAtAtom = Atom.family((key: string) =>
+const mateSocketLostAtAtom = Atom.family((key: string) =>
   Atom.make((get): number | undefined => {
     const account = get(accountReadsAtom);
     if (account === null) return undefined;

@@ -124,7 +124,7 @@ type EnvironmentCreationRefused = {
 type EnvironmentCreationStarted = { readonly kind: "started"; readonly operationId: string };
 
 /** How a creation ended, for the surface that started it. */
-export type EnvironmentCreationRun =
+type EnvironmentCreationRun =
   | EnvironmentCreationRefused
   | EnvironmentCreationStarted
   /** HQ took the Mate's Create: its birth's operation, on HQ, does the rest. */
@@ -166,7 +166,7 @@ function addedEnvironmentKind(role: ZeropsEnvironmentRole, withAgent: boolean): 
  * application ("SPN - Rune"); a stage's and a production's form asks for the whole name already
  * (`proposedEnvironmentName`).
  */
-export function environmentProjectName(
+function environmentProjectName(
   role: ZeropsEnvironmentRole,
   groupName: string,
   typed: string,

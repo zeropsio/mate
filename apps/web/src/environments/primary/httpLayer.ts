@@ -16,7 +16,7 @@ function isSameOriginBrowserPrimary(): boolean {
   return new URL(resolvePrimaryEnvironmentHttpUrl("/")).origin === window.location.origin;
 }
 
-export function makePrimaryEnvironmentHttpLayer() {
+function makePrimaryEnvironmentHttpLayer() {
   return Layer.unwrap(
     Effect.sync(() => {
       return browserPrimaryHttpLayer(isSameOriginBrowserPrimary() ? "include" : "omit");

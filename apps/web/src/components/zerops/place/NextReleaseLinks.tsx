@@ -64,7 +64,7 @@ export function useNextReleaseLinks(
 }
 
 /** The tiles of one Mate's next release: the Stage's, else its own main's previews. */
-export function mateNextReleaseSites(links: NextReleaseLinks): ChangeSites | undefined {
+function mateNextReleaseSites(links: NextReleaseLinks): ChangeSites | undefined {
   return links.where.kind === "stage" ? links.where.sites : links.where.mates[0]?.sites;
 }
 
@@ -236,7 +236,7 @@ export function NextReleaseCarries({
  * One Mate's next release: its label and what it holds, then a tile per service. Tiles that take
  * more than the line wrap under the first tile, never under the label.
  */
-export function NextReleaseLine({
+function NextReleaseLine({
   groupId,
   links,
 }: {

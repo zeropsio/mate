@@ -23,7 +23,7 @@ import type { ZeropsAgentId } from "@t3tools/contracts";
 
 type ZeropsAgentPickerPanelPrimaryActionKind = "sign-in" | "continue" | "use-my-account";
 
-export interface ZeropsAgentPickerPanelPrimaryAction {
+interface ZeropsAgentPickerPanelPrimaryAction {
   readonly kind: ZeropsAgentPickerPanelPrimaryActionKind;
   readonly label: string;
   readonly disabled: boolean;
@@ -68,7 +68,7 @@ function unknownStatus(agentName: string, read: ZeropsAgentAuthUnknown): string 
 }
 
 /** The line shown when nobody but the signer can run this agent (D6). */
-export function zeropsAgentPickerSomeoneElseStatus(signerName: string | undefined): string {
+function zeropsAgentPickerSomeoneElseStatus(signerName: string | undefined): string {
   const name = signerName?.trim() ?? "";
   return name.length === 0
     ? "Signed in by another project member — only they can run it."

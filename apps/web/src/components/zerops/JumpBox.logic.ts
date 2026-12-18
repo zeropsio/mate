@@ -278,7 +278,7 @@ function startsFirst<T>(items: ReadonlyArray<T>, nameOf: (item: T) => string, qu
 }
 
 /** Free to start on something now: not at work, not paused, not waiting on anybody. */
-export function isFreeMate(mate: Pick<JumpMate, "face" | "pausedUntil">): boolean {
+function isFreeMate(mate: Pick<JumpMate, "face" | "pausedUntil">): boolean {
   return (mate.face === "idle" || mate.face === "done") && mate.pausedUntil === undefined;
 }
 
@@ -474,7 +474,7 @@ const SNIPPET_AFTER = 40;
  * the cut can part one from its name. The server's hit comes on one line
  * already, so a list's dash inside it stays a dash.
  */
-export function snippetAround(text: string, query: string): string {
+function snippetAround(text: string, query: string): string {
   const line = maskSecrets(messageWords(text));
   const needle = query.trim();
   const at = fold(line).indexOf(fold(needle));

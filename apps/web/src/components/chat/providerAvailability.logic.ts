@@ -31,7 +31,7 @@ export function providerNameOf(status: ServerProvider): string {
 }
 
 /** Broken-version guidance takes precedence over startup failures it can cause. */
-export function getProviderStatusMessage(status: ServerProvider): string {
+function getProviderStatusMessage(status: ServerProvider): string {
   if (status.compatibilityAdvisory?.status === "broken" && status.compatibilityAdvisory.message) {
     return status.compatibilityAdvisory.message;
   }

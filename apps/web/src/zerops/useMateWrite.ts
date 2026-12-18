@@ -46,7 +46,7 @@ import { useVaultTurnNotes } from "./vaultTurnNotes";
 import { useAddressTurnNotes } from "./addressTurnNotes";
 
 /** Writing to a Mate, in the person's words: its name is whose wait it is. */
-export const mateWriteWords = (mateName: string): ActWords => ({
+const mateWriteWords = (mateName: string): ActWords => ({
   label: "Send",
   working: "Sending…",
   waitsOn: mateName,

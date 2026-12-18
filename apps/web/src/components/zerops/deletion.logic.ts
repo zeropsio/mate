@@ -226,7 +226,7 @@ function matesInProject(
 }
 
 /** A Mate deleted before the project, by its own Delete; no `body` where HQ already deletes it. */
-export interface DeletionFirstMate {
+interface DeletionFirstMate {
   readonly id: string;
   readonly name: string;
   readonly body?: NonNullable<DeletionMate["delete"]>;
@@ -989,7 +989,7 @@ export function deletionReview(input: {
 }
 
 /** The warning for deleting a Production Mate made. */
-export function productionDeletionWords(name: string) {
+function productionDeletionWords(name: string) {
   return {
     warning: `Deleting Production ${name} takes it offline at once and can't be undone.`,
   };

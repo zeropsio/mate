@@ -68,7 +68,7 @@ export interface LineBead {
   readonly asks?: true | undefined;
 }
 
-export interface LineStation {
+interface LineStation {
   readonly kind: "mates" | "main" | "stage" | "production";
   readonly name: string;
   /** `absent`: no production yet, a dashed ring. */

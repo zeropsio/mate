@@ -81,7 +81,7 @@ function SearchOptionButton(props: {
   );
 }
 
-export function EmptyContentSearchDialog() {
+function EmptyContentSearchDialog() {
   return (
     <CommandPaletteContent
       aria-label="Search project contents"

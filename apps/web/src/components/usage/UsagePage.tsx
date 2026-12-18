@@ -1219,7 +1219,7 @@ function ShortcutHint({
   );
 }
 
-export function UsageSummarySkeleton() {
+function UsageSummarySkeleton() {
   return (
     <div className="flex min-h-44 flex-col gap-5" aria-hidden>
       <div className="flex flex-col gap-1">

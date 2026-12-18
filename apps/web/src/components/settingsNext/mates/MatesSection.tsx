@@ -118,13 +118,7 @@ export function useProjectMateCards(
 }
 
 /** `Add a Mate` at a list of Mates' end, where the project's door offers it (`mateTabOffers`). */
-export function AddMateCard({
-  groupId,
-  wide,
-}: {
-  readonly groupId: string;
-  readonly wide: boolean;
-}) {
+function AddMateCard({ groupId, wide }: { readonly groupId: string; readonly wide: boolean }) {
   const door = useAddMateDoor()(groupId);
   const addMate = useAddMate();
   // While HQ has not said, its place is held, so the list does not grow when it says.

@@ -196,7 +196,7 @@ function OpenCodeFreeModelsRow({
   );
 }
 
-export function OpenCodeProviderKeyRow({
+function OpenCodeProviderKeyRow({
   provider,
   keySet,
   readOnly,

@@ -43,10 +43,10 @@ export interface FixProblem {
 }
 
 /** At most this many log lines go into the message; the rest stay in the log. */
-export const FIX_REQUEST_LOG_LINES = 30;
+const FIX_REQUEST_LOG_LINES = 30;
 
 /** "at 10:41, 12 minutes ago" — or only the time when the age is unknown or future. */
-export function fixRequestWhen(at: string, now: Date): string {
+function fixRequestWhen(at: string, now: Date): string {
   const then = Date.parse(at);
   if (Number.isNaN(then)) return "";
   // The message goes to the Mate: a 24-hour time reads one way to any agent.

@@ -120,7 +120,7 @@ export const makeCatalogStore = Effect.fn("web.connectionStorage.makeCatalogStor
  * session past its deadline has already ended on its Mate; presenting it would only be refused.
  * The sessions kept for later loads are ended by their own closer (`zerops/keptSessions.ts`).
  */
-export function accountCloseLogouts(
+function accountCloseLogouts(
   document: ConnectionCatalogDocumentType,
   nowEpochMs: number,
 ): ReadonlyArray<{ readonly url: string; readonly token: string }> {

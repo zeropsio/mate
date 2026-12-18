@@ -21,7 +21,7 @@ export interface KitPaneMessage {
 /** What a frame says once it listens for its arguments. */
 export const KIT_PANE_READY = { type: "kit-pane-ready" } as const;
 
-export const isKitPaneReady = (data: unknown): boolean =>
+const isKitPaneReady = (data: unknown): boolean =>
   typeof data === "object" &&
   data !== null &&
   (data as { type?: unknown }).type === "kit-pane-ready";

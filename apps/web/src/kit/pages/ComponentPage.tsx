@@ -25,7 +25,7 @@ import { Segmented } from "../shell/Segmented";
 import { jsxTokens, type JsxTokenKind } from "./jsxTokens";
 import { SectionBoundary } from "./SectionBoundary";
 
-export const COMPONENT_TABS = ["playground", "variants", "usage"] as const;
+const COMPONENT_TABS = ["playground", "variants", "usage"] as const;
 export type ComponentTab = (typeof COMPONENT_TABS)[number];
 
 const TAB_LABEL: Readonly<Record<ComponentTab, string>> = {
@@ -59,7 +59,7 @@ export function componentTabs(playground: KitPlayground | undefined): readonly C
 }
 
 /** The line that imports a kit component, read from where it lives. */
-export function importLine(
+function importLine(
   section: KitSection,
   playground: KitPlayground | undefined,
 ): string | undefined {

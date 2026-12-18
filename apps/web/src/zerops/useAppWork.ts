@@ -62,7 +62,7 @@ const metadataDemand = (ownerId: string): DetailDemand => ({
  * Named changes' Work from their own records (`namedWork`), held while the caller is drawn: the
  * application's detail, and the metadata read of each change it does not list.
  */
-export function useNamedWork(appId: string | null, keys: ReadonlyArray<string>) {
+function useNamedWork(appId: string | null, keys: ReadonlyArray<string>) {
   useHqAppDetailHold(appId === null ? [] : [appId]);
   const orgId = useAccountOrgId();
   const shape = keys.join("\n");

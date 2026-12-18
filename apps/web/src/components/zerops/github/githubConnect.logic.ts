@@ -24,7 +24,7 @@ import { githubName, remoteGithubAppId } from "@t3tools/client-runtime/zerops/re
 const nameOf = (fullName: string) => fullName.split("/")[1]?.toLowerCase();
 
 /** A repository an account's installation reaches, and the app it goes through there. */
-export interface PickerReach {
+interface PickerReach {
   readonly repository: GitMirrorRepository;
   readonly installation: GitMirrorInstallation;
   readonly app: GitMirrorAppEntry;
@@ -315,7 +315,7 @@ export const newRepositoryUrl = (account: string, name: string) =>
  * colleague's app by name: "in what case would you ever want to install some random … whatever you
  * have no idea what even is?").
  */
-export const anothersOwnApp = (app: GitMirrorAppEntry, viewerId: string | null): boolean =>
+const anothersOwnApp = (app: GitMirrorAppEntry, viewerId: string | null): boolean =>
   app.ownerType === "User" && (viewerId === null || app.setUpBy !== viewerId);
 
 /** The apps a person may be sent to install: in use, and not another person's own. */

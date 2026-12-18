@@ -44,7 +44,7 @@ export function endReach({
 }
 
 /** How long a glide over `way` px takes: a few lines in 200 ms, anything longer in 260. */
-export function glideWindowMs(way: number): number {
+function glideWindowMs(way: number): number {
   return way <= 60 ? 200 : 260;
 }
 
@@ -54,7 +54,7 @@ export function glideWindowMs(way: number): number {
  * window closes, however late the frames come. Growth carried mid-glide moves `at` and the end
  * together, so it never moves the glide's way.
  */
-export function glideTo({
+function glideTo({
   at,
   way,
   start,

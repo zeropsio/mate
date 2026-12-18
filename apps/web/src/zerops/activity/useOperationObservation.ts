@@ -43,7 +43,7 @@ import type { ProjectActivitySnapshot } from "./useProjectActivity.ts";
 import { useBuildLog } from "./useBuildLog.ts";
 import { useProjectActivityDemand, useProjectActivityRead } from "./useProjectActivity.ts";
 
-export const OPERATION_OBSERVATION_CEILING_MS = 30 * 60 * 1000;
+const OPERATION_OBSERVATION_CEILING_MS = 30 * 60 * 1000;
 
 const NO_VERSION = Atom.make(null);
 
@@ -133,7 +133,7 @@ function feedOf(snapshot: ProjectActivitySnapshot): ObservationFeed {
   return snapshot.reconnecting === true ? "catching-up" : "connecting";
 }
 
-export interface DeriveOperationObservationInput {
+interface DeriveOperationObservationInput {
   readonly target: ObservationTarget | null;
   /** Session + target service id(s) resolved. */
   readonly attributable: boolean;
@@ -158,7 +158,7 @@ interface DeriveOperationObservationResult {
  * feed's own phase; the clock only bounds an operation known by its service
  * and start (its ceiling) and counts its elapsed time.
  */
-export function deriveOperationObservation(
+function deriveOperationObservation(
   input: DeriveOperationObservationInput,
   nowMs: number,
 ): DeriveOperationObservationResult {

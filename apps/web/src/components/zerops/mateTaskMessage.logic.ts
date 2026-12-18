@@ -6,7 +6,7 @@
 import type { MateTaskMessage, MateTaskSource } from "@t3tools/contracts";
 
 /** Where the place in a follow-up's heading leads. */
-export type TaskMessagePlace =
+type TaskMessagePlace =
   /** The task's panel on its application's Board. */
   | { readonly kind: "board" }
   /** Where the task came from, outside Mate: its issue, its thread. */

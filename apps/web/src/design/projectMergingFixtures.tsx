@@ -204,7 +204,7 @@ export const isModeState = (name: string): name is ModeStateName =>
 
 type MergingStateName = keyof typeof MERGING_STATES;
 
-export const isMergingState = (name: string): name is MergingStateName =>
+const isMergingState = (name: string): name is MergingStateName =>
   Object.hasOwn(MERGING_STATES, name);
 
 /** The dialog's body, framed for the harness: its title, then what the dialog holds. */

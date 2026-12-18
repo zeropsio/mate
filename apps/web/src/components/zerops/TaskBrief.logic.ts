@@ -9,7 +9,7 @@ import { splitPictureText } from "@t3tools/shared/composerPictures";
 import { briefParts, type TaskPicture } from "@t3tools/shared/taskPictures";
 
 /** A part of a brief as it is drawn: its words, or a row of the pictures that stand there. */
-export type TaskBriefPart =
+type TaskBriefPart =
   | { readonly kind: "words"; readonly text: string }
   | {
       readonly kind: "pictures";

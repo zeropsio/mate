@@ -306,7 +306,7 @@ function AccountHeading({
  * Where an account is signed in, as the left menu names it: the Mate and its
  * project, or the environment's own label outside Zerops.
  */
-export function limitsPlaceName(
+function limitsPlaceName(
   environmentId: EnvironmentId,
   identities: UsageEnvironmentIdentities,
   label: string,
@@ -546,7 +546,7 @@ function SourceLimits({ source, now }: { readonly source: LimitsSource; readonly
 }
 
 /** What the limits say while an environment's read is still on its way. */
-export const READING_LIMITS_LINE = "Reading subscription limits…";
+const READING_LIMITS_LINE = "Reading subscription limits…";
 
 /**
  * Subscription quota windows from every connected environment's providers.

@@ -62,7 +62,7 @@ export interface CrewLockRow {
 }
 
 /** A Board task the crew may be given. */
-export interface CrewGiveTask {
+interface CrewGiveTask {
   readonly id: string;
   readonly title: string;
 }

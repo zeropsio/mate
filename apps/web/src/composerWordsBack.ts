@@ -148,7 +148,7 @@ export function draftWordsBack(
  * `prompt` with `label`'s line made the place of what it stood for, and that place's index among
  * its kind's places; null when no line is the label any more.
  */
-export function placeOfLabel(
+function placeOfLabel(
   prompt: string,
   label: string,
   placeholder: string,

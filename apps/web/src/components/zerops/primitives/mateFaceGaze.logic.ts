@@ -7,10 +7,10 @@
  */
 
 /** How far the eyes travel from centre, in the face's own percent (its 100-box). */
-export const MATE_GAZE_REACH = { x: 6, y: 4 } as const;
+const MATE_GAZE_REACH = { x: 6, y: 4 } as const;
 
 /** How much pointer travel, in CSS px, earns one blink. */
-export const MATE_GAZE_BLINK_TRAVEL = 2_400;
+const MATE_GAZE_BLINK_TRAVEL = 2_400;
 
 export interface Point {
   readonly x: number;
@@ -29,7 +29,7 @@ export interface Rect {
  * the pointer, easing out with distance (a pointer across the page looks as far as one just past
  * the face's edge would, never further than the eye area allows).
  */
-export function gazeOffset(face: Rect, pointer: Point): Point {
+function gazeOffset(face: Rect, pointer: Point): Point {
   const cx = face.left + face.width / 2;
   const cy = face.top + face.height / 2;
   const dx = pointer.x - cx;

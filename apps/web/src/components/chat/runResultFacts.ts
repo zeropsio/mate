@@ -31,7 +31,7 @@ import type { OutcomeModel } from "./conversation.logic";
 import { runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 
-export function readRunResultFacts(input: {
+function readRunResultFacts(input: {
   /** The Zerops project of the thread's environment: the Mate's. */
   readonly projectId: string | undefined;
   /** The application HQ places that Mate in (`mate.application`); none while unread. */

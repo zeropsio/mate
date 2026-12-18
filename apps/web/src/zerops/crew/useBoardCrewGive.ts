@@ -174,7 +174,7 @@ const useBoardCrewGives = create<BoardCrewGivesState>()((set) => ({
 }));
 
 /** The crew a Take gives a task to: its Mate, as HQ and the Mate's environment name it. */
-export interface BoardCrewTarget {
+interface BoardCrewTarget {
   readonly environmentId: EnvironmentId;
   readonly crewId: string;
   readonly mateProjectId: string;

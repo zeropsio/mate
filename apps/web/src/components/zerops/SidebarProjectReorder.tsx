@@ -31,7 +31,7 @@ interface ReorderableProject {
  * than its own: in front of the first whose middle lies below the pointer,
  * else last. Pure over the sections' boxes, so it is tested without a DOM.
  */
-export function dropTarget(
+function dropTarget(
   sections: ReadonlyArray<{
     readonly groupId: string;
     readonly top: number;

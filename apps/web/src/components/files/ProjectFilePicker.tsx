@@ -51,7 +51,7 @@ function getEmptyStateMessage(query: string, error: string | null, isPending: bo
   return isSearching ? "No matching files." : "No files found.";
 }
 
-export function EmptyProjectFilePicker() {
+function EmptyProjectFilePicker() {
   return (
     <CommandPaletteContent
       aria-label="File picker"
