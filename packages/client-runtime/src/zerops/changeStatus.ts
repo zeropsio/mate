@@ -368,7 +368,7 @@ function workStatus(
   // Where HQ names what the change offers to open: whether that is its preview. Nothing to open
   // says nothing: a passed check's preview is offered once its Mate reports it runs.
   const previewNote =
-    mergeable && change.open != null ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined;
+    mergeable && change.open?.address != null ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined;
   const kind =
     step.state === "ended" ? "stopped" : step.tone === "failed" ? "stuck" : asks ? "asks" : "open";
   return {

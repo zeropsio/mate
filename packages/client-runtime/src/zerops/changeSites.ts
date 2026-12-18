@@ -24,7 +24,7 @@ import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
 import { COPY_WORDS, PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
-import { copyStanding } from "./work/workStep.ts";
+import { previewCheckRuns } from "./work/workStep.ts";
 
 /** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
 export type ChangePartMark = "running" | "asleep" | "busy" | "failed" | "unknown";
@@ -269,9 +269,9 @@ function runPart(
 }
 
 /**
- * The runs of the copy HQ's `open` offers, in HQ's order (the change's entry part first), each
+ * The runs of the copy HQ's `open` stands on, in HQ's order (the change's entry part first), each
  * with what HQ says of it (`role`) and the run its Mate's runs report holds for it, where it holds
- * one.
+ * one: a main's preview never, which no change stands on.
  */
 function openCopyRuns(
   open: HqOpen,
@@ -280,7 +280,7 @@ function openCopyRuns(
   return (open.runs ?? []).flatMap((said) => {
     const run = runs?.find(
       (candidate) =>
-        candidate.slot === open.slot &&
+        candidate.slot !== "main" &&
         candidate.repo === said.repo &&
         candidate.part === said.part &&
         candidate.host === said.host &&
@@ -294,9 +294,13 @@ function openCopyRuns(
 /** Whether HQ names a run of a change's copy one the change changed, not a caller. */
 const changesIt = (said: HqOpenRun, run: HqRun): boolean => (said.role ?? run.role) !== "caller";
 
-/** The place a copy HQ's `open` offers runs in. */
-const copyPlace = (open: HqOpen): "draft" | "preview" =>
-  open.slot === "dev" ? "draft" : "preview";
+/** The place the runs of a change's copy run in, by their own slot: a Draft's dev copies, or its preview. */
+const copyPlace = (
+  matched: ReadonlyArray<{ readonly run: HqRun }>,
+): "draft" | "preview" | undefined => {
+  const slot = matched[0]?.run.slot;
+  return slot === undefined ? undefined : slot === "dev" ? "draft" : "preview";
+};
 
 /**
  * Every affected part of the copy that runs a change's code now, as its sheet lists them: those
@@ -311,21 +315,23 @@ export function changeSites(
   awaitsAddress: AwaitsAddress,
 ): ChangeSites | undefined {
   const open = change.open;
-  if (open == null || open.slot === "main") return undefined;
+  if (open == null || open.address === null) return undefined;
   const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
+  const matched = openCopyRuns(open, runs);
+  const at = copyPlace(matched);
+  if (at === undefined) return undefined;
   const changed: Array<ChangePart> = [];
   const unchanged: Array<ChangePart> = [];
-  for (const { said, run } of openCopyRuns(open, runs)) {
+  for (const { said, run } of matched) {
     const part = runPart(run, runStanding(run, false), place, awaitsAddress);
     (changesIt(said, run) ? changed : unchanged).push(part);
   }
-  if (changed.length + unchanged.length === 0) return undefined;
   const accepted =
-    open.slot === "preview" && change.acceptedVersion !== undefined
+    at === "preview" && change.acceptedVersion !== undefined
       ? { change: change.number, version: change.acceptedVersion.number }
       : undefined;
   return {
-    place: copyPlace(open),
+    place: at,
     changed,
     unchanged,
     ...(accepted === undefined ? {} : { accepted }),
@@ -415,28 +421,6 @@ function buildTiles(
   });
 }
 
-/**
- * The runs of an open change while HQ offers no address (`open` null): its preview's while HQ
- * runs them (its current revision is its latest Accepted version's: an Accepted version and no
- * Draft standing beside it), else its Draft's dev copies, each part that runs, in its state.
- */
-function runsWithoutAddress(
-  change: Pick<HqChange, "number" | "state"> & {
-    readonly acceptedVersion?: { readonly number: number } | undefined;
-    readonly standing?: HqChange["standing"] | undefined;
-  },
-  runs: ReadonlyArray<HqRun> | undefined,
-): { readonly slot: "dev" | "preview"; readonly runs: ReadonlyArray<HqRun> } {
-  const standing = copyStanding(change);
-  const slot = change.acceptedVersion !== undefined && !standing.ahead ? "preview" : "dev";
-  return {
-    slot,
-    runs: standing.settled
-      ? []
-      : (runs ?? []).filter((run) => run.slot === slot && run.change === change.number),
-  };
-}
-
 /** What a change's card shows of where it runs (`ChangeCardLinks`), from HQ's record and its Mate's runs. */
 export function changeCardLinks(
   change: Pick<
@@ -458,28 +442,23 @@ export function changeCardLinks(
     ...runPart(run, runStanding(run, false), place, awaitsAddress),
     changed,
   });
-  const open = change.open;
-  // The copy that runs now, every part of it: those with an address where any has one.
+  // The copy that runs now (HQ's `open`), every part of it: those with an address where any has one.
   const copy = (() => {
-    if (open != null && open.slot !== "main") {
-      const matched = openCopyRuns(open, runs);
-      const linked = matched.filter(({ run }) => run.address !== undefined);
-      return {
-        place: copyPlace(open),
-        parts: (linked.length > 0 ? linked : matched).map(({ said, run }) =>
-          tile(run, changesIt(said, run)),
-        ),
-      };
-    }
-    if (open != null) return undefined;
-    const quiet = runsWithoutAddress(change, runs);
+    const matched = change.open == null ? [] : openCopyRuns(change.open, runs);
+    const at = copyPlace(matched);
+    if (at === undefined) return undefined;
+    const linked = matched.filter(({ run }) => run.address !== undefined);
     return {
-      place: quiet.slot === "dev" ? ("draft" as const) : ("preview" as const),
-      parts: quiet.runs.map((run) => tile(run, run.role !== "caller")),
+      place: at,
+      // HQ's `open` has an address where one of its runs has one.
+      addressed: change.open?.address != null,
+      parts: (linked.length > 0 ? linked : matched).map(({ said, run }) =>
+        tile(run, changesIt(said, run)),
+      ),
     };
   })();
   const buildVersion = build?.version ?? accepted;
-  if (copyStanding(change).accepting || build?.state === "queued" || build?.state === "building")
+  if (previewCheckRuns(change))
     return {
       kind: "building",
       place: "preview",
@@ -498,7 +477,8 @@ export function changeCardLinks(
       : accepted === undefined
         ? {}
         : { version: accepted + 1 };
-  if (copy !== undefined && copy.parts.length > 0 && open != null)
+  // A copy with an address outranks a failed build; a failed build, a copy with none.
+  if (copy?.addressed === true)
     return { kind: "copy", place: copy.place, parts: copy.parts, ...version(copy.place) };
   if (build?.state === "failed")
     return {
@@ -507,7 +487,7 @@ export function changeCardLinks(
       parts: buildTiles(build, copy?.parts ?? [], false),
       ...(buildVersion === undefined ? {} : { version: buildVersion }),
     };
-  if (open != null || copy === undefined || copy.parts.length === 0) return NO_LINKS;
+  if (copy === undefined || copy.parts.length === 0) return NO_LINKS;
   return { kind: "copy", place: copy.place, parts: copy.parts, ...version(copy.place) };
 }
 

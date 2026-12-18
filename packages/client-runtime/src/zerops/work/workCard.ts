@@ -23,6 +23,7 @@ import type { StandingReader } from "../standingReader.ts";
 import { taskWorkStep, taskWorkWord, type TaskStatus } from "./taskWork.ts";
 import {
   WORK_ASK_PRESSES,
+  previewCheckRuns,
   workBuildFailed,
   type WorkStep,
   type WorkStepPress,
@@ -712,7 +713,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const accepted = acceptedOf(record, change);
   const reaccepted = changedSinceAccept(record, change);
   const stopped = checkStopped(record, change);
-  const checkRuns = previewRuns(record);
+  const checkRuns = previewCheckRuns(record);
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.nextRelease);
@@ -981,15 +982,6 @@ function runningCheck(change: WorkChangeRecord): {
     ...(build?.state === "queued" ? { queued: true as const } : {}),
     ...(change.standing?.change?.kind === "rebuilding" ? { rebuilding: true as const } : {}),
   };
-}
-
-/**
- * Whether its Accept's or a Rebuild's Preview check is under way: HQ stands its Draft at accepting
- * (from the Accept's own answer on, before any build exists), or its build is queued or building.
- */
-function previewRuns(change: WorkChangeRecord): boolean {
-  const state = change.previewBuild?.state;
-  return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
 }
 
 /**

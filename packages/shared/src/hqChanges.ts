@@ -900,16 +900,18 @@ export const HqOpenRun = Schema.Struct({
 export type HqOpenRun = typeof HqOpenRun.Type;
 
 /**
- * The one address a change offers a person to open (HQ's protocol, Change standing: `open`): the
- * Draft's dev copy before Accept and after newer work, its preview after a passing Accept, never
- * both; `slot`, `address` and `state` are that run's. `runs` names every run the change stands on,
- * with or without an address, by its identity in the Mate's runs report, whose pages and listeners
- * a reader takes from there. Every reader of the change reads the same.
+ * Where a change runs now (HQ's protocol, Change standing: `open`): the Draft's dev copy before
+ * Accept and after newer work, its preview after a passing Accept, never both. Present whenever the
+ * change stands on runs; `slot`, `address` and `state` are its first run with an address (its
+ * entry part), `null` while none has one. `runs` names every run the change stands on, with or
+ * without an address, by its identity in the Mate's runs report, whose pages and listeners a
+ * reader takes from there: which runs those are, previews or dev runs, a reader takes from them.
+ * Every reader of the change reads the same.
  */
 export const HqOpen = Schema.Struct({
-  slot: HqRun.fields.slot,
-  address: Schema.String,
-  state: HqRun.fields.state,
+  slot: Schema.NullOr(HqRun.fields.slot),
+  address: Schema.NullOr(Schema.String),
+  state: Schema.NullOr(HqRun.fields.state),
   runs: Schema.optionalKey(Schema.Array(HqOpenRun)),
 });
 export type HqOpen = typeof HqOpen.Type;

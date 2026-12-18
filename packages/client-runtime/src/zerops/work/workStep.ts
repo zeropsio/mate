@@ -46,6 +46,22 @@ import { workAftermath, type ChangeWrite } from "./workDrop.ts";
 const NEWER_DRAFT_STANDS: ReadonlySet<string> = new Set(["ready", "accepting"]);
 
 /**
+ * Whether its Accept's or a Rebuild's Preview check is under way: HQ stands its Draft at accepting
+ * (from the Accept's own answer on, before any build exists), or its build is queued or building.
+ * The one answer the card's path and its tiles read.
+ */
+export function previewCheckRuns(change: {
+  readonly standing?:
+    | { readonly draft?: { readonly kind: string } | null | undefined }
+    | null
+    | undefined;
+  readonly previewBuild?: Pick<NonNullable<HqChange["previewBuild"]>, "state"> | undefined;
+}): boolean {
+  const state = change.previewBuild?.state;
+  return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
+}
+
+/**
  * How an accepted change's Preview and Draft stand, as the address menu, the Browser and its card's
  * links say them: its Draft is newer than the accepted version where HQ stands it again, its Accept
  * is being taken while HQ stands it accepting, its Preview is behind main in the repository whose

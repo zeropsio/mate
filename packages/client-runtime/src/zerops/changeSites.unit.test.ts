@@ -52,6 +52,13 @@ const openOf = (slot: "dev" | "preview", of: ReadonlyArray<HqRun>) => {
     })),
   };
 };
+/** HQ's `open` while none of the copy's runs has an address: its runs, no slot, address or state. */
+const quietOpen = (slot: "dev" | "preview", of: ReadonlyArray<HqRun>) => ({
+  ...openOf(slot, of),
+  slot: null,
+  address: null,
+  state: null,
+});
 const offering = (open: "dev" | "preview" | null) =>
   open === null
     ? null
@@ -97,7 +104,7 @@ const webUnaddressed = runs.map((run) =>
   run.slot === "preview" && run.part === "webstage" ? withoutAddress(run) : run,
 );
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |         parts: (linked.length > 0 ? linked : matched).map(({ said, run }) => →         parts: matched.map(({ said, run }) =>
+// witness: packages/client-runtime/src/zerops/changeSites.ts |       parts: (linked.length > 0 ? linked : matched).map(({ said, run }) => →       parts: matched.map(({ said, run }) =>
 it("ZV-CARDLINKS: A change's card links every part of its open copy that has an address, in the report's order with its entry part first, each marked changed or unchanged; while none has one, each part in its state; while its preview builds, each part keeps its seat, building, with each part its build names; after a failed build each part again, the one that did not build saying so; none once merged; breaks: the card shows one link of several, a caller reads as changed, a part with no address takes a link's seat, or the tiles jump to one as the build starts", () => {
   const open = "open" as const;
   expect(cardLinks({ state: open, open: offering("preview") })).toEqual([
@@ -126,7 +133,10 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
     ),
   ).toEqual(["copy", "preview", [["api", true, "running", "apic15-a001-3000.prg1.zerops.app"]]]);
   const unaddressed = runs.map(withoutAddress);
-  expect(cardLinks({ state: open, open: null }, unaddressed)).toEqual([
+  const ofChange = (of: ReadonlyArray<HqRun>) => of.filter((run) => run.change === change.number);
+  expect(
+    cardLinks({ state: open, open: quietOpen("preview", ofChange(unaddressed)) }, unaddressed),
+  ).toEqual([
     "copy",
     "preview",
     [
@@ -134,7 +144,8 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
       ["api", true, "running", undefined],
     ],
   ]);
-  expect(cardLinks({ state: open, open: null, previewBuild: acceptingPreviewBuild })).toEqual([
+  const quiet = quietOpen("preview", ofChange(runs));
+  expect(cardLinks({ state: open, open: quiet, previewBuild: acceptingPreviewBuild })).toEqual([
     "building",
     "preview",
     [
@@ -146,7 +157,7 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
   expect(
     cardLinks({
       state: open,
-      open: null,
+      open: quiet,
       previewBuild: {
         ...acceptingPreviewBuild,
         state: "failed",
