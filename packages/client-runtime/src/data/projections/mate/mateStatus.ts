@@ -124,6 +124,7 @@ export function mateRestartWords(
   interruption: MateInterruption,
   past?: MateStatusClock["past"],
 ): string {
+  if (interruption.restart.restored === true) return `${name} was restored from a backup`;
   const verb = interruption.restart.cause === "stopped" ? "stopped" : "restarted";
   return interruption.restart.at === null || past === undefined
     ? `${name} ${verb}`

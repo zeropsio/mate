@@ -70,6 +70,8 @@ export type MateAttentionQuestionKind = typeof MateAttentionQuestionKind.Type;
 export const MateRestart = Schema.Struct({
   cause: Schema.Literals(["restarted", "replaced", "stopped", "redeployed"]),
   at: Schema.NullOr(IsoDateTime),
+  /** The Mate's disk was lost and it booted on its backup: the cut run is no failure. */
+  restored: Schema.optionalKey(Schema.Literal(true)),
 });
 export type MateRestart = typeof MateRestart.Type;
 
@@ -84,6 +86,9 @@ export const MateInterruption = Schema.Struct({
   }),
 );
 export type MateInterruption = typeof MateInterruption.Type;
+
+/** Why a run cut by a boot on a restored backup is not continued (the engine's notContinued). */
+export const RESTORED_FROM_BACKUP = "restored from a backup";
 const isMateInterruption = Schema.is(MateInterruption);
 
 /** Read typed restart evidence on a durable activity, never from its preview words. */

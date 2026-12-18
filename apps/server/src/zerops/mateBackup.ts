@@ -23,6 +23,7 @@ import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 
 import { ServerConfig } from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { openRaw } from "./mateUpdateDatabase.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
@@ -43,6 +44,9 @@ export interface Chains<A> {
 
 export const RESTORED_FILE = "backup-restored.json";
 export const PENDING_FILE = "backup-pending.json";
+/** A restore found while the Mate ran fresh, placed at the next start (`applyDeferred`). */
+export const DEFERRED_FILE = "backup-deferred.json";
+const DEFERRED_DIR = "backup-deferred.tmp";
 export const STATE_FILE = "backup-state.json";
 /** An operator's nudge: an upload at the next minute, due or not. */
 export const NOW_FILE = "backup-now";
@@ -213,9 +217,142 @@ export const placePoint = Effect.fn("placePoint")(function* (
   return null;
 });
 
+/** How long a boot waits for the bucket: an unreachable one starts the Mate fresh, never holds it. */
+const BOOT_GET_TIMEOUT = Duration.seconds(90);
+/** How soon a restore the boot could not read is tried again while the Mate runs. */
+const PENDING_RETRY_MS = 10 * 60 * 1000;
+
+/** A restore the boot could not read: uploads wait while it holds, so no point rotates out. */
+interface Pending {
+  readonly since?: string;
+  readonly sinceMs?: number;
+  readonly why?: string;
+  readonly retryAt?: number;
+  /** The point could not be placed on this server: it is set aside, never placed. */
+  readonly keepOnly?: boolean;
+}
+
 /**
- * At start, before any connection opens the database: an empty disk takes its newest point.
- * Never fails the start: whatever goes wrong starts the Mate fresh and keeps it from uploading.
+ * What a restore found while the Mate ran fresh comes to: nothing to restore clears the hold; a
+ * point placed over a fresh Mate nobody used yet; set aside in the bucket once a person used it
+ * (or the server cannot place it), so neither their new work nor the old history is lost; a
+ * point that says the backup is off clears it; anything else is tried again.
+ */
+export const deferredStep = (input: {
+  readonly outcome: string;
+  readonly off: boolean;
+  readonly used: boolean;
+  readonly keepOnly: boolean;
+}): "clear" | "apply" | "keep" | "retry" =>
+  input.outcome === "none" || input.outcome === "unsupported"
+    ? "clear"
+    : input.outcome !== "restored"
+      ? "retry"
+      : input.off
+        ? "clear"
+        : input.used || input.keepOnly
+          ? "keep"
+          : "apply";
+
+/** Whether a person sent anything on this Mate: a run a person's message started. */
+export const usedByAPerson = Effect.fn("usedByAPerson")(function* (dbPath: string) {
+  const fs = yield* FileSystem.FileSystem;
+  if (!(yield* fs.exists(dbPath))) return false;
+  const db = yield* Effect.promise(() => openRaw(dbPath));
+  return yield* Effect.sync(() => {
+    try {
+      if (!db.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'engine_run'"))
+        return false;
+      const row = db.get(
+        "SELECT COUNT(*) AS n FROM engine_run WHERE json_extract(trigger_json, '$.kind') = 'person'",
+      );
+      return Number(row?.n ?? 0) > 0;
+    } finally {
+      db.close();
+    }
+  });
+});
+
+const readManifest = Effect.fn("readManifest")(function* (fetched: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const file = path.join(fetched, "manifest.json");
+  if (!(yield* fs.exists(file))) return undefined;
+  return readJson(yield* fs.readFileString(file)) as
+    | (Partial<Manifest> & { off?: boolean })
+    | undefined;
+});
+
+/**
+ * At boot, with a database on the disk: a restore found while the Mate ran fresh is placed over
+ * it once, and only while no person has used it. The marker goes first, so nothing applies it a
+ * second time; a used Mate keeps its state and the point is set aside by the next check.
+ */
+export const applyDeferred = Effect.fn("applyDeferred")(function* (
+  dbPath: string,
+  known: Chains<number>,
+) {
+  const config = yield* ServerConfig;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const at = (name: string) => path.join(config.stateDir, name);
+  if (!(yield* fs.exists(at(DEFERRED_FILE)))) return "none" as const;
+  const held = readJson(yield* fs.readFileString(at(DEFERRED_FILE))) as
+    | { point?: string }
+    | undefined;
+  yield* fs.remove(at(DEFERRED_FILE), { force: true });
+  const fetched = at(DEFERRED_DIR);
+  const pending = (yield* fs.readFileString(at(PENDING_FILE)).pipe(Effect.option)).pipe((read) =>
+    read._tag === "Some" ? ((readJson(read.value) ?? {}) as Pending) : {},
+  );
+  const holdAgain = (more: Partial<Pending>) =>
+    fs.writeFileString(at(PENDING_FILE), jsonLine({ ...pending, retryAt: 0, ...more }));
+  if (!(yield* fs.exists(fetched))) {
+    yield* holdAgain({});
+    return "gone" as const;
+  }
+  if (yield* usedByAPerson(dbPath)) {
+    yield* fs.remove(fetched, { recursive: true, force: true });
+    yield* holdAgain({ keepOnly: true });
+    yield* Effect.logInfo(
+      `mate backup: point ${held?.point} not placed: this Mate was used since it started fresh; it is set aside`,
+    );
+    return "used" as const;
+  }
+  const aside = `${dbPath}.fresh-${yield* Clock.currentTimeMillis}`;
+  for (const suffix of ["", "-wal", "-shm"]) {
+    if (yield* fs.exists(dbPath + suffix)) yield* fs.rename(dbPath + suffix, aside + suffix);
+  }
+  // Told before the database is placed: a stop after this boots on the copy, never replaying it.
+  yield* fs.writeFileString(
+    at(RESTORED_FILE),
+    jsonLine({ point: held?.point ?? "", restoredAt: DateTime.formatIso(yield* DateTime.now) }),
+  );
+  const refused = yield* placePoint(fetched, config.stateDir, dbPath, known);
+  yield* fs.remove(fetched, { recursive: true, force: true });
+  if (refused !== null) {
+    yield* fs.remove(at(RESTORED_FILE), { force: true });
+    for (const suffix of ["", "-wal", "-shm"]) {
+      if (yield* fs.exists(aside + suffix)) yield* fs.rename(aside + suffix, dbPath + suffix);
+    }
+    yield* holdAgain({ keepOnly: true, why: refused });
+    yield* Effect.logWarning(
+      `mate backup: point ${held?.point} not placed: ${refused}; it is set aside`,
+    );
+    return "refused" as const;
+  }
+  yield* fs.remove(at(PENDING_FILE), { force: true });
+  yield* Effect.logInfo(
+    `mate backup: restored point ${held?.point} over a fresh Mate nobody had used; its state is kept at ${aside}`,
+  );
+  return "applied" as const;
+});
+
+/**
+ * At start, before any connection opens the database: an empty disk takes its newest point, a
+ * disk with a database takes a restore found while it ran fresh (`applyDeferred`).
+ * Never fails or holds the start: a bucket that does not answer in 90 s starts the Mate fresh,
+ * holds its uploads and is asked again while it runs.
  */
 export const restoreOnEmptyDisk = Effect.fn("restoreOnEmptyDisk")(
   function* (dbPath: string, known: Chains<number>) {
@@ -223,13 +360,20 @@ export const restoreOnEmptyDisk = Effect.fn("restoreOnEmptyDisk")(
     if (!isZeropsEnvironment(config)) return;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    if (yield* fs.exists(dbPath)) return;
+    if (yield* fs.exists(dbPath)) {
+      yield* applyDeferred(dbPath, known);
+      return;
+    }
     const fetched = path.join(config.stateDir, "backup-restore.tmp");
     const since = DateTime.formatIso(yield* DateTime.now);
-    const pending = (why: string) =>
-      fs.writeFileString(path.join(config.stateDir, PENDING_FILE), jsonLine({ since, why }));
+    const sinceMs = yield* Clock.currentTimeMillis;
+    const pending = (why: string, more: Partial<Pending> = {}) =>
+      fs.writeFileString(
+        path.join(config.stateDir, PENDING_FILE),
+        jsonLine({ since, sinceMs, why, retryAt: sinceMs + PENDING_RETRY_MS / 5, ...more }),
+      );
     yield* fs.remove(fetched, { recursive: true, force: true });
-    const answer = yield* runZcp(["get", fetched], GET_TIMEOUT).pipe(
+    const answer = yield* runZcp(["get", fetched], BOOT_GET_TIMEOUT).pipe(
       Effect.provide(ProcessRunner.layer),
     );
     if (answer.outcome === "none" || answer.outcome === "unsupported") {
@@ -240,20 +384,26 @@ export const restoreOnEmptyDisk = Effect.fn("restoreOnEmptyDisk")(
     }
     if (answer.outcome !== "restored") {
       yield* Effect.logWarning(
-        "mate backup: no point could be read: starting fresh, uploads held",
-        {
-          outcome: answer.outcome,
-          error: answer.error,
-        },
+        "mate backup: no point could be read: starting fresh, uploads held, asked again while it runs",
+        { outcome: answer.outcome, error: answer.error },
       );
       yield* pending(answer.error ?? answer.outcome);
+      return;
+    }
+    const manifest = yield* readManifest(fetched);
+    if (manifest?.off === true) {
+      yield* fs.remove(fetched, { recursive: true, force: true });
+      if (!(yield* fs.exists(config.settingsPath))) {
+        yield* fs.writeFileString(config.settingsPath, jsonLine({ mateBackupEnabled: false }));
+      }
+      yield* Effect.logInfo("mate backup: the backup was switched off: starting fresh, kept off");
       return;
     }
     const refused = yield* placePoint(fetched, config.stateDir, dbPath, known);
     yield* fs.remove(fetched, { recursive: true, force: true });
     if (refused !== null) {
       yield* Effect.logWarning(`mate backup: point ${answer.point} not placed: ${refused}`);
-      yield* pending(refused);
+      yield* pending(refused, { keepOnly: true, retryAt: 0 });
       return;
     }
     yield* fs.writeFileString(
@@ -371,25 +521,165 @@ export const stagePoint = Effect.fn("stagePoint")(function* (
   return manifest;
 });
 
-/** One check: stages and uploads when due and changed; never while a restore is pending. */
+/** Stages the point that says the backup is off: a restore on a new disk then starts fresh. */
+const stageOff = Effect.fn("stageOff")(function* (stage: string) {
+  const config = yield* ServerConfig;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.remove(stage, { recursive: true, force: true });
+  yield* fs.makeDirectory(stage, { recursive: true });
+  yield* fs.writeFileString(
+    path.join(stage, "manifest.json"),
+    jsonLine({
+      format: FORMAT,
+      off: true,
+      takenAt: DateTime.formatIso(yield* DateTime.now),
+      projectId: config.zerops?.projectId ?? "",
+    }),
+  );
+});
+
+interface BackupState {
+  readonly lastAt?: number;
+  readonly fingerprint?: string;
+  readonly retryAt?: number;
+  readonly point?: string;
+  /** The newest point says the backup is off. */
+  readonly off?: boolean;
+  /** A point set aside after a fresh start the person used (zcp mate backup keep). */
+  readonly keptPoint?: string;
+  readonly keptAt?: number;
+}
+
+/** Asks the Mate's loader for a restart, which places a restore found while it ran fresh. */
+const requestRestart = Effect.gen(function* () {
+  const runner = yield* ProcessRunner.ProcessRunner;
+  const config = yield* ServerConfig;
+  const result = yield* runner
+    .run({
+      command: ZCP,
+      args: ["mate", "restart"],
+      cwd: config.cwd,
+      timeout: Duration.seconds(30),
+      maxOutputBytes: 64 * 1024,
+      outputMode: "truncate",
+      timeoutBehavior: "timedOutResult",
+    })
+    .pipe(Effect.option);
+  return result._tag === "Some" && !result.value.timedOut && Number(result.value.code) === 0;
+});
+
+/** While a restore the boot could not read holds: asks the bucket again and settles it. */
+const settlePending = Effect.fn("settlePending")(function* (now: number, last: BackupState) {
+  const config = yield* ServerConfig;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const at = (name: string) => path.join(config.stateDir, name);
+  if (yield* fs.exists(at(DEFERRED_FILE))) return "deferred" as const;
+  const read = yield* fs.readFileString(at(PENDING_FILE)).pipe(Effect.option);
+  const pending = (read._tag === "Some" ? (readJson(read.value) ?? {}) : {}) as Pending;
+  if (pending.retryAt !== undefined && now < pending.retryAt) return "pending" as const;
+  const fetched = at(DEFERRED_DIR);
+  yield* fs.remove(fetched, { recursive: true, force: true });
+  const answer = yield* runZcp(["get", fetched], GET_TIMEOUT);
+  const manifest = answer.outcome === "restored" ? yield* readManifest(fetched) : undefined;
+  const off = manifest?.off === true;
+  const used = answer.outcome === "restored" && !off ? yield* usedByAPerson(config.dbPath) : false;
+  const step = deferredStep({
+    outcome: answer.outcome,
+    off,
+    used,
+    keepOnly: pending.keepOnly === true,
+  });
+  const retry = (why: string, after: number) =>
+    fs.writeFileString(at(PENDING_FILE), jsonLine({ ...pending, why, retryAt: now + after }));
+  if (step === "retry") {
+    yield* fs.remove(fetched, { recursive: true, force: true });
+    yield* retry(answer.error ?? answer.outcome, PENDING_RETRY_MS);
+    return "pending" as const;
+  }
+  if (step === "clear") {
+    yield* fs.remove(fetched, { recursive: true, force: true });
+    yield* fs.remove(at(PENDING_FILE), { force: true });
+    if (off) {
+      const settings = yield* ServerSettingsService;
+      yield* settings.updateSettings({ mateBackupEnabled: false }).pipe(Effect.ignore);
+    }
+    yield* Effect.logInfo(
+      `mate backup: the held restore is settled: ${off ? "the backup was off" : answer.outcome}`,
+    );
+    return "cleared" as const;
+  }
+  if (step === "apply") {
+    yield* fs.writeFileString(
+      at(DEFERRED_FILE),
+      jsonLine({ point: answer.point ?? "", foundAt: now }),
+    );
+    const restarting = yield* requestRestart;
+    yield* Effect.logInfo(
+      `mate backup: point ${answer.point} found after a fresh start nobody used: ${restarting ? "restarting to place it" : "placed at the next start"}`,
+    );
+    return "deferred" as const;
+  }
+  const kept = yield* runZcp(["keep", fetched], PUT_TIMEOUT);
+  yield* fs.remove(fetched, { recursive: true, force: true });
+  if (kept.outcome !== "uploaded") {
+    yield* retry(kept.error ?? kept.outcome, retryAfter(kept.outcome));
+    yield* Effect.logWarning(
+      `mate backup: point ${answer.point} not set aside: ${kept.outcome}`,
+      kept,
+    );
+    return "pending" as const;
+  }
+  yield* fs.remove(at(PENDING_FILE), { force: true });
+  yield* fs.writeFileString(
+    at(STATE_FILE),
+    jsonLine({ ...last, keptPoint: answer.point, keptAt: now }),
+  );
+  yield* Effect.logInfo(
+    `mate backup: point ${answer.point} set aside, never placed: this Mate was used since it started fresh`,
+  );
+  return "kept" as const;
+});
+
+/**
+ * One check: settles a held restore first; then stages and uploads when due and changed, or once
+ * the point that says the backup is off when the person switched it off.
+ */
 export const backupOnce = Effect.fn("backupOnce")(function* (now: number, tables: Chains<string>) {
   const config = yield* ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const at = (name: string) => path.join(config.stateDir, name);
-  if (yield* fs.exists(at(PENDING_FILE))) return "pending" as const;
-  const nudged = yield* fs.exists(at(NOW_FILE));
   // No state read is no upload yet: one is due now.
   const kept = yield* fs.readFileString(at(STATE_FILE)).pipe(Effect.option);
-  const last = (kept._tag === "Some" ? (readJson(kept.value) ?? {}) : {}) as {
-    lastAt?: number;
-    fingerprint?: string;
-    retryAt?: number;
-  };
+  const last = (kept._tag === "Some" ? (readJson(kept.value) ?? {}) : {}) as BackupState;
+  if (yield* fs.exists(at(PENDING_FILE))) return yield* settlePending(now, last);
+  const settings = yield* (yield* ServerSettingsService).getSettings.pipe(Effect.option);
+  const enabled = settings._tag === "None" || settings.value.mateBackupEnabled;
+  const stage = at("backup-stage");
+  if (!enabled) {
+    if (last.off === true) return "off" as const;
+    if (last.retryAt !== undefined && now < last.retryAt) return "not-due" as const;
+    yield* stageOff(stage);
+    const answer = yield* runZcp(["put", stage], PUT_TIMEOUT);
+    yield* fs.remove(stage, { recursive: true, force: true });
+    yield* fs.writeFileString(
+      at(STATE_FILE),
+      jsonLine(
+        answer.outcome === "uploaded"
+          ? { ...last, retryAt: undefined, off: true, point: answer.point }
+          : { ...last, retryAt: now + retryAfter(answer.outcome) },
+      ),
+    );
+    yield* Effect.logInfo(`mate backup: switched off: ${answer.outcome}`);
+    return "off" as const;
+  }
+  // Switched on again: the newest point says off until a real one follows, so it goes now.
+  const nudged = (yield* fs.exists(at(NOW_FILE))) || last.off === true;
   if (!isDue({ lastAt: last.lastAt, now, nudged, retryAt: last.retryAt }))
     return "not-due" as const;
   yield* fs.remove(at(NOW_FILE), { force: true });
-  const stage = at("backup-stage");
   const manifest = yield* stagePoint(stage, tables);
   const fingerprint = `${manifest.lastEventSeq}:${manifest.bytes}`;
   if (!nudged && fingerprint === last.fingerprint) {
@@ -407,9 +697,10 @@ export const backupOnce = Effect.fn("backupOnce")(function* (now: number, tables
     yield* Effect.logWarning(`mate backup: not uploaded: ${answer.outcome}`, answer);
     return answer.outcome;
   }
+  const { off: _off, retryAt: _retryAt, ...still } = last;
   yield* fs.writeFileString(
     at(STATE_FILE),
-    jsonLine({ lastAt: now, fingerprint, point: answer.point }),
+    jsonLine({ ...still, lastAt: now, fingerprint, point: answer.point }),
   );
   yield* Effect.logInfo(`mate backup: point ${answer.point} uploaded`, {
     bytes: manifest.bytes,
@@ -419,12 +710,15 @@ export const backupOnce = Effect.fn("backupOnce")(function* (now: number, tables
   return "uploaded" as const;
 });
 
-/** The cadence: a check each minute, the first one a minute after the start. */
 export const mateBackupLayer = (tables: Chains<string>) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const services = yield* Effect.context<
-        ServerConfig | FileSystem.FileSystem | Path.Path | ProcessRunner.ProcessRunner
+        | ServerConfig
+        | FileSystem.FileSystem
+        | Path.Path
+        | ProcessRunner.ProcessRunner
+        | ServerSettingsService
       >();
       const check = Effect.gen(function* () {
         yield* backupOnce(yield* Clock.currentTimeMillis, tables);

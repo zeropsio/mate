@@ -23,7 +23,7 @@ import {
 import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
 import { attachmentsLabel, userAskOf, type UserAskSource } from "@t3tools/shared/userAsk";
 
-import { QUESTION_WAITS } from "../domain/decide.restart.ts";
+import { QUESTION_WAITS, RESTORED_FROM_BACKUP } from "../domain/decide.restart.ts";
 import { runStatusOf, turnStateOf } from "./runState.ts";
 
 import type { ConversationView, ViewRequest, ViewRun } from "./conversationView.ts";
@@ -76,7 +76,12 @@ export const brokeOffLine = (end: RunEnd | null): string | null => {
     case "crashed":
       return end.reason;
     case "cut-by-restart":
-      return end.continuedBy === null && end.notContinued !== undefined ? restartLine(end) : null;
+      // A boot on a restored backup is no failure: the row is idle, its conversation says why.
+      return end.continuedBy === null &&
+        end.notContinued !== undefined &&
+        end.notContinued !== RESTORED_FROM_BACKUP
+        ? restartLine(end)
+        : null;
     default:
       return null;
   }

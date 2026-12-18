@@ -8,10 +8,15 @@ import * as Path from "effect/Path";
 import * as ServerConfig from "../config.ts";
 import { KNOWN_ENGINE_MIGRATION_ID } from "../engine/layer.ts";
 import { KNOWN_MIGRATION_ID } from "../persistence/Migrations.ts";
+import { openRaw } from "./mateUpdateDatabase.ts";
 import {
   answerOf,
+  applyDeferred,
+  DEFERRED_FILE,
+  deferredStep,
   FORMAT,
   isDue,
+  PENDING_FILE,
   placePoint,
   retryAfter,
   strippedSettings,
@@ -104,6 +109,77 @@ it.effect(
       expect(yield* fs.readFileString(dbPath)).toBe("db");
       expect(yield* fs.readFileString(path.join(stateDir, "attachments", "a.png"))).toBe("png");
       expect(yield* fs.readFileString(path.join(stateDir, "environment-id"))).toBe("env-old");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        ServerConfig.layerTest(process.cwd(), { prefix: "mate-backup-" }).pipe(
+          Layer.provideMerge(NodeServices.layer),
+        ),
+      ),
+    ),
+);
+
+// witness: apps/server/src/zerops/mateBackup.ts | : input.used || input.keepOnly → : input.keepOnly
+it("RH-BACKUPDEFER: A restore found after a fresh start is placed only over a Mate nobody used; once a person used it the point is set aside; no point clears the hold, an unreadable one tries again; breaks: the restore that comes back after a fresh start throws away what the person did on it meanwhile", () => {
+  const step = (
+    outcome: string,
+    more: Partial<{ off: boolean; used: boolean; keepOnly: boolean }> = {},
+  ) => deferredStep({ outcome, off: false, used: false, keepOnly: false, ...more });
+  expect(step("restored")).toBe("apply");
+  expect(step("restored", { used: true })).toBe("keep");
+  expect(step("restored", { keepOnly: true })).toBe("keep");
+  expect(step("restored", { off: true, used: true })).toBe("clear");
+  expect(step("none")).toBe("clear");
+  expect(step("unsupported")).toBe("clear");
+  expect(step("unreachable")).toBe("retry");
+});
+
+// witness: apps/server/src/zerops/mateBackup.ts | yield* fs.remove(at(DEFERRED_FILE), { force: true }); → yield* Effect.void;
+it.effect(
+  "RH-BACKUPONCE: A restore held for the next start is placed once over an unused fresh Mate, whose database is kept aside, and never over one a person used, whose state stays and whose point waits to be set aside; breaks: every restart places the old point again, or a person's messages on the fresh Mate vanish",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { stateDir, dbPath } = yield* ServerConfig.ServerConfig;
+      const known = { main: KNOWN_MIGRATION_ID, engine: KNOWN_ENGINE_MIGRATION_ID };
+      const fresh = (personRun: boolean) =>
+        Effect.promise(async () => {
+          const db = await openRaw(dbPath);
+          db.exec("CREATE TABLE IF NOT EXISTS engine_run (trigger_json TEXT)");
+          if (personRun) db.exec(`INSERT INTO engine_run VALUES ('{"kind":"person"}')`);
+          db.close();
+        });
+      const hold = Effect.gen(function* () {
+        const dir = path.join(stateDir, "backup-deferred.tmp");
+        yield* fs.makeDirectory(dir, { recursive: true });
+        yield* fs.writeFileString(path.join(dir, "state.sqlite"), "db");
+        yield* fs.writeFileString(
+          path.join(dir, "manifest.json"),
+          JSON.stringify({ format: FORMAT, heads: known }),
+        );
+        yield* fs.writeFileString(path.join(stateDir, DEFERRED_FILE), '{"point":"p1"}');
+      });
+      yield* fs.makeDirectory(stateDir, { recursive: true });
+      yield* fresh(true);
+      yield* hold;
+      expect(yield* applyDeferred(dbPath, known)).toBe("used");
+      expect(yield* fs.exists(path.join(stateDir, DEFERRED_FILE))).toBe(false);
+      expect(yield* fs.readFileString(path.join(stateDir, PENDING_FILE))).toContain(
+        '"keepOnly":true',
+      );
+      expect(yield* fs.readFileString(dbPath)).not.toBe("db");
+      yield* fs.remove(dbPath);
+      yield* fs.remove(path.join(stateDir, PENDING_FILE));
+      yield* fresh(false);
+      yield* hold;
+      expect(yield* applyDeferred(dbPath, known)).toBe("applied");
+      expect(yield* fs.readFileString(dbPath)).toBe("db");
+      expect((yield* fs.readDirectory(stateDir)).some((name) => name.includes(".fresh-"))).toBe(
+        true,
+      );
+      expect(yield* fs.exists(path.join(stateDir, PENDING_FILE))).toBe(false);
+      expect(yield* applyDeferred(dbPath, known)).toBe("none");
     }).pipe(
       Effect.scoped,
       Effect.provide(

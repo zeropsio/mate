@@ -4,6 +4,7 @@
  * @module engine/domain/decide.restart
  */
 import {
+  RESTORED_FROM_BACKUP,
   wakeId as deriveWakeId,
   type EffectId,
   type MateRestart,
@@ -50,7 +51,9 @@ const cutsInARow = (state: ConversationState, run: RunRecord): number => {
  * Why nothing unfinished goes on after a restore: the backup was taken up to a day before the disk
  * was lost, and what it holds unfinished may have been sent, run and ended since.
  */
-export const RESTORED_FROM_BACKUP = "restored from a backup";
+export { RESTORED_FROM_BACKUP };
+/** What a run cut by a boot on a restored backup says, where the restart names no words of its own. */
+export const RESTORED_WORDS = "The Mate was restored from a backup after its disk was lost.";
 
 /** Why a cut run waiting on its person's answer is not continued: their answer goes on with it. */
 export const QUESTION_WAITS = "its question waits for your answer";
@@ -81,8 +84,8 @@ const settleRestored = (
     kind: "cut-by-restart",
     continuedBy: null,
     notContinued: RESTORED_FROM_BACKUP,
-    ...(words === undefined ? {} : { words }),
-    ...(restart === undefined ? {} : { restart }),
+    words: words ?? RESTORED_WORDS,
+    restart: { ...(restart ?? { cause: "restarted", at: null }), restored: true },
   } as const;
   const active = activeRun(b.state);
   if (active !== undefined) endRun(b, active, end, "inferred-from-restart");

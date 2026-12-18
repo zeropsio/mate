@@ -337,6 +337,15 @@ it("ED-RESTORED: A boot on state restored from a backup ends every run not ended
   expect(unsent.effects.filter((e) => e.kind === "session.open")).toEqual([]);
 });
 
+// witness: apps/server/src/engine/domain/decide.restart.ts | words: words ?? RESTORED_WORDS, → ...(words === undefined ? {} : { words }),
+it("ED-RESTOREDWORDS: A run a boot on restored state cut says the Mate was restored from a backup after its disk was lost, where the restart names no words of its own; breaks: the person reads only that the Mate restarted and never learns its disk was lost and came back from a backup", () => {
+  const scene = play([...waiting, restoredBoot()]);
+  expect(scene.state.runs[r(1)]?.end).toMatchObject({
+    words: "The Mate was restored from a backup after its disk was lost.",
+    restart: { restored: true },
+  });
+});
+
 // witness: apps/server/src/engine/domain/decide.restart.ts | if (wake.cron === null && wake.dueAt <= b.now) { → if (wake.cron === null) {
 it("ED-RESTOREDWAKE: A boot on restored state cancels each one-time wake already due and keeps a later one and a schedule; breaks: a reminder that fired after the backup was taken fires a second time on the new disk", () => {
   const due = {

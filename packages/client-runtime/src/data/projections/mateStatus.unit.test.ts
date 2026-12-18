@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { TurnId } from "@t3tools/contracts";
 
 import { UNKNOWN_MATE_SIGN_IN } from "../../zerops/mateSignIn.ts";
-import { mateStateChip, mateStoppedLine } from "./mate/mateStatus.ts";
+import { mateRestartWords, mateStateChip, mateStoppedLine } from "./mate/mateStatus.ts";
 
 const auto = {
   name: "Auto",
@@ -41,6 +41,22 @@ it("PJ248: A Mate whose run a restart cut says that restart on its menu row and 
   expect(mateStateChip({ ...auto, failedRun: { errorLine, interruption } }).row?.text).toBe(cut);
   expect(cut).not.toBe(mateStoppedLine({ errorLine }, auto.name));
   expect(cut).not.toBe(mateStoppedLine({ errorLine: undefined }, auto.name));
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (interruption.restart.restored === true) return `${name} was restored from a backup`; → if (interruption.restart.restored === undefined) return "";
+it("PJ-RESTORED: A Mate booted on its backup after its disk was lost says it was restored from a backup, never that it restarted; breaks: a person whose Mate came back from a backup reads a plain restart and never learns what came back", () => {
+  const interruption = {
+    turnId: TurnId.make("conversation/r/2"),
+    restart: { cause: "restarted", at: null },
+    continuation: "manual",
+  } as const;
+  expect(
+    mateRestartWords("Anya", {
+      ...interruption,
+      restart: { ...interruption.restart, restored: true },
+    }),
+  ).toBe("Anya was restored from a backup");
+  expect(mateRestartWords("Anya", interruption)).toBe("Anya restarted");
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (updateFailed === true) { → if (updateFailed === true && connection === "updating") {

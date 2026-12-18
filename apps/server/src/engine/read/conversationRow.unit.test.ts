@@ -552,6 +552,13 @@ it("RS15: A run a restart cut says what the platform said and that it carries on
   );
 });
 
+// witness: apps/server/src/engine/read/conversationRow.ts | end.notContinued !== RESTORED_FROM_BACKUP → true
+it("RS-RESTORED: A row whose last run a boot on a restored backup cut is idle, no failure; breaks: every conversation of a Mate restored on a new disk, and its HQ card, read failed", () => {
+  expect(
+    stateOf({ lastEnded: ended(1, cut({ notContinued: "restored from a backup" })) }).kind,
+  ).toBe("idle");
+});
+
 // witness: apps/server/src/engine/read/conversationRow.ts | (latest, run) => (latest === null || run.ordinal > latest.ordinal ? run : latest), → (latest, run) => (latest === null || run.ordinal < latest.ordinal ? run : latest),
 it("RS16: The row names the run on and, as its latest run, the one with the highest ordinal and how it ended", () => {
   const row = conversationRowOf(

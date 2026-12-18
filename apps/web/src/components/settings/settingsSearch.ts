@@ -218,6 +218,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "mate-backup",
+    title: "Daily backup",
+    to: "/settings/general",
+    searchTerms: ["backup restore disk copy bucket"],
+  },
+  {
     id: "archive-confirmation",
     title: "Archive confirmation",
     to: "/settings/general",
