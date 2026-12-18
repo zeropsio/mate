@@ -307,6 +307,26 @@ export function hqNavigationLink(options: {
    * `hqScopeKey`, across segments and attempts.
    */
   const positions = new Map<string, string>();
+  /** The scope of each position applied, by `hqScopeKey`: what a move of access reads to discard it. */
+  const positionScopes = new Map<string, HqScope>();
+  /**
+   * The scopes whose position a move of the person's access discarded, each with the asks begun
+   * before its fresh one that HQ has still to end (`"unasked"` until that one is sent). Until the
+   * fresh ask's answer, a delivery answers the access as it was: it never restores a position.
+   */
+  const fenced = new Map<string, number | "unasked">();
+  /** Each scope's asks on the open socket that HQ has not ended yet by a ready or an error. */
+  const unended = new Map<string, number>();
+  const asking = (scopeKey: string) => unended.set(scopeKey, (unended.get(scopeKey) ?? 0) + 1);
+  /** HQ ended one ask of a scope: a fence counts down to its fresh ask, and lifts with its end. */
+  const ended = (scopeKey: string) => {
+    const left = unended.get(scopeKey) ?? 0;
+    if (left <= 1) unended.delete(scopeKey);
+    else unended.set(scopeKey, left - 1);
+    const fence = fenced.get(scopeKey);
+    if (fence === 0) fenced.delete(scopeKey);
+    else if (typeof fence === "number") fenced.set(scopeKey, fence - 1);
+  };
   /**
    * The order of HQ's deliveries as this link applies them: what orders the facts they carry. HQ
    * answers every delivery from its records as they stand, so a later one is never older. Another
@@ -538,7 +558,13 @@ export function hqNavigationLink(options: {
             type: "subscribe" as const,
             scopes,
           }));
-          for (const registered of registrations) asked.add(hqScopeKey(registered.wire));
+          for (const registered of registrations) {
+            const scopeKey = hqScopeKey(registered.wire);
+            asked.add(scopeKey);
+            if (fenced.get(scopeKey) === "unasked")
+              fenced.set(scopeKey, unended.get(scopeKey) ?? 0);
+            asking(scopeKey);
+          }
         });
       /**
        * Asks HQ to read every changed scope still asked again, in one `retry`, once HQ answered the
@@ -564,6 +590,7 @@ export function hqNavigationLink(options: {
           }
           for (const scope of scopes) answering.add(hqScopeKey(scope));
           yield* sendScopes(segment, scopes, (part) => ({ type: "retry" as const, scopes: part }));
+          for (const scope of scopes) asking(hqScopeKey(scope));
         });
 
       /** Starts a registration of each store scope: a new generation, its handshake made. */
@@ -682,10 +709,16 @@ export function hqNavigationLink(options: {
             rows,
             removals,
           });
-          // A delivery that covers no position leaves no complete state at any: whole next.
+          // A delivery that covers no position leaves no complete state at any: whole next. One
+          // answering an ask begun before the person's access moved covers the access as it was.
+          const fence = fenced.get(scopeKey);
           if (positioned)
             if (commitCursor === undefined) positions.delete(scopeKey);
-            else positions.set(scopeKey, commitCursor);
+            else if (fence !== undefined && fence !== 0) positions.delete(scopeKey);
+            else {
+              positions.set(scopeKey, commitCursor);
+              positionScopes.set(scopeKey, scope);
+            }
           if (appId !== null) {
             const after = appChanges(appId);
             if (before !== after)
@@ -712,6 +745,7 @@ export function hqNavigationLink(options: {
             retried.map(({ wire }) => wire),
             (scopes) => ({ type: "retry" as const, scopes }),
           );
+          for (const { wire } of retried) asking(hqScopeKey(wire));
           yield* subscribe(segment, registrations);
         });
       const resubscribe = (registered: Registered) => again([registered]);
@@ -762,6 +796,7 @@ export function hqNavigationLink(options: {
               const scopeKey = hqScopeKey(message.scope);
               const entry = subscribed.get(scopeKey);
               answering.delete(scopeKey);
+              ended(scopeKey);
               if (entry === undefined) return;
               const core = decodeHqProtocol(message.core);
               if (workServed === undefined) {
@@ -820,6 +855,7 @@ export function hqNavigationLink(options: {
               const scopeKey = hqScopeKey(message.scope);
               pendingChanges.delete(scopeKey);
               answering.delete(scopeKey);
+              ended(scopeKey);
               workBaselining.delete(scopeKey);
               const entry = subscribed.get(scopeKey);
               if (entry === undefined) return;
@@ -1081,11 +1117,16 @@ export function hqNavigationLink(options: {
             // This segment's subscriptions read every scope anew.
             answering.clear();
             changed.clear();
+            // The last socket's asks end with it: a fenced scope waits for this one's ask.
+            unended.clear();
+            for (const scopeKey of fenced.keys()) fenced.set(scopeKey, "unasked");
             // A socket that asked for the navigation as it opened: it is this attempt's, as if
             // subscribed here, before anything HQ answered it is read.
             if (opened.navigationAsked === true) {
               yield* register(nav);
               asked.add(hqScopeKey(nav.wire));
+              if (fenced.has(hqScopeKey(nav.wire))) fenced.set(hqScopeKey(nav.wire), 0);
+              asking(hqScopeKey(nav.wire));
             }
             const reading = yield* Effect.forkScoped(
               Stream.runForEachArray(opened.messages, onMessages),
@@ -1235,24 +1276,31 @@ export function hqNavigationLink(options: {
         const registered = detailOf(demanded);
         return registered === null ? [] : [registered];
       });
+      // A scope names a project, an application, or the whole organization.
+      const ofMoved = (scope: HqScope) =>
+        "projectId" in scope
+          ? moved.has(scope.projectId)
+          : "appId" in scope
+            ? apps.has(scope.appId)
+            : true;
+      // HQ reads the person afresh for a scope asked again, so a move is told by a `subscribe`:
+      // a `retry` answers only HQ's own change. It names position 0, so HQ answers with the scope
+      // whole: what moved since a later position cannot restore what a denial purged. So is each
+      // position held of a moved scope dropped, the socket open or not, the detail held or let go
+      // (kept on release): the next ask of it, on this socket or the next, is whole.
+      for (const [positionKey, scope] of [
+        ...positionScopes,
+        ...[nav, ...held].map(({ wire }) => [hqScopeKey(wire), wire] as const),
+      ]) {
+        if (!ofMoved(scope)) continue;
+        positions.delete(positionKey);
+        positionScopes.delete(positionKey);
+        fenced.set(positionKey, "unasked");
+      }
       for (const registered of [nav, ...held]) {
-        const { wire: scope } = registered;
-        // A scope names a project, an application, or the whole organization.
-        const ofMoved =
-          "projectId" in scope
-            ? moved.has(scope.projectId)
-            : "appId" in scope
-              ? apps.has(scope.appId)
-              : true;
-        if (!ofMoved) continue;
-        // HQ reads the person afresh for a scope asked again, so a move is told by a `subscribe`:
-        // a `retry` answers only HQ's own change. It names position 0, so HQ answers with the
-        // scope whole: what moved since a later position cannot restore what a denial purged.
+        if (!ofMoved(registered.wire)) continue;
         // Without an open segment the next one asks every scope anew.
-        if (open !== null) {
-          positions.delete(hqScopeKey(scope));
-          refresh.add(registered.families[0]!.scope);
-        }
+        if (open !== null) refresh.add(registered.families[0]!.scope);
         for (const { scope: fed } of registered.families)
           if (streamOf(store.state(), fed).phase === "refused")
             store.dispatch({ kind: "stream", key: fed, now, event: { kind: "input-changed" } });

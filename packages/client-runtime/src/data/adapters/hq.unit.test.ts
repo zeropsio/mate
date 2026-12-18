@@ -981,7 +981,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | positions.delete(hqScopeKey(scope)); → positions.get(hqScopeKey(scope));
+// witness: packages/client-runtime/src/data/adapters/hq.ts | positions.delete(positionKey); → positions.get(positionKey);
 it.effect(
   "AD75: A move of the person's access asks each scope again from position 0, never from the position applied, so records HQ withheld while the access was gone come back when it returns",
   () =>
@@ -1026,7 +1026,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | else positions.set(scopeKey, commitCursor); → else positions.delete(scopeKey);
+// witness: packages/client-runtime/src/data/adapters/hq.ts | positions.set(scopeKey, commitCursor); → positions.delete(scopeKey);
 it.effect(
   "AD8: When HQ ends a socket as planned, the next one resumes the navigation from the position of the last delivery applied and names every record held, so an unchanged navigation is not sent again",
   () =>
@@ -1640,7 +1640,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | if (!ofMoved) continue; → if (false) continue;
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (!ofMoved(registered.wire)) continue; → if (false) continue;
 it.effect(
   "AD81: A demotion and a give-back each ask HQ for the navigation alone by one subscribe, never a held Mate's scope of a project that did not move, and HQ's answer asks nothing more; breaks: every move of a person's access reads again each Mate they hold open",
   () =>
@@ -1686,6 +1686,125 @@ it.effect(
       expect(asked(given)).toEqual([{ type: "subscribe", scopes: [navigation] }]);
 
       report();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+/** The position a socket's first subscribe names for a scope, by segment. */
+const askedFrom = (
+  fixture: ReturnType<typeof hqFixtureWire>,
+  segment: number,
+  kind: string,
+): string | undefined =>
+  fixture.sent
+    .filter((sent) => sent.segment === segment)
+    .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
+    .find(({ scope }) => scope.kind === kind)?.position;
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | positions.delete(positionKey); → if (open !== null) positions.delete(positionKey);
+it.effect(
+  "AD-ACCESS-AWAY: A move of the person's access while HQ's socket is down makes the next socket ask the navigation from position 0, never resume from the position applied before the move",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("v9");
+      yield* fixture.send({
+        ...recorded("scope-reset", "mate-hq/navigation.scope-reset"),
+        commitCursor: "41",
+      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+
+      yield* fixture.drop({ outcome: "transient", message: "HQ's stream closed (1006)." });
+      yield* settle;
+      link.accessChanged([]);
+      for (let waited = 0; waited < 10 && fixture.opens() < 2; waited++) {
+        yield* TestClock.adjust(STREAM_POLICY.backoffCapMs);
+        yield* settle;
+      }
+      expect(fixture.opens()).toBe(2);
+      expect(askedFrom(fixture, 2, "navigation")).toBe("0");
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | ...positionScopes, → ...[],
+it.effect(
+  "AD-ACCESS-RELEASED: A move of access to a project whose application detail was let go makes the next hold ask that detail from position 0, never from the position kept through the release",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("v265");
+      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      const detail = { kind: "app-detail", appId: "v51" } as const;
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v51" });
+      yield* settle;
+      yield* fixture.send({
+        type: "scope-reset",
+        scope: detail,
+        commitCursor: "41",
+        values: [{ key: "changes", value: [] }],
+        removals: [],
+      });
+      yield* fixture.send(scopeReady(detail));
+      yield* settle;
+      release();
+      yield* settle;
+
+      // Project v3 is application v51's: the move reaches the detail let go.
+      link.accessChanged(["v3"]);
+      yield* settle;
+      const before = fixture.sent.length;
+      const again = link.demandDetail({ family: "hqAppDetail", ownerId: "v51" });
+      yield* settle;
+      const asked = fixture.sent
+        .slice(before)
+        .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
+        .find(({ scope }) => scope.kind === "app-detail");
+      expect(asked?.position).toBe("0");
+
+      again();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | else if (fence !== undefined && fence !== 0) positions.delete(scopeKey); → else if (false) positions.delete(scopeKey);
+it.effect(
+  "AD-ACCESS-EARLIER: HQ's answer to an ask sent before the person's access moved never restores a position: a socket ending before the fresh answer asks the navigation again from position 0, and once the fresh answer lands it resumes from that answer's",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
+      yield* fixture.send({ ...reset, commitCursor: "41" });
+      yield* fixture.send(ready);
+      yield* settle;
+
+      // HQ reports a change: the navigation is asked again by a retry, unanswered when access moves.
+      yield* fixture.send(recorded("scope-changed", "mate-hq/navigation.scope-changed"));
+      yield* settle;
+      link.accessChanged([]);
+      yield* settle;
+      // The retry's answer, read under the access as it was, lands before the fresh one.
+      yield* fixture.send({ ...reset, commitCursor: "42" });
+      yield* fixture.send(ready);
+      yield* settle;
+      yield* fixture.endSegment;
+      yield* settle;
+      expect(askedFrom(fixture, 2, "navigation")).toBe("0");
+
+      // The fresh answer on this socket covers the access as it stands: the next one resumes from it.
+      yield* fixture.send({ ...reset, commitCursor: "43" });
+      yield* fixture.send(ready);
+      yield* settle;
+      yield* fixture.endSegment;
+      yield* settle;
+      expect(askedFrom(fixture, 3, "navigation")).toBe("43");
+
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),
