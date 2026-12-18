@@ -112,3 +112,27 @@ it("MN-HELDQUIET: A card whose presses are held while HQ is read, reconnected or
     container.remove();
   }
 });
+
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |     <ChangeCardBox at={model.at} minimised={props.minimised} picked={props.picked === true}> →     <ChangeCardBox at={model.at} key={String(props.minimised)} minimised={props.minimised} picked={props.picked === true}>
+it("MN-ONEBOX: A card that folds, as a request sent after it folds it, and opens again stays one box, so its height moves between its two forms; breaks: the fold draws a new box and cuts the card from 212 to 50 px in one frame", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    const box = async (state: string) => {
+      await act(() => root.render(stateElement(changeCardFlow, state)));
+      const card = container.querySelector("[data-change-card]");
+      return { card, form: card?.getAttribute("data-change-card") };
+    };
+    const open = await box("ready");
+    const folded = await box("minimised-ready");
+    const reopened = await box("ready");
+    expect({
+      forms: [open.form, folded.form],
+      folds: folded.card === open.card,
+      opens: reopened.card === open.card,
+    }).toEqual({ forms: ["0", "minimised"], folds: true, opens: true });
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+  }
+});

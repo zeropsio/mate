@@ -72,7 +72,6 @@ import {
 } from "@t3tools/client-runtime/data/projections/project";
 import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
-import { AnimatedHeight } from "../AnimatedHeight";
 import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import { useProjectName } from "../../zerops/projectDoor";
@@ -421,6 +420,7 @@ function ChatChangeCard({
     return (
       <ChangeCardActing
         acting={<PressingChatChangeCard {...props} />}
+        crewEnded={crew !== undefined && crew.ended !== null}
         facts={facts}
         minimised={minimised}
         picked={picked}
@@ -432,18 +432,11 @@ function ChatChangeCard({
   };
   // A crew's run at work in it: the crew's line says who works and how far, as its feed tells it.
   const run = card.process.crew?.run;
-  // It folds as the person sends a request after it, and opens again by hand: its height moves
-  // there, never cut in one frame.
+  if (run === undefined || card.process.part !== undefined) return drawn(undefined, undefined);
   return (
-    <AnimatedHeight>
-      {run === undefined || card.process.part !== undefined ? (
-        drawn(undefined, undefined)
-      ) : (
-        <CrewInDraftCard run={run}>
-          {(live) => (live === null ? drawn(undefined, undefined) : drawn(live.crew, live.actions))}
-        </CrewInDraftCard>
-      )}
-    </AnimatedHeight>
+    <CrewInDraftCard run={run}>
+      {(live) => (live === null ? drawn(undefined, undefined) : drawn(live.crew, live.actions))}
+    </CrewInDraftCard>
   );
 }
 

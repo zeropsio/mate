@@ -26,6 +26,7 @@
  * crew and no Draft, it is the ended row.
  */
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { AnimatedHeight } from "~/components/AnimatedHeight";
 import {
   CHANGE_CARD_WORDS,
   changeCard,
@@ -57,7 +58,16 @@ import {
   SquareKanbanIcon,
   XIcon,
 } from "lucide-react";
-import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  Fragment,
+  use,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -192,6 +202,7 @@ export function ChangeCardActing({
   facts,
   minimised,
   picked = false,
+  crewEnded = false,
   acting,
   settled,
 }: {
@@ -200,15 +211,57 @@ export function ChangeCardActing({
   readonly facts: ChangeCardFacts;
   readonly minimised: boolean;
   readonly picked?: boolean | undefined;
+  /** Its crew's task is over (`CrewOnCard.ended`): folded, it is the ended row. */
+  readonly crewEnded?: boolean | undefined;
   readonly acting: ReactNode;
   readonly settled: ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
-  return minimised && (picked || model.rowPress === undefined) ? settled : acting;
+  const chosen = minimised && (picked || model.rowPress === undefined) ? settled : acting;
+  // Over with its crew, folded, it is the ended row, a box of its own.
+  if (minimised && crewEnded) return chosen;
+  // The box stands here, above the choice: a fold that turns one drawing into the other still
+  // moves its height, never cut by a box drawn anew.
+  return (
+    <ChangeCardBox at={model.at} minimised={minimised} picked={picked}>
+      <BoxedContext value={true}>{chosen}</BoxedContext>
+    </ChangeCardBox>
+  );
+}
+
+/** A card drawn inside a box that already moves its height (`ChangeCardActing`) draws none. */
+const BoxedContext = createContext(false);
+
+/**
+ * The card's one box, open or folded: its height moves between them (a request sent after it
+ * folds it), never cut from one form to the other in a frame.
+ */
+function ChangeCardBox({
+  at,
+  minimised,
+  picked,
+  children,
+}: {
+  readonly at: PathStop;
+  readonly minimised: boolean;
+  readonly picked: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Card
+      className="@container"
+      data-change-card={minimised ? "minimised" : at}
+      picked={picked}
+      variant="default"
+    >
+      <AnimatedHeight>{children}</AnimatedHeight>
+    </Card>
+  );
 }
 
 export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps) {
   const model = useChangeCard(process, reader, facts);
+  const boxed = use(BoxedContext);
   // Its Draft opened while it was drawn: its number and title arrive once, where they stand.
   const [drawn, setDrawn] = useState(props.number);
   const [arriving, setArriving] = useState(false);
@@ -228,10 +281,16 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
         title={props.title}
       />
     );
-  return props.minimised ? (
+  const form = props.minimised ? (
     <MinimisedCard {...props} arrival={arrival} mate={process.mate} model={model} />
   ) : (
     <OpenCard {...props} arrival={arrival} mate={process.mate} model={model} />
+  );
+  if (boxed) return form;
+  return (
+    <ChangeCardBox at={model.at} minimised={props.minimised} picked={props.picked === true}>
+      {form}
+    </ChangeCardBox>
   );
 }
 
@@ -462,7 +521,7 @@ function MinimisedCard({
   const tone = crew?.failed === true ? "failed" : glyphTone(model.tone);
   const yours = leads ? crew.waits : waits === true && mayWait(model);
   return (
-    <Card data-change-card="minimised" picked={picked} variant="default">
+    <>
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
         <span
           className={cn(
@@ -577,7 +636,7 @@ function MinimisedCard({
           <PressLine said={line} />
         </div>
       )}
-    </Card>
+    </>
   );
 }
 
@@ -804,7 +863,6 @@ function OpenCard({
   said,
   nowMs,
   waits = false,
-  picked = false,
   crew,
   crewActions = NO_CREW_ACTIONS,
   piecesOpen = false,
@@ -860,7 +918,7 @@ function OpenCard({
     </CrewTurn>
   );
   return (
-    <Card className="@container" data-change-card={model.at} picked={picked} variant="default">
+    <>
       {/* A column, not a grid: the folded place's negative margin takes its gap back only here. */}
       <div className="flex min-w-0 flex-col gap-5 px-3 py-4 sm:px-4">
         {/* What it is and where it stands: the stops hug the title. */}
@@ -1014,7 +1072,7 @@ function OpenCard({
           </div>
         )}
       </div>
-    </Card>
+    </>
   );
 }
 
