@@ -231,11 +231,8 @@ function previewBuildState(
   const rebuildFailed = cell === "C10" || cell === "C10-unavailable";
   const unstated = draft == null && side == null;
   const rebuild = rebuilding || rebuildFailed || (unstated && build?.origin === "rebuild");
-  // HQ's stage check of a described revision runs as a build of its own origin, and stands its
-  // Draft at checking while it is open, as an Accept's stands it at accepting.
-  const describe = !rebuild && (draft?.kind === "checking" || build?.origin === "describe");
-  const origin: PreviewBuildOrigin = rebuild ? "rebuild" : describe ? "describe" : "accept";
-  const accepting = draft?.kind === "accepting" || draft?.kind === "checking";
+  const origin: PreviewBuildOrigin = rebuild ? "rebuild" : "accept";
+  const accepting = draft?.kind === "accepting";
   if (
     cell === "D6" ||
     draft?.kind === "failed" ||

@@ -9,7 +9,6 @@
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
 import { DateTime } from "effect";
-import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
 import {
@@ -225,18 +224,6 @@ export const CHANGE_CARD_WORDS = {
   /** Under the panel's running check; the chat card's compact check says none. */
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
-  /**
-   * HQ's stage check of a handed-over Draft whose revision changes how its stage builds
-   * (`describe`): the change's own Preview service builds it, never the stage itself.
-   */
-  stageCheckLabel: "Checking it builds",
-  /** One step of it: its parts by name, counted, only where there are several to tell apart. */
-  stageCheckStep: (part: string, index: number, total: number) =>
-    oneOrMany(
-      total,
-      "Checking it builds",
-      `Checking it builds · ${part} · ${String(index + 1)} of ${String(total)}`,
-    ),
   /**
    * The check as the person names what it builds: the Preview, never one part's service; parts
    * by name, counted, only where there are several to tell apart. A recheck HQ started because a
@@ -824,27 +811,6 @@ export function changeCard(
             },
             { pulse: true },
           );
-        }
-        // HQ checks that its revision still builds, on the change's own Preview: Accept waits for it.
-        if (process.stageCheck !== undefined) {
-          const { check, checkFrom, mayStop } = process.stageCheck;
-          const total = check.length;
-          const running = check.findIndex((part) => part.state !== "done");
-          const steps = check.map((part, index) =>
-            CHANGE_CARD_WORDS.stageCheckStep(part.name, index, total),
-          );
-          const index = running === -1 ? Math.max(0, total - 1) : running;
-          const step = steps[index];
-          return own(step === undefined ? {} : { word: { said: step } }, {
-            run: {
-              label: CHANGE_CARD_WORDS.stageCheckLabel,
-              steps,
-              at: index,
-              ...(checkFrom === undefined ? {} : { startedAt: checkFrom }),
-              meter: total > 1,
-            },
-            stoppable: mayStop === true,
-          });
         }
         // Its rule stopped its automatic Accept (D7): no failure; its Accepts stay the reader's,
         // with Let it try again where HQ offers it.

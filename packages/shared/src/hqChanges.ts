@@ -305,11 +305,8 @@ const HqPreviewBuild = Schema.Struct({
    * taken.
    */
   repos: Schema.Array(Schema.Struct({ repo: RepoName, head: Sha, main: Schema.optionalKey(Sha) })),
-  /**
-   * What queued it: an Accept, a Rebuild, or HQ's stage check of a described revision that changes
-   * a stage definition (`describe`: no Acceptance, no version).
-   */
-  origin: Schema.Literals(["accept", "rebuild", "describe"]),
+  /** What queued it: an Accept, or a Rebuild of its accepted version. */
+  origin: Schema.Literals(["accept", "rebuild"]),
   version: Schema.optionalKey(HqAcceptedVersionNumber),
   state: HqPreviewBuildState,
   /** The Zerops user who stopped this build, when recorded. */
@@ -456,19 +453,6 @@ export const HqDraftStanding = Schema.Union([
     reason: Schema.Literal("unavailable"),
     retryAt: Instant,
     note: AcceptanceNote,
-  }),
-  // HQ's stage check of this revision (a Preview build of origin `describe`) is queued or building:
-  // Accept waits for it.
-  Schema.Struct({ kind: Schema.Literal("checking"), reason: Schema.Literal("building") }),
-  Schema.Struct({
-    kind: Schema.Literal("checking"),
-    reason: Schema.Literal("waiting"),
-    wait: Schema.Literal("offline"),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("checking"),
-    reason: Schema.Literal("unavailable"),
-    retryAt: Instant,
   }),
   // HQ transfers open code changes with a personal Mate. Blocked describes included work.
   Schema.Struct({
@@ -939,17 +923,6 @@ export const HqChangeLifecycleFields = {
   next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
   /** The address the change offers to open, `null` for none; absent from an HQ that names none. */
   open: Schema.optionalKey(Schema.NullOr(HqOpen)),
-  /**
-   * The Draft's dev copy beside its Preview after Accept, the same shape as `open`: its Mate's
-   * current work, which may be newer than the accepted version. `null`: no dev copy runs (its
-   * Mate released it, or it never ran); absent from an HQ that names none.
-   */
-  draftCopy: Schema.optionalKey(Schema.NullOr(HqOpen)),
-  /**
-   * Why HQ would refuse a wake of the asleep Draft copy beside a running Preview (its Mate cannot
-   * wake it by name yet); absent where it would take one.
-   */
-  wakeDraftRefusal: Schema.optionalKey(Schema.String),
 };
 
 export function withoutUnknownStandingOffers<

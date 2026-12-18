@@ -10,10 +10,7 @@ export interface YourAppHas {
   readonly title?: string;
   readonly at?: string;
   readonly version: number;
-  /**
-   * The main its Preview was built on, as its card says it: before a repository's main moved, or
-   * today's while its Draft stands beside it; absent where neither is said.
-   */
+  /** The main its Preview was built on, where a repository's main moved since; absent otherwise. */
   readonly main?: string;
 }
 
@@ -43,12 +40,7 @@ export function yourAppHas(
   const version = record?.acceptedVersion;
   if (record === undefined || version === undefined) return undefined;
   const { behind } = copyStanding(record);
-  const main =
-    behind !== undefined
-      ? COPY_WORDS.onMainBefore(behind)
-      : record.draftCopy != null
-        ? COPY_WORDS.onTodaysMain
-        : undefined;
+  const main = behind === undefined ? undefined : COPY_WORDS.onMainBefore(behind);
   return {
     version: version.number,
     title: version.title,

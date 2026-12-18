@@ -1,6 +1,5 @@
 import {
   CHANGE_SITES_WORDS,
-  changeCopyLeads,
   previewCopyLead,
   partStandingWords,
   placeLead,
@@ -21,7 +20,6 @@ import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useForwardOnly } from "~/components/ui/useForwardOnly";
-import { COPY_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
@@ -278,43 +276,6 @@ export function ChangeSiteTiles({
 }
 
 /**
- * Where an accepted change runs, copy by copy, where HQ names its Draft's dev copy beside its
- * Preview (`draftCopy`): each copy's row leads with what it shows (`changeCopyLeads`), the
- * Preview first. One row of tiles, as before, wherever only one copy runs.
- */
-export function ChangeCopies({
-  sites,
-  mate,
-  said,
-}: {
-  readonly sites: ChangeSites;
-  readonly mate: string;
-  readonly said?: boolean | undefined;
-}) {
-  const leads = changeCopyLeads(sites, mate);
-  if (leads === undefined || sites.draft === undefined)
-    return <ChangeSiteTiles said={said} sites={sites} />;
-  const lead = (words: string) => (
-    <Text className="w-full" render={<span />} variant="meta">
-      {words}
-    </Text>
-  );
-  return (
-    <div className="grid min-w-0 gap-2" data-change-copies="">
-      <ChangeSiteTiles lead={lead(leads.preview)} said={said} sites={sites} />
-      <ChangeSiteTiles
-        lead={lead(leads.draft)}
-        sites={{
-          place: "draft",
-          changed: sites.draft.changed,
-          unchanged: sites.draft.unchanged,
-        }}
-      />
-    </div>
-  );
-}
-
-/**
  * What a change changes, as a sheet's line under its title says it: "Changes web, api (asleep),
  * worker (building)", or once it left its Draft, the word for where it runs (`placeLead`): once
  * merged "Next release app (building)", once released "Live on" its Production's services. Each part by its
@@ -327,7 +288,7 @@ export function ChangeParts({
   lead,
 }: {
   readonly sites: ChangeSites;
-  /** The word before its parts where a sheet names two copies (Preview, Draft). */
+  /** The word before its parts where the sheet names its copy (an accepted Preview's version). */
   readonly lead?: string | undefined;
 }) {
   const last = sites.changed.length - 1;
@@ -406,8 +367,6 @@ export function ChangeHeadMeta({
   readonly sites: ChangeSites | undefined;
 }) {
   if (by === undefined && sites === undefined) return null;
-  // Beside an accepted change's Preview its Draft's copy, each named, as its card's rows are.
-  const copies = sites?.place === "preview" && sites.draft !== undefined;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-work-sheet-meta="">
       {by}
@@ -416,27 +375,7 @@ export function ChangeHeadMeta({
           ·
         </Text>
       )}
-      {sites === undefined ? null : (
-        <ChangeParts
-          lead={previewCopyLead(sites) ?? (copies ? COPY_WORDS.preview : undefined)}
-          sites={sites}
-        />
-      )}
-      {!copies || sites?.draft === undefined ? null : (
-        <>
-          <Text aria-hidden="true" render={<span />} variant="meta">
-            ·
-          </Text>
-          <ChangeParts
-            lead={COPY_WORDS.draft}
-            sites={{
-              place: "draft",
-              changed: sites.draft.changed,
-              unchanged: sites.draft.unchanged,
-            }}
-          />
-        </>
-      )}
+      {sites === undefined ? null : <ChangeParts lead={previewCopyLead(sites)} sites={sites} />}
     </div>
   );
 }

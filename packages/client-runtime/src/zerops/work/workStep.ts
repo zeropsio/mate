@@ -38,12 +38,12 @@ import { workAftermath, type ChangeWrite } from "./workDrop.ts";
  * `cause`, where one press frees every work the ask holds, names what holds them all.
  */
 /** A Draft its Mate pushed since Accept that stands ready, or whose Accept runs: the way on. */
-const NEWER_DRAFT_STANDS: ReadonlySet<string> = new Set(["ready", "accepting", "checking"]);
+const NEWER_DRAFT_STANDS: ReadonlySet<string> = new Set(["ready", "accepting"]);
 
 /**
- * How an accepted change's two copies stand, for the lead before each copy's tiles
- * (`changeCopyLeads`): its Draft is newer than the accepted version where HQ stands it again,
- * and its Preview behind main in the repository whose main moved since it was built.
+ * How an accepted change's Preview and Draft stand, as the address menu and the Browser say them:
+ * its Draft is newer than the accepted version where HQ stands it again, and its Preview behind
+ * main in the repository whose main moved since it was built.
  */
 export function copyStanding(change: { readonly standing?: HqChange["standing"] | undefined }): {
   readonly ahead: boolean;
@@ -677,8 +677,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (
       (change?.kind === "rebuild-failed" || ask === "rebuild") &&
       draft?.kind !== "ready" &&
-      draft?.kind !== "accepting" &&
-      draft?.kind !== "checking"
+      draft?.kind !== "accepting"
     ) {
       const again = write("rebuild");
       const unavailable = build?.origin === "rebuild" && build.state === "unavailable";
@@ -697,12 +696,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       }
       return cell("C10", {}, writesWith(fix ?? (ask === "rebuild" ? again : undefined)));
     }
-    if (
-      busy.includes("preview") ||
-      draft?.kind === "accepting" ||
-      draft?.kind === "checking" ||
-      change?.kind === "rebuilding"
-    ) {
+    if (busy.includes("preview") || draft?.kind === "accepting" || change?.kind === "rebuilding") {
       const index = build?.steps?.findIndex(({ state }) => state === "started") ?? -1;
       const progress =
         index < 0 || build?.steps === undefined

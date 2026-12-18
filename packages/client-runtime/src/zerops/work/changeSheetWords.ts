@@ -481,18 +481,14 @@ export function changeSheetVerdict(
       });
     case "C1":
     case "C2": {
-      if (draftSide?.kind !== "accepting" && draftSide?.kind !== "checking")
-        return rebuildProgress() ?? sheet({ body: "" });
-      // HQ's stage check of a described revision builds as an Accept does, with no Accept.
-      const origin = draftSide.kind === "checking" ? "describe" : "accept";
+      if (draftSide?.kind !== "accepting") return rebuildProgress() ?? sheet({ body: "" });
       const state = status.build;
       const words =
         state === undefined || state.kind === "live"
           ? undefined
-          : buildWords({ place: "preview", origin, title: look.title, state });
-      const putting = origin === "describe" ? "Checking" : "Putting";
+          : buildWords({ place: "preview", origin: "accept", title: look.title, state });
       return previewing(
-        [words?.title ?? `${putting} "${look.title}" on the Preview`, words?.detail]
+        [words?.title ?? `Putting "${look.title}" on the Preview`, words?.detail]
           .filter(Boolean)
           .join(" · "),
         state?.kind === "building",

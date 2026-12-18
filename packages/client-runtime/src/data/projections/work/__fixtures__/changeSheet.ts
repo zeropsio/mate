@@ -257,53 +257,6 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
     ),
   },
   {
-    id: "B-two-copies",
-    answer: B.mainMovedMerger,
-    sites: {
-      ...sitesAt(
-        "preview",
-        [
-          {
-            key: "webc7",
-            name: "web",
-            mark: "running",
-            words: "Running",
-            address: {
-              url: "https://webc7-a001-3000.prg1.zerops.app",
-              host: "webc7-a001-3000.prg1.zerops.app",
-              groupId: "kit-app",
-              mateProjectId: "kit-mate",
-            },
-          },
-        ],
-        [],
-      ),
-      accepted: { change: 7, version: 3 },
-      draft: {
-        changed: [
-          {
-            key: "webdev",
-            name: "web",
-            mark: "asleep",
-            words: "Asleep",
-            address: {
-              url: "https://webdev-a001-3000.prg1.zerops.app",
-              host: "webdev-a001-3000.prg1.zerops.app",
-              groupId: "kit-app",
-              mateProjectId: "kit-mate",
-            },
-          },
-        ],
-        unchanged: [],
-        ahead: true,
-        asleep: true,
-        wakes: true,
-        version: 3,
-        behind: "api",
-      },
-    },
-  },
-  {
     id: "B-try-ten",
     answer: B.mergeableAuthor,
     sites: sitesAt(
@@ -592,7 +545,6 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
       };
     case "B-mergeable":
     case "B-main-moved":
-    case "B-two-copies":
     case "B-main-failed":
     case "B-try-preview":
     case "B-try-ten":

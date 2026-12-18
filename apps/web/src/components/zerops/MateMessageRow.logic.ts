@@ -48,7 +48,7 @@ export function mateNoticeLook(
   ) {
     const build = change?.previewBuild;
     const named = title ?? `#${item.about.number}`;
-    // Before its build is read, what queued it (an Accept, a Rebuild, HQ's stage check) is
+    // Before its build is read, what queued it (an Accept or a Rebuild) is
     // unknown: the line says only that it did not build.
     const preview =
       build?.state === "failed" && build.id === item.about.buildId

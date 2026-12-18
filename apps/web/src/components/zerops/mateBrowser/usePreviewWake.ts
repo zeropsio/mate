@@ -68,21 +68,12 @@ export function usePreviewWake(
     if (operations === null || orgId == null || appId === undefined || change === undefined) return;
     sending.current = attempt;
     operations
-      .submit(
-        {
-          kind: "wake-previews",
-          orgId,
-          link: { appId, number: change.number },
-          // A Draft's dev copy is woken by name, also beside its change's running Preview.
-          ...(address.place === "draft" ? { copy: "draft" as const } : {}),
-        },
-        attempt,
-      )
+      .submit({ kind: "wake-previews", orgId, link: { appId, number: change.number } }, attempt)
       .then(
         () => setSent(attempt),
         () => setUnconfirmed(attempt),
       );
-  }, [address.place, appId, attempt, change, operations, orgId, view.kind]);
+  }, [appId, attempt, change, operations, orgId, view.kind]);
 
   const taken =
     progress.stage === "accepted" ||

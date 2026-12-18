@@ -1357,7 +1357,7 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |     ...(sites === undefined ? {} : { sites }), →     ...(sites === undefined || process.changing === true ? {} : { sites }),
-it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its running copy's Open on its card for its author and a colleague alike and offers no Accept; once handed over it offers its author HQ's Accept beside Open, and while its stage check builds nobody accepts; breaks: a working Draft can be accepted before its Mate hands it over, or the person cannot open what the Mate already shows", () => {
+it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its running copy's Open on its card for its author and a colleague alike and offers no Accept; once handed over it offers its author HQ's Accept beside Open; breaks: a working Draft can be accepted before its Mate hands it over, or the person cannot open what the Mate already shows", () => {
   const sites = {
     place: "draft" as const,
     changed: [
@@ -1412,18 +1412,10 @@ it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its
   const rows = [
     [standingLiterals.working, ["drop"]],
     [ready, ["accept", "drop"]],
-    [standingLiterals.checkingBuilding, ["stop", "drop"]],
   ] as const;
   expect(
     rows.flatMap(([answer, may]) => [dana, rhea].map((who) => seen(answer, may, who))),
-  ).toEqual([
-    "open, no accept",
-    "open, no accept",
-    "open, accept",
-    "open, no accept",
-    "open, no accept",
-    "open, no accept",
-  ]);
+  ).toEqual(["open, no accept", "open, no accept", "open, accept", "open, no accept"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D12", {}, { ...writesWith(), readyDraft: true }); → return cell("D3", {}, { ...writesWith(), readyDraft: true });
@@ -2030,44 +2022,6 @@ it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask tha
   expect([presses(reader(dana)), presses({ ...reader(dana), asks: false, signIn: true })]).toEqual([
     ["ask-to-fix"],
     ["sign-in"],
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const stageChecking = record.standing?.draft?.kind === "checking"; →   const stageChecking = false;
-it("WSA-STAGECHECK: A Draft HQ checks on its stage stays a Draft and shows the check on its card while it runs, its clock from the build's start and Stop where HQ offers it, though an earlier version was accepted, and shows none once HQ says it failed; breaks: the card stands silent for the minutes the check takes, or it reads as the accepted version's check with a Merge ahead", () => {
-  const build = {
-    id: "b",
-    number: 11,
-    repos: [{ repo: "shop", head: "a".repeat(40) }],
-    origin: "describe",
-    state: "building",
-    at: "2026-12-12T15:00:00Z",
-  } as const;
-  const cardOf = (record: WorkChangeRecord) => {
-    const process = workMoment(
-      { mate: lark, owner: dana },
-      {
-        number: 11,
-        step: hq("making"),
-        record: { ...record, acceptedVersion: { acceptedAt: "2026-12-12T14:00:00Z" } },
-        check: previewCheck(record.previewBuild),
-        merger: { kind: "role", words: "a merger" },
-        mayStop: true,
-      },
-    );
-    if (process === null) throw new Error("no moment");
-    const card = changeCard(process, reader(dana), { number: 11, app: "web", production: true });
-    return [process.at, card.run?.label, card.run?.steps, card.run?.startedAt, card.stoppable];
-  };
-  expect([
-    cardOf({ standing: { draft: { kind: "checking" } }, previewBuild: build }),
-    cardOf({
-      standing: { draft: { kind: "failed" } },
-      previewBuild: { ...build, state: "failed" },
-    }),
-  ]).toEqual([
-    ["draft", "Checking it builds", ["Checking it builds"], "2026-12-12T15:00:00Z", true],
-    ["draft", undefined, undefined, undefined, false],
   ]);
 });
 

@@ -261,33 +261,6 @@ const failed = {
 } as const satisfies WorkProcess;
 
 /** Accepted, its Preview beside its Draft: each part where it runs, the Draft's as the Mate's work. */
-const twoCopies = ({
-  ahead = false,
-  asleep = false,
-  wakes = true,
-  behind,
-}: {
-  readonly ahead?: boolean;
-  readonly asleep?: boolean;
-  readonly wakes?: boolean;
-  readonly behind?: string;
-} = {}): ChangeSites => ({
-  ...inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")),
-  draft: {
-    changed: [
-      asleep
-        ? part("web", wakes ? "webpool-2-a001-3000.prg1.zerops.app" : undefined, ASLEEP)
-        : part("web", "webpool-2-a001-3000.prg1.zerops.app"),
-    ],
-    unchanged: [],
-    ahead,
-    asleep,
-    wakes,
-    version: 1,
-    ...(behind === undefined ? {} : { behind }),
-  },
-});
-
 /** Behind main: Update and merge with Update Preview beside it for a merger, Update Preview alone for its author. */
 const behindMain = (merger: boolean): WorkProcess => ({
   ...checked,
@@ -343,22 +316,6 @@ export default defineFlow(states, {
     // Ready, but HQ withholds its Accept until its Mate is updated (`D12`): it says so, no Accept.
     "mate-update": {
       process: { ...ready, step: hqStep("making", "needs a Mate update"), accepts: [] },
-    },
-    "stage-check": {
-      // HQ checks that the handed-over revision still builds: Accept waits for it.
-      process: {
-        ...ready,
-        step: hqStep("making", "checking it builds"),
-        accepts: [],
-        stageCheck: {
-          check: [
-            { name: "api", state: "done" },
-            { name: "web", state: "running" },
-          ],
-          checkFrom: at("16:33"),
-          mayStop: true,
-        },
-      },
     },
     "making-request": { process: makingIt, making: REQUEST },
     "making-request-long": {
@@ -510,27 +467,14 @@ export default defineFlow(states, {
         ),
       }),
     }),
-    // After Accept: the Preview (version 1 on main) and beside it the Draft, Lark's current work.
-    "two-copies": signedIn({
-      process: checked,
-      facts: facts({ sites: twoCopies() }),
-    }),
-    "two-copies-ahead-asleep": signedIn({
-      process: ready,
-      facts: facts({ sites: twoCopies({ ahead: true, asleep: true, wakes: true }) }),
-    }),
-    "two-copies-asleep-no-wake": signedIn({
-      process: checked,
-      facts: facts({ sites: twoCopies({ asleep: true, wakes: false }) }),
-    }),
     // Main moved since its Preview was built: a merger updates and merges in one press.
     "behind-main": signedIn({
       process: behindMain(true),
-      facts: facts({ sites: twoCopies({ behind: "app" }) }),
+      facts: facts({ sites: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
     }),
     "behind-main-author": signedIn({
       process: behindMain(false),
-      facts: facts({ sites: twoCopies({ behind: "app" }) }),
+      facts: facts({ sites: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
     }),
     "try-ten": signedIn({
       process: { ...checked, checkParts: 10 },
@@ -798,47 +742,6 @@ export default defineFlow(states, {
     },
     "minimised-changing": {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
-      minimised: true,
-    },
-    // HQ's stage check had to wait: its Mate is offline, or Zerops did not answer.
-    "stage-check-waiting": {
-      process: {
-        ...ready,
-        step: hqStep("making", "checking it builds"),
-        accepts: [],
-        stageCheck: { check: [{ name: "Preview", state: "queued" }], mayStop: true },
-      },
-    },
-    // HQ's stage check failed: its Mate was told once, and Accept waits for a version that passes.
-    "stage-check-failed": {
-      process: {
-        ...ready,
-        step: hqStep("making", "Preview build failed", { tone: "failed" }),
-        accepts: [],
-        hold: {
-          word: "Preview build failed",
-          failed: true,
-          who: { kind: "mate" },
-          reason: "gunicorn: command not found",
-          told: true,
-        },
-      },
-    },
-    "minimised-stage-check": {
-      // HQ checks that the handed-over revision still builds: Accept waits for it.
-      process: {
-        ...ready,
-        step: hqStep("making", "checking it builds"),
-        accepts: [],
-        stageCheck: {
-          check: [
-            { name: "api", state: "done" },
-            { name: "web", state: "running" },
-          ],
-          checkFrom: at("16:33"),
-          mayStop: true,
-        },
-      },
       minimised: true,
     },
     "minimised-making": { process: makingIt, minimised: true, making: REQUEST },

@@ -410,8 +410,8 @@ const liveLayer = Layer.mergeAll(
   MateEngineLive,
   // A new Mate's setup, reported at `/setup.json`, and its stand-up started
   // here once its asker has an agent to run — admitted through the same gate.
-  // …and zcp's long checks (a stand-up, a Draft's stage check), relayed from its status file
-  // to their call's card, and a check's end the call did not return to its conversation.
+  // …and zcp's stand-up, relayed from its status file to its call's card, and its end the call
+  // did not return to its conversation.
   ZeropsCheckRelayModule.layer.pipe(
     Layer.provide(MateEngineLive),
     Layer.provide(ZeropsZcpStatusModule.layer),

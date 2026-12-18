@@ -141,46 +141,6 @@ it("ZV479: A failed Preview retains the reported phase and refusal and offers Re
   expect(status.stop).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const origin: PreviewBuildOrigin = rebuild ? "rebuild" : describe ? "describe" : "accept"; → const origin: PreviewBuildOrigin = rebuild ? "rebuild" : "accept";
-it("ZV-STAGECHECK: A Draft HQ checks on its stage reads Checking on the Preview with Stop while the check builds, waits as an Accept's does, and once it failed says it did not pass its build check with the reason; breaks: a person reads that their Draft is being put on the Preview as if they had accepted it, or the failure reads as a refused Accept", () => {
-  // HQ's stage check: no Acceptance, no version.
-  const check = { ...acceptingPreviewBuild, origin: "describe" } as const;
-  const checking = changeWorkStatus(
-    { ...draft, ...standingLiterals.checkingBuilding, previewBuild: check },
-    reader,
-  );
-  const offline = changeWorkStatus(
-    { ...draft, ...standingLiterals.checkingOffline, previewBuild: check },
-    reader,
-  );
-  const reason = "gunicorn: command not found";
-  const failed = changeWorkStatus(
-    {
-      ...draft,
-      ...standingLiterals.stageCheckFailed,
-      previewBuild: { ...check, state: "failed", reason },
-    },
-    reader,
-  );
-  expect([
-    checking.kind,
-    checking.sentence.startsWith('Checking "Change #1" on the Preview'),
-    checking.press,
-    offline.build,
-    failed.kind,
-    failed.sentence.startsWith('"Change #1" did not pass its build check'),
-    failed.sentence.includes(reason),
-  ]).toEqual([
-    "building",
-    true,
-    "Stop",
-    { kind: "waiting", reason: { kind: "offline", mate: reader.mateName } },
-    "failed",
-    true,
-    true,
-  ]);
-});
-
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | (draft?.kind === "ready" && draft.note === "stopped") || → false ||
 it("ZV480: A stopped Accept returns to the Draft with no Stop pin", () => {
   const status = changeWorkStatus(
@@ -317,7 +277,7 @@ it("ZV482: A merged change reads the build and failure of its matching Stage dep
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const origin: PreviewBuildOrigin = rebuild ? "rebuild" : describe ? "describe" : "accept"; → const origin: PreviewBuildOrigin = describe ? "describe" : "accept";
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | const origin: PreviewBuildOrigin = rebuild ? "rebuild" : "accept"; → const origin: PreviewBuildOrigin = "accept";
 it("ZV483: A Try reports the accepted version's title, uses different build words and pins Stop to that version", () => {
   const rebuild = {
     ...rebuildingPreviewLiteral,

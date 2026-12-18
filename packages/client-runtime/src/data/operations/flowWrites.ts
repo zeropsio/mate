@@ -131,10 +131,9 @@ declare module "../model.ts" {
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
     /**
      * A person opened a change's asleep previews, or its Draft's asleep dev copy: HQ delivers the
-     * wake to its Mate, which wakes what the change's `open` is, or by `copy: "draft"` the Draft's
-     * dev copies whatever `open` is.
+     * wake to its Mate, which wakes what the change's `open` is.
      */
-    readonly "wake-previews": ChangePressTarget & { readonly copy?: "draft" };
+    readonly "wake-previews": ChangePressTarget;
   }
   interface OperationResults {
     /** The release HQ made, by its tag, and where its deploys stand as HQ answered. */

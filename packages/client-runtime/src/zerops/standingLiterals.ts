@@ -101,21 +101,7 @@ export const standingLiterals = {
     stopAndDrop,
     false,
   ),
-  // HQ's stage check of a described revision (a Preview build of origin `describe`): Accept waits.
-  checkingBuilding: {
-    ...draft({ kind: "checking", reason: "building" }, stopAndDrop, false),
-    next: { who: "mate", move: "build-preview" },
-  },
-  checkingOffline: draft(
-    { kind: "checking", reason: "waiting", wait: "offline" },
-    stopAndDrop,
-    false,
-  ),
   failed: draft({ kind: "failed" }, acceptAndDrop, true),
-  stageCheckFailed: {
-    ...draft({ kind: "failed" }, ["drop"], false),
-    next: { who: "mate", move: "describe" },
-  },
   ruleStopped: draft({ kind: "rule-stopped" }, acceptAndDrop, true),
   ruleStoppedWithResume: draft({ kind: "rule-stopped" }, ["accept", "try-again", "drop"], true),
   blockedBaseNotAccepted: draft({ kind: "blocked", reason: "base not accepted" }, ["drop"], true),

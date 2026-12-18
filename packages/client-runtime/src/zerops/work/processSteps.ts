@@ -197,17 +197,6 @@ type WorkMoment =
       readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
       /** Its Accept's check failed before HQ recorded an accepted version: what holds it. */
       readonly hold?: ProcessHold | undefined;
-      /**
-       * HQ's stage check of this revision while it is open (its Draft `checking`, a Preview build
-       * of origin `describe`): its parts, its build's start, and Stop where HQ offers it.
-       */
-      readonly stageCheck?:
-        | {
-            readonly check: ReadonlyArray<ProcessCheckPart>;
-            readonly checkFrom?: string | undefined;
-            readonly mayStop?: true | undefined;
-          }
-        | undefined;
     }
   /** Accepted: its check runs. */
   | {
