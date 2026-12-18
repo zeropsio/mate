@@ -52,6 +52,7 @@ import * as ServerConfig from "../config.ts";
 import { expandHomePath } from "../pathExpansion.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+import { keptPictureFile } from "../zerops/zcpPictures.ts";
 import { openMediaFile, readMediaFileHeader, type OpenMediaFile } from "./MediaFile.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import {
@@ -569,6 +570,37 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       break;
     }
     case "workspace-file": {
+      // A picture zcp keeps, named by its id as a Mate's words show it: served from zcp's file,
+      // pinned as it is now; one zcp no longer keeps is not found.
+      const picture = keptPictureFile(
+        (yield* ServerConfig.ServerConfig).cwd,
+        input.resource.path,
+        input.workspaceRoot,
+      );
+      if (picture !== null) {
+        const inspectionFailed = (cause: unknown) =>
+          new AssetWorkspaceAssetInspectionError({ resource: input.resource, cause });
+        const canonicalFile = yield* resolveCanonicalFile(picture).pipe(
+          Effect.mapError(inspectionFailed),
+        );
+        const pinned =
+          canonicalFile === null
+            ? null
+            : yield* pinExactMediaFile(canonicalFile).pipe(Effect.mapError(inspectionFailed));
+        if (canonicalFile === null || pinned === null) {
+          return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
+        }
+        imageDimensions = pinned.dimensions;
+        claims = {
+          version: 1,
+          kind: "media-file-exact",
+          filePath: canonicalFile,
+          ...pinned.identity,
+          expiresAt,
+        };
+        fileName = path.basename(canonicalFile);
+        break;
+      }
       if (!input.workspaceRoot) {
         return yield* new AssetWorkspaceContextNotFoundError({
           resource: input.resource,
