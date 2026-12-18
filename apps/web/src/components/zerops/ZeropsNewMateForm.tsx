@@ -3,7 +3,7 @@
  * (`ZeropsNewProjectPage`, pen.dev v4WZU): its face big, wearing the first run's pencil, its name, and
  * Add. The pencil opens the Mate's edit, as on the first run: the colours and shapes as a ring around
  * the face (`MateFaceRing`) with a die rolling a new face and name, the name typed in place
- * (`MateNameText`), and *Save changes* or *Cancel*, which puts the Mate back as it was. *Mate access & persona setup* opens how it works with its person (`NewMatePersona`) and who can
+ * (`MateNameText`), and *Save changes* or *Cancel*, which puts the Mate back as it was. *Advanced settings* opens how it works with its person (`NewMatePersona`) and who can
  * work with it, under the rest, the dialog scrolling down to them. Everything else is decided for them. The Mate gets its own copy of the project
  * with the project's recipe deployed (the tier read from the group repo's `main`), runs its agent,
  * and is called what the project calls its Mates (`proposedEnvironmentName`). A project with no
@@ -231,7 +231,7 @@ export function ZeropsNewMateForm({
     if (goes) go();
   }, [goes]);
 
-  // *Mate access & persona setup* open: the persona and who can work with it, under the Mate.
+  // *Advanced settings* open: the persona and who can work with it, under the Mate.
   const [options, setOptions] = useState(false);
   // While the Mate is edited (the pencil pressed): who it was, which Cancel puts back.
   const [heldMate, setHeldMate] = useState<{
@@ -484,7 +484,7 @@ export function ZeropsNewMateForm({
               type="button"
               variant="ghost-muted"
             >
-              {options ? "Close" : "Mate access & persona setup"}
+              {options ? "Close" : "Advanced settings"}
               <ChevronDownIcon
                 aria-hidden
                 className={cn(
