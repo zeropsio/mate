@@ -5,24 +5,15 @@ export { Crumbs, PageTrail, usePageTrail, type Crumb } from "./Crumbs";
 export { GrowsInPlace } from "./GrowsInPlace";
 export { MateRow, MateRowTime } from "./MateRow";
 export { NextBlock, NextRelease, type NextReleaseInput } from "./NextRelease";
-export {
-  readyForProductionWords,
-  nextReleaseView,
-  readyOfFlow,
-  type NextReleaseView,
-} from "./NextRelease.logic";
+export { readyForProductionWords, nextReleaseView, readyOfFlow } from "./NextRelease.logic";
 export { PlaceLine } from "./PlaceLine";
 export { ProjectLine } from "./ProjectLine";
 export {
-  lineChangeKey,
-  lineMarkOf,
   projectLine,
-  type LineCaption,
   type LineWork,
   type ProjectLineInput,
   type ProjectLineView,
 } from "./projectLine.logic";
-export { RunningClock, RunningLine, RunningNow } from "./RunningLine";
+export { RunningLine, RunningNow } from "./RunningLine";
 export { SectionAction } from "./SectionAction";
 export { ServiceList, ServiceRow } from "./ServiceRow";
-export { serviceRunsLine } from "./ServiceRow.logic";

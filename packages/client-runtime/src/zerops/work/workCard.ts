@@ -225,7 +225,7 @@ export interface ChapterRecord {
   readonly answered?: true | undefined;
 }
 
-/** A change's moment as a work card reads it, and whom for (`useChangeMoment`). */
+/** A change's moment as a work card reads it, and whom for. */
 export interface ChapterChange {
   readonly process: WorkProcess | null;
   readonly reader: ProcessReader;

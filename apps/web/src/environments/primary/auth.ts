@@ -5,11 +5,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClientError } from "effect/http";
 
-import {
-  getPairingTokenFromUrl,
-  stripPairingTokenFromUrl as stripPairingTokenUrl,
-} from "../../pairingUrl";
-
 import { PrimaryEnvironmentHttpClient } from "./httpClient";
 import { runPrimaryHttp } from "../../lib/runtime";
 
@@ -66,28 +61,6 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
 const isPrimaryEnvironmentRequestError = Schema.is(PrimaryEnvironmentRequestError);
 
 const isEnvironmentHttpCommonError = Schema.is(EnvironmentHttpCommonError);
-
-function peekPairingTokenFromUrl(): string | null {
-  return getPairingTokenFromUrl(new URL(window.location.href));
-}
-
-function stripPairingTokenFromUrl() {
-  const url = new URL(window.location.href);
-  const next = stripPairingTokenUrl(url);
-  if (next.toString() === url.toString()) {
-    return;
-  }
-  window.history.replaceState({}, document.title, next.toString());
-}
-
-export function takePairingTokenFromUrl(): string | null {
-  const token = peekPairingTokenFromUrl();
-  if (!token) {
-    return null;
-  }
-  stripPairingTokenFromUrl();
-  return token;
-}
 
 export async function fetchSessionState(): Promise<AuthSessionState> {
   return retryTransientBootstrap(async () => {

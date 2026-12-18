@@ -283,9 +283,6 @@ const CALM_BAR: MateBar = {
   crew: crewsOf([FEATURE_AT_WORK], { [FEATURE_AT_WORK.id]: GIFT_ROW }),
 };
 
-/** The crew's task with no Draft yet, then a Draft that waits on the reader's Accept. */
-export const CREW_AND_DRAFT_BAR: MateBar = { ...CALM_BAR, inProgress: [GIFT_ROW, SORT_ROW] };
-
 /** The crew's task once its Draft is open: the Draft's row is the one the run works. */
 const CREW_DRAFT_BAR: MateBar = {
   ...CALM_BAR,

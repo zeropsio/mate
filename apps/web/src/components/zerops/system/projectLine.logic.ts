@@ -95,8 +95,6 @@ export interface LineSegment {
   readonly held: boolean;
 }
 
-export type LineCaption = Pick<LineSegment, "caption" | "short" | "label">;
-
 export interface ProjectLineView {
   readonly stations: ReadonlyArray<LineStation>;
   /** One between each two stations, in order. */

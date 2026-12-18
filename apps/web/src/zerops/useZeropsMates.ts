@@ -150,12 +150,3 @@ export function useKnownMate(environmentId: EnvironmentId): ZeropsMateIdentity |
   const at = useZeropsMate(environmentId);
   return at.kind === "mate" ? at.mate : undefined;
 }
-
-/**
- * Whether a Mate lives in `environmentId`: null while that is not known, for
- * a surface that must not guess either way meanwhile.
- */
-export function useZeropsMateEnvironment(environmentId: EnvironmentId): boolean | null {
-  const mate = useZeropsMate(environmentId);
-  return mate.kind === "unknown" ? null : mate.kind === "mate";
-}

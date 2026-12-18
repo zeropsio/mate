@@ -70,10 +70,7 @@ import { useReleaseComparisons } from "./useReleaseComparisons";
 import { useProjection, useProjectsServices } from "./ZeropsAccountData";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
-export type {
-  CanonicalProjectFlow as ZeropsProjectFlow,
-  ZeropsReleaseOffer,
-} from "@t3tools/client-runtime/data";
+export type { CanonicalProjectFlow as ZeropsProjectFlow } from "@t3tools/client-runtime/data";
 import type { CanonicalProjectFlow as ZeropsProjectFlow } from "@t3tools/client-runtime/data";
 
 /**

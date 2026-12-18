@@ -39,11 +39,6 @@ export function useProjectName(groupId: string | null | undefined): string | und
   return groupId == null ? undefined : names[groupId];
 }
 
-/** Every project's name by its id, as HQ holds them (`projectList`). */
-export function useProjectNamesById(): Readonly<Record<string, string>> {
-  return useProjection(projectList, useAccountOrgId(), UNREAD_PROJECT_LIST).names;
-}
-
 /** What the reader may do on the application's page, as HQ offers it (`projectOffers`). */
 export function useProjectOffers(appId: string) {
   const orgId = useAccountOrgId();

@@ -367,7 +367,6 @@ const PROJECTION_TYPES = new Set(["ProjectionReads"]);
 const ACCOUNT_TYPES = new Set(["AccountData"]);
 const READ_IMPORTS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/web/src/zerops/ZeropsAccountData": ["useProjection"],
-  "apps/web/src/state/queries": ["usePaginatedBranches"],
   "apps/web/src/state/query": ["useEnvironmentQuery"],
   "apps/web/src/hooks/useSettings": ["useEnvironmentSettings", "usePrimarySettings"],
   "apps/web/src/zerops/crew/useCrew": ["useCrew", "useCrewValue", "useMateCrew"],

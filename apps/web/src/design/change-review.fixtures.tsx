@@ -179,28 +179,6 @@ export function TaskReviewFixture({
   );
 }
 
-/** A merged change's sheet over the page, as a row of the release's card opens it. */
-export function MergedReviewFixture({
-  number,
-  title,
-  titleId,
-  onClose,
-}: {
-  readonly number: number;
-  readonly title: string;
-  readonly titleId: string;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Change
-      by={{ work: { key: `c:${String(number)}`, title, state: "merged", stands: null } }}
-      onClose={onClose}
-      over={{ number, title, merged: true, mergedAt: minutesAgo(2), state: "closed" }}
-      titleId={titleId}
-    />
-  );
-}
-
 const NO_CONFLICTS: ReadonlyArray<string> = [];
 
 /** A reviewer's verdict on Juno's piece, as the sheet heads it, and Wren's notes folded under it. */

@@ -42,25 +42,6 @@ export function serviceRowState(
   return { word, age: rest.length === 0 ? undefined : rest.join(" · "), tone: TONE[code.tone] };
 }
 
-/**
- * The quiet line under a code service's name: its commit, then when it was deployed and with which
- * version — `c3a91e4 · deployed 8d ago with v0.1.3`. `undefined` where nothing is known to run.
- */
-export function serviceRunsLine(
-  code: Pick<NonNullable<PlaceServiceRow["code"]>, "commit" | "status" | "line" | "tone">,
-): { readonly commit: string; readonly rest: string | undefined } | undefined {
-  if (code.commit === undefined) return undefined;
-  const [, ...age] = code.status?.split(" · ") ?? [];
-  const when = code.tone === "good" && age.length > 0 ? `deployed ${age.join(" · ")}` : undefined;
-  const how = code.line?.startsWith("deployed ") === true ? code.line.slice(9) : code.line;
-  const said = how === undefined || how === "" ? undefined : how;
-  const rest =
-    when === undefined || said === undefined
-      ? (when ?? said)
-      : `${when}${said.startsWith("with ") ? " " : " · "}${said}`;
-  return { commit: code.commit, rest };
-}
-
 /** A meter's figures: `0.19` over `2 GB`; a dash where the service holds none. */
 export function meterReading(metric: ZeropsServiceMetric | undefined): {
   readonly used: string;

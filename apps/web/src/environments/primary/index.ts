@@ -1,17 +1,3 @@
-export {
-  getPrimaryKnownEnvironment,
-  resetPrimaryEnvironmentDescriptorForTests,
-  resolveInitialPrimaryEnvironmentDescriptor,
-  writePrimaryEnvironmentDescriptor,
-} from "./context";
-
-export { PrimaryEnvironmentRequestError, takePairingTokenFromUrl } from "./auth";
-
 export { usePrimarySessionState } from "./sessionState";
 
-export {
-  isPrimaryEnvironmentProtocolUnsupportedError,
-  isPrimaryEnvironmentUrlInvalidError,
-  readPrimaryEnvironmentTarget,
-  resolvePrimaryEnvironmentHttpUrl,
-} from "./target";
+export { resolvePrimaryEnvironmentHttpUrl } from "./target";

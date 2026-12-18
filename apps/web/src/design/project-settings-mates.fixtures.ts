@@ -5,8 +5,6 @@ import {
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
 
-import type { MateListLine } from "@t3tools/client-runtime/data/mateStatus";
-
 import { fixtureNow } from "./mount";
 
 export const mateCurrent = {
@@ -17,8 +15,6 @@ export const mateCurrent = {
 } satisfies ExecutionEnvironmentUpdate;
 
 export const mateBehind = { ...mateCurrent, latest: "0.16.112", available: true };
-
-export const automatedKey = { organization: "Acme" } as const;
 
 export const agentViewer = ZeropsUserId.make("fixture-viewer");
 export const agentColleague = ZeropsUserId.make("fixture-colleague");
@@ -72,24 +68,6 @@ export const agentRowStates: ZeropsAgentAuthSnapshot = {
     },
   ],
 };
-
-export const automatedSpend = "$12.40 this month";
-
-export const mateListLines = {
-  offline: { text: "Not answering", mark: { kind: "dot", tone: "warning" } },
-  noAgent: { text: "No agent signed in", mark: { kind: "dot", tone: "warning" } },
-  listed: { text: "You have no access to it" },
-  running: { text: "Running" },
-  stopped: { text: "Stopped", mark: { kind: "dot", tone: "neutral" } },
-  moveStopped: {
-    text: "Moving stopped: your Zerops sign-in ran out",
-    mark: { kind: "dot", tone: "warning" },
-  },
-  workStopped: {
-    text: "Work stopped · out of credit",
-    mark: { kind: "dot", tone: "danger" },
-  },
-} as const satisfies Record<string, MateListLine>;
 
 const errorLine =
   "Payment Required: You have exhausted your budget. Please add funds to continue using the API.";

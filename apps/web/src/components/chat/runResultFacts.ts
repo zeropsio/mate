@@ -1,13 +1,3 @@
-/**
- * The facts a run's result follows from outside the run: where its Mate's
- * change stands on the forge, what the platform says of its Mate's services,
- * and where its crew's tasks are — read from the thread's environment: its
- * Zerops project, the group that project belongs to.
- *
- * Every fact is undefined while unread, so a row stays as the run left it
- * until its fact is known. Until the forge answers, no change is known.
- */
-import { useNowMs } from "~/zerops/useNowMs";
 import {
   chatDraftlessWork,
   type MateWorkLine,
@@ -21,11 +11,6 @@ import {
 } from "@t3tools/client-runtime/data";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import { isPoolServiceType } from "@t3tools/client-runtime/zerops/topology";
-import type {
-  ProcessPerson,
-  ProcessReader,
-  WorkProcess,
-} from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -43,7 +28,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
 import type { OutcomeModel } from "./conversation.logic";
-import { changeRow, runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
+import { runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 
 export function readRunResultFacts(input: {
@@ -237,7 +222,6 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
 }
 
 const NO_WORK = Atom.make<WorkReading | undefined>(undefined);
-const NO_CHANGES: ReadonlyArray<number> = [];
 
 /**
  * A Mate's changes as HQ reads them for this reader (`workReading`): the ones asked, its
@@ -274,41 +258,6 @@ function useMateWork(
     [groupId, reading, timestampFormat],
   );
 }
-
-/**
- * The moment of a change of a Mate's, the one its work card draws (`changeRow`), and the reader it
- * is read for: what a task's head and its capsule stand at (`chapterStanding`). The moment is
- * `null` until HQ's record of the change is read, or where it has no steps.
- */
-export function useChangeMoment(
-  environmentId: EnvironmentId | null,
-  change: { readonly number: number } | null,
-): {
-  readonly process: WorkProcess | null;
-  readonly reader: ProcessReader;
-} {
-  const projectId = useMateOfEnvironment(environmentId)?.projectId;
-  const { groupId } = useMateGroup(projectId);
-  const number = change?.number;
-  const asked = useMemo(() => (number === undefined ? NO_CHANGES : [number]), [number]);
-  const changes = useMateWork(change === null ? undefined : groupId, projectId, asked);
-  const now = useNowMs(false);
-  const row = useMemo(
-    () => (number === undefined || changes === undefined ? null : changeRow({ number }, changes)),
-    [changes, number],
-  );
-  const work = row?.change?.work;
-  const process = work?.process ?? null;
-  const person = work?.reader ?? NO_READER;
-  const clock = changes?.clock;
-  const reader = useMemo<ProcessReader>(
-    () => ({ person, now, clock: clock ?? ((iso) => iso) }),
-    [clock, now, person],
-  );
-  return { process, reader };
-}
-
-const NO_READER: ProcessPerson = { id: "", name: "You" };
 
 const NO_EFFORT_FACTS: ReturnType<typeof runEffortFacts> = { facts: [], rest: [] };
 

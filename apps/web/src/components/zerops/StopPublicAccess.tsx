@@ -1,4 +1,4 @@
-import { usePlaceAddresses, type PlaceAddressesView } from "~/zerops/usePlaceAddresses";
+import type { PlaceAddressesView } from "~/zerops/usePlaceAddresses";
 import { Button, InlineButton } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
@@ -41,11 +41,6 @@ export function StopPublicAccessStatus({
       ) : null}
     </Text>
   );
-}
-
-/** Runtime-only stop rows have the same addresses as their complete detail page. */
-export function RuntimeStopPublicAccess({ projectId }: { readonly projectId: string }) {
-  return <StopPublicAccessLinks access={usePlaceAddresses(projectId)} />;
 }
 
 export function StopPublicAccessLinks({ access }: { readonly access: PlaceAddressesView }) {

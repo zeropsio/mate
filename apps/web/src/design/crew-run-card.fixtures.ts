@@ -702,11 +702,3 @@ export const CREW_RUN_CARD_STATES = {
     { title: "Build the shop's design system" },
   ),
 } satisfies Readonly<Record<string, CrewRunCardState>>;
-
-export type CrewRunCardStateId = keyof typeof CREW_RUN_CARD_STATES;
-
-/** The "New crew" card once its first run stands: the same run, by a card that proposed no run. */
-export const NEW_CREW_RUN_STATES = {
-  run: { ...CREW_RUN_CARD_STATES.working.input, proposal: null },
-  runReview: { ...CREW_RUN_CARD_STATES.review.input, proposal: null },
-} satisfies Readonly<Record<string, CrewRunCardInput>>;

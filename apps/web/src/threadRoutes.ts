@@ -104,12 +104,6 @@ export function buildThreadRouteParams(ref: ScopedThreadRef): {
   };
 }
 
-export function buildDraftThreadRouteParams(draftId: DraftId): {
-  draftId: DraftId;
-} {
-  return { draftId };
-}
-
 export function resolveThreadRouteRef(
   params: Partial<Record<"environmentId" | "threadId", string | undefined>>,
 ): ScopedThreadRef | null {

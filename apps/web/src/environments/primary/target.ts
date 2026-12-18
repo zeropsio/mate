@@ -39,11 +39,6 @@ class PrimaryEnvironmentProtocolUnsupportedError extends Schema.TaggedError<Prim
   }
 }
 
-export const isPrimaryEnvironmentUrlInvalidError = Schema.is(PrimaryEnvironmentUrlInvalidError);
-export const isPrimaryEnvironmentProtocolUnsupportedError = Schema.is(
-  PrimaryEnvironmentProtocolUnsupportedError,
-);
-
 export interface PrimaryEnvironmentTarget {
   readonly source: PrimaryEnvironmentTargetSource;
   readonly target: {

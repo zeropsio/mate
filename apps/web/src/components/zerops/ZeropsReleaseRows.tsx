@@ -6,8 +6,6 @@ import {
   releaseDescription,
   rolledBackDescription,
   type FlowReleaseRow,
-  type GitDelivery,
-  type GitDeliveryEnvironment,
   type Moved,
 } from "@t3tools/client-runtime/zerops";
 import { RELEASE_DIDNT_GO_LIVE } from "@t3tools/client-runtime/zerops/flow";
@@ -24,12 +22,10 @@ import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
 
 import { STATUS_BADGE_TONE } from "./primitives";
-import { ZeropsEnvironmentRow } from "./ZeropsEnvironmentRow";
 import type { HistoryChange, HistoryNames } from "./ZeropsHistoryView";
 import { releaseRowTone } from "./ZeropsProjectRow.logic";
 import { ZeropsReleaseCarried } from "./ZeropsReleaseCarried";
 import { releaseFailureIsOver, releaseTitle, reposCarried } from "@t3tools/client-runtime/zerops";
-import { gitReleaseHistory } from "./GitHistory.logic";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Badge } from "~/components/ui/badge";
 import { stopInk } from "~/components/ui/stops";
@@ -367,47 +363,4 @@ function described<D extends { readonly primary: string }>(description: D | unde
   const more = /, \+\d+\+? more$/u.exec(description.primary)?.[0] ?? "";
   const title = description.primary.slice(0, description.primary.length - more.length);
   return { ...description, primary: `${changeTitle(title)}${more}` };
-}
-
-/** Historical rows keep HQ's frozen entries and the environment's recorded push outcomes. */
-export function GitReleaseRows({
-  releases,
-  delivery,
-  jobs,
-}: {
-  readonly releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "entries" | "verdict">>;
-  readonly delivery: GitDelivery | undefined;
-  readonly jobs: GitDeliveryEnvironment["jobs"];
-}) {
-  return (
-    <>
-      {releases.map((release) => {
-        const history = gitReleaseHistory(release, delivery, jobs);
-        return (
-          <ZeropsEnvironmentRow
-            key={release.tag}
-            name={release.tag}
-            tag="release"
-            status={
-              <Badge dot tone={STATUS_BADGE_TONE[history.attention ? "attention" : "off"]}>
-                {history.word}
-              </Badge>
-            }
-            summary={
-              <span className="whitespace-normal">
-                {[
-                  release.entries
-                    .map((entry) => `${entry.service} ${entry.commit.slice(0, 7)}`)
-                    .join(" · "),
-                  history.reason,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            }
-          />
-        );
-      })}
-    </>
-  );
 }

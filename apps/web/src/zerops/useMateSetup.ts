@@ -14,8 +14,6 @@ import { useEffect, useMemo } from "react";
 import { useAccountDataOptional, useAccountStoreForAdapters } from "./ZeropsAccountData";
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { whenShown } from "./browserSignals";
-
-export { mateSetupSettled } from "@t3tools/client-runtime/data";
 export type MateSetupObserved = SetupProgress;
 const NOTHING = Atom.make(NO_SETUP_PROGRESS);
 const managers = new WeakMap<object, ReturnType<typeof makeMateSetupDemand>>();

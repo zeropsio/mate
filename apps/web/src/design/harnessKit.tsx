@@ -1,17 +1,6 @@
-import { mateStandingRows } from "~/components/zerops/SidebarProjectReview.logic";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import { changeWorkKey } from "@t3tools/client-runtime/data";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
-
-export {
-  baseStandingLiterals,
-  failedDraftTold,
-  failedDraftWaiting,
-  newerDraftReader,
-  readyDraftReader,
-  rebuildingPreviewLiteral,
-  theoStandingLiterals,
-} from "@t3tools/client-runtime/zerops/standingLiterals";
 
 /**
  * The kit on the design harness's own page, where no app runs: the components and the harness's
@@ -103,37 +92,6 @@ export interface StandingScenario {
   /** Who owns the Mate: Dana unless named; null for an automated Mate, which no person owns. */
   readonly ownerUserId?: string | null;
   readonly related?: ReadonlyArray<MateFlowChange>;
-}
-
-const fixturePeople: Readonly<Record<string, string>> = {
-  ada: "Ada K.",
-  dana: "Dana",
-  sam: "Sam R.",
-  "u-sam": "Sam R.",
-};
-
-export function standingFixture(scenario: StandingScenario) {
-  const mateName = scenario.mateName ?? "Wren";
-  const userId = scenario.viewerUserId ?? "dana";
-  const ownerId = scenario.ownerUserId === undefined ? "dana" : scenario.ownerUserId;
-  const ownerName = ownerId === null ? undefined : (fixturePeople[ownerId] ?? ownerId);
-  const rows = mateStandingRows(
-    scenario.changes,
-    {
-      mateName,
-      userId,
-      person: (id) => fixturePeople[id],
-      clock: (time) => time.slice(11, 16),
-      relatedChange: (number) => scenario.related?.find((change) => change.number === number),
-    },
-    undefined,
-    fixtureWorkAsks(scenario.changes),
-  );
-  return {
-    mateName,
-    ownerName,
-    rows,
-  };
 }
 export function fixtureWorkAsks(
   changes: ReadonlyArray<MateFlowChange>,

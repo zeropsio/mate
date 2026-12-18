@@ -120,5 +120,3 @@ function entryOf(
     placeholder: false,
   };
 }
-
-export const FRESH = entry([UMA]);

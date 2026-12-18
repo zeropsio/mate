@@ -293,5 +293,3 @@ export const devWorkFixtures = {
   p2empty,
   mosaic,
 } as const satisfies Readonly<Record<string, DevWorkRead>>;
-
-export type DevWorkRecord = keyof typeof devWorkFixtures;
