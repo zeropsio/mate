@@ -15,18 +15,22 @@ const PICTURE_ID = /^shot-[1-9][0-9]*$/;
 
 /**
  * The file of the picture `target` names, under the Mate's working directory; none when `target`
- * is no picture id. The chat asks for a relative target as a path joined onto the thread's
- * workspace root (`/var/www/shot-3`), so the id is what the target is inside that root.
+ * is no picture id. The chat asks for a relative target as a path joined onto the folder it reads
+ * the conversation's words in: the workspace root (`/var/www/shot-3`), or the code checkout the
+ * conversation holds under it (`/var/www/weatherpool-2/shot-3`). The id is the target's last part,
+ * when the target is inside that root.
  */
 export const keptPictureFile = (
   cwd: string,
   target: string,
   workspaceRoot?: string,
 ): string | null => {
-  const id =
+  const inside =
     workspaceRoot !== undefined && NodePath.isAbsolute(target)
       ? NodePath.relative(workspaceRoot, target)
       : target;
+  if (inside.startsWith("..") || NodePath.isAbsolute(inside)) return null;
+  const id = NodePath.basename(inside);
   return PICTURE_ID.test(id) ? NodePath.join(cwd, ".zcp", "state", "pictures", `${id}.png`) : null;
 };
 

@@ -93,6 +93,33 @@ it.effect(
     }).pipe(provided),
 );
 
+// witness: apps/server/src/zerops/zcpPictures.ts | const id = NodePath.basename(inside); → const id = inside;
+it.effect(
+  "ZC-SHOT-CHECKOUT: A picture in the answer of a conversation that holds a code checkout, asked as the id joined onto that checkout under the workspace root (/var/www/weatherpool-2/shot-3), is served from zcp's file as when asked from the root, and a target outside the root is never a picture; breaks: every picture in a conversation working on a checkout shows Image unavailable",
+  () =>
+    Effect.gen(function* () {
+      const { fs, cwd, file } = yield* zcpStore;
+      yield* fs.writeFile(file("shot-8"), PNG);
+
+      const fromCheckout = yield* issueAssetUrl({
+        resource: { _tag: "workspace-file", threadId: thread, path: `${cwd}/weatherpool-2/shot-8` },
+        workspaceRoot: cwd,
+      }).pipe(Effect.orElseSucceed(() => null));
+      expect(fromCheckout?.imageDimensions).toEqual({ width: 1, height: 1 });
+      expect(Array.from(yield* fs.readFile((yield* servedPath(fromCheckout)) ?? ""))).toEqual(
+        Array.from(PNG),
+      );
+
+      const outside = yield* Effect.flip(
+        issueAssetUrl({
+          resource: { _tag: "workspace-file", threadId: thread, path: "/elsewhere/shot-8" },
+          workspaceRoot: cwd,
+        }),
+      );
+      expect(outside._tag).toBe("AssetWorkspacePathValidationError");
+    }).pipe(provided),
+);
+
 // witness: apps/server/src/assets/AssetAccess.ts | const retainedSource = zcpPicture ?? requestedMediaPath; → const retainedSource = requestedMediaPath;
 it.effect(
   "ZC-SHOT-KEPT: A zcp picture an answer shows stays with its conversation after zcp prunes its file: kept as the answer is recorded, or at the first serve of an older answer, and served from the conversation's copy; another conversation asking the pruned id finds nothing; breaks: a picture vanishes from a chat a week after the Mate took it",
