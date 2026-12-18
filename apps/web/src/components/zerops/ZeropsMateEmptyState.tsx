@@ -701,6 +701,11 @@ function ArrivalComposition({
         )}
         {progress !== undefined ? (
           <>
+            {/* Its progress stands in the headline's place; the headline stays, unseen, the page's
+                heading and where focus lands on arrival. */}
+            <h1 className="sr-only" ref={headline} tabIndex={-1}>
+              {clauses.join(" ")}
+            </h1>
             {notice}
             {progress}
           </>
