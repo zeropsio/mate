@@ -880,24 +880,86 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | scopes.push(scope); → void scope;
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (asked.has(scopeKey)) scopes.push(scope); → if (asked.has(scopeKey)) void scope;
 it.effect(
-  "AD7: HQ saying the navigation changed, as HQ sends it, is answered on the open socket by one retry naming the navigation; no value is assumed",
+  "AD7: HQ saying a Mate's attention changed is answered on the open socket by one retry naming it; no value is assumed",
   () =>
     Effect.gen(function* () {
-      const { fixture, link, fiber } = yield* opened("v9");
-      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
-      yield* settle;
+      const { fixture, link, fiber } = yield* opened("v265");
+      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      const report = link.demandDetail({ family: "hqMateReport", ownerId: "v33" });
+      yield* settle;
+      const attention = { kind: "attention", projectId: "v33", health: "apart" } as const;
+
+      const before = fixture.sent.length;
+      yield* fixture.send({ type: "scope-changed", scope: attention });
+      yield* settle;
+      expect(fixture.sent.slice(before).map(({ request }) => request)).toEqual([
+        { type: "retry", scopes: [attention] },
+      ]);
+
+      report();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | yield* signal(scope, { kind: "fault", fault: WORK_READ_INCOMPLETE, jitter: 0 }); → void scope;
+it.effect(
+  "AD-WORK-PUSHED-INCOMPLETE: A pushed Work answer whose summary this build cannot read ends the application's Work as its first answer does, and the person's Read Work again asks it whole from position 0; breaks: HQ pushes only what moves after it, so the Work stays incomplete with nothing to say so",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("org");
+      const workScope = { kind: "app-work", appId: APPLICATION_DETAIL.appId } as const;
+      const releaseWork = link.demandDetail({ family: "hqAppWork", ownerId: workScope.appId });
+      yield* settle;
+      const ready = scopeReady(NAVIGATION);
+      yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1 } });
+      yield* settle;
+      const summary = {
+        phases: { making: [], checked: [], live: null },
+        notStarted: [],
+        release: {
+          candidate: null,
+          carries: [],
+          gate: "closed",
+          reason: null,
+          tag: null,
+          inFlight: null,
+          outside: 0,
+        },
+        live: null,
+      };
+      yield* fixture.send({
+        type: "scope-reset",
+        scope: workScope,
+        commitCursor: "41",
+        values: [{ key: "work", value: summary }],
+        removals: [],
+      });
+      yield* fixture.send({ ...ready, scope: workScope });
       yield* settle;
 
       const before = fixture.sent.length;
-      yield* fixture.send(recorded("scope-changed", "mate-hq/navigation.scope-changed"));
+      yield* fixture.send({
+        type: "scope-values",
+        scope: workScope,
+        commitCursor: "42",
+        values: [{ key: "work", value: { phases: 7 } }],
+        removals: [],
+      });
       yield* settle;
-      const requests = fixture.sent.slice(before).map(({ request }) => request);
-      expect(requests).toHaveLength(1);
-      expect(requests).toEqual([{ type: "retry", scopes: [{ kind: "navigation" }] }]);
+      // The person's Read Work again.
+      link.retryDetail({ family: "hqAppWork", ownerId: workScope.appId });
+      yield* settle;
+      const asked = fixture.sent
+        .slice(before)
+        .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
+        .find(({ scope }) => scope.kind === "app-work");
+      expect(asked?.position).toBe("0");
 
+      releaseWork();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),
@@ -951,31 +1013,36 @@ it.effect(
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       const report = link.demandDetail({ family: "hqMateReport", ownerId: "v33" });
       yield* settle;
-      const changedNavigation = recorded("scope-changed", "mate-hq/navigation.scope-changed");
       const attention = { kind: "attention", projectId: "v33", health: "apart" } as const;
+      const changed = { type: "scope-changed", scope: attention } as const;
+      const ready = {
+        ...recorded("scope-ready", "mate-hq/navigation.scope-ready"),
+        scope: attention,
+      };
       const retries = (from: number) =>
         fixture.sent
           .slice(from)
           .flatMap(({ request }) => (request.type === "retry" ? [request] : []));
+      // The report's first answer.
+      yield* fixture.send(ready);
+      yield* settle;
 
       const before = fixture.sent.length;
-      yield* fixture.send(changedNavigation);
+      yield* fixture.send(changed);
       yield* settle;
-      expect(retries(before)).toEqual([{ type: "retry", scopes: [{ kind: "navigation" }] }]);
+      expect(retries(before)).toEqual([{ type: "retry", scopes: [attention] }]);
 
-      // While HQ reads it, a Mate's attention and the navigation change again.
+      // While HQ reads it, the Mate's attention changes twice more.
       const unanswered = fixture.sent.length;
-      yield* fixture.send({ type: "scope-changed", scope: attention });
+      yield* fixture.send(changed);
       yield* settle;
-      yield* fixture.send(changedNavigation);
+      yield* fixture.send(changed);
       yield* settle;
       expect(retries(unanswered)).toEqual([]);
 
-      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* fixture.send(ready);
       yield* settle;
-      expect(retries(unanswered)).toEqual([
-        { type: "retry", scopes: [attention, { kind: "navigation" }] },
-      ]);
+      expect(retries(unanswered)).toEqual([{ type: "retry", scopes: [attention] }]);
 
       report();
       link.stop();
@@ -995,7 +1062,7 @@ it.effect(
       const moved = [
         { kind: "navigation" },
         { kind: "attention", projectId: "v33", health: "apart" },
-      ];
+      ] as const;
 
       const before = fixture.sent.length;
       link.accessChanged(["v33"]);
@@ -1007,10 +1074,10 @@ it.effect(
       expect(subscribe.scopes.map(({ scope }) => scope)).toEqual(moved);
 
       const changed = fixture.sent.length;
-      yield* fixture.send(recorded("scope-changed", "mate-hq/navigation.scope-changed"));
+      yield* fixture.send({ type: "scope-changed", scope: moved[1] });
       yield* settle;
       expect(fixture.sent.slice(changed).map(({ request }) => request)).toEqual([
-        { type: "retry", scopes: [{ kind: "navigation" }] },
+        { type: "retry", scopes: [moved[1]] },
       ]);
 
       report();
@@ -1857,16 +1924,11 @@ it.effect(
       const { fixture, link, fiber } = yield* opened("v9");
       const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
       const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
-      yield* fixture.send({ ...reset, commitCursor: "41" });
-      yield* fixture.send(ready);
-      yield* settle;
 
-      // HQ reports a change: the navigation is asked again by a retry, unanswered when access moves.
-      yield* fixture.send(recorded("scope-changed", "mate-hq/navigation.scope-changed"));
-      yield* settle;
+      // The access moves while HQ still reads the socket's first ask of the navigation.
       link.accessChanged([]);
       yield* settle;
-      // The retry's answer, read under the access as it was, lands before the fresh one.
+      // That ask's answer, read under the access as it was, lands before the fresh one.
       yield* fixture.send({ ...reset, commitCursor: "42" });
       yield* fixture.send(ready);
       yield* settle;

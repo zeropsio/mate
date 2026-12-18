@@ -87,29 +87,31 @@ const NavigationScope = Schema.Struct({ kind: Schema.Literal("navigation") });
 const AppDetailScope = Schema.Struct({ kind: Schema.Literal("app-detail"), appId: Schema.String });
 const AppWorkScope = Schema.Struct({ kind: Schema.Literal("app-work"), appId: Schema.String });
 
+const DiscussionScope = Schema.Struct({
+  kind: Schema.Literal("discussion"),
+  appId: Schema.String,
+  number: Schema.Int,
+  version: Schema.optionalKey(HqAcceptedVersionNumber),
+});
+const AttentionScope = Schema.Struct({
+  kind: Schema.Literal("attention"),
+  projectId: Schema.String,
+  /**
+   * `apart`: the reader takes the Mate's health as its own value ({@link HQ_ATTENTION_HEALTH_KEY}),
+   * so a health sample never resends the Mate's record. An HQ from before it passes the key by
+   * and sends health inside the record, as it does to a reader that does not ask; the scope's
+   * key ({@link hqScopeKey}) is the same either way, so a reader reads either HQ's answer.
+   */
+  health: Schema.optionalKey(Schema.Literal("apart")),
+});
 /** One renderer opens one socket for its organization and registers only demanded scopes. */
 export const HqScope = Schema.Union([
   AgentUsageScope,
   NavigationScope,
   AppDetailScope,
   AppWorkScope,
-  Schema.Struct({
-    kind: Schema.Literal("discussion"),
-    appId: Schema.String,
-    number: Schema.Int,
-    version: Schema.optionalKey(HqAcceptedVersionNumber),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("attention"),
-    projectId: Schema.String,
-    /**
-     * `apart`: the reader takes the Mate's health as its own value ({@link HQ_ATTENTION_HEALTH_KEY}),
-     * so a health sample never resends the Mate's record. An HQ from before it passes the key by
-     * and sends health inside the record, as it does to a reader that does not ask; the scope's
-     * key ({@link hqScopeKey}) is the same either way, so a reader reads either HQ's answer.
-     */
-    health: Schema.optionalKey(Schema.Literal("apart")),
-  }),
+  DiscussionScope,
+  AttentionScope,
 ]);
 export type HqScope = typeof HqScope.Type;
 /** An organisation's commit position, shared across HQ instances. */
@@ -171,7 +173,10 @@ export type HqOpenKind = typeof HqOpenKind.Type;
 export const HqStreamRequest = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("retry"),
-    /** Omitted scopes retry every scope this socket holds. */
+    /**
+     * Omitted scopes retry every scope this socket holds. A scope with positions is asked again by
+     * `retry` only to reconsider a refusal: HQ pushes its changes.
+     */
     scopes: Schema.optionalKey(
       Schema.Array(HqScope).check(Schema.isMaxLength(HQ_STREAM_FRAME_SCOPES)),
     ),
@@ -235,12 +240,13 @@ export const HqScopeFailure = Schema.Struct({
 });
 export type HqScopeFailure = typeof HqScopeFailure.Type;
 /**
- * A change concerns a scope the socket holds. It carries no data: the client's `retry` naming the
+ * A change concerns a scope without positions the socket holds (HQ pushes the values of the others,
+ * wire generation 2). It carries no data: the client's `retry` naming the
  * scope, with the person's token, is the read that answers it, and HQ signals it once until then.
  */
 export const HqScopeChanged = Schema.Struct({
   type: Schema.Literal("scope-changed"),
-  scope: HqScope,
+  scope: Schema.Union([AgentUsageScope, DiscussionScope, AttentionScope]),
 });
 /** Raised when the client requires new navigation facts; independent of the build label. */
 export const HQ_NAVIGATION_PROTOCOL = 2;

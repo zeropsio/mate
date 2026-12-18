@@ -12,7 +12,8 @@
  * segment (`4410`), and so does an HQ stopping or restarting: the next segment opens with a fresh
  * ticket (a next that does not open is HQ restarting) and resumes each scope with positions from
  * its position, naming the keys this renderer holds, so an unchanged one sends nothing but its
- * `scope-ready`. A delivery that covers no position (a partial answer) ends following it: the
+ * `scope-ready`. HQ pushes what moves after it, unasked, from the position of the last delivery
+ * (wire generation 2). A delivery that covers no position (a partial answer) ends following it: the
  * scope is asked again from position 0. A scope without positions (the open Mate's report, a
  * discussion, usage) names neither, so each segment asks it again whole. Facts take HQ's
  * deliveries in the order this link applies them.
@@ -533,7 +534,6 @@ export function hqNavigationLink(options: {
       const asked = new Set<string>();
       /** The scopes of the open segment's `retry` HQ has not answered yet (`scope-ready` or `scope-error`). */
       const answering = new Set<string>();
-      const workBaselining = new Set<string>();
       const incompleteWork = new Set<string>();
       /** The scopes HQ said changed, not asked again yet. */
       const changed = new Map<string, HqScope>();
@@ -599,15 +599,8 @@ export function hqNavigationLink(options: {
           if (answering.size > 0) return;
           const scopes: HqScope[] = [];
           for (const [scopeKey, scope] of changed) {
-            if (workBaselining.has(scopeKey)) continue;
             changed.delete(scopeKey);
-            if (!asked.has(scopeKey)) continue;
-            if (incompleteWork.has(scopeKey)) {
-              const entry = subscribed.get(scopeKey);
-              if (entry !== undefined) yield* resubscribe(entry.registered);
-              continue;
-            }
-            scopes.push(scope);
+            if (asked.has(scopeKey)) scopes.push(scope);
           }
           for (const scope of scopes) answering.add(hqScopeKey(scope));
           yield* sendScopes(segment, scopes, (part) => ({ type: "retry" as const, scopes: part }));
@@ -628,7 +621,6 @@ export function hqNavigationLink(options: {
             generations.push({ scope, generation: streamOf(store.state(), scope).generation });
           }
           const scopeKey = hqScopeKey(registered.wire);
-          if (registered.wire.kind === "app-work") workBaselining.add(scopeKey);
           pendingChanges.delete(scopeKey);
           subscribed.set(scopeKey, { registered, generations });
         });
@@ -698,8 +690,11 @@ export function hqNavigationLink(options: {
             );
             if (changedSummary && !decodedSummary) {
               incompleteWork.add(scopeKey);
-              positions.delete(scopeKey);
-              fencedPosition.delete(scopeKey);
+              forgetPosition(scopeKey);
+              // HQ pushes only what moves after it: asked again whole, once its retry comes due.
+              for (const { scope } of entry.generations)
+                yield* signal(scope, { kind: "fault", fault: WORK_READ_INCOMPLETE, jitter: 0 });
+              wakeAttempt?.();
             } else if (resets) {
               incompleteWork.delete(scopeKey);
             }
@@ -753,7 +748,7 @@ export function hqNavigationLink(options: {
 
       /**
        * Asks HQ for registrations again, each on a new registration: a scope the person tried
-       * again, one whose retry came due, or one whose Work answer was incomplete. A held scope is
+       * again, or one whose retry came due (an incomplete Work answer's among them). A held scope is
        * asked again by `subscribe` alone, never let go first, naming its position
        * (`zeropsio/mate-hq:spec/protocol.md` "Scope positions").
        */
@@ -773,7 +768,6 @@ export function hqNavigationLink(options: {
           for (const { wire } of retried) asking(hqScopeKey(wire));
           yield* subscribe(segment, registrations);
         });
-      const resubscribe = (registered: Registered) => again([registered]);
 
       /** Reads one message; a change it reports joins `changed`, asked again by {@link askChanged}. */
       const onMessage = (encoded: string): Effect.Effect<void, StreamFault> =>
@@ -814,7 +808,7 @@ export function hqNavigationLink(options: {
               return yield* deliver(message);
             }
             case "scope-changed":
-              // HQ pushes no values of a change: asking the scope again is the read that answers it.
+              // Only a scope without positions: asking it again is the read that answers it.
               changed.set(hqScopeKey(message.scope), message.scope);
               return;
             case "scope-ready": {
@@ -838,13 +832,9 @@ export function hqNavigationLink(options: {
                 wakeAttempt?.();
               }
               if (message.scope.kind === "app-work") {
-                workBaselining.delete(scopeKey);
                 wakeAttempt?.();
-                if (incompleteWork.has(scopeKey)) {
-                  for (const { scope } of entry.generations)
-                    yield* signal(scope, { kind: "fault", fault: WORK_READ_INCOMPLETE, jitter: 0 });
-                  return;
-                }
+                // Its incomplete answer faulted as it landed.
+                if (incompleteWork.has(scopeKey)) return;
               }
               if (message.scope.kind === "navigation") {
                 const scope = hqProtocolScope(orgId);
@@ -881,7 +871,6 @@ export function hqNavigationLink(options: {
               pendingChanges.delete(scopeKey);
               answering.delete(scopeKey);
               ended(scopeKey, false);
-              workBaselining.delete(scopeKey);
               const entry = subscribed.get(scopeKey);
               if (entry === undefined) return;
               // Only HQ's authoritative access denial purges facts; a host probe's refusal is data.
@@ -971,7 +960,6 @@ export function hqNavigationLink(options: {
           if (keys.has(scopeKey)) continue;
           subscribed.delete(scopeKey);
           pendingChanges.delete(scopeKey);
-          workBaselining.delete(scopeKey);
           if (!asked.delete(scopeKey)) continue;
           yield* open.send({ type: "unsubscribe", scopes: [entry.registered.wire] });
         }
@@ -1113,7 +1101,6 @@ export function hqNavigationLink(options: {
           Effect.gen(function* () {
             supportsChanges = undefined;
             workServed = undefined;
-            workBaselining.clear();
             incompleteWork.clear();
             pendingChanges.clear();
             changeReadiness = Deferred.makeUnsafe<void, StreamFault>();
@@ -1310,7 +1297,7 @@ export function hqNavigationLink(options: {
             ? apps.has(scope.appId)
             : true;
       // HQ reads the person afresh for a scope asked again, so a move is told by a `subscribe`:
-      // a `retry` answers only HQ's own change. It names position 0, so HQ answers with the scope
+      // HQ pushes only what moves after a position, and a `retry` only reconsiders a refusal. It names position 0, so HQ answers with the scope
       // whole: what moved since a later position cannot restore what a denial purged. So is each
       // position held of a moved scope dropped, the socket open or not, the detail held or let go
       // (kept on release): the next ask of it, on this socket or the next, is whole.
