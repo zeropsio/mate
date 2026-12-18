@@ -23,8 +23,9 @@
   runs in a new one and stops the preview until the next Accept, and Merge or Drop deletes it.
 - A change's **entry parts** are its affected parts that serve HTTP and that no other affected
   part's values point at: the parts a person opens it through. They differ from the application's
-  front door, below. A change's **Open** is the one place that runs its code now, at its first entry
-  part: its Draft's dev copy before Accept and after newer work, its preview after a passing
+  front door, below, which opens a change first whenever the change affects it, so a two-way pair
+  (a storefront and its api naming each other) opens at the front door. A change's **Open** is the
+  one place that runs its code now, at that first part: its Draft's dev copy before Accept and after newer work, its preview after a passing
   Accept; none once it is merged or closed, and none while that place builds. Main's previews show
   only at the Mate's level.
 - **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Drafts, its
