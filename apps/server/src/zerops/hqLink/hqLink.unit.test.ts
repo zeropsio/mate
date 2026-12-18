@@ -1903,10 +1903,8 @@ const stateFile = () => {
         wrote(`ended ${delivery} #${number} ${state}`),
       closed: ({ delivery, number }: { delivery: string; number: number }) =>
         wrote(`closed ${delivery} #${number}`),
-      wake: ({ delivery, number, previews, branch, copy }: MateWake) =>
-        wrote(
-          `wake #${number} ${delivery} ${previews ?? "-"} ${branch ?? "-"}${copy === undefined ? "" : ` ${copy}`}`,
-        ),
+      wake: ({ delivery, number, previews, branch }: MateWake) =>
+        wrote(`wake #${number} ${delivery} ${previews ?? "-"} ${branch ?? "-"}`),
       turn: () => Effect.void,
       chief: (projectId: string | null) => Effect.asVoid(wrote(`chief ${projectId ?? "none"}`)),
     },
@@ -2698,50 +2696,4 @@ it.effect(
       }),
     ).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: false })));
   },
-);
-
-// witness: apps/server/src/zerops/ZeropsHqLink.ts |                 ...(copy === undefined ? {} : { copy }), →                 ...{},
-it.effect(
-  "HL-DRAFTWAKE: A wake of a change's Draft copy HQ delivers beside its running Preview reaches the state file with its copy; breaks: a person wakes the asleep Draft beside the Preview and zcp wakes the Preview again instead",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { file, mateState } = stateFile();
-        const { sockets } = yield* rig({ mateState });
-        const socket = yield* linked(sockets, 0);
-        socket.hear({
-          type: "wake",
-          number: 9,
-          previews: "run",
-          branch: "mate/9",
-          copy: "draft",
-          delivery: deliveryIdOf(3),
-        });
-        yield* TestClock.adjust(Duration.zero);
-        assert.deepStrictEqual(file.writes, [
-          "linked",
-          `wake #9 ${deliveryIdOf(3)} run mate/9 draft`,
-        ]);
-      }),
-    ),
-);
-
-// witness: apps/server/src/zerops/ZeropsMateStateFile.ts |               ...(delivered.copy === undefined ? {} : { copy: delivered.copy }), →               ...{},
-it.effect(
-  "HL-DRAFTWAKE-FILE: state.json's wake list names a Draft copy's wake with its copy, a wake without one as before; breaks: zcp reads every wake as the Preview's and never wakes the Draft beside it",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const dir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
-        const path = `${dir}/state.json`;
-        const real = yield* makeMateStateFile(path, FIRST_TURN);
-        yield* real.wake({ delivery: deliveryIdOf(1), number: 9, copy: "draft" });
-        yield* real.wake({ delivery: deliveryIdOf(2), number: 9 });
-        const state = (yield* stateAt(path)) as { readonly wake: unknown };
-        assert.deepStrictEqual(state.wake, [
-          { delivery: deliveryIdOf(1), number: 9, copy: "draft" },
-          { delivery: deliveryIdOf(2), number: 9 },
-        ]);
-      }),
-    ).pipe(Effect.provide(NodeServices.layer)),
 );

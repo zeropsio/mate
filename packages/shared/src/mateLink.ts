@@ -108,10 +108,8 @@ export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inv
  * builds them; from `wake` it also relays HQ's `wake`, and its zcp puts unused previews to sleep and
  * wakes them on it (zcp `docs/spec-mate.md` §2.8e); from `pools` its zcp also puts unused dev pools
  * to sleep, waking a Draft's dev copies on a wake of its change, and the Mate says in its state
- * file whether a turn runs (§2.8f); from `check` it also runs HQ's stage check of a described
- * revision (a Preview build of origin `describe`) and keeps no check of its own; from `handover` its zcp
- * hands a Draft over only by an explicit act and retries a failed build of a handover; from
- * `draftWake` it also wakes a Draft's dev copies by name; from `stageHold` its zcp deploys each
+ * file whether a turn runs (§2.8f); from `handover` its zcp hands a Draft over only by an explicit
+ * act and retries a failed build of a handover; from `stageHold` its zcp deploys each
  * main's preview the commit HQ names for it (`stageHead`) and the Mate relays HQ's `stage`, so
  * HQ lets a person hold the Mate's stage.
  */
@@ -119,9 +117,7 @@ export const MATE_PREVIEWS_PROTOCOL = {
   build: 1,
   wake: 2,
   pools: 3,
-  check: 4,
   handover: 5,
-  draftWake: 6,
   stageHold: 7,
 } as const;
 /**
@@ -1036,11 +1032,6 @@ export const KeyLinkDown = Schema.Union([
     number: Schema.Number,
     previews: Schema.optionalKey(Schema.String),
     branch: Schema.optionalKey(Schema.String),
-    /**
-     * Which copy a person woke beside the other (previews protocol 6): `draft` the Draft's dev
-     * copies on its branch whatever `previews` reads, `preview` or none what `open` is.
-     */
-    copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
     delivery: DeliveryId,
   }),
   /**
