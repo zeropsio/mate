@@ -64,7 +64,7 @@ interface StandingSheetWords {
   /** The standing's same-line status when a larger surface gives it its own slot. */
   readonly statusDetail?: string;
   readonly listDetail?: string;
-  readonly button?: RowButton | "Stop" | "Not now" | AskToMergeWords["label"] | null;
+  readonly button?: RowButton | "Not now" | AskToMergeWords["label"] | null;
   readonly askToMerge?: AskToMergeWords;
   readonly namedAsk?: string;
 }
@@ -515,7 +515,7 @@ function standingSheetWords(
     case "C1":
     case "C2":
       if (draft?.kind === "accepting")
-        return { title, detail: `Putting ${label} on the Preview`, button: "Stop" };
+        return { title, detail: `Putting ${label} on the Preview`, button: "View" };
       return {
         title,
         detail: missedFirst(status.sentence),
