@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { Button } from "../ui/button";
@@ -248,15 +249,21 @@ export function ZeropsNewMateForm({
     const frame = requestAnimationFrame(() => mateName.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [styling]);
+  const optionsRoom = useOptionsGlide(options);
+  const { form, hold } = useEditGlide(styling, optionsRoom);
   const edit = () => {
+    hold();
     setOptions(false);
     setHeldMate({ typed, proposal, heldName, picked });
   };
   const save = () => {
-    if (bot !== "" && !shuffle.rolling) setHeldMate(null);
+    if (bot === "" || shuffle.rolling) return;
+    hold();
+    setHeldMate(null);
   };
   const cancel = () => {
     if (heldMate === null) return;
+    hold();
     setTyped(heldMate.typed);
     setProposal(heldMate.proposal);
     setHeldName(heldMate.heldName);
@@ -264,7 +271,6 @@ export function ZeropsNewMateForm({
     setPressedFor(null);
     setHeldMate(null);
   };
-  const optionsRoom = useOptionsGlide(options);
   const shuffle = useMateShuffle({
     name: bot,
     pickTint: (tint) => {
@@ -288,6 +294,7 @@ export function ZeropsNewMateForm({
     // the scrollbar's gutter takes (100cqw against the body's 100%).
     <form
       className="@container flex min-h-0 flex-col"
+      ref={form}
       data-options={options ? "" : undefined}
       data-zerops-surface="new-mate-form"
       onSubmit={(event) => {
@@ -518,6 +525,39 @@ export function ZeropsNewMateForm({
       )}
     </form>
   );
+}
+
+/**
+ * Into the edit and back as one glide of the dialog's height, rather than a jump to the other
+ * layout's: `hold` notes the height before the switch, and the form eases from it to its new one.
+ * The options' room shuts on the way in, so the new height leaves it out.
+ */
+function useEditGlide(styling: boolean, optionsRoom: RefObject<HTMLDivElement | null>) {
+  const form = useRef<HTMLFormElement>(null);
+  const from = useRef<number | null>(null);
+  const hold = () => {
+    from.current = form.current?.getBoundingClientRect().height ?? null;
+  };
+  useLayoutEffect(() => {
+    const element = form.current;
+    const start = from.current;
+    from.current = null;
+    if (element === null || start === null || prefersReducedMotion()) return;
+    const end = element.getBoundingClientRect().height - (optionsRoom.current?.offsetHeight ?? 0);
+    if (Math.abs(end - start) < 1) return;
+    element.style.overflow = "hidden";
+    const glide = element.animate(
+      [{ height: `${String(start)}px` }, { height: `${String(end)}px` }],
+      { duration: 260, easing: "cubic-bezier(0.65, 0, 0.35, 1)" },
+    );
+    const settle = () => {
+      element.style.overflow = "";
+    };
+    glide.addEventListener("finish", settle);
+    glide.addEventListener("cancel", settle);
+    return () => glide.cancel();
+  }, [styling, optionsRoom]);
+  return { form, hold };
 }
 
 /**
