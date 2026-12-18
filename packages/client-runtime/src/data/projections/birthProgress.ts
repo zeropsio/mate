@@ -374,6 +374,13 @@ const FAILURE_STEP: Record<NonNullable<SharedBirth["failure"]>["step"], string> 
   zerops: "Reaching Zerops",
 };
 
+/** Zerops' code for a call the caller's role may not make. */
+const ZEROPS_INSUFFICIENT_PERMISSIONS = "insufficientPermissions";
+
+/** A birth whose project Zerops refused to the person's role, in plain words. */
+export const CREATE_PROJECT_ROLE_REFUSED =
+  "Your Zerops role can't create projects in this organization. Ask an Owner or Admin to let you create projects, or to add the Mate for you.";
+
 /** The row, detail and actions of a birth, from HQ's state and offers and Zerops' evidence. */
 export function birthPresentation(birth: SharedBirth): {
   readonly line: string;
@@ -430,7 +437,16 @@ export function birthPresentation(birth: SharedBirth): {
     birth.state === "failed" &&
     failure?.origin === "zerops" &&
     failure.step === "delete";
+  // Zerops refused its project to the person's role: said as who lacks which right and what to
+  // do; Zerops' own words stay under Details (`operationFailureDetails`).
+  const roleRefused =
+    failure?.origin === "zerops" &&
+    failure.step === "create" &&
+    failure.code === ZEROPS_INSUFFICIENT_PERMISSIONS
+      ? CREATE_PROJECT_ROLE_REFUSED
+      : null;
   const failureWords =
+    roleRefused ??
     platformError ??
     accessLost ??
     waiting ??

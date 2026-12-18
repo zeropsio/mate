@@ -10,6 +10,7 @@ import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 
+import { CreateProjectRefused } from "./CreateProjectRefused";
 import { MateFaceRing } from "./MateFacePicker";
 import {
   CreateProjectButton,
@@ -139,17 +140,18 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
         </div>
         {closed !== undefined ? (
           // Why nothing can be made here, and the way on: never a dead end.
-          <div className="relative flex w-full flex-col items-center gap-8 pt-10 text-center">
-            <div className="flex flex-col items-center gap-2">
-              <NewProjectHeading>{closed.reason}</NewProjectHeading>
+          // The refusal drawn as the first run draws it (`CreateProjectRefused`), the way on a quiet link.
+          <div className="relative flex w-full flex-col items-center gap-6 pt-10 text-center">
+            <CreateProjectRefused reason={closed.reason} />
+            <div className="flex flex-col items-center gap-1">
               <Text className="m-0" render={<p />} variant="description">
                 You can still open any project you've been added to.
               </Text>
+              <Button onClick={closed.browse} size="sm" type="button" variant="link">
+                Browse projects
+                <ArrowRightIcon aria-hidden />
+              </Button>
             </div>
-            <Button onClick={closed.browse} size="lg" type="button" variant="secondary">
-              Browse projects
-              <ArrowRightIcon aria-hidden />
-            </Button>
           </div>
         ) : editing ? (
           <div className="relative flex flex-col items-center gap-8 pt-24">

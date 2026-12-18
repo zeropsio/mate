@@ -295,8 +295,12 @@ export function projectNameWords(
   const held = `${problem.name} is already a project in this organization`;
   return problem.drawn
     ? `${held}. ${NAMES_UNIQUE}`
-    : `${held}, with no Mate, so the menu does not show it. Add a Mate to it or delete it under ${KEPT_CODE_PLACE}, or choose another name.`;
+    : `${projectNameHiddenHolder(problem.name)} Choose another name.`;
 }
+
+/** A typed name a project the menu does not draw (it has no Mate) holds, in one short sentence. */
+export const projectNameHiddenHolder = (name: string): string =>
+  `${name} is taken by a project with no Mate.`;
 
 /** The person's Chief stands already, said of a Create HQ refused and of a birth that stopped. */
 export const CHIEF_ALREADY_REGISTERED = "You already have a Chief.";

@@ -264,18 +264,23 @@ export function BirthStopBelow({
   details,
   notes,
   actions,
+  onward,
 }: {
   readonly details: ReactNode;
   readonly notes?: ReactNode;
   readonly actions: ReadonlyArray<BirthStopAction>;
+  /** The way on where no action of its own moves the person on: it leads, Delete quiet beside it. */
+  readonly onward?: ReactNode;
 }) {
-  const lead = actions.find((action) => !action.destructive) ?? actions[0];
+  const own = actions.find((action) => !action.destructive);
+  const lead = own ?? (onward === undefined ? actions[0] : undefined);
   return (
     <div className="flex flex-col items-center gap-5.5">
       {details === null ? null : <FailureDetails align="center">{details}</FailureDetails>}
       {notes}
-      {actions.length === 0 ? null : (
+      {actions.length === 0 && onward === undefined ? null : (
         <div className={ARRIVAL_ACTS_CLASS}>
+          {own === undefined ? onward : null}
           {actions.map((action) => (
             <Button
               disabled={action.disabled}
@@ -334,6 +339,13 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
             ],
       )}
       details={zeropsAnswer}
+      onward={
+        withoutDelete || presentation.headline === undefined ? undefined : (
+          <Button render={<Link to="/zerops" />} size="md" variant="primary">
+            Go to projects
+          </Button>
+        )
+      }
       notes={
         <>
           {birth.adopted === true && presentation.actions.includes("delete") ? (

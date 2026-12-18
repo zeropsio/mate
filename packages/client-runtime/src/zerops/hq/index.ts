@@ -70,6 +70,7 @@ export {
   hqOfferWords,
   hqRefusalWords,
   KEPT_CODE_PLACE,
+  projectNameHiddenHolder,
   MERGE_TOO_LARGE,
   mergeLimitWords,
   MERGERS_WRITERS,

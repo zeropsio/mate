@@ -918,7 +918,7 @@ function FixtureSignIn({
       onStart={onStart}
       onSubmitCode={onSubmitCode}
       terminal={(agentId) => (
-        <pre className="h-full overflow-auto whitespace-pre p-3 font-mono text-caption leading-4">
+        <pre className="h-full overflow-auto p-3 font-mono text-caption leading-4 break-all whitespace-pre-wrap">
           {TERMINAL[agentId]}
         </pre>
       )}
@@ -949,7 +949,16 @@ const REFUSED_BIRTH: SharedBirth = {
   face: "",
   projectId: null,
   importProcessId: null,
-  intent: undefined,
+  intent: {
+    projectName: "Acme Docs",
+    recipe: { kind: "none" },
+    agents: ["claude-code"],
+    standUp: true,
+    automated: false,
+    placement: { role: "dev", name: "Wren", chief: false },
+    location: null,
+    userRoles: [],
+  },
   startedAt: Date.parse("2026-11-09T11:04:30.000Z"),
   progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
   state: "failed",
@@ -1010,6 +1019,13 @@ function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
             destructive: action !== "continue-operation",
           }))}
           details={zeropsAnswer}
+          onward={
+            presentation.headline === undefined ? undefined : (
+              <Button size="md" variant="primary">
+                Go to projects
+              </Button>
+            )
+          }
         />
       ),
     };
@@ -1088,6 +1104,18 @@ function comingOf(state: HarnessState, nowMs: number): MateEmptyComing | null {
       : { kind: "coming", line: "Coming up. A few minutes." };
   return {
     kind: coming.kind,
+    // 1:09 after Add, on the step its state names, as the page's view carries them.
+    ...(coming.kind === "coming"
+      ? {
+          since: nowMs - 69_000,
+          step:
+            state.coming === "coming-starting"
+              ? ("starting" as const)
+              : state.coming === "coming-opening"
+                ? ("opening" as const)
+                : ("preparing" as const),
+        }
+      : {}),
     sentence: comingSentenceOf({ coming, progress: undefined }),
     below: (
       <ComingBelow

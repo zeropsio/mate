@@ -12,6 +12,7 @@ import { makeAccountStore } from "../store.ts";
 import {
   birthDeleteOf,
   birthPresentation,
+  CREATE_PROJECT_ROLE_REFUSED,
   birthStepsFor,
   birthProgressOf,
   sharedBirths,
@@ -402,6 +403,28 @@ it("PJ159: A Chief cleanup reads each deletion phase and failure in one row and 
       offers: [],
     }).headline,
   ).toBe(`${readBirthIntent(plan)?.placement.name ?? "Mate"} could not be added to Shop.`);
+  // Zerops refused its project to the person's role: said as who lacks which right and what to do,
+  // never as Zerops' raw words, which stay under Details.
+  const roleRefused = birthPresentation({
+    ...waiting,
+    progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
+    state: "failed",
+    offers: [],
+    failure: {
+      step: "create",
+      code: "insufficientPermissions",
+      at: failedAt,
+      origin: "zerops",
+      zerops: {
+        words: "Insufficient permissions",
+        status: 403,
+        error: { code: "insufficientPermissions", message: "Insufficient permissions" },
+        request: { method: "POST", path: "/project" },
+      },
+    },
+  });
+  expect(roleRefused.line).toBe(CREATE_PROJECT_ROLE_REFUSED);
+  expect(roleRefused.line).not.toContain("Insufficient permissions");
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts |     "delete_requested", →     "unknown_requested",

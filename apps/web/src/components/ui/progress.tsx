@@ -45,6 +45,7 @@ function Progress({
   endedAtMs = null,
   estimateMs = null,
   paceMs = null,
+  pacedFromMs = null,
   nowMs,
   identity = "",
   className,
@@ -72,6 +73,11 @@ function Progress({
    * says it once, in its own place.
    */
   readonly paceMs?: number | null;
+  /**
+   * Where its start is unknown (`startedAtMs` null): when the page began watching it, for its
+   * paced bar alone. The row says no time it does not know: the clock stays off.
+   */
+  readonly pacedFromMs?: number | null;
   /** The caller's clock, when it has one; else the row reads the shared second while it runs. */
   readonly nowMs?: number | undefined;
   /** The operation's identity: a new one starts its bar afresh. */
@@ -111,7 +117,10 @@ function Progress({
     progressFraction({
       at: reached,
       count: steps.length,
-      elapsedMs: startedAtMs === null ? null : (ended ?? now) - startedAtMs,
+      elapsedMs:
+        (startedAtMs ?? pacedFromMs) === null
+          ? null
+          : (ended ?? now) - (startedAtMs ?? pacedFromMs ?? 0),
       estimateMs,
       paceMs,
       state,

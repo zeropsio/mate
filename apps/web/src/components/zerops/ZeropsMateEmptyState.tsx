@@ -72,7 +72,7 @@ import {
 import { useZeropsEnvironmentProject } from "../../zerops/useZeropsEnvironmentProject";
 import { useProjectServices } from "../../zerops/ZeropsAccountData";
 import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
-import { useNowMs } from "../../zerops/useNowMs";
+import { useNowMs, useSecondsNowMs } from "../../zerops/useNowMs";
 import { useChangeCue } from "../../zerops/useMateMoments";
 import { standUpDoneCue } from "../../zerops/mateMoments.logic";
 import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
@@ -486,6 +486,16 @@ export function MateEmptyStateView({
             slot={coming.below}
             step={coming.step ?? "preparing"}
           />
+        ) : kind === "standing-up" && !ready ? (
+          // Signed in, it stands its development up: the same bar as its coming up.
+          <SetupProgress
+            at={0}
+            caption={sentence}
+            label={`${mate.name} standing up`}
+            paceMs={STAND_UP_PACE_MS}
+            since={undefined}
+            steps={[`${clauses.join(" ").replace(/\.$/, "")}…`]}
+          />
         ) : undefined
       }
       mate={named}
@@ -506,6 +516,9 @@ export function MateEmptyStateView({
 /** How long a Mate usually takes to come up: its bar's pace. */
 const COMING_PACE_MS = 20_000;
 
+/** How long a signed-in Mate usually takes to stand its development up: its bar's pace. */
+const STAND_UP_PACE_MS = 30_000;
+
 /** A Mate coming up: what is done now, for how long, and that nobody has to wait here for it. */
 function ComingProgress({
   name,
@@ -519,20 +532,56 @@ function ComingProgress({
   readonly slot: ReactNode;
 }) {
   return (
+    <SetupProgress
+      at={COMING_STEPS.findIndex(([id]) => id === step)}
+      caption="You can leave this page. The setup will continue in the background."
+      label={`Preparing ${name}`}
+      paceMs={COMING_PACE_MS}
+      since={since}
+      slot={slot}
+      steps={COMING_STEPS.map(([, words]) => words(name))}
+    />
+  );
+}
+
+/**
+ * The one setup look, as New project and the first run draw theirs (the owner, 2026-12-18 #1015):
+ * the step over a bar that only moves forward, its clock where its start is known. A start this
+ * page does not know paces the bar from when the page opened, and shows no clock.
+ */
+function SetupProgress({
+  at,
+  caption,
+  label,
+  paceMs,
+  since,
+  slot,
+  steps,
+}: {
+  readonly at: number;
+  readonly caption: string;
+  readonly label: string;
+  readonly paceMs: number;
+  readonly since: number | undefined;
+  readonly slot?: ReactNode;
+  readonly steps: readonly string[];
+}) {
+  // Where the page opened, once: a paced bar's origin when its start is unknown.
+  const firstSecond = useSecondsNowMs(false);
+  const [openedAt] = useState(firstSecond);
+  return (
     <div className="mt-11 flex w-full max-w-110 flex-col gap-4" data-mate-coming-progress="">
       <Progress
-        at={COMING_STEPS.findIndex(([id]) => id === step)}
-        label={`Preparing ${name}`}
+        at={at}
+        label={label}
         look="page"
-        paceMs={COMING_PACE_MS}
-        meter={since !== undefined}
+        paceMs={paceMs}
+        pacedFromMs={since === undefined ? openedAt : null}
         startedAtMs={since ?? null}
-        steps={COMING_STEPS.map(([, words]) => words(name))}
+        steps={steps}
       />
-      <p className="m-0 text-center text-caption leading-4.25 text-muted-foreground">
-        You can leave this page. The setup will continue in the background.
-      </p>
-      <div className="text-center empty:hidden">{slot}</div>
+      <p className="m-0 text-center text-caption leading-4.25 text-muted-foreground">{caption}</p>
+      {slot === undefined ? null : <div className="text-center empty:hidden">{slot}</div>}
     </div>
   );
 }
@@ -616,7 +665,7 @@ function ArrivalComposition({
 }) {
   const sentenceId = useId();
   // Standing up, it paces the headline's width; done, it gives a satisfied little dance.
-  const pacing = kind === "standing-up" && slot.id !== "stand-up-failed";
+  const pacing = kind === "standing-up" && slot.id !== "stand-up-failed" && progress === undefined;
   const signingIn = SIGN_IN_KINDS.has(kind);
   // A new Mate's own steps, from coming up through a stop to its sign-in: one setup page, its face
   // large and the block centred (the owner, 2026-12-18 #1015). Reaching a Mate that is up, or its

@@ -7,14 +7,12 @@
  * One who may not start a project is told why the page is empty, under a face that waits.
  */
 import { recordedMateFace, type ZeropsMateFace } from "@t3tools/client-runtime/zerops";
-import { PlusIcon } from "lucide-react";
-import { useId, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
-import { Text } from "~/components/ui/text";
 import { useNewProjectDoor } from "~/zerops/addMateDoor";
 
+import { CreateProjectRefused } from "../CreateProjectRefused";
 import { MateFacePreview } from "../MateFacePicker";
 import { NoMateProjects, useNoMateProjects } from "../NoMateProjects";
 import { useNewProjectAnswer } from "../ZeropsNewProjectHost";
@@ -72,7 +70,6 @@ export function FirstRunView({
   readonly noMate?: ReactNode;
   readonly reachesEveryProject: boolean;
 }) {
-  const newProjectWhyId = useId();
   const words = firstRunWords({ create: input !== undefined, reachesEveryProject });
   return (
     <section
@@ -86,21 +83,7 @@ export function FirstRunView({
         <EmptyState
           action={
             newProjectWhy === undefined ? undefined : (
-              <>
-                <Button
-                  aria-describedby={newProjectWhyId}
-                  disabled
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  <PlusIcon aria-hidden />
-                  New project
-                </Button>
-                <Text id={newProjectWhyId} render={<p />} variant="description">
-                  {newProjectWhy}
-                </Text>
-              </>
+              <CreateProjectRefused reason={newProjectWhy} />
             )
           }
           mark={<MateFacePreview className="size-16" face={NOBODY} />}

@@ -643,6 +643,15 @@ function OpenCard({
         data-open={showTerminal ? "" : undefined}
       >
         <div className="min-h-0 overflow-hidden">
+          {/* The address the login printed, whole to copy, as the terminal's own lines may wrap it. */}
+          {steps.kind === "steps" && steps.page.state !== "preparing" ? (
+            <CopyLine
+              className="mx-3.5 mb-2"
+              data-sign-in-address=""
+              label="the sign-in address"
+              value={steps.page.url}
+            />
+          ) : null}
           {terminalAddress === undefined ? null : (
             <CodeFrame className="mx-3.5 mb-3.5 h-32" data-arrival-terminal>
               <div className="size-full [--terminal-background:var(--color-code)] [--terminal-cursor:var(--color-code-foreground)] [--terminal-foreground:var(--color-code-foreground)] [--terminal-selection-background:color-mix(in_oklab,var(--color-code-foreground)_20%,transparent)]">
