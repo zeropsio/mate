@@ -1,7 +1,12 @@
 import { personMenu } from "@t3tools/client-runtime/zerops/projectPeople";
 import { expect, it } from "vite-plus/test";
 
-import { draftChoose, draftView, type DraftInput } from "./projects/accessDraft.logic.ts";
+import {
+  draftChoose,
+  draftView,
+  searchEnterPick,
+  type DraftInput,
+} from "./projects/accessDraft.logic.ts";
 
 const MEMBERS = (
   [
@@ -51,4 +56,13 @@ it("MN-DRAFTEND: A new project's access offers Remove access only for someone ad
   expect(
     removed.kind === "people" && removed.people.some((person) => person.key === "cu-sal"),
   ).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/projects/accessDraft.logic.ts | return shown.find((candidate) => ticked[candidate.clientUserId] === undefined)?.clientUserId; → return shown[0]?.clientUserId;
+it("MN-SEARCH-ENTER: Enter in Add people's search gives Read to the first person found who is not given access yet, and to nobody when all found are; breaks: a second Enter takes back the level the first gave", () => {
+  const found = [{ clientUserId: "cu-rex" }, { clientUserId: "cu-sal" }];
+  expect(searchEnterPick(found, {})).toBe("cu-rex");
+  expect(searchEnterPick(found, { "cu-rex": "full" })).toBe("cu-sal");
+  expect(searchEnterPick(found, { "cu-rex": "read", "cu-sal": "read" })).toBeUndefined();
+  expect(searchEnterPick([], {})).toBeUndefined();
 });

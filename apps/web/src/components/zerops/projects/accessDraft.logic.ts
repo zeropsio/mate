@@ -298,6 +298,17 @@ export function draftReach(
     : { who: `${people} from the ${organization}`, rest: " organization can access it." };
 }
 
+/**
+ * Whom Enter in *Add people*'s search gives Read: the first person found not given access yet, or
+ * nobody. Enter there never sends the form around it.
+ */
+export function searchEnterPick(
+  shown: ReadonlyArray<{ readonly clientUserId: string }>,
+  ticked: Readonly<Record<string, unknown>>,
+): string | undefined {
+  return shown.find((candidate) => ticked[candidate.clientUserId] === undefined)?.clientUserId;
+}
+
 /** How many people's grant differs between two drafts. */
 function draftChangeCount(
   from: ReadonlyArray<ProjectGrant>,

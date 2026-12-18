@@ -18,6 +18,7 @@ import { SectionHeader } from "../../ui/section";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../../ui/input-group";
 import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
 import { PersonAvatar } from "../primitives";
+import { searchEnterPick } from "./accessDraft.logic";
 import {
   matches,
   ProjectAccessChips,
@@ -185,6 +186,14 @@ function AddPeopleCard({
           aria-label="Search people"
           autoFocus
           onChange={(event) => setQuery(event.currentTarget.value)}
+          // Enter here never sends the form around the card (Create): it gives the first found
+          // person not yet given access Read, or does nothing.
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            const first = searchEnterPick(shown, ticked);
+            if (first !== undefined) pick(first, "read");
+          }}
           placeholder="Search by name or email"
           type="search"
           value={query}
