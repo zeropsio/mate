@@ -294,7 +294,7 @@ export function changeSheetVerdict(
   const repo = changeHoldRepo(change) ?? "";
   const freeing = changeGithubFree(change);
   const ladder = delivery?.ladder;
-  const revising = workRevisionInProgress(change.standing, change.work);
+  const revising = workRevisionInProgress(change.standing);
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
     ladder,
     mateName,

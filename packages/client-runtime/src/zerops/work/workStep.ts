@@ -510,7 +510,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     prompt === undefined
       ? []
       : [offered("ask-mate-work", prompt.label, { kind: "prompt", prompt: prompt.prompt })];
-  const revising = workRevisionInProgress(standing, { ...row, mine: own });
+  const revising = workRevisionInProgress(standing);
   const writes =
     detail === undefined || look === undefined || watcher
       ? []
