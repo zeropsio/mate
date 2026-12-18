@@ -861,7 +861,8 @@ function OpenCard({
   );
   return (
     <Card className="@container" data-change-card={model.at} picked={picked} variant="default">
-      <div className="grid min-w-0 gap-5 px-3 py-4 sm:px-4">
+      {/* A column, not a grid: the folded place's negative margin takes its gap back only here. */}
+      <div className="flex min-w-0 flex-col gap-5 px-3 py-4 sm:px-4">
         {/* What it is and where it stands: the stops hug the title. */}
         <div className="grid min-w-0 gap-2.5">
           <div className="flex min-w-0 items-start gap-2">
