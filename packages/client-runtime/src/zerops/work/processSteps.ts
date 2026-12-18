@@ -17,6 +17,7 @@ import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
+import type { ClashTurn } from "./workStep.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   PLACE_WORDS,
@@ -376,10 +377,10 @@ export type WorkProcess = {
    */
   readonly maySendBack?: true | undefined;
   /**
-   * Git judges its head clashes with main, and who is on it (`clashMover`): its Mate bringing main
-   * in, or the people HQ hands it to. Accept stays possible.
+   * Git judges its head clashes with main, and whose turn it is (`clashTurn`): its Mate bringing
+   * main in, or yet to take HQ's notice, the people HQ hands it to, or nobody. Accept stays possible.
    */
-  readonly clashes?: "mate" | "people" | undefined;
+  readonly clashes?: ClashTurn | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */

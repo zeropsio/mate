@@ -25,6 +25,7 @@ import {
   WORK_ASK_PRESSES,
   previewCheckRuns,
   workBuildFailed,
+  type ClashTurn,
   type WorkStep,
   type WorkStepPress,
 } from "./workStep.ts";
@@ -641,8 +642,8 @@ export interface WorkChangeFacts {
   readonly mayTryAgain?: boolean | undefined;
   /** HQ offers the reader Send back on it, "Ask ‹Mate› to change it" (`may`). */
   readonly maySendBack?: boolean | undefined;
-  /** Its head clashes with main (`copyStanding`), and who is on it (`clashMover`). */
-  readonly clashes?: "mate" | "people" | undefined;
+  /** Its head clashes with main (`copyStanding`), and whose turn it is (`clashTurn`). */
+  readonly clashes?: ClashTurn | undefined;
   /** HQ offers the reader Stop on its open build (`may`). */
   readonly mayStop?: boolean | undefined;
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */

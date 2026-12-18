@@ -110,14 +110,28 @@ export function copyStanding(change: {
 }
 
 /**
- * Who is on a change's clash with main, by HQ's next move (HQ's protocol, _A current conflict_):
- * its Mate while that move is its `merge-main`; else the people HQ hands it to, as its `next` and
- * `asks` say, or nobody. The one reading every surface that says a clash takes.
+ * Whose turn a change's clash with main is, by HQ's next move (HQ's protocol, _A current
+ * conflict_): its Mate's while that move is its `merge-main`, `mate-away` while HQ's notice of it
+ * still waits for the Mate to take it; the people HQ names for the move; else nobody's. The one
+ * reading every surface that says a clash takes.
  */
-export function clashMover(change: {
+export type ClashTurn = "mate" | "mate-away" | "people" | "nobody";
+
+export function clashTurn(change: {
   readonly next?: Pick<NonNullable<HqChange["next"]>, "who" | "move"> | null | undefined;
-}): "mate" | "people" {
-  return change.next?.who === "mate" && change.next.move === "merge-main" ? "mate" : "people";
+  readonly standing?:
+    | { readonly change?: { readonly kind: string; readonly notice?: string } | null | undefined }
+    | null
+    | undefined;
+}): ClashTurn {
+  const who = change.next?.who;
+  if (who === "mate" && change.next?.move === "merge-main") {
+    const side = change.standing?.change;
+    return side?.kind === "conflict" && side.notice === "waiting" ? "mate-away" : "mate";
+  }
+  return (Array.isArray(who) && who.length > 0) || who === "mergers" || who === "structure-writers"
+    ? "people"
+    : "nobody";
 }
 
 export const WORK_ASK_PRESSES = {
@@ -910,7 +924,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     return cell(
       "C8",
       {
-        taken: clashMover(evidence ?? {}) === "mate",
+        clashTurn: clashTurn(evidence ?? {}),
         watcher: watcher || (!own && ask === undefined),
         owner: row.holderOwner,
         ...(clashWith === undefined ? {} : { clashWith }),

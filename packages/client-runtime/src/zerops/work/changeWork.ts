@@ -35,7 +35,7 @@ import {
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
 import type { DraftWork } from "./turnSubject.ts";
 import {
-  clashMover,
+  clashTurn,
   copyStanding,
   previewFailedRepo,
   previewFailureReason,
@@ -232,7 +232,7 @@ export function changeWorkProcess(
     mayDrop: presses.includes("drop"),
     mayTryAgain: presses.includes("try-again"),
     maySendBack: presses.includes("send-back"),
-    ...(copyStanding(change).clashes === true ? { clashes: clashMover(change) } : {}),
+    ...(copyStanding(change).clashes === true ? { clashes: clashTurn(change) } : {}),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     changing,

@@ -246,6 +246,8 @@ export const CHANGE_CARD_WORDS = {
   /** Git judges its head clashes with main: its Mate brings main in. */
   clashes: "Clashes with main",
   clashFixing: (mate: string) => `Clashes with main · ${mate} is fixing it`,
+  /** HQ told its Mate of the clash, which has yet to take it: offline, or not yet read. */
+  clashNotTaken: (mate: string) => `${mate} hasn’t picked it up yet`,
   /** The part of its preview that did not build, on the folded row: its tile says it on the card. */
   didNotBuild: (part: string) => `${part} didn’t build`,
   /** A merged change's way to its release: the first Production's, or the next release's review. */
@@ -1037,7 +1039,7 @@ export function changeCard(
     // Its Mate changes it, or repairs its clash with main as HQ's next move: HQ's ask waits for it.
     mateAtIt:
       (process.at === "draft" && process.changing === true && process.hold === undefined) ||
-      (process.clashes === "mate" &&
+      ((process.clashes === "mate" || process.clashes === "mate-away") &&
         (process.at === "draft" || process.at === "checking" || process.at === "checked")),
   };
 }
@@ -1070,7 +1072,8 @@ function cardSays(
     };
   }
   if (process.clashes === undefined) return model;
-  const repairs = process.clashes === "mate";
+  const repairs = process.clashes === "mate" || process.clashes === "mate-away";
+  const away = process.clashes === "mate-away";
   if (
     repairs &&
     process.at === "draft" &&
@@ -1084,11 +1087,14 @@ function cardSays(
     repairs &&
     (process.at === "checking" || (process.at === "checked" && process.merging !== true))
   ) {
-    const clash = {
-      flag: CHANGE_CARD_WORDS.clashes,
-      said: CHANGE_CARD_WORDS.fixing(mate).word,
-      working: true,
-    } as const;
+    // HQ's notice still waits for its Mate: its face at rest, not yet on it.
+    const clash = away
+      ? { flag: CHANGE_CARD_WORDS.clashes, said: CHANGE_CARD_WORDS.clashNotTaken(mate) }
+      : ({
+          flag: CHANGE_CARD_WORDS.clashes,
+          said: CHANGE_CARD_WORDS.fixing(mate).word,
+          working: true,
+        } as const);
     return {
       ...model,
       line: clash,

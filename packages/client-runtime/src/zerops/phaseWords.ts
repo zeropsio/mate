@@ -809,6 +809,8 @@ interface CellEvidence {
   /** The repository whose `main` moved under the accepted version's check (HQ's standing `repo`). */
   readonly moved?: string | undefined;
   readonly taken?: boolean | undefined;
+  /** Whose turn a clash with main is (`clashTurn`). */
+  readonly clashTurn?: "mate" | "mate-away" | "people" | "nobody" | undefined;
   readonly checksFailed?: boolean | undefined;
   /** The required GitHub checks HQ names as not passed (C6): failed, and running or unreported. */
   readonly required?:
@@ -1025,16 +1027,24 @@ export const WORK_CELLS = {
           `Someone pushed to its branch on GitHub. Ask ${mate} to bring that work in; it comes back as a new version to accept.`,
         )
       : running("sending to GitHub", "Mate brings GitHub in step before merging."),
-  C8: ({ mate, owner, taken, watcher, clashWith }) => {
+  C8: ({ mate, owner, clashTurn, watcher, clashWith }) => {
     const clash = clashWith === undefined ? "main" : `#${String(clashWith)}`;
-    return taken
-      ? running(`clashes with ${clash}`, `${mate} is bringing main in.`)
-      : quiet(
-          `clashes with ${clash}`,
+    const word = `clashes with ${clash}`;
+    switch (clashTurn) {
+      case "mate":
+        return running(word, `${mate} is bringing main in.`);
+      case "mate-away":
+        return running(word, `${mate} brings main in once it picks this up.`);
+      case "people":
+        return quiet(
+          word,
           watcher
             ? `It clashes with ${clash}. ${owner ?? "Its owner"} reviews it.`
             : `It clashes with ${clash}, and ${mate} isn’t bringing main in. Review it.`,
         );
+      default:
+        return quiet(word, `It clashes with ${clash}.`);
+    }
   },
   C9: ({ reason, refusedIn, mergedIn, notTriedIn, unknownIn }) =>
     failed(

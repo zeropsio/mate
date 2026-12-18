@@ -2002,7 +2002,7 @@ const clashCard = (...args: Parameters<typeof cardFrom>) => {
   return { line, presses, mateAtIt, waits };
 };
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |   return change.next?.who === "mate" && change.next.move === "merge-main" ? "mate" : "people"; →   return "mate";
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (who === "mate" && change.next?.move === "merge-main") { → if (who === "mate" || change.next?.move === "review") {
 it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, its face working and nobody asked, only while HQ's next move is the Mate's merge-main; where HQ hands it to a person it says the clash beside that person's press and mark, and a ready Draft that clashes keeps its author's Accept and mark beside the clash; breaks: a person HQ asks to review a clash reads that the Mate is fixing it and is never asked, or a clash goes unsaid", () => {
   const conflict = standingLiterals.conflictAuthor;
   expect(clashCard({ ...conflict, next: { who: "mate", move: "merge-main" } }, "dana")).toEqual({
@@ -2122,4 +2122,23 @@ it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did n
     undefined,
     "busy",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return side?.kind === "conflict" && side.notice === "waiting" ? "mate-away" : "mate"; → return "mate";
+it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Mate to take it says the Mate has yet to pick it up, its face at rest and nobody asked; a clash HQ names nobody for says only that it clashes, asking nobody to review it; breaks: an offline Mate reads as fixing a clash it never received, or the card tells a reader to review what HQ asked of nobody", () => {
+  const conflict = standingLiterals.conflictWaiting;
+  expect(clashCard(conflict, "dana")).toEqual({
+    line: { flag: CHANGE_CARD_WORDS.clashes, said: CHANGE_CARD_WORDS.clashNotTaken("Lark") },
+    presses: [],
+    mateAtIt: true,
+    waits: false,
+  });
+  const unnamed = { ...standingLiterals.conflictMerger, next: null };
+  const standingReader = { mateName: "Lark", userId: "sam", person: () => "Dana" };
+  const change = {
+    ...navigationStandingLiteral(15, "Opening hours", unnamed),
+    authorUserId: "dana",
+  };
+  expect(changeWorkStep(change, standingReader).explain).toBe("It clashes with main.");
+  expect(clashCard(unnamed, "sam")).toMatchObject({ mateAtIt: false, waits: false });
 });

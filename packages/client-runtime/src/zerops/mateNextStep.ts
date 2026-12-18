@@ -52,7 +52,7 @@ import {
 } from "./standingTable.ts";
 import {
   changeWorkStep,
-  clashMover,
+  clashTurn,
   type WorkChangeEvidence,
   type WorkStep,
 } from "./work/workStep.ts";
@@ -503,7 +503,7 @@ function standingSheetWords(
         case CLASHES_WITH_MAIN: {
           // Who is on the clash is HQ's next move: its Mate bringing main in, else whom HQ asks.
           const on =
-            clashMover(change) === "mate"
+            clashTurn(change) === "mate"
               ? `${mateName} is fixing it`
               : asks
                 ? undefined
