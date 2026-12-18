@@ -1,5 +1,6 @@
 import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
 import { useClientSettings } from "~/hooks/useSettings";
+import { cn } from "~/lib/utils";
 import { useMateRecovery } from "~/zerops/useMateRecovery";
 import { useHqMateRefusal } from "~/zerops/useHqMateRefusal";
 import {
@@ -1299,21 +1300,19 @@ function ExistingMateComingPage({
             <ConversationFooterStandIn draft={draft} />
           ) : null
         }
+        bar={chiefRegistration === null && keyRefusedView === null ? standInBar : null}
         header={
-          <>
-            <MateComingHeader
-              arriving={shown !== undefined && opening.kind === "link"}
-              mate={{
-                ...mate,
-                name: chiefRegistration === null ? mate.name : (project?.name ?? mate.name),
-                projectUrl: projectUnavailable ? undefined : mate.projectUrl,
-                connected: stageAwake,
-                chief: isChief,
-              }}
-              standsIn={standsInComposer ? { subject: standInSubject } : null}
-            />
-            {chiefRegistration === null && keyRefusedView === null ? standInBar : null}
-          </>
+          <MateComingHeader
+            arriving={shown !== undefined && opening.kind === "link"}
+            mate={{
+              ...mate,
+              name: chiefRegistration === null ? mate.name : (project?.name ?? mate.name),
+              projectUrl: projectUnavailable ? undefined : mate.projectUrl,
+              connected: stageAwake,
+              chief: isChief,
+            }}
+            standsIn={standsInComposer ? { subject: standInSubject } : null}
+          />
         }
       >
         {chiefRegistration ?? keyRefusedView ?? (
@@ -1350,11 +1349,18 @@ function ExistingMateComingPage({
  */
 export function MateComingFrame({
   header,
+  bar = null,
   composer = null,
   panel = null,
   children,
 }: {
   readonly header: ReactNode;
+  /**
+   * Its Mate's app bar standing in (`MateAppBarStandIn`): then the header is the bar alone, across
+   * it with its conversation's padding (`ChatView`), so the pill stands from the first frame where
+   * the conversation's header draws it.
+   */
+  readonly bar?: ReactNode;
   /** What stands where its conversation's composer will (`ConversationFooterStandIn`). */
   readonly composer?: ReactNode;
   /**
@@ -1372,10 +1378,13 @@ export function MateComingFrame({
           data-zerops-surface="mate-coming-page"
         >
           <WorkspacePageHeader
-            className="relative bg-toolbar text-toolbar-foreground"
+            className={cn(
+              "relative bg-toolbar text-toolbar-foreground",
+              bar !== null && "pr-(--workspace-bar-end) pl-(--workspace-bar-start)",
+            )}
             data-chat-header
           >
-            {header}
+            {bar ?? header}
           </WorkspacePageHeader>
           <div className="relative flex min-h-0 flex-1 flex-col">
             {children}

@@ -150,23 +150,25 @@ function MateLinkStageOf({
   // The header's bar holds its own controls from the first frame, whoever lives here; an open
   // panel's stand-in carries them itself (`useConversationPanelStandIn`).
   const opens = failure === null && stageOpens(voice);
+  // A Mate's bar is its header alone, as in its conversation: no corner toggles over it (`ChatView`).
+  const bar =
+    known === null || known.chief === true ? null : (
+      <MateAppBarStandIn environmentId={environmentId} mate={known} watching={watching} />
+    );
   const header = (
     <>
       {mate === null ? null : <MateComingHeader besidePanel={panel !== null} mate={mate} />}
-      {known === null || known.chief === true ? null : (
-        <MateAppBarStandIn environmentId={environmentId} mate={known} watching={watching} />
-      )}
       {panel === null && opens ? <HeaderControlsStandIn /> : null}
     </>
   );
   if (failure !== null)
     return (
-      <MateComingFrame composer={composer} header={header} panel={panel}>
+      <MateComingFrame bar={bar} composer={composer} header={header} panel={panel}>
         <MateDetailFailure mate={mate} message={failure.message} again={again} />
       </MateComingFrame>
     );
   return (
-    <MateComingFrame composer={composer} header={header} panel={panel}>
+    <MateComingFrame bar={bar} composer={composer} header={header} panel={panel}>
       {stageOpens(voice) ? (
         <ConversationOpeningStage
           ready={false}
