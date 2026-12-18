@@ -8,6 +8,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
+import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
@@ -1172,31 +1173,42 @@ it.effect(
     }),
 );
 
+/** A random source whose every draw is `draw`, so a case picks the supervisor's retry jitter. */
+const drawing = (draw: number): Random.Random => ({
+  nextDoubleUnsafe: () => draw,
+  nextIntUnsafe: () => 0,
+});
+
 // witness: packages/client-runtime/src/data/streamMachine.ts | : (state.failedBefore ?? 0) + 1; → : 0;
 it.effect(
   "AD-DROPLOOP: A socket that answers HQ's navigation and drops every time is tried again on the growing backoff, and the menu hears HQ unavailable instead of waiting on it",
   () =>
     Effect.gen(function* () {
-      const { store, fixture, link, fiber } = yield* opened("v9");
-      let answered = 0;
-      for (let tick = 0; tick < 600; tick++) {
-        if (fixture.opens() > answered) {
-          answered = fixture.opens();
-          yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
-          yield* settle;
-          yield* fixture.drop({ outcome: "transient", message: "HQ's stream closed (1006)." });
-          yield* settle;
-        }
-        yield* TestClock.adjust("100 millis");
-        yield* settle;
-      }
-      // A minute of sockets that each opened, answered and dropped: 1+2+4+8+16+32 s apart at most.
-      expect(fixture.opens()).toBeLessThanOrEqual(8);
-      const navigation = hqNavigation.derive(readsOfState(store.state()), "v9");
-      expect(navigation.capped).toBe(true);
+      // The jitter at both ends of its range: the shortest delays open the most sockets, the
+      // longest reach the cap last (the seventh drop, 1+2+4+8+16+32 s after the first).
+      for (const draw of [0, 0.999]) {
+        yield* Effect.gen(function* () {
+          const { store, fixture, link, fiber } = yield* opened("v9");
+          let answered = 0;
+          for (let tick = 0; tick < 700; tick++) {
+            if (fixture.opens() > answered) {
+              answered = fixture.opens();
+              yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
+              yield* settle;
+              yield* fixture.drop({ outcome: "transient", message: "HQ's stream closed (1006)." });
+              yield* settle;
+            }
+            yield* TestClock.adjust("100 millis");
+            yield* settle;
+          }
+          expect(fixture.opens(), `jitter ${draw}`).toBeLessThanOrEqual(8);
+          const navigation = hqNavigation.derive(readsOfState(store.state()), "v9");
+          expect(navigation.capped, `jitter ${draw}`).toBe(true);
 
-      link.stop();
-      yield* Fiber.interrupt(fiber);
+          link.stop();
+          yield* Fiber.interrupt(fiber);
+        }).pipe(Effect.provideService(Random.Random, drawing(draw)));
+      }
     }),
 );
 
