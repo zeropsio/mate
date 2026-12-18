@@ -40,7 +40,7 @@ const addresses = [draft, production];
 const page = "/admin?view=orders#today";
 
 // witness: apps/web/src/components/zerops/mateBrowser/linkOpening.ts | return { kind: "browser", place, url, ...(copy === undefined ? {} : { copy }) }; → return { kind: "browser", place, url: place.url, ...(copy === undefined ? {} : { copy }) };
-it("LO-DRAFTPATH: A chat link to a page of a Draft opens the one browser at that page, its query and fragment kept, naming the copy it served; breaks: the Draft opens at its root, or in a pane of its own", () => {
+it("MB-DRAFTPATH: A chat link to a page of a Draft opens the one browser at that page, its query and fragment kept, naming the copy it served; breaks: the Draft opens at its root, or in a pane of its own", () => {
   expect(linkOpening(addresses, `${draft.url}${page}`)).toEqual({
     kind: "browser",
     place: draft,
@@ -50,7 +50,7 @@ it("LO-DRAFTPATH: A chat link to a page of a Draft opens the one browser at that
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/linkOpening.ts | if (!browserShows(addresses, url)) return { kind: "new-tab", place, url }; → if (!browserShows(addresses, url)) return { kind: "new-tab", place, url: place.url };
-it("LO-PRODTAB: A chat link to a page of Production opens a new tab at that page, never the browser beside the chat; a link to no address of the application is an ordinary link; breaks: Production opens framed, or at its root", () => {
+it("MB-PRODTAB: A chat link to a page of Production opens a new tab at that page, never the browser beside the chat; a link to no address of the application is an ordinary link; breaks: Production opens framed, or at its root", () => {
   expect(linkOpening(addresses, `${production.url}${page}`)).toEqual({
     kind: "new-tab",
     place: production,
@@ -60,7 +60,7 @@ it("LO-PRODTAB: A chat link to a page of Production opens a new tab at that page
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (explicit !== undefined && copy !== undefined && !servesCopy(explicit, copy)) → if (explicit !== undefined && copy !== undefined && false)
-it("LO-COPYMOVED: The browser opened on a Draft's copy shows it while its host serves that copy, and says the Draft no longer runs there once the host serves another change or the same change anew; breaks: a tab opened on #8 shows #9's Draft after the host is leased again", () => {
+it("MB-COPYMOVED: The browser opened on a Draft's copy shows it while its host serves that copy, and says the Draft no longer runs there once the host serves another change or the same change anew; breaks: a tab opened on #8 shows #9's Draft after the host is leased again", () => {
   const copy = { number: 8, acquiredAt };
   expect(browserView([draft], draft.host, "ready", { kind: "application" }, copy)).toEqual({
     kind: "target",
