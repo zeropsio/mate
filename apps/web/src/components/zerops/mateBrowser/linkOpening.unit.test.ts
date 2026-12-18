@@ -60,7 +60,7 @@ it("LO-PRODTAB: A chat link to a page of Production opens a new tab at that page
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (explicit !== undefined && copy !== undefined && !servesCopy(explicit, copy)) → if (explicit !== undefined && copy !== undefined && false)
-it("MB-COPYMOVED: The browser opened on a Draft's copy shows it while its host serves that copy, and says the Draft no longer runs there once the host serves another change or the same change anew; breaks: a tab opened on #8 shows #9's Draft after the host is leased again", () => {
+it("LO-COPYMOVED: The browser opened on a Draft's copy shows it while its host serves that copy, and says the Draft no longer runs there once the host serves another change or the same change anew; breaks: a tab opened on #8 shows #9's Draft after the host is leased again", () => {
   const copy = { number: 8, acquiredAt };
   expect(browserView([draft], draft.host, "ready", { kind: "application" }, copy)).toEqual({
     kind: "target",
