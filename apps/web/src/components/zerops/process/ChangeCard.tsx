@@ -133,10 +133,11 @@ export interface ChangeCardProps {
   /** A press under way: its stop breathes and the presses wait. */
   readonly pressing?: boolean | undefined;
   /**
-   * Why a press of an act cannot be sent now, where it cannot (`changePressState`): it stands
-   * disabled and the card says why, so a press is enabled exactly when it can be sent.
+   * Whether a press of an act cannot be sent now (`changePressState`): it stands disabled, so a
+   * press is enabled exactly when it can be sent. The card says nothing of why: words about a
+   * press come only after a press (`said`), never a line that comes and goes as HQ is read.
    */
-  readonly heldOf?: ((act: ProcessAct) => string | undefined) | undefined;
+  readonly heldOf?: ((act: ProcessAct) => boolean) | undefined;
   /** What came of the reader's last press (`changePressSaid`), said on the card until the next. */
   readonly said?: PressSaid | undefined;
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
@@ -456,8 +457,8 @@ function MinimisedCard({
   const press = picked || leads ? undefined : model.rowPress;
   const crewPress =
     picked || !leads ? undefined : crew.presses.find((candidate) => candidate.look === "primary");
-  const held = press === undefined ? undefined : heldOf?.(press.act);
-  const line = said ?? (held === undefined ? undefined : { line: held, failed: false });
+  const held = press !== undefined && heldOf?.(press.act) === true;
+  const line = said;
   const tone = crew?.failed === true ? "failed" : glyphTone(model.tone);
   const yours = leads ? crew.waits : waits === true && mayWait(model);
   return (
@@ -543,7 +544,7 @@ function MinimisedCard({
             <TooltipTrigger
               render={
                 <Button
-                  disabled={pressing || held !== undefined}
+                  disabled={pressing || held}
                   onClick={() => onPress(press.act)}
                   size="xs"
                   variant={press.look === "quiet" ? "ghost" : press.look}
@@ -820,17 +821,13 @@ function OpenCard({
   const [place, setPlace] = useState(model.links);
   if (model.links !== undefined && model.links !== place) setPlace(model.links);
   const piecesShown = crew !== undefined && (pieces ?? crew.unfolds);
-  const held = leads
-    ? undefined
-    : model.presses.map((press) => heldOf?.(press.act)).find((why) => why !== undefined);
-  const line = said ?? (held === undefined ? undefined : { line: held, failed: false });
   // What waits on the reader stands as their own part under the crew's line, before its pieces:
   // their move, their answer and its presses, and what their last press said.
   const turn = leads && crew.waits;
   const hasNext =
     (leads &&
       (crewHasWords(crew) || (!turn && (crew.reply !== null || crew.presses.length > 0)))) ||
-    (!turn && line !== undefined) ||
+    (!turn && said !== undefined) ||
     (!leads && model.line !== undefined && run === undefined) ||
     (!leads && model.relation !== undefined) ||
     (!leads && model.mainFailed !== undefined) ||
@@ -859,7 +856,7 @@ function OpenCard({
     crew !== undefined && crew.lineUp === null && (crew.seats.length > 0 || crew.end !== null);
   const yours = !turn ? null : (
     <CrewTurn actions={crewActions} crew={crew}>
-      {line === undefined ? null : <PressLine said={line} />}
+      {said === undefined ? null : <PressLine said={said} />}
     </CrewTurn>
   );
   return (
@@ -1012,7 +1009,7 @@ function OpenCard({
                 )}
               </div>
             )}
-            {turn || line === undefined ? null : <PressLine said={line} />}
+            {turn || said === undefined ? null : <PressLine said={said} />}
           </div>
         )}
       </div>
@@ -1130,11 +1127,11 @@ function CardPresses({
   readonly names: ReadonlyArray<string>;
   readonly number: number | undefined;
   readonly disabled: boolean;
-  readonly heldOf?: ((act: ProcessAct) => string | undefined) | undefined;
+  readonly heldOf?: ((act: ProcessAct) => boolean) | undefined;
   readonly onHover: (press: ChangeCardPress | undefined) => void;
   readonly onPress: (press: ChangeCardPress) => void;
 }) {
-  const heldPress = (press: ChangeCardPress) => disabled || heldOf?.(press.act) !== undefined;
+  const heldPress = (press: ChangeCardPress) => disabled || heldOf?.(press.act) === true;
   const destinations = presses.filter((press) => press.toward !== undefined);
   const [lead] = destinations;
   const pathPress = (press: ChangeCardPress) => (

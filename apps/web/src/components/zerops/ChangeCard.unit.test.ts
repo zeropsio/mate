@@ -81,3 +81,34 @@ it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the ca
     container.remove();
   }
 });
+
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |   const line = said; →   const line = said ?? (held ? { line: "Reading it from HQ…", failed: false } : undefined);
+it("MN-HELDQUIET: A card whose presses are held while HQ is read, reconnected or moves on keeps every element, class and word it has when they can be sent, open or folded, its presses only disabled; breaks: a card grows a line about a press nobody pressed and shrinks again a moment later, the folded row 50 to 70 px", async () => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const drawn = async (state: string) => {
+    await act(() => root.render(stateElement(changeCardFlow, state)));
+    const card = container.querySelector("[data-change-card]");
+    if (card === null) throw new Error(`the ${state} state draws no card`);
+    return {
+      layout: layout(card),
+      held: [...card.querySelectorAll("button")]
+        .filter((press) => press.textContent.trim() === "Accept")
+        .map((press) => press.disabled),
+    };
+  };
+  try {
+    const open = { sent: await drawn("ready"), held: await drawn("ready-held") };
+    const folded = { sent: await drawn("minimised-ready"), held: await drawn("minimised-held") };
+    expect({
+      open: [open.held.layout, open.sent.held, open.held.held],
+      folded: [folded.held.layout, folded.sent.held, folded.held.held],
+    }).toEqual({
+      open: [open.sent.layout, [false], [true]],
+      folded: [folded.sent.layout, [false], [true]],
+    });
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+  }
+});

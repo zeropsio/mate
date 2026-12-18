@@ -35,6 +35,8 @@ interface CardState {
   readonly opens?: boolean;
   /** Its side panel is open. */
   readonly picked?: boolean;
+  /** Its presses cannot be sent yet: HQ's record of it is still read. */
+  readonly held?: boolean;
 }
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
@@ -174,8 +176,10 @@ function cardProps({
   minimised = false,
   making,
   picked = false,
+  held = false,
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
+    heldOf: held ? () => true : undefined,
     facts: making === undefined ? given : { ...given, number: undefined },
     knownBy: making?.knownBy,
     minimised,
@@ -690,6 +694,8 @@ export default defineFlow(states, {
       minimised: true,
     },
     "minimised-ready": { process: ready, minimised: true },
+    "minimised-held": { process: ready, minimised: true, held: true },
+    "ready-held": { process: ready, held: true },
     "minimised-at-work": { process: atWork, minimised: true },
     picked: { process: ready, picked: true },
     "minimised-picked": { process: ready, minimised: true, picked: true },

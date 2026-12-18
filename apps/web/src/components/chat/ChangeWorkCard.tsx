@@ -278,11 +278,9 @@ function useChangePresses({
   };
   // An HQ act's press is enabled exactly when it can be sent (`changePressState`): held, it
   // stands disabled with its reason, never a press that opens the sheet instead or does nothing.
-  const heldOf = (act: ProcessPress["act"]) => {
-    if (CARD_PRESSES[act] === undefined) return undefined;
-    const state = operation.stateOf(writeOf(act) !== undefined);
-    return state.kind === "held" ? state.why : undefined;
-  };
+  const heldOf = (act: ProcessPress["act"]) =>
+    CARD_PRESSES[act] !== undefined &&
+    operation.stateOf(writeOf(act) !== undefined).kind === "held";
   const write = (act: ProcessPress["act"]) => {
     const action = writeOf(act);
     if (action === undefined || operation.stateOf(true).kind !== "ready") return;
