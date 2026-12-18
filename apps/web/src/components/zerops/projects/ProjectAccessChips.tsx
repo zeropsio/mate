@@ -334,6 +334,8 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
           <PersonAvatar name={person.name} picture={person.avatarUrl} size={20} />
         </span>
       }
+      // 36 px a row: the list reads as one column, denser than the kit's 44 px rows.
+      className="min-h-9 py-1"
       render={<li />}
       size="sm"
       title={

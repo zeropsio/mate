@@ -45,7 +45,6 @@ import {
 } from "./ZeropsEnvironmentCreationDialog.logic";
 import { newProjectButton, regionPlace } from "./ZeropsNewProjectForm.logic";
 import { Text } from "~/components/ui/text";
-import { Card } from "~/components/ui/card";
 
 /** What the form hands over: the project's name, its first Mate's, and the Mate's face. */
 export interface NewProjectChoice {
@@ -408,16 +407,14 @@ export function NewProjectLocation({
           );
         })}
       </RadioGroup>
-      <Card className="mt-2" size="sm" variant="inset">
-        <Text
-          className="m-0 flex items-center justify-center gap-2"
-          render={<p />}
-          variant="description"
-        >
-          <InfoIcon aria-hidden className="size-4 shrink-0" />
-          Selected region can't be changed later.
-        </Text>
-      </Card>
+      <Text
+        className="m-0 mt-2 flex items-center justify-center gap-2 py-2"
+        render={<p />}
+        variant="description"
+      >
+        <InfoIcon aria-hidden className="size-4 shrink-0" />
+        Selected region can't be changed later.
+      </Text>
     </div>
   );
 }

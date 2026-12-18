@@ -111,8 +111,8 @@ function ringAngle(side: "left" | "right", index: number, count: number): number
 /**
  * A ring's measures: its stage, the face at full size and how far the options stand out from
  * the middle (each option's seat: `PickerRow`). `page` is New project's Mate step (a 264 × 250 stage,
- * the face 200 px, 60 % of it open, options 34 px); `dialog` is the add-Mate dialog (200 × 189,
- * the face 152 px, keeping two thirds of it open so the ring has air, options 26 px);
+ * the face 200 px, 60 % of it open, options 34 px); `dialog` is the add-Mate dialog (256 × 242,
+ * the face 165 px, keeping 85 % of it open, options 26 px);
  * `stage` is an account's first run (320 × 303, the face 173 px and the same size open, so opening
  * the ring moves nothing; options 45 px).
  */
@@ -124,10 +124,10 @@ const RING = {
     radius: 112,
   },
   dialog: {
-    stage: "h-47.25 w-50",
-    face: "group-data-open/ring:scale-66",
-    hero: "size-38",
-    radius: 84,
+    stage: "h-60.5 w-64",
+    face: "group-data-open/ring:scale-85",
+    hero: "size-41.25",
+    radius: 112,
   },
   stage: {
     stage: "h-75.75 w-80",

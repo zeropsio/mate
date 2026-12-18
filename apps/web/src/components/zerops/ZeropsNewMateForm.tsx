@@ -1,9 +1,9 @@
 /**
  * The New Mate dialog: who the new Mate is, as the New project page's Mate step asks it
- * (`ZeropsNewProjectPage`, pen.dev v4WZU): its face big, wearing the first run's pencil, which opens
- * the colours and shapes as a ring around it (`MateFaceRing`) with a die rolling a new face and name,
- * its name, typed in place (`MateNameText`), and
- * Add. *Mate access & persona setup* opens how it works with its person (`NewMatePersona`) and who can
+ * (`ZeropsNewProjectPage`, pen.dev v4WZU): its face big, wearing the first run's pencil, its name, and
+ * Add. The pencil opens the Mate's edit, as on the first run: the colours and shapes as a ring around
+ * the face (`MateFaceRing`) with a die rolling a new face and name, the name typed in place
+ * (`MateNameText`), and *Save changes* or *Cancel*, which puts the Mate back as it was. *Mate access & persona setup* opens how it works with its person (`NewMatePersona`) and who can
  * work with it, under the rest, the dialog scrolling down to them. Everything else is decided for them. The Mate gets its own copy of the project
  * with the project's recipe deployed (the tier read from the group repo's `main`), runs its agent,
  * and is called what the project calls its Mates (`proposedEnvironmentName`). A project with no
@@ -24,7 +24,7 @@ import type { MatePersona } from "@t3tools/contracts";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { CheckIcon, ChevronDownIcon, PencilIcon, DicesIcon } from "lucide-react";
+import { ChevronDownIcon, PencilIcon, DicesIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -233,8 +233,38 @@ export function ZeropsNewMateForm({
 
   // *Mate access & persona setup* open: the persona and who can work with it, under the Mate.
   const [options, setOptions] = useState(false);
-  // The pencil pressed: the colours and shapes stand as a ring around the face.
-  const [styling, setStyling] = useState(false);
+  // While the Mate is edited (the pencil pressed): who it was, which Cancel puts back.
+  const [heldMate, setHeldMate] = useState<{
+    readonly typed: string | null;
+    readonly proposal: string;
+    readonly heldName: string;
+    readonly picked: typeof picked;
+  } | null>(null);
+  const styling = heldMate !== null;
+  const mateName = useRef<HTMLInputElement>(null);
+  // The edit opens on the name, ready to type, where a keyboard is at hand: a frame later, once the
+  // dialog has put back the focus the pressed pencil took with it.
+  useEffect(() => {
+    if (!styling || !window.matchMedia("(pointer: fine)").matches) return;
+    const frame = requestAnimationFrame(() => mateName.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [styling]);
+  const edit = () => {
+    setOptions(false);
+    setHeldMate({ typed, proposal, heldName, picked });
+  };
+  const save = () => {
+    if (bot !== "" && !shuffle.rolling) setHeldMate(null);
+  };
+  const cancel = () => {
+    if (heldMate === null) return;
+    setTyped(heldMate.typed);
+    setProposal(heldMate.proposal);
+    setHeldName(heldMate.heldName);
+    setPicked(heldMate.picked);
+    setPressedFor(null);
+    setHeldMate(null);
+  };
   const optionsRoom = useOptionsGlide(options);
   const shuffle = useMateShuffle({
     name: bot,
@@ -263,7 +293,8 @@ export function ZeropsNewMateForm({
       data-zerops-surface="new-mate-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!shuffle.rolling) press();
+        if (styling) save();
+        else if (!shuffle.rolling) press();
       }}
     >
       <DialogHeader>
@@ -306,10 +337,10 @@ export function ZeropsNewMateForm({
             inert={closed !== undefined}
           >
             {/* The face ring and the name, centred. As on the first run, the face wears its pencil;
-                pressed, the colours and shapes stand as a ring around it with the die under it, and
-                the pencil turns to a check that closes them. */}
-            <div className="relative flex flex-col items-center px-6 pb-8">
-              <div className={cn("relative my-3", styling && "z-1")}>
+                pressed, the Mate is edited: the colours and shapes stand as a ring around it with
+                the die under it, and the name takes its underline. */}
+            <div className="flex flex-col items-center px-6 pb-6">
+              <div className={cn("relative", styling ? "z-1 my-2" : "-my-6")}>
                 <MateFaceRing
                   face={face}
                   onPickShape={(shape) => {
@@ -335,39 +366,40 @@ export function ZeropsNewMateForm({
                       <DicesIcon aria-hidden />
                     </Button>
                   </span>
-                ) : null}
-              </div>
-              {/* The Mate's name, at the headline's size, cut to one line. */}
-              <p className="m-0 max-w-full truncate text-display tracking-tight text-foreground">
-                <MateNameText
-                  describedBy={`${id}-line`}
-                  invalid={refused !== undefined}
-                  onValueChange={name}
-                  value={botName}
-                />
-              </p>
-              {/* On the face's corner: the open ring draws the face smaller, so it follows. It comes after
-                the name, so the dialog still opens on the name, ready to type. */}
-              <span
-                className={cn(
-                  "absolute z-2 grid rounded-full bg-background/60 p-1 transition-[top,left] duration-200 ease-out-strong motion-reduce:transition-none",
-                  styling ? "top-29 left-[calc(50%+10px)]" : "top-[134.5px] left-[calc(50%+28px)]",
+                ) : (
+                  // On the face's lower right, as on the first run.
+                  <span className="absolute top-[calc(50%+34px)] left-[calc(50%+34px)] grid rounded-full bg-background/60 p-1">
+                    <Button
+                      aria-label={`Edit ${bot === "" ? "the Mate" : bot}`}
+                      onClick={edit}
+                      shape="round"
+                      size="icon-md"
+                      type="button"
+                      variant="secondary"
+                    >
+                      <PencilIcon aria-hidden />
+                    </Button>
+                  </span>
                 )}
-              >
-                <Button
-                  aria-expanded={styling}
-                  aria-label={styling ? "Done" : `Edit ${bot === "" ? "the Mate" : bot}`}
-                  onClick={() => {
-                    setStyling(!styling);
-                  }}
-                  shape="round"
-                  size="icon-md"
-                  type="button"
-                  variant="secondary"
-                >
-                  {styling ? <CheckIcon aria-hidden /> : <PencilIcon aria-hidden />}
-                </Button>
-              </span>
+              </div>
+              {/* The Mate's name, at the headline's size, cut to one line; typed while edited. */}
+              {styling ? (
+                <div className="mt-4 max-w-full border-b border-border px-0.5 pb-1.5">
+                  <p className="m-0 max-w-full truncate text-display tracking-tight text-foreground">
+                    <MateNameText
+                      describedBy={`${id}-line`}
+                      inputRef={mateName}
+                      invalid={refused !== undefined}
+                      onValueChange={name}
+                      value={botName}
+                    />
+                  </p>
+                </div>
+              ) : (
+                <p className="m-0 mt-4 max-w-full truncate text-display tracking-tight text-foreground">
+                  {bot}
+                </p>
+              )}
             </div>
             {/* The options open as a glide, the dialog growing with them (`useOptionsGlide`),
                 their words fading in behind it. */}
@@ -388,13 +420,35 @@ export function ZeropsNewMateForm({
               </div>
             </div>
             {/* Inset to the press's 24 px, as the options are. */}
-            {forecast === undefined ? null : (
+            {forecast === undefined || styling ? null : (
               <div className="mx-[calc(24px-(100cqw-100%)/2)]">{forecast}</div>
             )}
           </div>
         </div>
       </div>
-      {closed === undefined ? (
+      {closed === undefined && styling ? (
+        <div className="flex flex-col gap-2.5 px-6 py-4">
+          <Button
+            className="w-full"
+            disabled={bot === "" || shuffle.rolling}
+            size="lg"
+            type="submit"
+          >
+            Save changes
+          </Button>
+          <PressLine className="text-center empty:-mt-2.5" id={`${id}-line`} refusal={refused} />
+          <Button
+            className="w-full"
+            disabled={shuffle.rolling}
+            onClick={cancel}
+            size="lg"
+            type="button"
+            variant="ghost-muted"
+          >
+            Cancel
+          </Button>
+        </div>
+      ) : closed === undefined ? (
         // The line saying what Add does over the press, a rule above while the options show.
         <>
           {options ? <Separator /> : null}
@@ -420,7 +474,6 @@ export function ZeropsNewMateForm({
               aria-expanded={options}
               className="w-full"
               onClick={() => {
-                setStyling(false);
                 setOptions(!options);
               }}
               size="lg"
