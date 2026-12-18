@@ -1225,7 +1225,6 @@ function ReleaseSheet(props: {
           {stepsShown && changesShown ? <Separator /> : null}
           {changesShown ? props.children : null}
           {slides ? props.needs : null}
-          {props.alone !== undefined ? null : foot}
           {slides || outcome.kind === "releasing" ? (
             <ReleaseSlide
               beside={slides ? props.beside : null}
@@ -1238,6 +1237,8 @@ function ReleaseSheet(props: {
               tag={props.tag}
             />
           ) : null}
+          {/* Under the slide: what it says (the version's field once asked for) is set below it. */}
+          {props.alone !== undefined ? null : foot}
         </div>
       </ReleaseCardFrame>
     );
