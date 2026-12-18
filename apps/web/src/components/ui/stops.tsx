@@ -433,13 +433,25 @@ export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
  * top-end edge of the glyph it holds, cut out of `--mark-ground` like every corner dot. The glyph
  * under it keeps its phase's ink and shape; where the work waits on someone else, or on nobody,
  * nothing is drawn. The menu row, the pill, the Board row, the chat card's stop and Settings › Mates
- * say the wait with this mark.
+ * say the wait with this mark. `loud` draws it larger and red, for the app bar's tasks press, the one
+ * place it has to be seen from across the screen.
  */
-function WaitsOnYou({ children }: { readonly children: ReactNode }) {
+function WaitsOnYou({
+  children,
+  loud = false,
+}: {
+  readonly children: ReactNode;
+  readonly loud?: boolean;
+}) {
   return (
     <span className="relative inline-flex shrink-0" data-slot="waits-on-you">
       {children}
-      <Dot aria-label={NEEDS_YOU_WORD} corner="top-end" size="sm" tone="warning" />
+      <Dot
+        aria-label={NEEDS_YOU_WORD}
+        corner="top-end"
+        size={loud ? "md" : "sm"}
+        tone={loud ? "danger" : "warning"}
+      />
     </span>
   );
 }

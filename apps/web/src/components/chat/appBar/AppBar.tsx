@@ -521,7 +521,7 @@ export function AppBarView({
               variant="secondary"
             >
               {waits ? (
-                <WaitsOnYou>
+                <WaitsOnYou loud>
                   <SquareKanbanIcon aria-hidden="true" />
                 </WaitsOnYou>
               ) : (
