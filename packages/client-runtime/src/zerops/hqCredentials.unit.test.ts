@@ -65,6 +65,7 @@ it("ZV99: HQ's door, creating or deleting a birth, a Mate's hand-over, a Continu
     readonly bearer: string | null;
   }> = [];
   const api = makeHqApi({
+    reloadRequired: () => {},
     address: ADDRESS,
     orgId: ORG,
     openSocket: noSocket,
@@ -139,6 +140,7 @@ it("ZV100: HQ's door is handed the person's Zerops access token with its expiry,
   const signedInAt = clock;
   const doorBodies: unknown[] = [];
   const api = makeHqApi({
+    reloadRequired: () => {},
     address: ADDRESS,
     orgId: ORG,
     now: () => clock,
@@ -187,6 +189,7 @@ it("ZV189: HQ's door is told the client's build at each sign-in and each renewal
     let clock = Date.parse("2026-11-04T08:00:00.000Z");
     const doorBodies: unknown[] = [];
     const api = makeHqApi({
+      reloadRequired: () => {},
       address: ADDRESS,
       orgId: ORG,
       ...(input === undefined ? {} : { clientBuild: input }),
@@ -351,6 +354,7 @@ it("ZV103: A Git password is issued, listed and revoked through the person's ses
   };
   const calls: Array<{ readonly url: string; readonly init: RequestInit | undefined }> = [];
   const api = makeHqApi({
+    reloadRequired: () => {},
     address: ADDRESS,
     orgId: ORG,
     openSocket: noSocket,
@@ -391,6 +395,7 @@ function sentTo(token = "person-token") {
     readonly body: string;
   }> = [];
   const api = makeHqApi({
+    reloadRequired: () => {},
     address: ADDRESS,
     orgId: ORG,
     openSocket: noSocket,

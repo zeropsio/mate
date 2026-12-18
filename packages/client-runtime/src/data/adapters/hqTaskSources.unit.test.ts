@@ -284,6 +284,7 @@ it("AD145: A chapter naming a task the Board's read does not hold reads that tas
   // HQ as S20a states it: the detail reads `review` for a done task with an open change only to a
   // reader that says `with=review`; an id the application holds no task for is `task_not_found`.
   const api = makeHqApi({
+    reloadRequired: () => {},
     address: "https://hq.invalid",
     orgId: APP.orgId,
     fetch: (input) => {

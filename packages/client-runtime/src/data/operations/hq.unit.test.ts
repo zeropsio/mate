@@ -91,6 +91,7 @@ function afterHqLoss(kind: "restarting" | "unreachable") {
 
 function hqDoor(answer: NonNullable<Parameters<typeof makeHqApi>[0]["fetch"]>) {
   return makeHqApi({
+    reloadRequired: () => {},
     orgId: ORG,
     address: "https://hq.example",
     now: () => 0,

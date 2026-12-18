@@ -92,6 +92,7 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/projectOrderPreference.ts",
   // Own-action records: what this browser itself did or owes, never a copy of a source's answer.
   "apps/web/src/lib/backgroundActivityReporter.ts",
+  "apps/web/src/lib/newVersion.ts",
   "apps/web/src/lib/staleChunk.ts",
   // What each conversation's agent was told its production and stage answer on, as digests: what
   // this browser said, never the addresses a source answered.

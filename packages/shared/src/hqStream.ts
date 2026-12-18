@@ -61,8 +61,16 @@ const HqZeropsRefusedResponse = Schema.Struct({
 type HqZeropsRefusedResponse = typeof HqZeropsRefusedResponse.Type;
 export const HQ_STREAM_REFUSED_CLOSE = { code: 4403, reason: "zerops refused" } as const;
 
+/**
+ * HQ serves no socket of this client's wire generation any more (`zeropsio/mate-hq:spec/live.md`
+ * "Close codes"): the page must load the build HQ serves, never reconnect.
+ */
+export const HQ_STREAM_RELOAD_CLOSE = { code: 4426, reason: "reload required" } as const;
+
 /** Client adapters handle session renewal separately; other transport endings preserve facts. */
 export const hqStreamCloseFailure = (code: number) => {
+  if (code === HQ_STREAM_RELOAD_CLOSE.code)
+    return { code: "reload_required", disposition: "reload-required" } as const;
   if (code === HQ_STREAM_REFUSED_CLOSE.code)
     return { code: HQ_ZEROPS_REFUSED.code, disposition: "refused" } as const;
   if (code === 4401) return { code: "session_ended", disposition: "session-ended" } as const;

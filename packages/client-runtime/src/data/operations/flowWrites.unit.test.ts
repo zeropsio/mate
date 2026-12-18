@@ -439,6 +439,7 @@ function changeOperations(
   if (protocol !== null) declareProtocol(store, protocol);
   const expiresAt = "2026-11-29T10:00:00Z";
   const api = makeHqApi({
+    reloadRequired: () => {},
     orgId: ORG,
     address: "https://hq.example",
     now: () => Date.parse("2026-11-28T10:00:00Z"),

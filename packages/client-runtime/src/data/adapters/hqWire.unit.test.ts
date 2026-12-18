@@ -23,6 +23,7 @@ const hqAnswering = (
   observe: (url: string, init: RequestInit | undefined) => void = () => {},
 ) =>
   makeHqApi({
+    reloadRequired: () => {},
     address: "https://hq.invalid",
     orgId: "org",
     fetch: (url, init) => {
@@ -175,6 +176,7 @@ it("AD91: The web failure request sends its kind, any project and client build, 
   const requests: Array<{ url: string; method: string | undefined; body: unknown }> = [];
   const api = (clientBuild?: string, status = 204, hasSession = true) =>
     makeHqApi({
+      reloadRequired: () => {},
       address: "https://hq.invalid",
       orgId: "org",
       ...(clientBuild === undefined ? {} : { clientBuild }),
@@ -323,6 +325,50 @@ it.effect(
       yield* settle;
       expect(closed).toBe(true);
       expect(yield* Effect.flip(Fiber.join(segment))).toMatchObject({ outcome: "transient" });
+    }),
+);
+
+// witness: packages/shared/src/hqStream.ts | if (code === HQ_STREAM_RELOAD_CLOSE.code) → if (code === -1)
+it.effect(
+  "AD-RELOAD: The structure socket names the web's wire generation, and HQ's reload-required close asks the page to reload once and refuses the stream rather than reconnecting; breaks: an older tab HQ no longer serves reconnects in a loop and never loads the build HQ serves",
+  () =>
+    Effect.gen(function* () {
+      const urls: Array<string> = [];
+      let reloads = 0;
+      const api = makeHqApi({
+        reloadRequired: () => {
+          reloads += 1;
+        },
+        address: "https://hq.invalid",
+        orgId: "org",
+        fetch: () => Promise.resolve(Response.json({ ticket: "t 1", expiresIn: 60 })),
+        accessToken: () => Promise.resolve({ token: "person", expiresAt: "2099-01-01T00:00:00Z" }),
+        openSocket: (url, on) => {
+          urls.push(url);
+          queueMicrotask(() => {
+            on.open();
+            on.close(4426);
+          });
+          return { send: () => {}, close: () => {} };
+        },
+        now: () => 0,
+        kept: {
+          read: () => ({ token: "session", expiresAtMs: Number.MAX_SAFE_INTEGER }),
+          keep: () => {},
+          forget: () => {},
+        },
+      });
+      const failure = yield* Effect.flip(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { messages } = yield* makeHqWire(api).open(Effect.void);
+            yield* Stream.runDrain(messages);
+          }),
+        ),
+      );
+      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?ticket=t%201&wire=1"]);
+      expect(reloads).toBe(1);
+      expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "reload_required" });
     }),
 );
 

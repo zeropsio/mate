@@ -15,6 +15,7 @@ function modesSetup(respond: (path: string) => Response) {
   const writes: Array<{ path: string; method: string | undefined; body: unknown }> = [];
   const expiresAt = "2026-11-29T10:00:00Z";
   const api = makeHqApi({
+    reloadRequired: () => {},
     orgId: target.orgId,
     address: "https://hq.example",
     now: () => Date.parse("2026-11-28T10:00:00Z"),

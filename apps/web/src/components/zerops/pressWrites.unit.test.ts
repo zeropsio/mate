@@ -35,6 +35,7 @@ it("MN140: Adding a Mate from a tier sends its recipe revision and none of the t
   const expiresAt = "2099-01-01T00:00:00.000Z";
   const writes: unknown[] = [];
   const api = makeHqApi({
+    reloadRequired: () => {},
     orgId: "org-1",
     address: "https://hq.example",
     accessToken: async () => ({ token: "person-token", expiresAt }),

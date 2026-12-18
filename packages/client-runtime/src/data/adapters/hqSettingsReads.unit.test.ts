@@ -14,6 +14,7 @@ import { makeSettingsReads } from "./hqSettingsReads.ts";
 
 const hqAnswering = (status: number, body: unknown) =>
   makeHqApi({
+    reloadRequired: () => {},
     address: "https://hq.invalid",
     orgId: "org",
     fetch: () => Promise.resolve(Response.json(body, { status })),

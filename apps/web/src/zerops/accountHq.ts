@@ -32,6 +32,7 @@ import { hqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
 import { mateTicketAhead } from "@t3tools/client-runtime/data/mateTicketAhead";
 import { endHqSession, keptHqSessions } from "./keptSessions";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
+import { reloadForWire } from "~/lib/newVersion";
 
 /**
  * The HQ this build names (`VITE_HQ_ORIGIN`): clients take HQ's origin from their configuration
@@ -79,6 +80,7 @@ export function accountHqApi(
   const api = makeBrowserHqApi({
     address: hq.address,
     clientBuild: import.meta.env.APP_BUILD,
+    reloadRequired: reloadForWire,
     kept: {
       read: () => {
         if (!isCurrent()) throw hqAccountChanged();

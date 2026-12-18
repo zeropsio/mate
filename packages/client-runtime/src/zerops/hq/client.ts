@@ -92,6 +92,7 @@ import {
 } from "@t3tools/shared/hqRelease";
 import type { HqOffers } from "@t3tools/shared/hqOffers";
 import {
+  HQ_STREAM_RELOAD_CLOSE,
   HqWriteCommit,
   type HqCurrentWork,
   type HqHiddenEnvironment,
@@ -101,6 +102,7 @@ import {
   type HqNavigationIntake,
   type HqNavigationMateTask,
 } from "@t3tools/shared/hqStream";
+import { hqStructureSocketUrl } from "./structureSocket.ts";
 import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools/shared/hqMergers";
 import {
   type HqDropDeletesBranch,
@@ -1960,6 +1962,12 @@ export function makeHqApi(input: {
   readonly now?: () => number;
   readonly openSocket: OpenHqSocket;
   /**
+   * HQ closed a structure socket `reload required` (`HQ_STREAM_RELOAD_CLOSE`): it serves this
+   * client's wire generation no more. The client loads the build HQ serves; the stream refuses
+   * meanwhile and never reconnects (`classifyHqClose`).
+   */
+  readonly reloadRequired: () => void;
+  /**
    * A stream the page opened for this organization's HQ before this client existed (a reload's
    * boot entry): the first `openScopeSocket` takes it in place of a ticket and a socket, if it
    * was opened with the session this client holds.
@@ -2345,6 +2353,7 @@ export function makeHqApi(input: {
         message: on.message,
         close: (code: number) => {
           if (code === HQ_SESSION_ENDED_CLOSE && held !== null && token !== null) drop(held, token);
+          if (code === HQ_STREAM_RELOAD_CLOSE.code) input.reloadRequired();
           on.close(code);
         },
       });
@@ -2374,8 +2383,7 @@ export function makeHqApi(input: {
       const held = session;
       const token = held === null ? null : await held;
       signal.throwIfAborted();
-      const url = `${origin.replace(/^http/u, "ws")}/api/structure/ws?ticket=${encodeURIComponent(ticket)}`;
-      return input.openSocket(url, heard(held, token));
+      return input.openSocket(hqStructureSocketUrl(origin, ticket), heard(held, token));
     },
     createBirth: async (birth) =>
       readCreatedBirth(

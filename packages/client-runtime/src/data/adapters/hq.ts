@@ -137,6 +137,13 @@ export function classifyHqClose(code: number): StreamFault {
         code: failure.code,
         message: "Zerops refused HQ's access. Check HQ's access in Platform, then try again.",
       };
+    case "reload-required":
+      // HQ's client asked the page to load the build HQ serves; this one is never served again.
+      return {
+        outcome: "definitive-refusal",
+        code: failure.code,
+        message: "A new version is out. Reload to use it.",
+      };
     case "session-ended":
       // The API already forgets this session. The next ticket enters its door; a close code
       // proves only that this session ended, never that a newly authenticated read is denied.

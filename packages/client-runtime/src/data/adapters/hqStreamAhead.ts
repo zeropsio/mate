@@ -22,8 +22,8 @@
  * kept session, and opens that Mate's socket at the address the app's attempt will dial
  * (`mateTicketAhead.ts`).
  *
- * Imports only `mateTicketAhead.ts` and the Mate's socket address (`mateSocketAddress.ts`), which
- * load nothing: the boot entry is these few lines, run ahead of the app's bundle. The keys and
+ * Imports only `mateTicketAhead.ts`, the Mate's socket address (`mateSocketAddress.ts`) and HQ's
+ * (`zerops/hq/structureSocket.ts`), which load nothing: the boot entry is these few lines, run ahead of the app's bundle. The keys and
  * shapes it reads are their owners' (`zerops/session.ts`, `zerops/account/session.ts`,
  * `zerops/keptSessions.ts`, and the web's `accountLifetime.ts` and `accountHq.ts`); the web's test
  * writes through those owners and reads through this.
@@ -34,6 +34,7 @@
 import type { HqStreamRequest } from "@t3tools/shared/hqStream";
 import { clientPresentationMetadata } from "../../connection/clientPresentation.ts";
 import { zeropsMateSocketAddress } from "../../connection/mateSocketAddress.ts";
+import { hqStructureSocketUrl } from "../../zerops/hq/structureSocket.ts";
 import { openMateTicketAhead, releaseMateTicketAhead } from "./mateTicketAhead.ts";
 
 /** A socket as HQ's client holds one. */
@@ -187,9 +188,7 @@ export function makeHqStreamAhead(hqOrigin: string, host: StreamAheadHost): Open
     // An answer nobody waits for opens nothing.
     if (asking.signal.aborted) return "no-ticket";
     if (typeof ticket !== "string" || ticket === "") return "no-ticket";
-    const made = host.openSocket(
-      `${address.replace(/^http/u, "ws")}/api/structure/ws?ticket=${encodeURIComponent(ticket)}`,
-    );
+    const made = host.openSocket(hqStructureSocketUrl(address, ticket));
     made.addEventListener("open", () => {
       made.send(NAVIGATION_ASKED);
       tell((on) => on.open());

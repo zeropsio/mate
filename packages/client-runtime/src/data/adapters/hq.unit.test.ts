@@ -241,6 +241,7 @@ it.effect(
       };
       const crossed: Record<string, number> = {};
       const api = makeHqApi({
+        reloadRequired: () => {},
         orgId,
         address: "https://hq.example",
         now: () => at,
@@ -693,6 +694,7 @@ it.effect(
         const ack = Promise.withResolvers<Response>();
         const expiresAt = "2026-11-29T10:00:00Z";
         const api = makeHqApi({
+          reloadRequired: () => {},
           orgId,
           address: "https://hq.example",
           now: () => Date.parse("2026-11-28T10:00:00Z"),

@@ -1,0 +1,19 @@
+/**
+ * The address of HQ's structure socket (`zeropsio/mate-hq:spec/live.md`), shared by HQ's client and
+ * the boot entry's stream opened ahead (`hqStreamAhead.ts`). Imports nothing, so the boot entry
+ * stays small.
+ *
+ * @module zerops/hq/structureSocket
+ */
+
+/**
+ * The wire generation this client speaks, sent as the socket's `wire`. Raised with a change to the
+ * wire that older clients cannot read. HQ closes a socket below its lowest served generation
+ * `4426` (`HQ_STREAM_RELOAD_CLOSE`), and raises that generation only once the web of the new one
+ * is live, so the reload it asks for lands on a web it serves.
+ */
+export const HQ_WIRE_GENERATION = 1;
+
+/** The structure socket's address for a ticket HQ minted at `origin`. */
+export const hqStructureSocketUrl = (origin: string, ticket: string): string =>
+  `${origin.replace(/^http/u, "ws")}/api/structure/ws?ticket=${encodeURIComponent(ticket)}&wire=${HQ_WIRE_GENERATION}`;
