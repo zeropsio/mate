@@ -74,7 +74,6 @@ function appOf(value: HqApp): HqApp {
     contents: held,
     newWorkStart: _newWorkStart,
     dropDeletesBranch: _dropDeletesBranch,
-    previewsFollowMain: _previewsFollowMain,
     ...app
   } = value as HqApp & {
     readonly environments?: unknown;

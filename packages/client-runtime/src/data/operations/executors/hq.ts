@@ -115,7 +115,6 @@ export type HqWrites = Pick<
   | "setMergers"
   | "setNewWorkStart"
   | "setDropDeletesBranch"
-  | "setPreviewsFollowMain"
   | "setOutsideProduction"
   | "recordReveal"
   | "repoRemoteViaApp"
@@ -1198,11 +1197,7 @@ export function makeHqExecutor(ports: {
             affected: [{ family: "hqApp", id: intent.appId }],
           };
         }
-        if (
-          intent.kind === "set-new-work-start" ||
-          intent.kind === "set-drop-deletes-branch" ||
-          intent.kind === "set-previews-follow-main"
-        ) {
+        if (intent.kind === "set-new-work-start" || intent.kind === "set-drop-deletes-branch") {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
             return yield* Effect.fail<StreamFault>({
@@ -1217,10 +1212,6 @@ export function makeHqExecutor(ports: {
                 case "set-drop-deletes-branch":
                   return {
                     dropDeletesBranch: await api.setDropDeletesBranch(intent.appId, intent.value),
-                  };
-                case "set-previews-follow-main":
-                  return {
-                    previewsFollowMain: await api.setPreviewsFollowMain(intent.appId, intent.value),
                   };
               }
             },
