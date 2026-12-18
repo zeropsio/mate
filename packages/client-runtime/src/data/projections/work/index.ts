@@ -515,6 +515,7 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
         runs,
         heads,
         { groupId: appId, mateProjectId: projectId },
+        appCalledParts(read, orgId, appId),
         read.derived(mateStageOf, { projectId }),
       );
       const sites = sitesWithBuilds(read, part.sites, {

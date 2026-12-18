@@ -500,15 +500,17 @@ export function cardLinksLead(
 /**
  * A Mate's main's previews, where the next release runs in a project with no Stage: one tile per
  * part, each judged against main's head as a change's part is against its copy, so it opens only
- * while it runs main. Its Drafts' dev copies, its crewmates' copies and its changes' previews are
- * work in progress, each its change's card's to open. None where its runs report names no main's
- * preview.
+ * while it runs main, the entry part before the parts it calls (`calledParts`), as a place's doors
+ * stand. Its Drafts' dev copies, its crewmates' copies and its changes' previews are work in
+ * progress, each its change's card's to open. None where its runs report names no main's preview.
  */
 export function mateMainSites(
   runs: ReadonlyArray<HqRun> | undefined,
   /** Each repository's `main` head as HQ records it, by the repository's name. */
   mainHeads: ReadonlyMap<string, string>,
   place: PartPlace,
+  /** The parts another part calls (`calledParts`): each stands after its callers. */
+  called: ReadonlySet<string>,
   /** Its stage, where HQ names it: a held one is judged against its Update and says Behind main. */
   stage?: StageHold | undefined,
 ): ChangeSites | undefined {
@@ -531,7 +533,8 @@ export function mateMainSites(
     const held = part.words === CHANGE_SITES_WORDS.behindMain;
     if (part.address !== undefined || part.mark !== "running" || held) parts.push(part);
   }
-  return parts.length === 0 ? undefined : { place: "main", changed: parts, unchanged: [] };
+  if (parts.length === 0) return undefined;
+  return { place: "main", changed: callersFirst(parts, called, ({ name }) => name), unchanged: [] };
 }
 
 /**

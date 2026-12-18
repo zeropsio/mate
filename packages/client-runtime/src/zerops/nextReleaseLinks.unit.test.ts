@@ -191,6 +191,7 @@ it("ZV-SITES: Every main run of a Mate's runs report is a main's preview the nex
       ],
       new Map(),
       { groupId: "shop", mateProjectId: "lark" },
+      new Set(),
     );
   expect([ran("main"), ran("dev"), ran("preview")].map(({ runs, sites }) => [runs, sites])).toEqual(
     [

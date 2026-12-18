@@ -462,10 +462,11 @@ it("ZV-OPENSNOW: A change's part opens only where it runs the change's code now:
 });
 
 const mate = { groupId: "shop", mateProjectId: "mate" };
+const NONE_CALLED: ReadonlySet<string> = new Set();
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | if (run.slot !== "main") continue; → if (run.slot === "preview") continue;
 it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never its Drafts' dev copies or its changes' previews, which are each its change's card's to open; breaks: a Mate's stable links offer work in progress", () => {
-  const sites = mateMainSites(runs, new Map(), mate);
+  const sites = mateMainSites(runs, new Map(), mate, NONE_CALLED);
   expect([
     sites?.place,
     sites?.changed.map((part) => [part.name, part.mark, part.address?.host]),
@@ -481,15 +482,30 @@ it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never
       runs.filter(({ slot }) => slot !== "main"),
       new Map(),
       mate,
+      NONE_CALLED,
     ),
   ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   return { place: "main", changed: callersFirst(parts, called, ({ name }) => name), unchanged: [] }; →   return { place: "main", changed: parts, unchanged: [] };
+it("ZV-MAINENTRY: A Mate's main's previews stand with the entry part before the parts it calls, as a place's doors do; breaks: the next release's row lists the API before the page people open", () => {
+  const names = (called: ReadonlySet<string>) =>
+    mateMainSites(runs, new Map(), mate, called)?.changed.map(({ name }) => name);
+  expect([names(NONE_CALLED), names(new Set(["api"]))]).toEqual([
+    ["api", "web"],
+    ["web", "api"],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | return runStanding(run, runsMainSince(run, [mainHeads.get(run.repo)]) === false); → return runStanding(run, false);
 it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's head: one still on an older main is building, one whose build failed offers nothing to open; breaks: a Mate's stable link opens an older main's build while the new one builds", () => {
   const tile = (commit: string | null, state: HqRun["state"] = "running") => {
-    const part = mateMainSites([mainRun(commit, state)], new Map([["app", later]]), mate)
-      ?.changed[0];
+    const part = mateMainSites(
+      [mainRun(commit, state)],
+      new Map([["app", later]]),
+      mate,
+      NONE_CALLED,
+    )?.changed[0];
     return [part?.mark, part?.address !== undefined];
   };
   expect([tile(older), tile(later), tile(null), tile(later, "failed")]).toEqual([
@@ -507,8 +523,9 @@ it("ZV-STAGEHELD: A Mate's held main's preview is judged against the commit HQ n
     follows: false,
     repos: [{ repo: "app", target, behind }],
   });
-  const tile = (stage: Parameters<typeof mateMainSites>[3]) => {
-    const part = mateMainSites([mainRun(older, "running")], heads, mate, stage)?.changed[0];
+  const tile = (stage: Parameters<typeof mateMainSites>[4]) => {
+    const part = mateMainSites([mainRun(older, "running")], heads, mate, NONE_CALLED, stage)
+      ?.changed[0];
     return [part?.mark, part?.words, part?.address !== undefined];
   };
   expect([tile(undefined), tile(held(older, true)), tile(held(null, true))]).toEqual([
@@ -703,8 +720,8 @@ it("ZV-STAGEHELDTILE: A Mate's main's preview held behind main keeps its next re
   const stage = { follows: false, repos: [{ repo: "app", target: null, behind: true }] };
   const heads = new Map([["app", older]]);
   expect([
-    mateMainSites([quiet], heads, mate, stage)?.changed.map((part) => part.words),
-    mateMainSites([quiet], heads, mate),
+    mateMainSites([quiet], heads, mate, NONE_CALLED, stage)?.changed.map((part) => part.words),
+    mateMainSites([quiet], heads, mate, NONE_CALLED),
   ]).toEqual([["Behind main"], undefined]);
 });
 

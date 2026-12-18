@@ -176,11 +176,13 @@ export function mateNextRelease(
   /** Each repository's `main` head as HQ records it, by the repository's name. */
   mainHeads: ReadonlyMap<string, string>,
   place: { readonly groupId: string; readonly mateProjectId: string },
+  /** The parts another part calls (`calledParts`): each tile stands after its callers. */
+  called: ReadonlySet<string>,
   /** Its stage, where HQ names it (`mateMainSites`). */
   stage?: StageHold | undefined,
 ): MateNextRelease {
   return {
-    sites: mateMainSites(runs, mainHeads, place, stage),
+    sites: mateMainSites(runs, mainHeads, place, called, stage),
     failure: mainPreviewFailure(runs),
     runs: runs?.some(({ slot }) => slot === "main") === true,
   };
