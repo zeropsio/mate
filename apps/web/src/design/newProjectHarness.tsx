@@ -178,8 +178,9 @@ function Harness() {
             <ZeropsNewProjectPage
               onClose={() => undefined}
               input={{
-                access: (onChange, _mate, onOpen) => (
+                access: (onChange, _mate, onOpen, held) => (
                   <HarnessAccess
+                    held={held}
                     initial={CHOSEN[STATE] ?? []}
                     onOpen={onOpen}
                     onChange={onChange}

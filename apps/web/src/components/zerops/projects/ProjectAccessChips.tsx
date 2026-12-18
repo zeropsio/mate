@@ -74,7 +74,16 @@ export type ProjectAccessSlot = (
   /** The section shut: its people are said in one line (`draftReach`), what was chosen kept, and
    * pressing them opens it. */
   onOpen?: () => void,
+  /** What the person chose, held by the form: kept while the section is not drawn (the Mate's
+   * edit on the New project page), and given back when it is again. Absent, the section holds it. */
+  held?: AccessHeld,
 ) => ReactNode;
+
+/** The grants a person chose in a creation's access section, held above it; `null` before any. */
+export interface AccessHeld {
+  readonly chosen: ReadonlyArray<ProjectGrant> | null;
+  readonly choose: (list: ReadonlyArray<ProjectGrant>) => void;
+}
 
 /** A choice from a person's ···: a level, or the way out. */
 export type AccessChoice = GivenLevel | NonNullable<PersonChange["end"]>;

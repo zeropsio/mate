@@ -13,6 +13,7 @@ import {
   type DraftInput,
 } from "~/components/zerops/projects/accessDraft.logic";
 import { NewProjectAccess, NewProjectReach } from "~/components/zerops/projects/NewProjectAccess";
+import type { AccessHeld } from "~/components/zerops/projects/ProjectAccessChips";
 
 /** Twenty-one people: you, sixteen admins, one developer, and three who reach no project. */
 const PEOPLE = [
@@ -59,6 +60,7 @@ export function HarnessAccess({
   addLabel,
   onOpen,
   initial = [],
+  held,
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
@@ -67,8 +69,13 @@ export function HarnessAccess({
   readonly onOpen?: (() => void) | undefined;
   /** The grants chosen when it opens. */
   readonly initial?: ReadonlyArray<ProjectGrant>;
+  /** What was chosen, held by the form (`AccessHeld`), as the page's own section takes it. */
+  readonly held?: AccessHeld | undefined;
 }) {
-  const [list, setList] = useState<ReadonlyArray<ProjectGrant>>(initial);
+  const [own, setOwn] = useState<ReadonlyArray<ProjectGrant>>(initial);
+  const list = held?.chosen ?? own;
+  const setList = (next: (held: ReadonlyArray<ProjectGrant>) => ReadonlyArray<ProjectGrant>) =>
+    held === undefined ? setOwn(next) : held.choose(next(list));
   const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
   useEffect(() => onChange(list), [list, onChange]);
   if (onOpen !== undefined)

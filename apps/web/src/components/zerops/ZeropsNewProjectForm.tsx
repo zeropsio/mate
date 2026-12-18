@@ -19,7 +19,7 @@ import {
   Settings2Icon,
   ZapIcon,
 } from "lucide-react";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { cn } from "~/lib/utils";
@@ -36,7 +36,7 @@ import { MateNameText } from "./MateNameText";
 import { PressLine } from "./PressLine";
 import { ProjectNameProblem } from "./ProjectNameProblem";
 import { useMateShuffle, type MateShuffle } from "./useMateShuffle";
-import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
+import type { AccessHeld, ProjectAccessSlot } from "./projects/ProjectAccessChips";
 import {
   faceName,
   newMateFace,
@@ -145,6 +145,9 @@ export interface NewProjectForm {
   readonly held: boolean;
   readonly press: () => void;
   readonly setUserRoles: (roles: ReadonlyArray<ProjectGrant>) => void;
+  /** Who the person chose in *Project access*, kept here so the Mate's edit, which takes the
+   * section off the page, does not forget it. */
+  readonly accessHeld: AccessHeld;
 }
 
 /** The form's state; `nameField` is the project's name field, which a nameless Create focuses. */
@@ -164,6 +167,11 @@ export function useNewProjectForm(
   } = input;
   const [name, setName] = useState("");
   const [userRoles, setUserRoles] = useState<ReadonlyArray<ProjectGrant>>([]);
+  const [accessChosen, setAccessChosen] = useState<ReadonlyArray<ProjectGrant> | null>(null);
+  const accessHeld = useMemo(
+    () => ({ chosen: accessChosen, choose: setAccessChosen }),
+    [accessChosen],
+  );
   const [typed, setTyped] = useState<string | null>(null);
   const [proposal, setProposal] = useState(defaultBotName);
   // A new project has no recipe to wait on: only the name, new on the account.
@@ -315,6 +323,7 @@ export function useNewProjectForm(
     held,
     press,
     setUserRoles,
+    accessHeld,
   };
 }
 
@@ -612,7 +621,12 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
         )}
         {access === undefined ? null : (
           <div className={open ? undefined : "sm:whitespace-nowrap"}>
-            {access(form.setUserRoles, undefined, open ? undefined : openFromWords)}
+            {access(
+              form.setUserRoles,
+              undefined,
+              open ? undefined : openFromWords,
+              form.accessHeld,
+            )}
           </div>
         )}
       </div>

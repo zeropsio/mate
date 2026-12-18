@@ -304,7 +304,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     landed,
     form: {
       // A brand new app: its creator, and whom the organization's roles give it.
-      access: (onChange, _mate, onOpen) => (
+      access: (onChange, _mate, onOpen, held) => (
         <ProjectAccessDraft
           groupId={null}
           kind="mate"
@@ -312,6 +312,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
           look={onOpen === undefined ? "settings" : "line"}
           onOpen={onOpen}
           onChange={onChange}
+          held={held}
         />
       ),
       forecast:

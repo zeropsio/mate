@@ -73,6 +73,7 @@ import {
   AccessDraftFold,
   ProjectAccessChips,
   type AccessChoice,
+  type AccessHeld,
   type AccessPick,
 } from "./ProjectAccessChips";
 import { NewProjectAccess, NewProjectReach } from "./NewProjectAccess";
@@ -728,6 +729,7 @@ export function ProjectAccessDraft({
   look = "fold",
   addLabel,
   onOpen,
+  held,
 }: {
   /** The app it is made in; `null` for a brand new app. */
   readonly groupId: string | null;
@@ -743,10 +745,14 @@ export function ProjectAccessDraft({
   readonly addLabel?: string;
   /** The line look's press: opens the section. */
   readonly onOpen?: (() => void) | undefined;
+  /** What was chosen, held by the form above it (`AccessHeld`); absent, held here. */
+  readonly held?: AccessHeld | undefined;
 }) {
   const { base, input } = useDraftInput(groupId, kind);
   const organization = useZeropsSessionOptional()?.activeOrganization?.name ?? null;
-  const [chosen, setChosen] = useState<ReadonlyArray<ProjectGrant> | null>(null);
+  const [own, setOwn] = useState<ReadonlyArray<ProjectGrant> | null>(null);
+  const chosen = held === undefined ? own : held.chosen;
+  const setChosen = held === undefined ? setOwn : held.choose;
   const prefill = useMemo(() => draftPrefill(input), [input]);
   const list = chosen ?? prefill ?? NO_GRANTS;
   const view = useMemo(() => draftView({ ...input, list }), [input, list]);
