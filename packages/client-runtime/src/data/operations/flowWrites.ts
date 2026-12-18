@@ -389,10 +389,11 @@ export const isChangePress = (intent: { readonly kind: string }): intent is Chan
   CHANGE_PRESS_KINDS.some((kind) => kind === intent.kind);
 
 /**
- * A change press is reflected once the application's Work the account follows holds HQ's write:
- * its offers, which the card and the sheet press from, are then the write's, never the ones it
- * answered. It waits on nothing else: not the application's detail, whose build progress moves on
- * its own, and not a delivery to the Mate. A Work the account does not follow holds nothing back.
+ * A change press is reflected once the navigation and the application's Work the account follows
+ * both hold HQ's write: the card and the sheet draw the change's offers from the one and its stand
+ * from the other, so neither offers again what the write took away. It waits on nothing else: not
+ * the application's detail, whose build progress moves on its own, and not a delivery to the Mate.
+ * A scope the account does not follow holds nothing back.
  */
 function changeWorkReflected(
   read: ProjectionReads,
@@ -400,11 +401,12 @@ function changeWorkReflected(
   receipt: OperationReceipt,
 ): boolean {
   if (receipt.acceptance.kind !== "accepted") return false;
-  const work = (receipt.acceptance.committed ?? []).filter(
+  const followed = (receipt.acceptance.committed ?? []).filter(
     ({ scope }) =>
-      scope.kind === "app-work" && read.delivery(hqDeliveryKey(intent.orgId, scope)) !== undefined,
+      (scope.kind === "app-work" || scope.kind === "navigation") &&
+      read.delivery(hqDeliveryKey(intent.orgId, scope)) !== undefined,
   );
-  return committedReached(read, intent.orgId, work);
+  return committedReached(read, intent.orgId, followed);
 }
 
 const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKind> => ({

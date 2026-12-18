@@ -29,6 +29,7 @@ import {
 import { ORG } from "../__fixtures__/account.ts";
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
+import { hqAppsScope } from "../families/hqNavigation.ts";
 import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
@@ -644,6 +645,45 @@ function workAt(store: AccountStore, cursor: string) {
     removals: [],
   });
 }
+
+/** The organization's navigation the account follows, as HQ delivered it up to `cursor`. */
+function navigationAt(store: AccountStore, cursor: string) {
+  store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: [{ scope: hqAppsScope(ORG), generation: 0 }],
+    reset: false,
+    hq: { key: hqDeliveryKey(ORG, { kind: "navigation" }), cursor },
+    rows: [],
+    removals: [],
+  });
+}
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts |       (scope.kind === "app-work" || scope.kind === "navigation") && →       scope.kind === "app-work" &&
+it.effect(
+  "OP-PRESSOFFERS: A change press holds until both the navigation its offers come from and the Work its stand comes from hold HQ's write; breaks: a send-back ends while the card still offers the Merge HQ just withdrew",
+  () =>
+    Effect.gen(function* () {
+      const { status, body } = CHANGE_PRESSES.accept;
+      const committed = [
+        { scope: { kind: "app-work", appId: "shop" }, cursor: "7" },
+        { scope: { kind: "navigation" }, cursor: "4" },
+      ];
+      const store = makeAccountStore(AtomRegistry.make());
+      workAt(store, "6");
+      navigationAt(store, "3");
+      const operations = changeOperations(store, () =>
+        Response.json({ ...body, committed }, { status }),
+      );
+      const requestId = yield* operations.submit(pressIntents.accept);
+      const answer = () =>
+        changeReviewReceipt(operationProgress.derive(readsOfState(store.state()), requestId)).kind;
+      workAt(store, "7");
+      const workOnly = answer();
+      navigationAt(store, "4");
+      expect([workOnly, answer()]).toEqual(["pending", "read"]);
+    }),
+);
 
 // witness: packages/client-runtime/src/data/projections/operation.ts | kind.endsReflected === true && → false &&
 it.effect(
