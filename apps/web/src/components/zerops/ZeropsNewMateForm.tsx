@@ -250,7 +250,13 @@ export function ZeropsNewMateForm({
     return () => cancelAnimationFrame(frame);
   }, [styling]);
   const optionsRoom = useOptionsGlide(options);
-  const { form, hold } = useEditGlide(styling, optionsRoom);
+  const { form, hold, grown } = useEditGlide(styling, optionsRoom);
+  // The edit's own controls come once the dialog has grown to hold them, never cut off on the way.
+  const editShown = styling && grown;
+  const editFade = cn(
+    "transition-opacity duration-200 ease-out-strong motion-reduce:transition-none",
+    editShown ? undefined : "opacity-0",
+  );
   const edit = () => {
     hold();
     setOptions(false);
@@ -290,10 +296,8 @@ export function ZeropsNewMateForm({
   });
 
   return (
-    // As wide as the dialog, so its options can stand 24 px from the dialog's edges whatever
-    // the scrollbar's gutter takes (100cqw against the body's 100%).
     <form
-      className="@container flex min-h-0 flex-col"
+      className="flex min-h-0 flex-col"
       ref={form}
       data-options={options ? "" : undefined}
       data-zerops-surface="new-mate-form"
@@ -336,8 +340,8 @@ export function ZeropsNewMateForm({
         <div className="min-h-0 overflow-hidden">
           <div
             className={cn(
-              // The scrollbar the open options bring takes no width: nothing moves sideways.
-              "scrollbar-gutter-both max-h-full overflow-y-auto overscroll-contain transition-[opacity,visibility] ease-out-strong",
+              // It scrolls with no scrollbar drawn: none takes width, so nothing moves sideways.
+              "scrollbar-none max-h-full overflow-y-auto overscroll-contain transition-[opacity,visibility] ease-out-strong",
               closed === undefined ? "delay-100 duration-200" : "invisible opacity-0 duration-150",
             )}
             inert={closed !== undefined}
@@ -349,7 +353,12 @@ export function ZeropsNewMateForm({
               {/* The ring's room stands 41.5 px past the face each way: shut, the face sits 16 px under
                   the header and the name 12 px under it; open, the ring 16 px under the header and
                   the name 32 px under the ring. */}
-              <div className={cn("relative", styling ? "z-1 mt-4" : "-mt-[25.5px] -mb-[29.5px]")}>
+              <div
+                className={cn(
+                  "relative transition-[margin] duration-260 ease-in-out-strong motion-reduce:transition-none",
+                  styling ? "z-1 mt-4" : "-mt-[25.5px] -mb-[29.5px]",
+                )}
+              >
                 <MateFaceRing
                   face={face}
                   onPickShape={(shape) => {
@@ -358,11 +367,11 @@ export function ZeropsNewMateForm({
                   onPickTint={(tint) => {
                     setPicked((current) => ({ ...current, tint }));
                   }}
-                  open={styling}
+                  open={editShown}
                   size="dialog"
                 />
                 {styling ? (
-                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2">
+                  <span className={cn("absolute bottom-0 left-1/2 -translate-x-1/2", editFade)}>
                     <Button
                       aria-busy={shuffle.rolling || undefined}
                       aria-label="Shuffle"
@@ -393,7 +402,9 @@ export function ZeropsNewMateForm({
               </div>
               {/* The Mate's name, at the headline's size, cut to one line; typed while edited. */}
               {styling ? (
-                <div className="mt-8 max-w-full border-b border-border px-0.5 pb-1.5">
+                <div
+                  className={cn("mt-8 max-w-full border-b border-border px-0.5 pb-1.5", editFade)}
+                >
                   <p className="m-0 max-w-full truncate text-display tracking-tight text-foreground">
                     <MateNameText
                       describedBy={`${id}-line`}
@@ -412,7 +423,7 @@ export function ZeropsNewMateForm({
             </div>
             {/* Add and *More settings* under the Mate; the settings open under them, scrolled to. */}
             {closed === undefined && !styling ? (
-              <div className="mx-[calc(24px-(100cqw-100%)/2)] flex flex-col gap-2.5 pb-4">
+              <div className="mx-6 flex flex-col gap-2.5 pb-4">
                 <Button
                   aria-busy={waiting || undefined}
                   className="w-full"
@@ -461,7 +472,7 @@ export function ZeropsNewMateForm({
               <div className="min-h-0 overflow-hidden" inert={!options}>
                 {/* Where no one but its person can be given access (`draftSpeaks`), the access
                     section draws nothing, and the persona's rule goes with it: nothing follows it. */}
-                <div className="mx-[calc(24px-(100cqw-100%)/2)] pb-4 opacity-0 transition-opacity duration-200 ease-out-strong group-data-open/room:opacity-100 group-data-open/room:delay-200 group-data-open/room:duration-260 [&:not(:has([data-mate-access]>*))>section]:border-b-0">
+                <div className="mx-6 pb-4 opacity-0 transition-opacity duration-200 ease-out-strong group-data-open/room:opacity-100 group-data-open/room:delay-200 group-data-open/room:duration-260 [&:not(:has([data-mate-access]>*))>section]:border-b-0">
                   <NewMatePersona mate={bot} onChange={setPersona} persona={persona} />
                   {/* Who can work with it: 20 px under the persona's rule, its press 20 px under
                       its line. */}
@@ -474,14 +485,12 @@ export function ZeropsNewMateForm({
               </div>
             </div>
             {/* Inset to the press's 24 px, as the options are. */}
-            {forecast === undefined || styling ? null : (
-              <div className="mx-[calc(24px-(100cqw-100%)/2)]">{forecast}</div>
-            )}
+            {forecast === undefined || styling ? null : <div className="mx-6">{forecast}</div>}
           </div>
         </div>
       </div>
       {closed === undefined && styling ? (
-        <div className="flex flex-col gap-2.5 px-6 py-4">
+        <div className={cn("flex flex-col gap-2.5 px-6 py-4", editFade)}>
           <Button
             className="w-full"
             disabled={bot === "" || shuffle.rolling}
@@ -530,11 +539,13 @@ export function ZeropsNewMateForm({
 /**
  * Into the edit and back as one glide of the dialog's height, rather than a jump to the other
  * layout's: `hold` notes the height before the switch, and the form eases from it to its new one.
- * The options' room shuts on the way in, so the new height leaves it out.
+ * The options' room shuts on the way in, so the new height leaves it out. `grown` turns true once
+ * the dialog stands at the edit's height, for the edit's controls to come in after it.
  */
 function useEditGlide(styling: boolean, optionsRoom: RefObject<HTMLDivElement | null>) {
   const form = useRef<HTMLFormElement>(null);
   const from = useRef<number | null>(null);
+  const [grown, setGrown] = useState(styling);
   const hold = () => {
     from.current = form.current?.getBoundingClientRect().height ?? null;
   };
@@ -542,9 +553,16 @@ function useEditGlide(styling: boolean, optionsRoom: RefObject<HTMLDivElement | 
     const element = form.current;
     const start = from.current;
     from.current = null;
-    if (element === null || start === null || prefersReducedMotion()) return;
+    if (!styling) setGrown(false);
+    if (element === null || start === null || prefersReducedMotion()) {
+      if (styling) setGrown(true);
+      return;
+    }
     const end = element.getBoundingClientRect().height - (optionsRoom.current?.offsetHeight ?? 0);
-    if (Math.abs(end - start) < 1) return;
+    if (Math.abs(end - start) < 1) {
+      if (styling) setGrown(true);
+      return;
+    }
     element.style.overflow = "hidden";
     const glide = element.animate(
       [{ height: `${String(start)}px` }, { height: `${String(end)}px` }],
@@ -552,12 +570,13 @@ function useEditGlide(styling: boolean, optionsRoom: RefObject<HTMLDivElement | 
     );
     const settle = () => {
       element.style.overflow = "";
+      if (styling) setGrown(true);
     };
     glide.addEventListener("finish", settle);
     glide.addEventListener("cancel", settle);
     return () => glide.cancel();
   }, [styling, optionsRoom]);
-  return { form, hold };
+  return { form, hold, grown };
 }
 
 /**
