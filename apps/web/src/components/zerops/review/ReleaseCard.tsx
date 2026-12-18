@@ -111,7 +111,7 @@ export function ReleaseCardFrame({
 }) {
   return (
     <div className="flex max-h-(--available-height) w-full min-w-0 flex-col" data-release-card="">
-      <div className="relative flex shrink-0 items-center gap-3 px-5 pt-5 pb-4">
+      <div className="relative flex shrink-0 items-center gap-3 px-5 py-4">
         {live ? (
           <>
             <span aria-hidden="true" className="absolute inset-y-0 end-0 w-40" style={LIVE_DOTS} />
