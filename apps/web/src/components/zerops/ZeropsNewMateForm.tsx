@@ -250,9 +250,9 @@ export function ZeropsNewMateForm({
     return () => cancelAnimationFrame(frame);
   }, [styling]);
   const optionsRoom = useOptionsGlide(options);
-  const { form, seat, hold, grown } = useEditGlide(styling, optionsRoom);
+  const { form, seat, hold, gliding } = useEditGlide(optionsRoom);
   // The edit's own controls come once the dialog has grown to hold them, never cut off on the way.
-  const editShown = styling && grown;
+  const editShown = styling && !gliding;
   const editFade = cn(
     "transition-opacity duration-200 ease-out-strong motion-reduce:transition-none",
     editShown ? undefined : "opacity-0",
@@ -309,9 +309,7 @@ export function ZeropsNewMateForm({
     >
       <DialogHeader>
         {/* Refused, it leads with why: never a title promising a form it then takes back. */}
-        <DialogTitle className="text-lead leading-8">
-          {newMateDoorTitle(groupName, closed)}
-        </DialogTitle>
+        <DialogTitle lead>{newMateDoorTitle(groupName, closed)}</DialogTitle>
       </DialogHeader>
       {/* Why the project takes no Mate now, where it takes none: its room opens as the form
           gives its own back below, so the dialog's height follows in one move. */}
@@ -538,40 +536,31 @@ export function ZeropsNewMateForm({
 
 /**
  * Into the edit and back as one glide of the dialog's height, rather than a jump to the other
- * layout's: `hold` notes the height before the switch, and the form eases from it to its new one.
- * The options' room shuts on the way in, so the new height leaves it out. `grown` turns true once
- * the dialog stands at the edit's height, for the edit's controls to come in after it.
+ * layout's: `hold`, called by the press that switches, notes the height before it, and the form
+ * eases from it to its new one. The options' room shuts on the way in, so the new height leaves it
+ * out. `gliding` holds while it moves, for the edit's controls to come in after it.
  */
-function useEditGlide(styling: boolean, optionsRoom: RefObject<HTMLDivElement | null>) {
+function useEditGlide(optionsRoom: RefObject<HTMLDivElement | null>) {
   const form = useRef<HTMLFormElement>(null);
   // The face's room, which moves between the layouts: it slides from where it stood.
   const seat = useRef<HTMLDivElement>(null);
   const from = useRef<{ readonly height: number; readonly seatTop: number } | null>(null);
-  const [grown, setGrown] = useState(styling);
-  const seatTop = () =>
-    (seat.current?.getBoundingClientRect().top ?? 0) -
-    (form.current?.getBoundingClientRect().top ?? 0);
+  const [gliding, setGliding] = useState(false);
   const hold = () => {
     const element = form.current;
-    from.current =
-      element === null
-        ? null
-        : { height: element.getBoundingClientRect().height, seatTop: seatTop() };
+    if (element === null || prefersReducedMotion()) return;
+    from.current = {
+      height: element.getBoundingClientRect().height,
+      seatTop: seatOffset(element, seat.current),
+    };
+    setGliding(true);
   };
   useLayoutEffect(() => {
     const element = form.current;
     const start = from.current;
     from.current = null;
-    if (!styling) setGrown(false);
-    if (element === null || start === null || prefersReducedMotion()) {
-      if (styling) setGrown(true);
-      return;
-    }
+    if (!gliding || element === null || start === null) return;
     const end = element.getBoundingClientRect().height - (optionsRoom.current?.offsetHeight ?? 0);
-    if (Math.abs(end - start.height) < 1) {
-      if (styling) setGrown(true);
-      return;
-    }
     const timing = { duration: 260, easing: "cubic-bezier(0.65, 0, 0.35, 1)" };
     element.style.overflow = "hidden";
     const glide = element.animate(
@@ -579,12 +568,15 @@ function useEditGlide(styling: boolean, optionsRoom: RefObject<HTMLDivElement | 
       timing,
     );
     const slide = seat.current?.animate(
-      [{ translate: `0 ${String(start.seatTop - seatTop())}px` }, { translate: "0 0" }],
+      [
+        { translate: `0 ${String(start.seatTop - seatOffset(element, seat.current))}px` },
+        { translate: "0 0" },
+      ],
       timing,
     );
     const settle = () => {
       element.style.overflow = "";
-      if (styling) setGrown(true);
+      setGliding(false);
     };
     glide.addEventListener("finish", settle);
     glide.addEventListener("cancel", settle);
@@ -592,8 +584,13 @@ function useEditGlide(styling: boolean, optionsRoom: RefObject<HTMLDivElement | 
       glide.cancel();
       slide?.cancel();
     };
-  }, [styling, optionsRoom]);
-  return { form, seat, hold, grown };
+  }, [gliding, optionsRoom]);
+  return { form, seat, hold, gliding };
+}
+
+/** How far the face's room stands under the form's top. */
+function seatOffset(form: HTMLElement, seat: HTMLElement | null) {
+  return (seat?.getBoundingClientRect().top ?? 0) - form.getBoundingClientRect().top;
 }
 
 /**
