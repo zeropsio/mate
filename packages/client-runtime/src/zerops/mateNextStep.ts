@@ -9,6 +9,7 @@ import { acceptedTime } from "./acceptedTime.ts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { OrchestrationThreadShell } from "@t3tools/contracts";
 import {
+  CLASHES_WITH_MAIN,
   isActiveChange,
   type HqChange,
   type HqChangeNext,
@@ -494,6 +495,8 @@ function standingSheetWords(
             title,
             detail: `${changeTitle} · ${mateName} needs an update before it can put it on the Preview`,
           };
+        case CLASHES_WITH_MAIN:
+          return { title, detail: `${changeTitle} · clashes with main · ${mateName} is fixing it` };
         default:
           return { title, detail: "" };
       }
