@@ -179,6 +179,7 @@ export default defineConfig({
       // reads only for types would still load and run with it.
       "typescript/no-import-type-side-effects": "error",
       "eslint/no-unused-vars": "error",
+      "t3code/no-allowed-fold": "error",
       "t3code/no-environment-as-project": "error",
       "t3code/no-failure-to-empty": "error",
       "t3code/no-frame-per-tick": "error",

@@ -17,6 +17,7 @@ import noBasenameCollision from "./rules/no-basename-collision.ts";
 import engineBoundary from "./rules/engine-boundary.ts";
 import engineDomainPure from "./rules/engine-domain-pure.ts";
 import namespaceNodeImports from "./rules/namespace-node-imports.ts";
+import noAllowedFold from "./rules/no-allowed-fold.ts";
 import noArbitraryValues from "./rules/no-arbitrary-values.ts";
 import noEnvironmentAsProject from "./rules/no-environment-as-project.ts";
 import noFailureToEmpty from "./rules/no-failure-to-empty.ts";
@@ -93,6 +94,7 @@ export default definePlugin({
     "engine-boundary": engineBoundary,
     "engine-domain-pure": engineDomainPure,
     "namespace-node-imports": namespaceNodeImports,
+    "no-allowed-fold": noAllowedFold,
     "no-arbitrary-values": noArbitraryValues,
     "no-environment-as-project": noEnvironmentAsProject,
     "no-failure-to-empty": noFailureToEmpty,

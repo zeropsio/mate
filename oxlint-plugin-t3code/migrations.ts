@@ -14,6 +14,10 @@ export const MIGRATIONS = {
     by: "2027-01-31",
     end: "The portal gate moves into the kit's popup part, which the kit shows.",
   },
+  "no-allowed-fold": {
+    by: "2027-06-30",
+    end: "Each verdict's readers draw the state its owner exports (HQ read model step 7), and the rule needs no row.",
+  },
   "no-failure-to-empty": {
     by: "2027-03-31",
     end: "Each read keeps unreadable apart from empty in its own state, and the rule needs no row.",
