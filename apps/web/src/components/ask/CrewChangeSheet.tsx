@@ -13,7 +13,6 @@ import {
   type CrewRunLimitPart,
   CREW_TASK_WORDS,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { changeSitesNow } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ReactNode } from "react";
 
@@ -142,11 +141,7 @@ export function CrewChangeSheet({
           />
         )
       }
-      meta={
-        change === undefined ? undefined : (
-          <ChangeHeadMeta sites={changeSitesNow(change.process, change.facts)} />
-        )
-      }
+      meta={change === undefined ? undefined : <ChangeHeadMeta sites={change.facts.sites} />}
       number={<HeadSeat number={change?.number} size="sheet" />}
       // The card's ··· ways, the same in the card expanded.
       menu={crew.menu.map((item) => ({

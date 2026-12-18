@@ -9,10 +9,12 @@ import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
+  changeCardLinks,
   changeSites,
   placeSites,
   releaseEffectParts,
   turnParts,
+  type ChangeCardLinks,
   type ChangePart,
   type ChangeSites,
   type ReleaseEffectParts,
@@ -193,18 +195,12 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
       mateProjectId: key.mateProjectId,
       number: key.number,
     }),
-    productionSites: read.derived(productionSitesOf, {
-      orgId: key.orgId,
-      appId: key.appId,
-      mateProjectId: key.mateProjectId,
-    }),
   }),
   equals: sameValue,
   // What its card holds too, so the sheet and the card say the same of its parts.
   demand: (read, { orgId, appId, mateProjectId, number }) => [
     ...(nextRelease.demand?.(read, { orgId, appId }) ?? []),
     ...(changeSitesOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
-    ...(productionSitesOf.demand?.(read, { orgId, appId, mateProjectId }) ?? []),
   ],
 };
 
@@ -239,12 +235,11 @@ function mateAwaitsAddress(read: ProjectionReads, orgId: string, projectId: stri
 }
 
 /**
- * Where a change runs, part by part (`changeSites`): its record in the application's detail says
- * which runs it offers, its Mate's runs report (its parts) what runs, and the detail's repositories
- * where main stands, which a merged change's main's previews must run to carry it; a part on its
- * way carries its build as the platform runs it (`sitesWithBuilds`), and one that runs with no
- * address says it has none yet only while its public address is on its way
- * (`mateAwaitsAddress`). Its card and its sheet read this one answer; none until both are read.
+ * Every part of the copy a change runs on now, as its sheet lists them (`changeSites`): its record
+ * in the application's detail says which runs it offers, its Mate's runs report (its parts) what
+ * runs; a part on its way carries its build as the platform runs it (`sitesWithBuilds`), and one
+ * that runs with no address says it has none yet only while its public address is on its way
+ * (`mateAwaitsAddress`). None until both are read.
  * Holds the application's detail; while a part builds, its Mate's project's services; while one
  * runs with nothing to open, what that project's addresses are read from (`placePage`).
  */
@@ -258,9 +253,7 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
     const parts = read.fact("mateParts", mateProjectId);
     if (change === undefined || parts.kind !== "known") return undefined;
     const runs = parts.value.runs?.runs;
-    const awaitsAddress = mateAwaitsAddress(read, orgId, mateProjectId);
-    const stage = read.derived(mateStageOf, { projectId: mateProjectId });
-    const sites = changeSites(runs, change, mainHeadsOf(detail), awaitsAddress, stage);
+    const sites = changeSites(runs, change, mateAwaitsAddress(read, orgId, mateProjectId));
     return sitesWithBuilds(read, sites, {
       orgId,
       mateProjectId,
@@ -277,6 +270,41 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
       ...(runsUnopened(parts)
         ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
         : siteBuildsDemand(read, parts, key)),
+    ];
+  },
+};
+
+/**
+ * What a change's card shows of where it runs (`changeCardLinks`): its record in the application's
+ * detail says what it offers to open and how its build stands, its Mate's runs report which runs
+ * those are; one that runs with no address says it has none yet only while its public address is
+ * on its way (`mateAwaitsAddress`). None until both are read. Holds the application's detail; while
+ * one of its parts runs with nothing to open, what its Mate's project's addresses are read from
+ * (`placePage`).
+ */
+export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | undefined> = {
+  name: "changeCardLinksOf",
+  keyOf: ({ orgId, appId, mateProjectId, number }) =>
+    JSON.stringify([orgId, appId, mateProjectId, number]),
+  derive: (read, { orgId, appId, mateProjectId, number }) => {
+    const detail = read.derived(hqAppDetail, { orgId, appId });
+    const change = detail.changes?.find((candidate) => candidate.number === number);
+    const parts = read.fact("mateParts", mateProjectId);
+    if (change === undefined || parts.kind !== "known") return undefined;
+    return changeCardLinks(
+      change,
+      parts.value.runs?.runs,
+      mateAwaitsAddress(read, orgId, mateProjectId),
+    );
+  },
+  equals: sameValue,
+  demand: (read, key) => {
+    const links = read.derived(changeCardLinksOf, key);
+    return [
+      { family: "hqAppDetail", ownerId: key.appId },
+      ...(links?.kind === "copy" && runsUnopened(links.parts)
+        ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
+        : []),
     ];
   },
 };

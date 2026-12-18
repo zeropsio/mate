@@ -8,7 +8,6 @@ import {
   type ChangeSheetSources,
   type ChangeSheetWrite,
 } from "@t3tools/client-runtime/data/changeSheet";
-import type { ReleaseEffectParts } from "@t3tools/client-runtime/zerops/changeSites";
 import {
   UNREAD_CHANGE_SHEET,
   useChangeReviewRead,
@@ -32,7 +31,7 @@ import type {
   ProcessPress,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
-import { changeSitesNow, pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -227,7 +226,6 @@ function AdmittedChangeReview({
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
       sources={side.sources}
-      effectParts={side.effectParts}
       diffs={side.diffs}
       files={side.files}
       frame={frame}
@@ -385,8 +383,6 @@ export interface ChangeReviewViewProps {
   readonly detail?: ChangeSheetDetail | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
-  /** What the release it went live in did to Production besides its doors (`releaseEffectPartsOf`). */
-  readonly effectParts?: ReleaseEffectParts | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
@@ -551,10 +547,6 @@ export function ChangeReviewView({
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
       ...(sources.sites === undefined ? {} : { sites: sources.sites }),
-      ...(sources.productionSites === undefined
-        ? {}
-        : { productionSites: sources.productionSites }),
-      ...(props.effectParts === undefined ? {} : { effectParts: props.effectParts }),
     }),
     [
       appName,
@@ -566,8 +558,6 @@ export function ChangeReviewView({
       sources.mainBuilding,
       sources.checkUsualMs,
       sources.sites,
-      sources.productionSites,
-      props.effectParts,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
@@ -1159,7 +1149,7 @@ export function ChangeReviewView({
             names="always"
           />
         }
-        sites={process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts)}
+        sites={cardFacts.sites}
       />
     ),
     trail: props.trail,

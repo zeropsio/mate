@@ -13,8 +13,8 @@ import { makeAccountStore } from "../store.ts";
 import { changeSitesOf } from "./work/index.ts";
 
 const WREN = "wren";
-const merged = { ...automaticChangeRecords.merged, appId: "shop", mateProjectId: WREN };
-const [repo] = merged.repos;
+const record = automaticChangeRecords.merged;
+const [repo] = record.repos;
 
 /** A scope read whole with these rows, and live. */
 function baseline(
@@ -41,15 +41,35 @@ function baseline(
   store.dispatch({ kind: "stream", key: scope, event: { kind: "baseline-committed" }, now: 0 });
 }
 
-/** Its main's preview of `name`, built and running, with no address zcp reports. */
+/** Its preview of `name`, built and running, with no address zcp reports. */
 const running = (name: string): HqRun => ({
-  slot: "main",
+  slot: "preview",
   repo: repo?.repo ?? "",
   part: `${name}stage`,
   host: `${name}stage`,
+  change: record.number,
   commit: null,
   state: "running",
 });
+const previewRuns = ["app", "web", "worker"].map(running);
+/** The change accepted, HQ offering its preview, whose runs have no address zcp reports. */
+const accepted = {
+  ...record,
+  appId: "shop",
+  mateProjectId: WREN,
+  state: "open",
+  open: {
+    slot: "preview",
+    address: "",
+    state: "running",
+    runs: previewRuns.map(({ repo: name, part, host }) => ({
+      repo: name,
+      part,
+      host,
+      change: record.number,
+    })),
+  },
+} as const;
 
 /** The shop's own domain, routed live to the web's stage half, its certificate active. */
 const ownDomain: PublicRoutingValue = {
@@ -61,7 +81,7 @@ const ownDomain: PublicRoutingValue = {
 };
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts | .filter(({ state }) => state === "pending") → .filter(({ state }) => state !== "off")
-it("PJ-PARTDOOR: A merged change's part that runs with no address zcp reports says it has no public address yet only while its project's door for it serves nothing yet; one an own domain already serves, its zerops.app switch off, says it runs, and so does one with no door; breaks: a part on the person's own domain reads as having no public address for good", () => {
+it("PJ-PARTDOOR: A change's part that runs with no address zcp reports says it has no public address yet only while its project's door for it serves nothing yet; one an own domain already serves, its zerops.app switch off, says it runs, and so does one with no door; breaks: a part on the person's own domain reads as having no public address for good", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const web = { ports: [{ port: 3000, scheme: "http" }] };
@@ -85,7 +105,7 @@ it("PJ-PARTDOOR: A merged change's part that runs with no address zcp reports sa
         {
           projectId: WREN,
           name: "Wren",
-          mate: { face: "", runs: { at: "", runs: ["app", "web", "worker"].map(running) } },
+          mate: { face: "", runs: { at: "", runs: previewRuns } },
         },
       ],
     },
@@ -95,7 +115,7 @@ it("PJ-PARTDOOR: A merged change's part that runs with no address zcp reports sa
       family: "hqAppDetail",
       id: "shop/changes",
       revision: { kind: "hq", incarnation: "i", revision: 1 },
-      value: { kind: "changes", value: [merged], unread: 0 },
+      value: { kind: "changes", value: [accepted], unread: 0 },
     },
   ]);
   const sites = registry.get(
@@ -103,7 +123,7 @@ it("PJ-PARTDOOR: A merged change's part that runs with no address zcp reports sa
       orgId: ORG,
       appId: "shop",
       mateProjectId: WREN,
-      number: merged.number,
+      number: accepted.number,
     }),
   );
   expect(sites?.changed.map((part) => [part.key, part.words])).toEqual([

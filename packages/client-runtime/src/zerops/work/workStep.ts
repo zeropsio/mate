@@ -41,17 +41,25 @@ import { workAftermath, type ChangeWrite } from "./workDrop.ts";
 const NEWER_DRAFT_STANDS: ReadonlySet<string> = new Set(["ready", "accepting"]);
 
 /**
- * How an accepted change's Preview and Draft stand, as the address menu and the Browser say them:
- * its Draft is newer than the accepted version where HQ stands it again, and its Preview behind
- * main in the repository whose main moved since it was built.
+ * How an accepted change's Preview and Draft stand, as the address menu, the Browser and its card's
+ * links say them: its Draft is newer than the accepted version where HQ stands it again, its Accept
+ * is being taken while HQ stands it accepting, its Preview is behind main in the repository whose
+ * main moved since it was built, and it is settled once merged or closed.
  */
-export function copyStanding(change: { readonly standing?: HqChange["standing"] | undefined }): {
+export function copyStanding(change: {
+  readonly standing?: HqChange["standing"] | undefined;
+  readonly state?: HqChange["state"] | undefined;
+}): {
   readonly ahead: boolean;
+  readonly accepting: boolean;
+  readonly settled: boolean;
   readonly behind?: string | undefined;
 } {
   const moved = change.standing?.change;
   return {
     ahead: change.standing?.draft != null,
+    accepting: change.standing?.draft?.kind === "accepting",
+    settled: change.state !== undefined && change.state !== "open",
     ...(moved?.kind === "main-moved" ? { behind: moved.repo } : {}),
   };
 }

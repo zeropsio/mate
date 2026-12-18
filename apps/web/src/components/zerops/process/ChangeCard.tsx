@@ -7,7 +7,9 @@
  * tooltip what it does while hovering (or, on a phone, long-pressing) Accept or Merge draws an arrow
  * from where the card stands to where the press takes it, the stops it moves through in one tinted
  * band; its check running in the card at the line's size; and under its path, where it runs, a
- * tile per part (`ChangeSiteTiles`). No picture: one rarely stands for the work. A hover only
+ * tile for every part of its copy with an address, its entry part first, or the one part its
+ * preview builds or did not build (`changeCardLinks`, `ChangeSiteTiles`). No picture: one rarely
+ * stands for the work. A hover only
  * paints: nothing on the card moves or changes size.
  * Minimised, it is one row. What a press does is the caller's.
  *
@@ -898,10 +900,13 @@ function OpenCard({
         {/* With no line of the crew's to stand under, the reader's part follows who would do it. */}
         {turn && !lined ? yours : null}
         {/* Where it runs, a group of its own: the parts to open, before what happens next. */}
-        {model.sites === undefined ? null : (
+        {model.links === undefined ? null : (
           <ChangeSiteTiles
-            said={run !== undefined || model.mainFailed !== undefined}
-            sites={model.sites}
+            parts={model.links.parts}
+            place={model.links.place}
+            said={
+              run !== undefined || model.mainFailed !== undefined || model.links.kind === "failed"
+            }
           />
         )}
         {/* What happens next, a group of its own. */}

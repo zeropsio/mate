@@ -254,7 +254,7 @@ export function NextReleaseLine({
   return (
     <div className="flex min-w-0 items-start gap-2">
       <span className="flex min-h-7 shrink-0 items-center gap-2">{lead}</span>
-      {sites === undefined ? null : <ChangeSiteTiles sites={sites} />}
+      {sites === undefined ? null : <ChangeSiteTiles parts={sites.changed} place={sites.place} />}
     </div>
   );
 }
@@ -328,7 +328,11 @@ export function NextReleaseTiles({
   const { where } = links;
   if (where.kind === "stage")
     return where.sites === undefined ? null : (
-      <ChangeSiteTiles lead={led ? placeLabel(PLACE_WORDS.stage) : undefined} sites={where.sites} />
+      <ChangeSiteTiles
+        lead={led ? placeLabel(PLACE_WORDS.stage) : undefined}
+        parts={where.sites.changed}
+        place={where.sites.place}
+      />
     );
   const several = where.mates.length > 1;
   return where.mates.map((mate) =>
@@ -342,7 +346,8 @@ export function NextReleaseTiles({
               ? placeLabel(PLACE_WORDS.main)
               : undefined
         }
-        sites={mate.sites}
+        parts={mate.sites.changed}
+        place={mate.sites.place}
       />
     ),
   );
@@ -393,7 +398,11 @@ export function ReleaseSites({
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-release-sites="">
       {inProduction ? (
         live === undefined ? null : (
-          <ChangeSiteTiles lead={placeLabel(PLACE_WORDS.production)} sites={live} />
+          <ChangeSiteTiles
+            lead={placeLabel(PLACE_WORDS.production)}
+            parts={live.changed}
+            place={live.place}
+          />
         )
       ) : (
         <NextReleaseTiles led links={next} />

@@ -470,17 +470,14 @@ function releaseSites(
   return (
     <ChangeSiteTiles
       lead={<Text variant="label">{place === "stage" ? "Stage" : "Production"}</Text>}
-      sites={{
-        place,
-        changed: parts.map(([name, host]) => ({
-          key: name,
-          name,
-          mark: "running",
-          words: "Running",
-          address: { url: `https://${host}`, host, groupId: "fernwood" },
-        })),
-        unchanged: [],
-      }}
+      parts={parts.map(([name, host]) => ({
+        key: name,
+        name,
+        mark: "running",
+        words: "Running",
+        address: { url: `https://${host}`, host, groupId: "fernwood" },
+      }))}
+      place={place}
     />
   );
 }

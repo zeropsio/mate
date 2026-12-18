@@ -1,25 +1,30 @@
 /**
- * Where a change runs right now, part by part: the one answer its card's tiles read. Its Draft's
- * dev copies before Accept and after newer work, its preview after a passing Accept (whichever
- * HQ's `open` says, never both; from an HQ that names no `open`, its dev copies until it has an
- * Accepted version); while its Accept's Preview build runs, the previews that build makes, though
- * HQ still offers the Draft's copy (one copy of a monorepo runs one part; the build makes them
- * all); once merged its main's previews, never its deleted preview, and once released
- * Production (`placeSites`). A part opens only where it runs the change's code now: one that
- * builds, did not build, or (a main's preview) still runs an older main, offers nothing to open,
- * so no tile points at something not built yet. The parts come from its Mate's runs report (zcp
- * `docs/spec-mate.md` §2.8e); a preview's are those the change changed and those that run as on
- * main beside them (`caller`). Its card and its sheet list them by service, each opening where
- * every address opens, where opening an asleep one wakes it. A Mate's own main's previews are
- * judged the same way, against main's head (`mateMainSites`): with a Stage's doors
+ * Where a change runs right now, part by part. HQ's `open` names the copy that runs its code now:
+ * its Draft's dev copies before Accept and after newer work, its preview after a passing Accept,
+ * none once it is merged or closed (main's previews are the Mate's, `mateMainSites`), with every
+ * affected part of it in order, the change's entry part first. Its sheet lists every one
+ * (`changeSites`); its card shows every one with an address (`changeCardLinks`), else, while its
+ * Accept builds, the build, and where that failed, the part that did not build. A part opens only
+ * where it runs the change's code now: one that builds or did not build offers nothing to open, so
+ * no tile points at something not built yet. The runs come from its Mate's runs report (zcp
+ * `docs/spec-mate.md` §2.8e): those the change changed, and its callers that run as on main beside
+ * them. Each opens where every address opens, where opening an asleep one wakes it. A Mate's own
+ * main's previews are judged against main's head (`mateMainSites`): with a Stage's doors
  * (`placeSites`), what the next release's links open.
  */
-import { type HqChange, type HqRun, runsMainSince } from "@t3tools/shared/hqChanges";
+import {
+  type HqChange,
+  type HqOpen,
+  type HqOpenRun,
+  type HqRun,
+  runsMainSince,
+} from "@t3tools/shared/hqChanges";
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
-import { COPY_WORDS, LINK_WORDS } from "./phaseWords.ts";
+import { COPY_WORDS, PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
+import { copyStanding } from "./work/workStep.ts";
 
 /** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
 export type ChangePartMark = "running" | "asleep" | "busy" | "failed" | "unknown";
@@ -76,12 +81,6 @@ export interface ChangeSites {
    * only where the place is an accepted change's Preview.
    */
   readonly accepted?: { readonly change: number; readonly version: number };
-  /**
-   * Beside an unmerged change's copy on a Mate whose stage is held behind main: the repositories
-   * it does not touch whose parts it reaches at that stage, which runs an older main
-   * (`stageBehindOf`). Absent while none.
-   */
-  readonly stageBehind?: ReadonlyArray<string>;
 }
 
 /** A Mate's stage as its main's previews are judged by (`HqMateStage`): what it is held at. */
@@ -144,29 +143,7 @@ export const CHANGE_SITES_WORDS = {
   notCreated: "Not created",
   /** A held main's preview that runs an older main than main's head. */
   behindMain: "Behind main",
-  /** Under an unmerged change's tiles while its Mate's main's preview is held behind main. */
-  stageBehind: (repos: ReadonlyArray<string>) =>
-    `Parts outside this change run on the main's preview, which is behind main for ${repos.join(", ")}.`,
 } as const;
-
-/**
- * The word before a change's parts on its sheet's line that names where they run (its card's own
- * line says it): none for its Draft or its preview, which its lit stop already names; once merged, the next
- * release (main's previews or Stage, never named as such: `LINK_WORDS.next`); once released, Live on
- * Production.
- */
-export function placeLead(place: ChangePlace): string | undefined {
-  switch (place) {
-    case "draft":
-    case "preview":
-      return undefined;
-    case "main":
-    case "stage":
-      return LINK_WORDS.next;
-    case "production":
-      return "Live on";
-  }
-}
 
 /**
  * How a part stands, said after its name on a line of words: nothing while it serves or while
@@ -291,74 +268,177 @@ function runPart(
   };
 }
 
-/** The parts a change runs on, those it changed apart from the rest; none where HQ offers no address. */
+/**
+ * The runs of the copy HQ's `open` offers, in HQ's order (the change's entry part first), each
+ * with what HQ says of it (`role`) and the run its Mate's runs report holds for it, where it holds
+ * one.
+ */
+function openCopyRuns(
+  open: HqOpen,
+  runs: ReadonlyArray<HqRun> | undefined,
+): ReadonlyArray<{ readonly said: HqOpenRun; readonly run: HqRun }> {
+  return (open.runs ?? []).flatMap((said) => {
+    const run = runs?.find(
+      (candidate) =>
+        candidate.slot === open.slot &&
+        candidate.repo === said.repo &&
+        candidate.part === said.part &&
+        candidate.host === said.host &&
+        (said.branch === undefined || candidate.branch === said.branch) &&
+        (said.change === undefined || candidate.change === said.change),
+    );
+    return run === undefined ? [] : [{ said, run }];
+  });
+}
+
+/** Whether HQ names a run of a change's copy one the change changed, not a caller. */
+const changesIt = (said: HqOpenRun, run: HqRun): boolean => (said.role ?? run.role) !== "caller";
+
+/** The place a copy HQ's `open` offers runs in. */
+const copyPlace = (open: HqOpen): "draft" | "preview" =>
+  open.slot === "dev" ? "draft" : "preview";
+
+/**
+ * Every affected part of the copy that runs a change's code now, as its sheet lists them: those
+ * it changed apart from its callers; none where HQ offers no address.
+ */
 export function changeSites(
   runs: ReadonlyArray<HqRun> | undefined,
-  change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open" | "previewBuild"> & {
+  change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open"> & {
     readonly acceptedVersion?: { readonly number: number } | undefined;
-    readonly mergedAt?: HqChange["mergedAt"] | undefined;
-    readonly repos?:
-      | ReadonlyArray<{ readonly repo: string; readonly mergedSha?: string | null }>
-      | undefined;
   },
-  /** Each repository's `main` head as HQ records it, by the repository's name. */
-  mainHeads: ReadonlyMap<string, string> | undefined,
   /** Which of its Mate's services have a public address on its way. */
   awaitsAddress: AwaitsAddress,
-  /** Its Mate's stage, where HQ names it: held, its main's previews run what an Update named. */
-  stage?: StageHold | undefined,
 ): ChangeSites | undefined {
-  // Main took it (`mergedAt`): it runs where main runs.
-  const merged = change.mergedAt != null;
-  const heads = mainHeads === undefined ? undefined : stageHeads(mainHeads, stage);
-  // Neither the change's landing nor main's head since is an older main, which zcp builds again.
-  const olderMain = (run: HqRun): boolean =>
-    merged &&
-    runsMainSince(run, [
-      change.repos?.find(({ repo }) => repo === run.repo)?.mergedSha,
-      heads?.get(run.repo),
-    ]) === false;
-  if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
-  const offered = merged
-    ? "main"
-    : (change.open?.slot ?? (change.acceptedVersion === undefined ? "dev" : "preview"));
-  // An Accept's Preview build runs while HQ still offers the Draft's copy: the parts that build
-  // makes stand in its place, each as its preview stands, and open nothing until HQ offers them.
-  const previewing = offered === "dev" && change.previewBuild?.state === "building";
-  const slot = previewing ? "preview" : offered;
-  const ours = (run: HqRun) =>
-    merged
-      ? change.repos?.some(({ repo }) => repo === run.repo) === true
-      : run.change === change.number;
+  const open = change.open;
+  if (open == null || open.slot === "main") return undefined;
   const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
   const changed: Array<ChangePart> = [];
   const unchanged: Array<ChangePart> = [];
-  for (const run of runs ?? []) {
-    if (run.slot !== slot || !ours(run)) continue;
-    const standing = runStanding(run, olderMain(run));
-    const part = runPart(
-      run,
-      previewing ? { ...standing, serves: false } : standing,
-      place,
-      awaitsAddress,
-    );
-    (run.role === "caller" ? unchanged : changed).push(part);
+  for (const { said, run } of openCopyRuns(open, runs)) {
+    const part = runPart(run, runStanding(run, false), place, awaitsAddress);
+    (changesIt(said, run) ? changed : unchanged).push(part);
   }
   if (changed.length + unchanged.length === 0) return undefined;
   const accepted =
-    slot === "preview" && !previewing && change.acceptedVersion !== undefined
+    open.slot === "preview" && change.acceptedVersion !== undefined
       ? { change: change.number, version: change.acceptedVersion.number }
       : undefined;
-  // Unmerged, it reaches every part it does not touch at its Mate's main's preview.
-  const touched = new Set((runs ?? []).flatMap((run) => (ours(run) ? [run.repo] : [])));
-  const stageBehind = merged ? [] : stageBehindRepos(stage).filter((repo) => !touched.has(repo));
   return {
-    place: slot === "dev" ? "draft" : slot,
+    place: copyPlace(open),
     changed,
     unchanged,
     ...(accepted === undefined ? {} : { accepted }),
-    ...(stageBehind.length === 0 ? {} : { stageBehind }),
   };
+}
+
+/** A part on a change's card: whether the change changed it, or it runs as on main (a caller). */
+export interface CardPart extends ChangePart {
+  readonly changed: boolean;
+}
+
+/**
+ * What a change's card shows of where it runs (HQ's protocol, Change standing: `open`), as tiles:
+ * while its Accept or a Rebuild builds (HQ stands its Draft accepting, or its build is queued or
+ * building), the build, its first part building, nothing to open; else every part of the copy
+ * HQ's `open` offers that has an address, in HQ's order (the change's entry part first), each
+ * changed or a caller, or where none has one, each part of the copy that runs, in its state; else,
+ * where its build failed, the part that did not build; else none, as once it is merged or closed.
+ */
+export type ChangeCardLinks =
+  | {
+      readonly kind: "copy" | "building" | "failed";
+      readonly place: "draft" | "preview";
+      readonly parts: ReadonlyArray<CardPart>;
+    }
+  | { readonly kind: "none" };
+
+const NO_LINKS: ChangeCardLinks = { kind: "none" };
+
+/** A build's part, by its main's preview's hostname, as a tile names it; the Preview where unnamed. */
+const buildPart = (
+  hostname: string | undefined,
+  standing: { readonly mark: ChangePartMark; readonly words?: string },
+): CardPart => {
+  const name = hostname === undefined ? PLACE_WORDS.preview : partName(hostname);
+  return { key: name, name, changed: true, ...standing };
+};
+
+/**
+ * The runs of an open change while HQ offers no address (`open` null): its preview's while HQ
+ * runs them (its current revision is its latest Accepted version's: an Accepted version and no
+ * Draft standing beside it), else its Draft's dev copies, each part that runs, in its state.
+ */
+function runsWithoutAddress(
+  change: Pick<HqChange, "number" | "state"> & {
+    readonly acceptedVersion?: { readonly number: number } | undefined;
+    readonly standing?: HqChange["standing"] | undefined;
+  },
+  runs: ReadonlyArray<HqRun> | undefined,
+): { readonly slot: "dev" | "preview"; readonly runs: ReadonlyArray<HqRun> } {
+  const standing = copyStanding(change);
+  const slot = change.acceptedVersion !== undefined && !standing.ahead ? "preview" : "dev";
+  return {
+    slot,
+    runs: standing.settled
+      ? []
+      : (runs ?? []).filter((run) => run.slot === slot && run.change === change.number),
+  };
+}
+
+/** What a change's card shows of where it runs (`ChangeCardLinks`), from HQ's record and its Mate's runs. */
+export function changeCardLinks(
+  change: Pick<
+    HqChange,
+    "appId" | "mateProjectId" | "number" | "state" | "open" | "previewBuild"
+  > & {
+    readonly acceptedVersion?: { readonly number: number } | undefined;
+    readonly standing?: HqChange["standing"] | undefined;
+  },
+  /** Its Mate's runs report. */
+  runs: ReadonlyArray<HqRun> | undefined,
+  /** Which of its Mate's services have a public address on its way. */
+  awaitsAddress: AwaitsAddress,
+): ChangeCardLinks {
+  const build = change.previewBuild;
+  if (copyStanding(change).accepting || build?.state === "queued" || build?.state === "building")
+    return {
+      kind: "building",
+      place: "preview",
+      parts: [buildPart(build?.steps?.[0]?.part, MARK.building)],
+    };
+  const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
+  const tile = (run: HqRun, changed: boolean): CardPart => ({
+    ...runPart(run, runStanding(run, false), place, awaitsAddress),
+    changed,
+  });
+  const open = change.open;
+  if (open != null && open.slot !== "main") {
+    const copy = openCopyRuns(open, runs);
+    const linked = copy.filter(({ run }) => run.address !== undefined);
+    const shown = linked.length > 0 ? linked : copy;
+    if (shown.length > 0)
+      return {
+        kind: "copy",
+        place: copyPlace(open),
+        parts: shown.map(({ said, run }) => tile(run, changesIt(said, run))),
+      };
+  }
+  if (build?.state === "failed") {
+    const failed =
+      build.parts?.find(({ outcome }) => outcome === "failed")?.part ??
+      build.steps?.find(({ state }) => state === "failed")?.part;
+    return { kind: "failed", place: "preview", parts: [buildPart(failed, MARK.failed)] };
+  }
+  if (open != null) return NO_LINKS;
+  const quiet = runsWithoutAddress(change, runs);
+  return quiet.runs.length === 0
+    ? NO_LINKS
+    : {
+        kind: "copy",
+        place: quiet.slot === "dev" ? "draft" : "preview",
+        parts: quiet.runs.map((run) => tile(run, run.role !== "caller")),
+      };
 }
 
 /**

@@ -26,7 +26,6 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { changeSitesNow } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import { SquareKanbanIcon } from "lucide-react";
 import { useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
@@ -47,7 +46,6 @@ import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { sheetFacts } from "../board/taskLife.logic";
-import { ChangeHeadMeta } from "../addresses/ChangeSiteTiles";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
 import { ProcessLine } from "../process/ProcessLine";
 import { CopyFilesFold, type CopyHeld } from "../review/CopyFilesFold";
@@ -339,11 +337,6 @@ export function TaskSheet({
       headingRef={headingRef}
       menu={menu}
       // The Board's mark where a Draft's `#N` stands: no Draft holds its work yet.
-      meta={
-        process === undefined ? undefined : (
-          <ChangeHeadMeta sites={changeSitesNow(process, facts)} />
-        )
-      }
       number={<SquareKanbanIcon aria-hidden="true" className="size-5 text-muted-foreground" />}
       onClose={onClose}
       onExpand={wide?.toggle}

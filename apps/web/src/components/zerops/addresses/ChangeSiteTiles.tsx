@@ -2,7 +2,6 @@ import {
   CHANGE_SITES_WORDS,
   previewCopyLead,
   partStandingWords,
-  placeLead,
   type ChangePart,
   type ChangePlace,
   type ChangeSites,
@@ -11,7 +10,7 @@ import {
 import { MoonIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { Meter } from "~/components/ui/meter";
 import { formatElapsed, progressFraction } from "~/components/ui/progress.logic";
@@ -231,54 +230,35 @@ export function PartTiles({
 }
 
 /**
- * Where something runs, a tile per service; the surface names the place (a change's card in its
- * line, the next release in its label), and where several Mates' tiles stand together each group
- * is led by whose it is (`lead`). They wrap as they come; then one press for the parts a change leaves as on
- * main, which lists them. The long generated hosts stay in the tooltips.
+ * Where something runs, a tile per service, every one in a row that wraps as they come; the surface
+ * names the place (a change's card in its line, the next release in its label), and where several
+ * Mates' tiles stand together each group is led by whose it is (`lead`). The long generated hosts
+ * stay in the tooltips.
  */
 export function ChangeSiteTiles({
-  sites,
+  place,
+  parts,
   lead,
   said,
 }: {
-  readonly sites: ChangeSites;
+  readonly place: ChangePlace;
+  readonly parts: ReadonlyArray<ChangePart>;
   /** Before the tiles: whose they are, where the surface does not say it. */
   readonly lead?: ReactNode;
   /** The surface itself says what its parts wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
 }) {
   return (
-    <div
-      className="flex min-w-0 flex-wrap items-center gap-2"
-      data-change-sites={sites.changed.length + sites.unchanged.length}
-    >
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-change-sites={parts.length}>
       {lead}
-      <PartTiles parts={sites.changed} place={sites.place} said={said} />
-      {sites.unchanged.length === 0 ? null : (
-        <Popover>
-          <PopoverTrigger render={<Button size="xs" variant="ghost-muted" />}>
-            {CHANGE_SITES_WORDS.unchanged(sites.unchanged.length)}
-          </PopoverTrigger>
-          <PopoverPopup align="start" padding="compact">
-            <div className="grid min-w-37.5 gap-1" data-change-sites-unchanged="">
-              <PartTiles parts={sites.unchanged} place={sites.place} />
-            </div>
-          </PopoverPopup>
-        </Popover>
-      )}
-      {sites.stageBehind === undefined ? null : (
-        <Text className="w-full" data-stage-behind="" render={<span />} variant="meta">
-          {CHANGE_SITES_WORDS.stageBehind(sites.stageBehind)}
-        </Text>
-      )}
+      <PartTiles parts={parts} place={place} said={said} />
     </div>
   );
 }
 
 /**
  * What a change changes, as a sheet's line under its title says it: "Changes web, api (asleep),
- * worker (building)", or once it left its Draft, the word for where it runs (`placeLead`): once
- * merged "Next release app (building)", once released "Live on" its Production's services. Each part by its
+ * worker (building)", or its accepted Preview's name (`previewCopyLead`). Each part by its
  * service's name, a link where it opens, then how it stands in words where it does not serve yet
  * (`partStandingWords`), never a bare mark; the parts it leaves as on main, one quiet press that
  * lists them.
@@ -299,7 +279,7 @@ export function ChangeParts({
       render={<span />}
       variant="meta"
     >
-      <span>{lead ?? placeLead(sites.place) ?? CHANGE_SITES_WORDS.changes}</span>
+      <span>{lead ?? CHANGE_SITES_WORDS.changes}</span>
       {sites.changed.map((part, index) => {
         const standing = partStandingWords(part);
         return (

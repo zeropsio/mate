@@ -810,7 +810,6 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     atWork: state.atWork === true ? "changing" : null,
     mainFailed: state.mainFailed,
     sites: state.sites,
-    productionSites: undefined,
     pausedRepos: [],
     dropDeletesBranch: false,
     related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],

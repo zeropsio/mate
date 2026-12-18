@@ -866,13 +866,17 @@ export function runsMainSince(
   return known.length === 0 ? undefined : known.includes(run.commit);
 }
 
-/** A run a change stands on, by its identity in the Mate's runs report (HQ's protocol, `open.runs`). */
+/**
+ * A run a change stands on, by its identity in the Mate's runs report (HQ's protocol, `open.runs`),
+ * and why it runs: a part the change changed, or a caller that runs as on main beside them.
+ */
 export const HqOpenRun = Schema.Struct({
   repo: HqRun.fields.repo,
   part: HqRun.fields.part,
   host: HqRun.fields.host,
   branch: HqRun.fields.branch,
   change: HqRun.fields.change,
+  role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
 });
 export type HqOpenRun = typeof HqOpenRun.Type;
 

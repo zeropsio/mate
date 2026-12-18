@@ -11,13 +11,7 @@
 import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
-import {
-  CHANGE_SITES_WORDS,
-  withEffectParts,
-  type ChangePart,
-  type ChangeSites,
-  type ReleaseEffectParts,
-} from "../changeSites.ts";
+import type { ChangeCardLinks, ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
   BUILDING_AGAIN_WORD,
@@ -150,11 +144,11 @@ export interface ChangeCardModel {
   /** Its Mate's main's preview did not build: a line under its own (`mainFailedLine`). */
   readonly mainFailed?: ChangeCardMainFailed | undefined;
   /**
-   * Where it runs right now, part by part, each to open beside the chat or in a new tab
-   * (`changeSitesNow`): its Draft, its preview's parts building from its Accept, once merged main's
-   * preview, once released Production. Only a part that runs its code now opens.
+   * Where it runs, as tiles (`changeCardLinks`), each to open beside the chat or in a new tab: every
+   * linked part of the copy that runs its code now, its build while it builds, the part that did
+   * not build; none once merged.
    */
-  readonly sites?: ChangeSites | undefined;
+  readonly links?: Exclude<ChangeCardLinks, { readonly kind: "none" }> | undefined;
   /**
    * The builder whose own piece it carries, named after the title; a crew's work draws the crew on
    * its own line instead (`CrewOnCard`).
@@ -194,15 +188,13 @@ export interface ChangeCardFacts {
   readonly mainFailed?: MainPreviewFailure | undefined;
   /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
   readonly mainBuilding?: true | undefined;
-  /** Where it runs, part by part (`changeSitesOf`); none before its record and runs are read. */
-  readonly sites?: ChangeSites | undefined;
-  /** Production's doors (`productionSitesOf`), where it runs once released; none before read. */
-  readonly productionSites?: ChangeSites | undefined;
+  /** Where its card says it runs (`changeCardLinksOf`); none before its record and runs are read. */
+  readonly links?: ChangeCardLinks | undefined;
   /**
-   * What the release it went live in created or changed in Production besides its doors
-   * (`releaseEffectPartsOf`): what of it is this change's stands beside them (`changeEffectParts`).
+   * Every part of the copy that runs its code now (`changeSitesOf`), as its sheet lists them; none
+   * before its record and runs are read.
    */
-  readonly effectParts?: ReleaseEffectParts | undefined;
+  readonly sites?: ChangeSites | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -642,7 +634,7 @@ function draftPresses(
   return presses;
 }
 
-type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed" | "sites">;
+type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed" | "links">;
 
 /**
  * Main's preview failing, said on a Draft and on an accepted change short of its merge: each is
@@ -747,7 +739,6 @@ export function changeCard(
     const { line: _line, word: _word, ...rest } = base;
     return { ...rest, ...words, ...extra };
   };
-  const sites = changeSitesNow(process, facts);
   const model = ((): CardState => {
     switch (process.at) {
       case "planning":
@@ -976,70 +967,9 @@ export function changeCard(
     ...model,
     ...(rowPress === undefined ? {} : { rowPress }),
     ...(mainFailed === undefined ? {} : { mainFailed }),
-    ...(sites === undefined ? {} : { sites }),
+    ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }),
     tips: phaseTips(process, at, facts, model.presses),
     mateAtIt: process.at === "draft" && process.changing === true && process.hold === undefined,
-  };
-}
-
-/**
- * Where it runs right now, the one answer its line and its tiles read: released, Production;
- * otherwise where its Mate's runs report says (`changeSites`: its Draft, its preview, or once
- * merged main's preview), and its preview to come from its Accept until that report names it.
- */
-export function changeSitesNow(
-  process: WorkProcess,
-  facts: ChangeCardFacts,
-): ChangeSites | undefined {
-  if (process.at === "live")
-    return withEffectParts(facts.productionSites, changeEffectParts(process, facts.effectParts));
-  return facts.sites ?? previewToCome(process);
-}
-
-/**
- * Of what its release created or changed in Production (`releaseEffectParts`), what a live
- * change's card shows beside the doors: a setup change's alone, as a code change creates and
- * changes nothing there. Of the creations, those HQ's verdict on its merge says it adds
- * (`setup.adds`), every one where HQ did not judge it, none where HQ judged it to leave Production
- * as it was. HQ does not say which setup change of a release changed which settings, so each setup
- * change of a release shows every service whose settings it changed.
- */
-export function changeEffectParts(
-  process: WorkProcess,
-  parts: ReleaseEffectParts | undefined,
-): ReadonlyArray<ChangePart> {
-  if (parts === undefined || process.setup !== true) return [];
-  const verdict = process.setupVerdict?.setup;
-  if (verdict?.untouched === true) return [];
-  const created =
-    verdict === undefined
-      ? parts.created
-      : parts.created.filter(({ name }) => verdict.adds.includes(name));
-  return [...created, ...parts.changed];
-}
-
-/**
- * Its preview, part by part, from its Accept until its Mate reports where it runs: each part its
- * check builds, building. Its tiles stand from the Accept on and only their state changes once the
- * report names them, so nothing pops in under its path when the check passes.
- */
-function previewToCome(process: WorkProcess): ChangeSites | undefined {
-  const names =
-    process.at === "checking" && process.hold === undefined
-      ? process.check.map(({ name }) => name)
-      : process.at === "checked" && process.hold === undefined && process.merging !== true
-        ? process.checkNames
-        : undefined;
-  if (names === undefined || names.length === 0) return undefined;
-  return {
-    place: "preview",
-    changed: names.map((name) => ({
-      key: name,
-      name,
-      mark: "busy",
-      words: CHANGE_SITES_WORDS.building,
-    })),
-    unchanged: [],
   };
 }
 
