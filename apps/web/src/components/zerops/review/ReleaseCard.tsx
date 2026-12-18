@@ -179,7 +179,7 @@ export function ReleaseSlide({
   readonly onRelease: () => void;
 }) {
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-6">
       <SlideGo
         busyLabel={busy ? RELEASE_CARD_WORDS.busy : undefined}
         held={held}

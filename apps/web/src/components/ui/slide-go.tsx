@@ -10,7 +10,7 @@ import { SLIDE_CONFIRM_KEYS, slideConfirmNext } from "./slide-confirm.logic";
 import { Spinner } from "./spinner";
 
 /** The dots between the words and the globe, lit one after another toward it. */
-const DOTS = Array.from({ length: 8 }, (_, index) => index);
+const DOTS = Array.from({ length: 7 }, (_, index) => index);
 
 /**
  * A one-way press made by sliding, for the one act that reaches everyone (a release to production):
@@ -101,7 +101,7 @@ export function SlideGo({
         <SliderPrimitive.Track className="relative h-full w-full">
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex items-center gap-3 ps-19 pe-3"
+            className="pointer-events-none absolute inset-0 flex items-center gap-3 ps-19 pe-10"
             style={{ opacity: 1 - position * 1.4 }}
           >
             <span className="text-body font-medium whitespace-nowrap">{words}</span>
