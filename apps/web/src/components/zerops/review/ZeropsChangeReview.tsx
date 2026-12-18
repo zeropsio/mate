@@ -1054,14 +1054,24 @@ export function ChangeReviewView({
           yours: verdict.step.waits,
         });
   const sitesNow = process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts);
-  const previewAddress = sitesNow?.changed.find((part) => part.address !== undefined)?.address;
+  // The first part that opens: what it changed, else its Draft's copy beside an accepted Preview,
+  // else a part it only reaches.
+  const previewAddress = [
+    ...(sitesNow?.changed ?? []),
+    ...(sitesNow?.draft?.changed ?? []),
+    ...(sitesNow?.unchanged ?? []),
+  ].find((part) => part.address !== undefined)?.address;
   const builtAt = look.version?.acceptedAt ?? look.versions.at(-1)?.acceptedAt;
+  // The task's head always leads with its Preview: its address where one opens, else that none
+  // runs yet.
   const preview =
-    previewAddress === undefined
+    head === undefined
       ? undefined
       : {
-          host: previewAddress.host,
-          url: previewAddress.url,
+          address:
+            previewAddress === undefined
+              ? undefined
+              : { host: previewAddress.host, url: previewAddress.url },
           picture: descriptionPicture(look.body),
           by: `Built by ${mateName}`,
           at: builtAt,
@@ -1191,7 +1201,7 @@ export function ChangeReviewView({
     title: look.title,
     titleId: props.titleId,
     meta:
-      preview !== undefined ? undefined : (
+      preview?.address !== undefined ? undefined : (
         <ChangeHeadMeta
           by={
             <ChangeBylineMark

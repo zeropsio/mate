@@ -31,8 +31,8 @@ export function TaskDetailHead({
   readonly head: Head;
   readonly preview:
     | {
-        readonly host: string;
-        readonly url: string;
+        /** Where it opens; none while no part of it runs. */
+        readonly address: { readonly host: string; readonly url: string } | undefined;
         readonly picture: string | undefined;
         readonly by: string;
         /** When the version it runs was accepted, and the reader's now. */
@@ -112,16 +112,14 @@ export function TaskDetailHead({
 }
 
 function PreviewCard({
-  host,
-  url,
+  address,
   picture,
   by,
   at,
   now,
   onOpen,
 }: {
-  readonly host: string;
-  readonly url: string;
+  readonly address: { readonly host: string; readonly url: string } | undefined;
   readonly picture: string | undefined;
   readonly by: string;
   readonly at: string | undefined;
@@ -141,15 +139,19 @@ function PreviewCard({
       <div className="flex min-w-0 items-center gap-3 px-2 pt-2 pb-1.5">
         <div className="grid min-w-0 flex-1 gap-0.5">
           <Text className="truncate" render={<span />} variant="heading">
-            {host}
+            {address?.host ?? TASK_DETAIL_WORDS.noPreview}
           </Text>
           <Text className="truncate" render={<span />} variant="meta">
-            {when === undefined ? by : `${by} · ${when}`}
+            {address === undefined
+              ? TASK_DETAIL_WORDS.noPreviewWhy
+              : when === undefined
+                ? by
+                : `${by} · ${when}`}
           </Text>
         </div>
-        {onOpen === undefined ? (
+        {address === undefined ? null : onOpen === undefined ? (
           <Button
-            render={<a href={url} rel="noopener noreferrer" target="_blank" />}
+            render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
             size="sm"
             variant="ghost"
           >

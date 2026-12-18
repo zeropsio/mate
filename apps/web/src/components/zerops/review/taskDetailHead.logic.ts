@@ -49,6 +49,8 @@ export const TASK_DETAIL_WORDS = {
   mergeTo: "Merge to",
   builtBy: (mate: string) => `Built by ${mate}`,
   open: "Open",
+  noPreview: "Preview",
+  noPreviewWhy: "Not running right now",
 } as const;
 
 type CheckGlyph = "done" | "running" | "failed" | string;
