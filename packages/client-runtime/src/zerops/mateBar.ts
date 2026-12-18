@@ -665,16 +665,17 @@ export function mateBar(input: MateBarInput): MateBar {
   };
 }
 
-/** A group of the Mate's tasks, by what the reader does with it. */
+/** A group of the Mate's tasks, by the step it stands at or what waits on the reader. */
 export interface MateTaskGroup {
-  readonly id: "accept" | "merge" | "you" | "working";
+  readonly id: "accept" | "merge" | "you";
   readonly rows: ReadonlyArray<MateBarRow>;
 }
 
 /**
- * The Mate's work as its tasks panel lists it, by what the reader does with each: Drafts to
- * accept, accepted ones to merge, whatever else waits on them (a failed check, a question, a lost
- * connection), then what is still being worked on. A group with no row is left out.
+ * The Mate's work as its tasks panel lists it: its Drafts, then what is accepted on its way to
+ * main, then whatever else waits on the reader (a failed check, a question, a lost connection). A
+ * task still worked on stands in its step's group with its progress where a press would be, after
+ * those that wait on the reader. A group with no row is left out.
  */
 export function mateTaskGroups(
   bar: Pick<MateBar, "inProgress" | "inReview">,
@@ -682,14 +683,19 @@ export function mateTaskGroups(
   const rows = [...(bar.inProgress ?? []), ...(bar.inReview ?? [])];
   const groupOf = (row: MateBarRow): MateTaskGroup["id"] =>
     !row.waits
-      ? "working"
+      ? row.stop === 2
+        ? "merge"
+        : "accept"
       : row.held === true || row.failed === true || row.act === undefined
         ? "you"
         : row.act === "merge"
           ? "merge"
           : "accept";
-  return (["accept", "merge", "you", "working"] as const)
-    .map((id) => ({ id, rows: rows.filter((row) => groupOf(row) === id) }))
+  return (["accept", "merge", "you"] as const)
+    .map((id) => {
+      const its = rows.filter((row) => groupOf(row) === id);
+      return { id, rows: [...its.filter((row) => row.waits), ...its.filter((row) => !row.waits)] };
+    })
     .filter((group) => group.rows.length > 0);
 }
 
@@ -724,7 +730,6 @@ export const MATE_BAR_WORDS = {
     accept: "Drafts to approve",
     merge: "Ready to merge",
     you: "Waiting for you",
-    working: "In progress",
   },
   noTasks: "No open tasks",
   noTasksLine: (mateName: string) =>

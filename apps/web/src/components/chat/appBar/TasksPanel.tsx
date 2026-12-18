@@ -1,8 +1,9 @@
 /**
  * The Mate's tasks, as the panel its button in the head opens: the way every task goes, with how
- * many stand at each step, then the tasks by what the reader does with them (`mateTaskGroups`) —
- * Drafts to approve, accepted ones to merge, what else waits on them, what is still worked on. A
- * row's one press (Accept, Merge) sends it from here; the row itself opens its task in the same
+ * many stand at each step, then the tasks by their step (`mateTaskGroups`) — Drafts to approve,
+ * accepted ones to merge, what else waits on the reader; a task still worked on stands in its
+ * step with its progress where its press would be. A row's one press (Accept, Merge) sends it
+ * from here; the row itself opens its task in the same
  * panel, with the way back (`useReleaseSteps`). It floats over the page's right edge as the
  * review's dialog does, and moves nothing behind it.
  */

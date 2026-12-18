@@ -15,16 +15,14 @@ const row = (number: number, act?: MateBarRow["act"]): MateBarRow => ({
 const groups = (
   accept: ReadonlyArray<MateBarRow>,
   merge: ReadonlyArray<MateBarRow> = [],
-  working: ReadonlyArray<MateBarRow> = [],
 ): ReadonlyArray<MateTaskGroup> => [
   { id: "accept", rows: accept },
   { id: "merge", rows: merge },
-  { id: "working", rows: working },
 ];
 const pressed = (act: WayPress["act"], pending = true): ReadonlyMap<string, WayPress> =>
   new Map([["c:14", { act, at: 100, pending }]]);
 const NONE = new Map<string, WayPress>();
-const list = groups([row(14, "accept")], [row(9, "merge")], [row(15)]);
+const list = groups([row(14, "accept"), row(15)], [row(9, "merge")]);
 
 describe("wayShown", () => {
   it("lights the step the row under the pointer stands at, with its number", () => {
@@ -37,7 +35,7 @@ describe("wayShown", () => {
       });
     expect(at("c:14")).toMatchObject({ step: "draft", number: 14, preview: [] });
     expect(at("c:9")).toMatchObject({ step: "ready", number: 9 });
-    expect(at("c:15")).toMatchObject({ step: undefined, number: 15 });
+    expect(at("c:15")).toMatchObject({ step: "draft", number: 15, preview: [] });
     expect(at("c:gone")).toMatchObject({ step: undefined, number: undefined });
   });
 
@@ -59,7 +57,7 @@ describe("wayShown", () => {
 describe("wayArrived", () => {
   it("has an accepted task arrive once it is ready to merge, not while its checks run", () => {
     expect(wayArrived(list, pressed("accept"))).toEqual([]);
-    expect(wayArrived(groups([], [], [row(14)]), pressed("accept"))).toEqual([]);
+    expect(wayArrived(groups([row(14)]), pressed("accept"))).toEqual([]);
     expect(wayArrived(groups([], [row(14, "merge")]), pressed("accept"))).toEqual([
       { key: "c:14", route: "accept" },
     ]);
