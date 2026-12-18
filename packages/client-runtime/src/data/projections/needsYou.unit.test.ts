@@ -711,7 +711,7 @@ it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says it 
   turn(free, 1);
   expect(marks()[0], "waits, claiming no change").toEqual({
     number: 3,
-    word: "Waits while Wren works",
+    word: "Working",
     atWork: true,
   });
   turn({ ...free, about: [d(3)] }, 2);

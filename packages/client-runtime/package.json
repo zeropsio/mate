@@ -613,14 +613,6 @@
       "types": "./src/zerops/groupLead.ts",
       "default": "./src/zerops/groupLead.ts"
     },
-    "./zerops/pillFold": {
-      "types": "./src/zerops/pillFold.ts",
-      "default": "./src/zerops/pillFold.ts"
-    },
-    "./zerops/pillParts": {
-      "types": "./src/zerops/pillParts.ts",
-      "default": "./src/zerops/pillParts.ts"
-    },
     "./zerops/crew/builderWork": {
       "types": "./src/zerops/crew/builderWork.ts",
       "default": "./src/zerops/crew/builderWork.ts"

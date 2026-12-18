@@ -24,11 +24,8 @@ function ChipSpecimens() {
           <Specimen label='form="change"' note="A change's number">
             <Chip form="change">#13</Chip>
           </Specimen>
-          <Specimen
-            label='form="change" ink={{ stop: 2 }}'
-            note="A change's number in its phase's ink"
-          >
-            <Chip form="change" ink={{ stop: 2 }}>
+          <Specimen label='form="change" ink="failed"' note="A failed change's number">
+            <Chip form="change" ink="failed">
               #15
             </Chip>
           </Specimen>

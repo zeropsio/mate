@@ -7,9 +7,11 @@ import {
   mateBar,
   mateBarLineUp,
   mateBarSeats,
-  projectPartOpens,
+  mateBarRelease,
+  mateTaskGroups,
   upNextOnMate,
-  type ProjectPartOpens,
+  type MateBarRelease,
+  type MateBarRow,
   type MateBarCrewInput,
   type MateBarHqWork,
   type MateBarInput,
@@ -74,7 +76,7 @@ const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   builderWork: [],
   crews: [],
   live: "v0.4.1",
-  release: { pill: null, said: null, progress: null },
+  release: { look: "rest", said: "", opens: { kind: "card" } },
   ...extra,
 });
 
@@ -629,27 +631,27 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | crew: whole ? crew : null, → crew,
-  it("ZV-ONESTEP: A Mate's app bar stands its crews, its count and its release's mark only once its tasks, HQ's open Work, every crew's feed and the Merged gate are all read, so they join the pill in one step; breaks: while a conversation opens the release's mark, the crews' faces and the count each widen the pill a moment apart", () => {
+  it("ZV-ONESTEP: A Mate's app bar stands its crews, its count and its Release only once its tasks, HQ's open Work, every crew's feed and the Merged gate are all read, so they join the pill in one step; breaks: while a conversation opens Release, the crews' faces and the count each widen the pill a moment apart", () => {
     const crews = [crewOf("Docs crew", { kind: "free" }, [seat("nell", { kind: "lead" })])];
     const release = {
-      pill: { word: "Release v0.4.2", tone: "neutral", pulse: false, press: "release" },
+      look: "offered",
       said: "You can release v0.4.2 · 1 change",
-      progress: null,
+      opens: { kind: "card" },
     } as const;
     const unread = [
       mateBar(input({ crews, release, tasks: null })),
       mateBar(input({ crews, release, openWork: null })),
       mateBar(input({ crews, release: null })),
     ];
-    expect(unread.map((bar) => [bar.crew, bar.release.pill, bar.inProgress])).toEqual([
+    expect(unread.map((bar) => [bar.crew, bar.release, bar.inProgress])).toEqual([
       [null, null, null],
       [null, null, null],
       [null, null, null],
     ]);
     const read = mateBar(input({ crews, release }));
-    expect([read.crew?.crews.map(({ id }) => id), read.release.pill?.word]).toEqual([
+    expect([read.crew?.crews.map(({ id }) => id), read.release?.look]).toEqual([
       ["Docs crew"],
-      "Release v0.4.2",
+      "offered",
     ]);
   });
 });
@@ -664,9 +666,9 @@ it('ZV562: The pill\'s project press says it opens the project\'s settings, name
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts |       card: false, →       card: true,
-it("ZV-PILLOPENS: The pill's project part opens one thing per state of the Merged gate: while a release or a roll back is on its way, its sheet at once with no card first; after a release failed, the review of the release that waits now where the reader may make one, else the failed release's own sheet, its card still under the pointer; in every other state the project's card, its press to the project's page; breaks: pressing the project while v0.4.2 releases opens a card with one more press to its progress, or a roll back on its way opens the release's sheet, or a failed v0.1.1 stands between the person and the v0.1.2 that waits", () => {
-  const page: ProjectPartOpens = { press: { kind: "page" }, card: true };
+// witness: packages/client-runtime/src/zerops/mateBar.ts | rollsBackTo === undefined ? { kind: "card" } : { kind: "rollback", tag: rollsBackTo } → { kind: "card" }
+it("ZV-PILLOPENS: The header's Release opens the release's card in every state of the Merged gate, but a roll back on its way opens its own sheet; after a release failed, the card of the release that waits now where the reader may make one, else the failed release's own; it stands nowhere until the gate is read; breaks: a roll back on its way opens the release's card, or a failed v0.1.1 stands between the person and the v0.1.2 that waits", () => {
+  const view = { head: "said", tone: "ok" } as const;
   const at = (g: MergedGateState["g"]) => ({ g }) as MergedGateState;
   const failed = (next: string | null): MergedGateState => ({
     g: "failed",
@@ -675,46 +677,54 @@ it("ZV-PILLOPENS: The pill's project part opens one thing per state of the Merge
     next,
     count: 3,
   });
-  const table: ReadonlyArray<readonly [MergedGateState, string | undefined, ProjectPartOpens]> = [
-    [at("unread"), undefined, page],
-    [at("nothing"), undefined, page],
-    [at("released"), undefined, page],
-    [at("unknown"), undefined, page],
-    [at("hidden"), undefined, page],
-    [at("ready"), undefined, page],
-    [at("noRelease"), undefined, page],
-    [at("ask"), undefined, page],
-    [at("asked"), undefined, page],
-    [at("noReleaser"), undefined, page],
-    [at("noProduction"), undefined, page],
-    [at("outside"), undefined, page],
-    [at("releasing"), undefined, { press: { kind: "release" }, card: false }],
-    [at("releasing"), "v0.4.1", { press: { kind: "rollback", tag: "v0.4.1" }, card: false }],
-    [failed("v0.1.2"), undefined, { press: { kind: "release" }, card: true }],
-    [failed(null), undefined, { press: { kind: "release", tag: "v0.1.1" }, card: true }],
+  const table: ReadonlyArray<
+    readonly [MergedGateState, string | undefined, MateBarRelease["look"], MateBarRelease["opens"]]
+  > = [
+    [at("nothing"), undefined, "rest", { kind: "card" }],
+    [at("noProduction"), undefined, "rest", { kind: "card" }],
+    [at("ask"), undefined, "rest", { kind: "card" }],
+    [at("ready"), undefined, "offered", { kind: "card" }],
+    [at("releasing"), undefined, "releasing", { kind: "card" }],
+    [at("releasing"), "v0.4.1", "releasing", { kind: "rollback", tag: "v0.4.1" }],
+    [failed("v0.1.2"), undefined, "failed", { kind: "card" }],
+    [failed(null), undefined, "failed", { kind: "card", tag: "v0.1.1" }],
   ];
-  for (const [gate, rollsBackTo, opens] of table)
-    expect(projectPartOpens(gate, rollsBackTo), `${gate.g} ${String(rollsBackTo)}`).toEqual(opens);
+  for (const [gate, rollsBackTo, look, opens] of table)
+    expect(mateBarRelease(gate, view, rollsBackTo), `${gate.g} ${String(rollsBackTo)}`).toEqual({
+      look,
+      said: "said",
+      opens,
+    });
+  expect(mateBarRelease(at("unread"), null, undefined)).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts |       press: gate.next === null ? { kind: "release", tag: gate.version } : { kind: "release" }, →       press: { kind: "release", tag: gate.version },
-it("ZV-FAILED-NEXT: After a release failed, the project's press and its words go to the release that waits for the reader's review now, and to the failed release's own sheet only where no release waits for the reader; breaks: v0.1.2's review is reached only through v0.1.1's failed sheet, and the app bar names only the failure", () => {
-  const failed = (next: string | null): MergedGateState => ({
-    g: "failed",
-    version: "v0.1.1",
-    runs: "v0.1.0",
-    next,
-    count: 3,
+// witness: packages/client-runtime/src/zerops/mateBar.ts | row.held === true || row.failed === true || row.act === undefined → row.act === undefined
+it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what the reader does with it: Drafts to accept, accepted ones to merge, what waits on them with no such press (a question, a held or failed one); a work still worked on stands in its step's group after those that wait on the reader, and a group with nothing in it stands nowhere; breaks: a Draft whose check failed offers Merge among the ready ones, or a work shows in two groups", () => {
+  const row = (key: string, extra: Partial<MateBarRow>): MateBarRow => ({
+    key,
+    title: key,
+    stop: 1,
+    waits: true,
+    open: { kind: "change", number: 1 },
+    ...extra,
   });
-  expect({
-    waits: projectPartOpens(failed("v0.1.2"), undefined).press,
-    alone: projectPartOpens(failed(null), undefined).press,
-    said: MATE_BAR_WORDS.projectReleaseSaid("Plant shop", "v0.1.1 failed", "v0.1.2"),
-    saidAlone: MATE_BAR_WORDS.projectReleaseSaid("Plant shop", "v0.1.1 failed", null),
-  }).toEqual({
-    waits: { kind: "release" },
-    alone: { kind: "release", tag: "v0.1.1" },
-    said: "Plant shop, v0.1.1 failed, v0.1.2 waits for your review",
-    saidAlone: "Plant shop, v0.1.1 failed",
+  const groups = mateTaskGroups({
+    inProgress: [
+      row("draft", { act: { press: "accept", word: "Accept" } }),
+      row("question", {}),
+      row("building", { waits: false }),
+    ],
+    inReview: [
+      row("checked", { stop: 2, act: { press: "merge", word: "Merge" } }),
+      row("stale", { stop: 2, act: { press: "rebuild", word: "Update Preview" } }),
+      row("red", { stop: 2, act: { press: "merge", word: "Merge" }, failed: true }),
+      row("held", { stop: 2, act: { press: "merge", word: "Merge" }, held: true }),
+    ],
   });
+  expect(groups.map((group) => [group.id, group.rows.map(({ key }) => key)])).toEqual([
+    ["accept", ["draft", "building"]],
+    ["merge", ["checked", "stale"]],
+    ["you", ["question", "red", "held"]],
+  ]);
+  expect(mateTaskGroups({ inProgress: null, inReview: null })).toEqual([]);
 });

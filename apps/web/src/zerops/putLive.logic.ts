@@ -122,7 +122,7 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
  * How far a run is, as its row's meter counts it: the press and every step before production
  * answers (setting production up, then its release's build, deploy and check), how many are done.
  */
-export function putLiveMeter(
+function putLiveMeter(
   standing: Extract<PutLiveStanding, { readonly kind: "going" }>,
   steps: ReadonlyArray<RolloutStep> | undefined,
 ): { readonly done: number; readonly total: number } {

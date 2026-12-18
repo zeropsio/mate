@@ -38,7 +38,7 @@ const stepNumberVariants = cva(
       state: {
         todo: "",
         current: "bg-primary text-primary-foreground",
-        busy: "text-status-busy-text",
+        busy: "text-foreground",
         done: "bg-status-ok/24 text-status-ok-text",
         attention: "bg-status-attention/20 text-status-attention-text",
         failed: "bg-status-failed/20 text-status-failed-text",

@@ -65,10 +65,14 @@ const ReviewPortal = gatedPortal(DialogPrimitive.Portal);
  * pixels and a fade, transitions a press can turn back mid-way; reduced motion keeps the fade.
  */
 const SHEET_MOTION =
-  "absolute origin-right transition-[opacity,scale,translate] duration-260 ease-out-strong data-holding:opacity-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150 motion-safe:data-holding:translate-x-3 motion-safe:data-holding:scale-99 motion-safe:data-starting-style:translate-x-3 motion-safe:data-starting-style:scale-99 motion-safe:data-ending-style:translate-x-2 motion-safe:data-ending-style:scale-99";
+  "absolute origin-right transition-[opacity,scale,translate,width] duration-260 ease-out-strong data-holding:opacity-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150 motion-safe:data-holding:translate-x-3 motion-safe:data-holding:scale-99 motion-safe:data-starting-style:translate-x-3 motion-safe:data-starting-style:scale-99 motion-safe:data-ending-style:translate-x-2 motion-safe:data-ending-style:scale-99";
 const SHEET = {
   beside: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.beside}`,
   wide: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide}`,
+  // A list that opens its reviews in place: the window's full height at its right edge, over the
+  // bar too, and wider while it shows one.
+  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} inset-y-3 right-3 w-105 max-w-[calc(100%-24px)]`,
+  "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} inset-y-3 right-3 w-140 max-w-[calc(100%-24px)]`,
 } as const;
 
 /** The one button, as the surface marks it: whether it is safe, and whether it can be pressed. */
@@ -152,9 +156,12 @@ export function ZeropsReviewDialog({
   onClosed,
   from,
   labelledBy,
+  place: placed = "beside",
   children,
 }: {
   readonly open: boolean;
+  /** Where it stands while it is not wide. */
+  readonly place?: Exclude<keyof typeof SHEET, "wide"> | undefined;
   /** Its width (`useReviewSheet`): the opener's. */
   readonly sheet: ReviewSheet;
   readonly onOpenChange: (open: boolean) => void;
@@ -289,7 +296,7 @@ export function ZeropsReviewDialog({
             // unless a modal dialog is open.
             aria-modal="true"
             aria-busy={holding || undefined}
-            className={SHEET[wide.wide ? "wide" : "beside"]}
+            className={SHEET[wide.wide ? "wide" : placed]}
             style={
               wide.wide
                 ? ({ "--work-sheet-left": `${String(conversationLeft())}px` } as CSSProperties)

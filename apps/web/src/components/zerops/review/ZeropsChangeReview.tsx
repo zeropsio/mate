@@ -74,6 +74,8 @@ import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
+import { cardPreview } from "@t3tools/client-runtime/zerops/changeSites";
+import { firstPictureLink, TaskPreviewCard } from "./TaskPreviewCard";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
@@ -1243,43 +1245,64 @@ export function ChangeReviewView({
       )}
     </>
   );
+  const cardBody =
+    process === undefined ? (
+      // A moment the card draws no step for keeps HQ's line of stops, with no card to grow.
+      <>
+        {line === undefined ? null : (
+          <Stops at={line.at} labelled pulse={line.pulse} stops={line.stops} tone={line.tone} />
+        )}
+        {note}
+      </>
+    ) : (
+      <ChangeCardExpanded
+        facts={cardFacts}
+        mate={sources.mate.name}
+        note={note}
+        number={change.number}
+        onFixMain={props.onFixMain}
+        onPress={onProcessPress}
+        pressing={writeDisabled}
+        process={process}
+        reader={reader}
+        steps={(run, yours) => (
+          <ProcessLine
+            onPress={onProcessPress}
+            process={process}
+            reader={reader}
+            run={run}
+            under={crewBuilt}
+            writing={writeDisabled}
+            yours={yours}
+          />
+        )}
+        waits={verdict.step.waits}
+      />
+    );
+  // A task that runs leads with its Preview, so its work opens in one press from wherever it is
+  // read: the first part that opens, else why it opens nothing; an older version opens no newer copy.
+  const preview = cardPreview(
+    cardFacts.links,
+    selected !== undefined && selected !== look.versions.at(-1)?.number,
+  );
+  const previewCard =
+    preview === undefined ? null : (
+      <TaskPreviewCard
+        preview={preview}
+        at={look.version?.acceptedAt ?? look.versions.at(-1)?.acceptedAt}
+        by={`Built by ${mateName}`}
+        now={now}
+        picture={firstPictureLink(look.body)}
+      />
+    );
   return (
     <WorkCardSheet
       {...sheet}
       card={
-        process === undefined ? (
-          // A moment the card draws no step for keeps HQ's line of stops, with no card to grow.
-          <>
-            {line === undefined ? null : (
-              <Stops at={line.at} labelled pulse={line.pulse} stops={line.stops} tone={line.tone} />
-            )}
-            {note}
-          </>
-        ) : (
-          <ChangeCardExpanded
-            facts={cardFacts}
-            mate={sources.mate.name}
-            note={note}
-            number={change.number}
-            onFixMain={props.onFixMain}
-            onPress={onProcessPress}
-            pressing={writeDisabled}
-            process={process}
-            reader={reader}
-            steps={(run, yours) => (
-              <ProcessLine
-                onPress={onProcessPress}
-                process={process}
-                reader={reader}
-                run={run}
-                under={crewBuilt}
-                writing={writeDisabled}
-                yours={yours}
-              />
-            )}
-            waits={verdict.step.waits}
-          />
-        )
+        <>
+          {previewCard}
+          {cardBody}
+        </>
       }
     >
       {folds}

@@ -96,7 +96,12 @@ export function ZeropsHostedFrame({
             so the lockup lines up with the title and the account with the
             title row's action, at every width. */}
         {pill !== undefined ? (
-          <WorkspacePageHeader className="relative" data-zerops-frame="pill" electron={isElectron}>
+          <WorkspacePageHeader
+            // Its pill stands where a conversation's does, as far from each side as from the top.
+            className="relative pr-(--workspace-bar-end) pl-(--workspace-bar-start)"
+            data-zerops-frame="pill"
+            electron={isElectron}
+          >
             {pill}
           </WorkspacePageHeader>
         ) : bar ? (

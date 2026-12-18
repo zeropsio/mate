@@ -423,7 +423,15 @@ const TONE_INK = {
   muted: "text-muted-foreground",
 } as const;
 
-/** Share the mark's ink with its change number. */
+/**
+ * A change's number: the secondary ink at every stop, red once it failed (its stop's colour stays
+ * on its mark).
+ */
+export function numberInk(tone: StopGlyphTone = "own"): string {
+  return tone === "failed" ? TONE_INK.failed : TONE_INK.muted;
+}
+
+/** A stop's own ink, for its mark and the words beside it. */
 export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
   return tone === "own" ? STOP_INK[stop] : TONE_INK[tone];
 }
@@ -433,13 +441,25 @@ export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
  * top-end edge of the glyph it holds, cut out of `--mark-ground` like every corner dot. The glyph
  * under it keeps its phase's ink and shape; where the work waits on someone else, or on nobody,
  * nothing is drawn. The menu row, the pill, the Board row, the chat card's stop and Settings › Mates
- * say the wait with this mark.
+ * say the wait with this mark. `loud` draws it larger and red, for the app bar's tasks press, the one
+ * place it has to be seen from across the screen.
  */
-function WaitsOnYou({ children }: { readonly children: ReactNode }) {
+function WaitsOnYou({
+  children,
+  loud = false,
+}: {
+  readonly children: ReactNode;
+  readonly loud?: boolean;
+}) {
   return (
     <span className="relative inline-flex shrink-0" data-slot="waits-on-you">
       {children}
-      <Dot aria-label={NEEDS_YOU_WORD} corner="top-end" size="sm" tone="warning" />
+      <Dot
+        aria-label={NEEDS_YOU_WORD}
+        corner="top-end"
+        size={loud ? "md" : "sm"}
+        tone={loud ? "danger" : "warning"}
+      />
     </span>
   );
 }

@@ -25,12 +25,11 @@ import {
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type ReactElement,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
   useEffectEvent,
-  useId,
   useRef,
   useState,
 } from "react";
@@ -51,13 +50,19 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
-import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipPopup,
+  TooltipProvider,
+  TooltipTrigger,
+  TooltipWhole,
+} from "~/components/ui/tooltip";
 import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
   MenuItem,
-  MenuItemText,
   MenuPopup,
+  MenuSeparator,
   MenuShortcut,
   MenuTrigger,
 } from "~/components/ui/menu";
@@ -198,56 +203,52 @@ export function surfaceShortcutTargetsTypingContext(
   );
 }
 
-function DisabledReasonTooltip(props: { reason: string; trigger: ReactElement }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={props.trigger} />
-      <TooltipPopup side="top">{props.reason}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
 /**
- * A page in the menu: its name, what it opens under it, and its letter; a check where it stands
- * open in the panel (the app bar's side panel menu).
+ * A page in the menu: its mark and its name, what it opens said in a tooltip by the pointer, or why
+ * it cannot open; a check where it stands open in the panel (the app bar's side panel menu).
  */
 function SurfaceMenuItem(props: {
   available: boolean;
-  open?: boolean;
-  disabledReason?: string;
+  open: boolean;
+  disabledReason: string;
+  /** Its letter, only in a menu that answers to it. */
   shortcut: string | null;
   onClick: () => void;
   icon: ReactNode;
   label: string;
   description: string;
 }) {
-  const descriptionId = useId();
-  const item = (
-    <MenuItem
-      className={!props.available ? "data-disabled:pointer-events-auto" : undefined}
-      onClick={props.onClick}
-      disabled={!props.available}
-      aria-describedby={descriptionId}
-      aria-keyshortcuts={props.shortcut ?? undefined}
-    >
-      {props.icon}
-      <MenuItemText
-        description={props.description}
-        descriptionId={descriptionId}
-        label={props.label}
-      />
-      {props.open === true ? (
-        <span className="ms-auto flex items-center gap-3">
-          <CheckIcon aria-label="Open" className="size-4 text-foreground" />
-          {props.shortcut === null ? null : <MenuShortcut>{props.shortcut}</MenuShortcut>}
-        </span>
-      ) : props.shortcut === null ? null : (
-        <MenuShortcut className="pointer-coarse:hidden">{props.shortcut}</MenuShortcut>
-      )}
-    </MenuItem>
+  const said = props.available ? props.description : props.disabledReason;
+  return (
+    <Tooltip trackCursorAxis="both">
+      <TooltipTrigger
+        render={
+          <MenuItem
+            aria-description={said}
+            aria-keyshortcuts={props.shortcut ?? undefined}
+            className={!props.available ? "data-disabled:pointer-events-auto" : undefined}
+            density="roomy"
+            disabled={!props.available}
+            onClick={props.onClick}
+          />
+        }
+      >
+        {props.icon}
+        {props.label}
+        {props.open || props.shortcut !== null ? (
+          <span className="ms-auto flex items-center gap-3">
+            {props.open ? <CheckIcon aria-label="Open" className="size-4 text-foreground" /> : null}
+            {props.shortcut === null ? null : (
+              <MenuShortcut className="pointer-coarse:hidden">{props.shortcut}</MenuShortcut>
+            )}
+          </span>
+        ) : null}
+      </TooltipTrigger>
+      <TooltipPopup side="right" sideOffset={12}>
+        {said}
+      </TooltipPopup>
+    </Tooltip>
   );
-  if (props.available || !props.disabledReason) return item;
-  return <DisabledReasonTooltip reason={props.disabledReason} trigger={item} />;
 }
 
 export type SurfaceAction = ReturnType<typeof launcherActions>[number] & {
@@ -321,37 +322,78 @@ export function surfaceActions(input: {
   });
 }
 
+/** Which of the menu's groups a page stands in: the app on show, the work itself, who does it. */
+function surfaceMenuGroup(kind: SurfaceAction["kind"]): "show" | "work" | "mate" {
+  switch (kind) {
+    case "overview":
+    case "browser":
+    case "mac":
+      return "show";
+    case "git":
+    case "files":
+    case "data":
+    case "vault":
+    case "terminal":
+      return "work";
+    case "mcp":
+    case "persona":
+    case "agents":
+    case "crew":
+    case "express":
+      return "mate";
+  }
+}
+
+/** How long the pointer rests on a page before the menu says what it opens. */
+const PAGE_SAID_MS = 700;
+
 /**
  * The pages a conversation can open, one menu row each; `open` checks those standing open in the
- * panel. The tab strip's "+" and the app bar's side panel press list them.
+ * panel. The tab strip's "+" and the app bar's side panel press list them; `letters` shows each
+ * page's letter, where the menu opens a page by it. A page is explained only to a pointer that
+ * rests on it: every row waits its own delay, never opening at once after another's. A line parts
+ * the groups (`surfaceMenuGroup`) that have a page to list.
  */
 export function SurfaceMenuItems(props: {
   readonly actions: readonly SurfaceAction[];
   readonly open?: ReadonlySet<string> | undefined;
+  readonly letters?: boolean;
 }) {
-  return props.actions.map((action) => {
-    const Icon = action.icon;
-    return (
-      <SurfaceMenuItem
-        key={action.label}
-        available={action.available}
-        disabledReason={
-          action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
-        }
-        open={props.open?.has(action.kind) === true}
-        shortcut={action.shortcut}
-        onClick={action.onClick}
-        icon={<Icon />}
-        label={action.label}
-        description={action.description}
-      />
-    );
-  });
+  return (
+    <TooltipProvider delay={PAGE_SAID_MS} timeout={0}>
+      <div className="grid gap-0.5">
+        {props.actions.map((action, index) => {
+          const Icon = action.icon;
+          const above = props.actions[index - 1];
+          const startsGroup =
+            above !== undefined && surfaceMenuGroup(above.kind) !== surfaceMenuGroup(action.kind);
+          return (
+            <Fragment key={action.label}>
+              {startsGroup ? <MenuSeparator className="my-0.5" /> : null}
+              <SurfaceMenuItem
+                available={action.available}
+                disabledReason={
+                  action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
+                }
+                open={props.open?.has(action.kind) === true}
+                shortcut={props.letters === true ? action.shortcut : null}
+                onClick={action.onClick}
+                // A product's mark is a picture: it takes the glyphs' own inset, so the names line up.
+                icon={<Icon className="-mx-0.5" />}
+                label={action.label}
+                description={action.description}
+              />
+            </Fragment>
+          );
+        })}
+      </div>
+    </TooltipProvider>
+  );
 }
 
 /**
- * The same pages on a phone, as a sheet's rows tall enough for a finger: each its mark, its name
- * and what it opens, checked where it stands open; `onPicked` shuts the sheet as one opens.
+ * The same pages on a phone, as a sheet's rows tall enough for a finger: each its mark and its
+ * name, with why where it cannot open, checked where it stands open; `onPicked` shuts the sheet as one opens.
  */
 export function SurfaceSheetRows(props: {
   readonly actions: readonly SurfaceAction[];
@@ -369,7 +411,7 @@ export function SurfaceSheetRows(props: {
             lead={<Icon />}
             line={
               action.available
-                ? action.description
+                ? undefined
                 : action.waiting
                   ? action.unavailableHint
                   : SURFACE_DISABLED_REASONS[action.kind]
@@ -966,7 +1008,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                   sideOffset={6}
                   onKeyDownCapture={handleAddSurfaceMenuKeyDown}
                 >
-                  <SurfaceMenuItems actions={addSurfaceActions} />
+                  <SurfaceMenuItems actions={addSurfaceActions} letters />
                 </MenuPopup>
               </Menu>
             ) : null

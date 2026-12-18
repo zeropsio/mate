@@ -102,7 +102,8 @@ function MenuGroup(props: MenuPrimitive.Group.Props) {
  * One row of a menu. The item under the cursor, the pointer's or the arrow keys' (one at a time),
  * lights on the item's hover ground (`bg-item-hover`), as a pressable row does anywhere: it is
  * where the cursor is, not a pick, so it never takes the picked ground. A sub-menu's trigger keeps
- * that ground while its sub-menu is open. `destructive` keeps its red under the cursor.
+ * that ground while its sub-menu is open. `destructive` keeps its red under the cursor. `roomy`
+ * rows stand 32 px tall, their mark further from the name, in a menu of places to go.
  */
 function MenuItem({
   className,
@@ -112,7 +113,7 @@ function MenuItem({
   ...props
 }: MenuPrimitive.Item.Props & {
   inset?: boolean;
-  density?: "default" | "touch";
+  density?: "default" | "roomy" | "touch";
   variant?: "default" | "destructive" | "ghost";
 }) {
   return (
@@ -125,6 +126,7 @@ function MenuItem({
             size: "sm",
             className: "h-auto min-h-7 w-full sm:text-caption",
           }),
+        density === "roomy" && "min-h-8 gap-3 sm:min-h-8",
         density === "touch" && "min-h-10 sm:min-h-10",
         className,
       )}

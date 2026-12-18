@@ -25,6 +25,7 @@ import {
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
+import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type { ProcessPress } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { repoUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
@@ -490,6 +491,12 @@ export function useChangeAskPress(
 ): {
   /** HQ offers the press and it can be sent now (`changePressState`). */
   readonly ready: boolean;
+  /** A press of the change is on its way, wherever it was pressed. */
+  readonly pending: boolean;
+  /** Why it cannot be sent now: still reading, no longer offered, or HQ's reason. */
+  readonly held: string | undefined;
+  /** What HQ said of the last press of the change. */
+  readonly said: string | undefined;
   readonly press: () => void;
 } {
   const { read } = useChangeReviewRead(link);
@@ -503,8 +510,12 @@ export function useChangeAskPress(
     );
     return action !== undefined && "write" in action ? action : undefined;
   }, [press, read, work]);
+  const state = operation.stateOf(offered !== undefined);
   return {
-    ready: offered !== undefined && operation.stateOf(true).kind === "ready",
+    ready: offered !== undefined && state.kind === "ready",
+    pending: state.kind === "on-its-way",
+    held: state.kind === "held" ? state.why : undefined,
+    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome).line,
     press: () => {
       if (offered !== undefined) void operation.press(offered);
     },

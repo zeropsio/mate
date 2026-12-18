@@ -498,6 +498,32 @@ export function cardLinksLead(
 }
 
 /**
+ * What a change's Preview card says of where it runs (`ChangeCardLinks`): the first part its copy
+ * opens, a changed part before one it only reaches (`opens`); a copy that runs with no public
+ * address, as a worker or an internal API does (`runs`); its build on its way (`building`) or
+ * failed (`failed`); and, for a reader on a version older than the newest (`older`), that the copy
+ * runs newer code (`newer`), opening nothing. None where nothing of it runs (a merged or Live change).
+ */
+export type CardPreview =
+  | { readonly kind: "opens"; readonly url: string; readonly host: string }
+  | { readonly kind: "runs" | "building" | "failed" | "newer" };
+
+export function cardPreview(
+  links: ChangeCardLinks | undefined,
+  older: boolean,
+): CardPreview | undefined {
+  if (links === undefined || links.kind === "none") return undefined;
+  if (links.kind !== "copy") return { kind: links.kind };
+  if (older) return { kind: "newer" };
+  const part =
+    links.parts.find((each) => each.changed && each.address !== undefined) ??
+    links.parts.find((each) => each.address !== undefined);
+  return part?.address === undefined
+    ? { kind: "runs" }
+    : { kind: "opens", url: part.address.url, host: part.address.host };
+}
+
+/**
  * A Mate's main's previews, where the next release runs in a project with no Stage: one tile per
  * part, each judged against main's head as a change's part is against its copy, so it opens only
  * while it runs main, the entry part before the parts it calls (`calledParts`), as a place's doors

@@ -221,6 +221,14 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-gutter: 0.75rem;
   --workspace-gutter-start: calc(env(safe-area-inset-left) + var(--workspace-gutter));
   --workspace-gutter-end: calc(env(safe-area-inset-right) + var(--workspace-gutter));
+  /* The app bar's start: as far from the header's edge as its 34 px place switch stands from its top. */
+  --workspace-bar-start: calc(
+    env(safe-area-inset-left) + (var(--workspace-topbar-height) - 2.125rem) / 2
+  );
+  /* The app bar's end: as far from the header's edge as its 32 px presses stand from its top. */
+  --workspace-bar-end: calc(
+    env(safe-area-inset-right) + (var(--workspace-topbar-height) - 2rem) / 2
+  );
 
   @variant sm {
     --workspace-gutter: 1.25rem;
@@ -429,6 +437,19 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-review-what-gap: review-what-gap var(--duration-base) var(--ease-out-strong) forwards;
   /* The conversation header's Review and Release pill: arriving, each half coming and going,
      its count rolling, a change opening its place in the popover. */
+  --animate-slide-dot: slide-dot 1.4s var(--ease-in-out-strong) 12;
+  /* The way drawn over a Mate's tasks: a press's way drawn ahead of it while the pointer rests on
+     the press (a few times, then it stands drawn), what was sent going half way and then the rest,
+     and the step it arrives in (`motion-panels.css`). */
+  --animate-way-route: way-route 2s cubic-bezier(0.45, 0, 0.2, 1) 6;
+  --animate-way-tip: way-tip 2s cubic-bezier(0.45, 0, 0.2, 1) 6;
+  --animate-way-half: way-half 500ms cubic-bezier(0.45, 0, 0.2, 1) backwards;
+  --animate-way-wait: zerops-appear var(--duration-base) var(--ease-out-strong) 450ms backwards;
+  --animate-way-token-half: way-token-half 500ms cubic-bezier(0.45, 0, 0.2, 1) backwards;
+  --animate-way-token-finish: way-token-finish 450ms cubic-bezier(0.45, 0, 0.2, 1);
+  --animate-way-token: way-token 500ms cubic-bezier(0.45, 0, 0.2, 1);
+  --animate-way-bump: way-bump 450ms ease 350ms;
+  --animate-way-number: way-number var(--duration-base) var(--ease-out-strong) backwards;
   --animate-review-arrive: review-arrive var(--duration-slow) var(--ease-out-strong) both;
   --animate-tag-in: tag-in var(--duration-base) var(--ease-out-strong);
   --animate-tag-out: tag-out var(--duration-quick) var(--ease-out-strong) forwards;
@@ -523,6 +544,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-status-off-surface: var(--zerops-status-off-surface);
   --color-adobe-express: var(--adobe-express-button);
   --color-adobe-express-foreground: var(--adobe-express-button-foreground);
+  --color-slide: var(--zerops-slide);
+  --color-slide-foreground: var(--zerops-slide-foreground);
+  --color-slide-handle: var(--zerops-slide-handle);
   --color-stage: var(--zerops-stage);
   --color-stage-foreground: var(--zerops-stage-foreground);
   --color-annotation: var(--zerops-annotation);

@@ -20,6 +20,7 @@ import {
   sameHold,
   sharedHold,
   workNeedPhrase,
+  workAskPress,
   workNeedWord,
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -315,23 +316,9 @@ const changeNeedWord = (change: WaitingChange | undefined): string =>
   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept");
 
 /**
- * The HQ press a change's Needs you row makes at once, by the act its word names
- * (`WORK_ASK_PRESSES`): Accept (HQ's next move a plain Accept, or Accept beside Try again on a
- * stopped rule), Accept and merge, Merge, Update Preview. Every other ask is answered where
- * its row opens.
- */
-const ROW_PRESSES: Partial<Record<HqWorkAsk["kind"], HqChangePress>> = {
-  accept: "accept",
-  "try-again": "accept",
-  "accept-merge": "accept-merge",
-  merge: "merge",
-  rebuild: "rebuild",
-};
-
-/**
  * The press a Needs you row makes at once on its change, through the change's one press: its
- * change and HQ's press for the act its word names; none where its Mate needs a sign-in first or
- * its ask is answered where the row opens.
+ * change and HQ's press for the act its word names (`workAskPress`); none where its Mate needs a
+ * sign-in first or its ask is answered where the row opens.
  */
 export function needsYouPress(item: WaitingItem):
   | {
@@ -341,8 +328,8 @@ export function needsYouPress(item: WaitingItem):
   | undefined {
   const change = changeOf(item);
   if (change === undefined || change.signIn === true) return undefined;
-  const press = ROW_PRESSES[change.need ?? "accept"];
-  return press === undefined ? undefined : { change, press };
+  const ask = workAskPress(change.need ?? "accept");
+  return ask === undefined ? undefined : { change, press: ask.press };
 }
 
 /**

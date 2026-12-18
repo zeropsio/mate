@@ -6,6 +6,7 @@ import type { RunningLine } from "./activity/runningNow.ts";
 import {
   calledParts,
   cardLinksLead,
+  cardPreview,
   changeCardLinks,
   openCopyAt,
   mainPreviewBuilds,
@@ -735,4 +736,40 @@ it("ZV-COPYAT: Where a change's open copy runs is its runs' own slot in its Mate
     openCopyAt(openOf("preview", runs), []),
     openCopyAt(null, runs),
   ]).toEqual(["preview", "preview", "draft", undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   if (older) return { kind: "newer" }; → if (!older) return { kind: "newer" };
+it("ZV-PREVIEWOPENS: A change's Preview card opens the first part its copy opens, a changed part before one it only reaches; a copy with no public address says it runs; a build on its way or failed says so; an older version opens no newer copy; a merged change draws no card; breaks: a worker-only change reads as stopped, an older version opens newer code, or a Live change opens Production", () => {
+  const at = (host: string) => ({ url: `https://${host}`, host, groupId: "g" });
+  const part = (name: string, changed: boolean, host?: string) => ({
+    key: name,
+    name,
+    mark: "running" as const,
+    changed,
+    ...(host === undefined ? {} : { address: at(host) }),
+  });
+  const parts = [
+    part("api", false, "api.example"),
+    part("web", true, "web.example"),
+    part("db", true),
+  ];
+  expect([
+    cardPreview({ kind: "copy", place: "preview", parts }, false),
+    cardPreview({ kind: "copy", place: "draft", parts: [parts[0]!, parts[2]!] }, false),
+    cardPreview({ kind: "copy", place: "preview", parts: [part("worker", true)] }, false),
+    cardPreview({ kind: "copy", place: "preview", parts }, true),
+    cardPreview({ kind: "building", place: "preview", parts }, false),
+    cardPreview({ kind: "failed", place: "preview", parts }, false),
+    cardPreview({ kind: "none" }, false),
+    cardPreview(undefined, false),
+  ]).toEqual([
+    { kind: "opens", url: "https://web.example", host: "web.example" },
+    { kind: "opens", url: "https://api.example", host: "api.example" },
+    { kind: "runs" },
+    { kind: "newer" },
+    { kind: "building" },
+    { kind: "failed" },
+    undefined,
+    undefined,
+  ]);
 });

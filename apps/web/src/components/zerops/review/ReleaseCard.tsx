@@ -1,0 +1,227 @@
+/**
+ * A release as the card its button in the conversation's head opens: the same release the sheet
+ * shows (`ZeropsReleaseReview`), read, held and pressed by the same rules, in the room of a
+ * popover. Offered, it says what goes live and where and is released by a slide; on its way, its
+ * steps; live, what shipped. What the card has no shape of its own for (values production lacks,
+ * a refusal, a release that stopped) stands in the sheet's own words and presses.
+ */
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
+import { ArrowRightIcon, CheckIcon, SettingsIcon } from "lucide-react";
+import { createContext, use, type ReactNode } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
+import { Separator } from "~/components/ui/separator";
+import { SlideGo } from "~/components/ui/slide-go";
+import { Text } from "~/components/ui/text";
+
+/** How a release is drawn: its sheet, or the card its button opens, with where its foot leads. */
+export type ReleaseLook =
+  | { readonly kind: "sheet" }
+  | { readonly kind: "card"; readonly onAll: (() => void) | undefined };
+
+export const ReleaseLookContext = createContext<ReleaseLook>({ kind: "sheet" });
+
+export const useReleaseLook = () => use(ReleaseLookContext);
+
+export const RELEASE_CARD_WORDS = {
+  settings: "Release settings",
+  version: "Version number",
+  title: {
+    offered: "Release to production",
+    releasing: "Releasing to production",
+    released: "Released to production",
+  },
+  goesLive: (changes: number, mates: number) =>
+    [
+      countWords(changes, "change"),
+      ...(mates > 1 ? ["from", countWords(mates, "mate")] : []),
+      oneOrMany(changes, "goes", "go"),
+      "live",
+    ].join(" "),
+  shipped: (changes: number, tag: string) =>
+    `${countWords(changes, "change")} shipped in release ${tag}`,
+  /** A release that is neither offered nor live: what it carries. */
+  carried: (changes: number, tag: string) => `${countWords(changes, "change")} in ${tag}`,
+  slide: (tag: string) => `slide to release ${tag}`,
+  slideSaid: (tag: string) => `Slide to release ${tag} to production`,
+  busy: "Releasing…",
+  all: "Show all releases",
+} as const;
+
+/** A dotted ground, fading out: behind a release that is live. */
+const LIVE_DOTS = {
+  backgroundImage:
+    "radial-gradient(color-mix(in oklab, var(--color-status-ok) 45%, transparent) 1px, transparent 1.5px)",
+  backgroundSize: "8px 8px",
+  maskImage: "linear-gradient(to left, black, transparent)",
+} as const;
+
+/** Where production answers: its dot, and its address as a link. */
+export function ReleaseHost({
+  host,
+  url,
+}: {
+  readonly host: string;
+  readonly url: string | undefined;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Dot size="sm" tone="success" />
+      {url === undefined ? (
+        <Text className="min-w-0" render={<span />} truncate variant="description">
+          {host}
+        </Text>
+      ) : (
+        <Text
+          className="min-w-0 underline-offset-4 hover:underline"
+          render={
+            <a href={url} rel="noreferrer" target="_blank">
+              {host}
+            </a>
+          }
+          truncate
+          variant="description"
+        />
+      )}
+    </span>
+  );
+}
+
+/** The card's frame: its title with a line under it, then its parts, the last one its foot. */
+export function ReleaseCardFrame({
+  title,
+  titleId,
+  line,
+  live = false,
+  action,
+  foot,
+  children,
+}: {
+  readonly title: ReactNode;
+  readonly titleId?: string | undefined;
+  readonly line?: ReactNode;
+  /** It is out: its check leads the title. */
+  readonly live?: boolean;
+  /** At the title's end: the card's settings press (`ReleaseVersionMenu`). */
+  readonly action?: ReactNode;
+  readonly foot?: ReactNode;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className="flex max-h-(--available-height) w-full min-w-0 flex-col" data-release-card="">
+      <div className="relative flex shrink-0 items-center gap-3 px-5 py-4">
+        {live ? (
+          <>
+            <span aria-hidden="true" className="absolute inset-y-0 end-0 w-40" style={LIVE_DOTS} />
+            <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-success-foreground text-primary-foreground ring-5 ring-status-ok/20">
+              <CheckIcon aria-hidden="true" className="size-5" />
+            </span>
+          </>
+        ) : null}
+        <div className="relative grid min-w-0 flex-1 gap-1">
+          <Text className="font-medium" id={titleId} render={<h3 />} variant="title">
+            {title}
+          </Text>
+          {line}
+        </div>
+        {action}
+      </div>
+      {children === undefined || children === null ? null : <Separator />}
+      {children}
+      {foot === undefined ? null : (
+        <>
+          <Separator />
+          {foot}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The card's way to every release production had. */
+export function ReleaseCardAll({ onAll }: { readonly onAll: () => void }) {
+  return (
+    <div className="grid shrink-0 p-1.5">
+      <Button onClick={onAll} variant="ghost">
+        {RELEASE_CARD_WORDS.all}
+        <ArrowRightIcon aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+/** What goes out, under its one line of how much: no fold, as the card holds nothing else. */
+export function ReleaseCardRows({
+  words,
+  children,
+}: {
+  readonly words: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section className="grid min-w-0 gap-1.5">
+      {words === undefined ? null : (
+        <Text render={<h4 />} variant="heading">
+          {words}
+        </Text>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** The slide that releases, and beside it what it waits on. */
+export function ReleaseSlide({
+  tag,
+  held,
+  busy,
+  beside,
+  onRelease,
+}: {
+  readonly tag: string;
+  readonly held: boolean;
+  readonly busy: boolean;
+  readonly beside?: ReactNode;
+  readonly onRelease: () => void;
+}) {
+  return (
+    <div className="grid gap-4">
+      <SlideGo
+        busyLabel={busy ? RELEASE_CARD_WORDS.busy : undefined}
+        held={held}
+        label={RELEASE_CARD_WORDS.slideSaid(tag)}
+        onGo={onRelease}
+        words={RELEASE_CARD_WORDS.slide(tag)}
+      />
+      {beside == null ? null : <div className="flex justify-center">{beside}</div>}
+    </div>
+  );
+}
+
+/** The card's settings press beside its title: the version the slide names, set in its popup. */
+export function ReleaseVersionMenu({ children }: { readonly children: ReactNode }) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            aria-label={RELEASE_CARD_WORDS.settings}
+            className="self-start"
+            size="icon-sm"
+            variant="ghost-muted"
+          />
+        }
+      >
+        <SettingsIcon aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverPopup align="end" collisionPadding={8} data-zerops-surface="release-settings">
+        <div className="grid gap-3">
+          <PopoverTitle>{RELEASE_CARD_WORDS.version}</PopoverTitle>
+          {children}
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}

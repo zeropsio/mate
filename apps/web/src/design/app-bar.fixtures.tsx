@@ -4,90 +4,66 @@ import type {
   MateBarRelease,
   MateBarRow,
   MateBarSeat,
-  ProjectPartOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
+import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
 import {
   CrewPopover,
   CrewRunSaid,
-  MatePopover,
   WorkRowWords,
   type CrewPopoverCrewmate,
   type CrewPopoverHeld,
-  type MatePopoverGroup,
   type MatePopoverRow,
 } from "~/components/chat/appBar/AppBarPopovers";
 
+import { ReleaseSaidCard } from "~/components/chat/appBar/AppReleaseCard";
 import type { ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
-const NO_RELEASE: MateBarRelease = { pill: null, said: null, progress: null };
 
-/** The pill's Release segment where the reader may release `next` (the gate's `ready`). */
+import { TaskReviewFixture } from "./change-review.fixtures";
+import { PlantReleaseCard, type PlantRelease } from "./release-review.fixtures";
+
+/** Nothing new to release: the button stands at rest. */
+const NO_RELEASE: MateBarRelease = {
+  look: "rest",
+  said: "Nothing new to release",
+  opens: { kind: "card" },
+};
+
+/** The reader may release `next` (the gate's `ready`). */
 const readyRelease = (count: number, next: string): MateBarRelease => ({
-  pill: { word: `Release ${next}`, tone: "neutral", pulse: false, press: "release" },
+  look: "offered",
   said: `You can release ${next} · ${String(count)} ${count === 1 ? "change" : "changes"}`,
-  progress: null,
+  opens: { kind: "card" },
 });
 
-/** A release on its way (the gate's `releasing`), its steps as they stand. */
-const releasingRelease = (
-  version: string,
-  progress: { readonly done: number; readonly total: number },
-): MateBarRelease => ({
-  pill: { word: `Releasing ${version}`, tone: "info", pulse: true, press: "log" },
+/** A release on its way (the gate's `releasing`). */
+const releasingRelease = (version: string): MateBarRelease => ({
+  look: "releasing",
   said: `${version} is going to Production`,
-  progress,
+  opens: { kind: "card" },
+});
+
+/** A release just live (the gate's `released`). */
+const releasedRelease = (version: string): MateBarRelease => ({
+  look: "released",
+  said: `${version} is live`,
+  opens: { kind: "card", tag: version },
 });
 
 /** Production's last release ended without landing (the gate's `failed`). */
 const failedRelease = (version: string): MateBarRelease => ({
-  pill: { word: `${version} failed`, tone: "danger", pulse: false, press: "log" },
+  look: "failed",
   said: `${version} didn't go live`,
-  progress: null,
+  opens: { kind: "card", tag: version },
 });
-
-/** What the project's part opens while a release is on its way, and after one failed. */
-const OPENS_RELEASING: ProjectPartOpens = { press: { kind: "release" }, card: false };
-const OPENS_FAILED: ProjectPartOpens = { press: { kind: "release" }, card: true };
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
 
 const LARK: BarFace = { name: "Lark", tint: "violet", state: "idle" };
-const SHOP = {
-  name: "Plant shop",
-  faces: [
-    {
-      projectId: "p-lark",
-      name: "Lark",
-      tint: "violet",
-      shape: "squircle",
-      state: "idle",
-      known: true,
-      badge: null,
-    },
-    {
-      projectId: "p-moss",
-      name: "Moss",
-      tint: "rose",
-      shape: "clover",
-      state: "idle",
-      known: true,
-      badge: null,
-    },
-    {
-      projectId: "p-wren",
-      name: "Wren",
-      tint: "sky",
-      shape: "gem",
-      state: "idle",
-      known: true,
-      badge: null,
-    },
-  ],
-  more: 0,
-} as const satisfies AppBarViewProps["project"];
+const SHOP = { name: "Plant shop" } as const satisfies AppBarViewProps["project"];
 
 const seat = (
   handle: string,
@@ -223,6 +199,7 @@ const draftRow = (number: number, title: string, stop: 1 | 2): MateBarRow => ({
   stop,
   number,
   waits: true,
+  act: stop === 1 ? { press: "accept", word: "Accept" } : { press: "merge", word: "Merge" },
   open: { kind: "change", number },
 });
 const SORT_ROW = draftRow(11, "Sort the plant list by price", 1);
@@ -246,7 +223,7 @@ const QUIET_BAR: MateBar = {
 const HOURS_ROW = draftRow(14, "Show opening hours", 1);
 const NEWS_ROW = draftRow(15, "Move the newsletter sign-up to the footer", 1);
 const DATE_ROW = draftRow(16, "Show the delivery date in the cart", 1);
-const quiet = (row: MateBarRow): MateBarRow => ({ ...row, waits: false });
+const quiet = (row: MateBarRow): MateBarRow => ({ ...row, waits: false, act: undefined });
 const THREE_DRAFTS: MateBar = {
   ...QUIET_BAR,
   inProgress: [HOURS_ROW, DATE_ROW, quiet(NEWS_ROW)],
@@ -254,7 +231,7 @@ const THREE_DRAFTS: MateBar = {
 const DRAFTS_LATER: MateBar = {
   ...QUIET_BAR,
   inProgress: [quiet(HOURS_ROW), quiet(DATE_ROW)],
-  inReview: [{ ...NEWS_ROW, stop: 2 }],
+  inReview: [{ ...NEWS_ROW, stop: 2, act: { press: "merge", word: "Merge" } }],
 };
 const DRAFTS_WORDS = { [NEWS_ROW.key]: "Running its tests · 1 of 3" };
 /** GitHub's lost connection holds two of Lark's Drafts In review: the list says it once. */
@@ -401,16 +378,27 @@ const listRowOf =
       onOpen: nothing,
     };
   };
-const groupsOf = (
-  bar: MateBar,
+
+/** The tasks panel over a fixture's rows; its presses answer nothing unless a state's own do. */
+const tasksOf = (
   words: Readonly<Record<string, ReactNode>> = {},
-): ReadonlyArray<MatePopoverGroup> => {
-  const rowOf = listRowOf(words);
-  return [
-    { stop: 1, rows: (bar.inProgress ?? []).map(rowOf) },
-    { stop: 2, rows: (bar.inReview ?? []).map(rowOf) },
-  ];
-};
+  hold?: MateBar["hold"],
+): TasksPanelContent => ({
+  rowOf: listRowOf(words),
+  press: (row) =>
+    row.act === undefined ? null : (
+      <TaskPress
+        busyLabel="Working"
+        held={undefined}
+        label={row.act.word}
+        onPress={nothing}
+        pending={false}
+        said={undefined}
+      />
+    ),
+  detail: () => null,
+  hold: hold === undefined ? undefined : { ...hold, onPress: nothing },
+});
 
 /** Every page a Mate's conversation can open before its first helper but the Chief's and Express. */
 const PANEL = {
@@ -531,22 +519,13 @@ const stage = (
   mate: LARK,
   here: rest.crewmate == null ? "mate" : null,
   project: SHOP,
-  panelOpen: false,
-  panelShortcut: "⌥⌘B",
-  matePopover: (
-    <MatePopover groups={groupsOf(bar)} mateName={(rest.mate ?? LARK).name} queued={bar.queued} />
-  ),
+  tasks: tasksOf(),
   crewPopover: crewPopoverOf(bar, (rest.mate ?? LARK).name),
-  panelMenu: (
-    <SurfaceMenuItems
-      actions={PAGES}
-      open={new Set(rest.panelOpen === true ? (["browser", "crew"] as const) : [])}
-    />
-  ),
+  panelMenu: <SurfaceMenuItems actions={PAGES} />,
   onSettings: nothing,
   onBoard: nothing,
   onProject: nothing,
-  onRelease: nothing,
+  releaseCard: () => null,
   onMate: nothing,
   ...rest,
 });
@@ -589,9 +568,8 @@ export function harnessAppBar({
     here: crewmate === null ? "mate" : null,
     crewmate: crewmate === null ? null : { ...crewmate, said: crewmate.name },
     project,
-    panelOpen: false,
-    panelShortcut: "⌥⌘B",
-    matePopover: <MatePopover groups={groupsOf(bar)} mateName={mate.name} queued={bar.queued} />,
+    tasks: tasksOf(),
+    releaseCard: () => null,
     crewPopover: null,
     panelMenu: <SurfaceMenuItems actions={PAGES} />,
     onSettings: nothing,
@@ -630,7 +608,7 @@ const TWO_PARTS: MateBar = {
   inProgress: [pieceRow("piece-sort", "Sort orders by date in the admin", THEO_BUILDS), POT_ROW],
   crew: partsCrew([seat("pax", "coral"), THEO_BUILDS]),
 };
-const piecesStage = (bar: MateBar) => stage(WIDE, bar, { open: "mate" });
+const piecesStage = (bar: MateBar) => stage(WIDE, bar, { open: "tasks" });
 
 /** The pill in Pax's own conversation, P50 and P52: the Mate's part a path, In progress counted. */
 export const PARTS_PILLS = {
@@ -645,21 +623,7 @@ export const PARTS_PILLS = {
  * the Drafts the stops, which wait for every read they count.
  */
 const WREN: BarFace = { name: "Wren", tint: "sky", shape: "gem", state: "idle" };
-const TEA = {
-  name: "Tea house",
-  faces: [
-    {
-      projectId: "p-wren",
-      name: "Wren",
-      tint: "sky",
-      shape: "gem",
-      state: "idle",
-      known: true,
-      badge: null,
-    },
-  ],
-  more: 0,
-} as const satisfies AppBarViewProps["project"];
+const TEA = { name: "Tea house" } as const satisfies AppBarViewProps["project"];
 const WREN_OPENS: MateBar = {
   board: null,
   inProgress: null,
@@ -705,21 +669,7 @@ const wrenStage = (bar: MateBar) => stage(WIDE, bar, { mate: WREN, project: TEA 
  * and Check crews, where Dana reviews herself.
  */
 const OPAL: BarFace = { name: "Opal", tint: "slate", shape: "squircle", state: "idle" };
-const GUESTBOOK_APP = {
-  name: "Guestbook",
-  faces: [
-    {
-      projectId: "p-opal",
-      name: "Opal",
-      tint: "slate",
-      shape: "squircle",
-      state: "idle",
-      known: true,
-      badge: null,
-    },
-  ],
-  more: 0,
-} as const satisfies AppBarViewProps["project"];
+const GUESTBOOK_APP = { name: "Guestbook" } as const satisfies AppBarViewProps["project"];
 const HEART = "Show a heart button beside each entry";
 const INES = seat("ines", "coral", { kind: "lead", shape: "pentagon" });
 const THEO = seat("theo", "amber", { shape: "hexagon" });
@@ -820,20 +770,8 @@ const theoStage = (open: boolean) =>
 
 const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open: boolean) =>
   stage(WIDE, bar, {
-    matePopover: (
-      <MatePopover
-        groups={groupsOf(bar, words)}
-        hold={
-          bar.hold === undefined
-            ? undefined
-            : { cause: bar.hold.cause, press: bar.hold.press, onPress: nothing }
-        }
-        mateName={LARK.name}
-        queued={bar.queued}
-        unread={bar.unread}
-      />
-    ),
-    ...(open ? { open: "mate" } : {}),
+    tasks: tasksOf(words, bar.hold),
+    ...(open ? { open: "tasks" } : {}),
   });
 
 /**
@@ -842,6 +780,37 @@ const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open
  */
 const AT_WORK_BAR: MateBar = { ...QUIET_BAR, inProgress: [HOURS_ROW, quiet(DATE_ROW)] };
 const AT_WORK_WORDS = { [DATE_ROW.key]: "Lark is changing it" };
+
+/** The release's card over the plant shop's v0.4.2, in one of its states. */
+const card =
+  (state: PlantRelease) =>
+  ({ close }: { readonly close: () => void }) => <PlantReleaseCard onClose={close} state={state} />;
+const RELEASING_BAR: MateBar = { ...BAR, release: releasingRelease("v0.4.2") };
+const FAILED_BAR: MateBar = { ...BAR, release: failedRelease("v0.4.2") };
+
+/** Two Drafts to accept, one to merge, one still worked on, each opening its review. */
+const DEMO_BAR: MateBar = {
+  ...BAR,
+  inProgress: [HOURS_ROW, DATE_ROW, quiet(NEWS_ROW)],
+  inReview: [TIPS_ROW],
+  queued: 0,
+};
+const DEMO_TITLES: Readonly<Record<number, string>> = Object.fromEntries(
+  [HOURS_ROW, DATE_ROW, NEWS_ROW, TIPS_ROW].map((row) => [row.number, row.title]),
+);
+const DEMO_TASKS: TasksPanelContent = {
+  ...tasksOf(DRAFTS_WORDS),
+  detail: ({ number, onBack, onClose, titleId }) => (
+    <TaskReviewFixture
+      draft={number !== TIPS_ROW.number}
+      number={number}
+      onBack={onBack}
+      onClose={onClose}
+      title={DEMO_TITLES[number] ?? ""}
+      titleId={titleId}
+    />
+  ),
+};
 
 export const appBarFixtures = {
   "p127-drafts": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, false),
@@ -899,96 +868,91 @@ export const appBarFixtures = {
   // On the project's page with no current Mate: Board, the project and Release in their places.
   "p124-no-mate": stage(WIDE, BAR, { mate: null, here: "project", panelMenu: null }),
   "p80-parts": stage(WIDE, BAR),
-  "p72-mate": stage(WIDE, CALM_BAR, { open: "mate" }),
+  "p72-mate": stage(WIDE, CALM_BAR, { open: "tasks" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
-  "p78-mate": stage(WIDE, BAR, { open: "mate" }),
-  "p143-crew-draft": stage(WIDE, CREW_DRAFT_BAR, { open: "mate" }),
-  "p81-panel-menu": stage(WIDE, BAR, { open: "panel" }),
-  "p82-panel-tip": stage(WIDE, BAR, { open: "panel-tip" }),
+  "p78-mate": stage(WIDE, BAR, { open: "tasks" }),
+  "p143-crew-draft": stage(WIDE, CREW_DRAFT_BAR, { open: "tasks" }),
+  "p81-panel-menu": stage(WIDE, BAR, { open: "mate" }),
   "p83-panel-open": stage(812, AT_REST_BAR, {
-    open: "panel",
-    panelOpen: true,
+    open: "mate",
     panelMenu: (
       <SurfaceMenuItems actions={PAGES_WITH_HELPERS} open={new Set(["browser", "crew"])} />
     ),
   }),
   "p125-read-only-menu": stage(WIDE, BAR, {
-    open: "panel",
+    open: "mate",
     panelMenu: <SurfaceMenuItems actions={colleaguePages("READ_ONLY")} />,
   }),
   "p126-basic-user-menu": stage(WIDE, BAR, {
-    open: "panel",
+    open: "mate",
     panelMenu: <SurfaceMenuItems actions={colleaguePages("BASIC_USER")} />,
   }),
   "p51-builder-work": piecesStage(PAX_AT_WORK),
   "p53-two-parts": piecesStage(TWO_PARTS),
-  "p2-empty": stage(WIDE, QUIET_BAR, { open: "mate" }),
+  "p2-empty": stage(WIDE, QUIET_BAR, { open: "tasks" }),
   "p3-crews-free": stage(WIDE, CREWS_FREE_BAR),
   "p3-crews": stage(WIDE, BAR, { open: "crew" }),
   "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),
   "p4-reading": stage(WIDE, READING_BAR),
-  "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "mate" }),
-  "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "mate" }),
-  "p105-390-mate": stage(onPhone(390), BAR, { open: "mate" }),
-  "p106-360-mate": stage(PHONE, BAR, { open: "mate" }),
-  "p107-320-mate": stage(onPhone(320), BAR, { open: "mate" }),
+  "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "tasks" }),
+  "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "tasks" }),
+  "p105-390-mate": stage(onPhone(390), BAR, { open: "tasks" }),
+  "p106-360-mate": stage(PHONE, BAR, { open: "tasks" }),
+  "p107-320-mate": stage(onPhone(320), BAR, { open: "tasks" }),
   "p108-360-crews": stage(PHONE, BAR, { open: "crew" }),
   "p109-320-crews": stage(onPhone(320), BAR, { open: "crew" }),
   "p100-1280": stage(AT_1280, BAR),
-  "p101-tab": stage(WITH_TAB, BAR, { panelOpen: true }),
-  "p102-360": stage(PHONE, BAR, { panelOpen: true }),
-  "p103-360-releasing": stage(
-    PHONE,
-    { ...BAR, release: releasingRelease("v0.4.2", { done: 2, total: 3 }) },
-    { opens: OPENS_RELEASING },
-  ),
+  "p101-tab": stage(WITH_TAB, BAR),
+  "p102-360": stage(PHONE, BAR),
+  "p103-360-releasing": stage(PHONE, RELEASING_BAR, {
+    open: "release",
+    releaseCard: card("releasing"),
+  }),
   "p84-panel-sheet": stage(onPhone(390), BAR, {
-    open: "panel",
+    open: "mate",
     panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
   }),
-  "p104-360-failed": stage(
-    PHONE,
-    { ...BAR, release: failedRelease("v0.4.2") },
-    { opens: OPENS_FAILED },
-  ),
-  "p66-releasing": stage(
+  "p104-360-failed": stage(PHONE, FAILED_BAR, { open: "release", releaseCard: card("failed") }),
+  "p66-releasing": stage(WIDE, RELEASING_BAR, { open: "release", releaseCard: card("releasing") }),
+  "p98-failed": stage(WIDE, FAILED_BAR, { open: "release", releaseCard: card("failed") }),
+  "release-offered": stage(WIDE, BAR, { open: "release", releaseCard: card("offered") }),
+  "release-offered-360": stage(PHONE, BAR, { open: "release", releaseCard: card("offered") }),
+  "release-live": stage(
     WIDE,
-    { ...BAR, release: releasingRelease("v0.4.2", { done: 2, total: 3 }) },
-    { opens: OPENS_RELEASING },
+    { ...BAR, version: "v0.4.2", release: releasedRelease("v0.4.2") },
+    { open: "release", releaseCard: card("released") },
   ),
-  "p98-failed": stage(WIDE, { ...BAR, release: failedRelease("v0.4.2") }, { opens: OPENS_FAILED }),
-  "p133-project": stage(WIDE, BAR, { open: "project" }),
-  "p135-project-failed": stage(
+  "release-not-yours": stage(WIDE, BAR, { open: "release", releaseCard: card("notYours") }),
+  "release-value": stage(WIDE, BAR, { open: "release", releaseCard: card("value") }),
+  "release-nothing": stage(
     WIDE,
-    { ...BAR, release: failedRelease("v0.4.2") },
-    { open: "project", opens: OPENS_FAILED },
+    { ...BAR, release: NO_RELEASE },
+    {
+      open: "release",
+      releaseCard: () => (
+        <ReleaseSaidCard
+          detail="Everything merged is already in production."
+          head="Nothing new to release"
+          onAll={nothing}
+        />
+      ),
+    },
   ),
-  "p138-project-nothing": stage(WIDE, { ...BAR, release: NO_RELEASE }, { open: "project" }),
-  "p139-project-just-released": stage(
-    WIDE,
-    { ...BAR, version: "v0.4.2", release: NO_RELEASE },
-    { open: "project" },
-  ),
-  "p140-project-no-production": stage(
+  "release-no-production": stage(
     WIDE,
     { ...BAR, version: null, release: NO_RELEASE },
-    { open: "project" },
+    {
+      open: "release",
+      releaseCard: () => (
+        <ReleaseSaidCard
+          detail="Your users reach the app once it has a production."
+          head="No production yet"
+          setUp={{ label: "Put it live", onPress: nothing }}
+        />
+      ),
+    },
   ),
-  "p141-project-first-release": stage(
-    WIDE,
-    { ...BAR, version: null, release: readyRelease(3, "v0.1.0") },
-    { open: "project" },
-  ),
-  "p142-project-not-read": stage(
-    WIDE,
-    { ...BAR, version: null, board: null, release: NO_RELEASE },
-    { open: "project" },
-  ),
-  "p136-board-here": stage(WIDE, BAR, { here: "board", open: "project" }),
-  "p137-no-mate-project": stage(WIDE, BAR, {
-    mate: null,
-    here: "project",
-    panelMenu: null,
-    open: "project",
-  }),
+  "task-detail": stage(WIDE, DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
+  "task-detail-390": stage(onPhone(390), DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
+  "p136-board-here": stage(WIDE, BAR, { here: "board" }),
 };

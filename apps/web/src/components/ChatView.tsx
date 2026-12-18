@@ -5233,7 +5233,7 @@ function ConversationView(props: ChatViewProps) {
     }
     kind satisfies never;
   };
-  // The app bar's side panel press lists the same pages as the tab strip's "+", checking those
+  // The app bar's Mate menu lists the same pages as the tab strip's "+", checking those
   // standing open (`MateAppBar`).
   const sidePanel = {
     actions: surfaceActions({
@@ -5246,11 +5246,9 @@ function ConversationView(props: ChatViewProps) {
     open: new Set<string>(
       rightPanelOpen ? rightPanelState.surfaces.map((surface) => surface.kind) : [],
     ),
-    isOpen: rightPanelOpen,
-    shortcut: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
   };
-  // A Mate's conversation is headed by its app bar, whose last part is the side panel press: no
-  // corner toggles over it.
+  // A Mate's conversation is headed by its app bar, whose Mate menu opens the side panel's pages:
+  // no corner toggles over it.
   const appBarHeads = headerLead(ownMate.kind, { chief: chiefConversation }) === "strip";
   function renderRightPanel(threadRef: ScopedThreadRef) {
     // A Chief's overview opens wide enough for two of its cards side by side, as its opening's
@@ -5583,7 +5581,11 @@ function ConversationView(props: ChatViewProps) {
           data-chat-header
           electron={isElectron}
           reserveNativeControls={reserveTitleBarControlInset && !inlineRightPanelOwnsTitleBar}
-          className="relative bg-toolbar text-toolbar-foreground"
+          className={cn(
+            "relative bg-toolbar text-toolbar-foreground",
+            // Across the app bar its end stands as far from the edge as its presses from the top.
+            appBarHeads && "pr-(--workspace-bar-end) pl-(--workspace-bar-start)",
+          )}
         >
           {/* A phone's sheet covers the whole header, so the header stays as it is under it: its
               toggle and its actions stand where they stood as the sheet comes and goes. */}

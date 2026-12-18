@@ -58,11 +58,7 @@ export function DraftChip({
       >
         <Chip
           form="change"
-          ink={
-            mark === undefined
-              ? undefined
-              : { stop: mark.stop, tone: mark.tone === "failed" ? "failed" : "own" }
-          }
+          ink={mark === undefined ? undefined : mark.tone === "failed" ? "failed" : "own"}
         >
           {WORK_CARD_WORDS.number(number)}
         </Chip>

@@ -12,7 +12,7 @@ import { useOpenReview } from "~/zerops/review";
 import { cn } from "~/lib/utils";
 import { pressDraft } from "../chat/pressDraft";
 import { InlineButton } from "../ui/button";
-import { StopGlyph, stopInk, type StopGlyphTone } from "../ui/stops";
+import { numberInk, StopGlyph, type StopGlyphTone } from "../ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 const INK: Record<ChangeTokenFace["state"], StopGlyphTone> = {
@@ -49,11 +49,11 @@ export function ChangeStopGlyph({
   );
 }
 
-/** `#N` in its stop's ink. */
+/** `#N` in the secondary ink, red once failed. */
 export function ChangeNumberInk({ face }: { readonly face: ChangeTokenFace }) {
   return (
     <span
-      className={cn("shrink-0 font-medium tabular-nums", stopInk(face.stop, INK[face.state]))}
+      className={cn("shrink-0 font-medium tabular-nums", numberInk(INK[face.state]))}
       data-change-number={face.state}
       data-stop={face.stop}
     >

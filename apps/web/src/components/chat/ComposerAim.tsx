@@ -15,7 +15,7 @@ import {
   COMPOSER_INLINE_CHIP_ICON_CLASS_NAME,
 } from "../composerInlineChip";
 import { Button } from "../ui/button";
-import { stopInk } from "../ui/stops";
+import { numberInk } from "../ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
@@ -56,13 +56,13 @@ function AimChip({ draft, onClear }: ComposerAimProps & { readonly draft: TurnDr
           className={cn(COMPOSER_INLINE_CHIP_ICON_CLASS_NAME, "size-3.5")}
         />
         <span className="shrink-0 text-muted-foreground">{COMPOSER_AIM_WORDS.on}</span>
-        {/* On the chip's own ground the number stands bare, in its stop's ink. */}
+        {/* On the chip's own ground the number stands bare, in the secondary ink. */}
         <span
           className={cn(
             "shrink-0 font-medium tabular-nums",
             mark === undefined
               ? "text-foreground"
-              : stopInk(mark.stop, mark.tone === "failed" ? "failed" : "own"),
+              : numberInk(mark.tone === "failed" ? "failed" : "own"),
           )}
         >
           {WORK_CARD_WORDS.number(draft.number)}

@@ -263,21 +263,14 @@ const evidence = (
     ],
   });
 
-/** What the Mate links page takes beside its evidence. */
-export interface MateLinksProps {
-  /** The Mate has work under way: its app bar card lists it under its next release. */
-  readonly atWork?: true;
-}
-
 const fixture = (
   runs: ReadonlyArray<HqRun>,
   answer: HqWork = AHEAD,
   stage = false,
-  props: MateLinksProps = {},
   production?: PartlyProduction,
-): EvidenceFixture<MateLinksProps> => ({
+): EvidenceFixture<object> => ({
   kind: "evidence",
-  props,
+  props: {},
   evidence: evidence(runs, answer, stage, production),
 });
 
@@ -303,11 +296,9 @@ export const mateLinksFixtures = {
     FOUR,
     work("v0.1.4", ["c:23", "c:26", "c:27"]),
     false,
-    {},
     partlyProduction("v0.1.5", "v0.1.4"),
   ),
   first: fixture(FOUR, work(null, null)),
-  "first-at-work": fixture(FOUR, work(null, null), false, { atWork: true }),
   stage: fixture(ONE, AHEAD, true),
   "no-main": fixture([], work("v0.1.4", [])),
 };

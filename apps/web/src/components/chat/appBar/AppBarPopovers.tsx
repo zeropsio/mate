@@ -1,19 +1,6 @@
 /**
- * What the app bar's parts open.
+ * What the app bar's crews open, and the pieces of a work's row the tasks panel draws too.
  *
- * - A card's head: what its part names, a press to its page where it has one (›).
- * - The project's card: its head in two lines, the project's name with its › and under it
- *   Production's line (the version it runs → Release, or the release that failed); under the rule,
- *   the Board with the tasks nobody has taken.
- * - The Mate's work list, under its card's head: its work by stop, each stop a muted label (its
- *   glyph, its name, its count). A row leads with what the work is known by: its #N in its phase's
- *   ink, and before a Draft numbers it the Board's mark or a quote on the number's own ground; the
- *   reader's mark stands on it where its step is theirs. Then its title, and at its end where it
- *   stands: a task's own word, a builder's face, a crew's pieces done of planned on the row its
- *   run works, what a Draft's card says. A row never names the act it waits for (Accept, Merge):
- *   the mark says that it waits, and a Draft whose card says its step by its press alone ends in
- *   nothing. The whole row is one press: a Draft's opens its side panel, where its presses are. With no row it says "Nothing in progress"; the tasks taken into the
- *   Mate that wait their turn are said under it.
  * - The crews' card: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end Setting up; under it its task while it has one, the very row the Mate's
  *   work list draws for it and opening where that row does (up next, ending in Up next); then its
@@ -21,25 +8,20 @@
  *   tab where it has none there yet). In a crewmate's conversation its face stands marked in its
  *   crew, and under a hairline its own presses. Its foot: the Crew tab.
  */
-import { WORK_EMPTY_WORDS } from "@t3tools/client-runtime/zerops";
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_BAR_WORDS,
   mateBarLineUp,
-  type MateBarRelease,
   type MateBarCrew,
-  type ProjectSheet,
   type MateBarRow,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { WORK_CARD_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   ArrowUpRightIcon,
   ChevronRightIcon,
   QuoteIcon,
-  RocketIcon,
   SquareKanbanIcon,
-  TriangleAlertIcon,
   UsersIcon,
 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
@@ -49,17 +31,11 @@ import { Chip } from "~/components/ui/chip";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
-import { StopGlyph, WaitsOnYou } from "~/components/ui/stops";
+import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { PiecesMeter } from "~/components/ask/EndedRunRow";
 import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
-import {
-  BoardPressWords,
-  CrewLineUp,
-  MateFace,
-  RunsThen,
-  VersionChip,
-} from "~/components/zerops/primitives";
+import { CrewLineUp, MateFace } from "~/components/zerops/primitives";
 import { cn } from "~/lib/utils";
 
 /** One work in the Mate's work list: `mateBar`'s row, what its card alone says and where it goes. */
@@ -72,11 +48,6 @@ export type MatePopoverRow = MateBarRow & {
   /** Goes where the row opens (`MateBarOpen`): a Draft's side panel, the task, the crew's run. */
   readonly onOpen: () => void;
 };
-
-export interface MatePopoverGroup {
-  readonly stop: 1 | 2;
-  readonly rows: ReadonlyArray<MatePopoverRow>;
-}
 
 /** A row's words at its end, muted; nothing where its card says none. */
 export function WorkRowWords({ words }: { readonly words: string | null }) {
@@ -106,8 +77,8 @@ export function CrewRunSaid({
 }
 
 /** Where a row stands, at its end: the first of these it has. */
-function WorkRowEnd({ row }: { readonly row: MatePopoverRow }) {
-  // The list says what holds it once (`MatePopover`'s `hold`): its row keeps its mark alone.
+export function WorkRowEnd({ row }: { readonly row: MatePopoverRow }) {
+  // The list says what holds it once (the tasks panel's `hold`): its row keeps its mark alone.
   if (row.held === true) return null;
   if (row.word !== undefined) return <WorkRowWords words={row.word} />;
   if (row.builder !== undefined)
@@ -127,23 +98,27 @@ function WorkRowEnd({ row }: { readonly row: MatePopoverRow }) {
 /** The work list's three columns, every row's on one grid: its mark, its title, where it stands. */
 const WORK_COLUMNS = "grid-cols-[auto_minmax(0,1fr)_fit-content(15rem)] gap-x-2.5";
 
+/** What a work is known by: its Draft's number, else the Board's mark or a quote of the request. */
+export function WorkLead({ row }: { readonly row: MateBarRow }) {
+  const tone = row.failed === true ? "failed" : "own";
+  return row.number !== undefined ? (
+    <Chip form="change" ink={tone}>
+      {WORK_CARD_WORDS.number(row.number)}
+    </Chip>
+  ) : (
+    <Chip form="mark" muted>
+      {row.knownBy === "task" ? (
+        <SquareKanbanIcon aria-hidden="true" />
+      ) : (
+        <QuoteIcon aria-hidden="true" />
+      )}
+    </Chip>
+  );
+}
+
 /** A work's row: one press, what it is known by, its title and where it stands. */
 function WorkRow({ row }: { readonly row: MatePopoverRow }) {
-  const tone = row.failed === true ? "failed" : "own";
-  const lead =
-    row.number !== undefined ? (
-      <Chip form="change" ink={{ stop: row.stop, tone }}>
-        {WORK_CARD_WORDS.number(row.number)}
-      </Chip>
-    ) : (
-      <Chip form="mark" muted>
-        {row.knownBy === "task" ? (
-          <SquareKanbanIcon aria-hidden="true" />
-        ) : (
-          <QuoteIcon aria-hidden="true" />
-        )}
-      </Chip>
-    );
+  const lead = <WorkLead row={row} />;
   return (
     <PopoverClose
       onClick={row.onOpen}
@@ -165,252 +140,6 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
         </span>
       </span>
     </PopoverClose>
-  );
-}
-
-/**
- * A card's head: the Mate's face (a project has no picture of its own: its mark is its Mates' faces), the name,
- * what follows the name and one press to its page where it has one, as its › says; `onOpen` `null`: it only names.
- * `line`: a second line under the name, the project's Production.
- */
-export function CardHead({
-  lead,
-  name,
-  trailing,
-  line,
-  said,
-  onOpen,
-}: {
-  readonly lead?: ReactNode;
-  readonly name: string;
-  readonly trailing?: ReactNode;
-  readonly line?: ReactNode;
-  /** Where its press goes, as a reader who cannot see the › hears it. */
-  readonly said: string;
-  readonly onOpen: (() => void) | null;
-}) {
-  const look = (
-    <span
-      className={cn(
-        "flex min-w-0 items-center gap-2.5 rounded-control px-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/head:bg-item-hover",
-        line === undefined ? "min-h-12" : "min-h-10",
-      )}
-    >
-      {lead}
-      <span className="min-w-0 truncate text-body font-semibold text-foreground">{name}</span>
-      {trailing}
-      {onOpen === null ? null : (
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="ms-auto size-4 shrink-0 text-muted-foreground"
-        />
-      )}
-    </span>
-  );
-  return (
-    <div className={cn("grid p-1.5", line !== undefined && "pb-2")}>
-      {onOpen === null ? (
-        look
-      ) : (
-        <PopoverClose
-          aria-label={said}
-          onClick={onOpen}
-          render={<Button className="group/head grid text-start" variant="bare" />}
-        >
-          {look}
-        </PopoverClose>
-      )}
-      {line}
-    </div>
-  );
-}
-
-/**
- * Production's line under the project's name: the version it runs, then what goes out next — the
- * Release press, hugging its words, while the Merged gate offers one, or the release that failed,
- * a quiet red press that opens that release's own sheet, then the release that waits for the
- * reader's review now, which opens its review. With nothing to release the version stands alone;
- * with nothing running, what goes out stands alone.
- */
-export function ProductionLine({
-  version,
-  release,
-  onRelease,
-}: {
-  readonly version: string | null;
-  readonly release: MateBarRelease;
-  readonly onRelease: ((sheet: ProjectSheet, from: HTMLElement) => void) | undefined;
-}) {
-  const { pill } = release;
-  const failed = pill?.tone === "danger";
-  const next = release.failed?.next ?? null;
-  return (
-    <div className="flex min-h-8 min-w-0 items-center gap-1.5 ps-2.5">
-      {version === null ? null : pill === null ? (
-        <VersionChip version={version} />
-      ) : (
-        <RunsThen version={version} />
-      )}
-      {pill === null ? null : (
-        <PopoverClose
-          aria-description={release.said ?? undefined}
-          onClick={(event) =>
-            onRelease?.(
-              release.failed === undefined
-                ? { kind: "release" }
-                : { kind: "release", tag: release.failed.tag },
-              event.currentTarget,
-            )
-          }
-          render={
-            <Button
-              className={cn("min-w-0", failed && "-ms-1")}
-              variant={failed ? "destructive-ghost" : "secondary"}
-            />
-          }
-        >
-          {failed ? <TriangleAlertIcon aria-hidden="true" /> : <RocketIcon aria-hidden="true" />}
-          <span className="min-w-0 truncate">{pill.word}</span>
-        </PopoverClose>
-      )}
-      {next === null ? null : (
-        <PopoverClose
-          onClick={(event) => onRelease?.({ kind: "release" }, event.currentTarget)}
-          render={<Button className="min-w-0" variant="secondary" />}
-        >
-          <RocketIcon aria-hidden="true" />
-          <span className="min-w-0 truncate">{MATE_BAR_WORDS.reviewNext(next)}</span>
-        </PopoverClose>
-      )}
-    </div>
-  );
-}
-
-/** The project's card: its head (its name, Production's line), and under the rule the Board. */
-export function ProjectCard({
-  head,
-  board,
-  boardHere,
-  onBoard,
-}: {
-  readonly head: ReactNode;
-  /** The tasks nobody has taken; `null` until they are read. */
-  readonly board: number | null;
-  readonly boardHere: boolean;
-  readonly onBoard: () => void;
-}) {
-  return (
-    <div className="grid w-72 max-w-full">
-      {head}
-      <Separator />
-      <div className="grid p-1.5">
-        <PopoverClose
-          aria-current={boardHere ? "page" : undefined}
-          // The kit draws a pressed press from `data-pressed`: the Board the person stands on.
-          data-pressed={boardHere ? "" : undefined}
-          onClick={onBoard}
-          render={<Button className="w-full justify-start" variant="ghost" />}
-        >
-          <BoardPressWords board={board} />
-        </PopoverClose>
-      </div>
-    </div>
-  );
-}
-
-export function MatePopover({
-  mateName,
-  groups,
-  hold,
-  queued,
-  unread,
-}: {
-  readonly mateName: string;
-  readonly groups: ReadonlyArray<MatePopoverGroup>;
-  /**
-   * What holds two or more of its Drafts, freed by one press (`MateBar.hold`): said once over the
-   * rows, which keep their mark alone.
-   */
-  readonly hold?:
-    | { readonly cause: string; readonly press: string; readonly onPress: () => void }
-    | undefined;
-  /** The tasks taken into the Mate that wait their turn, said under its rows. */
-  readonly queued: number;
-  /** HQ sent changes this build could not read: the list is not whole, said under it. */
-  readonly unread?: string | undefined;
-}) {
-  const anyRow = groups.some((group) => group.rows.length > 0);
-  return (
-    <div
-      aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
-      // One grid for every group's rows: each title starts on one edge, whatever leads its row.
-      // A row's words take at most their column's cap, so a long one truncates before its title.
-      // As wide as its card: its rows ask the card's width, up to where a long title truncates,
-      // and reach its end edge where its head is the wider.
-      className={cn(
-        "grid max-w-full min-w-0 gap-y-2.5 py-2 [--mark-ground:var(--color-popover)]",
-        WORK_COLUMNS,
-      )}
-    >
-      {hold === undefined ? null : (
-        <p className="col-span-full mx-1.5 flex items-center justify-between gap-3 px-2.5 py-1">
-          <Text render={<span />} variant="remark">
-            {hold.cause}
-          </Text>
-          <PopoverClose onClick={hold.onPress} render={<Button size="xs" variant="secondary" />}>
-            {hold.press}
-          </PopoverClose>
-        </p>
-      )}
-      {groups.map((group) => {
-        if (group.rows.length === 0) return null;
-        const name = WORK_PHASE_WORDS[group.stop];
-        return (
-          <section
-            className="col-span-full mx-1.5 grid grid-cols-subgrid gap-y-0.5"
-            key={group.stop}
-          >
-            <Text
-              className="col-span-full flex h-7 items-center gap-2 px-2.5"
-              render={<h4 />}
-              variant="meta"
-            >
-              <StopGlyph label={name} stop={group.stop} />
-              {name}
-              <span>{group.rows.length}</span>
-            </Text>
-            <ul className="col-span-full grid grid-cols-subgrid">
-              {group.rows.map((row) => (
-                <li className="col-span-full grid grid-cols-subgrid" key={row.key}>
-                  <WorkRow row={row} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-      {anyRow ? null : (
-        <Text className="col-span-full mx-1.5 px-2.5 py-1.5" render={<p />} variant="description">
-          {WORK_EMPTY_WORDS.draft}
-        </Text>
-      )}
-      {queued === 0 ? null : (
-        <Text className="col-span-full mx-1.5 px-2.5 py-1.5" render={<p />} variant="note">
-          {MATE_BAR_WORDS.queuedSaid(queued)}
-        </Text>
-      )}
-      {unread === undefined ? null : (
-        <Text
-          // It wraps to the rows' width rather than widening the list.
-          className="col-span-full mx-1.5 px-2.5 py-1.5 contain-inline-size"
-          render={<p />}
-          role="status"
-          variant="note"
-        >
-          {unread}
-        </Text>
-      )}
-    </div>
   );
 }
 

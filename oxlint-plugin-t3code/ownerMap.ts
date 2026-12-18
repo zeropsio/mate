@@ -536,13 +536,21 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "PutLiveShapeChoice",
       "PutLiveSheetView",
       "PutLiveStanding",
-      "putLiveMeter",
       "useProductionSlot",
       "usePutLiveSheet",
       "usePutLiveStanding",
     ],
     derive: [],
-    read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar's mark `usePutLiveStanding` with `putLiveMeter`",
+    read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar `usePutLiveStanding`",
+  },
+  {
+    // The conversation's head: the button's count and the panel's groups come from one view of the
+    // bar's answer, and a row's act is sent as the Draft's own card and its Needs you row send it.
+    concept: "a Mate's tasks panel",
+    owner: [`${WEB}/components/chat/appBar/tasksPanel.logic.ts`],
+    answer: ["TasksPanelView", "tasksPanelView"],
+    derive: [],
+    read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer; a listed Draft's one act (`MateBarAct`, from `workAskPress`) is pressed through `useChangeAskPress`",
   },
   {
     // Add a Stage's sheet and the project's own Stage form read the project, HQ's `environment`

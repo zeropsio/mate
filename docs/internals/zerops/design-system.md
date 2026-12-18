@@ -130,8 +130,12 @@ One word for each thing:
   **Open its site** the one look. **Open the Draft's site** shows the Draft's address in the side panel's
   browser. **Drop** lives in the work's ··· menu.
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
-  again, Create crew, Use crew. A failure is its glyph and its reason, never the need word. A Mate's work list in
-  the app bar names no act: a row's mark says that it waits, and its press opens what it asks.
+  again, Create crew, Use crew. A failure is its glyph and its reason, never the need word. A Mate's tasks panel in
+  the app bar groups its work by step (Drafts to accept, then PRs to merge); a row that waits on a change's
+  press carries the press HQ offers it (Accept, Merge, Update Preview), held with HQ's reason, and any other
+  row's mark says that it waits and its press opens what it asks.
+- A change's sheet opens on its **Preview card**: its description's first picture HQ keeps, its maker and time,
+  and Open where the change's card links say (none while it builds, failed, or once merged or Live).
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
@@ -172,7 +176,7 @@ One word for each thing:
 
 Source words and the product words that replace them:
 
-- pull request, PR → **change**
+- pull request, PR → **change**; one exception: the drawing over a Mate's tasks names its second step **PRs**
 - Working on, Checked, Not started (as stops) → **In progress**, **In review**, **Backlog**
 - Waits for you, Waiting for you, Up next (as a list's name) → **Needs you**
 - Approve, Add it, Try, Ready to try → **Accept**, **Ready to accept**

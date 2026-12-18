@@ -25,11 +25,16 @@ import {
   type MateCrewsSeat,
 } from "./crew/crewLineUp.ts";
 import { WORK_CARD_WORDS } from "./phaseWords.ts";
-import type { MergedGatePill, MergedGateState } from "./work/mergedGate.ts";
+import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
-import { sameHold, workStep, type SharedHold, type WorkStepRow } from "./work/workStep.ts";
-
+import {
+  sameHold,
+  workAskPress,
+  workStep,
+  type SharedHold,
+  type WorkStepRow,
+} from "./work/workStep.ts";
 /** A step's ink names nobody: whether a task's row failed reads no name. */
 const STEP_READER = { mateName: "", userId: undefined, person: () => undefined };
 
@@ -108,73 +113,67 @@ export interface MateBarBuilderPiece {
   readonly draft?: { readonly number: number } | undefined;
 }
 
-/**
- * The pill's Release segment: the Merged gate's word for its state (`mergedGateView`), its
- * sentence, and how far a release on its way is, as its steps stand (`releaseMeter`); `pill`
- * `null` while HQ has said nothing of the application's next release.
- */
-export interface MateBarRelease {
-  readonly pill: MergedGatePill | null;
-  readonly said: string | null;
-  readonly progress: { readonly done: number; readonly total: number } | null;
-  /**
-   * After a release failed (the gate's `failed`): its tag, whose sheet its pill opens, and the
-   * release the reader may make now, which waits for their review; absent otherwise.
-   */
-  readonly failed?: { readonly tag: string; readonly next: string | null } | undefined;
-}
+/** A place of a project the person may stand on, or none of the three. */
+export type BarHere = "mate" | "board" | "project" | null;
 
-/** The Release segment while it says nothing yet. */
-const RELEASE_UNSAID: MateBarRelease = { pill: null, said: null, progress: null };
+/** How the head's Release button looks: at rest, a release to make, on its way, just live, failed. */
+export type ReleaseButtonLook = "rest" | "offered" | "releasing" | "released" | "failed";
 
 /**
- * A release's own sheet: the release's, the roll back's to the release `tag`, or a first Put it
- * live's while it runs.
+ * What the Release button opens: the release's card under it (with a `tag`, that release's own),
+ * or the sheet of what has no card: a roll back to the release `tag` on its way, a first Put it
+ * live while it runs.
  */
-export type ProjectSheet =
-  /** The review of what goes out now; with a `tag`, that release's own sheet. */
-  | { readonly kind: "release"; readonly tag?: string }
+export type ReleaseOpens =
+  | { readonly kind: "card"; readonly tag?: string }
   | { readonly kind: "rollback"; readonly tag: string }
   | { readonly kind: "put-live" };
 
-/**
- * What the project's part on the pill does: where its press goes (the project's page, or a
- * release's sheet) and whether its card opens under the pointer.
- */
-export interface ProjectPartOpens {
-  readonly press: { readonly kind: "page" } | ProjectSheet;
-  readonly card: boolean;
+/** The head's Release button, as the Merged gate stands: its look, its sentence, what it opens. */
+export interface MateBarRelease {
+  readonly look: ReleaseButtonLook;
+  readonly said: string;
+  readonly opens: ReleaseOpens;
 }
 
-/** The project's part with no release on its way or stopped: its card, its press to its page. */
-export const PROJECT_PART_AT_REST: ProjectPartOpens = { press: { kind: "page" }, card: true };
-
 /**
- * What the project's part opens, one outcome per state of the Merged gate. A first Put it live
- * that runs (`putLiveRuns`), and a release on its way, open their sheet at once, with no card in
- * between (a roll back's sheet where the release on its way rolls back to `rollsBackTo`); after a
- * release failed, the review of the release that waits now where the reader may make one, else the
- * failed release's own sheet, its card still under the pointer; anything else opens the card, and
- * the press goes to the project's page.
+ * The Release button for one state of the Merged gate, `view` as the gate draws it now; `null`
+ * while HQ has said nothing of the application's releases. A release that failed opens the one
+ * that waits now where the reader may make it, else the failed one; a roll back on its way opens
+ * its own sheet (`rollsBackTo`).
  */
-export function projectPartOpens(
+export function mateBarRelease(
   gate: MergedGateState,
+  view: Pick<MergedGateView, "head" | "tone"> | null,
   rollsBackTo: string | undefined,
-  putLiveRuns = false,
-): ProjectPartOpens {
-  if (putLiveRuns) return { press: { kind: "put-live" }, card: false };
-  if (gate.g === "releasing")
-    return {
-      press:
-        rollsBackTo === undefined ? { kind: "release" } : { kind: "rollback", tag: rollsBackTo },
-      card: false,
-    };
-  if (gate.g === "failed")
-    return {
-      press: gate.next === null ? { kind: "release", tag: gate.version } : { kind: "release" },
-      card: true,
-    };
-  return PROJECT_PART_AT_REST;
+): MateBarRelease | null {
+  if (view === null) return null;
+  const said = view.head;
+  switch (gate.g) {
+    case "releasing":
+      return {
+        look: "releasing",
+        said,
+        opens:
+          rollsBackTo === undefined ? { kind: "card" } : { kind: "rollback", tag: rollsBackTo },
+      };
+    case "failed":
+      return {
+        look: "failed",
+        said,
+        opens: gate.next === null ? { kind: "card", tag: gate.version } : { kind: "card" },
+      };
+    case "released":
+      // Just live for a day (the gate's own clock); after it, nothing new to release.
+      return view.tone === "ok"
+        ? { look: "released", said, opens: { kind: "card", tag: gate.version } }
+        : { look: "rest", said, opens: { kind: "card" } };
+    case "ready":
+    case "unknown":
+      return { look: "offered", said, opens: { kind: "card" } };
+    default:
+      return { look: "rest", said, opens: { kind: "card" } };
+  }
 }
 
 /** The Board's count: the tasks its Backlog files (`taskNotStarted`); `null` until they are read. */
@@ -216,7 +215,7 @@ export interface MateBarInput {
   readonly crews: ReadonlyArray<MateBarCrewInput> | null;
   /** The version production runs; `null` where nothing runs there yet. */
   readonly live: string | null;
-  /** The Release segment; `null` until the application's Merged gate is read. */
+  /** The Release button; `null` until the application's Merged gate is read. */
   readonly release: MateBarRelease | null;
   /**
    * HQ sent changes of the application this build could not read, in the words every surface says
@@ -243,6 +242,19 @@ export interface MateBarBuilder {
   readonly working: boolean;
 }
 
+/**
+ * A press a Draft's row sends: the change press HQ's ask of the reader names, in the word the
+ * ask's every row wears (`workAskPress`): Accept, Accept and merge, Merge, Try again's Accept,
+ * Update Preview.
+ */
+export interface MateBarAct {
+  readonly press: "accept" | "accept-merge" | "merge" | "rebuild";
+  readonly word: string;
+}
+
+const actOf = (ask: MateBarHqWork["ask"]): MateBarAct | undefined =>
+  ask === undefined || ask === null ? undefined : workAskPress(ask.kind);
+
 /** One work of the Mate's, as its popover lists it and its stop counts it. */
 export interface MateBarRow {
   readonly key: string;
@@ -253,6 +265,8 @@ export interface MateBarRow {
    * no word of the act at its end. The mark says that it waits; its press opens what it asks.
    */
   readonly waits: boolean;
+  /** The one press HQ asks of the reader for it, where its row can send it (`MateBarAct`). */
+  readonly act?: MateBarAct | undefined;
   /** A task's row: where it stands, as its row on the Board says it (No Draft yet, Replied). */
   readonly word?: string | undefined;
   /** The crew's run works it: its row ends in the run, as the run's card counts it. */
@@ -306,8 +320,8 @@ export interface MateBar {
    */
   readonly crew: MateBarCrews | null;
   readonly version: string | null;
-  /** Says nothing (`pill` `null`) until the stops are counted, as the crews. */
-  readonly release: MateBarRelease;
+  /** None until the stops are counted, as the crews. */
+  readonly release: MateBarRelease | null;
   /** The stops' counts are not whole: HQ's changes this build could not read, in words; none: all read. */
   readonly unread?: string | undefined;
   /**
@@ -513,11 +527,13 @@ export function mateBar(input: MateBarInput): MateBar {
     const mark = input.marks?.[changeWorkKey(change)];
     const failed = mark?.tone === "failed";
     const waits = work.ask != null && mark?.atWork !== true;
+    const act = waits ? actOf(work.ask) : undefined;
     const row = {
       key: keyOf(change),
       title: work.title,
       stop,
       number: change,
+      ...(act === undefined ? {} : { act }),
       ...(failed ? { failed: true } : {}),
       open: { kind: "change", number: change },
     } as const;
@@ -655,8 +671,42 @@ export function mateBar(input: MateBarInput): MateBar {
     version: input.live,
     ...(input.unread === undefined ? {} : { unread: input.unread }),
     ...(whole && hold !== undefined ? { hold } : {}),
-    release: (whole ? input.release : null) ?? RELEASE_UNSAID,
+    release: whole ? input.release : null,
   };
+}
+
+/** A group of the Mate's tasks, by the step it stands at or what waits on the reader. */
+export interface MateTaskGroup {
+  readonly id: "accept" | "merge" | "you";
+  readonly rows: ReadonlyArray<MateBarRow>;
+}
+
+/**
+ * The Mate's work as its tasks panel lists it: its Drafts, then what is accepted on its way to
+ * main, then whatever else waits on the reader (a failed check, a question, a lost connection). A
+ * task still worked on stands in its step's group with its progress where a press would be, after
+ * those that wait on the reader. A group with no row is left out.
+ */
+export function mateTaskGroups(
+  bar: Pick<MateBar, "inProgress" | "inReview">,
+): ReadonlyArray<MateTaskGroup> {
+  const rows = [...(bar.inProgress ?? []), ...(bar.inReview ?? [])];
+  const groupOf = (row: MateBarRow): MateTaskGroup["id"] =>
+    !row.waits
+      ? row.stop === 2
+        ? "merge"
+        : "accept"
+      : row.held === true || row.failed === true || row.act === undefined
+        ? "you"
+        : row.act.press === "accept" || row.act.press === "accept-merge"
+          ? "accept"
+          : "merge";
+  return (["accept", "merge", "you"] as const)
+    .map((id) => {
+      const its = rows.filter((row) => groupOf(row) === id);
+      return { id, rows: [...its.filter((row) => row.waits), ...its.filter((row) => !row.waits)] };
+    })
+    .filter((group) => group.rows.length > 0);
 }
 
 /** The app bar's own words; the stops' names in the Mate's work list are `WORK_PHASE_WORDS`'. */
@@ -679,16 +729,40 @@ export const MATE_BAR_WORDS = {
    */
   projectSaid: (projectName: string, version: string | null) =>
     version === null ? `${projectName} settings` : `${projectName} settings, ${version} is live`,
-  /** The project's press while it opens a release's sheet: the project, then that release. */
-  /** After a release failed, the press to the review of the release that waits now. */
-  reviewNext: (next: string) => `Review ${next}`,
-  projectReleaseSaid: (projectName: string, release: string, next?: string | null) =>
-    next === undefined || next === null
-      ? `${projectName}, ${release}`
-      : `${projectName}, ${release}, ${next} waits for your review`,
+  tasks: (mateName: string) => `${mateName}'s tasks`,
+  tasksSaid: (mateName: string, count: number, waits: boolean) =>
+    `${mateName}'s tasks, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
+  tasksTitle: "Tasks to review",
+  /** The way back from a task to the panel's list. */
+  tasksBack: "Tasks",
+  taskBoard: "Task Board",
+  taskGroup: {
+    accept: "Drafts to approve",
+    merge: "Ready to merge",
+    you: "Waiting for you",
+  },
+  noTasks: "Nothing to review",
+  /** The way a task goes, step by step, each with what it means. */
+  way: {
+    works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
+    drafts: "Drafts of changes waiting for you to accept or edit.",
+    /** Its step's name, the one place that calls accepted changes PRs (design-system.md §2). */
+    readyName: "PRs",
+    ready: "You accepted these and the checks passed. Merge them into main when you want.",
+    merged: "The change is now in main, your project's code. It is not live yet.",
+    live: "Released. Everyone using your app can see the change.",
+  },
+  release: {
+    rest: "Release",
+    offered: "Release",
+    releasing: "Releasing…",
+    released: "Released",
+    failed: "Release failed",
+  },
+  workspace: (mateName: string) => `${mateName}'s workspace`,
+  settings: (mateName: string) => `${mateName}'s settings`,
+  mateMenu: (mateName: string) => `${mateName}'s menu`,
   sidePanel: "Side panel",
-  /** The side panel's press off a conversation, where it stands still and opens nothing. */
-  sidePanelOff: "Side panel opens in a conversation",
   back: (mateName: string) => `Back to ${mateName}`,
   /** A crewmate's chip in its own conversation: who, and in which crew. */
   crewmateSaid: (name: string, crewName: string) => `${name}, in ${crewName}`,
@@ -697,8 +771,6 @@ export const MATE_BAR_WORDS = {
   crewmatePage: (name: string) => `${name}'s page`,
   /** The chip's popover: this crewmate starts fresh, keeping its job and its work. */
   clearThisConversation: "Clear this conversation",
-  /** The Mate's face and name on the pill: its settings page, under its project's Mates tab. */
-  openSettings: (mate: string) => `Open ${mate}’s settings`,
   /** The Mate's own start-over: its conversation archived, a fresh one in its place. */
   startFresh: "Archive and start fresh",
 } as const;

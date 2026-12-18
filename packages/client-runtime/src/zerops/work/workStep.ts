@@ -258,6 +258,32 @@ export function workNeedPhrase(kind: HqWorkAsk["kind"], what: string): string {
   return WORK_ASK_PRESSES[kind].phrase(what);
 }
 
+/** The change press that answers a Work ask at once, by the ask: Try again is the Accept again. */
+const ASK_CHANGE_PRESSES = {
+  accept: "accept",
+  "try-again": "accept",
+  "accept-merge": "accept-merge",
+  merge: "merge",
+  rebuild: "rebuild",
+} as const;
+type AskChangePress = (typeof ASK_CHANGE_PRESSES)[keyof typeof ASK_CHANGE_PRESSES];
+
+/**
+ * The press a list's row makes at once on its change for a Work ask (Needs you's row, the tasks
+ * panel's row), and the word it wears (`workNeedWord`); none where the ask is answered where the
+ * row opens.
+ */
+export function workAskPress(
+  kind: HqWorkAsk["kind"],
+): { readonly press: AskChangePress; readonly word: string } | undefined {
+  return kind in ASK_CHANGE_PRESSES
+    ? {
+        press: ASK_CHANGE_PRESSES[kind as keyof typeof ASK_CHANGE_PRESSES],
+        word: workNeedWord(kind),
+      }
+    : undefined;
+}
+
 /**
  * What holds a work where its ask's one press frees every work the same ask holds in its
  * repository (the ask's `cause`, GitHub's lost connection): the ask, the cause in its few words,

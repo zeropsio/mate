@@ -57,7 +57,7 @@ import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { Chip } from "../../ui/chip";
-import { StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
+import { numberInk, StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
 import { TaskGlyph } from "../board/TaskGlyph";
 import {
   BoardPersonMark,
@@ -152,9 +152,7 @@ export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly
           <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} waits={asks} />
         ) : null}
         {number === null || phase === null ? null : (
-          <span className={cn("shrink-0 text-line tabular-nums", stopInk(phase, ink))}>
-            {number}
-          </span>
+          <span className={cn("shrink-0 text-line tabular-nums", numberInk(ink))}>{number}</span>
         )}
         <CrewMeter life={look} />
         {/* The colleague it waits on, a mark and never words. */}
@@ -635,7 +633,7 @@ function WorkMark({
         {number}
       </Chip>
     ) : (
-      <Chip form="change" ink={{ stop: phase, tone: ink }}>
+      <Chip form="change" ink={ink}>
         {number}
       </Chip>
     );
