@@ -409,12 +409,16 @@ export function ZeropsNewMateForm({
               ref={optionsRoom}
             >
               <div className="min-h-0 overflow-hidden" inert={!options}>
-                <div className="mx-[calc(24px-(100cqw-100%)/2)] pb-2 opacity-0 transition-opacity duration-200 ease-out-strong group-data-open/room:opacity-100 group-data-open/room:delay-200 group-data-open/room:duration-260">
+                {/* Where no one but its person can be given access (`draftSpeaks`), the access
+                    section draws nothing, and the persona's rule goes with it: nothing follows it. */}
+                <div className="mx-[calc(24px-(100cqw-100%)/2)] pb-2 opacity-0 transition-opacity duration-200 ease-out-strong group-data-open/room:opacity-100 group-data-open/room:delay-200 group-data-open/room:duration-260 [&:not(:has([data-mate-access]>*))>section]:border-b-0">
                   <NewMatePersona mate={bot} onChange={setPersona} persona={persona} />
                   {/* Who can work with it: 20 px under the persona's rule, its press 20 px under
                       its line. */}
                   {access === undefined ? null : (
-                    <div className="*:mt-5 *:gap-5">{access(setUserRoles, bot)}</div>
+                    <div className="*:mt-5 *:gap-5" data-mate-access>
+                      {access(setUserRoles, bot)}
+                    </div>
                   )}
                 </div>
               </div>
