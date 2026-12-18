@@ -248,4 +248,3 @@ export const makeUsageOutbox = Effect.gen(function* () {
     park: (frame: UsageLinkUp) => retryUsageStorage(sql.withTransaction(park(frame))),
   };
 });
-export type UsageOutbox = Effect.Success<typeof makeUsageOutbox>;

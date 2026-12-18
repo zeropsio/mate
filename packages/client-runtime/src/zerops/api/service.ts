@@ -26,23 +26,6 @@ export interface ZeropsStatPair {
 }
 
 /**
- * One item of `POST /current-stats/group-by-search` — a container's live
- * allocation when grouped by `containerId`. `vCpu` is the shared-CPU pair
- * (`cpu` is the dedicated one and reads `0/0` on a shared service).
- */
-export interface ZeropsCurrentStat {
-  readonly clientId?: string;
-  readonly projectId?: string;
-  readonly serviceStackId: string;
-  readonly serviceId?: string;
-  readonly containerId?: string;
-  readonly cpu?: ZeropsStatPair;
-  readonly vCpu?: ZeropsStatPair;
-  readonly ramGBytes?: ZeropsStatPair;
-  readonly diskGBytes?: ZeropsStatPair;
-}
-
-/**
  * One bucket of `POST /stats-history/group-by-search` grouped by service
  * stack: the allocation and use over `[from, till]`, in the unit the field
  * says.

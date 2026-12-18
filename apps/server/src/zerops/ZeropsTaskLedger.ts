@@ -159,10 +159,3 @@ export const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(ZeropsTaskLedger, make);
-
-/** A ledger in memory, over `entries` a test keeps to start the same Mate again on them. */
-export const layerMemory = (entries: Map<string, TaskEntry> = new Map()) =>
-  Layer.effect(
-    ZeropsTaskLedger,
-    ledgerOver(entries, () => Effect.void),
-  );

@@ -46,8 +46,6 @@ export type { SessionId, TurnEndSource, TurnHandle };
 /** A turn's end and a failure's class are the engine's command vocabulary (`domain/command.ts`). */
 export type { FailureClass, TurnOutcome };
 
-export const DRIVER_SPI_VERSION = "3.0";
-
 /** The five drivers the bridge knows; a sixth needs its row in `capabilities.ts` first. */
 export type BridgeDriver = "claudeAgent" | "codex" | "grok" | "antigravity" | "opencode";
 

@@ -49,20 +49,6 @@ export class ContentAssetError extends Error {
     this.code = code;
   }
 }
-/** Only a concrete storage failure starts reclamation; no capacity timer or reserve policy. */
-export function isStorageFull(error: unknown): boolean {
-  let value = error;
-  for (let depth = 0; depth < 8 && typeof value === "object" && value !== null; depth++) {
-    if (
-      ("code" in value && ["ENOSPC", "SQLITE_FULL"].includes(String(value.code))) ||
-      ("errcode" in value && value.errcode === 13) ||
-      ("name" in value && value.name === "SQLiteError" && "errno" in value && value.errno === 13)
-    )
-      return true;
-    value = "cause" in value ? value.cause : undefined;
-  }
-  return false;
-}
 type Owner = Omit<ImageOccurrence, "id" | "original"> & { readonly mimeType?: string };
 /**
  * An ownership record is named by what it states (this owner holds this content, or this refusal,

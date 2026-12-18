@@ -180,7 +180,6 @@ export const WorkEvent = Schema.Union([
 ]);
 export type WorkEvent = typeof WorkEvent.Type;
 export type WorkEventDraft = DraftOf<WorkEvent>;
-export type MessageEndedEvent = typeof MessageEnded.Type;
 
 /** A send the conversation refused for now, and the session it was refused in. */
 export interface MessageHold {

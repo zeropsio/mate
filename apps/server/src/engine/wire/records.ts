@@ -916,6 +916,4 @@ export const makeRecords = Effect.gen(function* () {
       `.pipe(Effect.map((rows) => rows[0]?.result_json ?? null)),
   };
 });
-
-export type Records = Effect.Success<typeof makeRecords>;
 export type { RequestId };

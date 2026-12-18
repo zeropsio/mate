@@ -21,11 +21,7 @@ import type * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 
-import {
-  hasClaudeManagedMcpConfig,
-  makeClaudeEnvironment,
-  resolveClaudeHomePath,
-} from "../provider/Drivers/ClaudeHome.ts";
+import { resolveClaudeHomePath } from "../provider/Drivers/ClaudeHome.ts";
 import {
   materializeCodexShadowHome,
   resolveCodexHomeLayout,
@@ -51,27 +47,6 @@ export function claudeHomePath(
   config: Pick<ClaudeSettings, "homePath">,
 ): Effect.Effect<string, never, Path.Path> {
   return resolveClaudeHomePath(config);
-}
-
-/**
- * Builds the environment to spawn the Claude CLI with: unchanged unless a
- * custom home is configured, in which case `CLAUDE_CONFIG_DIR` is set to
- * the resolved home and `HOME` is left alone (overriding `HOME` breaks the
- * macOS keychain lookup the CLI needs for its stored OAuth credentials —
- * see the doc comment on `makeClaudeEnvironment` in the driver).
- */
-/** Whether Claude Code's enterprise `managed-mcp.json` is installed, so `--strict-mcp-config` must go. */
-export const claudeManagedMcpConfigInstalled: () => Effect.Effect<
-  boolean,
-  never,
-  FileSystem.FileSystem
-> = hasClaudeManagedMcpConfig;
-
-export function claudeEnvironment(
-  config: Pick<ClaudeSettings, "homePath">,
-  baseEnv?: NodeJS.ProcessEnv,
-): Effect.Effect<NodeJS.ProcessEnv, never, Path.Path> {
-  return makeClaudeEnvironment(config, baseEnv);
 }
 
 /** Resolves where the Codex CLI's config/session directory pair lives. */

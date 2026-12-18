@@ -38,7 +38,7 @@ export type DeliverValue = Omit<Extract<CommandResult, { readonly _tag: "Accepte
 
 import { deliveryCommandId } from "../command.ts";
 
-export { deliveryCommandId, deliveryOfCommand } from "../command.ts";
+export { deliveryCommandId } from "../command.ts";
 
 /** Why a delivery whose stored payload names no conversation is refused. */
 const NO_CONVERSATION = "the delivery names no conversation";

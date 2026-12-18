@@ -6,22 +6,7 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 
 export const gitProcesses = Semaphore.makeUnsafe(8);
 
-// `git worktree add` checks out the full tree, so on large repositories it can
-// take well beyond the default 30s (e.g. a 375k-file repo takes ~40s on an idle
-// machine). Give it generous headroom while still bounding a genuinely hung git.
-export const WORKTREE_ADD_TIMEOUT_MS = 300_000;
-
-export const WORKTREE_REMOVE_TIMEOUT_MS = Duration.toMillis(Duration.minutes(5));
-
 export const DEFAULT_MAX_OUTPUT_BYTES = 1_000_000;
-
-export const PREPARED_COMMIT_PATCH_MAX_OUTPUT_BYTES = 49_000;
-
-export const RANGE_COMMIT_SUMMARY_MAX_OUTPUT_BYTES = 19_000;
-
-export const RANGE_DIFF_SUMMARY_MAX_OUTPUT_BYTES = 19_000;
-
-export const RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES = 59_000;
 
 export const REVIEW_DIFF_PATCH_MAX_OUTPUT_BYTES = 120_000;
 

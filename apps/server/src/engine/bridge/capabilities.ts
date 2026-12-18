@@ -118,9 +118,5 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
   },
 };
 
-export const BRIDGE_DRIVERS: ReadonlyArray<BridgeDriver> = Object.keys(
-  DRIVER_CAPABILITIES,
-) as ReadonlyArray<BridgeDriver>;
-
 export const isBridgeDriver = (driver: string): driver is BridgeDriver =>
   Object.hasOwn(DRIVER_CAPABILITIES, driver);

@@ -79,14 +79,6 @@ const engineLayerWith = <E>(
     Layer.provideMerge(engineDatabase(filename)),
   );
 
-export type Engine =
-  | Conversations
-  | EngineStore
-  | EffectOutboxModule.EffectOutbox
-  | EngineSignals.EngineSignals
-  | EffectHandlers
-  | SqlClient.SqlClient;
-
 let boots = 0;
 export const newBoot = () => BootId.make(`boot-${++boots}`);
 

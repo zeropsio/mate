@@ -428,5 +428,3 @@ export const makeEngineWorld = (options: WorldOptions) =>
         }),
     };
   });
-
-export type EngineWorld = Effect.Success<ReturnType<typeof makeEngineWorld>>;

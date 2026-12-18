@@ -125,12 +125,3 @@ export type AnyDomain = Domain<any, any, any, any>;
 export class OwnerDomains extends Context.Service<OwnerDomains, ReadonlyArray<AnyDomain>>()(
   "t3/engine/owners/OwnerDomains",
 ) {}
-
-/** The tags whose projections the store writes for every owner kind. */
-export const SHARED_EVENT_TAGS = new Set([
-  "EffectRequested",
-  "EffectOutcomeRecorded",
-  "WakeArmed",
-  "WakeFired",
-  "WakeCancelled",
-]);

@@ -31,11 +31,9 @@ import {
 } from "@t3tools/contracts";
 import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
-import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
 import { zeropsSessionScopes } from "./RpcAuthorization.ts";
 import * as ServerConfig from "../config.ts";
-import { layerConfig as SqlitePersistenceLayer } from "../persistence/Layers/Sqlite.ts";
 
 const DEFAULT_SESSION_SUBJECT = "cli-issued-session";
 export const INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT = "administrative-bootstrap";
@@ -745,10 +743,6 @@ export const layer = Layer.effect(EnvironmentAuth, make).pipe(
   Layer.provideMerge(SessionStore.layer),
   Layer.provideMerge(EnvironmentAuthPolicy.layer),
 );
-
-const storageLayer = Layer.mergeAll(ServerSecretStore.layer, SqlitePersistenceLayer);
-
-export const runtimeLayer = layer.pipe(Layer.provideMerge(storageLayer));
 
 /** A ticket's live connection is the only authority for a Zerops HTTP request. */
 export const zeropsLayer = Layer.effect(

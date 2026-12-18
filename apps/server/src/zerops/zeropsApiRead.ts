@@ -72,22 +72,3 @@ export const readJson = (response: HttpClientResponse.HttpClientResponse) =>
   response.json.pipe(
     Effect.catchCause(() => Effect.fail(unavailable("The Zerops API returned a malformed body."))),
   );
-
-/**
- * The API's own wall clock, from the response's `Date` header.
- *
- * Every freshness rule in this server is measured against this and never
- * against the container's clock: a container whose clock has drifted would
- * otherwise lock out every member of its project, and a container whose clock
- * an occupant can set would let a stale credential in. `undefined` when the
- * header is missing or unparseable, which each caller must treat as a reason
- * not to admit rather than as "now".
- */
-export const responseDateEpochMs = (
-  response: HttpClientResponse.HttpClientResponse,
-): number | undefined => {
-  const header = response.headers["date"];
-  if (header === undefined) return undefined;
-  const parsed = Date.parse(header);
-  return Number.isFinite(parsed) ? parsed : undefined;
-};

@@ -15,8 +15,6 @@ import {
   type EnvironmentOperationForbiddenReason,
   EnvironmentRequestInvalidError,
   type EnvironmentRequestInvalidReason,
-  EnvironmentResourceNotFoundError,
-  type EnvironmentResourceNotFoundReason,
   EnvironmentScopeRequiredError,
   EnvironmentAuthenticatedAuth,
   EnvironmentAuthenticatedPrincipal,
@@ -146,14 +144,6 @@ export function failEnvironmentOperationForbidden(
           traceId,
         }),
       ),
-    ),
-  );
-}
-
-export function failEnvironmentNotFound(reason: EnvironmentResourceNotFoundReason) {
-  return currentEnvironmentTraceId.pipe(
-    Effect.flatMap((traceId) =>
-      Effect.fail(new EnvironmentResourceNotFoundError({ code: "not_found", reason, traceId })),
     ),
   );
 }

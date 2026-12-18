@@ -117,7 +117,6 @@ export const signal = (...signals: ReadonlyArray<ProviderSignal>): Command => ({
 /** Run n's turn ends, said by the agent. */
 export const ended = (n = 1): Command =>
   signal({ kind: "turn-ended", turn: turn(n), outcome: { kind: "completed" }, source: "agent" });
-export const turnEnded = ended(1);
 
 /** Decides and commits each command in turn, as the actor would; returns the last commit. */
 export const drive = Effect.fnUntraced(function* (

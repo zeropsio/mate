@@ -243,12 +243,3 @@ export const markerItem = (
     kind: "marker",
     marker,
   }) as Item;
-
-export const unknownItem = (runId: string, ordinal: number, summary: string | null): Item =>
-  ({
-    ...itemBase(runId, ordinal),
-    by: { kind: "engine" },
-    kind: "unknown",
-    type: "plan-v2",
-    summary,
-  }) as Item;
