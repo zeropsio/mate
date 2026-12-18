@@ -802,7 +802,6 @@ interface CellEvidence {
         readonly tone?: CellText["tone"] | undefined;
       }
     | undefined;
-  readonly address?: string | undefined;
   readonly rebuilding?: boolean | undefined;
   /** A running Accept that merges and then releases (HQ's note "then puts live", Merge and release). */
   readonly goesLive?: boolean | undefined;
@@ -833,12 +832,8 @@ interface CellEvidence {
   readonly observed?: CellText | undefined;
 }
 
-function liveLine({ address, at, tag }: CellEvidence) {
-  const place =
-    address !== undefined ? `Live at ${address}` : tag !== undefined ? `Live in ${tag}` : undefined;
-  return place === undefined
-    ? "Production runs this work."
-    : `${place}${at === undefined ? "" : ` since ${at}`}.`;
+function liveLine({ tag }: CellEvidence) {
+  return tag === undefined ? "Production runs this work." : `Live in ${tag}.`;
 }
 
 const tryFirst = () =>

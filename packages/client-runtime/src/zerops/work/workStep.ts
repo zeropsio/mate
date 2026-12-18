@@ -412,9 +412,6 @@ export type WorkStepRow = {
   readonly taskStanding?: TaskStanding | undefined;
   readonly stage?: StageStanding | undefined;
   readonly reason?: string | undefined;
-  readonly stageAddress?: { readonly url: string } | undefined;
-  readonly liveAddress?: { readonly host: string; readonly url: string } | undefined;
-  readonly liveMoment?: string | undefined;
   readonly closedWhen?: string | undefined;
 };
 
@@ -1170,11 +1167,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     // The release that brought it live: its Work row's, else its own record's `since`.
     const landed = row.liveTag ?? stands?.since ?? undefined;
     const tag = landed ?? actual;
-    const address = row.liveAddress;
-    const open =
-      address === undefined
-        ? undefined
-        : offered("open-live", "Open", { kind: "open", url: address.url });
     if (failed.includes("task"))
       return cell(
         "L4",
@@ -1194,8 +1186,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     const earlier = landed !== undefined && actual !== undefined && landed !== actual;
     return cell(
       earlier ? "L2" : "L1",
-      { tag, address: address?.host, at: row.liveMoment },
-      { ...primary(open), composer: earlier ? "none" : "receipt", menu: askMate },
+      { tag },
+      { composer: earlier ? "none" : "receipt", menu: askMate },
     );
   }
 }

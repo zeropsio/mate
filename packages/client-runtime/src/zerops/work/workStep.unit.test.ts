@@ -704,18 +704,15 @@ it("WSA61: M19 does not keep work in the composer when nothing is selectable", (
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | earlier ? "L2" : "L1" → earlier ? "L2" : "L2"
-it("WSA62: L1 makes the production address available for the latest landing", () => {
-  check(
-    { ...live, liveAddress: address },
-    { cell: "L1", primary: "open-live", composer: "receipt" },
-  );
+it("WSA62: L1 keeps the latest landing's receipt and offers no link", () => {
+  check({ ...live }, { cell: "L1", primary: null, composer: "receipt" });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | earlier ? "L2" : "L1" → earlier ? "L1" : "L1"
 it("WSA63: L2 keeps the earlier landing separate from the current production tag", () => {
   check(
-    { ...live, stands: { ...carried, liveIn: "v1.3.0" }, liveAddress: address },
-    { cell: "L2", primary: "open-live", composer: "none" },
+    { ...live, stands: { ...carried, liveIn: "v1.3.0" } },
+    { cell: "L2", primary: null, composer: "none" },
   );
 });
 
