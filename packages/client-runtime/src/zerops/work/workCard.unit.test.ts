@@ -1805,7 +1805,7 @@ it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask tha
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     presses: [...(block.presses?.filter(opensPage) ?? []), ...(block.offered ?? [])], →     presses: [...(block.offered ?? [])],
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     presses: [...(block.presses?.filter(opensPage) ?? []), ...(block.offered ?? [])], →     presses: [...(block.presses?.filter(opensPage) ?? [])],
 it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of draws Open the review on its hold, opening the review's page on GitHub, though the hold is its Mate's to clear; breaks: the hold says Changes requested on GitHub with no way to read who asked and why", () => {
   const url = "https://github.com/acme/shop/pull/12#pullrequestreview-7";
   const literal = {
