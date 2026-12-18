@@ -32,6 +32,7 @@ import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { useEnvironment } from "~/state/environments";
 import { useMcpServers } from "~/components/mcp/useMcpServers";
 import { serverEnvironment } from "~/state/server";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
 import { menuTreeAtom } from "~/zerops/menuRows";
@@ -450,6 +451,7 @@ function ExistingMatePage({
             name={name}
             open={pageLink}
             vault={platformAccess && orgId !== null ? vaultCount(vault).words : undefined}
+            writable={writable}
           />
         )
       }
@@ -497,16 +499,20 @@ function LiveMateHowItWorks({
   name,
   open,
   vault,
+  writable,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly writable: boolean;
   readonly name: string;
   readonly arriving: boolean;
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
   readonly vault: string | undefined;
 }) {
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const { settingsValueAtom, updateSettings: writeSettings } = serverEnvironment;
+  const settings = useAtomValue(settingsValueAtom(environmentId));
   const tools = useMcpServers({ environmentId, threadId: undefined }).state;
+  const updateSettings = useAtomCommand(writeSettings);
   return (
     <MateHowItWorks
       persona={settings === null ? undefined : (settings.persona?.name ?? null)}
@@ -521,6 +527,16 @@ function LiveMateHowItWorks({
       connected={connected || arriving}
       name={name}
       open={open}
+      backup={
+        settings === null
+          ? undefined
+          : {
+              on: settings.mateBackupEnabled,
+              disabled: !writable,
+              onChange: (on) =>
+                void updateSettings({ environmentId, input: { patch: { mateBackupEnabled: on } } }),
+            }
+      }
     />
   );
 }

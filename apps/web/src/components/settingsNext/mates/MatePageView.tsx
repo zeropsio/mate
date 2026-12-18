@@ -20,6 +20,7 @@ import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
+import { Switch } from "~/components/ui/switch";
 import { StatePill } from "~/components/ui/status-mark";
 import { Text } from "~/components/ui/text";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
@@ -65,6 +66,14 @@ export interface MateHowItWorksAnswers {
   /** Whether this tab reaches the Mate: a Mate not reached opens none of its pages. */
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
+  /** Its daily backup into its own project on Zerops (on by default); unread while undefined. */
+  readonly backup?:
+    | {
+        readonly on: boolean;
+        readonly disabled: boolean;
+        readonly onChange: (on: boolean) => void;
+      }
+    | undefined;
 }
 
 /** Where the Mate runs: its own Zerops project's services and cost, its reach on Stage and Production, and its version. */
@@ -321,6 +330,7 @@ export function MateHowItWorks({
   vault,
   connected,
   open,
+  backup,
 }: MateHowItWorksAnswers) {
   const rows: ReadonlyArray<{
     readonly id: MateSubPage | "unreached";
@@ -379,6 +389,25 @@ export function MateHowItWorks({
                 })}
             />
           ))}
+          {connected && backup !== undefined ? (
+            <Row
+              control={
+                <Switch
+                  aria-label="Daily backup"
+                  checked={backup.on}
+                  disabled={backup.disabled}
+                  onCheckedChange={(checked) => backup.onChange(Boolean(checked))}
+                />
+              }
+              line={
+                backup.on
+                  ? "A copy each day in its project, so a lost disk comes back"
+                  : "Off: a lost disk starts fresh"
+              }
+              size="sm"
+              title="Daily backup"
+            />
+          ) : null}
         </List>
       </Card>
     </Section>
