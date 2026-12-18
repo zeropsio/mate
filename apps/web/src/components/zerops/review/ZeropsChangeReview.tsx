@@ -24,6 +24,7 @@ import {
 } from "~/zerops/useChangeSheet";
 import {
   BASE_NOTE_WORDS,
+  reviewAddresses,
   type BaseNote,
   type ConversationReader,
 } from "@t3tools/client-runtime/zerops";
@@ -67,6 +68,9 @@ import { ChangeHeadMeta } from "../addresses/ChangeSiteTiles";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import { useApplicationAddresses } from "../system/useApplicationAddresses";
+import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeCardExpanded, HeadSeat, WorkPath } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
@@ -218,9 +222,15 @@ function AdmittedChangeReview({
     onCursor,
   });
   const { change } = side;
+  // Where its work opens now, read from its application's addresses (`reviewAddresses`).
+  const { addresses } = useApplicationAddresses(
+    detail.change.appId,
+    useApplicationPlaces(detail.change.appId),
+  );
   return (
     <ChangeReviewView
       {...props}
+      addresses={addresses}
       builtMs={target.builtMs}
       comments={side.comments}
       commits={side.commits}
@@ -384,6 +394,11 @@ function ReviewVersionPages({
 type Commits = Parameters<typeof ReviewCommits>[0]["commits"];
 export interface ChangeReviewViewProps {
   readonly detail?: ChangeSheetDetail | undefined;
+  /**
+   * Its application's addresses, where its Draft copy, its Preview and Production are listed: its
+   * Preview card opens by the review's one rule (`reviewAddresses`) the first that runs.
+   */
+  readonly addresses?: ReadonlyArray<AppAddress> | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
   /** What the release it went live in did to Production besides its doors (`releaseEffectPartsOf`). */
@@ -1296,13 +1311,15 @@ export function ChangeReviewView({
     ...(sitesNow?.draft?.changed ?? []),
     ...(sitesNow?.unchanged ?? []),
   ].find((part) => part.address !== undefined)?.address;
+  const opens = reviewAddresses(props.addresses ?? [], detail.change, look);
+  const opensAt =
+    opens.draft ??
+    opens.preview ??
+    previewAddress ??
+    (detail.change.work?.reach?.production === true ? opens.live : undefined);
   const previewCard = (
     <TaskPreviewCard
-      address={
-        previewAddress === undefined
-          ? undefined
-          : { host: previewAddress.host, url: previewAddress.url }
-      }
+      address={opensAt === undefined ? undefined : { host: opensAt.host, url: opensAt.url }}
       at={look.version?.acceptedAt ?? look.versions.at(-1)?.acceptedAt}
       by={`Built by ${mateName}`}
       now={now}
