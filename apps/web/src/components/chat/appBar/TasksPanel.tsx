@@ -246,7 +246,7 @@ export function TasksList({
         </Button>
       </div>
       <div
-        className="grid min-h-0 auto-rows-max gap-5 overflow-y-auto px-3 pb-4"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 *:shrink-0"
         data-review-body=""
       >
         <TasksWay drafts={drafts} face={face} mateName={mateName} ready={ready} shown={way.shown} />
