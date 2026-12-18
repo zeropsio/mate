@@ -7,7 +7,11 @@
  */
 import { applicationEnvironments, openFrontDoor } from "@t3tools/client-runtime/zerops";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
-import type { PutLiveProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type {
+  ProcessPress,
+  PutLiveProcess,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import { failedDeployWayOut, wayOutInputOf } from "@t3tools/client-runtime/zerops/flow";
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
@@ -61,6 +65,8 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { releaseOfferRows, reviewRowsOf, useReleaseSheetReader } from "~/zerops/useReleaseSheet";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
+import { releaseFailureFix, wayOutStepPresses } from "~/zerops/releaseSheet.logic";
+import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 
@@ -161,6 +167,8 @@ export function usePutLiveSheet(groupId: string) {
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
   const site = openFrontDoor(usePlaceAddresses(productionProject).addresses);
   const version = useAtomValue(placeLineAtom(groupId)).production?.version;
+  // Its release's failed step offers the way out a release's sheet offers, from the same facts.
+  const wayOut = useReleaseWayOut(flow, production?.release?.tag);
   const placed = environments.tiers.production || release?.releaseTarget !== undefined;
   // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
   const otherSetup =
@@ -240,6 +248,10 @@ export function usePutLiveSheet(groupId: string) {
     asker: asker?.name,
     firstRelease,
     replacesOutside: flow?.outside !== undefined,
+    release:
+      production?.release == null
+        ? undefined
+        : { tag: production.release.tag, steps: production.release.steps ?? [] },
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;
@@ -321,6 +333,23 @@ export function usePutLiveSheet(groupId: string) {
       : view.at === "running"
         ? { by: reader.person, at: new Date(now).toISOString() }
         : undefined;
+  // The deploy its release stopped on, with HQ's reason (`ReleaseRollout.failed`), as a release's
+  // sheet reads it.
+  const stoppedOn = production?.release?.failed?.[0];
+  const stepPresses: ReadonlyArray<ProcessPress> = steps.some((step) => step.state === "failed")
+    ? wayOutStepPresses(
+        failedDeployWayOut(
+          wayOutInputOf({
+            ...wayOut.facts,
+            // The key is renewed from production's own page; this sheet holds no renewal.
+            mayRenewKey: false,
+            fixer: asker !== undefined,
+            log: false,
+          }),
+        ),
+        { runAgain: wayOut.runAgain, fixer: asker?.name },
+      )
+    : [];
   const process: PutLiveProcess = {
     process: "put-live",
     ...(started === undefined ? {} : { started }),
@@ -341,6 +370,9 @@ export function usePutLiveSheet(groupId: string) {
     parts: creates?.map(({ hostname }) => hostname) ?? [],
     steps: steps.length > 0 ? steps : RELEASE_STEPS_AHEAD,
     tag: production?.release?.tag ?? release?.suggestion,
+    ...(stoppedOn?.reason == null ? {} : { cause: stoppedOn.reason }),
+    ...(wayOut.finding === undefined ? {} : { finding: wayOut.finding }),
+    ...(stepPresses.length === 0 ? {} : { failedYours: true }),
     ...(view.at === "live" && site !== undefined
       ? { site: { host: site.host, url: site.url } }
       : {}),
@@ -350,6 +382,21 @@ export function usePutLiveSheet(groupId: string) {
     standing,
     view,
     process,
+    /** Its release's failed step's way out (`failedDeployWayOut`): its presses and their acts. */
+    stepPresses,
+    onStepPress: (press: ProcessPress) => {
+      if (press.act === "run-again") {
+        if (wayOut.runAgain !== undefined && !wayOut.runAgain.running) wayOut.runAgain.onRunAgain();
+        return;
+      }
+      if (press.act !== "ask-to-fix" || asker === undefined) return;
+      const tag = production?.release?.tag;
+      if (tag !== undefined)
+        askMateToFix(
+          asker.mateProjectId,
+          releaseFailureFix(tag, stoppedOn?.service, stoppedOn?.reason ?? undefined),
+        );
+    },
     reader,
     shapes,
     shape,

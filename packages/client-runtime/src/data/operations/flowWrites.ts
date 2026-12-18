@@ -17,6 +17,7 @@ import type {
   ChangeLink,
   ChangeRevisionPin,
   ChangeVersionPin,
+  RebuildChangePin,
   CloseChangePin,
   CloseChangeReceipt,
   HqChange,
@@ -121,7 +122,7 @@ declare module "../model.ts" {
     readonly "stop-automatic-merge": ChangePressTarget & ChangeVersionPin;
     readonly "resume-draft-rule": ChangePressTarget;
     readonly "stop-preview-build": ChangePressTarget & StopBuildPin;
-    readonly "rebuild-version": ChangePressTarget & ChangeVersionPin;
+    readonly "rebuild-version": ChangePressTarget & RebuildChangePin;
     readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
     readonly "ask-version-merge": ChangePressTarget & MergeRecipientPin;
     readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
@@ -130,9 +131,10 @@ declare module "../model.ts" {
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
     /**
      * A person opened a change's asleep previews, or its Draft's asleep dev copy: HQ delivers the
-     * wake to its Mate, which wakes what the change's `open` is.
+     * wake to its Mate, which wakes what the change's `open` is, or by `copy: "draft"` the Draft's
+     * dev copies whatever `open` is.
      */
-    readonly "wake-previews": ChangePressTarget;
+    readonly "wake-previews": ChangePressTarget & { readonly copy?: "draft" };
   }
   interface OperationResults {
     /** The release HQ made, by its tag, and where its deploys stand as HQ answered. */

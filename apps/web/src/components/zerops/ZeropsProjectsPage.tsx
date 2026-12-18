@@ -41,7 +41,9 @@ import * as DateTime from "effect/DateTime";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
 import type * as React from "react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { appLazy } from "~/lib/appChunks";
+import { Loading } from "~/components/ui/loading";
 import { useKeptOverviewOrder } from "./projects/useKeptOverviewOrder";
 
 import type { MateMarkState } from "@t3tools/shared/brand";
@@ -81,7 +83,6 @@ import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useAccountData, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { placeVaults, type PlaceVault } from "./vault/placeVault.logic";
 import { usePlaceVaultDrawer } from "./vault/StopVault";
-import { VaultPanelContainer } from "./vault/VaultPanelContainer";
 import { useRestartMate } from "~/zerops/mateRestart";
 import { useCreations } from "~/zerops/creations";
 import { newProjectView } from "~/zerops/newProjectBirth";
@@ -142,7 +143,6 @@ import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { environmentSetupStep } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
-import { GitMirrorDialog } from "./GitMirrorDialog";
 import { githubHoldLocation } from "./gitMirror.logic";
 import { GitHubIcon } from "../Icons";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
@@ -211,6 +211,14 @@ import { Text } from "~/components/ui/text";
  * A row's re-probe (DESIGN §6.2): its container is read again. The platform
  * pushes a status change itself; a row without a container has nothing to read.
  */
+/** The vault panel and the mirror dialog load when first opened. */
+const VaultPanelContainer = appLazy(() =>
+  import("./vault/VaultPanelContainer").then((module) => ({ default: module.VaultPanelContainer })),
+);
+const GitMirrorDialog = appLazy(() =>
+  import("./GitMirrorDialog").then((module) => ({ default: module.GitMirrorDialog })),
+);
+
 export function readContainerAgain(candidate: {
   readonly project: { readonly id: string };
   readonly service?: { readonly id: string } | undefined;
@@ -2223,14 +2231,16 @@ export function ZeropsProjectsContent({
       )}
       {placeVault.drawer}
       {rowDialog?.kind === "mirror-code" ? (
-        <GitMirrorDialog
-          appId={rowDialog.group.groupId}
-          appName={rowDialog.group.name}
-          key={`mirror-code:${rowDialog.group.groupId}`}
-          onClose={() => {
-            setRowDialog(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <GitMirrorDialog
+            appId={rowDialog.group.groupId}
+            appName={rowDialog.group.name}
+            key={`mirror-code:${rowDialog.group.groupId}`}
+            onClose={() => {
+              setRowDialog(null);
+            }}
+          />
+        </Suspense>
       ) : null}
       {/* A running stage has its progress on the project's Stage line. */}
       <EnvironmentSetupCards
@@ -2268,7 +2278,9 @@ export function ZeropsProjectsContent({
  */
 function mateVaultBody(place: PlaceVault): React.ReactNode {
   return place.environmentId === undefined ? undefined : (
-    <VaultPanelContainer environmentId={EnvironmentId.make(place.environmentId)} />
+    <Suspense fallback={<Loading label="The vault" />}>
+      <VaultPanelContainer environmentId={EnvironmentId.make(place.environmentId)} />
+    </Suspense>
   );
 }
 

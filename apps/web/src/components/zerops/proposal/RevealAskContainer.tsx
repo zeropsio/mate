@@ -30,7 +30,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "~/zerops/accountOperations";
-import { useProposalDecision } from "~/zerops/proposalRecord";
+import {
+  DECISION_UNREAD,
+  decisionUnknownWords,
+  useProposalDecision,
+} from "~/zerops/proposalRecord";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
@@ -77,11 +81,8 @@ export function RevealAsk({
 }) {
   // The conversation's own project: the organization it reveals in, and where HQ keeps the record.
   const home = useZeropsEnvironmentProject(environmentId);
-  const { decision, known, unreachable, record } = useProposalDecision(
-    proposal.id,
-    home?.projectId,
-    proposal.kind,
-  );
+  const decisionHandle = useProposalDecision(proposal.id, home?.projectId, proposal.kind);
+  const { decision, known, unreachable, record } = decisionHandle;
   const nameOf = usePersonNames(home?.orgId);
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -142,7 +143,7 @@ export function RevealAsk({
       : unreachable || operations === null
         ? "Reaching your organization's HQ…"
         : !known
-          ? "Reading what was decided…"
+          ? decisionUnknownWords(decisionHandle)
           : operates === undefined
             ? "Reading your project access…"
             : undefined;
@@ -218,6 +219,7 @@ export function RevealAsk({
   return (
     <RevealAskCard
       blocked={blocked}
+      onReadAgain={blocked === DECISION_UNREAD ? decisionHandle.readAgain : undefined}
       confirm={
         <VaultStepUp
           onConfirmed={() => {

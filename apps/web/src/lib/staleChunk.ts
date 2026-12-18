@@ -132,13 +132,22 @@ export const staleChunkRecovery = makeStaleChunkRecovery({
 const PAGE_BUILD_FILES =
   'script[type="module"][src], link[rel="modulepreload"][href], link[rel="stylesheet"][href]';
 
+/**
+ * A file the page's HTML names that is the page's own: any address of its origin. A built page names
+ * `/assets/…`; a dev server's page names its entry (`/src/main.tsx`), whose module graph fails as
+ * a whole when one of its thousands of modules does not arrive (a Draft's pool: the balancer ends
+ * an HTTP/2 connection after 1000 requests and the browser drops the requests still queued on it).
+ * Another origin's file (a font's stylesheet) is not the page's to recover.
+ */
+export function pageFileOf(address: string, baseURI: string, origin: string): string | undefined {
+  const url = new URL(address, baseURI);
+  return url.origin === origin ? url.href : undefined;
+}
+
 function buildFileOf(element: Element): string | undefined {
   if (!element.matches(PAGE_BUILD_FILES)) return undefined;
   const address = element.getAttribute("src") ?? element.getAttribute("href") ?? "";
-  const url = new URL(address, document.baseURI);
-  return url.origin === window.location.origin && url.pathname.startsWith("/assets/")
-    ? url.href
-    : undefined;
+  return pageFileOf(address, document.baseURI, window.location.origin);
 }
 
 /**

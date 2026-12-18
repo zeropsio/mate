@@ -101,6 +101,10 @@ import {
   releaseSheetOffers,
   stoppedPressOf,
   releaseStopReason,
+  releaseFailureFix,
+  releaseSupportDetails,
+  wayOutStepPresses,
+  SUPPORT_DETAILS_WORDS,
   untoldSaid,
   valuesAdded,
   valuesHoldWords,
@@ -116,6 +120,9 @@ import {
   type ReleaseValueStep,
 } from "~/zerops/releaseSheet.logic";
 import { outsideCommitsWords, rollbackListNote, type RollbackSide } from "./ZeropsReview.logic";
+import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
+import { failedDeployWayOut, wayOutInputOf } from "@t3tools/client-runtime/zerops/flow";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import {
   ReviewSection,
   ReviewWhere,
@@ -379,6 +386,12 @@ export interface ReleaseReviewViewProps {
   readonly onRetryServicePlan?: () => void;
   /** What HQ does in production for the release, as its jobs there stand. */
   readonly progress?: ReleaseProgress | undefined;
+  /** What its failed step's way out is read from, as production's Work page reads it. */
+  readonly wayOut?: ReleaseWayOut | undefined;
+  /** Production's Zerops project, by its id, for support. */
+  readonly zeropsProject?: string | undefined;
+  /** HQ's id of its rollout in production, for support; none before production's rollout is its. */
+  readonly rollout?: string | null | undefined;
   /**
    * HQ's steps of the release in production (`ReleaseRollout.steps`), once production's rollout
    * is this release's; none before.
@@ -988,6 +1001,41 @@ function AnotherVersion({ onPress }: { readonly onPress: () => void }) {
   );
 }
 
+/** No way out: a sheet that reads none (`ReleaseReviewViewProps.wayOut`). */
+const NO_WAY_OUT = { presses: [], heldBy: undefined } as const;
+
+/**
+ * The quiet press on a stopped release that copies its details for support
+ * (`releaseSupportDetails`), read only when pressed; it says Copied in place for a moment, or that
+ * the copy failed.
+ */
+function CopyDetails({ details }: { readonly details: () => string }) {
+  const [failed, setFailed] = useState(false);
+  const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
+    target: "release details",
+    onError: () => setFailed(true),
+  });
+  return (
+    <div className="flex">
+      <Button
+        data-release-copy-details=""
+        onClick={() => {
+          setFailed(false);
+          copyToClipboard(details(), undefined);
+        }}
+        size="sm"
+        variant="ghost-muted"
+      >
+        {isCopied
+          ? SUPPORT_DETAILS_WORDS.copied
+          : failed
+            ? SUPPORT_DETAILS_WORDS.failed
+            : SUPPORT_DETAILS_WORDS.copy}
+      </Button>
+    </div>
+  );
+}
+
 /** The step a release stopped on, as HQ says it failed, with the service and reason its job recorded. */
 interface StoppedStep {
   readonly name: RolloutStep["name"];
@@ -1042,10 +1090,10 @@ function ReleaseSheet(props: {
   /** Whom its first step waits on, where the reader may not release (`PROCESS_STEP.releaser`). */
   readonly releaser: string | undefined;
   readonly rollback?: true;
-  /** The Mate a release that stopped is handed to. */
-  readonly fixer: string | undefined;
   /** Why it stopped, where no step says it. */
   readonly why: string | undefined;
+  /** HQ's cause of the failed job its steps draw, which heads the failed step. */
+  readonly finding?: string | undefined;
   readonly reader: ProcessReader;
   /** A write of its own on its way, or the press held: its presses stand disabled. */
   readonly writing: boolean;
@@ -1074,6 +1122,12 @@ function ReleaseSheet(props: {
 }) {
   const { reader } = props;
   const look = useReleaseLook();
+  const failedStep = props.steps.find((step) => step.state === "failed");
+  const stopped: StoppedStep | undefined =
+    failedStep === undefined
+      ? undefined
+      : { name: failedStep.name, service: props.failedService, reason: props.why };
+  const presses = props.presses(stopped);
   const process = releaseProcessOf({
     tag: props.tag,
     outcome: props.outcome,
@@ -1084,16 +1138,12 @@ function ReleaseSheet(props: {
     mayRelease: props.releaser === undefined && props.alone === undefined,
     releaser: props.releaser,
     rollback: props.rollback,
-    fixer: { id: props.fixer ?? "", name: props.fixer ?? "", tint: "slate" },
+    // Its failed step is the reader's where they have a way out of it: its presses stand there.
+    failedYours: stopped !== undefined && presses.length > 0,
     why: props.why,
+    finding: props.finding,
     added: props.added,
   });
-  const failedStep = process.steps.find((step) => step.state === "failed");
-  const stopped: StoppedStep | undefined =
-    failedStep === undefined
-      ? undefined
-      : { name: failedStep.name, service: props.failedService, reason: process.cause };
-  const presses = props.presses(stopped);
   const onPress = (press: ProcessPress) => props.onPress(press, stopped);
   // Nothing to release: the next release has no version yet and moves production nowhere.
   const nothing = props.alone !== undefined && props.rollback !== true;
@@ -1335,12 +1385,23 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const renewal = props.keyRenewal?.run ?? NOT_RENEWING;
   const onRenew = props.keyRenewal?.onRenew;
   const fixProblem = (stoppedAt: StoppedStep | undefined): ReleaseSheetFix =>
-    fix?.problem ?? {
-      what: `Production's release ${tag} failed${stoppedAt?.service === undefined ? "" : ` at ${stoppedAt.service}`}.`,
-      ...(stoppedAt?.reason === undefined ? {} : { error: stoppedAt.reason }),
-      ask: "Find out why, fix it, and release again.",
-    };
+    fix?.problem ?? releaseFailureFix(tag, stoppedAt?.service, stoppedAt?.reason);
   const asksMate = mateFixes(problems, props.fixer);
+  const runAgain = props.wayOut?.runAgain;
+  // The stopped release's way out, the one production's Work page offers, from the same facts
+  // (`wayOutInputOf`, `failedDeployWayOut`); this sheet adds what only it knows.
+  const wayOutOf = (stoppedAt: StoppedStep | undefined) =>
+    props.wayOut === undefined
+      ? undefined
+      : failedDeployWayOut(
+          wayOutInputOf({
+            ...props.wayOut.facts,
+            mayRenewKey: onRenew !== undefined,
+            fixer: props.fixer !== undefined && props.fixer !== "",
+            log: stoppedAt?.service !== undefined && props.logOf?.(stoppedAt.service) !== undefined,
+            goOn: goOn?.kind,
+          }),
+        );
   const presses = (stoppedAt: StoppedStep | undefined): ReadonlyArray<ProcessPress> =>
     offered
       ? asksMate
@@ -1355,30 +1416,12 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
                 look: "primary",
               },
             ]
-      : goOn !== undefined
-        ? [
-            {
-              act: "release-again",
-              ...(goOn.kind === "review-next"
-                ? PROCESS_PRESS.reviewNext(goOn.tag)
-                : PROCESS_PRESS.releaseAgain),
-              look: "primary",
-            },
-            ...(theirsStopped
-              ? [
-                  {
-                    act: "ask-to-fix" as const,
-                    ...PROCESS_PRESS.askToFix(props.fixer ?? ""),
-                    look: "quiet" as const,
-                  },
-                ]
-              : []),
-            ...(theirsStopped &&
-            stoppedAt?.service !== undefined &&
-            props.logOf?.(stoppedAt.service) !== undefined
-              ? [{ act: "open-log" as const, ...PROCESS_PRESS.openLog, look: "quiet" as const }]
-              : []),
-          ]
+      : stops
+        ? wayOutStepPresses(wayOutOf(stoppedAt) ?? NO_WAY_OUT, {
+            runAgain,
+            fixer: props.fixer === "" ? undefined : props.fixer,
+            next: goOn?.kind === "review-next" ? goOn.tag : undefined,
+          })
         : [];
   const onPress = (pressed: ProcessPress, stoppedAt: StoppedStep | undefined) => {
     switch (pressed.act) {
@@ -1390,6 +1433,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         return;
       case "ask-to-fix":
         props.onFix(fixProblem(stoppedAt));
+        return;
+      case "run-again":
+        if (runAgain !== undefined && !runAgain.running) runAgain.onRunAgain();
         return;
       case "open-log":
         setLogShown((shown) => (shown === undefined ? stoppedAt?.service : undefined));
@@ -1495,8 +1541,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     untold.length > 0 ||
     props.comparisonFailure !== undefined;
   const foot = (stoppedAt: StoppedStep | undefined) => {
-    // Stopped on production's deploy key: releasing again cannot help, renewing the key does.
-    const keyStop = stoppedAt === undefined ? undefined : stop?.deployKey;
+    const wayOut = stops ? wayOutOf(stoppedAt) : undefined;
+    const renews = wayOut?.presses.some((each) => each.act === "renew-key") === true;
     return (
       <>
         <HqProblems asked={asksMate} problems={problems} />
@@ -1509,6 +1555,31 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         {stopped === undefined || stoppedAt !== undefined ? null : (
           <SheetLine tone="failed" words={stopped} />
         )}
+        {/* Run again where HQ holds it from the reader: who may press it. */}
+        {stoppedAt === undefined || wayOut?.heldBy === undefined ? null : (
+          <SheetLine words={wayOut.heldBy} />
+        )}
+        {stoppedAt === undefined || runAgain?.refused == null ? null : (
+          <SheetLine tone="failed" words={runAgain.refused} />
+        )}
+        {!stops || stoppedAt === undefined ? null : (
+          <CopyDetails
+            details={() =>
+              releaseSupportDetails({
+                project: props.project.name ?? undefined,
+                environment: props.environmentName,
+                zeropsProject: props.zeropsProject,
+                tag,
+                step: stoppedAt.name,
+                reason: stoppedAt.reason,
+                rollout: props.rollout,
+                service: stoppedAt.service,
+                deploys: props.progress?.deploys ?? [],
+                startedAt: props.started?.at,
+              })
+            }
+          />
+        )}
         {!fieldShown || props.version === undefined ? null : (
           <ReleaseVersionField
             disabled={press.kind === "running"}
@@ -1516,7 +1587,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             version={props.version}
           />
         )}
-        {keyStop === undefined || onRenew === undefined ? null : (
+        {!renews || onRenew === undefined ? null : (
           <div className="flex items-center gap-2">
             <Button
               disabled={renewal.kind === "working"}
@@ -1569,7 +1640,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           <AnotherVersion onPress={() => setChanging(true)} />
         ) : null
       }
-      fixer={props.fixer}
       foot={foot}
       menu={
         outcome.kind === "released" && frontDoor?.open === true
@@ -1607,6 +1677,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       titleId={props.titleId}
       url={frontDoor?.open === true ? frontDoor.url : undefined}
       why={stops ? (stopReason ?? model.verdict.why) : undefined}
+      finding={props.wayOut?.finding}
       writing={offered && !mayRelease && !asksMate}
     >
       {!listsOut ? null : (
@@ -1736,7 +1807,6 @@ function GitReleaseView(
       beside={
         offers.version === "another" ? <AnotherVersion onPress={() => setChanging(true)} /> : null
       }
-      fixer={props.fixer}
       foot={
         <>
           <HqProblems asked={asksMate} problems={problems} />
@@ -2049,7 +2119,6 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       alone={offers.steps ? undefined : refusal}
       aloneFoot={<RollbackAskFoot offer={offers.ask} reader={reader} view={props.ask} />}
       project={props.project}
-      fixer={props.fixer}
       foot={foot}
       onClose={props.onClose}
       onPress={(pressedOne) => {

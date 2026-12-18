@@ -369,6 +369,8 @@ export interface PutLiveSheetView {
   readonly elsewhere: boolean;
   /** Who it is for may still be answered; once pressed, the answer stands as a fact. */
   readonly shapeOpen: boolean;
+  /** Its first release reached Live: what it took went out (`releaseReached`). */
+  readonly wentOut: boolean;
 }
 
 /**
@@ -566,16 +568,33 @@ export function putLiveSheetOf(input: {
   readonly firstRelease: FirstRelease;
   /** Production is said to run outside Mate: Put it live takes its place. */
   readonly replacesOutside: boolean;
+  /**
+   * Production's newest release, by its tag and the steps the sheet draws for it
+   * (`ReleaseRollout`); none where HQ holds none.
+   */
+  readonly release?:
+    | { readonly tag: string | undefined; readonly steps: ReadonlyArray<RolloutStep> }
+    | undefined;
 }): PutLiveSheetView {
   const { standing } = input;
+  // Once production is placed, the sheet says only as much as its release's steps do.
+  const reached = releaseReached(input.release?.steps ?? []);
   const view = (at: PutLiveAt, rest: Partial<PutLiveSheetView> = {}): PutLiveSheetView => ({
     at,
-    title: at === "live" ? liveTitle(input.version) : SHEET_TITLE[at],
+    title:
+      at !== "live"
+        ? SHEET_TITLE[at]
+        : reached === "live"
+          ? liveTitle(input.version)
+          : reached === "going"
+            ? SHEET_TITLE.running
+            : notLiveTitle(input.release?.tag),
     press: undefined,
     hold: undefined,
     elsewhere: false,
     shapeOpen: false,
     note: undefined,
+    wentOut: at === "live" && reached === "live",
     ...rest,
   });
   const putLive = (label: string): Partial<PutLiveSheetView> => {
@@ -727,6 +746,21 @@ export function makerOf(
 
 const liveTitle = (version: string | undefined) =>
   version === undefined ? "It's live" : `${version} is live`;
+
+/** A placed production whose first release stopped on a failed step. */
+const notLiveTitle = (tag: string | undefined) =>
+  tag === undefined ? "It isn't live yet" : `${tag} isn't live yet`;
+
+/**
+ * How far a release got, by the steps its sheet draws (`ReleaseRollout.steps`): stopped once a
+ * step failed, live once its Live step is done, else on its way. A release HQ draws no steps for
+ * (a Git production's) is live once production stands.
+ */
+export function releaseReached(steps: ReadonlyArray<RolloutStep>): "live" | "going" | "stopped" {
+  if (steps.some((step) => step.state === "failed")) return "stopped";
+  if (steps.length === 0) return "live";
+  return steps.some((step) => step.name === "live" && step.state === "done") ? "live" : "going";
+}
 
 /** What stopped a run, on the step it stopped at: HQ's failure in plain words. */
 export const putLiveCause = (failure: HqOperationFailure): string =>

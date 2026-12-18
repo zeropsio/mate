@@ -13,14 +13,7 @@ import { useEffect, useRef } from "react";
 
 import { revealStep } from "../ask/askReveal.logic";
 import { headedTask, type MessagesTimelineRow } from "./MessagesTimeline.logic";
-
-/** HQ's ids are short; anything else names no task. */
-const TASK_ID = /^[A-Za-z0-9_-]{1,64}$/u;
-
-/** The conversation route's search: the task whose card it opens at, if any. */
-export function taskCardSearch(raw: Record<string, unknown>): { readonly task?: string } {
-  return typeof raw.task === "string" && TASK_ID.test(raw.task) ? { task: raw.task } : {};
-}
+import { taskCardSearch } from "./taskCardSearch";
 
 /** The conversation's earlier turns, as its list reads them (`MessagesTimeline`'s `loadEarlier`). */
 interface EarlierTurns {

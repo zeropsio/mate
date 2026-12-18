@@ -1,0 +1,92 @@
+import type { PlatformSignal } from "@t3tools/client-runtime/zerops/knowledge";
+import type { HqProposalDecision } from "@t3tools/client-runtime/zerops/hq";
+import { expect, it } from "vite-plus/test";
+
+import { makeProposalRecord } from "./proposalRecord";
+
+const DONE: HqProposalDecision = {
+  id: "mcp-flora",
+  projectId: "p-1",
+  decision: "approved",
+  outcome: "done",
+  words: null,
+  by: "u-1",
+  at: "2026-12-17T02:49:53.830Z",
+  operation: null,
+};
+
+/** HQ's read: it does not answer the first `misses` calls, then answers `records`. */
+const hqThatMisses = (misses: number, records: ReadonlyArray<HqProposalDecision>) => {
+  const asked: string[][] = [];
+  return {
+    asked,
+    at: {
+      read: async (ids: ReadonlyArray<string>) => {
+        asked.push([...ids]);
+        if (asked.length <= misses) throw new Error("HQ did not answer");
+        return records.filter((record) => ids.includes(record.id));
+      },
+      decide: async () => DONE,
+      approve: async () => undefined,
+    },
+  };
+};
+
+/** The tab's signals, told by hand: `tell` reaches every listener heard now. */
+const tab = () => {
+  const hearing = new Set<(signal: PlatformSignal) => void>();
+  return {
+    listen: (hear: (signal: PlatformSignal) => void) => {
+      hearing.add(hear);
+      return () => {
+        hearing.delete(hear);
+      };
+    },
+    tell: (signal: PlatformSignal) => {
+      for (const hear of hearing) hear(signal);
+    },
+  };
+};
+
+const entryOf = (record: ReturnType<typeof makeProposalRecord>, id: string) => {
+  const { known, unread, decision } = record.entry(id);
+  return { known, unread, state: decision?.state };
+};
+
+// witness: apps/web/src/zerops/proposalRecord.ts | if (missed) unread.set(id, batch.at); → if (missed) unread.delete(id);
+it("CDS-DECISIONUNREAD: A decision read HQ does not answer leaves its cards unread, not reading, and a card's Try again asks HQ again and draws the decision it then holds; breaks: one unreadable read holds every card of the conversation on Reading what was decided until a reload", async () => {
+  const hq = hqThatMisses(1, [DONE]);
+  const record = makeProposalRecord(tab().listen);
+  await record.read(hq.at, ["mcp-flora", "mcp-other"]);
+  const missed = [entryOf(record, "mcp-flora"), entryOf(record, "mcp-other")];
+  await record.read(hq.at, ["mcp-flora"]);
+  expect({ missed, again: entryOf(record, "mcp-flora"), asked: hq.asked }).toEqual({
+    missed: [
+      { known: false, unread: true, state: undefined },
+      { known: false, unread: true, state: undefined },
+    ],
+    again: { known: true, unread: false, state: "done" },
+    asked: [["mcp-flora", "mcp-other"], ["mcp-flora"]],
+  });
+});
+
+// witness: apps/web/src/zerops/proposalRecord.ts | if (signal.type !== "wake" || !signal.visible) return; → if (signal.type !== "wake" || signal.visible) return;
+it("CDS-DECISIONWAKE: The tab's visible wake asks HQ again every decision it left unread, a hidden wake asks nothing, and once HQ answered a wake asks nothing more; breaks: a card whose read failed while offline stays undecidable after the tab is back online or shown again", async () => {
+  const hq = hqThatMisses(1, [DONE]);
+  const signals = tab();
+  const record = makeProposalRecord(signals.listen);
+  await record.read(hq.at, ["mcp-flora"]);
+  // A read asked in the same task as a wake goes in the wake's one call: what it shows is what the
+  // wake asked.
+  signals.tell({ type: "wake", visible: false, cause: "resume" });
+  await record.read(hq.at, ["mcp-hidden"]);
+  signals.tell({ type: "wake", visible: true, cause: "online" });
+  await record.read(hq.at, ["mcp-shown"]);
+  const woken = entryOf(record, "mcp-flora");
+  signals.tell({ type: "wake", visible: true, cause: "shown" });
+  await record.read(hq.at, ["mcp-later"]);
+  expect({ woken, asked: hq.asked }).toEqual({
+    woken: { known: true, unread: false, state: "done" },
+    asked: [["mcp-flora"], ["mcp-hidden"], ["mcp-flora", "mcp-shown"], ["mcp-later"]],
+  });
+});

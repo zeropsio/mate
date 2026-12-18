@@ -4,8 +4,8 @@
  * names opens that agent's sign-in here; for the conversation's agent alone (a Mate that names
  * none), the conversation's Tools opens the matching server. What the
  * person decided is kept at HQ by proposal id (`proposalRecord.ts`); how the server stands comes
- * from the Mate's server list, so a reload draws it as it stands. Once added from here, the Mate's
- * next message tells its agent which agents have it (`mcpTurnNotes.ts`).
+ * from the Mate's server list, so a reload draws it as it stands. Added from here, it names its
+ * proposal, so the Mate's server tells the conversation that proposed it once its agent can use it.
  */
 import {
   isProviderDriverKind,
@@ -14,7 +14,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { useCallback, useEffect, useState, type ComponentProps } from "react";
+import { useCallback, useState, type ComponentProps } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -23,8 +23,11 @@ import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
-import { useProposalDecision } from "~/zerops/proposalRecord";
-import { noteMcp } from "~/zerops/mcpTurnNotes";
+import {
+  DECISION_UNREAD,
+  decisionUnknownWords,
+  useProposalDecision,
+} from "~/zerops/proposalRecord";
 import {
   mcpServerSignIns,
   mcpSignInWaits,
@@ -41,7 +44,6 @@ import {
   mcpProgress,
   mcpProposalStatus,
   mcpProposalView,
-  mcpTurnNote,
   type McpProposal,
   type McpProposalStatus,
 } from "./mcpProposal.logic";
@@ -87,12 +89,7 @@ export function McpProposalCardContent({
       {...card}
       askId={proposal.id}
       face={face}
-      progress={mcpProgress(
-        proposal,
-        status,
-        status.kind === "needs-sign-in" ? status.agent : null,
-        signIns,
-      )}
+      progress={mcpProgress(proposal, status, mateName, signIns)}
       view={view}
     />
   );
@@ -185,19 +182,12 @@ function LiveMcpProposal(
   const [signing, setSigning] = useState<McpSigner | null>(null);
   if (signing !== null && list !== null && !mcpSignInWaits(signIns, signing)) setSigning(null);
 
-  // How it stands now, for the agent's next message: told only of a server added from here.
-  useEffect(() => {
-    if (list === null) return;
-    const line = mcpTurnNote(proposal, list);
-    if (line !== null) noteMcp(environmentId, { kind: "seen", name, line });
-  }, [environmentId, list, name, proposal]);
-
   const approveBlocked = !props.homeKnown
     ? "Reading your organization…"
     : handle.unreachable
       ? "Reaching your organization's HQ…"
       : !handle.known
-        ? "Reading what was decided…"
+        ? decisionUnknownWords(handle)
         : list === null
           ? (error ?? `Reading ${mateName}'s MCP servers…`)
           : undefined;
@@ -228,8 +218,10 @@ function LiveMcpProposal(
     try {
       // Nothing is written before HQ kept the approval: no card anywhere offers Add twice.
       if (!(await decide(mine({ state: "running", at: new Date().toISOString() })))) return;
-      noteMcp(environmentId, { kind: "added", name });
-      const result = await mcp.act({ kind: "add", input: mapped.input });
+      const result = await mcp.act({
+        kind: "add",
+        input: { ...mapped.input, proposal: proposal.id },
+      });
       await decide(
         mine(
           result.ok
@@ -247,6 +239,7 @@ function LiveMcpProposal(
       <McpProposalCardContent
         agents={list?.agents ?? []}
         approveBlocked={approveBlocked}
+        onReadAgain={approveBlocked === DECISION_UNREAD ? handle.readAgain : undefined}
         busy={busy}
         disabled={props.disabled}
         inTools={props.inTools}

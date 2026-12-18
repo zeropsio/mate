@@ -11,7 +11,8 @@ before the first edit: they bind every change. Claude Code loads them through `C
 - **While building:** `node scripts/gate-changed.ts --item` (the sentences, the touched files, the
   owner map, typecheck of the touched packages, T1's cases of the units the diff reaches) until
   green; one run names every red. The commit hook formats the staged files.
-- **The gate:** `node scripts/gate-changed.ts` runs the cheap checks scoped to the diff. CI runs
+- **The gate:** `node scripts/gate-changed.ts` runs the cheap checks scoped to the diff, typecheck
+  of the touched packages and the runtime cycle ratchet when an import was added among them. CI runs
   its stages, T1, typecheck and the builds on every pull request and every push to `main`;
   running it locally before pushing a pull request's branch is optional. Other suites and test machinery run only at
   a maintainer's request (`--tests`). Before test work, read the

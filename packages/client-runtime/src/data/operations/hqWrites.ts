@@ -35,6 +35,14 @@ declare module "../model.ts" {
       readonly projectId: string;
       readonly face: string;
     };
+    /** Whether the Mate's stage, its main's preview, follows main (HQ's Stage). */
+    readonly "set-mate-stage-follows": {
+      readonly orgId: string;
+      readonly projectId: string;
+      readonly follows: boolean;
+    };
+    /** Today's main on the Mate's held stage (HQ's Update). */
+    readonly "update-mate-stage": { readonly orgId: string; readonly projectId: string };
     readonly "create-birth": HqCreateBirth & { readonly orgId: string };
     /**
      * An operation waiting for its maker (a birth's: its id), given their current access token;
@@ -473,6 +481,20 @@ const updateMateFace = shown(
   (read, intent) => placementOf(read, intent.projectId)?.mate?.face === intent.face,
 );
 
+/** Navigation showing the Mate's stage following, or held, as asked adopts a lost answer. */
+const setMateStageFollows = shown(
+  "set-mate-stage-follows",
+  (intent) => intent.projectId,
+  (read, intent) => placementOf(read, intent.projectId)?.mate?.stage?.follows === intent.follows,
+);
+
+/** HQ's answer is its end: the stage's row reads the deploy from the Mate's runs report. */
+const updateMateStage: OperationKind<"update-mate-stage"> = {
+  kind: "update-mate-stage",
+  executor: "hq",
+  reflected: (_read, _intent, receipt) => receipt.outcome.kind === "succeeded",
+};
+
 /**
  * HQ's answer is its end: its operation runs on without the tab. Navigation showing this
  * hand-over (`id`) on the project, or the project no longer placed, adopts a lost answer; a press
@@ -507,6 +529,8 @@ const setAutoUpdatePolicy: OperationKind<"set-auto-update-policy"> = {
 export const HQ_WRITE_KINDS = [
   setAutoUpdatePolicy,
   updateMateFace,
+  setMateStageFollows,
+  updateMateStage,
   createBirth,
   continueOperation,
   endOperation,

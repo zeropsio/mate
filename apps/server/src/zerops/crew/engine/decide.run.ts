@@ -24,7 +24,6 @@ import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import { crewRunReport } from "../crewCards.ts";
 import {
-  copyAtHead,
   decideDraft,
   draftTitle,
   handBackRefusalWords,
@@ -41,7 +40,6 @@ import { runTransition } from "../crewMachines.ts";
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
 import {
   answerCard,
-  describeCard,
   finishCard,
   nothingPlannedCard,
   questionCard,
@@ -109,8 +107,7 @@ export const LEAD_WAKE_SPACING_MS = 2 * 60_000;
  * The running run's moment of all planned work landed, by its key, with the titles that landed:
  * each of its pieces landed or read, as its finish counts them (`decidePieceEnd`), none proposed
  * or still open, no question of the lead's waiting on the person, no hand-back under way and no
- * landing still on its way into the run's Draft (whose description the lead is asked for first,
- * `mateCopyFollowed`). A later landing makes another moment. `undefined` while the run is in no
+ * landing still on its way into the run's Draft. A later landing makes another moment. `undefined` while the run is in no
  * such moment.
  */
 const INTO_DRAFT: ReadonlySet<string> = new Set(["crew.tree.handBack", "crew.draft.copy"]);
@@ -999,14 +996,12 @@ export const treeHandedBack = (
       set: { branch: { name: asked.branch, head, handed: [...handed] } },
     });
   } else {
-    const { copies: _behind, ...draft } = run.draft;
+    const draft = run.draft;
     b.emit({
       _tag: "RunUpdated",
       set: { draft: { ...draft, head, handed: [...handed] } },
     });
-    // A landing as the run goes is the lead's to describe; a finish's head is the Mate's.
-    const landed = run.handBack == null ? asked.follow?.landed : null;
-    followMateCopy(b, run.id, { ...draft, head }, landed);
+    followMateCopy(b, run.id, { ...draft, head });
   }
   if (run.handBack == null) {
     // The other pool trees' pieces under way take this code in at their report.
@@ -1056,12 +1051,12 @@ const handedWhileStarting = (
     raiseDraftRow(b, "start", asked, refused, starting.run.ask);
     return;
   }
-  const { copies: _behind, ...draft } = starting.run.draft!;
+  const draft = starting.run.draft!;
   const handed = [...new Set([...(draft.handed ?? []), ...(asked.follow?.landed ?? [])])];
   const at = answer.kind === "followed" ? answer.head : asked.head;
   const next = { ...starting, run: { ...starting.run, draft: { ...draft, head: at, handed } } };
   b.emit({ _tag: "RunStartUpdated", starting: next });
-  followMateCopy(b, starting.run.id, { ...draft, head: at }, null);
+  followMateCopy(b, starting.run.id, { ...draft, head: at });
   const member = b.state.members[asked.handle];
   if (member !== undefined) startTree(b, next, asked.host, member);
 };
@@ -1334,16 +1329,13 @@ export const draftEffectFailed = (b: Builder, pending: PendingEffect): boolean =
 /*
  * The Draft's address is the Mate's own copy of it, its lease of the Draft's branch, and the Mate's
  * description of the Draft is written from that copy. Each head the crew hands the Draft goes there
- * too (`crew.draft.copy`): as the run goes, the Draft's address shows the Draft as it is, and the
- * lead describes it from that copy once it stands at the head.
+ * too (`crew.draft.copy`): as the run goes, the Draft's address shows the Draft as it is.
  */
 
 /** The extras a Mate's copy effect keeps beside its payload until it settles. */
 type CopyAsked = Extract<CrewEffectPayload, { readonly kind: "crew.draft.copy" }> & {
   readonly run: string;
   readonly title: string;
-  /** The landings this head brought, for the lead to describe; `null`: the lead is not asked. */
-  readonly landed: ReadonlyArray<string> | null;
 };
 
 const copyAsked = (pending: PendingEffect): CopyAsked => pending.payload as CopyAsked;
@@ -1376,21 +1368,19 @@ const followMateCopy = (
   b: Builder,
   runId: string,
   draft: NonNullable<RunRecord["draft"]>,
-  landed: ReadonlyArray<string> | null | undefined,
 ): void => {
   b.effect(
     { kind: "crew.draft.copy", branch: draft.branch, head: draft.head },
     "draft",
     {},
-    { run: runId, title: draftTitle(draft, changesRead(b)), landed: landed ?? null },
+    { run: runId, title: draftTitle(draft, changesRead(b)) },
   );
 };
 
 /**
  * The Mate's copies after the crew brought them to a head it handed the Draft: a copy not there, or
- * whose dev servers did not restart, says so on its row, gone once it is there. While the Draft
- * still stands at that head, the run names the copies there, and for a landing as the run goes the
- * crew's lead is asked to describe the Draft from one of them.
+ * whose dev servers did not restart, says so on its row, gone once it is there. Nobody is asked to
+ * describe the Draft for a landing: the Mate hands it over once, when the run has finished.
  */
 export const mateCopyFollowed = (
   b: Builder,
@@ -1404,25 +1394,6 @@ export const mateCopyFollowed = (
     if (words === undefined) clearCopyRow(b, follow.alias);
     else raiseCopyRow(b, follow.alias, words);
   }
-  const run = runOn(b.state);
-  if (run?.draft === undefined || run.id !== asked.run || run.draft.head !== asked.head) return;
-  const copies = answer.copies.filter(copyAtHead).map((follow) => follow.alias);
-  const [copy] = copies;
-  if (copy === undefined) return;
-  b.emit({ _tag: "RunUpdated", set: { draft: { ...run.draft, copies } } });
-  const lead = leadOf(b.state);
-  if (asked.landed === null || lead === undefined || run.state !== "running") return;
-  const titles = asked.landed.flatMap(
-    (commit) => tasksInOrder(b.state).find((task) => task.landedCommit === commit)?.title ?? [],
-  );
-  sendTurn(
-    b,
-    lead,
-    describeCard({ title: asked.title, head: asked.head, copy }, titles),
-    crewAs(run.startedBy),
-    "lead-wake",
-    null,
-  );
 };
 
 export const requireRun = (b: Builder, runId: string): RunRecord => {

@@ -735,7 +735,7 @@ it.effect(
   () => exercisePress("takeBack"),
 );
 
-// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.sendBack(link, { requestId, note: intent.note }) → api.sendBack(link, { requestId, note: intent.note.toLowerCase() })
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts |           note: intent.note, →           note: intent.note.toLowerCase(),
 it.effect(
   "OP140: Send back sends the person's note to the Draft's send-back route under the same request id on retry; breaks: the Mate gets other words, or the note twice",
   () => exercisePress("sendBack"),

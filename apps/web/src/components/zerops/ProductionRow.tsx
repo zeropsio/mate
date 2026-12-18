@@ -30,7 +30,7 @@ import { Meter } from "../ui/meter";
 import { formatElapsed } from "../ui/progress.logic";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
-import { ALREADY_LIVE_ELSEWHERE } from "./PutLiveSheet";
+import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 
 /** Production's row on a door, its presses wired: each opens the sheet or the release's review. */
 export function ProductionRow({

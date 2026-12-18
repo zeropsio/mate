@@ -18,6 +18,10 @@ import {
   type ProviderDriverKind,
 } from "@t3tools/contracts";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import {
+  type McpServerFinishedInput,
+  mcpServerFinished,
+} from "@t3tools/client-runtime/zerops/mcpFinished";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 
 import { type AskState, notNowWords } from "../../ask/ask.logic";
@@ -47,7 +51,22 @@ export type McpProposalStatus =
   /** `signer`: the login the Mate says waits; `null` where it says no login's own. */
   | { readonly kind: "needs-sign-in"; readonly agent: string; readonly signer: McpSigner | null }
   | { readonly kind: "connected"; readonly tools: number; readonly agents: ReadonlyArray<string> }
-  | { readonly kind: "set-up"; readonly agents: ReadonlyArray<string> }
+  /**
+   * Added and finished for the agents that have it, none of them saying it is connected yet;
+   * `unreported`: the agent, where it signs in but reports no state, so nobody can say it did.
+   */
+  | {
+      readonly kind: "set-up";
+      readonly agents: ReadonlyArray<string>;
+      readonly unreported: string | null;
+    }
+  /** Added and a sign-in may wait, while `agent`'s running session hasn't said, or the Mate can't. */
+  | { readonly kind: "checking"; readonly agent: string | null }
+  /**
+   * Added, and a sign-in still waits, but no session of `agent` runs to open one: the person's
+   * next message starts it, and its Sign in shows then.
+   */
+  | { readonly kind: "no-session"; readonly agent: string | null }
   | { readonly kind: "failed"; readonly words: string; readonly agent: string }
   | { readonly kind: "off" };
 
@@ -100,6 +119,11 @@ function agentName(driver: ProviderDriverKind): string {
   return PROVIDER_DISPLAY_NAMES[driver] ?? driver;
 }
 
+/** Whether a server of this sign-in signs in when asked (OAuth, the person's own app). */
+function signsInAuth(auth: McpServerFinishedInput["auth"]): boolean {
+  return auth === "oauth" || auth === "oauth-app";
+}
+
 /** The most telling state first: what a card shows when no agent is the conversation's. */
 const TELLING: ReadonlyArray<McpServerAgent["state"]> = [
   "failed",
@@ -124,10 +148,12 @@ function toolCount(agents: ReadonlyArray<McpServerAgent>, agent: McpServerAgent)
  */
 function listedStatus(
   entry: McpServerEntry,
+  auth: McpServerFinishedInput["auth"],
   driver: ProviderDriverKind | null,
   logins: McpLogins,
 ): McpProposalStatus {
-  const waiting = mcpAgentSignIns(entry, driver, logins).find((item) => item.signIn === "needed");
+  const signIns = mcpAgentSignIns(entry, driver, logins);
+  const waiting = signIns.find((item) => item.signIn === "needed");
   if (waiting !== undefined) {
     return { kind: "needs-sign-in", agent: waiting.signer.agent, signer: waiting.signer };
   }
@@ -137,7 +163,29 @@ function listedStatus(
       (each) => each !== undefined,
     );
   const agents = entry.agents.map((each) => agentName(each.driver));
-  if (agent === undefined) return { kind: "set-up", agents };
+  const who = agent === undefined ? null : agentName(agent.driver);
+  // Added with no state that says it connected: finished; else a sign-in no session of the agent
+  // can open yet, where the Mate says none runs; else it runs and hasn't said, or the Mate can't
+  // tell: being checked.
+  const added = (): McpProposalStatus => {
+    const finished = mcpServerFinished({
+      auth,
+      state: agent?.state ?? "configured",
+      signIn: signIns.find((item) => agent === undefined || item.signer.driver === agent.driver)
+        ?.signIn,
+      reportsState: agent?.reportsState,
+    });
+    if (finished) {
+      return {
+        kind: "set-up",
+        agents,
+        unreported: agent?.reportsState === false && signsInAuth(auth) ? who : null,
+      };
+    }
+    const runs = agent?.logins === undefined || agent.logins.some((login) => login.running);
+    return runs ? { kind: "checking", agent: who } : { kind: "no-session", agent: who };
+  };
+  if (agent === undefined) return added();
   switch (agent.state) {
     case "connected":
       return { kind: "connected", tools: toolCount(entry.agents, agent), agents };
@@ -154,7 +202,7 @@ function listedStatus(
     case "disabled":
       return { kind: "off" };
     case "configured":
-      return { kind: "set-up", agents };
+      return added();
   }
 }
 
@@ -186,7 +234,9 @@ export function mcpProposalStatus(input: {
     case "running":
     case "unseen":
     case "done":
-      if (entry !== undefined) return listedStatus(entry, driver, input.logins ?? []);
+      if (entry !== undefined) {
+        return listedStatus(entry, proposal.params.server.auth.kind, driver, input.logins ?? []);
+      }
       if (stage === "running") return { kind: "adding" };
       if (list === null) return { kind: "reading" };
       return stage === "unseen" ? { kind: "unseen" } : { kind: "gone" };
@@ -309,7 +359,17 @@ function fieldWhere(field: McpProposal["params"]["credentials"][number]): string
 
 const SCOPE_WORDS = { project: "the whole project", org: "the whole organization" } as const;
 
-function outcomeOf(status: McpProposalStatus, title: string): McpProposalOutcome | null {
+/** The way on for a sign-in no session can open yet: the person's message starts one. */
+function noSessionWords(mateName: string, agent: string | null): string {
+  const runs = agent === null ? `${mateName}'s coding agent` : `${mateName}'s ${agent}`;
+  return `Sign-in opens here once ${runs} runs. Send ${mateName} a message to start it.`;
+}
+
+function outcomeOf(
+  status: McpProposalStatus,
+  title: string,
+  mateName: string,
+): McpProposalOutcome | null {
   switch (status.kind) {
     case "proposed":
       return null;
@@ -340,7 +400,21 @@ function outcomeOf(status: McpProposalStatus, title: string): McpProposalOutcome
         words: `${title} is connected for ${listWords(status.agents)} · ${String(status.tools)} ${oneOrMany(status.tools, "tool", "tools")}`,
       };
     case "set-up":
-      return { tone: "done", words: `${title} is added for ${listWords(status.agents)}` };
+      return {
+        tone: "done",
+        words:
+          `${title} is added for ${listWords(status.agents)}` +
+          (status.unreported === null
+            ? ""
+            : `; ${status.unreported} doesn't report its sign-in here`),
+      };
+    case "checking":
+      return {
+        tone: "working",
+        words: `Checking ${title}${status.agent === null ? "" : ` for ${status.agent}`}…`,
+      };
+    case "no-session":
+      return { tone: "attention", words: noSessionWords(mateName, status.agent) };
     case "failed":
       return { tone: "failed", words: `${status.agent}: ${status.words}` };
     case "off":
@@ -383,7 +457,7 @@ export function mcpProposalView(input: {
         : `Proposed for ${SCOPE_WORDS[scope]}. Only ${mateName} is set up for now.`,
     docsUrl: server.docsUrl ?? null,
     steps,
-    outcome: outcomeOf(status, server.title),
+    outcome: outcomeOf(status, server.title, mateName),
     cannot: proposed ? mcpCannot(proposal, agents) : null,
     keys: fieldsOf(proposal).filter((field) => !field.key.startsWith("oauth-app:")),
     redirects:
@@ -462,50 +536,6 @@ export function mcpAddInput(
   };
 }
 
-const NOTE_PHRASE: Record<McpServerAgent["state"], (who: string) => string> = {
-  connected: (who) => `connected for ${who}`,
-  connecting: (who) => `connecting for ${who}`,
-  "needs-auth": (who) => `added for ${who}, waiting for the person to sign in`,
-  failed: (who) => `failed for ${who}`,
-  disabled: (who) => `turned off for ${who}`,
-  configured: (who) => `added for ${who}`,
-};
-
-/**
- * What the agent hears with the person's next message: which of the Mate's agents have the server
- * and how each stands, failures in their own words. Nothing for a server not listed.
- */
-export function mcpTurnNote(proposal: McpProposal, list: McpServersList): string | null {
-  const entry = entryOf(proposal, list);
-  if (entry === undefined || entry.agents.length === 0) return null;
-  const { name, title } = proposal.params.server;
-  const groups: Array<{
-    key: string;
-    state: McpServerAgent["state"];
-    error: string;
-    who: string[];
-  }> = [];
-  for (const agent of entry.agents) {
-    const error = agent.state === "failed" ? agent.error?.trim() || "it didn't start" : "";
-    const key = `${agent.state}|${error}`;
-    const group = groups.find((each) => each.key === key);
-    if (group) group.who.push(agentName(agent.driver));
-    else groups.push({ key, state: agent.state, error, who: [agentName(agent.driver)] });
-  }
-  const connected = entry.agents.find((agent) => agent.state === "connected");
-  const tools = connected === undefined ? 0 : toolCount(entry.agents, connected);
-  const toolsWords = tools > 0 ? `, ${String(tools)} ${oneOrMany(tools, "tool", "tools")}` : "";
-  const phrases = groups.map(
-    (group) =>
-      NOTE_PHRASE[group.state](listWords(group.who)) +
-      (group.error === "" ? "" : `: ${group.error}`),
-  );
-  if (phrases.length === 1) {
-    return `${title} is ${phrases[0]} (MCP server \`${name}\`${toolsWords}).`;
-  }
-  return `${title} (MCP server \`${name}\`${toolsWords}): ${phrases.join("; ")}.`;
-}
-
 // ---------------------------------------------------------------------------
 // The proposal on the ask card
 // ---------------------------------------------------------------------------
@@ -569,6 +599,7 @@ export function mcpAskFace(input: {
       return { ...none, main: add, state: { kind: "working", words, pressed: "main" } };
     case "reading":
     case "connecting":
+    case "checking":
       return { ...none, state: { kind: "working", words, pressed: null } };
     case "needs-sign-in":
       return {
@@ -589,6 +620,9 @@ export function mcpAskFace(input: {
     case "set-up":
     case "already":
       return { ...none, state: { kind: "done", words: words.replace(/\.$/u, ""), told: null } };
+    // Nothing to press until a session runs: the sign-in step says the way on.
+    case "no-session":
+      return { ...none, state: { kind: "waiting" } };
     case "failed":
       return {
         ...none,
@@ -625,15 +659,32 @@ export interface McpProgressStep {
 export function mcpProgress(
   proposal: McpProposal,
   status: McpProposalStatus,
-  agent: string | null,
+  mateName: string,
   signIns: ReadonlyArray<McpAgentSignIn> = [],
 ): ReadonlyArray<McpProgressStep> | null {
   const { server } = proposal.params;
-  if (server.auth.kind !== "oauth" && server.auth.kind !== "oauth-app") return null;
-  // Not now leaves nothing to do: no steps.
-  if (status.kind === "declined") return null;
+  if (!signsInAuth(server.auth.kind)) return null;
+  // Not now, or a server of its name set up here already, leaves nothing to do: no steps.
+  if (status.kind === "declined" || status.kind === "already") return null;
   const added = status.kind !== "proposed" && status.kind !== "adding";
-  const signedIn = status.kind === "connected";
+  // Finished as the status says it (`listedStatus` asks mcpServerFinished): never done before.
+  const signedIn = status.kind === "connected" || status.kind === "set-up";
+  const agent = status.kind === "needs-sign-in" ? status.agent : null;
+  // A sign-in no running session can open yet: the step says the way on, with nothing to press.
+  const noSession: McpProgressStep | null =
+    status.kind === "no-session"
+      ? {
+          id: "sign-in",
+          label:
+            status.agent === null
+              ? `Sign in to ${server.title}`
+              : `Sign in to ${server.title} for ${status.agent}`,
+          detail: noSessionWords(mateName, status.agent),
+          state: "now",
+          end: undefined,
+          signer: null,
+        }
+      : null;
   const address = connects(proposal).replace(/^(Connects to|Runs) /u, "");
   const addStep: McpProgressStep = {
     id: "add",
@@ -643,12 +694,19 @@ export function mcpProgress(
     end: added ? "Added" : undefined,
     signer: null,
   };
+  // An agent that reports no sign-in has no step Mate could follow: Add alone, the line says the rest.
+  if (status.kind === "set-up" && status.unreported !== null) return [addStep];
   if (added && signIns.length > 0) {
     const now = signIns.find((item) => item.signIn === "needed");
     return [
       addStep,
       ...signIns.map((item): McpProgressStep => {
-        const done = item.signIn === "signed-in";
+        const done = mcpServerFinished({
+          auth: server.auth.kind,
+          state: undefined,
+          signIn: item.signIn,
+          reportsState: undefined,
+        });
         return {
           id: `sign-in:${item.signer.instanceId}`,
           label: `Sign in to ${server.title} for ${item.signer.agent}`,
@@ -658,11 +716,12 @@ export function mcpProgress(
           signer: done || item === now ? null : item.signer,
         };
       }),
+      ...(noSession === null ? [] : [noSession]),
     ];
   }
   return [
     addStep,
-    {
+    noSession ?? {
       id: "sign-in",
       label: `Sign in to ${server.title}`,
       detail: agent === null ? "as you" : `as you; ${agent} uses your access`,

@@ -8,6 +8,11 @@ export const WORKSPACE_READS = {
     tag: WS_METHODS.zeropsGitProbeRemote,
     suffix: "workspace-gitRemote",
   },
+  frameCheck: {
+    family: "mateFrameCheck",
+    tag: WS_METHODS.zeropsFrameCheck,
+    suffix: "workspace-frameCheck",
+  },
   workflowScript: {
     family: "mateWorkflowScript",
     tag: ORCHESTRATION_WS_METHODS.getWorkflowScript,

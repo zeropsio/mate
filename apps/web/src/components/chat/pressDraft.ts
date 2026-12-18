@@ -8,7 +8,7 @@
  */
 import type { OpenReview } from "../../zerops/review";
 import { changeCardId, showAskInConversation } from "../ask/askReveal";
-import { changeAnchor } from "./conversationCards.logic";
+import { changeAnchor } from "./cardAnchors";
 
 export function pressDraft(input: {
   readonly appId: string;

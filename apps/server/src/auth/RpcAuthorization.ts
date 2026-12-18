@@ -72,6 +72,8 @@ const RPC_REQUIRED_SCOPES = {
   // `git ls-remote` against the checkout's own remote: a read of what is
   // already there, with no ref written and nothing fetched (guide 4.5).
   [WS_METHODS.zeropsGitProbeRemote]: AuthOrchestrationReadScope,
+  // One GET of the Mate's own app page the pane is about to frame: a read of its headers.
+  [WS_METHODS.zeropsFrameCheck]: AuthOrchestrationReadScope,
   // What this thread's agent wrote, from its own record: the same read as the
   // thread itself. Nothing is read from disk.
   [WS_METHODS.threadsFileWrites]: AuthOrchestrationReadScope,
@@ -240,6 +242,7 @@ const RPC_DOORS = {
   [WS_METHODS.mcpServersUpdate]: "operate",
   [WS_METHODS.subscribeVcsStatus]: "read",
   [WS_METHODS.zeropsGitProbeRemote]: "work",
+  [WS_METHODS.zeropsFrameCheck]: "read",
   [WS_METHODS.threadsFileWrites]: "read",
   [WS_METHODS.threadsWrittenFile]: "read",
   [WS_METHODS.subscribeResourceTelemetry]: "read",

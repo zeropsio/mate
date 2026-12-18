@@ -187,6 +187,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
     answer: { ...readyDraftReader, next: { who: ["u-dana"], move: "accept" } },
   },
   { id: "B-accepting", answer: B.acceptingBuilding },
+  { id: "B-accepting-merges", answer: B.acceptingThenMerges },
   {
     id: "B-accepting-other",
     answer: B.acceptingBuildingReader,
@@ -207,7 +208,6 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   },
   { id: "B-sending", answer: B.sendingPending },
   { id: "B-mergeable", answer: B.mergeableOtherMerger },
-  { id: "B-rule-author", answer: B.mergeableAuthor },
   {
     id: "B-rule-preview-replaced",
     answer: B.mergeableOtherMerger,
@@ -255,6 +255,53 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
         },
       ],
     ),
+  },
+  {
+    id: "B-two-copies",
+    answer: B.mainMovedMerger,
+    sites: {
+      ...sitesAt(
+        "preview",
+        [
+          {
+            key: "webc7",
+            name: "web",
+            mark: "running",
+            words: "Running",
+            address: {
+              url: "https://webc7-a001-3000.prg1.zerops.app",
+              host: "webc7-a001-3000.prg1.zerops.app",
+              groupId: "kit-app",
+              mateProjectId: "kit-mate",
+            },
+          },
+        ],
+        [],
+      ),
+      accepted: { change: 7, version: 3 },
+      draft: {
+        changed: [
+          {
+            key: "webdev",
+            name: "web",
+            mark: "asleep",
+            words: "Asleep",
+            address: {
+              url: "https://webdev-a001-3000.prg1.zerops.app",
+              host: "webdev-a001-3000.prg1.zerops.app",
+              groupId: "kit-app",
+              mateProjectId: "kit-mate",
+            },
+          },
+        ],
+        unchanged: [],
+        ahead: true,
+        asleep: true,
+        wakes: true,
+        version: 3,
+        behind: "api",
+      },
+    },
   },
   {
     id: "B-try-ten",
@@ -376,6 +423,31 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
     answer: { ...B.newerWorkAuthor, next: { who: ["u-dana"], move: "accept" } },
   },
   {
+    id: "B-newer-work-preview",
+    answer: { ...B.newerWorkAuthor, next: { who: ["u-dana"], move: "accept" } },
+    sites: {
+      ...sitesAt(
+        "preview",
+        [
+          {
+            key: "webc7",
+            name: "web",
+            mark: "running",
+            words: "Running",
+            address: {
+              url: "https://webc7-a001-3000.prg1.zerops.app",
+              host: "webc7-a001-3000.prg1.zerops.app",
+              groupId: "kit-app",
+              mateProjectId: "kit-mate",
+            },
+          },
+        ],
+        [],
+      ),
+      accepted: { change: 7, version: 3 },
+    },
+  },
+  {
     id: "B-newer-work-other",
     answer: { ...newerDraftReader, next: { who: ["u-dana"], move: "accept" } },
   },
@@ -486,6 +558,7 @@ const WEB_PART = {
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
     case "B-accepting":
+    case "B-accepting-merges":
     case "B-accepting-other":
       return { ...WEB_PREVIEW_BUILD, steps: acceptingPreviewBuild.steps, at: minutesAgo(1) };
     case "B-rebuilding":
@@ -519,6 +592,7 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
       };
     case "B-mergeable":
     case "B-main-moved":
+    case "B-two-copies":
     case "B-main-failed":
     case "B-try-preview":
     case "B-try-ten":
@@ -643,7 +717,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     : KIT_VERSIONS.slice(0, work?.versions).map((version) => ({ ...version, title }));
   const version = {
     ...kitAccepted(versions[0]!, body),
-    ...(previewReplaced || id === "B-rule-author" ? { byRule: true } : {}),
+    ...(previewReplaced ? { byRule: true } : {}),
   };
   const acceptedVersion = cutover
     ? {

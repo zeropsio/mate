@@ -115,6 +115,7 @@ export type HqWrites = Pick<
   | "setMergers"
   | "setNewWorkStart"
   | "setDropDeletesBranch"
+  | "setPreviewsFollowMain"
   | "setOutsideProduction"
   | "recordReveal"
   | "repoRemoteViaApp"
@@ -126,6 +127,7 @@ export type HqWrites = Pick<
   | "gitTargetWrite"
   | "gitTargetReceipt"
   | "updateMate"
+  | "updateMateStage"
   | "setAutoUpdatePolicy"
   | "savePersonaTemplate"
   | "deletePersonaTemplate"
@@ -296,7 +298,7 @@ function flowWrite(
       );
     case "wake-previews":
       return Effect.map(
-        write(() => api.wakePreviews(intent.link)),
+        write(() => api.wakePreviews(intent.link, intent.copy)),
         () => answered(requestId, changeHandle(intent.link)),
       );
   }
@@ -352,7 +354,11 @@ function changePress(
       );
     case "rebuild-version":
       return result(() =>
-        api.rebuildVersion(link, { requestId, expectedVersion: intent.expectedVersion }),
+        api.rebuildVersion(link, {
+          requestId,
+          expectedVersion: intent.expectedVersion,
+          ...(intent.wish === undefined ? {} : { wish: intent.wish }),
+        }),
       );
     case "merge-reviewed-change":
       return Effect.map(
@@ -386,11 +392,23 @@ function changePress(
         api.askMate(link, { requestId, expectedVersion: intent.expectedVersion }),
       );
     case "send-back-draft":
-      return result(() => api.sendBack(link, { requestId, note: intent.note }));
+      return result(() =>
+        api.sendBack(link, {
+          requestId,
+          note: intent.note,
+          expectedHeads: intent.expectedHeads,
+          expectedText: intent.expectedText,
+        }),
+      );
     case "close-reviewed-change": {
       const pin =
         "expectedVersion" in intent
-          ? { expectedVersion: intent.expectedVersion }
+          ? {
+              expectedVersion: intent.expectedVersion,
+              ...(intent.expectedHeads === undefined || intent.expectedText === undefined
+                ? {}
+                : { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }),
+            }
           : "expectedHeads" in intent
             ? { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }
             : { expectedHead: intent.expectedHead };
@@ -698,6 +716,16 @@ export function makeHqExecutor(ports: {
             return policy;
           }),
           (policy) => answered(requestId, intent.orgId, { policy }),
+        );
+      case "set-mate-stage-follows":
+        return Effect.as(
+          write(() => api.updateMate(intent.projectId, { stageFollowsMain: intent.follows })),
+          answered(requestId, intent.projectId),
+        );
+      case "update-mate-stage":
+        return Effect.as(
+          write(() => api.updateMateStage(intent.projectId)),
+          answered(requestId, intent.projectId),
         );
       case "update-mate-face":
         return Effect.as(
@@ -1170,7 +1198,11 @@ export function makeHqExecutor(ports: {
             affected: [{ family: "hqApp", id: intent.appId }],
           };
         }
-        if (intent.kind === "set-new-work-start" || intent.kind === "set-drop-deletes-branch") {
+        if (
+          intent.kind === "set-new-work-start" ||
+          intent.kind === "set-drop-deletes-branch" ||
+          intent.kind === "set-previews-follow-main"
+        ) {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
             return yield* Effect.fail<StreamFault>({
@@ -1185,6 +1217,10 @@ export function makeHqExecutor(ports: {
                 case "set-drop-deletes-branch":
                   return {
                     dropDeletesBranch: await api.setDropDeletesBranch(intent.appId, intent.value),
+                  };
+                case "set-previews-follow-main":
+                  return {
+                    previewsFollowMain: await api.setPreviewsFollowMain(intent.appId, intent.value),
                   };
               }
             },

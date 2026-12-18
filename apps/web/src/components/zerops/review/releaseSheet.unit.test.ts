@@ -145,7 +145,7 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
       steps,
       released: { by: dana, at: release.taggedAt },
       mayRelease: true,
-      fixer: { id: "mira", name: "Mira", tint: "slate" },
+      failedYours: true,
       why: why?.reason,
     }),
     { person: dana, now: 0, clock: () => "" },
@@ -400,7 +400,7 @@ it("RV-VALUES-ADDED: A release under way says under its first step the values th
       steps: [],
       released: { by: dana, at: "2026-12-06T16:38:00Z" },
       mayRelease: true,
-      fixer: { id: "mira", name: "Mira", tint: "slate" },
+      failedYours: false,
       why: undefined,
       added: valuesAdded([
         value("AUTH_SECRET", { kind: "saved" }),

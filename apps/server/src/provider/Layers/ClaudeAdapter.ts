@@ -55,7 +55,12 @@ import {
   readClaudeThreadRegistries,
   resolveClaudeThreadSetup,
 } from "../../spi/claudeThreadProfile.ts";
-import { claudeMcpControl, mcpSessionId, type ClaudeMcpQuery } from "../../spi/mcpControl.ts";
+import {
+  claudeMcpControl,
+  claudeQueryStarted,
+  mcpSessionId,
+  type ClaudeMcpQuery,
+} from "../../spi/mcpControl.ts";
 import { makeClaudeTurnUsage } from "../../spi/responseUsage.ts";
 
 /** A session as the MCP tab's hook sees it: the thread it runs and its start are its identity. */
@@ -582,6 +587,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               cause,
             }),
         });
+
+        claudeQueryStarted(queryRuntime, queryOptions.mcpServers ?? {});
 
         // Read restored usage before any input. If unavailable, the first result sets the baseline.
         const usageBaseline = yield* Effect.tryPromise(() =>

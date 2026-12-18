@@ -275,7 +275,8 @@ export const NEED_WORDS = {
   merge: "Merge",
   answer: "Answer",
   fix: "Fix",
-  releaseAgain: "Release again",
+  /** A failed release: its sheet's way out depends on why, so the row opens it to see why. */
+  seeWhy: WORK_PRESS_WORDS.seeWhy,
   rollBackAsked: "Roll back",
   signIn: SIGN_IN_WORDS.press,
   add: "Add",
@@ -372,6 +373,8 @@ export const PROCESS_STEP_WORDS = {
   /** A release's step in production before it answers, as HQ names it (`ReleaseStep`). */
   rolloutStep: (name: "build" | "deploy" | "check", state: "done" | "now" | "next" | "failed") =>
     ROLLOUT_STEP_WORDS[name][state],
+  /** A release's build Zerops never started (HQ's `deploy_not_built`): none of its code ran. */
+  notBuilt: "Didn't build",
 } as const;
 
 const ROLLOUT_STEP_WORDS = {
@@ -395,7 +398,7 @@ export const PROCESS_PRESS_WORDS = {
     label: WORK_PRESS_WORDS.fix(who),
     tip: `Sends ${who} what failed.`,
   }),
-  releaseAgain: { label: NEED_WORDS.releaseAgain, tip: "Runs the same release again." },
+  releaseAgain: { label: "Release again", tip: "Runs the same release again." },
   /** A stopped release's press where the release offered now carries more: its review. */
   reviewNext: (next: string) => ({
     label: `Review ${next}`,
@@ -783,6 +786,10 @@ interface CellEvidence {
   readonly refusedIn?: string | undefined;
   /** The repositories of a change touching several already in their `main`. */
   readonly mergedIn?: ReadonlyArray<string> | undefined;
+  /** The repositories of such a change its Merge did not try, behind the refused one. */
+  readonly notTriedIn?: ReadonlyArray<string> | undefined;
+  /** The repositories of such a change whose merge HQ has not learned yet. */
+  readonly unknownIn?: ReadonlyArray<string> | undefined;
   readonly count?: number | undefined;
   readonly progress?: string | undefined;
   readonly stage?:
@@ -913,9 +920,9 @@ export const WORK_CELLS = {
     running(
       checking(progress),
       (moved !== undefined
-        ? `Checking again: other work reached ${moved} since its check.`
+        ? `Updating Preview to today’s main: other work reached ${moved} since it was built.`
         : rebuilding
-          ? `${mate} checks the accepted version again.`
+          ? `${mate} builds the Preview again on today’s main.`
           : `${mate} checks the accepted version with a clean build.`) +
         " Main is untouched until you merge.",
     ),
@@ -1028,19 +1035,25 @@ export const WORK_CELLS = {
               : `${clash} merged into main and clashes with it. Ask ${mate} to bring main in.`,
         );
   },
-  C9: ({ reason, refusedIn, mergedIn }) =>
+  C9: ({ reason, refusedIn, mergedIn, notTriedIn, unknownIn }) =>
     failed(
       "didn’t merge",
       (refusedIn === undefined ? "" : `${refusedIn} didn’t merge. `) +
         (reason ?? "It hasn’t merged.") +
         (mergedIn === undefined
           ? ""
-          : ` ${repoListWords(mergedIn)} ${oneOrMany(mergedIn.length, "is", "are")} already in main.`),
+          : ` ${repoListWords(mergedIn)} ${oneOrMany(mergedIn.length, "is", "are")} already in main.`) +
+        (unknownIn === undefined
+          ? ""
+          : ` Whether ${repoListWords(unknownIn)} merged isn’t known yet.`) +
+        (notTriedIn === undefined
+          ? ""
+          : ` ${repoListWords(notTriedIn)} ${oneOrMany(notTriedIn.length, "wasn’t", "weren’t")} tried; the next Merge takes ${oneOrMany(notTriedIn.length, "it", "them")}.`),
     ),
   C10: () =>
     failed(
-      "no longer builds on main",
-      "This version no longer builds on today’s main. Main is untouched.",
+      "doesn’t build on today’s main",
+      "This change no longer builds on today’s main. Main is untouched.",
     ),
   /** Brought over before the Preview existed: no version of it was ever built there. */
   "C10-not-yet": ({ mate }) =>
@@ -1049,13 +1062,13 @@ export const WORK_CELLS = {
       `${mate} built it before the Preview existed. Accept puts it there.`,
     ),
   /**
-   * Checked on a `main` that moved since, and no check runs again: Merge waits for one, which the
-   * card's Check again starts where HQ offers it to the reader.
+   * Built on a `main` that moved since, and no build runs again: Merge waits for one, which the
+   * card's Update Preview starts where HQ offers it to the reader.
    */
   "C10-main-moved": ({ moved }) =>
     quiet(
-      "needs a new check",
-      `Other work reached ${moved === undefined ? "main" : `${moved}`} since its check. It needs a new check before it merges.`,
+      "behind main",
+      `Other work reached ${moved ?? "main"} since this Preview was built. Update its Preview before it merges.`,
     ),
   "C10-unavailable": () =>
     failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),
@@ -1192,3 +1205,18 @@ export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string
       return undefined;
   }
 }
+
+/**
+ * An accepted change's two copies, in the words its card, its sheet and the Browser's address menu
+ * all say (`changeCopyLeads`, `yourAppHas`): the main its Preview was built on, and its Draft newer
+ * than the accepted version.
+ */
+export const COPY_WORDS = {
+  preview: "Preview",
+  draft: "Draft",
+  /** An accepted change's Preview by its change and version, as the address menu's tab says it. */
+  previewOf: (change: number, version: number) => `Preview #${change} v${version}`,
+  onTodaysMain: "on today’s main",
+  onMainBefore: (repo: string) => `on main as it was before ${repo} moved`,
+  newerThan: (version: number) => `newer than version ${version}`,
+} as const;

@@ -63,7 +63,6 @@ import {
   MCP_SECRET_MASK,
   mcpAppRedirects,
   mcpEditSecrets,
-  mcpRunKey,
   mcpSecretsFormText,
   mcpSignInStart,
   mcpTileInitials,
@@ -185,7 +184,6 @@ interface ConversationTools {
   readonly threadId: ThreadId;
   readonly driver: ProviderDriverKind | null;
   readonly proposals: ReadonlyArray<McpProposal>;
-  readonly run: Parameters<typeof mcpRunKey>[0];
 }
 
 export function McpPanel(props: {
@@ -200,7 +198,6 @@ export function McpPanel(props: {
   const { state, logins, refresh, act, signIn, awaitSignIn } = useMcpServers({
     environmentId: props.environmentId,
     threadId: conversation?.threadId,
-    ...(conversation === undefined ? {} : { runKey: mcpRunKey(conversation.run) }),
   });
   const knownMate = useKnownMate(props.environmentId);
   const mateName = props.mateName ?? knownMate?.name;

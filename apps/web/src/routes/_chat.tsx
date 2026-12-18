@@ -15,7 +15,7 @@ import { isTerminalFocused } from "../lib/terminalFocus";
 import { resolveShortcutCommand } from "../keybindings";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { primaryServerKeybindingsAtom } from "~/state/server";
-import { MateOpeningView } from "~/components/zerops/MateLinkStage";
+import { LazyOpeningView } from "~/components/zerops/MateLinkStageLazy";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { PageStandIn } from "~/components/RoutePending";
 import { doorWaitsForEnvironments, resolveDoor } from "./-door";
@@ -121,7 +121,9 @@ function ChatRoutePending() {
   // names who lives there; the home and an environment known to hold nobody hold their room (`PageStandIn`).
   const whoLivesHere = useZeropsMate(threadRef?.environmentId ?? NO_ENVIRONMENT);
   if (draftId === null && threadRef !== null && whoLivesHere.kind !== "nobody") {
-    return <MateOpeningView threadRef={threadRef} projectId={projectId} />;
+    return (
+      <LazyOpeningView projectId={projectId} standIn={<PageStandIn />} threadRef={threadRef} />
+    );
   }
   return <PageStandIn />;
 }

@@ -203,7 +203,6 @@ function Offer(fixture: (typeof OFFERS)[number]) {
               : { by: fixture.by ?? DANA, at: RELEASED[0]?.taggedAt ?? "" },
           frontDoor: { host: "tea.example.com", part: "app", open: true },
           git: false,
-          fixer: JUNO,
           watching,
         })}
         proposal={proposal}

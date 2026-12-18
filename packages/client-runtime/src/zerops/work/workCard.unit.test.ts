@@ -189,13 +189,13 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
   const cases = [
     {
       ask: "fix" as const,
-      word: "No longer builds on main",
+      word: "Doesn’t build on today’s main",
       press: "Ask Opal to fix it",
       check: "failed",
     },
     {
       ask: null,
-      word: "No longer builds on main",
+      word: "Doesn’t build on today’s main",
       press: undefined,
       check: "failed",
     },
@@ -619,6 +619,54 @@ it("WSA177: A running Preview check names each part as people read it, its stage
   ]).toEqual([["Building the Preview"], ["Building api · 1 of 2", "Building web · 2 of 2"]]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | const merges = process.step.cell === "C2"; → const merges = false;
+it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and merge started says the merge that follows on each step; one with no merge after it says none; breaks: Accept and merge reads Building the Preview and the person cannot tell it merges on its own", () => {
+  const runOf = (
+    cell: "C1" | "C2",
+    steps: ReadonlyArray<{
+      readonly part: string;
+      readonly phase: "build" | "deploy";
+      readonly state: "started" | "passed";
+    }>,
+  ) => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },
+      previewBuild: {
+        id: "b",
+        number: 7,
+        repos: [{ repo: "shop", head: "a".repeat(40) }],
+        origin: "accept",
+        at: "2026-12-09T21:45:16Z",
+        state: "building",
+        steps,
+      },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 7,
+        step: hq("checked", "", { cell }),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return changeCard(process, reader(dana), { number: 7, app: "shop", production: true }).run
+      ?.steps;
+  };
+  const one = [{ part: "appstage", phase: "build", state: "started" }] as const;
+  const two = [
+    { part: "apistage", phase: "deploy", state: "passed" },
+    { part: "webstage", phase: "build", state: "started" },
+  ] as const;
+  expect([runOf("C2", one), runOf("C2", two), runOf("C1", one)]).toEqual([
+    ["Building the Preview, then it merges"],
+    ["Building api · 1 of 2, then it merges", "Building web · 2 of 2, then it merges"],
+    ["Building the Preview"],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number }; →     : undefined;
 it("WSA130: An accepted change's card carries the pull request its Accept opened on GitHub as a done row named by its number, with no time where HQ gives none, and none once GitHub closed it; breaks: the card goes from Accepted straight to Checked over an open pull request", () => {
   const facts = {
@@ -831,7 +879,7 @@ it("WSA118: A change's card and sheet name as a person only a person HQ names: t
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13") { →   if (step.cell === "C10") {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved") { →   if (step.cell === "C10-main-moved") {
 it("WSA119: A checked change GitHub's lost connection holds draws that hold on its card: the reader HQ asks to reconnect gets it as their step with Reconnect GitHub, anyone else, a watcher included, a waiting row naming an Owner or Admin with no press, never their turn; breaks: the card shows Checked then a plain waiting Merge while the menu says it is the reader's turn, or a watcher is told to reconnect", () => {
   const blocked = standingLiterals.blockedGitHubDisconnected;
   const cases = [
@@ -883,7 +931,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | const also = holdGithubPress(step.secondary, "secondary"); → const also = undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | const also = holdPress(step.secondary, "secondary"); → const also = undefined;
 it("WSA-UNARCHIVE: A checked change an archived GitHub repository holds gives the reader HQ asks Unarchive on GitHub and Disconnect on its hold, a gone one Disconnect alone; breaks: the card offers only Unarchive and no way to keep working in Mate", () => {
   const acts = (literal: Parameters<typeof navigationStandingLiteral>[2]) => {
     const change = navigationStandingLiteral(22, "Show opening hours", { ...literal, asks: true });
@@ -2018,7 +2066,7 @@ it("WSA-STAGECHECK: A Draft HQ checks on its stage stays a Draft and shows the c
       previewBuild: { ...build, state: "failed" },
     }),
   ]).toEqual([
-    ["draft", "Checking its stage", ["Checking its stage"], "2026-12-12T15:00:00Z", true],
+    ["draft", "Checking it builds", ["Checking it builds"], "2026-12-12T15:00:00Z", true],
     ["draft", undefined, undefined, undefined, false],
   ]);
 });
@@ -2134,4 +2182,19 @@ it("WSA-QUEUEDBUILD: An accepted change's check waits queued only while HQ holds
     return process !== null && "queued" in process ? process.queued : undefined;
   };
   expect([queuedOf("queued"), queuedOf("building")]).toEqual([true, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved") { →   if (step.cell === "C13") {
+it("WSA-BEHIND-MAIN-CARD: A change behind main holds its card with Update and merge for a merger and Update Preview beside it; breaks: the card says Behind main and offers nothing to press", () => {
+  const step = {
+    cell: "C10-main-moved",
+    word: "Behind main",
+    tone: "asks",
+    waits: true,
+    primary: { id: "rebuild-merge", label: "Update and merge" },
+    secondary: { id: "rebuild", label: "Update Preview" },
+  } as unknown as Parameters<typeof workHold>[0];
+  const hold = workHold(step, null, { mateName: "Opal", who: { kind: "you" } as never });
+  expect(hold?.press).toEqual({ act: "update-merge", label: "Update and merge", look: "primary" });
+  expect(hold?.also).toEqual({ act: "update-preview", label: "Update Preview", look: "secondary" });
 });

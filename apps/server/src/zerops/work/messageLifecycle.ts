@@ -317,8 +317,8 @@ export type MessageMove =
 
 /**
  * The open messages a move reaches: every one for `all`; a waiting one, or a sent check, when
- * admission's inputs moved; a waiting one whose provider's snapshot arrived; a conflict or a
- * refusal notice when HQ's standing moved; a sent one when its conversation committed, a waiting
+ * admission's inputs moved; a waiting one whose provider's snapshot arrived; a change's notice
+ * (conflict, refusal, failed check) when HQ's standing moved; a sent one when its conversation committed, a waiting
  * one when the conversation it is placed or waits in did (any, where it has none yet).
  */
 export const dueOf = (state: WorkState, move: MessageMove): ReadonlyArray<string> =>
@@ -333,7 +333,7 @@ const isDue = (record: MessageRecord, move: MessageMove): boolean => {
     case "admission":
       return record.phase === "waiting" || kind === "check";
     case "standing":
-      return kind === "conflict" || kind === "refusal";
+      return kind !== "peer";
     case "provider":
       return (
         record.phase === "waiting" &&

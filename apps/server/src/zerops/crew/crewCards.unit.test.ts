@@ -1,8 +1,8 @@
 import { expect, it } from "vite-plus/test";
 import type { CrewRunEnd } from "@t3tools/contracts";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
-import { crewRunReport } from "./crewCards.ts";
-import { carriedCard, describeCard, taskCard } from "./engine/cards.ts";
+import { builderDraftAsk, crewRunReport } from "./crewCards.ts";
+import { carriedCard, taskCard } from "./engine/cards.ts";
 import type { TaskRecord } from "./engine/state.ts";
 import { landingMessage } from "./crewTrailers.ts";
 
@@ -205,13 +205,20 @@ it("CM-HANDOVERONCE: A finished run's report has the Mate hand its Draft over wi
   expect([report("finished"), report("stopped")]).toEqual([true, false]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/cards.ts |         'landed work in shoot=[{"path":"/…","caption":"what it shows"}]: zcp pictures them where ' + →         "landed work: zcp pictures them where " +
-it("CM77: The lead's turn to rewrite its run's Draft's working note names the describe-change call on the Mate's copy at the Draft's head, without handover, with `shoot`, the pages zcp pictures where the Draft runs, since the lead has no browser; breaks: the lead is refused a description for want of a picture it has no way to take, or a landing as the run goes hands the Draft over", () => {
-  const head = "4f1c2a9e0b7d3c5a8e6f1b2d4c7a9e0f3b5d8c1a";
-  const { text } = describeCard({ title: "Draft #3", head, copy: "apppool-9" }, ["Endpoint"]);
+// witness: apps/server/src/zerops/crew/crewCards.ts | and action="describe-change" for it as a working note, without handover → and action="describe-change" handover=true for it
+it("CM-BUILDERNOTE: A builder's own piece that landed with no run on has its Mate open a Draft for it with a working note, and hand it over with handover=true only once the person's ask is done; breaks: each landing of a piece the person built in steps hands a partly built Draft over, and HQ builds a Preview of every step", () => {
+  const { text } = builderDraftAsk({
+    taskId: "t-1",
+    number: 1,
+    title: "Footer line",
+    builder: "Ada",
+    place: "appdev",
+    commit: "4f1c2a9e0b7d3c5a8e6f1b2d4c7a9e0f3b5d8c1a",
+  });
+  const open = text.slice(text.indexOf('action="open-change"'));
   expect([
-    text.includes(`action="describe-change" service="apppool-9" expectedHead="${head}"`),
-    text.includes("shoot=[{"),
-    text.includes("handover=true"),
-  ]).toEqual([true, true, false]);
+    open.includes('action="describe-change" for it as a working note'),
+    open.slice(0, open.indexOf("Once")).includes("handover=true"),
+    open.slice(open.indexOf("Once")).includes("handover=true"),
+  ]).toEqual([true, false, true]);
 });

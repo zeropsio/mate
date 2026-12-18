@@ -584,8 +584,7 @@ function standingSheetWords(
     case "C4":
     case "C4b":
     case "C5": {
-      const modeKey =
-        note === "accepted-by-rule" ? acceptanceMode(authorId, reader.userId) : undefined;
+      const modeKey = note === "accepted-by-rule" ? acceptanceMode(authorId) : undefined;
       const mode = modeKey === undefined ? undefined : ACCEPTANCE_MODE_WORDS[modeKey];
       const accepted = mode === undefined ? "" : `${mode} · `;
       const acceptedSuffix = mode === undefined ? "" : ` · ${mode}`;

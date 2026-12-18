@@ -10,12 +10,14 @@
  * one field the answer takes.
  */
 import type {
+  ProcessPress,
   ProcessReader,
   PutLiveProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useState, type ReactNode, type Ref } from "react";
 
+import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 import type { ElsewhereRepositories, usePutLiveSheet } from "./usePutLiveSheet";
 
@@ -33,9 +35,6 @@ import type { OutsideControl } from "./project/OutsideProduction";
 import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
 import { WorkCardSheet } from "./review/WorkSheet";
 import type { ReviewReleaseRow } from "./review/ZeropsReviewSurface";
-
-/** The sheet's one other answer, beside its press. */
-export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
 
 /** Its project over its title, which opens the project's page. */
 export function ProjectTrail({
@@ -65,6 +64,8 @@ export function PutLiveSheet({
   findings,
   onShape,
   onPress,
+  stepPresses,
+  onStepPress,
   onElsewhere,
   onProject,
   onClose,
@@ -87,6 +88,9 @@ export function PutLiveSheet({
   readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
   /** The press on the reader's step (`view.press`). */
   readonly onPress: () => void;
+  /** Its release's failed step's way out (`failedDeployWayOut`), where it offers the reader one. */
+  readonly stepPresses?: ReadonlyArray<ProcessPress> | undefined;
+  readonly onStepPress?: ((press: ProcessPress) => void) | undefined;
   readonly onElsewhere: () => void;
   readonly onProject: () => void;
   readonly onClose: () => void;
@@ -99,7 +103,15 @@ export function PutLiveSheet({
   // a hold with no press of the reader's stays under the steps. Said once, either way.
   const holdAtPress = press?.held === true && view.hold !== undefined;
   const yours =
-    press === undefined ? null : (
+    press === undefined ? (
+      stepPresses === undefined || stepPresses.length === 0 ? null : (
+        <>
+          {stepPresses.map((each) => (
+            <StepPress key={each.act} onPress={onStepPress} press={each} />
+          ))}
+        </>
+      )
+    ) : (
       <>
         <StepPress
           onPress={press.held ? undefined : onPress}
@@ -215,7 +227,7 @@ export function PutLiveSheet({
       {changes === undefined || changes.length === 0 ? null : (
         <WhatGoesOut
           count={String(changes.length)}
-          outcome={view.at === "live" ? { kind: "released", at: undefined } : { kind: "offered" }}
+          outcome={view.wentOut ? { kind: "released", at: undefined } : { kind: "offered" }}
         >
           <ReleaseChangeRows rows={changes} />
         </WhatGoesOut>

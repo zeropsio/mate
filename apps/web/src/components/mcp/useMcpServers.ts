@@ -23,7 +23,10 @@ import { useEnvironment } from "../../state/environments";
 import { mcpServersEnvironment } from "../../state/mcpServers";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
-import { describeMcpFailure, type McpTabState } from "./McpServers.logic";
+import { describeMcpFailure, mcpRunKey, type McpTabState } from "./McpServers.logic";
+import { useThreadShell } from "../../state/entities";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { McpLogins, McpSigner } from "./mcpSignIns";
 
 const NO_LOGINS: McpLogins = [];
@@ -80,9 +83,22 @@ interface UseMcpServers {
   readonly awaitSignIn: ((name: string, flow: string) => Promise<McpActionResult>) | null;
 }
 
+/** A conversation's run as `mcpRunKey` reads it; none for a conversation not known. */
+function shellRunKey(shell: EnvironmentThreadShell | null): string {
+  return shell === null
+    ? ""
+    : mcpRunKey({
+        phase: shell.session?.status ?? "",
+        turnId: shell.latestTurn?.turnId ?? null,
+        completedAt: shell.latestTurn?.completedAt ?? null,
+      });
+}
+
 /**
  * Reads again whenever `key` changes after the first paint (the conversation's session and turns,
  * `mcpRunKey`): the agent's own events say when its tools may stand differently, so nothing polls.
+ * Every view of one conversation asks on the same change; the workspace reads share one read of
+ * it (`makeWorkspaceReads.refresh`).
  */
 function useReadAgainWhen(key: string, read: () => void): void {
   const last = useRef(key);
@@ -97,11 +113,16 @@ function useReadAgainWhen(key: string, read: () => void): void {
 
 export function useMcpServers(input: {
   readonly environmentId: EnvironmentId;
+  /** The conversation whose session and turns (`mcpRunKey`) read the list again as they change. */
   readonly threadId: ThreadId | undefined;
-  /** The conversation's session and turns (`mcpRunKey`): each change reads the list again. */
-  readonly runKey?: string;
 }): UseMcpServers {
   const { environmentId, threadId } = input;
+  const threadRef = useMemo(
+    () => (threadId === undefined ? null : scopeThreadRef(environmentId, threadId)),
+    [environmentId, threadId],
+  );
+  // Only the key, so a card renders again when its conversation's run moves, not on every change.
+  const runKey = useThreadShell(threadRef, shellRunKey);
   const registry = useContext(RegistryContext);
   const target = useMemo(
     () => ({ environmentId, input: threadId === undefined ? {} : { threadId } }),
@@ -234,7 +255,7 @@ export function useMcpServers(input: {
     },
     [environmentId, refresh, registry, target],
   );
-  useReadAgainWhen(input.runKey ?? "", refresh);
+  useReadAgainWhen(runKey, refresh);
   const tells =
     useEnvironment(environmentId)?.serverConfig?.environment?.capabilities.mcpSignInAwait === true;
   // Logins only name a login: until they are read, each is called by its agent alone.

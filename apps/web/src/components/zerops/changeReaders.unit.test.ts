@@ -296,7 +296,6 @@ it("MN-CARD-STEP: A release card on its way draws the step HQ says is under way,
       released: { by: dana, at: "2026-12-12T15:39:33.000Z" },
       frontDoor: undefined,
       git: false,
-      fixer: { id: "wren", name: "Wren", tint: "slate" },
       watching: false,
     });
     if (process === undefined) throw new Error("no step to draw");

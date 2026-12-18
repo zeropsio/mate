@@ -1,10 +1,7 @@
 import { MessageId, TurnId } from "@t3tools/contracts";
 import { assert, expect, it } from "vite-plus/test";
 
-import { handedChanges } from "../../design/handed-work.fixtures";
 import {
-  acceptedBySettingReport,
-  acceptedBySettingWork,
   brokenReport,
   mergedAutomaticallyReport,
   partsRunningReport,
@@ -21,27 +18,6 @@ import {
   deriveOutcome,
 } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
-
-// witness: packages/client-runtime/src/data/projections/work/workReading.ts | detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined, → detail?.authorUserId,
-it("MN307: The result names your setting from matching detail and keeps navigation's press while it reads.", () => {
-  const { facts, outcome } = acceptedBySettingReport;
-  const change = acceptedBySettingWork.rows[0]!;
-  const record = acceptedBySettingWork.ended[0]!;
-  const current = resultRows(outcome, facts)[0];
-  const stale = resultRows(outcome, {
-    changes: handedChanges({
-      ...acceptedBySettingWork,
-      ended: [{ ...record, updatedAt: "2026-01-15T08:00:00.000Z" }],
-    }),
-  })[0];
-  expect(current?.words).toContain("Accepted by your setting");
-  expect(stale?.words).toBe("ready to merge");
-  expect(stale?.action).toEqual(current?.action);
-  expect(current?.action).toMatchObject({
-    kind: "review",
-    target: { kind: "change", number: change.number },
-  });
-});
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "Review" : (askToMerge?.label ?? button);
 it("MN314: The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.", () => {
@@ -480,4 +456,60 @@ it("MN-DEVLOGS: A dev server's log read in a turn says nothing about whether it 
     "Dev server running",
   ]);
   expect(report([call("logs", "logs")])).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |   return status !== null && status >= 400 && status < 500; →   return status !== null && status >= 400 && status < 600;
+it("MN-ANSWERED4XX: A health check whose addresses the running server answered with a 4xx, as an API with no home page answers `/` 404, reports the service healthy; one answered with a server error, or refused, reports it not healthy; breaks: an API stage whose every request works reads Not healthy with Ask its Mate to fix it, or a stage answering 502 reads Healthy", () => {
+  const check = (id: string, note?: string) => ({
+    id,
+    label: id,
+    state: note === undefined ? "done" : "failed",
+    stateLabel: note === undefined ? "Passed" : "Failed",
+    ...(note === undefined ? {} : { note }),
+  });
+  const verify = (answer: string) =>
+    ({
+      kind: "operation",
+      operation: {
+        key: `verify:${answer}`,
+        kind: "verify",
+        phase: "failed",
+        anchorAt: "2026-12-17T13:00:00Z",
+        settledAt: "2026-12-17T13:00:00Z",
+        target: { hostname: "apistage" },
+        subject: "apistage",
+        statusWord: "Failed",
+        closing: "2 of 4 checks failed.",
+        steps: [
+          check("service_running"),
+          check("error_logs"),
+          check("http_internal", answer),
+          check("http_public", answer),
+        ],
+        links: [],
+      },
+    }) as const;
+  const report = (answer: string) => {
+    const turn = {
+      key: "t1",
+      live: false,
+      limitOnly: false,
+      span: { opener: null },
+      stretches: [{ entries: [verify(answer)] }],
+    } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
+    return deriveOutcome({ turn, landed: [] })?.live.map((service) => service.word) ?? [];
+  };
+  expect({
+    noHomePage: report(
+      "404 · HTTP 404: 404 page not found (server reachable but / not serving a 2xx/3xx — verify a real endpoint or accept as cosmetic)",
+    ),
+    signInFirst: report("401 · HTTP 401: Unauthorized"),
+    serverError: report("502 · HTTP 502: Bad Gateway"),
+    refused: report("request failed: dial tcp 10.0.0.5:8080: connect: connection refused"),
+  }).toEqual({
+    noHomePage: ["Healthy"],
+    signInFirst: ["Healthy"],
+    serverError: ["Not healthy"],
+    refused: ["Not healthy"],
+  });
 });

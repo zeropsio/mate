@@ -159,6 +159,8 @@ import {
   ZeropsGitRemoteProbeError,
   ZeropsGitRemoteProbeInput,
   ZeropsGitRemoteProbeResult,
+  ZeropsFrameCheckInput,
+  ZeropsFrameCheckResult,
   ZeropsLifecycle,
   ZeropsMateCopies,
   ZeropsLifecycleSubscribeInput,
@@ -296,6 +298,7 @@ export const WS_METHODS = {
   zeropsExtendGrant: "zerops.grant.extend",
   zeropsDataConsoleCall: "zerops.dataConsole.call",
   zeropsGitProbeRemote: "zerops.git.probeRemote",
+  zeropsFrameCheck: "zerops.frame.check",
   zeropsCrewFilesGet: "zerops.crew.files.get",
   zeropsCrewFilesPut: "zerops.crew.files.put",
   zeropsCrewCommand: "zerops.crew.command",
@@ -970,6 +973,17 @@ const WsZeropsGitProbeRemoteRpc = Rpc.make(WS_METHODS.zeropsGitProbeRemote, {
   error: Schema.Union([ZeropsGitRemoteProbeError, EnvironmentAuthorizationError]),
 });
 
+/**
+ * Whether the page at one of this Mate's own addresses lets Mate's pane frame it, read now from
+ * the page's own answer (Karel 12-17 #904). A read; an address that is not the Mate's own is not
+ * fetched at all.
+ */
+const WsZeropsFrameCheckRpc = Rpc.make(WS_METHODS.zeropsFrameCheck, {
+  payload: ZeropsFrameCheckInput,
+  success: ZeropsFrameCheckResult,
+  error: EnvironmentAuthorizationError,
+});
+
 /** What a thread's write or edit calls wrote, from their stored payloads (`threadFileWrites.ts`). */
 const WsThreadsFileWritesRpc = Rpc.make(WS_METHODS.threadsFileWrites, {
   payload: ThreadFileWritesInput,
@@ -1246,6 +1260,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsZeropsExtendGrantRpc,
   WsZeropsDataConsoleCallRpc,
   WsZeropsGitProbeRemoteRpc,
+  WsZeropsFrameCheckRpc,
   WsThreadsFileWritesRpc,
   WsThreadsWrittenFileRpc,
   WsSubscribeZeropsDataConsoleRpc,

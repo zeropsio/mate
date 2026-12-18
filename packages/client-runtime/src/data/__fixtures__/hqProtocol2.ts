@@ -133,7 +133,7 @@ export const CHANGE_PRESSES = {
   sendBack: {
     method: "POST",
     path: "send-back",
-    pin: { note: "Keep the old prices on the menu." },
+    pin: { note: "Keep the old prices on the menu.", ...DRAFT_PIN },
     status: 202,
     body: {},
   },

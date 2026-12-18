@@ -748,9 +748,9 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         const size = image.picture
           ? pictureThumbSize(image.picture.crop)
           : { width: 80, height: 80 };
-        const failed = [image.id, pictureOriginalUploadKey(image.id)].some(
-          (key) => input.uploadsByImageId[key]?.status === "failed",
-        );
+        const failure = [image.id, pictureOriginalUploadKey(image.id)]
+          .map((key) => input.uploadsByImageId[key])
+          .find((upload) => upload?.status === "failed");
         return {
           id: image.id,
           number: index + 1,
@@ -760,7 +760,10 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
           height: size.height,
           keepOriginal: Boolean(image.picture?.keepOriginal && image.picture.source),
           preparing: image.picture?.preparing ?? false,
-          failed,
+          failure:
+            failure?.status !== "failed"
+              ? null
+              : `${failure.reason}. ${failure.lasting ? "Remove it to send." : "Send tries it again."}`,
         };
       }),
     [input.images, input.uploadsByImageId, thumbnails],

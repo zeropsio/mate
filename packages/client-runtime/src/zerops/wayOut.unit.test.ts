@@ -1,0 +1,165 @@
+import { expect, it } from "vite-plus/test";
+
+import type { HqProblem } from "@t3tools/shared/hqProblems";
+
+import { failedDeployWayOut, wayOutInputOf, type WayOut, type WayOutFacts } from "./flow/wayOut.ts";
+
+type Input = Parameters<typeof failedDeployWayOut>[0];
+
+const CODE: Input = {
+  busy: false,
+  notCreated: false,
+  keyGap: undefined,
+  cause: "deploy_failed",
+  runAgain: { heldBy: undefined },
+  fixer: true,
+  log: true,
+};
+
+// witness: packages/client-runtime/src/zerops/flow/wayOut.ts |   const platform = input.cause === DEPLOY_NOT_BUILT; →   const platform = false;
+it("ZV-WAY-OUT: A failed deploy offers Run again first and no Mate where Zerops built nothing, the person's own Mate first with its log and a quiet Run again where the code failed, only the key's renewal on a key gap, who may press where HQ holds Run again, and nothing while a release runs or a deploy runs there; breaks: a platform pause sends the person to ask their Mate to fix code that never ran, or a Work page and a release sheet offer different ways out of one failure", () => {
+  const cases: ReadonlyArray<readonly [string, Input, WayOut]> = [
+    [
+      "not built",
+      { ...CODE, cause: "deploy_not_built", log: false },
+      { presses: [{ act: "run-again", look: "primary" }], heldBy: undefined },
+    ],
+    [
+      "code failed",
+      CODE,
+      {
+        presses: [
+          { act: "ask-to-fix", look: "primary" },
+          { act: "run-again", look: "quiet" },
+          { act: "open-log", look: "quiet" },
+        ],
+        heldBy: undefined,
+      },
+    ],
+    [
+      "code failed, no Mate of theirs",
+      { ...CODE, fixer: false, log: false },
+      { presses: [{ act: "run-again", look: "primary" }], heldBy: undefined },
+    ],
+    [
+      "Run again held",
+      { ...CODE, runAgain: { heldBy: "Someone who may merge releases it." } },
+      {
+        presses: [
+          { act: "ask-to-fix", look: "primary" },
+          { act: "open-log", look: "quiet" },
+        ],
+        heldBy: "Someone who may merge releases it.",
+      },
+    ],
+    [
+      "key gap, may renew",
+      { ...CODE, keyGap: { mayRenew: true } },
+      { presses: [{ act: "renew-key", look: "primary" }], heldBy: undefined },
+    ],
+    [
+      "key gap, may not",
+      { ...CODE, keyGap: { mayRenew: false } },
+      { presses: [], heldBy: undefined },
+    ],
+    ["a release runs", { ...CODE, busy: true }, { presses: [], heldBy: undefined }],
+    ["nothing created", { ...CODE, notCreated: true }, { presses: [], heldBy: undefined }],
+    [
+      "sheet, the next release carries more",
+      { ...CODE, fixer: false, runAgain: undefined, log: false, goOn: "review-next" },
+      { presses: [{ act: "review-next", look: "primary" }], heldBy: undefined },
+    ],
+    [
+      "sheet, Release again beside Run again",
+      { ...CODE, fixer: false, log: false, goOn: "release-again" },
+      { presses: [{ act: "run-again", look: "primary" }], heldBy: undefined },
+    ],
+  ];
+  for (const [name, input, want] of cases)
+    expect([name, failedDeployWayOut(input)]).toEqual([name, want]);
+});
+
+/** HQ's finding of `code` on deploy job `job`. */
+const finding = (job: string, code: string): HqProblem => ({
+  code,
+  what: "",
+  where: { appId: "app-1", operationId: `deploy:${job}` },
+  rule: { source: "hq", code },
+  next: { actor: "person", action: "" },
+});
+
+const FACTS: WayOutFacts = {
+  production: true,
+  inFlight: undefined,
+  releasing: false,
+  deploying: false,
+  notCreated: false,
+  key: { keyHeld: true, keyInvalid: false, mayKeep: true },
+  mayRenewKey: true,
+  problems: [finding("41", "deploy_failed"), finding("42", "deploy_not_built")],
+  job: "42",
+  again: { label: "v1.4.0" },
+  tag: "v1.4.0",
+  mayRunAgain: true,
+  runAgainHeld: undefined,
+  fixer: true,
+  log: false,
+};
+
+// witness: packages/client-runtime/src/zerops/flow/wayOut.ts |       (facts.production && (facts.inFlight !== undefined || facts.releasing)) || facts.deploying, →       facts.production && facts.inFlight !== undefined,
+it("ZV-WAY-OUT-FACTS: A failed deploy's way out is decided over the same facts on every surface: busy while a release is on its way, the person's own Release press included, or a deploy runs there now; a key gap by the environment's key as it is now; HQ's cause of the very job the surface draws, none where it draws none; Run again only of the failure in the release the step draws, held where HQ holds it; breaks: a release sheet offers Run again while the person's own release is on its way, Renew key after the key was renewed, or a pause's words over a job the step does not draw", () => {
+  const cases: ReadonlyArray<
+    readonly [string, WayOutFacts, Partial<ReturnType<typeof wayOutInputOf>>]
+  > = [
+    [
+      "the job the step draws",
+      FACTS,
+      {
+        busy: false,
+        cause: "deploy_not_built",
+        keyGap: undefined,
+        runAgain: { heldBy: undefined },
+      },
+    ],
+    ["another job", { ...FACTS, job: "41" }, { cause: "deploy_failed" }],
+    ["no job drawn", { ...FACTS, job: undefined }, { cause: undefined }],
+    ["a release on its way", { ...FACTS, inFlight: "v1.4.1" }, { busy: true }],
+    ["the person's own press on its way", { ...FACTS, releasing: true }, { busy: true }],
+    ["a deploy running there", { ...FACTS, deploying: true }, { busy: true }],
+    ["a stage's own press", { ...FACTS, production: false, releasing: true }, { busy: false }],
+    ["key renewed since", FACTS, { keyGap: undefined }],
+    [
+      "key dead now",
+      { ...FACTS, key: { ...FACTS.key, keyInvalid: true } },
+      { keyGap: { mayRenew: true } },
+    ],
+    [
+      "no key, may keep one",
+      { ...FACTS, key: { ...FACTS.key, keyHeld: false } },
+      { keyGap: undefined },
+    ],
+    [
+      "no key, may not keep one",
+      { ...FACTS, key: { keyHeld: false, keyInvalid: false, mayKeep: false }, mayRenewKey: false },
+      { keyGap: { mayRenew: false } },
+    ],
+    [
+      "another release's failure",
+      { ...FACTS, again: { label: "v1.3.9" } },
+      { runAgain: undefined },
+    ],
+    [
+      "a place's page",
+      { ...FACTS, tag: undefined, again: { label: "a1b2c3d" } },
+      { runAgain: { heldBy: undefined } },
+    ],
+    [
+      "held",
+      { ...FACTS, mayRunAgain: false, runAgainHeld: "Someone who may merge releases it." },
+      { runAgain: { heldBy: "Someone who may merge releases it." } },
+    ],
+    ["not offered", { ...FACTS, mayRunAgain: false }, { runAgain: undefined }],
+  ];
+  for (const [name, facts, want] of cases)
+    expect([name, wayOutInputOf(facts)]).toEqual([name, expect.objectContaining(want)]);
+});

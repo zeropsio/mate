@@ -1,3 +1,4 @@
+import type { HqMateStage } from "@t3tools/shared/hqStream";
 import {
   birthPresentation,
   mateHandOverOf,
@@ -71,7 +72,56 @@ export type MateMenuIntent =
         | "delete-birth-project";
       readonly candidate: ZeropsCandidatePresentation;
     }
+  | {
+      /** A press on the Mate's stage, its main's preview (HQ's Stage): Hold, Follow or Update. */
+      readonly kind: "stage";
+      readonly key: string;
+      readonly orgId: string;
+      readonly projectId: string;
+      readonly press: StagePress;
+    }
   | { readonly kind: "none" };
+
+export type StagePress = "hold" | "follow" | "update";
+
+/** The stage presses' labels (spec vocabulary: Main's preview, Behind main, Update). */
+export const STAGE_MENU_WORDS = {
+  hold: "Hold main's preview",
+  follow: "Keep main's preview on the latest main",
+  update: "Update main's preview",
+  updateBehind: "Update main's preview (behind main)",
+  why: "Main's preview stays on the main it runs until you update it.",
+} as const;
+
+/**
+ * The stage presses HQ offers this reader (`stage.may`): Hold on a stage that follows main; on a held
+ * one, Update and Keep it on the latest main. Update says Behind main while a repository is.
+ */
+export function stageMenuOffers(
+  stage: HqMateStage | undefined,
+  key: string,
+  orgId: string | undefined,
+  projectId: string,
+  busy: boolean,
+): ReadonlyArray<MateMenuAction> {
+  if (stage === undefined || orgId === undefined) return [];
+  const offer = (press: StagePress, label: string, why?: string): MateMenuAction => ({
+    id: `stage-${press}`,
+    label,
+    disabled: busy,
+    ...(why === undefined ? {} : { why }),
+    intent: { kind: "stage", key, orgId, projectId, press },
+  });
+  const entries: MateMenuAction[] = [];
+  if (stage.may.includes("update")) {
+    const behind = stage.repos.some((repo) => repo.behind);
+    entries.push(offer("update", behind ? STAGE_MENU_WORDS.updateBehind : STAGE_MENU_WORDS.update));
+  }
+  if (stage.may.includes("follow")) entries.push(offer("follow", STAGE_MENU_WORDS.follow));
+  if (stage.may.includes("hold"))
+    entries.push(offer("hold", STAGE_MENU_WORDS.hold, STAGE_MENU_WORDS.why));
+  return entries;
+}
 
 type MateMenuAction = Omit<ZeropsMenuAction, "onSelect"> & { readonly intent: MateMenuIntent };
 export type MateMenuOffer = MateMenuAction | ZeropsMenuSeparator;
@@ -303,6 +353,7 @@ export function mateMenuOffers(
   } else if (verbs.face === "held") {
     entries.push({ id: "face", label: CHANGE_FACE_VERB, disabled: true, intent: { kind: "none" } });
   }
+  entries.push(...stageMenuOffers(project.hq?.mate?.stage, key, orgId, project.id, busy));
   // HQ's offer of a new start after a failed hand-over is the verb, said as such beside its line.
   const handOverAgain = handingOver.kind === "failed" && handingOver.again === true;
   if (verbs.assign || handOverAgain) {

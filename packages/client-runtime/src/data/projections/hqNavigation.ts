@@ -182,6 +182,7 @@ function mateOf(
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(work === undefined ? {} : { work }),
     ...(open === undefined ? {} : { open }),
+    ...(mate.stage === undefined ? {} : { stage: mate.stage }),
   };
 }
 
@@ -346,6 +347,9 @@ function structureOf(
         ...(app.dropDeletesBranch === undefined
           ? {}
           : { dropDeletesBranch: app.dropDeletesBranch }),
+        ...(app.previewsFollowMain === undefined
+          ? {}
+          : { previewsFollowMain: app.previewsFollowMain }),
         ...(app.hiddenEnvironments === undefined
           ? {}
           : { hiddenEnvironments: app.hiddenEnvironments }),

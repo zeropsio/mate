@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import {
   CREW_KEEPS_MCP,
   claudeMcpControl,
+  claudeQueryStarted,
   codexMcpControl,
   codexMcpStartupSettled,
   loopbackRedirect,
@@ -348,5 +349,35 @@ it.effect(
         undefined,
         "Success",
       ]);
+    }),
+);
+
+// witness: apps/server/src/spi/mcpControl.ts | const servers = claudeServerSet(claudeStartServers.get(query) ?? {}, next); → const servers = claudeServerSet({}, next);
+it.effect(
+  "SP-CLAUDESTARTSET: A server added or removed in a running Claude conversation is handed to it beside every server it started with (zcp's and its own tools, as they were), and an added one named like a started one leaves the started one in place; breaks: adding a server drops the Mate's own tools and zerops from the conversation",
+  () =>
+    Effect.gen(function* () {
+      const handed: Array<Readonly<Record<string, unknown>>> = [];
+      const query: ClaudeMcpQuery = {
+        setMcpServers(servers) {
+          handed.push(servers);
+          return Promise.resolve();
+        },
+      };
+      const zerops = { command: "zcp", args: ["serve"], alwaysLoad: true };
+      const crew = { type: "sdk", name: "crew", instance: {} };
+      claudeQueryStarted(query, { zerops, crew });
+      const session = { id: "s1", runtime: query, profiled: false };
+      const control = claudeMcpControl({ get: () => session, all: () => [session] });
+      const linear = { type: "http", url: "https://mcp.linear.app/mcp" };
+      yield* control.configChanged({ kind: "added", name: "linear", entry: linear });
+      yield* control.configChanged({ kind: "added", name: "crew", entry: linear });
+      yield* control.configChanged({ kind: "removed", name: "linear" });
+      expect(handed).toEqual([
+        { zerops, crew, linear },
+        { zerops, crew, linear },
+        { zerops, crew },
+      ]);
+      expect(handed.every((servers) => servers.crew === crew)).toBe(true);
     }),
 );

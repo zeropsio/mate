@@ -8,6 +8,7 @@ import { hqAutoUpdatePolicyFamily } from "./hqAutoUpdatePolicy.ts";
 import { hqPersonaTemplatesFamily } from "./hqPersonaTemplates.ts";
 import { mateShellFamily } from "./mateConversation.ts";
 import { mateGitRemoteFamily } from "./mateGitRemote.ts";
+import { mateFrameCheckFamily } from "./mateFrameCheck.ts";
 import { mateWorkflowScriptFamily } from "./mateWorkflowScript.ts";
 import { mateTraceDiagnosticsFamily } from "./mateTraceDiagnostics.ts";
 import { mateProcessDiagnosticsFamily } from "./mateProcessDiagnostics.ts";
@@ -144,6 +145,7 @@ export const FAMILIES = defineFamilies([
   mateShellFamily,
   ...MATE_ENGINE_FAMILIES,
   mateGitRemoteFamily,
+  mateFrameCheckFamily,
   mateWorkflowScriptFamily,
   mateTraceDiagnosticsFamily,
   mateProcessDiagnosticsFamily,

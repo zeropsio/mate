@@ -142,7 +142,7 @@ it("ZV479: A failed Preview retains the reported phase and refusal and offers Re
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | const origin: PreviewBuildOrigin = rebuild ? "rebuild" : describe ? "describe" : "accept"; → const origin: PreviewBuildOrigin = rebuild ? "rebuild" : "accept";
-it("ZV-STAGECHECK: A Draft HQ checks on its stage reads Checking on the Preview with Stop while the check builds, waits as an Accept's does, and once it failed says it did not pass its stage check with the reason; breaks: a person reads that their Draft is being put on the Preview as if they had accepted it, or the failure reads as a refused Accept", () => {
+it("ZV-STAGECHECK: A Draft HQ checks on its stage reads Checking on the Preview with Stop while the check builds, waits as an Accept's does, and once it failed says it did not pass its build check with the reason; breaks: a person reads that their Draft is being put on the Preview as if they had accepted it, or the failure reads as a refused Accept", () => {
   // HQ's stage check: no Acceptance, no version.
   const check = { ...acceptingPreviewBuild, origin: "describe" } as const;
   const checking = changeWorkStatus(
@@ -168,7 +168,7 @@ it("ZV-STAGECHECK: A Draft HQ checks on its stage reads Checking on the Preview 
     checking.press,
     offline.build,
     failed.kind,
-    failed.sentence.startsWith('"Change #1" did not pass its stage check'),
+    failed.sentence.startsWith('"Change #1" did not pass its build check'),
     failed.sentence.includes(reason),
   ]).toEqual([
     "building",

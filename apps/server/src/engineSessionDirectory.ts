@@ -13,6 +13,7 @@ import { ConversationId, ThreadId } from "@t3tools/contracts";
 import { MateEngine, providerThreadOf } from "./engine/MateEngine.ts";
 import { ThreadResume, threadResumeOf } from "./engine/ports.ts";
 import { ProviderSessionDirectory } from "./provider/Services/ProviderSessionDirectory.ts";
+import type { McpReadyEngine } from "./zerops/mcp/mcpReady.ts";
 
 /** Resolve a client's conversation to its current provider thread. */
 export const currentProviderThread = Effect.gen(function* () {
@@ -23,6 +24,12 @@ export const currentProviderThread = Effect.gen(function* () {
     const generation = yield* engine.generation(conversation);
     return generation === undefined ? undefined : providerThreadOf(conversation, generation);
   });
+});
+
+/** The engine as a finished MCP card's note reaches it. */
+export const mcpReadyEngine = Effect.gen(function* () {
+  const engine: McpReadyEngine = yield* MateEngine;
+  return engine;
 });
 
 /**

@@ -166,6 +166,56 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
   expect(putLiveSheetOf({ ...ready, placed: true }).at).toBe("live");
 });
 
+// witness: apps/web/src/zerops/putLive.logic.ts |   return steps.some((step) => step.name === "live" && step.state === "done") ? "live" : "going"; →   return "live";
+it("MN-PUT-LIVE-REACHED: Once production is placed, the sheet's title and what it lists say only as much as its first release's steps: live and went out once its Live step is done (or a Git production's release draws none), putting it live while its steps run, not live yet once one failed; breaks: a first release that didn't build sits under v0.1.0 is live and What went out", () => {
+  const steps = (states: ReadonlyArray<"done" | "now" | "next" | "failed">) =>
+    (["build", "deploy", "check", "live"] as const).map((name, index) => ({
+      name,
+      state: states[index] ?? ("next" as const),
+      at: null,
+    }));
+  const placed = {
+    standing: { kind: "none" } as const,
+    pressedHere: false,
+    placed: true,
+    version: "v0.1.0",
+    offered: false,
+    refusal: undefined,
+    shapes: 2,
+    shape: "small" as const,
+    hold: undefined,
+    elsewhereOffered: false,
+    readerId: "dana",
+    nameOf: () => undefined,
+    asker: "Nova",
+    firstRelease: "clear" as const,
+    replacesOutside: false,
+  };
+  const cases = [
+    ["live", { tag: "v0.1.0", steps: steps(["done", "done", "done", "done"]) }],
+    ["a Git production's", { tag: "v0.1.0", steps: [] }],
+    ["none held", undefined],
+    ["building", { tag: "v0.1.0", steps: steps(["now"]) }],
+    ["checking", { tag: "v0.1.0", steps: steps(["done", "done", "done", "next"]) }],
+    ["didn't build", { tag: "v0.1.0", steps: steps(["failed"]) }],
+    ["unnamed, stopped", { tag: undefined, steps: steps(["done", "failed"]) }],
+  ] as const;
+  expect(
+    cases.map(([name, release]) => {
+      const sheet = putLiveSheetOf({ ...placed, release });
+      return [name, sheet.at, sheet.title, sheet.wentOut];
+    }),
+  ).toEqual([
+    ["live", "live", "v0.1.0 is live", true],
+    ["a Git production's", "live", "v0.1.0 is live", true],
+    ["none held", "live", "v0.1.0 is live", true],
+    ["building", "live", "Putting it live", false],
+    ["checking", "live", "Putting it live", false],
+    ["didn't build", "live", "v0.1.0 isn't live yet", false],
+    ["unnamed, stopped", "live", "It isn't live yet", false],
+  ]);
+});
+
 // witness: apps/web/src/zerops/putLive.logic.ts |   const unoffered = input.refusal ?? input.hold ?? PUT_LIVE_UNOFFERED; →   const unoffered = input.refusal;
 it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can, in HQ's words, where it refuses the reader; else its hold, such as production's setup file being read, absent or unreadable; never nothing; breaks: a reader HQ allows opens a sheet titled Put it live with no press and no words", () => {
   const unoffered: Parameters<typeof putLiveSheetOf>[0] = {

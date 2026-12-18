@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { taskCardSearch } from "../components/chat/taskCardReveal";
+import { taskCardSearch } from "../components/chat/taskCardSearch";
 import { ZeropsMateComingPage } from "../components/zerops/ZeropsMateComingPage";
 
 /**

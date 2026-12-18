@@ -24,6 +24,7 @@ import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
 import { Spinner } from "../../ui/spinner";
 import { MateFace } from "../primitives";
 import { ZeropsOperationEnd } from "../ZeropsOperationEnd";
+import { blockedNote } from "./BlockedNote";
 import {
   chiefMessageTarget,
   proposalAskState,
@@ -58,6 +59,8 @@ export interface ProposalCardProps {
   readonly chiefTarget?: ReturnType<typeof chiefMessageTarget> | undefined;
   /** Why Approve cannot be pressed yet ("Reading the vault…"); absent when it can. */
   readonly approveBlocked?: string | undefined;
+  /** Asks again what was decided, where HQ did not answer (`approveBlocked` says so). */
+  readonly onReadAgain?: (() => void) | undefined;
   /** Chief ownership is read from the source Mate, before offering any decision. */
   readonly readOnlyReason?: string | undefined;
   readonly onApprove: () => void;
@@ -232,7 +235,9 @@ export function ProposalCard(props: ProposalCardProps) {
           />
         }
         note={
-          stage === "open" && props.onSetUpChief === undefined ? props.approveBlocked : undefined
+          stage === "open" && props.onSetUpChief === undefined
+            ? blockedNote(props.approveBlocked, props.onReadAgain)
+            : undefined
         }
         details={body ?? undefined}
         kind={proposal.kind}

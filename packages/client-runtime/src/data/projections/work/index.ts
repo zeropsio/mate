@@ -49,7 +49,13 @@ import { appEnvironments } from "../appEnvironments.ts";
 import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail, mainHeadsOf } from "../hqAppDetail.ts";
-import { mateRow, projectMates, projectMatesInOrder, readerReach } from "../mate/index.ts";
+import {
+  mateRow,
+  mateStageOf,
+  projectMates,
+  projectMatesInOrder,
+  readerReach,
+} from "../mate/index.ts";
 import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { platformCapabilities, platformMembership } from "../platformCapabilities.ts";
@@ -253,7 +259,9 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
     if (change === undefined || parts.kind !== "known") return undefined;
     const runs = parts.value.runs?.runs;
     const awaitsAddress = mateAwaitsAddress(read, orgId, mateProjectId);
-    return sitesWithBuilds(read, changeSites(runs, change, mainHeadsOf(detail), awaitsAddress), {
+    const stage = read.derived(mateStageOf, { projectId: mateProjectId });
+    const sites = changeSites(runs, change, mainHeadsOf(detail), awaitsAddress, stage);
+    return sitesWithBuilds(read, sites, {
       orgId,
       mateProjectId,
       runs,
@@ -461,7 +469,12 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
         continue;
       }
       const runs = parts.value.runs?.runs;
-      const part = mateNextRelease(runs, heads, { groupId: appId, mateProjectId: projectId });
+      const part = mateNextRelease(
+        runs,
+        heads,
+        { groupId: appId, mateProjectId: projectId },
+        read.derived(mateStageOf, { projectId }),
+      );
       const sites = sitesWithBuilds(read, part.sites, {
         orgId,
         mateProjectId: projectId,

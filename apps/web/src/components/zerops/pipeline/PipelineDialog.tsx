@@ -8,7 +8,6 @@
  * organizations switches to it first; one the account cannot open says so.
  */
 import { Failure } from "~/components/ui/failure";
-import { useLocation } from "@tanstack/react-router";
 import type { PipelineValue } from "@t3tools/client-runtime/data";
 import type { PipelineTone } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
 import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
@@ -21,14 +20,12 @@ import type { ActivityProcess } from "@t3tools/client-runtime/zerops/activity/dt
 import { usePipeline, type PipelineView } from "~/zerops/activity/usePipeline";
 import { useCancelBuild } from "~/zerops/useCancelBuild";
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
-import { pipelineOfSearch, useClosePipeline } from "~/zerops/pipelineSearch";
 import { useAccountDataOptional } from "~/zerops/accountData";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { Badge, type BadgeTone } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import {
-  Dialog,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -40,29 +37,7 @@ import { PipelineTimeline } from "./PipelineTimeline";
 import { PipelineViewer, type PipelineOutput } from "./PipelineViewer";
 import { Loading } from "~/components/ui/loading";
 
-/** The host every page shares: the address says which pipeline is open. */
-export function PipelineDialogHost(): JSX.Element {
-  const versionId = useLocation({ select: (location) => pipelineOfSearch(location.search) });
-  const close = useClosePipeline();
-  // The pipeline stays drawn while the dialog animates out.
-  const [shown, setShown] = useState(versionId);
-  if (versionId !== null && versionId !== shown) setShown(versionId);
-  return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-      onOpenChangeComplete={(open) => {
-        if (!open && versionId === null) setShown(null);
-      }}
-      open={versionId !== null}
-    >
-      {shown === null ? null : <PipelineDialog key={shown} versionId={shown} />}
-    </Dialog>
-  );
-}
-
-function PipelineDialog({ versionId }: { readonly versionId: string }): JSX.Element {
+export function PipelineDialog({ versionId }: { readonly versionId: string }): JSX.Element {
   const { organizations, selectOrganization } = useZeropsSession();
   // The organization the account's data observes: right after a switch the session names the new
   // one a render before the data does, and the record is judged against what the reads ask.

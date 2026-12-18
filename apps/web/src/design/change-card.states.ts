@@ -12,12 +12,12 @@ export default {
     { id: "changing", label: "Its Mate is changing it: no press" },
     { id: "working-draft", label: "Working, its Draft's copy opens: Open, no Accept" },
     { id: "mate-update", label: "Ready, HQ withholds Accept until its Mate is updated: no Accept" },
-    { id: "stage-check", label: "HQ checks how its stage builds: each part at its step" },
+    { id: "stage-check", label: "HQ checks it builds: each part at its step" },
     {
       id: "stage-check-waiting",
-      label: "HQ's stage check waits: its Mate offline or Zerops not answering",
+      label: "HQ's build check waits: its Mate offline or Zerops not answering",
     },
-    { id: "stage-check-failed", label: "HQ's stage check failed: its Mate told, Accept waits" },
+    { id: "stage-check-failed", label: "HQ's build check failed: its Mate told, Accept waits" },
     { id: "at-work", label: "Ready, its Mate at work on it: no Accept until it stops" },
     { id: "at-work-other", label: "Ready, its Mate at work on another Draft: Accept stays" },
     {
@@ -59,6 +59,20 @@ export default {
     { id: "try-preview-many", label: "Checked: three changed parts of ten, seven unchanged" },
     { id: "try-waking", label: "Ready, its Draft's copy waking: a breathing dot" },
     { id: "try-failed", label: "Checked: one part of its preview didn't build, flat" },
+    {
+      id: "two-copies",
+      label: "Accepted: its Preview and beside it its Draft, the Mate's current work",
+    },
+    {
+      id: "two-copies-ahead-asleep",
+      label: "Accepted: its Draft newer and asleep, opening it wakes it",
+    },
+    {
+      id: "two-copies-asleep-no-wake",
+      label: "Accepted: its Draft asleep, a Mate that cannot wake it by name",
+    },
+    { id: "behind-main", label: "Behind main for a merger: Update and merge, Update Preview" },
+    { id: "behind-main-author", label: "Behind main for its author: Update Preview" },
     { id: "try-ten", label: "Checked: ten changed parts in two rows, one building, one asleep" },
     {
       id: "checked-colleague",
@@ -125,7 +139,7 @@ export default {
     { id: "minimised-failed", label: "Minimised, failed: the cause, Ask to fix on the row" },
     { id: "minimised-told", label: "Minimised, failed and told: the cause, its Mate on it" },
     { id: "minimised-changing", label: "Minimised, its Mate changing it: its face leads" },
-    { id: "minimised-stage-check", label: "Minimised, HQ checking its stage" },
+    { id: "minimised-stage-check", label: "Minimised, HQ checking it builds" },
     { id: "minimised-making", label: "Minimised, no Draft yet: the request, who makes it" },
     { id: "minimised-making-task", label: "Minimised, no Draft yet: a Board task taken" },
   ],

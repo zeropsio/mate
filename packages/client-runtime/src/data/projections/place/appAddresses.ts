@@ -34,6 +34,7 @@ import type { ZeropsPublicRoute } from "../../../zerops/publicRoutes.ts";
 import type { PoolPair } from "../../../zerops/servicePairs.ts";
 import { namedAddress } from "../../../zerops/work/placeLine.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
+import { copyStanding } from "../../../zerops/work/workStep.ts";
 import { yourAppHas, type YourAppHas, type YourAppRead } from "../../../zerops/yourAppHas.ts";
 import { answersOf, isOpen, knownNotServing, previewRunStands } from "./addressAnswers.ts";
 import {
@@ -297,6 +298,10 @@ export function mateAddressSites(mate: MateAddressFacts) {
             role: "draft",
             title: changeWorkTitle(draft),
             number: draft.number,
+            // Beside its Preview, newer than the version accepted there, as its card says.
+            ...(copyStanding(draft).ahead && draft.acceptedVersion !== undefined
+              ? { newerThan: draft.acceptedVersion.number }
+              : {}),
           },
           unsaved: unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
           ...(asleep === undefined ? {} : { run: asleep.state }),
@@ -362,7 +367,13 @@ function addressVersionParts(
       const { has } = version;
       return has === undefined
         ? []
-        : [has.title, `version ${has.version}`, formatMoment(has.at, "accepted ")];
+        : [
+            has.title,
+            has.main === undefined
+              ? `version ${has.version}`
+              : `version ${has.version} ${has.main}`,
+            formatMoment(has.at, "accepted "),
+          ];
     }
     case "main":
       return [];

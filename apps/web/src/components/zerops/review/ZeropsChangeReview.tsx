@@ -480,15 +480,19 @@ export interface ChangeReviewViewProps {
 function SendBackField({
   mateName,
   disabled,
+  text,
+  onText,
   onSend,
   onCancel,
 }: {
   readonly mateName: string;
   readonly disabled: boolean;
+  /** The person's words, held by the sheet so a refused send keeps them. */
+  readonly text: string;
+  readonly onText: (text: string) => void;
   readonly onSend: (note: string) => void;
   readonly onCancel: () => void;
 }) {
-  const [text, setText] = useState("");
   const note = text.trim();
   const ready = !disabled && note !== "";
   const question = `What should ${mateName} change?`;
@@ -498,7 +502,7 @@ function SendBackField({
         aria-label={question}
         autoFocus
         disabled={disabled}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             // Esc closes the note and nothing else the sheet would close on it.
@@ -572,8 +576,11 @@ export function ChangeReviewView({
   const navigate = useNavigate();
   const openReview = useOpenReview();
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
-  // Send back's note field: open once its press is pressed, closed again by Cancel or the send.
-  const [sendingBack, setSendingBack] = useState(false);
+  // Send back's note field: open once its press is pressed, closed again by Cancel or the send. It
+  // holds the offer as it stood when pressed, so a send names the revision the person read, and a
+  // newer offer takes a fresh press; the note outlives a refused send.
+  const [sendingBack, setSendingBack] = useState<OfferedWrite | null>(null);
+  const [backNote, setBackNote] = useState("");
   // Tell the crew…'s field, while a crew's run works in it: open once pressed, closed once sent.
   const [tellingCrew, setTellingCrew] = useState(false);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
@@ -759,10 +766,14 @@ export function ChangeReviewView({
   const reconnectTo = (repo: string | undefined) =>
     repo === undefined ? undefined : githubConnectLocation(change.appId, repo);
   const reconnect = reconnectTo(copy.reconnect);
-  const drop =
-    offeredDrop === undefined
-      ? undefined
-      : (confirmation ?? (initialConfirm ? offeredDrop : undefined));
+  // A Drop asked for on opening confirms the offer it opened on, not whichever arrives later.
+  if (initialConfirm && confirmation === null && offeredDrop !== undefined) {
+    setConfirmation(offeredDrop);
+    setInitialConfirm(false);
+  }
+  // Sent back, the Draft offers it no more: the note was delivered (or the Draft moved on).
+  if (offeredSendBack === undefined && sendingBack === null && backNote !== "") setBackNote("");
+  const drop = offeredDrop === undefined ? undefined : (confirmation ?? undefined);
   const dropConfirmation = drop === undefined ? undefined : verdict.dropConfirmation(drop);
   const readout = props.files?.readout ?? verdict.readout;
   const repoAt = props.code;
@@ -922,7 +933,7 @@ export function ChangeReviewView({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {extraPresses.map((action) => (
             <PressWithSentence
-              disabled={writeDisabled || (action.press === "send-back" && sendingBack)}
+              disabled={writeDisabled || (action.press === "send-back" && sendingBack !== null)}
               key={
                 action.write.kind === "ask-version-merge"
                   ? `ask:${action.write.userId}`
@@ -930,7 +941,9 @@ export function ChangeReviewView({
               }
               label={action.label}
               onClick={() =>
-                action.write.kind === "send-back-draft" ? setSendingBack(true) : pressWrite(action)
+                action.write.kind === "send-back-draft"
+                  ? setSendingBack(action)
+                  : pressWrite(action)
               }
               sentence={action.sentence}
               size="sm"
@@ -987,17 +1000,22 @@ export function ChangeReviewView({
           )}
         </div>
       ) : null}
-      {offeredSendBack === undefined || !sendingBack || moved ? null : (
+      {sendingBack === null || moved ? null : (
         <SendBackField
           disabled={writeDisabled}
           mateName={mateName}
-          onCancel={() => setSendingBack(false)}
-          onSend={(note) => {
-            const { write } = offeredSendBack;
-            setSendingBack(false);
-            if (write.kind === "send-back-draft")
-              pressWrite({ ...offeredSendBack, write: { ...write, note } });
+          onCancel={() => {
+            setSendingBack(null);
+            setBackNote("");
           }}
+          onSend={(note) => {
+            const { write } = sendingBack;
+            setSendingBack(null);
+            if (write.kind === "send-back-draft")
+              pressWrite({ ...sendingBack, write: { ...write, note } });
+          }}
+          onText={setBackNote}
+          text={backNote}
         />
       )}
       {tellingCrew && tellsCrew !== undefined ? (

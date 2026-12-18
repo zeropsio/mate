@@ -12,7 +12,7 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
-import { mainPreviewBuilds } from "../../../zerops/changeSites.ts";
+import { mainPreviewBuilds, type StageHold } from "../../../zerops/changeSites.ts";
 import { mainPreviewFailure, type MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
@@ -641,6 +641,21 @@ export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefine
 };
 
 /**
+ * A Mate's stage as navigation names it (`HqMateStage`): none while its placement is unread or from
+ * an HQ that names none, where its main's previews follow main as before.
+ */
+export const mateStageOf: Projection<{ readonly projectId: string }, StageHold | undefined> = {
+  name: "mateStageOf",
+  keyOf: ({ projectId }) => projectId,
+  derive: (read, { projectId }) => {
+    const placement = read.fact("placement", projectId);
+    if (placement.kind !== "known") return undefined;
+    return placement.value.mate?.stage;
+  },
+  equals: sameValue,
+};
+
+/**
  * `mate.mainPreviewBuilding`, keyed by its project in its application: whether one of its main's
  * previews builds main now, as its tile's building mark says (`mainPreviewBuilds`) against the
  * application's main heads; an unread placement says none does.
@@ -658,6 +673,7 @@ export const mainPreviewBuilding: Projection<
       mainPreviewBuilds(
         parts.value.runs?.runs,
         mainHeadsOf(read.derived(hqAppDetail, { orgId, appId })),
+        read.derived(mateStageOf, { projectId: mateProjectId }),
       )
     );
   },

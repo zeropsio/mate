@@ -32,7 +32,6 @@ import {
   TabletIcon,
   XIcon,
 } from "lucide-react";
-import { useLocation } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -50,7 +49,6 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
-import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import {
   browserVersions,
@@ -62,6 +60,7 @@ import {
   type BrowserView,
   type DeviceWidth,
 } from "./mateBrowser.logic";
+import { FramedPage } from "./FramedPage";
 import { PreviewWake } from "./PreviewWake";
 
 const WhatChanged = lazy(() =>
@@ -109,6 +108,8 @@ export interface MateBrowserProps {
   readonly groupId: string | undefined;
   /** Over the app with nothing to go back to: its close ends it. */
   readonly onClose?: (() => void) | undefined;
+  /** The header a design's page refuses framing by; a real page's own Mate is asked. */
+  readonly frameRefusal?: string | undefined;
 }
 
 export function MateBrowser({
@@ -119,6 +120,7 @@ export function MateBrowser({
   onShow,
   groupId,
   onClose,
+  frameRefusal,
 }: MateBrowserProps) {
   const overApp = onClose !== undefined;
   const [changedOpen, setChangedOpen] = useState(false);
@@ -149,10 +151,8 @@ export function MateBrowser({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const frame =
-    view.kind !== "target" || shownUrl === undefined
-      ? undefined
-      : previewFrameNavigation({ ...view.target, url: shownUrl }, revision);
+  // The page the pane frames: only an open address's, never an asleep one's.
+  const framed = view.kind === "target" && shownUrl !== undefined ? view.target : undefined;
   // The widest width the frame shows is its whole room; a narrower one stands at its real size.
   const widths = deviceWidthsFor(room);
   const widest = widths.at(-1);
@@ -255,18 +255,14 @@ export function MateBrowser({
           )}
           ref={roomRef}
         >
-          {frame !== undefined ? (
-            <iframe
-              className={cn(
-                "min-h-0 border-0 bg-background",
-                width === undefined ? "w-full" : "max-w-full ring-1 ring-rule",
-              )}
-              key={frame.key}
-              referrerPolicy="no-referrer"
-              sandbox={`${previewFrameSandbox(frame.src)} allow-modals allow-storage-access-by-user-activation`}
-              src={frame.src}
-              style={width === undefined ? undefined : { width }}
+          {framed !== undefined && shownUrl !== undefined ? (
+            <FramedPage
+              address={framed}
+              refusal={frameRefusal}
+              revision={revision}
               title={version?.label ?? target?.tab}
+              url={shownUrl}
+              width={width}
             />
           ) : view.kind === "asleep" ? (
             <PreviewWake address={view.target} appId={groupId} key={view.target.host} />
@@ -524,7 +520,7 @@ function BrowserEmpty({
   );
 }
 
-function OverApp({ shown }: { readonly shown: BrowserOverApp }) {
+export function OverApp({ shown }: { readonly shown: BrowserOverApp }) {
   const application = useApplicationPlaces(shown.groupId);
   const { addresses, read, from } = useApplicationAddresses(shown.groupId, application);
   return (
@@ -538,16 +534,4 @@ function OverApp({ shown }: { readonly shown: BrowserOverApp }) {
       url={shown.url}
     />
   );
-}
-
-/**
- * The browser full screen over the app, where a page without a side panel opened an address. It
- * covers the page it was opened over: a press that opens another page (What changed's Draft, its
- * base) ends it.
- */
-export function BrowserOverAppHost() {
-  const shown = useBrowserOverApp((state) => state.shown);
-  const pathname = useLocation({ select: (location) => location.pathname });
-  useEffect(() => useBrowserOverApp.getState().close(), [pathname]);
-  return shown === null ? null : <OverApp key={shown.groupId} shown={shown} />;
 }

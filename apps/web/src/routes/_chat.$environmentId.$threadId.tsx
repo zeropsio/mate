@@ -10,7 +10,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import ChatViewBoundary from "../components/ChatViewBoundary";
-import { taskCardSearch } from "../components/chat/taskCardReveal";
+import { taskCardSearch } from "../components/chat/taskCardSearch";
 import { threadHasStarted } from "../components/ChatView.logic";
 import { finalizePromotedDraftThreadByRef, useComposerDraftStore } from "../composerDraftStore";
 import {
@@ -24,7 +24,7 @@ import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
 import { SidebarInset } from "~/components/ui/sidebar";
-import { MateOpeningView } from "~/components/zerops/MateLinkStage";
+import { LazyOpeningView } from "~/components/zerops/MateLinkStageLazy";
 import { Loading } from "~/components/ui/loading";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ObserveAuthorizationKeeper } from "~/zerops/useObserveAuthorization";
@@ -38,12 +38,15 @@ import { useEnvironmentReachability, useRouteMate } from "./-environmentTargets"
 function ChatThreadRoutePending() {
   const { draftId, threadRef, projectId } = useOpenMate();
   const mate = useZeropsMate(threadRef?.environmentId ?? NO_ENVIRONMENT);
-  return threadRef === null || draftId !== null || mate.kind === "nobody" ? (
+  const standIn = (
     <SidebarInset className="h-svh min-h-0 overflow-hidden md:h-dvh">
       <Loading label="The conversation" shape="room" />
     </SidebarInset>
+  );
+  return threadRef === null || draftId !== null || mate.kind === "nobody" ? (
+    standIn
   ) : (
-    <MateOpeningView threadRef={threadRef} projectId={projectId} />
+    <LazyOpeningView projectId={projectId} standIn={standIn} threadRef={threadRef} />
   );
 }
 
@@ -143,7 +146,17 @@ function ChatThreadRouteView() {
   // arrive): the Mate's own view, its header's place held until the directory names who lives
   // here, until the whole conversation takes over — never a blank pane, never a guessed face.
   if (stage === "opening") {
-    return <MateOpeningView threadRef={threadRef} projectId={projectId} />;
+    return (
+      <LazyOpeningView
+        projectId={projectId}
+        standIn={
+          <SidebarInset className="h-svh min-h-0 overflow-hidden md:h-dvh">
+            <Loading label="The conversation" shape="room" />
+          </SidebarInset>
+        }
+        threadRef={threadRef}
+      />
+    );
   }
 
   return (

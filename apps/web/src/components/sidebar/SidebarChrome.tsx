@@ -15,7 +15,7 @@ import {
 import type { SidebarAccountDestination } from "../zerops/SidebarZeropsAccount.logic";
 import { SidebarZeropsAccountRow } from "../zerops/SidebarZeropsAccount";
 import type { ReactNode } from "react";
-import { memo, useCallback } from "react";
+import { memo, Suspense, useCallback } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 
 import { cn } from "../../lib/utils";
@@ -33,7 +33,18 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
-import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
+import { isElectron as onDesktop } from "../../env";
+import { appLazy } from "~/lib/appChunks";
+
+/** The desktop app's update pill and warning (`SidebarUpdatePill.tsx`): loaded on the desktop only, where they draw. */
+const SidebarUpdatePill = appLazy(() =>
+  import("./SidebarUpdatePill").then((module) => ({ default: module.SidebarUpdatePill })),
+);
+const SidebarUpdateArchitectureWarning = appLazy(() =>
+  import("./SidebarUpdatePill").then((module) => ({
+    default: module.SidebarUpdateArchitectureWarning,
+  })),
+);
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -294,7 +305,11 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           />
         </SidebarMenuItem>
       )}
-      <SidebarUpdatePill />
+      {onDesktop ? (
+        <Suspense fallback={null}>
+          <SidebarUpdatePill />
+        </Suspense>
+      ) : null}
       {/* Peeking out of the rail, the menu docks where it stands. */}
       <SidebarUtilityItem
         className="ml-auto"
@@ -310,7 +325,11 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   return (
     <SidebarFooter>
       <SidebarProviderUpdatePill />
-      <SidebarUpdateArchitectureWarning />
+      {onDesktop ? (
+        <Suspense fallback={null}>
+          <SidebarUpdateArchitectureWarning />
+        </Suspense>
+      ) : null}
       <SidebarUtilityMenu />
     </SidebarFooter>
   );

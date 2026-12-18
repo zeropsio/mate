@@ -676,7 +676,7 @@ function platformDeployments(
 }
 
 /** A deploy HQ records as failed, as a row carries it: its commit, and HQ's words where it has some. */
-function failedOf(latest: HqJob | undefined): StopServiceRow["failed"] {
+export function failedDeployOf(latest: HqJob | undefined): StopServiceRow["failed"] {
   if (latest === undefined || latest.sha === null || !jobFailed(latest)) return undefined;
   const message = latest.reason?.trim();
   return {
@@ -759,7 +759,7 @@ export function serviceRows(input: {
       routes: input.routes.filter((route) => route.service === hostname),
       offers: input.offers.filter((offer) => offer.service === hostname),
       // The release's refusal stays the service's failed deploy: what `stopFailedDeploys` names.
-      failed: failedOf(recorded.deploy?.latest),
+      failed: failedDeployOf(recorded.deploy?.latest),
       job: jobOf(state.deploy?.latest, input.age),
       ...(state.deploy?.latest.kind === "deploy"
         ? { sourceArchive: sourceArchiveLabel(state.deploy.latest.sourceArchiveBytes) }
@@ -909,7 +909,8 @@ export function releasesNotDeployed(input: {
  */
 export function stopFailedDeploys(input: {
   readonly tier: GroupEnvironmentTier;
-  readonly rows: ReadonlyArray<StopServiceRow>;
+  /** The stop's service rows, or only what this reads of them (`failedDeployOf` for `failed`). */
+  readonly rows: ReadonlyArray<Pick<StopServiceRow, "hostname" | "failed" | "runs" | "sha">>;
   /** The group's releases, newest first. */
   readonly releases: ReadonlyArray<FlowReleaseRow>;
 }): ReadonlyArray<StopFailedDeploy> {
@@ -950,6 +951,22 @@ export function stopFailedDeploys(input: {
       },
     ];
   });
+}
+
+/**
+ * The failed deploy *Run again* asks HQ for from where the failure is said — the stop's verdict,
+ * a release's failed step in its sheet: the one failed part (`stopFailedDeploys`), of a release
+ * that created what it needed (`releaseNotCreated`), while HQ records it as the service's newest.
+ * None where several parts failed (each row asks its own) or nothing did. Whether the person may
+ * press it is HQ's `redeploy` offer.
+ */
+export function stopRunAgain(
+  failed: ReadonlyArray<StopFailedDeploy>,
+  notCreated: boolean,
+): (StopFailedDeploy & { readonly redeploy: RunAgain }) | undefined {
+  const [only] = failed;
+  if (notCreated || failed.length !== 1 || only?.redeploy === undefined) return undefined;
+  return { ...only, redeploy: only.redeploy };
 }
 
 /**

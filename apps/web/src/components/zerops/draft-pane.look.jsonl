@@ -1,0 +1,4 @@
+["/design-draft-pane.html?state=frame",".logs/look/draft-pane-frame-1440.png","--width","1440","--wait","iframe"]
+["/design-draft-pane.html?state=frame",".logs/look/draft-pane-frame-390.png","--width","390","--touch","--wait","iframe"]
+["/design-draft-pane.html?state=frame-refused",".logs/look/draft-pane-frame-refused-1440.png","--width","1440","--wait","[data-framed-page=refused]"]
+["/design-draft-pane.html?state=frame-refused",".logs/look/draft-pane-frame-refused-390.png","--width","390","--touch","--wait","[data-framed-page=refused]"]

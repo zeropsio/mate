@@ -2082,32 +2082,6 @@ function failureWords(operation: ZeropsOperation): string {
 /** The pipeline's build steps: a deploy that failed in one of them has a build that fails. */
 const BUILD_STEP_IDS: ReadonlySet<string> = new Set(["INIT_BUILD_CONTAINER", "RUN_BUILD_COMMANDS"]);
 
-/**
- * A failed check of how a service is reached, not of how it runs: its
- * subdomain left off, or a domain whose DNS points elsewhere yet — zcp's own
- * words for both (`verify_checks.go`). An address that answers an error is
- * neither.
- */
-function reachedOnly(step: ZeropsOperation["steps"][number]): boolean {
-  const note = step.note ?? "";
-  return (
-    (step.id === "http_public" && note.startsWith("subdomain access not enabled")) ||
-    (step.id === "public_domain" && note.includes("DNS not pointing at Zerops yet"))
-  );
-}
-
-/**
- * Where a service stands after an operation, read by how it runs: a health
- * check whose every failure is of how it is reached found it healthy (the
- * owner, 2026-09-29: "fix the state", of a service with clean logs that read
- * "Not healthy" because its subdomain was off).
- */
-function standingPhase(operation: ZeropsOperation): ZeropsOperation["phase"] {
-  if (operation.kind !== "verify" || operation.phase !== "failed") return operation.phase;
-  const failed = operation.steps.filter((step) => step.state === "failed");
-  return failed.length > 0 && failed.every(reachedOnly) ? "done" : operation.phase;
-}
-
 /** zcp's checks of an address: inside the project, its subdomain, its domain. */
 const HTTP_CHECK_IDS: ReadonlySet<string> = new Set([
   "http_internal",
@@ -2119,7 +2093,7 @@ const HTTP_CHECK_IDS: ReadonlySet<string> = new Set([
  * A failed check that got no answer in its time: zcp's probe gives up after
  * five seconds (`probeHTTP`), and a dev server compiling its first page takes
  * longer. No answer is no word on how the service runs — an address that
- * answers an error, or refuses, is.
+ * answers a server error, or refuses, is.
  */
 function unanswered(step: ZeropsOperation["steps"][number]): boolean {
   return (
@@ -2140,25 +2114,47 @@ function answeredStatus(step: ZeropsOperation["steps"][number]): number | null {
 }
 
 /**
+ * A failed check that says nothing of how the service runs: its subdomain left
+ * off, or a domain whose DNS points elsewhere yet — zcp's own words for both
+ * (`verify_checks.go`) — or an address the running server answered short of a
+ * server error. zcp probes `/` where the service declares no health path, and
+ * fails a 4xx there (`probeHTTP`): an API with no home page answers it 404 (an
+ * API stage read "Not healthy" with a fix to ask for, 2026-12-17), a dev
+ * server's host check turns the project's own hostname away 403 (a Vite dev
+ * server, 2026-10-02). An address that answers a server error, refuses or
+ * gives no answer is no such check.
+ */
+function saysNothingOfRunning(step: ZeropsOperation["steps"][number]): boolean {
+  const note = step.note ?? "";
+  if (step.id === "http_public" && note.startsWith("subdomain access not enabled")) return true;
+  if (step.id === "public_domain" && note.includes("DNS not pointing at Zerops yet")) return true;
+  const status = HTTP_CHECK_IDS.has(step.id) ? answeredStatus(step) : null;
+  return status !== null && status >= 400 && status < 500;
+}
+
+/**
+ * Where a service stands after an operation, read by how it runs: a health
+ * check whose every failure says nothing of how it runs found it healthy (the
+ * owner, 2026-09-29: "fix the state", of a service with clean logs that read
+ * "Not healthy" because its subdomain was off).
+ */
+function standingPhase(operation: ZeropsOperation): ZeropsOperation["phase"] {
+  if (operation.kind !== "verify" || operation.phase !== "failed") return operation.phase;
+  const failed = operation.steps.filter((step) => step.state === "failed");
+  return failed.length > 0 && failed.every(saysNothingOfRunning) ? "done" : operation.phase;
+}
+
+/**
  * A failed check that says nothing against a dev server the run found
- * running: each failure went unanswered, or is the internal address answering
- * short of an error while the public one passed — a dev server's host check
- * turning the project's own hostname away (measured 2026-10-02: a Vite dev
- * server's allowed hosts answered the internal check 403 while its public
- * address served). An
- * address that answers an error, refuses, or a public check that failed, does.
+ * running: each failure went unanswered, or says nothing of how it runs. An
+ * address that answers a server error, or refuses, does.
  */
 function saysNothingAgainstDevServer(operation: ZeropsOperation): boolean {
   if (operation.kind !== "verify") return false;
   const failed = operation.steps.filter((step) => step.state === "failed");
-  const publicServed = operation.steps.some(
-    (step) => step.id === "http_public" && step.state === "done",
+  return (
+    failed.length > 0 && failed.every((step) => unanswered(step) || saysNothingOfRunning(step))
   );
-  const hostTurnedAway = (step: ZeropsOperation["steps"][number]) => {
-    const status = answeredStatus(step);
-    return step.id === "http_internal" && publicServed && status !== null && status < 500;
-  };
-  return failed.length > 0 && failed.every((step) => unanswered(step) || hostTurnedAway(step));
 }
 
 /**

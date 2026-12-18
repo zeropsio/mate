@@ -15,7 +15,14 @@ const MateStateDocument = Schema.Struct({
   ended: Schema.Array(Schema.String),
   closed: Schema.Array(Schema.String),
   /** Written always, empty or not: zcp puts previews to sleep only while the key is there. */
-  wake: Schema.Array(Schema.Struct({ delivery: Schema.String, number: Schema.Number })),
+  wake: Schema.Array(
+    Schema.Struct({
+      delivery: Schema.String,
+      number: Schema.Number,
+      /** The Draft's dev copies (`draft`) or the previews; absent the previews, as before it. */
+      copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
+    }),
+  ),
   /**
    * Every delivery the lists above name, with the value HQ delivered it with, in the order they
    * arrived: zcp acts on each value in this order and reads nothing from HQ for it.
@@ -28,6 +35,13 @@ const MateStateDocument = Schema.Struct({
         type: Schema.Literal("merged"),
         repo: Schema.String,
         sha: Schema.String,
+        stageHead: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      }),
+      Schema.Struct({
+        delivery: Schema.String,
+        type: Schema.Literal("stage"),
+        repo: Schema.String,
+        stageHead: Schema.NullOr(Schema.String),
       }),
       Schema.Struct({
         delivery: Schema.String,
@@ -47,6 +61,7 @@ const MateStateDocument = Schema.Struct({
         number: Schema.Number,
         previews: Schema.optionalKey(Schema.String),
         branch: Schema.optionalKey(Schema.String),
+        copy: Schema.optionalKey(Schema.Literals(["preview", "draft"])),
       }),
     ]),
   ),
@@ -130,6 +145,16 @@ export interface MateStateFile {
     readonly delivery: string;
     readonly repo: string;
     readonly sha: string;
+    readonly stageHead?: string | null;
+  }) => Effect.Effect<boolean>;
+  /**
+   * HQ delivered the commit the Mate's main's preview of `repo` runs now (a person held, followed
+   * or updated it); whether the file now carries it.
+   */
+  readonly stage: (stage: {
+    readonly delivery: string;
+    readonly repo: string;
+    readonly stageHead: string | null;
   }) => Effect.Effect<boolean>;
   /** HQ delivered change #`number` leaving `open` as `state`; whether the file now names it. */
   readonly ended: (ended: {
@@ -249,6 +274,10 @@ export const makeMateStateFile = (
           merged = named(merged, delivered.delivery);
           deliveries = carried(deliveries, { type: "merged", ...delivered });
         }),
+      stage: (delivered) =>
+        replace(() => {
+          deliveries = carried(deliveries, { type: "stage", ...delivered });
+        }),
       ended: (delivered) =>
         replace(() => {
           ended = named(ended, delivered.delivery);
@@ -263,7 +292,11 @@ export const makeMateStateFile = (
         replace(() => {
           wake = [
             ...wake.filter(({ delivery }) => delivery !== delivered.delivery),
-            { delivery: delivered.delivery, number: delivered.number },
+            {
+              delivery: delivered.delivery,
+              number: delivered.number,
+              ...(delivered.copy === undefined ? {} : { copy: delivered.copy }),
+            },
           ].slice(-IDS_NAMED);
           deliveries = carried(deliveries, { type: "wake", ...delivered });
         }),

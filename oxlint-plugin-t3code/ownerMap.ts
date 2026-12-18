@@ -193,6 +193,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Whether a person's MCP proposal card is finished for one agent: the card's sign-in step and
+    // the Mate's note to the conversation that proposed it read this one answer.
+    concept: "a finished MCP card",
+    owner: [`${RUNTIME}/mcpFinished.ts`],
+    answer: ["mcpServerFinished", "McpServerFinishedInput"],
+    derive: [],
+  },
+  {
     // Whether a Mate's terminals are listed for a new terminal to take an id beside them, or were
     // waited for long enough: the list's reader alone says so.
     concept: "terminal list standing",
@@ -478,11 +486,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "productionBefore",
       "releaseChangeRows",
       "releaseEffectsSaid",
+      "releaseFailureFix",
       "releaseOfferRows",
       "releasePlanned",
       "releaseProcessOf",
       "releaseSheetFix",
       "releaseStopReason",
+      "releaseSupportDetails",
       "servicePlanUnanswered",
       "useReleaseDeployAnswer",
       "useReleaseSheetData",
@@ -490,6 +500,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useReleaseSheetRead",
       "useReleaseSheetReader",
       "useRollbackSheetData",
+      "wayOutStepPresses",
     ],
     derive: [],
     read: "the web release and rollback surfaces read their application, flow, operations and prepared view through `useReleaseSheetRead`, `useReleaseSheetData` and `useRollbackSheetData`",
@@ -563,6 +574,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["PictureAnswer", "pictureAnswersOf"],
     derive: [],
     read: "what a picture ask has had answered comes from `pictureAnswersOf`, each step's picture as the person's message carries it (`PictureAnswer`)",
+  },
+  {
+    // Whether a Draft's or Preview's page lets Mate's pane frame it: the page's own Mate reads its
+    // headers when the pane opens it (`zerops.frame.check`, Karel 12-17 #904); the pane draws it.
+    concept: "page framing refusal",
+    owner: [`${WEB}/zerops/useFrameRefusal.ts`],
+    answer: ["useFrameRefusal"],
+    derive: [],
+    read: "whether the pane's page refuses to be framed comes from `useFrameRefusal`",
   },
   {
     concept: "HQ picture",
@@ -782,6 +802,33 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ReleaseVaultGap",
     ],
     read: "projectFlow's releaseFailure, productionStanding, releaseFacts, releaseFailureIsOver, releaseFailureLine, releaseStep, or releaseWord",
+  },
+  {
+    // What a person may press on a failed deploy, wherever the failure is said: a place's Work
+    // page, a release's failed step in its sheet and Put it live's read this one decision, over
+    // facts each reads from the same sources and `wayOutInputOf` alone turns into its input: HQ's
+    // finding on the job the step draws (its cause), the key as it is now, what is on its way,
+    // HQ's offer of Run again, and the person's own Mate. A release's step reads its facts
+    // through `useReleaseWayOut`, and its heading's cause through `useReleaseFinding`.
+    concept: "a failed deploy's way out",
+    owner: [`${RUNTIME}/flow/wayOut.ts`, `${WEB}/zerops/useReleaseWayOut.ts`],
+    answer: [
+      "failedDeployWayOut",
+      "deployCauseOf",
+      "wayOutInputOf",
+      "releaseFailedJob",
+      "DEPLOY_NOT_BUILT",
+      "WayOut",
+      "WayOutFacts",
+      "WayOutPress",
+      "useReleaseWayOut",
+      "useReleaseFinding",
+      "ReleaseWayOut",
+      "ReleaseRunAgain",
+      "ReleaseWayOutFacts",
+    ],
+    derive: [],
+    read: "`failedDeployWayOut(wayOutInputOf(facts))` from `@t3tools/client-runtime/zerops/flow`, a release's facts from `useReleaseWayOut`",
   },
   {
     concept: "release steps",
@@ -1533,6 +1580,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       reader: `${WEB}/zerops/waiting.logic.ts`,
       fields: ["WaitingMate.signInNeed", "WaitingMate.reviewCounts"],
     },
+  },
+  {
+    // A message's uploads: each picture's and file's state, what a failure says, and which failures
+    // Send tries again before it goes. The composer and the send read these answers.
+    concept: "attachment upload",
+    owner: [`${WEB}/lib/attachmentUploadQueue.ts`, `${WEB}/lib/attachmentUploadState.ts`],
+    answer: ["retryFailedAttachmentUploads", "uploadsSendRetries"],
+    derive: [],
   },
 ];
 

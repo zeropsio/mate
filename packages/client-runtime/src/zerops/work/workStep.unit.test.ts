@@ -938,6 +938,51 @@ it('WSA210: A change touching several repositories names, while it merges, the r
   });
 });
 
+// witness: packages/client-runtime/src/zerops/mergeRefusal.ts | const notTriedIn = inState("not_run"); → const notTriedIn: string[] = [];
+it('WSA-MERGE-UNTRIED: A Merge across three repositories refused in the second names the one in main, the refused one, and the one it never tried, and one whose merge HQ has not learned is named as such; breaks: "web didn’t merge" reads as the whole change not merging while admin still waits untried', () => {
+  const repos = [
+    { ...accepted.repos[0]!, repo: "api", mergedSha: "e".repeat(40) },
+    { ...accepted.repos[0]!, repo: "web" },
+    { ...accepted.repos[0]!, repo: "admin" },
+  ];
+  const attempt = (states: ReadonlyArray<string>) => ({
+    id: "m1",
+    version: 1,
+    by: "u1",
+    state: "refused" as const,
+    repo: "web",
+    repos: ["api", "web", "admin"].map((repo, index) => ({
+      repo,
+      via: "hq" as const,
+      state: states[index] as "merged",
+    })),
+  });
+  const refused = (states: ReadonlyArray<string>) =>
+    workStep(
+      {
+        ...change,
+        standing: { draft: null, change: { kind: "not-merged", reason: "refused" } },
+        detail: {
+          ...accepted,
+          repos,
+          standing: { draft: null, change: { kind: "not-merged", reason: "refused" } },
+          mergeRefusal: { reason: "conflict", repo: "web" },
+          merge: attempt(states),
+        } as HqChange,
+      },
+      reader,
+    ).explain;
+  expect({
+    notTried: refused(["merged", "refused", "not_run"]),
+    unknown: refused(["merged", "refused", "unknown"]),
+  }).toEqual({
+    notTried:
+      "web didn’t merge. It conflicts with main. api is already in main. admin wasn’t tried; the next Merge takes it.",
+    unknown:
+      "web didn’t merge. It conflicts with main. api is already in main. Whether admin merged isn’t known yet.",
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | const several = new Set(parts.map(({ repo }) => repo)).size > 1; → const several = parts.length > 0;
 it("WSA-FAILEDREPO: A change's failed check names the repository that did not pass where its Preview builds parts of several repositories, and none where it builds one repository's; breaks: a two-repository change says its check failed without saying where, or a one-repository Preview is named twice", () => {
   const part = (name: string, outcome: "ok" | "failed") =>
@@ -1031,4 +1076,27 @@ it("WSA-REVIEW-TO-MATE: The Mate's ask for a change a GitHub reviewer asked to c
       undefined,
     ),
   ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |         writesWith(both ?? write("rebuild"), both === undefined ? undefined : write("rebuild")), →         writesWith(write("rebuild")),
+it("WSA-UPDATE-MERGE: A change behind main offers a merger Update and merge first, carrying the merge wish, with plain Update Preview beside it for looking, and the author Update Preview alone; breaks: a merger presses Update, waits, and comes back to press Merge", () => {
+  const merger = { ...accepted, ...standingLiterals.mainMovedMerger };
+  const step = workStep(
+    { ...change, detail: merger, standing: merger.standing, ask: null },
+    reader,
+  );
+  expect(step.primary?.action).toMatchObject({
+    write: {
+      kind: "rebuild-version",
+      expectedVersion: merger.acceptedVersion!.number,
+      wish: "merge",
+    },
+  });
+  expect(step.primary?.label).toBe("Update and merge");
+  expect(step.secondary?.label).toBe("Update Preview");
+  const author = { ...accepted, ...standingLiterals.mainMoved };
+  expect(
+    workStep({ ...change, detail: author, standing: author.standing, ask: null }, reader).primary
+      ?.label,
+  ).toBe("Update Preview");
 });

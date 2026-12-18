@@ -8,7 +8,7 @@ type TitleOf = (number: number) => string | undefined;
 /** HQ's merge reasons (its protocol, Merge), each said once. */
 const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => string>> = {
   change_not_open: () => "The change is no longer open.",
-  main_moved: () => "Other work reached main since its check.",
+  main_moved: () => "Main moved since its Preview was built. Update its Preview first.",
   build_not_passed: () => "Its Preview build has not passed.",
   conflict: () => "It conflicts with main.",
   empty: () => "It adds nothing to main.",
@@ -27,7 +27,6 @@ const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => s
   github_blocked: () => "GitHub's branch rules blocked the merge.",
   github_refused: () => "GitHub refused the merge.",
   github_unreachable: () => "GitHub did not answer.",
-  automatic_steps_off: () => "Automatic steps were turned off.",
   base_first: () => "Its base has to merge first.",
   base_not_accepted: () => "Its base has not been accepted.",
   base_dropped: (changes) => `Its base ${changes} was dropped.`,
@@ -112,7 +111,9 @@ export const mergeReasonWords = (reason: string): string | undefined =>
 
 /**
  * Where a Merge across several repositories stopped (HQ's protocol, Merge): the repository that
- * refused, and those already in their `main`, which stay merged until the next Merge takes the rest.
+ * refused, those already in their `main` (a repository's `mergedSha` stays across attempts), those
+ * the attempt never tried behind the refusal (`not_run`), and those whose merge HQ has not learned
+ * (`unknown`); the merged ones stay merged until the next Merge takes the rest.
  */
 export function mergedInWords(
   refused: string | undefined,
@@ -120,17 +121,27 @@ export function mergedInWords(
   merge:
     | { readonly repos: ReadonlyArray<{ readonly repo: string; readonly state: string }> }
     | undefined,
-): { readonly refusedIn?: string; readonly mergedIn?: ReadonlyArray<string> } {
-  const mergedIn = repos
-    .filter(
-      ({ repo, mergedSha }) =>
-        (mergedSha ?? null) !== null ||
-        merge?.repos.some((entry) => entry.repo === repo && entry.state === "merged") === true,
-    )
-    .map(({ repo }) => repo);
+): {
+  readonly refusedIn?: string;
+  readonly mergedIn?: ReadonlyArray<string>;
+  readonly notTriedIn?: ReadonlyArray<string>;
+  readonly unknownIn?: ReadonlyArray<string>;
+} {
+  const stateOf = (repo: string) => merge?.repos.find((entry) => entry.repo === repo)?.state;
+  const merged = ({ repo, mergedSha }: (typeof repos)[number]) =>
+    (mergedSha ?? null) !== null || stateOf(repo) === "merged";
+  const mergedIn = repos.filter(merged).map(({ repo }) => repo);
+  const inState = (state: string) =>
+    repos
+      .filter((entry) => !merged(entry) && entry.repo !== refused && stateOf(entry.repo) === state)
+      .map(({ repo }) => repo);
+  const notTriedIn = inState("not_run");
+  const unknownIn = inState("unknown");
   return {
     ...(refused === undefined ? {} : { refusedIn: refused }),
     ...(mergedIn.length === 0 ? {} : { mergedIn }),
+    ...(notTriedIn.length === 0 ? {} : { notTriedIn }),
+    ...(unknownIn.length === 0 ? {} : { unknownIn }),
   };
 }
 

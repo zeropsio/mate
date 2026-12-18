@@ -81,6 +81,7 @@ import {
 import { useAskMateToFix, type FixProblem } from "~/zerops/fixRequest";
 import { useFixMates } from "~/zerops/fixMates";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
+import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -920,18 +921,17 @@ export function useReleaseSheetData({
     setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);
   };
 
+  const wayOut = useReleaseWayOut(flow, follows.tag);
   // What HQ does in production for the followed release, as its jobs there stand: the steps'
-  // marks, clocks and words (`releaseSheetSteps`).
+  // marks, clocks and words (`releaseSheetSteps`). The jobs are those HQ names for the release
+  // (`ReleaseRollout.jobs`), a Run again it reads in place of a failed one included.
   const jobs = useMemo(
     () =>
-      production === undefined
+      production === undefined || production.release?.tag !== follows.tag
         ? NO_JOBS
-        : production.services.flatMap((service) => {
-            const latest = service.deploy?.latest;
-            return latest !== undefined && latest.cause === "release" && latest.ref === follows.tag
-              ? [{ service: service.hostname, job: latest }]
-              : [];
-          }),
+        : (production.releaseJobs ?? []).flatMap((job) =>
+            job.kind === "deploy" && job.service !== null ? [{ service: job.service, job }] : [],
+          ),
     [follows.tag, production],
   );
   // Until HQ's navigation carries a job, the press's own answer says where it stands.
@@ -950,6 +950,7 @@ export function useReleaseSheetData({
                     reason: job.reason,
                     processId: job.processId,
                     appVersionId: job.appVersionId,
+                    job: job.job ?? undefined,
                   },
                 ]
               : [],
@@ -969,6 +970,9 @@ export function useReleaseSheetData({
           endedAt: job.endedAt,
           processId: job.processId,
           appVersionId: job.appVersionId,
+          job: job.id,
+          ...(job.zerops === undefined ? {} : { zerops: job.zerops }),
+          serviceId: production?.services.find((each) => each.hostname === service)?.serviceId,
         })),
         ...answered
           .filter((job) => !jobs.some((streamed) => streamed.service === job.service))
@@ -980,10 +984,11 @@ export function useReleaseSheetData({
             endedAt: null,
             processId: job.processId,
             appVersionId: job.appVersionId,
+            ...(job.job === undefined ? {} : { job: job.job }),
           })),
       ],
     }),
-    [answered, follows.tag, jobs, production?.releaseCreations],
+    [answered, follows.tag, jobs, production?.releaseCreations, production?.services],
   );
 
   return {
@@ -998,6 +1003,10 @@ export function useReleaseSheetData({
     onRetryServicePlan: plan.again,
     progress,
     steps: rolloutStepsOf(production?.release, follows.tag),
+    // Its failed step's way out, read as production's Work page reads it (`useReleaseWayOut`).
+    wayOut,
+    rollout: production?.release?.tag === follows.tag ? production.release.id : undefined,
+    zeropsProject: production?.target.kind === "zerops" ? production.target.projectId : undefined,
     started: releaseStarted({ tagged: follows.tagged, pressedAt, viewer, personOf }),
     logOf: (service: string) => {
       const job = jobs.find((entry) => entry.service === service)?.job;
@@ -1112,6 +1121,7 @@ const NO_ANSWERED: ReadonlyArray<{
   readonly reason: string | null;
   readonly processId: string | null;
   readonly appVersionId: string | null | undefined;
+  readonly job: string | undefined;
 }> = [];
 const NO_SERVICES: ReadonlyArray<never> = [];
 

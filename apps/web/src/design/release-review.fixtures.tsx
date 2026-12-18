@@ -27,6 +27,7 @@ import {
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
 import { ReleaseLookContext } from "~/components/zerops/review/ReleaseCard";
+import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
 import { Text } from "~/components/ui/text";
 import { organizationEvidence } from "./add-mate.fixtures";
@@ -672,6 +673,70 @@ const hqSteps = (
     return { name, state, at: dated ? at : null };
   });
 
+/** A release stopped at api's build, as the failed-build states share it. */
+const FAILED_API = {
+  kind: "failed",
+  detail: "The deploy of api failed",
+  services: ["api"],
+  at: minutesAgo(1),
+} as const;
+const FAILED_STEPS = {
+  steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(1)),
+  onReviewNew: noop,
+  rollout: "157",
+  zeropsProject: "project-production",
+} satisfies Partial<ReleaseProps>;
+/** What production's way out reads (`useReleaseWayOut`): HQ's `cause` of api's job, its key now. */
+const wayOutOf = (
+  cause: string | undefined,
+  options: {
+    readonly job?: string;
+    readonly running?: boolean;
+    readonly keyInvalid?: boolean;
+  } = {},
+): ReleaseWayOut => {
+  const job = options.job ?? "1570";
+  return {
+    facts: {
+      production: true,
+      inFlight: undefined,
+      releasing: false,
+      deploying: false,
+      notCreated: false,
+      key: { keyHeld: true, keyInvalid: options.keyInvalid === true, mayKeep: true },
+      problems:
+        cause === undefined
+          ? []
+          : [
+              {
+                code: cause,
+                what: "",
+                where: { appId: "app-fernwood", operationId: `deploy:${job}` },
+                rule: { source: "hq", code: cause },
+                next: { actor: "person", action: "" },
+              },
+            ],
+      job,
+      again: { label: "v0.1.57" },
+      tag: "v0.1.57",
+      mayRunAgain: true,
+      runAgainHeld: undefined,
+    },
+    finding: cause,
+    runAgain: {
+      service: "api",
+      running: options.running === true,
+      refused: null,
+      onRunAgain: noop,
+    },
+  };
+};
+/** The log the sheet opens for api's job, at its Zerops process (`deployLogTarget`). */
+const API_LOG = () => ({
+  projectId: "project-production",
+  target: { jobId: "1570", processId: "process-1570", appVersionId: null },
+});
+
 const RUNNING_JOBS = [job57("app", "building"), job57("api", "queued")];
 const FAILED_JOBS = [
   job57("app", "failed", {
@@ -1128,6 +1193,7 @@ const RELEASE_SHEETS = [
           deploys: KEY_DEPLOYS,
         },
         keyRenewal: { run: { kind: "none" }, onRenew: noop },
+        wayOut: wayOutOf(undefined, { keyInvalid: true }),
       },
     },
   },
@@ -1157,6 +1223,7 @@ const RELEASE_SHEETS = [
         steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(40)),
         environmentName: KEY_ENVIRONMENT,
         keyRenewal: { run: { kind: "none" }, onRenew: noop },
+        wayOut: wayOutOf(undefined, { keyInvalid: true }),
         progress: {
           creation: undefined,
           deploys: [
@@ -1269,6 +1336,116 @@ const RELEASE_SHEETS = [
         steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(2)),
         progress: progressOfJobs(FAILED_JOBS),
         onReviewNew: noop,
+      },
+    },
+  },
+  {
+    // Zerops paused new builds: the build never started, so Run again leads and no Mate is asked;
+    // Copy details holds the record for support, Zerops' answer included.
+    id: "release-build-paused",
+    props: {
+      outcome: FAILED_API,
+      press: { kind: "done" },
+      over: {
+        ...FAILED_STEPS,
+        wayOut: wayOutOf("deploy_not_built"),
+        // Its job has a version and no process: `deployLogTarget` gives it no log to open.
+        logOf: () => undefined,
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("api", "failed", {
+              reason: "Zerops paused new builds, so this one didn't start; Run again builds it",
+              job: "1570",
+              serviceId: "service-api",
+              appVersionId: "version-1570",
+              zerops: {
+                words: null,
+                status: 503,
+                error: { code: "createProcessPaused" },
+                request: { method: "PUT", path: "/app-version/version-1570/build-and-deploy" },
+              },
+              at: minutesAgo(3),
+              endedAt: minutesAgo(1),
+            }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    // The build failed in the code: the reader's own Mate first, its log, Run again quiet.
+    id: "release-build-failed-code",
+    props: {
+      outcome: FAILED_API,
+      press: { kind: "done" },
+      over: {
+        ...FAILED_STEPS,
+        wayOut: wayOutOf("deploy_failed"),
+        logOf: API_LOG,
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("api", "failed", {
+              reason: 'Command "npm run build" failed with exit code 1',
+              job: "1570",
+              serviceId: "service-api",
+              appVersionId: "version-1570",
+              processId: "process-1570",
+              at: minutesAgo(3),
+              endedAt: minutesAgo(1),
+            }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    // A Run again of a paused build that then failed in the code: the release reads the Run
+    // again's own job, its reason and its handles, never the first failure's.
+    id: "release-run-again-failed",
+    props: {
+      outcome: FAILED_API,
+      press: { kind: "done" },
+      over: {
+        ...FAILED_STEPS,
+        rollout: "157",
+        wayOut: wayOutOf("deploy_failed", { job: "1574" }),
+        logOf: API_LOG,
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("api", "failed", {
+              reason: 'Command "npm ci" failed with exit code 1',
+              job: "1574",
+              serviceId: "service-api",
+              appVersionId: "version-1574",
+              processId: "process-1574",
+              at: minutesAgo(2),
+              endedAt: secondsAgo(20),
+            }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: "release-build-paused-running",
+    props: {
+      outcome: FAILED_API,
+      press: { kind: "done" },
+      over: {
+        ...FAILED_STEPS,
+        wayOut: wayOutOf("deploy_not_built", { running: true }),
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("api", "failed", {
+              reason: "Zerops paused new builds, so this one didn't start; Run again builds it",
+              endedAt: minutesAgo(1),
+            }),
+          ],
+        },
       },
     },
   },

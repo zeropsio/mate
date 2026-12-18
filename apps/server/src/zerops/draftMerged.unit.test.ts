@@ -14,6 +14,7 @@ import { hostEvent } from "../engine/testing/pump/hostHarness.ts";
 import {
   MAIN_PREVIEW_BOUND_MS,
   boundNote,
+  followedMergesOf,
   mainPreviewVerdict,
   mergedDraftOf,
   settledNote,
@@ -198,6 +199,35 @@ it("RH-MERGEDMAIN: A merged Draft's main's previews run it once each one's activ
   assert.deepStrictEqual(
     table.map(({ runs }) => mainPreviewVerdict(draft, heads, runs).kind),
     table.map(({ kind }) => kind),
+  );
+});
+
+// witness: apps/server/src/zerops/draftMerged.logic.ts | repo.stageHead !== undefined && repo.stageHead !== repo.mainHead ? [repo.name] : [], → [],
+it("RH-HELDSTAGE: A merged Draft's wake waits only on the main's previews that follow main: a repository whose stage HQ holds on another commit or on none is not waited on, and one HQ names no stage for or holds on main's head is; breaks: the conversation that handed the Draft over waits half an hour for a stage its Mate holds", () => {
+  const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
+  assert.isDefined(draft);
+  if (draft === undefined) return;
+  const repos = (api: string | null | undefined, web: string | null | undefined) =>
+    [
+      { name: "api", mainHead: sha("c"), ...(api === undefined ? {} : { stageHead: api }) },
+      { name: "web", mainHead: sha("c"), ...(web === undefined ? {} : { stageHead: web }) },
+    ] as HqMateState["repos"];
+  const waited = (api: string | null | undefined, web: string | null | undefined) => [
+    ...followedMergesOf(draft, repos(api, web)).merges.keys(),
+  ];
+  assert.deepStrictEqual(
+    {
+      noStage: waited(undefined, undefined),
+      following: waited(sha("c"), undefined),
+      heldOnOld: waited(sha("b"), sha("c")),
+      heldOnNone: waited(null, null),
+    },
+    { noStage: ["api", "web"], following: ["api", "web"], heldOnOld: ["web"], heldOnNone: [] },
+  );
+  const runs = [main("devapi", sha("c"), "running", "other")];
+  assert.strictEqual(
+    mainPreviewVerdict(followedMergesOf(draft, repos(null, null)), new Map(), runs).kind,
+    "none",
   );
 });
 

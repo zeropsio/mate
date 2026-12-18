@@ -156,10 +156,10 @@ it("ZV-ACT-HEADMOVED: A change press HQ refuses with conflict (head_moved) is sa
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | main_moved: "Other work reached main since its check. It is checked again before it merges.", → main_moved_unsaid: "Other work reached main since its check. It is checked again before it merges.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | main_moved: "Main moved since its Preview was built. Update its Preview first.", → main_moved_unsaid: "Main moved since its Preview was built. Update its Preview first.",
 it("ZV-ACT-MAINMOVED: A change press HQ refuses with conflict (main_moved) is said in its words; breaks: the card says HQ refused the request with HQ's bare code main_moved", () => {
   expect(said("conflict", "main_moved")).toBe(
-    "Other work reached main since its check. It is checked again before it merges.",
+    "Main moved since its Preview was built. Update its Preview first.",
   );
 });
 
@@ -376,4 +376,12 @@ it("ZV-ACT-UNWORDED: A code or reason this build has no words for (a newer HQ's)
   expect(
     hqRefusalWords({ code: "conflict", reason: "a_newer_reason", unworded: "HQ said so." }),
   ).toBe("HQ said so.");
+});
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts |   stage_follows: "Main's preview already follows main, so there is nothing to update.", →   stage_follows_unsaid: "Main's preview already follows main, so there is nothing to update.",
+it("ZV-ACT-STAGE: A Hold or Update of a Mate's main's preview HQ refuses (mate_cannot_hold_stage, stage_follows) is said in its words; breaks: the Mate's menu says HQ refused the request with HQ's bare code", () => {
+  expect([said("conflict", "mate_cannot_hold_stage"), said("conflict", "stage_follows")]).toEqual([
+    "This Mate's computer cannot hold main's preview yet: update the Mate, then hold it again.",
+    "Main's preview already follows main, so there is nothing to update.",
+  ]);
 });

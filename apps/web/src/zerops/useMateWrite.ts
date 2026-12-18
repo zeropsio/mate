@@ -43,7 +43,6 @@ import {
   useZeropsReleaseEnded,
 } from "./useZeropsChangeLandedEvents";
 import { useVaultTurnNotes } from "./vaultTurnNotes";
-import { useMcpTurnNotes } from "./mcpTurnNotes";
 import { useAddressTurnNotes } from "./addressTurnNotes";
 
 /** Writing to a Mate, in the person's words: its name is whose wait it is. */
@@ -84,7 +83,6 @@ export function useMateWrite(
     threadKey,
     useMemo(() => (detail === undefined ? undefined : agentLastSpokeAt(detail.messages)), [detail]),
   );
-  const mcpTurn = useMcpTurnNotes(environmentId);
   const addressTurn = useAddressTurnNotes(environmentId, threadKey);
   // A parked Mate's cached conversation reads before its link is up: the send waits for it.
   const startTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
@@ -118,7 +116,6 @@ export function useMateWrite(
         ...agentTurnNotes(landed, spokeAt),
         ...productionTurnNotes(production, spokeAt, releasesEnded),
         ...addressTurn.lines,
-        ...mcpTurn.lines,
       ],
       vaultTurn.changes,
     );
@@ -141,7 +138,6 @@ export function useMateWrite(
         }).then((result) => {
           if (result._tag === "Success") {
             vaultTurn.told(toldVault);
-            mcpTurn.told(notes);
             addressTurn.told(notes);
           }
           return result;

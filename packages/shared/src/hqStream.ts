@@ -1,6 +1,7 @@
 import { MateHealth, ZeropsUserId } from "@t3tools/contracts";
 import { MateAttention as HqAttentionValue } from "@t3tools/contracts";
 import { HqProblem } from "./hqProblems.ts";
+import { HqZeropsAnswer } from "./hqOperationFailure.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -459,6 +460,28 @@ export const HqMateOpenWork = Schema.Struct({
 });
 export type HqMateOpenWork = typeof HqMateOpenWork.Type;
 
+/**
+ * A Mate's stage, its main's preview, as navigation carries it while the Mate is placed in an
+ * application (HQ spec/structure.md, Stage): whether it follows `main`, who held it and when, what
+ * the reader may press (`hold`, `follow`, `update`), and each repository's commit HQ names
+ * (`target`: `main`'s head while following, an Update's commit or null while held) with `behind`,
+ * HQ's one verdict that the held stage runs other than `main`'s head.
+ */
+export const HqMateStage = Schema.Struct({
+  follows: Schema.Boolean,
+  setBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  setAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  may: Schema.Array(Schema.String),
+  repos: Schema.Array(
+    Schema.Struct({
+      repo: Schema.String,
+      target: Schema.NullOr(Schema.String),
+      behind: Schema.Boolean,
+    }),
+  ),
+});
+export type HqMateStage = typeof HqMateStage.Type;
+
 export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
@@ -493,6 +516,8 @@ export const HqNavigationMate = Schema.Struct({
    * HQ adds later reads as none of these, never as an undecodable navigation.
    */
   state: Schema.optionalKey(Schema.String),
+  /** Its stage (`HqMateStage`); absent from an HQ that names none, and for a Mate in no application. */
+  stage: Schema.optionalKey(HqMateStage),
 });
 export type HqNavigationMate = typeof HqNavigationMate.Type;
 /** Bounded environment jobs, retaining the latest live job for each service too. */
@@ -530,6 +555,12 @@ export const HqNavigationJob = Schema.Struct({
    * on every other job, and on one that ended before HQ said it.
    */
   deployKey: Schema.optionalKey(Schema.Literals(["missing", "dead", "widened"])),
+  /**
+   * Zerops' own answer to one of the job's asks where Zerops gave a code (a refusal, a 429 or a
+   * 5xx), from the moment HQ heard it: for a person and support to read, never to decide on.
+   * Absent on every other job.
+   */
+  zerops: Schema.optionalKey(HqZeropsAnswer),
   sourceArchiveBytes: HqDeployOutcome.fields.sourceArchiveBytes,
   /** The platform's version and job it is followed by: its log. */
   appVersionId: Schema.NullOr(Schema.String),
