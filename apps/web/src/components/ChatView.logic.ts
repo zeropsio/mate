@@ -3,13 +3,6 @@ import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/error
 import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { SentAsk } from "@t3tools/client-runtime/data";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
-import {
-  fileLabel,
-  messageFiles,
-  messagePictures,
-  PICTURE_EMPTY_NOTE,
-  splitPictureText,
-} from "@t3tools/shared/composerPictures";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { accountMemory } from "../zerops/accountMemory";
 import { continueTooLate } from "../zerops/sendRefusal";
@@ -49,15 +42,10 @@ import {
 import type { ComposerImageAttachment, DraftThreadState } from "../composerDraftStore";
 import * as Schema from "effect/Schema";
 import {
-  INLINE_PICTURE_PLACEHOLDER,
   reconcileInlinePicturePlaceholders,
   stripInlinePicturePlaceholders,
 } from "../lib/composerPictures";
-import {
-  INLINE_FILE_PLACEHOLDER,
-  reconcileInlineFilePlaceholders,
-  stripInlineFilePlaceholders,
-} from "../lib/composerFiles";
+import { reconcileInlineFilePlaceholders, stripInlineFilePlaceholders } from "../lib/composerFiles";
 import {
   filterTerminalContextsWithText,
   stripInlineTerminalContextPlaceholders,
@@ -1313,57 +1301,6 @@ export function turnSendAsk(input: {
 }
 
 /**
- * A picture or file a taken-back message carried, to be read again and attached anew: a stored
- * attachment is its message's, and a send claims only fresh uploads.
- */
-export interface AttachmentBack {
-  readonly kind: "picture" | "file";
-  readonly name: string;
-  readonly mimeType: string;
-  readonly resource: {
-    readonly _tag: "attachment";
-    readonly attachmentId: string;
-    readonly fileName: string;
-    readonly mimeType: string;
-    readonly occurrenceId?: string;
-  };
-}
-
-/** A message whose words go back to this composer, with what it carried to attach anew. */
-export interface WordsBackHere {
-  readonly back: Pick<EngineWordsBack, "text" | "attachments">;
-  /** Its pictures and files in the order it carried them; a picture's kept original stays with it. */
-  readonly attachments: ReadonlyArray<AttachmentBack>;
-}
-
-function attachmentsBackOf(back: Pick<EngineWordsBack, "text" | "attachments">): AttachmentBack[] {
-  const known = back.attachments.flatMap((attachment) =>
-    attachment.type === "image" || attachment.type === "file" ? [attachment] : [],
-  );
-  const originals = new Set(
-    messagePictures(back.text, known).flatMap((picture) =>
-      picture.original === null ? [] : [picture.original],
-    ),
-  );
-  return known
-    .filter((attachment) => !originals.has(attachment))
-    .map((attachment) => ({
-      kind: attachment.type === "image" ? "picture" : "file",
-      name: attachment.name,
-      mimeType: attachment.mimeType,
-      resource: {
-        _tag: "attachment",
-        attachmentId: attachment.id,
-        fileName: attachment.name,
-        mimeType: attachment.mimeType,
-        ...(attachment.type === "image" && attachment.asset !== undefined
-          ? { occurrenceId: attachment.asset.id }
-          : {}),
-      },
-    }));
-}
-
-/**
  * The messages whose words go back to this composer (`engineWordsBack`, oldest first): each
  * one taken back from here, and a send admission refused only while the composer holds nothing.
  * The sets say which messages are this composer's; each is taken once. `aim`: the Draft the
@@ -1376,61 +1313,23 @@ export function wordsBackHere(input: {
   readonly takenBackHere: Set<string>;
   readonly sentHere: Set<string>;
 }): {
-  readonly items: ReadonlyArray<WordsBackHere>;
+  readonly items: ReadonlyArray<EngineWordsBack>;
   readonly withdrawn: boolean;
   readonly aim?: EngineWordsBack["about"] | null;
 } | null {
   let holds = input.composerHolds;
   let withdrawn = false;
   let aim: EngineWordsBack["about"] | null | undefined;
-  const items: WordsBackHere[] = [];
+  const items: EngineWordsBack[] = [];
   for (const back of input.back) {
     if (back.withdrawn) {
       if (!input.takenBackHere.delete(back.messageId)) continue;
       withdrawn = true;
       aim = back.about ?? null;
     } else if (!input.sentHere.delete(back.messageId) || holds) continue;
-    items.push({ back, attachments: attachmentsBackOf(back) });
+    items.push(back);
     holds = true;
   }
   if (items.length === 0) return null;
   return { items, withdrawn, ...(aim === undefined ? {} : { aim }) };
-}
-
-/**
- * The composer's words for messages that went back to it, oldest first: each picture and file
- * that came back sits where the send wrote its label, and one that could not come back leaves its
- * label with it; a picture's notes stay as words. `landed` holds the attachment ids that came back.
- */
-export function composerWordsBack(
-  items: ReadonlyArray<WordsBackHere>,
-  landed: ReadonlySet<string>,
-): string {
-  return items
-    .map(({ back }) => {
-      const known = back.attachments.flatMap((attachment) =>
-        attachment.type === "image" || attachment.type === "file" ? [attachment] : [],
-      );
-      const pictures = messagePictures(back.text, known);
-      const files = messageFiles(back.text, known);
-      return splitPictureText(back.text, pictures.length)
-        .flatMap((segment) => {
-          if (segment.kind === "picture") {
-            const image = pictures[segment.n - 1]?.image;
-            return [
-              ...(image !== undefined && landed.has(image.id) ? [INLINE_PICTURE_PLACEHOLDER] : []),
-              ...segment.notes.filter((note) => note !== PICTURE_EMPTY_NOTE),
-            ];
-          }
-          return segment.text.split("\n").flatMap((line) => {
-            const file = files.find((entry) => entry.placed && fileLabel(entry.n) === line);
-            if (file === undefined) return [line];
-            return landed.has(file.file.id) ? [INLINE_FILE_PLACEHOLDER] : [];
-          });
-        })
-        .join("\n")
-        .trim();
-    })
-    .filter((words) => words.length > 0)
-    .join("\n\n");
 }

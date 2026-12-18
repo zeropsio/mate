@@ -107,6 +107,8 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
+import { collapseExpandedComposerCursor } from "../composer-logic";
+import { putWordsBack, takenBackIn } from "../composerWordsBack";
 import {
   createMessageAttachmentPreviewProjector,
   derivePhase,
@@ -264,7 +266,7 @@ import {
 } from "./PersistentThreadTerminals";
 import { XIcon } from "lucide-react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { cn, randomUUID } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { getProviderModelCapabilities } from "../providerModels";
@@ -344,8 +346,6 @@ import {
 } from "../state/entities";
 import { environmentShell } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
-import { StoredAttachmentsReader } from "~/assets/MateImages";
-import { oneOrMany } from "@t3tools/shared/listWords";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { useMatePersona } from "./persona/useMatePersonaAsk";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
@@ -447,9 +447,7 @@ import {
   shouldWriteThreadErrorToCurrentServerThread,
   startNewThreadForProject,
   shouldRefocusComposerOnWindowFocus,
-  composerWordsBack,
   wordsBackHere,
-  type WordsBackHere,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
 import { conversationIsIn } from "./chat/workspaceSnapshotRefresh.logic";
@@ -820,13 +818,7 @@ function ConversationView(props: ChatViewProps) {
     const draft = store.getComposerDraft(composerDraftTarget);
     return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
   });
-  // The store's setters never change: read once, not subscribed.
-  const {
-    setPrompt: setComposerDraftPrompt,
-    aimComposer: aimComposerAt,
-    clearComposerAim,
-    getComposerDraft,
-  } = useComposerDraftStore.getState();
+  const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
@@ -2186,169 +2178,44 @@ function ConversationView(props: ChatViewProps) {
   // The engine answers a send before admission does: a message sent from here that admission
   // then refused goes back into the composer, as a refused send always did, unless the person has
   // started writing something else there. A message taken back from here (Take it back, or the
-  // Stop that takes back the words still waiting) goes back after whatever is there, oldest first.
+  // Stop that takes back the words still waiting) goes back after whatever is there, oldest first,
+  // into its conversation's draft with what it carried (`putWordsBack`).
   const sentHereRef = useRef(new Set<string>());
-  const takenBackHereRef = useRef(new Set<string>());
-  // What those messages carried, read again from the Mate they were sent to and attached anew
-  // (`StoredAttachmentsReader`). Their words wait with them, so the composer gets each message whole
-  // and in order, and a send waits for them (`holdSendUntil`). They belong to their conversation:
-  // left before they are read, its words go back to its draft and its attachments are named lost.
-  const [restoring, setRestoring] = useState<{
-    readonly key: string;
-    readonly from: NonNullable<typeof activeThreadRef>;
-    readonly target: typeof composerDraftTarget;
-    readonly items: ReadonlyArray<WordsBackHere>;
-    readonly settle: () => void;
-  } | null>(null);
-  type Conversation = NonNullable<typeof activeThreadRef>;
   const conversationKey =
     activeThreadRef === null
       ? null
       : `${activeThreadRef.environmentId}:${activeThreadRef.threadId}`;
-  const attachmentsLost = useEffectEvent(
-    (threadId: Conversation["threadId"], names: ReadonlyArray<string>) => {
-      if (names.length > 0)
-        setThreadError(
-          threadId,
-          `${names.join(", ")} could not come back with the words: attach ${oneOrMany(names.length, "it", "them")} again.`,
-        );
-    },
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a restoration is its conversation's: leaving it ends the read and puts the words back into that conversation's draft
-  useEffect(() => {
-    if (restoring === null || restoring.key === conversationKey) return;
-    const words = composerWordsBack(restoring.items, new Set());
-    const held = getComposerDraft(restoring.target)?.prompt ?? "";
-    setComposerDraftPrompt(
-      restoring.target,
-      held.trim().length === 0 ? words : `${held.trimEnd()}\n\n${words}`,
-    );
-    attachmentsLost(
-      restoring.from.threadId,
-      restoring.items.flatMap((item) => item.attachments.map((attachment) => attachment.name)),
-    );
-    restoring.settle();
-    setRestoring(null);
-  }, [conversationKey, restoring, setComposerDraftPrompt]);
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
+    if (activeThreadRef === null || conversationKey === null) return;
     const here = wordsBackHere({
       composerHolds: promptRef.current.length > 0,
       back: wordsBack,
-      takenBackHere: takenBackHereRef.current,
+      takenBackHere: takenBackIn(conversationKey),
       sentHere: sentHereRef.current,
     });
     if (here === null) return;
     // The send it began is over: its message is gone, so nothing will acknowledge it.
     if (here.withdrawn) resetLocalDispatch();
-    // The newest message taken back decides where the composer is aimed, at no Draft included.
-    if (here.aim !== undefined) {
-      if (here.aim?.appId !== undefined)
-        aimComposerAt(composerDraftTarget, { ...here.aim, appId: here.aim.appId });
-      else clearComposerAim(composerDraftTarget);
-    }
-    if (here.items.every((item) => item.attachments.length === 0)) {
-      restoreQueuedMessagesRef.current([
-        {
-          prompt: composerWordsBack(here.items, new Set()),
-          images: [],
-          terminalContexts: [],
-          reviewComments: [],
-        },
-      ]);
-      return;
-    }
-    if (activeThreadRef === null || conversationKey === null) return;
-    let settle = () => {};
-    composerRef.current?.holdSendUntil(new Promise<void>((resolve) => (settle = resolve)));
-    const from = activeThreadRef;
-    setRestoring((held) =>
-      held !== null && held.key === conversationKey
-        ? {
-            ...held,
-            items: [...held.items, ...here.items],
-            settle: () => {
-              held.settle();
-              settle();
-            },
-          }
-        : {
-            key: conversationKey,
-            from,
-            target: composerDraftTarget,
-            items: here.items,
-            settle,
-          },
-    );
+    const prompt = putWordsBack({
+      target: composerDraftTarget,
+      environmentId: activeThreadRef.environmentId,
+      messages: here.items,
+      ...(here.aim === undefined ? {} : { aim: here.aim }),
+    });
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+      prompt,
+      detectTrigger: true,
+    });
   }, [
     activeThreadRef,
-    aimComposerAt,
-    clearComposerAim,
     composerDraftTarget,
     composerRef,
     conversationKey,
     wordsBack,
     resetLocalDispatch,
   ]);
-  const restoringAttachments = useMemo(
-    () => restoring?.items.flatMap((item) => item.attachments) ?? [],
-    [restoring],
-  );
-  const onAttachmentsBack = (files: ReadonlyArray<File | null>) => {
-    if (restoring === null) return;
-    const landed = new Set<string>();
-    const read = restoringAttachments.flatMap((attachment, index) => {
-      const file = files[index];
-      if (!file) return [];
-      landed.add(attachment.resource.attachmentId);
-      return [{ kind: attachment.kind, file }];
-    });
-    const images = read.flatMap(({ kind, file }) =>
-      kind === "picture"
-        ? [
-            {
-              type: "image" as const,
-              id: randomUUID(),
-              name: file.name,
-              mimeType: file.type,
-              sizeBytes: file.size,
-              previewUrl: URL.createObjectURL(file),
-              file,
-            },
-          ]
-        : [],
-    );
-    const attached = read.flatMap(({ kind, file }) =>
-      kind === "file"
-        ? [
-            {
-              type: "file" as const,
-              id: randomUUID(),
-              name: file.name,
-              mimeType: file.type,
-              sizeBytes: file.size,
-              file,
-              uploaded: null,
-            },
-          ]
-        : [],
-    );
-    restoreQueuedMessagesRef.current([
-      {
-        prompt: composerWordsBack(restoring.items, landed),
-        images,
-        files: attached,
-        terminalContexts: [],
-        reviewComments: [],
-      },
-    ]);
-    attachmentsLost(
-      restoring.from.threadId,
-      restoringAttachments.flatMap((attachment, index) => (files[index] ? [] : [attachment.name])),
-    );
-    restoring.settle();
-    setRestoring(null);
-  };
   const admission = agentAdmission({
     environmentId,
     operate: watching
@@ -2531,16 +2398,9 @@ function ConversationView(props: ChatViewProps) {
   const interruptContextRef = useRef({ activeThread, phase, setThreadError, afterTurn: false });
   interruptContextRef.current = { activeThread, phase, setThreadError, afterTurn: false };
   // Assigned once the composer queue helpers exist further down.
-  const restoreQueuedMessagesRef = useRef<
-    (
-      messages: ReadonlyArray<
-        Pick<
-          QueuedComposerMessage,
-          "prompt" | "images" | "files" | "terminalContexts" | "reviewComments" | "sendIds"
-        >
-      >,
-    ) => void
-  >(() => {});
+  const restoreQueuedMessagesRef = useRef<(messages: ReadonlyArray<QueuedComposerMessage>) => void>(
+    () => {},
+  );
   // The one Stop (`useStopConversation`): the turn and everything it started — its helpers, its
   // shells, the work it left running after it — whichever control or key pressed it.
   const stopConversation = useStopConversation();
@@ -2557,9 +2417,10 @@ function ConversationView(props: ChatViewProps) {
     );
     // The engine's Stop takes back the person's words still waiting behind the turn: they come
     // back here as the engine says so.
+    const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
     for (const message of activeThread.messages) {
       if ((message as { readonly heldRunId?: string }).heldRunId !== undefined)
-        takenBackHereRef.current.add(message.id);
+        takenBack.add(message.id);
     }
     const answer = await stopConversation({
       environmentId: activeThread.environmentId,
@@ -2576,12 +2437,13 @@ function ConversationView(props: ChatViewProps) {
    */
   const onWithdrawHeldMessage = async (messageId: string, runId: string) => {
     if (!activeThread) return;
-    takenBackHereRef.current.add(messageId);
+    const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
+    takenBack.add(messageId);
     const result = await withdrawMessage({
       environmentId: activeThread.environmentId,
       input: { threadId: activeThread.id, runId },
     });
-    if (result._tag === "Failure") takenBackHereRef.current.delete(messageId);
+    if (result._tag === "Failure") takenBack.delete(messageId);
   };
   const canInterruptRunningThread =
     buildRunningThreadTurnInterruptInput(activeThread, phase) !== null;
@@ -6119,14 +5981,6 @@ function ConversationView(props: ChatViewProps) {
                               onAction={openAgentAuthDialog}
                             />
                           </div>
-                          {restoring !== null && restoring.key === conversationKey ? (
-                            <StoredAttachmentsReader
-                              key={restoring.key}
-                              environmentId={restoring.from.environmentId}
-                              attachments={restoringAttachments}
-                              onRead={onAttachmentsBack}
-                            />
-                          ) : null}
                           {zeropsFooter === "held" ? (
                             <ComposerRoomHeld draft={zeropsHeldDraft} />
                           ) : colleagueReadOnly !== null ? (
