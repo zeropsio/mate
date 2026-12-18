@@ -56,6 +56,7 @@ const part = (
 });
 
 const ASLEEP = { mark: "asleep", words: "Asleep" } as const;
+const STOPPED = { mark: "stopped", words: "Stopped" } as const;
 const BUILDING = { mark: "busy", words: "Building" } as const;
 const WAKING = { mark: "busy", words: "Waking" } as const;
 const FAILED = { mark: "failed", words: "Didn’t build" } as const;
@@ -420,6 +421,16 @@ export default defineFlow(states, {
       process: ready,
       facts: facts({
         links: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", ASLEEP)),
+      }),
+    }),
+    // A worker-only Draft whose worker stopped: nothing to open wakes it, its tile starts it.
+    "try-draft-stopped": signedIn({
+      process: ready,
+      facts: facts({
+        links: inDraft({
+          ...part("worker", undefined, STOPPED),
+          start: { appId: "weather", number: 15 },
+        }),
       }),
     }),
     // Its first build: no usual time yet, a clock only; each part keeps its seat, none a link.

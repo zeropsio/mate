@@ -27,6 +27,7 @@ import {
   previewWakeView,
   wakeElapsed,
 } from "./mateBrowser.logic";
+import { copyStartView } from "../addresses/partMark.logic";
 
 const production: AppAddress = {
   key: "sprig.example",
@@ -330,4 +331,19 @@ it("MB6: The browser over the app ends when a press opens another page under it.
     if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
     else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   }
+});
+
+// witness: apps/web/src/components/zerops/addresses/partMark.logic.ts | : { mark: "busy", words: COPY_START_WORDS.starting }; → : { mark: "busy", words: COPY_START_WORDS.starting, action: COPY_START_WORDS.start };
+it("MB-START: A stopped part's tile reads Stopped with Start, Starting with no press while the start it sent has its time, and Didn't start with Start again once HQ refused it, its reason kept, or it is still stopped past the wait; breaks: a press sends the wake twice while it starts, or a refused start leaves the part with nothing to press", () => {
+  expect([
+    copyStartView({ kind: "none" }),
+    copyStartView({ kind: "sent", late: false }),
+    copyStartView({ kind: "sent", late: true }),
+    copyStartView({ kind: "refused", reason: "Mate is away." }),
+  ]).toEqual([
+    { mark: "stopped", words: "Stopped", action: "Start" },
+    { mark: "busy", words: "Starting" },
+    { mark: "stopped", words: "Didn't start", action: "Start" },
+    { mark: "stopped", words: "Didn't start", action: "Start", reason: "Mate is away." },
+  ]);
 });

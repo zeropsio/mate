@@ -773,3 +773,40 @@ it("ZV-PREVIEWOPENS: A change's Preview card opens the first part its copy opens
     undefined,
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | return run.state === "asleep" && run.address === undefined → return run.state === "asleep" && run.address === ""
+it("ZV-STOPPED: A Draft's dev copy part asleep with no address to open reads Stopped and offers its change's wake as its start, whether its processes or its pool were stopped; running it reads Running with no start, and a copy asleep with an address keeps Asleep, opening it wakes it; breaks: a worker-only Draft whose worker stopped reads Asleep with nothing to press, or a web copy asleep asks for a press its opening already makes", () => {
+  const dev = (state: HqRun["state"], address?: string) =>
+    decodeRun({
+      slot: "dev",
+      repo: "app",
+      part: "workerstage",
+      host: "webpool-17",
+      branch: "w12-worker-only",
+      change: 15,
+      role: "caller",
+      commit: null,
+      ...(address === undefined ? {} : { address }),
+      state,
+    });
+  const drawn = (run: HqRun) => {
+    const links = changeCardLinks(
+      { ...change, state: "open", open: openOf("dev", [run]) },
+      [run],
+      NO_ADDRESS_COMING,
+    );
+    return links.kind === "none"
+      ? "none"
+      : links.parts.map((part) => [part.mark, part.words, part.start, part.address === undefined]);
+  };
+  const start = { appId: change.appId, number: change.number };
+  expect([
+    drawn(dev("running")),
+    drawn(dev("asleep")),
+    drawn(dev("asleep", "https://webpool-17-a001-3000.prg1.zerops.app")),
+  ]).toEqual([
+    [["running", "Running", undefined, true]],
+    [["stopped", "Stopped", start, true]],
+    [["asleep", "Asleep", undefined, false]],
+  ]);
+});

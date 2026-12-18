@@ -54,6 +54,10 @@ export default {
     },
     { id: "try-draft-asleep", label: "Ready, its Draft's copy asleep: opening wakes it" },
     {
+      id: "try-draft-stopped",
+      label: "Ready, its Draft's worker-only copy stopped: Stopped with Start",
+    },
+    {
       id: "try-checking",
       label: "Accepted, its first build: each part in its seat, a clock and no meter",
     },

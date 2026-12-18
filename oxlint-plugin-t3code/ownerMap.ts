@@ -740,9 +740,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "preview wake",
     owner: [`${WEB}/components/zerops/mateBrowser/usePreviewWake.ts`],
-    answer: ["usePreviewWake"],
+    answer: ["usePreviewWake", "useCopyStart"],
     derive: [],
-    read: "`usePreviewWake` beside the Browser: it wakes an asleep preview once it is shown, read through `previewWakeView`",
+    read: "`usePreviewWake` beside the Browser: it wakes an asleep preview once it is shown, read through `previewWakeView`; `useCopyStart` on a stopped part's tile: its press sends the same wake, read through `copyStartView`",
   },
   {
     concept: "project access",

@@ -4,7 +4,7 @@ import {
   type ChangePlace,
 } from "@t3tools/client-runtime/zerops/changeSites";
 
-import { MoonIcon, XIcon } from "lucide-react";
+import { MoonIcon, PlayIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Card } from "~/components/ui/card";
@@ -20,7 +20,8 @@ import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { ADDRESS_LINK_WORDS, AddressRow, AddressTile } from "./AddressLink";
-import { PART_MARK, partTileWords, UNCHANGED_WORD } from "./partMark.logic";
+import { type CopyStartView, PART_MARK, partTileWords, UNCHANGED_WORD } from "./partMark.logic";
+import { useCopyStart } from "../mateBrowser/usePreviewWake";
 
 /**
  * How a part stands, in one 12 px seat whatever its state, so a tile never changes width with
@@ -217,6 +218,101 @@ function SiteTile({
 /** A part as its tile draws it: a change's says whether the change changed it. */
 type TilePart = ChangePart & { readonly changed?: boolean };
 
+/** A stopped part's press, after its words: Start, in the press's ink, with its play mark. */
+function StartAction({ view }: { readonly view: CopyStartView }) {
+  return view.action === undefined ? null : (
+    <Text
+      className="flex shrink-0 items-center gap-1 font-medium text-foreground"
+      render={<span />}
+      variant="meta"
+    >
+      <PlayIcon aria-hidden="true" className="size-3 fill-current" strokeWidth={0} />
+      {view.action}
+    </Text>
+  );
+}
+
+/** A refusal's reason on a stopped part's tile or row, else the press as it is. */
+function WithReason({
+  view,
+  children,
+}: {
+  readonly view: CopyStartView;
+  readonly children: ReactNode;
+}) {
+  if (view.reason === undefined) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="flex min-w-0" />}>{children}</TooltipTrigger>
+      <TooltipPopup>{view.reason}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
+ * A stopped part (`ChangePart.start`) as a tile: nothing to open wakes it, so the tile is its
+ * start, saying Stopped with Start; Starting while the start has its time; that it did not start,
+ * with Start again, once refused (HQ's reason in its tooltip) or still stopped past the wait.
+ */
+function StartTile({ part }: { readonly part: TilePart & Required<Pick<ChangePart, "start">> }) {
+  const { view, press } = useCopyStart(part.start);
+  const quiet = part.changed === false;
+  return (
+    <WithReason view={view}>
+      <AddressTile
+        address={undefined}
+        data-change-site={part.name}
+        data-mark={view.mark}
+        name={part.name}
+        onPress={press}
+        opens={view.action ?? view.words}
+        quiet={quiet}
+        tip={undefined}
+      >
+        <PartMark part={{ ...part, mark: view.mark }} />
+        <span className={cn("truncate text-body", quiet ? "text-muted-foreground" : "font-medium")}>
+          {part.name}
+        </span>
+        <TileWords saying={{ words: view.words, progress: undefined, clock: undefined }} />
+        <StartAction view={view} />
+      </AddressTile>
+    </WithReason>
+  );
+}
+
+/** A stopped part as a row of a change's sheet: its tile's words and press (`StartTile`). */
+function StartRow({ part }: { readonly part: TilePart & Required<Pick<ChangePart, "start">> }) {
+  const { view, press } = useCopyStart(part.start);
+  return (
+    <WithReason view={view}>
+      <AddressRow
+        address={undefined}
+        data-change-site={part.name}
+        data-mark={view.mark}
+        name={part.name}
+        onPress={press}
+        opens={view.action ?? view.words}
+      >
+        <PartMark part={{ ...part, mark: view.mark }} />
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="truncate font-medium text-body">{part.name}</span>
+          {part.changed === false ? (
+            <Text className="shrink-0" render={<span />} variant="meta">
+              {UNCHANGED_WORD}
+            </Text>
+          ) : null}
+        </span>
+        <TileWords saying={{ words: view.words, progress: undefined, clock: undefined }} />
+        <StartAction view={view} />
+      </AddressRow>
+    </WithReason>
+  );
+}
+
+/** A part that starts on a press: stopped, with nothing to open. */
+const startable = (part: TilePart): part is TilePart & Required<Pick<ChangePart, "start">> =>
+  part.start !== undefined && part.address === undefined;
+
 /** Parts as a row of tiles, wrapping as they come: a change's, or what a turn left running. */
 export function PartTiles({
   parts,
@@ -228,7 +324,13 @@ export function PartTiles({
   /** The surface itself says what they wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
 }) {
-  return parts.map((part) => <SiteTile key={part.key} part={part} place={place} said={said} />);
+  return parts.map((part) =>
+    startable(part) ? (
+      <StartTile key={part.key} part={part} />
+    ) : (
+      <SiteTile key={part.key} part={part} place={place} said={said} />
+    ),
+  );
 }
 
 /**
@@ -318,9 +420,13 @@ export function ChangePartRows({
       </Text>
       <Card>
         <List>
-          {parts.map((part) => (
-            <PartRow key={part.key} part={part} place={place} said={said} />
-          ))}
+          {parts.map((part) =>
+            startable(part) ? (
+              <StartRow key={part.key} part={part} />
+            ) : (
+              <PartRow key={part.key} part={part} place={place} said={said} />
+            ),
+          )}
         </List>
       </Card>
     </div>

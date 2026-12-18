@@ -112,6 +112,7 @@ const MAIN_PREVIEW_DOT: Readonly<Record<ChangePartMark, PlaceDot>> = {
   running: "running",
   busy: "releasing",
   asleep: "none",
+  stopped: "none",
   unknown: "unknown",
   failed: "failed",
 };

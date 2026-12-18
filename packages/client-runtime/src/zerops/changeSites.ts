@@ -26,8 +26,11 @@ import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 import { previewCheckRuns, previewFailureKept } from "./work/workStep.ts";
 
-/** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
-export type ChangePartMark = "running" | "asleep" | "busy" | "failed" | "unknown";
+/**
+ * How a part's run stands, as its mark draws it: serving, asleep (opening it wakes it), stopped
+ * (nothing to open wakes it: a press starts it), starting up, or not built.
+ */
+export type ChangePartMark = "running" | "asleep" | "stopped" | "busy" | "failed" | "unknown";
 
 /** A part's build as the platform runs it now: since when, and which of its steps it is on. */
 export interface PartBuild {
@@ -60,6 +63,11 @@ export interface ChangePart {
     readonly groupId: string;
     readonly mateProjectId?: string | undefined;
   };
+  /**
+   * The change whose wake starts it, while it is stopped (`copyRunStanding`): HQ's wake of a
+   * change's copy starts its stopped processes and wakes its pool (zcp `docs/spec-mate.md` §2.8f).
+   */
+  readonly start?: { readonly appId: string; readonly number: number };
 }
 
 /**
@@ -124,6 +132,8 @@ export const CHANGE_SITES_WORDS = {
   notCreated: "Not created",
   /** A held main's preview that runs an older main than main's head. */
   behindMain: "Behind main",
+  /** A change's copy part stopped with nothing to open that would wake it. */
+  stopped: "Stopped",
 } as const;
 
 const MARK: Readonly<
@@ -159,6 +169,19 @@ export interface RunStanding {
   readonly serves: boolean;
   /** It builds what is asked of it: a build, or still on an older main (the building mark). */
   readonly builds: boolean;
+}
+
+/**
+ * How a run of a change's copy stands: as any run, except that one asleep with no address has
+ * nothing a person opens to wake it (a worker-only copy, or a dev server stopped), so it reads
+ * stopped and its tile starts it. zcp's runs say `asleep` for a stopped pool and for stopped
+ * processes alike; the press that starts it does both, so the word holds for both.
+ */
+function copyRunStanding(run: HqRun): RunStanding {
+  const standing = runStanding(run, false);
+  return run.state === "asleep" && run.address === undefined
+    ? { ...standing, mark: "stopped", words: CHANGE_SITES_WORDS.stopped }
+    : standing;
 }
 
 /** How a run stands; one still on an older main (`olderMain`) is building what is asked of it. */
@@ -417,10 +440,16 @@ export function changeCardLinks(
   const build = change.previewBuild;
   const accepted = change.acceptedVersion?.number;
   const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
-  const tile = (run: HqRun, changed: boolean): CardPart => ({
-    ...runPart(run, runStanding(run, false), place, awaitsAddress),
-    changed,
-  });
+  const tile = (run: HqRun, changed: boolean): CardPart => {
+    const shown = runPart(run, copyRunStanding(run), place, awaitsAddress);
+    return {
+      ...shown,
+      ...(shown.mark === "stopped"
+        ? { start: { appId: change.appId, number: change.number } }
+        : {}),
+      changed,
+    };
+  };
   // The copy that runs now (HQ's `open`), every part of it: those with an address where any has one.
   const copy = (() => {
     const matched = change.open == null ? [] : openCopyRuns(change.open, runs);

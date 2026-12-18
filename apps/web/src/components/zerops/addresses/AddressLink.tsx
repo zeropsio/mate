@@ -157,6 +157,7 @@ export function AddressTile({
   words,
   held,
   quiet = false,
+  onPress,
   children,
   ...data
 }: {
@@ -166,9 +167,11 @@ export function AddressTile({
   readonly name: string;
   /**
    * What opening it beside the chat does, for its accessible name: opens beside, or wakes and
-   * opens; with nothing to open, how the part stands.
+   * opens; with nothing to open, how the part stands, or what its press does.
    */
   readonly opens: string;
+  /** With nothing to open, its one press where it has one: a stopped part's start. */
+  readonly onPress?: (() => void) | undefined;
   /** What its tooltip says while it opens: how the part stands and its host, never what a press does. */
   readonly tip: ReactNode;
   /** How its part stands, said before its ↗ while it opens. */
@@ -186,7 +189,8 @@ export function AddressTile({
         <Button
           aria-label={tileLabel(opens, name)}
           className="absolute inset-0 size-full"
-          disabled
+          disabled={onPress === undefined}
+          onClick={onPress}
           size="sm"
           variant="secondary"
         />
@@ -220,6 +224,7 @@ export function AddressRow({
   address,
   name,
   opens,
+  onPress,
   children,
   ...data
 }: {
@@ -227,8 +232,13 @@ export function AddressRow({
   readonly address: AddressToOpen | undefined;
   /** The part's name, for the presses' accessible names. */
   readonly name: string;
-  /** What opening it beside the chat does, for its accessible name: opens beside, or wakes and opens. */
+  /**
+   * What opening it beside the chat does, for its accessible name: opens beside, or wakes and
+   * opens; with nothing to open, what its press does.
+   */
   readonly opens: string;
+  /** With nothing to open, the row's one press where it has one: a stopped part's start. */
+  readonly onPress?: (() => void) | undefined;
   readonly children: ReactNode;
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
   const beside = useAddressOpening(address ?? NOWHERE);
@@ -237,7 +247,17 @@ export function AddressRow({
       className="relative grid h-10 min-w-0 grid-cols-[minmax(0,1fr)_--spacing(6)] items-center gap-2.5 ps-3.5 pe-2"
       {...data}
     >
-      {address === undefined || beside === null ? null : (
+      {address === undefined ? (
+        onPress === undefined ? null : (
+          <Button
+            aria-label={tileLabel(opens, name)}
+            className="absolute inset-0 size-full"
+            onClick={onPress}
+            size="sm"
+            variant="ghost"
+          />
+        )
+      ) : beside === null ? null : (
         <Button
           aria-label={tileLabel(opens, name)}
           className="absolute inset-0 size-full"
