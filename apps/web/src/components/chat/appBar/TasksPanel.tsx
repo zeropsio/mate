@@ -12,7 +12,13 @@ import {
   type MateBarRow,
   type MateTaskGroup,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { ChevronRightIcon, GitBranchIcon, SquareKanbanIcon, XIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  CircleCheckIcon,
+  GitBranchIcon,
+  SquareKanbanIcon,
+  XIcon,
+} from "lucide-react";
 import {
   createContext,
   use,
@@ -25,7 +31,7 @@ import {
 } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "~/components/ui/empty";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -227,7 +233,7 @@ export function TasksList({
   return (
     <div className="flex min-h-0 flex-auto flex-col">
       <div className="flex shrink-0 items-center gap-2 py-3 ps-5 pe-3">
-        <Text className="min-w-0 flex-1" id={titleId} render={<h2 />} truncate variant="headline">
+        <Text className="min-w-0 flex-1" id={titleId} render={<h2 />} truncate variant="title">
           {MATE_BAR_WORDS.tasksTitle}
         </Text>
         <Button
@@ -290,9 +296,15 @@ export function TasksList({
         ))}
         {groups.length === 0 ? (
           <Empty size="compact">
+            <EmptyMedia>
+              <CircleCheckIcon
+                aria-hidden="true"
+                className="size-12 text-muted-foreground"
+                strokeWidth={1.5}
+              />
+            </EmptyMedia>
             <EmptyHeader>
               <EmptyTitle>{MATE_BAR_WORDS.noTasks}</EmptyTitle>
-              <EmptyDescription>{MATE_BAR_WORDS.noTasksLine(mateName)}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : null}

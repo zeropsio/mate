@@ -731,9 +731,7 @@ export const MATE_BAR_WORDS = {
     merge: "Ready to merge",
     you: "Waiting for you",
   },
-  noTasks: "No open tasks",
-  noTasksLine: (mateName: string) =>
-    `Ask ${mateName} for a change in the chat. Its Draft shows up here for you to review.`,
+  noTasks: "Nothing to review",
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
