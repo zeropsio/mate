@@ -900,6 +900,12 @@ export function outsideProductionRefusalWords(refusal: {
 }
 
 /**
+ * Why a person may not create a project, as first run, Overview's New project and the New project
+ * page each say it: the one wording for a membership Zerops does not let create projects.
+ */
+export const ASK_TO_CREATE_PROJECTS = "Ask an Owner or Admin to let you create projects.";
+
+/**
  * What a control says beside a verb not offered (`hqOffer`): the refusal the person's Zerops roles
  * decide, or that it is not decided yet. Nothing for an offered one.
  */

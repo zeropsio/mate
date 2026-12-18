@@ -47,7 +47,7 @@ import { SidebarFirstRunHint } from "~/components/zerops/SidebarFirstRunHint";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { AppRouter } from "~/router";
-import { ASK_TO_CREATE_PROJECTS } from "~/zerops/addMateDoor";
+import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
 import "../index.css";
 import { HarnessAccess } from "./accessFixtures";
 import { beginHarnessPress, HarnessPressPage } from "./pressPage";

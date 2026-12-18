@@ -25,6 +25,7 @@ open; `found` — "ka" typed there; `ticked` — the first found given Full; `ro
  * Fixtures only. Nothing here ships — `design-newproject.html` is not `index.html`, and no route
  * imports this module.
  */
+import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -187,7 +188,7 @@ function Harness() {
                 closed:
                   STATE === "closed"
                     ? {
-                        reason: "Only owners and admins can create projects",
+                        reason: ASK_TO_CREATE_PROJECTS,
                         browse: () => undefined,
                       }
                     : undefined,

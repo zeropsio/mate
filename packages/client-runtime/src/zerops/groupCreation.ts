@@ -19,7 +19,7 @@
 
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 
-import { hqOfferWords } from "./hq/refusals.ts";
+import { ASK_TO_CREATE_PROJECTS, hqOfferWords } from "./hq/refusals.ts";
 
 /** A verb is either offered, or refused in words that name who can do it. */
 type GroupVerb = { readonly offered: true } | { readonly offered: false; readonly reason: string };
@@ -37,8 +37,9 @@ export function resolveAddProjectVerb(input: { readonly offer: HqOfferState }): 
     return {
       offered: false,
       reason:
-        input.offer.reason === "not_structure_writer"
-          ? ONLY_ADMINS_ADD_A_PROJECT
+        input.offer.reason === "not_structure_writer" ||
+        input.offer.reason === "cannot_create_projects"
+          ? ASK_TO_CREATE_PROJECTS
           : hqOfferWords(input.offer),
     };
   }
@@ -47,6 +48,3 @@ export function resolveAddProjectVerb(input: { readonly offer: HqOfferState }): 
     reason: hqOfferWords(input.offer),
   };
 }
-
-/** The one line a member sees in place of the verb. */
-const ONLY_ADMINS_ADD_A_PROJECT = "Only owners and admins can create projects";

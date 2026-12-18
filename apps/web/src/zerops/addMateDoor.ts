@@ -3,6 +3,7 @@
  * refused door is disabled. The Add a Mate offer and the New project capability decide who may act.
  */
 import { roleOffers } from "@t3tools/client-runtime/data";
+import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { ProjectReach } from "@t3tools/shared/zeropsRoles";
 import { useCallback } from "react";
@@ -11,7 +12,6 @@ import { useAddMateOffer, useHqStructure } from "./useHqOffers";
 import { usePlatformCapabilities } from "./usePlatformCapabilities";
 
 export const ASK_TO_ADD_MATES = "Ask an Owner or Admin to let you add Mates.";
-export const ASK_TO_CREATE_PROJECTS = "Ask an Owner or Admin to let you create projects.";
 
 export type AddMateDoor =
   | { readonly kind: "offered" }

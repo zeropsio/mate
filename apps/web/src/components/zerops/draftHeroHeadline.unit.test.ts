@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import draftHeadline, { draftHeadlineProject } from "../../design/draft-headline.flow";
 import { stateElement } from "../../design/mount";
-import { ASK_TO_CREATE_PROJECTS } from "../../zerops/addMateDoor";
+import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
 
 // witness: apps/web/src/components/chat/DraftHeroHeadline.tsx | (questionNamesProject && onNewProject !== undefined)); → questionNamesProject);
 it("MN359: A named project is plain text in the draft headline when New project is refused", () => {

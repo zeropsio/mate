@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 import { mateDeletionOf, mateGoing, type MateDeletion } from "@t3tools/client-runtime/data";
 import { HqOperation } from "@t3tools/client-runtime/data/fixtures";
-import { ASK_TO_CREATE_PROJECTS } from "../../zerops/addMateDoor.ts";
+import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
 import {
   menuEmptyOffer,
   rowMarks,
