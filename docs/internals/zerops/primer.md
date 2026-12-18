@@ -11,14 +11,22 @@
 - An **application** groups related repositories and environments in HQ.
 - An **environment** is a place an application's code runs. A Mate is for development, **stage**
   follows merged work, and **production** runs a release.
+- A change's **affected parts** are the parts it changes (those its Mate states at handover; with
+  none, every part of each repository it touches) and every part whose values (its setups' run and
+  build environment, its vault values) point at an affected part, repeated until none joins, in any
+  repository. An affected part the change does not change is a **caller**; it runs `main`'s code.
+  The Draft's dev copies and the change's previews serve the same affected parts.
 - A change's **preview** runs its latest accepted version in services of the change's own in its
-  Mate's project, one for each part it touches and one for each **caller**, a part of a repository
-  it does not touch that calls a touched part and comes along at `main`. It reaches every other part at
-  that part's **main's preview**, the part's stage, which runs only `main`. Accept starts the
-  **Preview build**; newer work stops the preview until the next Accept, and Merge or Drop deletes
-  it. A change's **Open** is the one place that runs its code now: its Draft's dev copy before
-  Accept and after newer work, its preview after a passing Accept, its main's previews once they
-  have rebuilt with its merge, Production once released; none while that place builds.
+  Mate's project, one for each affected part. It reaches every other part at that part's **main's
+  preview**, the part's stage, which runs only `main`. Only Accept builds the preview, and its
+  build is the change's check; taking an Accept's build ends the change's dev copies, newer work
+  runs in a new one and stops the preview until the next Accept, and Merge or Drop deletes it.
+- A change's **entry parts** are its affected parts that serve HTTP and that no other affected
+  part's values point at: the parts a person opens it through. They differ from the application's
+  front door, below. A change's **Open** is the one place that runs its code now, at its first entry
+  part: its Draft's dev copy before Accept and after newer work, its preview after a passing
+  Accept; none once it is merged or closed, and none while that place builds. Main's previews show
+  only at the Mate's level.
 - **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Drafts, its
   changes' previews and its main's previews. Work moves Dev → Stage → Production.
 - A **dev pool** is the Zerops Swarm service a part's development runs in, beside the part's stage.
