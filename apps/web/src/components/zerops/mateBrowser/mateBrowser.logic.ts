@@ -4,7 +4,12 @@ import type {
   PreviewSleep,
   VersionsFrom,
 } from "@t3tools/client-runtime/data/projections/place";
-import { addressAt, addressAtUrl, firstAddress } from "@t3tools/client-runtime/zerops/addressFirst";
+import {
+  addressAt,
+  addressAtUrl,
+  firstAddress,
+  type AddressCopy,
+} from "@t3tools/client-runtime/zerops/addressFirst";
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
@@ -77,6 +82,22 @@ export type BrowserView =
   | { readonly kind: "pick" }
   | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
 
+/**
+ * The Draft copy a link named when it opened the browser (`linkOpening`): its change and, for a
+ * pooled copy, that copy's acquisition. A switch shows an address with none.
+ */
+export type BrowserCopy = AddressCopy;
+
+/** Whether the address still serves the copy the browser was opened on. */
+function servesCopy(address: AppAddress, copy: BrowserCopy): boolean {
+  const served = address.change;
+  if (address.kind !== "draft" || served?.number !== copy.number) return false;
+  if (copy.acquiredAt === undefined) return true;
+  return (
+    served.acquiredAt !== undefined && Date.parse(served.acquiredAt) === Date.parse(copy.acquiredAt)
+  );
+}
+
 function closedAddressMessage(address: AppAddress): string {
   if (address.answers === "stopped") return `${address.tab} is stopped.`;
   if (address.state !== "live") return `${address.host} isn’t answering yet.`;
@@ -100,16 +121,24 @@ function addressView(address: AppAddress): BrowserView {
 /**
  * What the browser shows for the host it was opened on: that address, why it shows nothing, that
  * Production opens only in its own tab (`framedPlace`), or, opened on none, the first address for where it was opened from (`firstAddress`); with none first,
- * the person picks one of the addresses its bar lists (`browserVersions`).
+ * the person picks one of the addresses its bar lists (`browserVersions`). Opened on a Draft's copy
+ * (`copy`) whose host now serves another change, or the same change anew, it says so and shows
+ * nothing of what answers there now.
  */
 export function browserView(
   addresses: ReadonlyArray<AppAddress>,
   host: string | undefined,
   read: AppAddressesRead,
   from: VersionsFrom,
+  copy?: BrowserCopy,
 ): BrowserView {
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = host === undefined ? undefined : addressAt(addresses, host);
+  if (explicit !== undefined && copy !== undefined && !servesCopy(explicit, copy))
+    return {
+      kind: "closed-address",
+      message: `Draft #${String(copy.number)} no longer runs here.`,
+    };
   if (explicit !== undefined)
     return framedPlace(explicit.place)
       ? addressView(explicit)

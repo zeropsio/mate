@@ -56,6 +56,7 @@ import {
   DEVICE_WIDTHS,
   deviceWidthsFor,
   versionOf,
+  type BrowserCopy,
   type BrowserVersion,
   type BrowserView,
   type DeviceWidth,
@@ -102,6 +103,8 @@ export interface MateBrowserProps {
   readonly from: VersionsFrom;
   /** The page it shows; its host names the address. */
   readonly url: string | undefined;
+  /** The Draft copy the link that opened it named (`linkOpening`). */
+  readonly copy?: BrowserCopy | undefined;
   /** Shows another address: the bar's switch, its address menu. */
   readonly onShow: (url: string) => void;
   /** The application whose changes What changed reads. */
@@ -117,6 +120,7 @@ export function MateBrowser({
   read,
   from,
   url,
+  copy,
   onShow,
   groupId,
   onClose,
@@ -128,7 +132,7 @@ export function MateBrowser({
   const [revision, setRevision] = useState(0);
   const [browserWidth, browserRef] = useWidth();
   const [room, roomRef] = useWidth();
-  const view = browserView(addresses, hostOf(url), read, from);
+  const view = browserView(addresses, hostOf(url), read, from, copy);
   // An asleep preview stands in the bar as an open one does; only its page waits for it to wake.
   const target = view.kind === "target" || view.kind === "asleep" ? view.target : undefined;
   // A link to a page of the address keeps its page; a switch opens the address itself.

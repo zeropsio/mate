@@ -5,7 +5,9 @@
  * stop, and on a line of their own; and words that only look like an address (a path, a longer
  * word) beside a real one. `?state=change-tokens` names five changes by their tokens in one
  * sentence, in a list and in a heading, beside a plain line, in an answer's own type;
- * `?state=brought-over`, five changes brought over before the Preview existed.
+ * `?state=brought-over`, five changes brought over before the Preview existed; `?state=draft-page`, a
+ * page of Draft #5 and the same page of Production, each link pressed opening that page (the
+ * Draft in the one browser beside the chat, Production in a new tab).
  *
  * Served by the dev server at `/design-links.html` (`?theme=dark`). Open it at 1786 × 1000; the
  * column is the conversation's (max-w-3xl) beside the owner's 435 px menu.
@@ -80,6 +82,26 @@ const handover = [
   },
 ];
 const noAddresses: ReadonlyArray<AppAddress> = [];
+/** Draft #5 answering, and the application's Production, for links to a page of each. */
+const servingDraft: AppAddress = { ...contactDraftAddress, open: true, answers: "serves" };
+const production: AppAddress = {
+  key: "sprig.example",
+  host: "sprig.example",
+  url: "https://sprig.example",
+  kind: "production",
+  place: "production",
+  environmentId: "sprig-production",
+  frontDoor: true,
+  state: "live",
+  answers: "unknown",
+  open: true,
+  listed: true,
+  tab: "Live v1.8.0",
+  line: ["Live", "v1.8.0"],
+  versionKey: "v1.8.0",
+};
+const ORDERS = "/admin?view=orders#today";
+const PAGES_ANSWER = `#5 lists today's orders on [its orders page](${servingDraft.url}${ORDERS}); Production keeps [the same page](${production.url}${ORDERS}) as before.`;
 const drawsPublicSite = ({ kind }: { kind: string }) => kind === "browser";
 
 const serverOperation: ZeropsOperation = {
@@ -126,19 +148,22 @@ function AddressAnswer({ state }: { state: string }) {
   const freed = state === "freed-draft";
   const empty = state === "empty-preview";
   const initial = state === "default";
-  const addresses = initial
-    ? [draft]
-    : empty
-      ? [emptyPreview]
-      : live && loaded
-        ? [contactDraftAddress]
-        : noAddresses;
+  const pages = state === "draft-page";
+  const addresses = pages
+    ? [servingDraft, production]
+    : initial
+      ? [draft]
+      : empty
+        ? [emptyPreview]
+        : live && loaded
+          ? [contactDraftAddress]
+          : noAddresses;
   const resolveDraftAddress = useDraftAddresses(
     threadRef,
     "group-1",
     drawsPublicSite,
     addresses,
-    live || freed ? handover : [],
+    live || freed || pages ? handover : [],
   );
   const panels = useRightPanelStore((store) => store.byThreadKey[threadKey]);
   const active = panels?.surfaces.find((surface) => surface.id === panels.activeSurfaceId);
@@ -155,10 +180,10 @@ function AddressAnswer({ state }: { state: string }) {
       <div className="mx-auto w-full max-w-3xl space-y-4" data-links-harness={state}>
         <ChatMarkdown
           variant="answer"
-          text={initial ? ANSWER : `See the [contact page](${url}).`}
+          text={initial ? ANSWER : pages ? PAGES_ANSWER : `See the [contact page](${url}).`}
           cwd={undefined}
         />
-        {!initial && !freed ? (
+        {!initial && !freed && !pages ? (
           <div data-dev-server-card>
             <ZeropsOperationCard operation={serverOperation} devServerUrl={url} now={NOW} />
           </div>

@@ -165,7 +165,6 @@ import { RightPanelBoundary } from "./RightPanelBoundary";
 import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { PanelBrowser } from "./zerops/mateBrowser/PanelBrowser";
-import { DraftPanels } from "./zerops/DraftPanel";
 import { MateTaskWatch } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
@@ -5274,9 +5273,7 @@ function ConversationView(props: ChatViewProps) {
     });
     // The browser is its site under its Mate bar, drawn by `PanelBrowser`: no page and no head over it.
     const rightPanelPageBody =
-      activeRightPanelSurface &&
-      activeRightPanelSurface.kind !== "draft" &&
-      activeRightPanelSurface.kind !== "browser" ? (
+      activeRightPanelSurface && activeRightPanelSurface.kind !== "browser" ? (
         <Suspense fallback={<Loading label="The panel" shape="room" />}>
           {(() => {
             switch (activeRightPanelSurface.kind) {
@@ -5471,9 +5468,7 @@ function ConversationView(props: ChatViewProps) {
       ) : null;
     // Every page opens the same way, its head painted before the page itself has read anything.
     const rightPanelContent =
-      rightPanelPageBody === null ||
-      activeRightPanelSurface === null ||
-      activeRightPanelSurface.kind === "draft" ? null : (
+      rightPanelPageBody === null || activeRightPanelSurface === null ? null : (
         <RightPanelPage kind={activeRightPanelSurface.kind} mate={pageMateName}>
           {rightPanelPageBody}
         </RightPanelPage>
@@ -5541,11 +5536,6 @@ function ConversationView(props: ChatViewProps) {
         getShortcutContext={getShortcutContext}
       >
         {rightPanelContent}
-        <DraftPanels
-          addresses={appAddresses}
-          surfaces={rightPanelState.surfaces}
-          activeSurfaceId={activeRightPanelSurface?.id ?? null}
-        />
         <PanelBrowser
           key={activeThreadKey}
           threadRef={threadRef}

@@ -54,7 +54,7 @@ function Conversation({ failure }: { readonly failure: Failure | undefined }) {
       open: isOpen,
       threadRef,
       render: () => {
-        if (active === undefined || active.kind === "draft") {
+        if (active === undefined) {
           const availability = resolveRightPanelAvailability(
             failure === "launcher" ? unreadableProject : project,
           );

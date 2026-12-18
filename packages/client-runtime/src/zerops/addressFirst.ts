@@ -17,6 +17,21 @@ export function addressAt(list: ReadonlyArray<AppAddress>, host: string): AppAdd
   return list.find((address) => address.host === host);
 }
 
+/**
+ * The Draft copy an address serves now: its change and, for a pooled copy, that copy's acquisition.
+ * A browser opened on it shows the host only while the host still serves that copy.
+ */
+export interface AddressCopy {
+  readonly number: number;
+  readonly acquiredAt?: string;
+}
+
+export function addressCopy(address: AppAddress): AddressCopy | undefined {
+  if (address.kind !== "draft" || address.change === undefined) return undefined;
+  const { number, acquiredAt } = address.change;
+  return acquiredAt === undefined ? { number } : { number, acquiredAt };
+}
+
 /** A site link names an address by host and keeps its own path, scheme and port. */
 export function addressAtUrl(list: ReadonlyArray<AppAddress>, url: string): AppAddress | undefined {
   if (!isBrowsableUrl(url)) return undefined;

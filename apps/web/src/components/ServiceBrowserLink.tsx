@@ -4,7 +4,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { useRightPanelStore } from "../rightPanelStore";
-import { browserShows } from "./zerops/mateBrowser/mateBrowser.logic";
+import { linkOpening } from "./zerops/mateBrowser/linkOpening";
 import type { DraftAddressLink, DraftAddressResolver } from "../zerops/useDraftAddresses";
 
 export type ServicePreviewResolver = (url: string) => (() => void) | null;
@@ -94,6 +94,14 @@ export function useLinkDestination(
   if (href === undefined || !isBrowsableUrl(href))
     return { destination: undefined, open: null, href };
   const known = addressLink ?? resolveDraft?.(href);
+  if (known?.kind === "new-tab")
+    return {
+      destination: "external",
+      open: null,
+      href: known.href,
+      role: known.address.place,
+      addressLink: known,
+    };
   if (known)
     return known.kind === "live"
       ? {
@@ -196,8 +204,9 @@ export function ServiceBrowserScope({
 }) {
   const resolve = useCallback<ServicePreviewResolver>(
     (url) => {
-      if (threadRef === null || !browserShows(addresses, url)) return null;
-      return () => useRightPanelStore.getState().openSite(threadRef, url);
+      const opening = linkOpening(addresses, url);
+      if (threadRef === null || opening?.kind !== "browser") return null;
+      return () => useRightPanelStore.getState().openSite(threadRef, opening.url, opening.copy);
     },
     [addresses, threadRef],
   );
