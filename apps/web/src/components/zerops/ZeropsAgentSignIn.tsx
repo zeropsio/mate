@@ -633,26 +633,23 @@ function OpenCard({
           )}
         </div>
       </div>
-      {/* The open card's foot over a rule: whose account it runs on, and *Show what's happening*. */}
-      {onClose !== undefined ? null : (
-        <>
-          <Separator />
-          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-body leading-4.5 text-muted-foreground">
-            <span>{signInFoot(mateName)}</span>
-            {attempt === undefined ||
-            (steps.kind === "steps" && steps.second.kind === "terminal") ? null : (
-              <InlineButton
-                tone="muted"
-                aria-expanded={watching}
-                data-sign-in-watch
-                onClick={() => setWatching((value) => !value)}
-              >
-                {watching ? HIDE_WHATS_HAPPENING : SHOW_WHATS_HAPPENING}
-              </InlineButton>
-            )}
-          </div>
-        </>
-      )}
+      {/* The open card's foot over a rule, in the list as in a dialog: whose account it runs on,
+          and *Show what's happening*, for a sign-in that seems stuck. */}
+      <Separator />
+      <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-body leading-4.5 text-muted-foreground">
+        <span>{signInFoot(mateName)}</span>
+        {attempt === undefined ||
+        (steps.kind === "steps" && steps.second.kind === "terminal") ? null : (
+          <InlineButton
+            tone="muted"
+            aria-expanded={watching}
+            data-sign-in-watch
+            onClick={() => setWatching((value) => !value)}
+          >
+            {watching ? HIDE_WHATS_HAPPENING : SHOW_WHATS_HAPPENING}
+          </InlineButton>
+        )}
+      </div>
     </div>
   );
 }
