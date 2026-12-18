@@ -28,12 +28,13 @@ import {
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
-import { CHANGE_CARD_WORDS, changeCard, phaseTips } from "./changeCard.ts";
+import { CHANGE_CARD_WORDS, changeCard, phaseTips, type ChangeCardFacts } from "./changeCard.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
+import { changeCardLinks } from "../changeSites.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -1951,6 +1952,7 @@ it("WSA-LIVE-UNTAGGED: Work HQ calls live whose release HQ does not name stands 
 const cardFrom = (
   answer: Parameters<typeof navigationStandingLiteral>[2],
   userId: "dana" | "sam",
+  links?: ChangeCardFacts["links"],
 ) => {
   const change = {
     ...navigationStandingLiteral(15, "Opening hours", answer),
@@ -1981,33 +1983,43 @@ const cardFrom = (
     number: 15,
     app: "web",
     production: false,
+    ...(links === undefined ? {} : { links }),
   });
   return {
     line: card.line,
     presses: card.presses.map(({ act }) => act),
     mateAtIt: card.mateAtIt,
     waits: cardStanding(process).waits,
+    seat: card.seat,
+    word: card.word,
+    tone: card.tone,
   };
+};
+
+/** What a card says of a clash: its line, presses, whether its Mate is at it, and its mark. */
+const clashCard = (...args: Parameters<typeof cardFrom>) => {
+  const { line, presses, mateAtIt, waits } = cardFrom(...args);
+  return { line, presses, mateAtIt, waits };
 };
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |   return change.next?.who === "mate" && change.next.move === "merge-main" ? "mate" : "people"; →   return "mate";
 it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, its face working and nobody asked, only while HQ's next move is the Mate's merge-main; where HQ hands it to a person it says the clash beside that person's press and mark, and a ready Draft that clashes keeps its author's Accept and mark beside the clash; breaks: a person HQ asks to review a clash reads that the Mate is fixing it and is never asked, or a clash goes unsaid", () => {
   const conflict = standingLiterals.conflictAuthor;
-  expect(cardFrom({ ...conflict, next: { who: "mate", move: "merge-main" } }, "dana")).toEqual({
+  expect(clashCard({ ...conflict, next: { who: "mate", move: "merge-main" } }, "dana")).toEqual({
     line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
     presses: ["ask-to-change"],
     mateAtIt: true,
     waits: false,
   });
   // The Mate gone or its notice released: HQ hands the clash to its author's review.
-  expect(cardFrom({ ...conflict, next: { who: ["dana"], move: "review" } }, "dana")).toEqual({
+  expect(clashCard({ ...conflict, next: { who: ["dana"], move: "review" } }, "dana")).toEqual({
     line: { said: "Clashes with main" },
     presses: ["ask-to-change"],
     mateAtIt: false,
     waits: true,
   });
   expect(
-    cardFrom(
+    clashCard(
       { ...standingLiterals.conflictReader, next: { who: ["dana"], move: "review" } },
       "sam",
     ),
@@ -2020,10 +2032,94 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
     },
     next: { who: ["dana"], move: "accept" },
   } as const;
-  expect(cardFrom(readyClash, "dana")).toEqual({
+  expect(clashCard(readyClash, "dana")).toEqual({
     line: { flag: CHANGE_CARD_WORDS.clashes },
     presses: ["accept-draft"],
     mateAtIt: false,
     waits: true,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (presses.some(({ look }) => look !== "quiet")) return undefined; →   if (presses.every(({ look }) => look !== "quiet")) return undefined;
+it("WSA-SEAT: The stop's press keeps one seat: lit as the reader's own press where HQ asks them, dimmed beside the words naming whom it waits for where it is someone else's, dimmed beside the reader's quiet Ask while GitHub holds it, and running in place while it merges; breaks: the seat jumps or empties as the turn passes, or a reader sees no press where the step stands", () => {
+  const seen = (answer: Parameters<typeof cardFrom>[0], userId: "dana" | "sam") => {
+    const { seat, presses, line } = cardFrom(answer, userId);
+    return { seat, presses, said: line?.said };
+  };
+  expect(seen(standingLiterals.ready, "dana")).toEqual({
+    seat: undefined,
+    presses: ["accept-draft"],
+    said: undefined,
+  });
+  expect(
+    seen(
+      { ...standingLiterals.ready, asks: false, may: [], next: { who: ["dana"], move: "accept" } },
+      "sam",
+    ),
+  ).toEqual({
+    seat: { label: CHANGE_CARD_WORDS.accept, pending: false },
+    presses: [],
+    said: CHANGE_CARD_WORDS.waitsFor("Dana"),
+  });
+  expect(
+    seen({ ...standingLiterals.githubWaitChecks, may: ["review", "drop", "send-back"] }, "dana"),
+  ).toMatchObject({
+    seat: { label: CHANGE_CARD_WORDS.merge, pending: false },
+    presses: ["ask-to-change"],
+  });
+  expect(
+    seen({ ...standingLiterals.mergingClaimed, may: ["review", "send-back"] }, "dana"),
+  ).toEqual({
+    seat: { label: CHANGE_CARD_WORDS.merge, pending: true },
+    presses: [],
+    said: undefined,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.maySendBack !== true || reader.asks === false) return undefined; →   if (process.maySendBack !== true || reader.asks === false || process.at === "checked") return undefined;
+it("WSA-REVIEWASK: In review, where HQ offers the reader Send back, the card offers Ask its Mate to change it, quiet, after the reader's Merge or beside the dimmed seat, and not while it merges or where HQ does not offer it; breaks: a reviewer cannot ask the Mate for a change, or asks it while the change is merging", () => {
+  const asks = (answer: Parameters<typeof cardFrom>[0]) => cardFrom(answer, "dana").presses;
+  const sendBack = ["review", "merge", "drop", "send-back"] as const;
+  expect([
+    asks({
+      ...standingLiterals.mergeableAuthor,
+      may: sendBack,
+      next: { who: ["dana"], move: "merge" },
+    }),
+    asks({ ...standingLiterals.githubWaitChecks, may: ["review", "drop", "send-back"] }),
+    asks({ ...standingLiterals.mergingClaimed, may: ["review", "send-back"] }),
+    asks({ ...standingLiterals.mergeableAuthor, next: { who: ["dana"], move: "merge" } }),
+  ]).toEqual([["merge", "ask-to-change"], ["ask-to-change"], [], ["merge"]]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       word: { ...word, flag: CHANGE_CARD_WORDS.didNotBuild(failedPart.name) }, →       word,
+it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did not build on its folded row, its tile alone in the failure's ink and its line keeping who is on it; breaks: the folded row hides which part failed, or the card inks the whole path red beside the tile's cross", () => {
+  const build = {
+    ...acceptingPreviewBuild,
+    state: "failed",
+    steps: [],
+    parts: [
+      { repo: "web", part: "webstage", setup: "web", role: "caller", outcome: "ok" },
+      { repo: "web", part: "apistage", setup: "api", role: "changed", outcome: "failed" },
+    ],
+  } as const;
+  const links = changeCardLinks(
+    {
+      appId: "shop",
+      mateProjectId: "mate",
+      number: 15,
+      state: "open",
+      open: null,
+      previewBuild: build,
+      standing: standingLiterals.failed.standing,
+    },
+    [],
+    () => false,
+  );
+  const card = cardFrom(standingLiterals.failed, "dana", links);
+  expect([card.word?.flag, card.word?.cause, card.tone]).toEqual([
+    CHANGE_CARD_WORDS.didNotBuild("api"),
+    undefined,
+    "busy",
+  ]);
 });

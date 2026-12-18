@@ -164,6 +164,34 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
   expect(cardLinks({ state: "merged", open: null })).toBe("none");
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     : `${PLACE_WORDS.preview} · version ${String(links.version)}`; →     : PLACE_WORDS.preview;
+it("ZV-CARDLEAD: A card's tiles are led by the copy they open: a Preview by the version it runs or builds, a Draft's dev copy by its Mate's work and, after an accepted version, the version it makes; breaks: a reader cannot tell which version a Preview link opens, or a Draft reads as the version already accepted", () => {
+  const lead = (record: Pick<HqChange, "state" | "open" | "previewBuild">, accepted?: number) => {
+    const links = changeCardLinks(
+      {
+        ...change,
+        acceptedVersion: accepted === undefined ? undefined : { number: accepted },
+        ...record,
+      },
+      runs,
+      NO_ADDRESS_COMING,
+    );
+    return links.kind === "none" ? undefined : cardLinksLead(links, "Lark");
+  };
+  const open = "open" as const;
+  expect([
+    lead({ state: open, open: offering("preview") }, 1),
+    lead({ state: open, open: offering("preview"), previewBuild: acceptingPreviewBuild }, 1),
+    lead({ state: open, open: offering("dev") }, 1),
+    lead({ state: open, open: offering("dev") }),
+  ]).toEqual([
+    "Preview · version 1",
+    "Preview · version 2",
+    "Draft · Lark’s work · version 2",
+    "Draft · Lark’s work",
+  ]);
+});
+
 /** A first Accept whose build failed at api, as HQ records its parts: web, its caller, built. */
 const failedFirstAccept = {
   ...acceptingPreviewBuild,
