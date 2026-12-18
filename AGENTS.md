@@ -90,7 +90,7 @@ Get consent before using the person's desktop.
   prints the units' sentence lists, `… units` the units. Concept owners and the raw inputs only each concept's
   reader reads → `oxlint-plugin-t3code/ownerMap.ts`.
 - Domain terms (Mate, HQ, application, environments, release, crew) →
-  `docs/internals/zerops/primer.md`. Product foundation (users, journeys, surfaces) →
+  `docs/internals/zerops/primer.md`. Product foundation (users, journeys, surfaces; onboarding: first run, New project, arrival) →
   `docs/internals/zerops/product.md`, read whole for a UI design. Conversation engine terms and
   rules → `docs/internals/zerops/engine.md`. How a conversation reads, the chat's behaviour
   contract → `docs/internals/zerops/conversation.md`. Usage terms →

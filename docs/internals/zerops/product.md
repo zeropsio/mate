@@ -126,6 +126,24 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
   quiet verbs. The work itself (what waits on the person, changes, the next release) is the Board's.
 - **Places**: Each place with its services, resources and cost. For Stage and Production: add, put
   live, set a domain, see the addresses (V: **Place**).
+- **Onboarding**: three screens, one form between them.
+  - _First run_: the page beside the menu while an account holds nothing. One who may start a
+    project meets its first Mate by name and names the project on the New project form itself;
+    one who may not is told why the list is empty (`projects/firstRun.logic.ts`).
+  - _New project_: name, Mate, region and access, Start only by its button (Enter in Add people's
+    search picks a person, never creates). Region tiles mark the nearest _Fastest_ once every
+    region is measured. Who was chosen for access survives editing the Mate. An unverified
+    organization at Zerops' project limit is told so, with Add credit in HQ or Ask an owner, and
+    Start holds; below the limit nothing is said. A refused New project, first run and Overview say
+    HQ's refusal in one wording (`client-runtime/zerops/hq/refusals.ts`).
+  - _Arrival_: the new Mate's page, its face, headline, one sentence and a slot. Coming up, its
+    progress stands in the headline's place and the headline stays the page's (hidden) h1, where
+    focus lands. Its agent's sign-in is the slot: each card's foot says whose account it runs on
+    and offers _Show what's happening_; Claude's pasted code reads _Checking the code…_ until the
+    sign-in answers, and a refusal is said under the code.
+  - Owners: `ZeropsNewProjectForm.tsx`, `NewProjectStage.tsx`, `projects/FirstRun.tsx`,
+    `ZeropsMateEmptyState.tsx`, `ZeropsAgentSignIn.tsx`; states to look at in
+    `/design-firstrun.html`, `/design-newproject.html`, `/design-arrival.html`.
 - **Mate settings**: Reached from the menu, not the pill. Version, restart, stop, update, agents and
   sign-in. The Mate computer is kept apart from other services. Deleting a Mate keeps its
   production by default: deleting the production with it takes its own toggle and a slide, since a
