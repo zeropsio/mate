@@ -17,7 +17,11 @@ import {
   changeSheet,
   type ChangeSheetSources,
 } from "@t3tools/client-runtime/data/projections/work";
-import { changeReadoutOfCompare, changeReadoutOfRecord } from "@t3tools/client-runtime/zerops";
+import {
+  changeReadoutOfCompare,
+  changeReadoutOfRecord,
+  changeReviewActions,
+} from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
@@ -35,6 +39,7 @@ import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
+import { useWorkChange } from "~/zerops/useAppWork";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useGitBrowseReads } from "~/zerops/useGitBrowse";
@@ -470,5 +475,34 @@ export function useReviewFiles(
     reason:
       compared?.state === "failed" || compared?.state === "refused" ? compared.words : undefined,
     retry: again,
+  };
+}
+
+/**
+ * A change's Merge where a surface offers it without drawing the change (a Needs you row): the
+ * merge HQ's record of the change offers now, pressed through the change's one press
+ * (`useChangeReviewPress`), so it holds while a Merge of it is on its way wherever it was pressed.
+ */
+export function useChangeMergePress(link: { readonly appId: string; readonly number: number }): {
+  /** HQ offers the merge and it can be sent now (`changePressState`). */
+  readonly ready: boolean;
+  readonly press: () => void;
+} {
+  const { read } = useChangeReviewRead(link);
+  const work = useWorkChange(link.appId, link);
+  const operation = useChangeReviewPress(read);
+  const merge = useMemo(() => {
+    if (read.kind !== "read") return undefined;
+    const current = work === undefined ? read.detail.change : { ...read.detail.change, work };
+    const action = changeReviewActions(current, changeReviewLook(current, undefined)).find(
+      (candidate) => candidate.press === "merge",
+    );
+    return action !== undefined && "write" in action ? action : undefined;
+  }, [read, work]);
+  return {
+    ready: merge !== undefined && operation.stateOf(true).kind === "ready",
+    press: () => {
+      if (merge !== undefined) void operation.press(merge);
+    },
   };
 }

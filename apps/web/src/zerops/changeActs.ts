@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/changePress";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useAccountDataOptional, useProjection } from "./accountData";
@@ -25,6 +25,7 @@ import { useAccountOperationsOptional } from "./accountOperations";
 
 const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
 const UNENDED = Atom.make<OperationEnd>(null);
+const NO_PRESS = Atom.make<string | null>(null);
 // No Merge followed here: read as nothing pressed (`merging` guards every use).
 const UNMERGED = Atom.make<ActState>({ stage: "working", sinceMs: null });
 type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
@@ -60,6 +61,35 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
   const [starting, setStarting] = useState(false);
   const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
   const merging = request?.action.press === "merge";
+  // A Merge of this change pressed on another of its surfaces (its card, its sheet, Needs you) is
+  // the same press: this one holds while it is on its way, as the one that pressed it does.
+  const change = read.kind === "read" ? read.detail.change : undefined;
+  const lastMerge = useAtomValue(
+    useMemo(
+      () =>
+        operations === null || orgId == null || change === undefined
+          ? NO_PRESS
+          : operations.lastPressOf({
+              kind: "merge-reviewed-change",
+              orgId,
+              link: { appId: change.appId, number: change.number },
+            }),
+      [change?.appId, change?.number, operations, orgId],
+    ),
+  );
+  const elsewhereId = request === null ? lastMerge : null;
+  const elsewhereProgress = useProjection(operationProgress, elsewhereId, UNPRESSED);
+  const elsewhereMerge = useProjection(
+    actState,
+    elsewhereId !== null && orgId != null
+      ? { requestId: elsewhereId, orgId, end: "settled" as ActEnd }
+      : null,
+    UNMERGED,
+  );
+  const mergingElsewhere =
+    elsewhereId !== null &&
+    elsewhereProgress.stage !== "unknown" &&
+    elsewhereMerge.stage === "working";
   const merge = useProjection(
     actState,
     merging && orgId != null && request !== null
@@ -188,7 +218,10 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
 
   // A press waiting to be asked again stands free: pressing it again asks again.
   const underWay =
-    starting || readingFrom !== undefined || (request !== null && answer !== "retry");
+    starting ||
+    mergingElsewhere ||
+    readingFrom !== undefined ||
+    (request !== null && answer !== "retry");
   const outcome: ChangePressOutcome | undefined =
     last?.outcome ??
     (answer === "retry" ? { kind: "unanswered", reason: answerReason } : undefined);
@@ -197,7 +230,8 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
   return {
     acknowledged,
     press,
-    request: request === null ? undefined : { ...request, progress },
+    /** The press on its way: this surface's, or a Merge another surface of the change made. */
+    pressing: request?.action.press ?? (mergingElsewhere ? ("merge" as const) : undefined),
     /** Whether a press of an act the change's record does or does not offer can be sent now. */
     stateOf: (offered: boolean) =>
       changePressState(read, {

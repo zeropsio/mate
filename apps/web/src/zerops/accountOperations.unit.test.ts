@@ -84,3 +84,23 @@ it("CDS18: A press whose request id a screen read first goes under that id, and 
   expect(other).not.toBe(requestId);
   expect(sent).toEqual([requestId, other]);
 });
+
+// witness: apps/web/src/zerops/accountOperations.ts |     Atom.make((get) => get(attempts(subject))?.id ?? null), →     Atom.make((): string | null => null),
+it("CDS-ONEMERGE: A change's Merge pressed on one surface is the press every surface of that change follows, and no other change's; breaks: Merge pressed in Needs you leaves the change's card offering Merge again while it is on its way", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const operations = accountOperations(store, registry, kitExecutors);
+  const subject = (number: number) =>
+    ({
+      kind: "merge-reviewed-change",
+      orgId: "example",
+      link: { appId: "shop", number },
+    }) as const;
+  const before = registry.get(operations.lastPressOf(subject(12)));
+  const { requestId } = operations.pressId({ ...subject(12), expectedVersion: 2 });
+  expect([
+    before,
+    registry.get(operations.lastPressOf(subject(12))),
+    registry.get(operations.lastPressOf(subject(11))),
+  ]).toEqual([null, requestId, null]);
+});

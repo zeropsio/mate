@@ -43,6 +43,13 @@ export type PressIntent = OperationIntent | ((requestId: string) => OperationInt
 
 type OperationIntent = Parameters<Operations["submit"]>[0];
 
+/** What a press acts on, as `pressId` keys its attempts: one change's press of one kind. */
+export interface PressSubject {
+  readonly kind: OperationIntent["kind"];
+  readonly orgId: string;
+  readonly link: { readonly appId: string; readonly number: number };
+}
+
 /** What an owner answered a press, or a submit: where it stands and what it said of its end. */
 export interface PressAnswer {
   readonly requestId: string;
@@ -86,6 +93,12 @@ export interface AccountOperations {
    * It is the owner's reading (`repositoryPress`), so no row keeps its own idea of "working".
    */
   readonly progressOf: (intent: PressIntent) => Atom.Atom<RepositoryPressRead | null>;
+  /**
+   * The request id of the last press on a subject (`pressId`'s: its kind, organization and
+   * change), whatever its body and wherever it was made; `null` before any. Every surface of one
+   * change follows the same press by it, so a press made on one holds it on all.
+   */
+  readonly lastPressOf: (subject: PressSubject) => Atom.Atom<string | null>;
   /**
    * Asks the owner again after a lost answer — by its facts where it keeps no ids: never a send.
    * What it cannot tell yet stays uncertain.
@@ -198,8 +211,9 @@ export function accountOperations(
    * What a press acts on: its kind, in its organization, on its project or application, and on
    * the application's repository where it names one.
    */
-  const subjectOf = (intent: PressIntent) => {
-    const body = bodyOf(intent) as OperationIntent & {
+  const subjectOf = (intent: PressIntent | PressSubject) => {
+    const body = (typeof intent === "function" ? bodyOf(intent) : intent) as {
+      readonly kind: OperationIntent["kind"];
       readonly orgId?: string;
       readonly projectId?: string;
       readonly appId?: string;
@@ -250,8 +264,12 @@ export function accountOperations(
       return get(store.data.project(repositoryPress, { requestId: attempt.id, orgId }));
     }),
   );
+  const lastPressOf = Atom.family((subject: string) =>
+    Atom.make((get) => get(attempts(subject))?.id ?? null),
+  );
   return {
     pressId,
+    lastPressOf: (subject) => lastPressOf(subjectOf(subject)),
     press: async (intent) => {
       const { requestId } = pressId(intent);
       if (stageOf(requestId) === "unknown")

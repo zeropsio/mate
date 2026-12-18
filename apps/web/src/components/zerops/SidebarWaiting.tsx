@@ -20,6 +20,7 @@ import { cn } from "~/lib/utils";
 import { fadeFillIn } from "~/lib/loadFills";
 import { useOpenReview } from "~/zerops/review";
 import { useCrewDevAsk } from "~/zerops/crew/useCrewDevAsk";
+import { useChangeMergePress } from "~/zerops/useChangeSheet";
 import { NEEDS_YOU_WORD, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   heldOpenList,
@@ -510,6 +511,10 @@ function WaitingRow({
   // A builder's ask for the shared dev site is answered on its row: Let it, Not now.
   const presses = useCrewDevAsk(item);
   const said = useNeedsYouRowSaid(item, row);
+  // A change that waits for its Merge is merged from its row, as from its card.
+  const change =
+    item.kind === "work" ? item.change : item.kind === "change" ? item.mate.change : undefined;
+  const merges = change?.need === "merge" && change.signIn !== true ? change : undefined;
   return (
     <li
       className={cn(BOARD_ROW.row, RESOLVED)}
@@ -548,7 +553,9 @@ function WaitingRow({
       </Tooltip>
       {/* A dark press acts at once; a bordered one opens where the ask is answered. */}
       <span className={cn(BOARD_ROW.seat, "flex items-center gap-1")}>
-        {presses === null ? (
+        {merges !== undefined && row.word !== null ? (
+          <MergePress change={merges} word={row.word} />
+        ) : presses === null ? (
           row.word === null ? null : (
             <Button
               onClick={() => {
@@ -572,6 +579,30 @@ function WaitingRow({
         )}
       </span>
     </li>
+  );
+}
+
+/**
+ * A change's Merge on its row: the press its card and its sheet make (`useChangeMergePress`), held
+ * while a Merge of it is on its way wherever it was pressed. The row leaves the list once HQ says
+ * the change merged.
+ */
+function MergePress({
+  change,
+  word,
+}: {
+  readonly change: { readonly groupId: string; readonly number: number };
+  readonly word: string;
+}) {
+  const link = useMemo(
+    () => ({ appId: change.groupId, number: change.number }),
+    [change.groupId, change.number],
+  );
+  const merge = useChangeMergePress(link);
+  return (
+    <Button disabled={!merge.ready} onClick={merge.press} size="sm">
+      {word}
+    </Button>
   );
 }
 

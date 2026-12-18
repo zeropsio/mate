@@ -253,7 +253,7 @@ function useChangePresses({
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
   const operation = useChangeReviewPress(review.read);
-  const pressing = operation.request?.action.press;
+  const pressing = operation.pressing;
   const places = useApplicationPlaces(link.appId);
   const { addresses } = useApplicationAddresses(link.appId, places);
   const detail = review.read.kind === "read" ? review.read.detail.change : undefined;

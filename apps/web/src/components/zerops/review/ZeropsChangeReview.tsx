@@ -418,8 +418,8 @@ export interface ChangeReviewViewProps {
         /** What came of the reader's last press. */
         readonly outcome: ChangePressOutcome | undefined;
         readonly changing?: boolean;
-        /** The press on its way to HQ. */
-        readonly request?: { readonly action: Pick<WriteAction, "press"> } | undefined;
+        /** The press on its way to HQ: this sheet's, or a Merge another surface of it made. */
+        readonly pressing?: WriteAction["press"] | undefined;
         readonly moved: boolean;
         readonly movedPress?: WriteAction["press"] | undefined;
       }
@@ -712,7 +712,7 @@ export function ChangeReviewView({
     canViewBase: props.onViewBase !== undefined,
     writeRefused: refused !== undefined,
     moved: props.operation?.moved === true,
-    merging: props.operation?.request?.action.press === "merge",
+    merging: props.operation?.pressing === "merge",
     builtMs: props.builtMs,
   });
   const {

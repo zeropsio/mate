@@ -441,6 +441,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useChangeSheetSide",
       "ChangeSheetSideAsk",
       "useChangeReviewRead",
+      "useChangeMergePress",
       "useReviewFiles",
       "useSheetClock",
       "ChangeSheetTarget",
@@ -449,7 +450,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ChangeSheetComments",
     ],
     derive: [],
-    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`",
+    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its Merge through `useChangeMergePress`",
   },
   {
     concept: "release verdict",
