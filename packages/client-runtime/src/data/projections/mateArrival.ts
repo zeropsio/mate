@@ -53,7 +53,7 @@ export const RESTARTING_SERVICE_STATUSES: ReadonlySet<BareServiceWord> = new Set
 ]);
 
 /** What the person can do about it, from the projects page's verbs. */
-export type MateComingVerb =
+type MateComingVerb =
   /** It never became a Mate: its project is taken off the account. */
   | "remove"
   /** A press stopped at a step safe to ask again: it resumes there, on the same project. */

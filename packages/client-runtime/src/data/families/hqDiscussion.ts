@@ -18,7 +18,7 @@ import type { DetailDemand } from "../demand.ts";
 import type { ScopeKey } from "../model.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
-export type HqDiscussionValue = CommentListResponse;
+type HqDiscussionValue = CommentListResponse;
 
 declare module "../model.ts" {
   interface FamilyValues {

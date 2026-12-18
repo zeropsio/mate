@@ -86,13 +86,7 @@ export type HqSettingChange = typeof HqSettingChange.Type;
  * production runs otherwise than the setup asks where HQ can't tell whether the setup changed it, the
  * setup production last took no longer reading (`unread`).
  */
-export const NOT_CARRIED_WHYS = [
-  "variant",
-  "version",
-  "held-value",
-  "unsupported",
-  "unread",
-] as const;
+const NOT_CARRIED_WHYS = ["variant", "version", "held-value", "unsupported", "unread"] as const;
 
 /** A setting the setup changed that a release leaves as production runs it, and why. */
 export const HqNotCarried = Schema.Struct({
@@ -119,7 +113,7 @@ export const HqWorkSetup = Schema.Struct({
 export type HqWorkSetup = typeof HqWorkSetup.Type;
 
 /** A standing named by its Work key: for Live work, the landed release whose membership brought it. */
-export const HqWorkKeyStands = Schema.Struct({
+const HqWorkKeyStands = Schema.Struct({
   ...HqWorkStands.fields,
   since: Schema.NullOr(Schema.String),
 });

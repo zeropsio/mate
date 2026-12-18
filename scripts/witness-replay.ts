@@ -40,7 +40,7 @@ export interface Replay {
  * The cases of a test file whose witness line, title or own text (title to the end of its call)
  * differs from every case at the base. With no base every witnessed case counts.
  */
-export function witnessedCases(file: string, source: string, baseSource?: string): Replay[] {
+function witnessedCases(file: string, source: string, baseSource?: string): Replay[] {
   const keyed = (text: string) =>
     collectTestCases(text, file)
       .filter((testCase) => !testCase.suite)
@@ -66,7 +66,7 @@ export function witnessedCases(file: string, source: string, baseSource?: string
     }));
 }
 
-export interface VitestCase {
+interface VitestCase {
   readonly title: string;
   readonly fullName: string;
   readonly status: string;
@@ -74,7 +74,7 @@ export interface VitestCase {
   readonly location?: { readonly line: number };
 }
 
-export interface VitestFile {
+interface VitestFile {
   readonly name: string;
   readonly status: string;
   readonly message: string;
@@ -205,7 +205,7 @@ export interface StageRun {
 export const hungBoundMs = (unmutatedMs: number) => 5 * unmutatedMs + 10_000;
 
 /** A mutated file's run: what Vitest reported, or the bound the replay ended it at. */
-export type MutatedRun = StageRun | { readonly hungPastMs: number };
+type MutatedRun = StageRun | { readonly hungPastMs: number };
 
 export type Verdict =
   | { readonly witnessed: true }
@@ -486,7 +486,7 @@ export async function replayWitnesses(
  * base: the mutated code itself is new or edited. A change elsewhere in the owner leaves the
  * witness's verdict, and `check-sentences.ts` holds that `<old>` still occurs once.
  */
-export function witnessedLinesChanged(owner: string, baseOwner: string | undefined, old: string) {
+function witnessedLinesChanged(owner: string, baseOwner: string | undefined, old: string) {
   if (baseOwner === undefined) return true;
   const at = owner.indexOf(old);
   if (at < 0) return true;
@@ -502,7 +502,7 @@ export function witnessedLinesChanged(owner: string, baseOwner: string | undefin
  * and the witnesses whose mutated owner lines changed (`witnessedLinesChanged`); any other case
  * keeps its verdict.
  */
-export function selectReplays(
+function selectReplays(
   root: string,
   base: string | undefined,
   files: ReadonlyArray<string>,

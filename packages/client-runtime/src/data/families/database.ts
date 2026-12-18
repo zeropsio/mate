@@ -20,7 +20,7 @@ import {
 import type { ScopeKey } from "../model.ts";
 import type { FamilySpec } from "./spec.ts";
 
-export interface DatabaseQueryValue {
+interface DatabaseQueryValue {
   readonly stmt: string;
   readonly model: DataConsoleTableModel;
 }
@@ -46,12 +46,12 @@ export interface DatabasePanelValue {
   readonly gridTarget: string | undefined;
 }
 
-export interface DatabaseCatalogValue {
+interface DatabaseCatalogValue {
   readonly kind: "catalog";
   readonly entries: ReadonlyArray<DataMentionEntry>;
 }
 
-export interface DatabaseResultValue {
+interface DatabaseResultValue {
   readonly kind: "result";
   readonly response: ZeropsDataConsoleResponse;
 }

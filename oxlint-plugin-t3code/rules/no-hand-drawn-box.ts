@@ -65,7 +65,7 @@ const literalClasses = (node: ESTree.Node | null | undefined, into: string[]): v
 };
 
 /** A box at rest: a box's corner and a ground, neither behind a variant (`hover:`, `data-*:`). */
-export const drawsABox = (classes: readonly string[]): boolean => {
+const drawsABox = (classes: readonly string[]): boolean => {
   const atRest = classes.filter((name) => name !== "" && !name.includes(":"));
   return atRest.some((name) => BOX_RADIUS.test(name)) && atRest.some((name) => GROUND.test(name));
 };

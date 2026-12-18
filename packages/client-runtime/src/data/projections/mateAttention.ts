@@ -71,7 +71,7 @@ export const attentionProjects: Projection<string, ReadonlyArray<string>> = {
 };
 
 /** Pure subset composition for callers that already hold current membership; never cached by list. */
-export function readAttentionProjects(
+function readAttentionProjects(
   read: ProjectionReads,
   { orgId, projectIds }: { readonly orgId: string; readonly projectIds: ReadonlyArray<string> },
 ): Readonly<Record<string, MateAttentionRead>> {

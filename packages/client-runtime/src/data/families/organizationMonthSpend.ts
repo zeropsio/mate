@@ -24,7 +24,7 @@ import {
 } from "./projectSpend.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
-export interface OrganizationMonthSpendValue {
+interface OrganizationMonthSpendValue {
   /** The month the read was made in, by its first day in the read's time zone. */
   readonly month: SpendDay;
   /** Each project's cost by month (its first day), in dollars; a month with no row cost nothing. */

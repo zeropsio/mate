@@ -52,7 +52,7 @@ export function servicesListingCovers(
 }
 
 /** Whether the project's own listing, or the route's read ahead of it, holds all its services. */
-export function projectListingCovers(read: ProjectionReads, orgId: string, projectId: string) {
+function projectListingCovers(read: ProjectionReads, orgId: string, projectId: string) {
   return (
     read.coverage(projectServicesScope(orgId, projectId)) === "complete" ||
     read.coverage(routeServicesScope(orgId, projectId)) === "complete" ||

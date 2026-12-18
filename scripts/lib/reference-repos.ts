@@ -3,7 +3,7 @@
  * (read from a package manifest and prefixed into a tag), or a fixed ref for a repo no
  * workspace package depends on.
  */
-export type ReferenceRepoVersion =
+type ReferenceRepoVersion =
   | {
       readonly kind: "installed";
       readonly sourcePath: string;

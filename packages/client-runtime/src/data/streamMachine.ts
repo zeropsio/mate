@@ -54,7 +54,7 @@ export interface StreamFault {
   readonly final?: true;
 }
 
-export type NextAction =
+type NextAction =
   | { readonly kind: "await-demand" }
   | { readonly kind: "await-handshake"; readonly deadlineAt: number }
   | { readonly kind: "await-baseline"; readonly deadlineAt: number }

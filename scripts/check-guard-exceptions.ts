@@ -67,21 +67,21 @@ const OxlintOutputSchema = Schema.Struct({
 const decodeOxlintOutput = Schema.decodeUnknownSync(Schema.fromJsonString(OxlintOutputSchema));
 
 /** Everything the injectable lint runner needs to execute one isolated rule scan. */
-export interface GuardLintRequest {
+interface GuardLintRequest {
   readonly cwd: string;
   readonly args: ReadonlyArray<string>;
   readonly env: Readonly<Record<string, string>>;
 }
 
 /** Captured process output returned by real and fixture lint runners. */
-export interface GuardLintOutput {
+interface GuardLintOutput {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
 }
 
 /** The reports and process status produced after all requested ledgers are reconciled. */
-export interface GuardExceptionCheckResult {
+interface GuardExceptionCheckResult {
   readonly reports: ReadonlyArray<string>;
   readonly problemCount: number;
   readonly exitCode: 0 | 1;
@@ -167,7 +167,7 @@ const spawnGuardLint = Effect.fn("spawnGuardLint")(function* (request: GuardLint
 }, Effect.scoped);
 
 /** These ledgers remain files even at zero; rule discovery must never lose a guard. */
-export const RATCHET_RULES = [
+const RATCHET_RULES = [
   "no-environment-as-project",
   "no-legacy-notice-policy",
   "no-remote-io-outside-data-layer",
@@ -328,7 +328,7 @@ const unmatched = (
  * path and an entry that arrived at another with the same kind and fingerprint are one exception whose
  * code moved to another file in the same change (one for one), so the ledger does not grow.
  */
-export const ratchetAdditionsAfterMoves = (
+const ratchetAdditionsAfterMoves = (
   entries: ReadonlyArray<ExceptionEntry>,
   baseline: ReadonlyArray<ExceptionEntry>,
 ): ReadonlyArray<string> => {
@@ -358,7 +358,7 @@ export function changedSurfacesWithoutFlow(
 }
 
 /** Read the ledger baseline and changed paths against the same comparison revision. */
-export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
+const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
   const git = (args: ReadonlyArray<string>): string => {
     const result = NodeChildProcess.spawnSync("git", args, {
       cwd,
@@ -826,7 +826,7 @@ const collectGuardFindings = <E, R>(
   });
 
 /** Reconcile every ledger live, using cached and fresh findings from the current lint scope. */
-export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E, R>) =>
+const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E, R>) =>
   Effect.gen(function* () {
     if (options.baseline !== undefined) {
       for (const ruleName of RATCHET_RULES) {
@@ -900,7 +900,7 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
     } satisfies GuardExceptionCheckResult;
   });
 
-export const checkGuardExceptionsCommand = Command.make(
+const checkGuardExceptionsCommand = Command.make(
   "check-guard-exceptions",
   {
     base: Flag.String("base").pipe(Flag.withDefault("origin/main")),

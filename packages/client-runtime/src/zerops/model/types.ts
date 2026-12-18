@@ -224,7 +224,7 @@ export interface ZeropsLogLine {
 }
 
 /** One platform event, newest first. */
-export interface ZeropsEventRow {
+interface ZeropsEventRow {
   readonly id: string;
   readonly at?: string;
   readonly service?: string;
@@ -233,7 +233,7 @@ export interface ZeropsEventRow {
 }
 
 /** One service `zerops_discover` listed. */
-export interface ZeropsDiscoverRow {
+interface ZeropsDiscoverRow {
   readonly hostname: string;
   readonly type?: string;
   readonly status: ZeropsReadStatus;

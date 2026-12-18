@@ -16,7 +16,7 @@ import type { OperationProgress } from "./operationProgress.ts";
 import type { ChangeBasePress, ChangeBaseRepair } from "./standingTable.ts";
 
 /** Stop names the accepted version for a Rebuild and the described revision for an Accept. */
-export function stopPreviewBuildPin(
+function stopPreviewBuildPin(
   build: HqChange["previewBuild"],
   described: ChangeRevisionPin | undefined,
 ): StopBuildPin | undefined {

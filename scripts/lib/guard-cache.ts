@@ -59,7 +59,7 @@ const packageName = (specifier: string) =>
     .slice(0, specifier.startsWith("@") ? 2 : 1)
     .join("/");
 /** Hash installed package bytes, including transitive implementations, once per dependency tree. */
-export const hashPackageTrees = (manifests: ReadonlyArray<string>, strict = false): string => {
+const hashPackageTrees = (manifests: ReadonlyArray<string>, strict = false): string => {
   const hash = NodeCrypto.createHash("sha256");
   const visited = new Set<string>();
   const visit = (manifest: string) => {

@@ -11,7 +11,7 @@ import { Atom } from "effect/reactivity";
 import { projectMateLimit, type MateLimitSource } from "./projections/mateLimit.ts";
 
 /** One deadline wake per demanded conversation, shared by every surface reading its limit. */
-export function createMateLimitAtoms(source: (key: string) => Atom.Atom<MateLimitSource | null>) {
+function createMateLimitAtoms(source: (key: string) => Atom.Atom<MateLimitSource | null>) {
   return Atom.family((key: string) =>
     Atom.make((get) => {
       const limit = projectMateLimit(get(source(key)), Effect.runSync(Clock.currentTimeMillis));

@@ -13,7 +13,7 @@
  * is live, so the reload it asks for lands on a web it serves. Generation 2 takes the values HQ
  * pushes for the scopes with positions, with no `retry` to ask them.
  */
-export const HQ_WIRE_GENERATION = 2;
+const HQ_WIRE_GENERATION = 2;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>

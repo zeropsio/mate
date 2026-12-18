@@ -18,7 +18,7 @@ import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
  * A merged change, as HQ or the flow keys it: a Stage's commit names only a merge, one per
  * repository it merged into.
  */
-export type MergedChange = {
+type MergedChange = {
   readonly number: number;
   readonly mergedAt?: string | null | undefined;
   readonly work?: HqChange["work"] | undefined;

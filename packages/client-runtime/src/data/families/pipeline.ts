@@ -20,7 +20,7 @@ import type { ScopeKey } from "../model.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 /** The repository Zerops pulled the version from itself (a GitHub, GitLab or public git build). */
-export interface PipelineGit {
+interface PipelineGit {
   readonly repository: string | null;
   readonly branch: string | null;
   readonly commit: string | null;
@@ -28,7 +28,7 @@ export interface PipelineGit {
 }
 
 /** Who started the pipeline, as Zerops names them: a person, or an access token by its name. */
-export interface PipelineStarter {
+interface PipelineStarter {
   readonly name: string;
   readonly token: boolean;
 }

@@ -28,7 +28,7 @@ import { serverArtifactInputs } from "./lib/server-artifact-inputs.ts";
 import { isAncestor, orderRefusal, previousTag } from "./release-tag-order.ts";
 
 /** The release workflow checks server == desktop and tag == server; web moves with them. */
-export const VERSIONED_PACKAGES = VERSIONED_RELEASE_PACKAGES;
+const VERSIONED_PACKAGES = VERSIONED_RELEASE_PACKAGES;
 
 const REPOSITORY = "zeropsio/mate";
 // GitHub CLI for API calls and release downloads; a maintainer may point MATE_GH at a wrapper holding the release token.
@@ -56,7 +56,7 @@ export function lastPublishedTag(
 }
 
 /** The highest `vX.Y.Z` in `git ls-remote --tags` output; peeled `^{}` refs and other names don't count. */
-export function highestTag(lsRemote: string): string | undefined {
+function highestTag(lsRemote: string): string | undefined {
   const versions = lsRemote.split("\n").flatMap((line) => {
     const tag = /\trefs\/tags\/(v\d+\.\d+\.\d+)$/.exec(line)?.[1];
     const version = tag === undefined ? undefined : parseVersion(tag);
@@ -82,7 +82,7 @@ export function nextVersion(
 }
 
 /** The manifest with its one `"version": "<from>"` set to `to`; any other count is an error. */
-export function bumpVersion(json: string, from: string, to: string): string {
+function bumpVersion(json: string, from: string, to: string): string {
   const line = `"version": "${from}"`;
   const count = json.split(line).length - 1;
   if (count !== 1) throw new Error(`expected one ${line}, found ${count}`);
@@ -90,7 +90,7 @@ export function bumpVersion(json: string, from: string, to: string): string {
 }
 
 /** The first-parent log format `releaseNotes` reads: a record per commit, subject then body. */
-export const NOTES_LOG_FORMAT = "%x1e%s%x1f%b";
+const NOTES_LOG_FORMAT = "%x1e%s%x1f%b";
 
 /** One line per first-parent commit: a merged PR as its number and title, a pushed commit as its subject. */
 export function releaseNotes(log: string): string {

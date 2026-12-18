@@ -30,14 +30,14 @@ import { OPERATION_KINDS, operationKind } from "./kinds.ts";
  * it got as far as — the one way an operation becomes unresolved. A lookup may answer it, and so
  * may `submit` itself (a stop ran, its end is out of sight: the start is never sent blindly).
  */
-export interface OwnerUnobservable {
+interface OwnerUnobservable {
   readonly unobservable: Unobservable & { readonly handles?: ReadonlyArray<string> };
   /** Retained acceptance evidence for the steps the owner did finish before losing observation. */
   readonly receipt?: OperationReceipt;
 }
 
 /** What an owner answers when asked: its receipt; `null` for none; or that it cannot observe it. */
-export type OwnerAnswer = OperationReceipt | null | OwnerUnobservable;
+type OwnerAnswer = OperationReceipt | null | OwnerUnobservable;
 
 /** The owner's answer was lost on the way: it may or may not have taken the request. */
 export interface UncertainAcceptance {

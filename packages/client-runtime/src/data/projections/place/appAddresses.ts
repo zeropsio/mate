@@ -425,10 +425,10 @@ function siteVersion(site: AddressSite, deployed: string | undefined): string {
   return JSON.stringify([site.kind, site.change, site.has?.version, deployed]);
 }
 
-export const addressPlaces = ["draft", "preview", "main", "stage", "production"] as const;
+const addressPlaces = ["draft", "preview", "main", "stage", "production"] as const;
 
 /** The reader's Mates first, keeping the application order within each group. */
-export function addressMatesInOrder<Mate extends { readonly mine?: boolean | undefined }>(
+function addressMatesInOrder<Mate extends { readonly mine?: boolean | undefined }>(
   mates: ReadonlyArray<Mate>,
 ): ReadonlyArray<Mate> {
   return [...mates].sort((left, right) => Number(right.mine === true) - Number(left.mine === true));

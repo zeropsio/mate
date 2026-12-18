@@ -5,7 +5,7 @@ import { BaseSequencer, type TestSpecification } from "vite-plus/test/node";
  * loaded runner. Unmeasured files cost one second; without measurements this is the existing
  * round-robin distribution of sorted paths, spreading a directory's neighbours across runners.
  */
-export function spreadShard(
+function spreadShard(
   files: ReadonlyArray<string>,
   index: number,
   count: number,

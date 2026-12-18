@@ -1090,7 +1090,7 @@ export interface BoardAskActivityPayload {
 }
 
 /** One task of a plan proposed for the Board, as its card reads it. */
-export interface BoardPlanTaskPayload {
+interface BoardPlanTaskPayload {
   readonly key: string;
   readonly title: string;
   readonly brief: string;
@@ -1552,7 +1552,7 @@ interface HeldTurn {
 }
 
 /** The engine conversation, held or not, as the thread the view draws. */
-export function engineThreadOf(
+function engineThreadOf(
   read: ProjectionReads,
   key: EngineConversationKey,
 ): OrchestrationThread | null {
@@ -1769,7 +1769,7 @@ export interface EngineLiveCall {
 }
 
 /** A wait for a usage limit in a card: when the limit ended a run, and the run that went on. */
-export interface EngineLimitWait {
+interface EngineLimitWait {
   readonly runId: string;
   readonly from: number;
   readonly to: number;

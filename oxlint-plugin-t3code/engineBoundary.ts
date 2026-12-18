@@ -28,7 +28,7 @@ export const UPDATE_NEUTRAL_SEAMS = [
   "apps/server/src/update/UpdateCandidate.ts",
 ] as const;
 
-export const ENGINE_PUBLIC_FILES: ReadonlySet<string> = new Set([
+const ENGINE_PUBLIC_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/engine/MateEngine.ts",
   "apps/server/src/engine/layer.ts",
   "apps/server/src/engine/ports.ts",
@@ -36,7 +36,7 @@ export const ENGINE_PUBLIC_FILES: ReadonlySet<string> = new Set([
 ]);
 
 /** The wiring files and graft layers that reach the engine's public surface. */
-export const ENGINE_WIRING_FILES: ReadonlySet<string> = new Set([
+const ENGINE_WIRING_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/engineSessionDirectory.ts",
   // The shared SQLite file's opener: the update snapshot names the engine chain by its known migration.
   "apps/server/src/persistence/Layers/Sqlite.ts",
@@ -58,7 +58,7 @@ export const ENGINE_WIRING_FILES: ReadonlySet<string> = new Set([
 ]);
 
 /** The engine's neutral seams outside its directory. */
-export const ENGINE_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
+const ENGINE_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   // A tool activity's slimmed payload and the bounded Zerops result on it: V1's rows and an engine call show
   // one projection.
   "apps/server/src/activity/ActivityPayloadProjection.ts",
@@ -75,17 +75,17 @@ export const ENGINE_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   // The guard every migration chain calls.
   "apps/server/src/persistence/NewerState.ts",
 ]);
-export const ENGINE_ALLOWED_OUTSIDE_DIRS: ReadonlyArray<string> = ["apps/server/src/spi/"];
+const ENGINE_ALLOWED_OUTSIDE_DIRS: ReadonlyArray<string> = ["apps/server/src/spi/"];
 
 // The crew on the engine is an owner kind of the engine (CREW-DESIGN §5), and so is the work HQ
 // hands the Mate (`zerops/work/**`, its messages): each reaches the engine's owner seams — the
 // owner registry and its doors, the effect outbox and worker its effects run in, the command, the
 // turn pump's directory — besides its public surface. The rest of crew never reaches the engine.
-export const ENGINE_OWNER_KIND_DIRS = [
+const ENGINE_OWNER_KIND_DIRS = [
   "apps/server/src/zerops/crew/engine/",
   "apps/server/src/zerops/work/",
 ] as const;
-export const ENGINE_OWNER_SEAMS: ReadonlySet<string> = new Set([
+const ENGINE_OWNER_SEAMS: ReadonlySet<string> = new Set([
   "apps/server/src/engine/Conversations.ts",
   "apps/server/src/engine/domain/command.ts",
   "apps/server/src/engine/effects/index.ts",

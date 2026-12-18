@@ -33,7 +33,7 @@ const coveredPath = (filename: string): string | undefined => {
 };
 
 /** Whether a class list draws a popup by hand: out of the flow, stacked, on a popup's ground. */
-export const drawsPopup = (classes: readonly string[]): boolean =>
+const drawsPopup = (classes: readonly string[]): boolean =>
   classes.some((name) => POSITION.test(name)) &&
   classes.some((name) => STACK.test(name)) &&
   classes.some((name) => POPUP_GROUND.test(name));

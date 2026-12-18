@@ -63,7 +63,7 @@ export interface DatabaseReadIntent {
   readonly grid?: boolean;
   readonly manual?: boolean;
 }
-export type DatabasePanelIntent =
+type DatabasePanelIntent =
   | { readonly kind: "clear-selection" }
   | { readonly kind: "clear-query" }
   | { readonly kind: "clear-filter" }

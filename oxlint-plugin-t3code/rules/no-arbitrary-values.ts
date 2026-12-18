@@ -10,7 +10,7 @@ import { createShadcnGuardRule, UI_SOURCE_MARKER, WEB_SOURCE_MARKER } from "../s
  * Layout stays free (placement belongs to the parent); the other entries are values no scale
  * can hold.
  */
-export const NO_ARBITRARY_VALUES_OPTIONS = {
+const NO_ARBITRARY_VALUES_OPTIONS = {
   allow: [
     "layout",
     // Which properties an element animates is per-element behaviour, like layout, not a design

@@ -64,7 +64,7 @@ const staticClasses = (node: ESTree.Node | null | undefined, into: string[]): vo
 };
 
 /** What mark, if any, a plain element's classes draw by hand. */
-export const handDrawnMark = (classes: readonly string[]): "dot" | "count" | undefined => {
+const handDrawnMark = (classes: readonly string[]): "dot" | "count" | undefined => {
   // Only what the element itself always draws: a variant's class may draw a pseudo-element or a
   // child (`before:size-2`), or a state the mark is not.
   const bases = classes.filter((name) => !name.includes(":"));

@@ -50,7 +50,7 @@ export function changeMerger(
  * How a merged change was merged, in the words its line says after its state: "merged by Ada K.",
  * "merged automatically", "merged on GitHub"; none where HQ recorded neither a rule nor a person.
  */
-export function changeMergedWords(
+function changeMergedWords(
   change: Pick<ChangeFacts, "merge" | "standing">,
   reader: Pick<StandingReader, "userId" | "person">,
 ): string | undefined {

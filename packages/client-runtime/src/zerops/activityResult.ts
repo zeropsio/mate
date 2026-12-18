@@ -11,7 +11,7 @@
  * caller — no text, render the generic tool block.
  */
 /** One image content block a `zerops_*` result carried (e.g. a `zerops_browser` screenshot). */
-export interface ZeropsActivityResultImage {
+interface ZeropsActivityResultImage {
   readonly mimeType: string;
   readonly data: string;
   readonly width?: number;

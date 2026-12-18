@@ -7,13 +7,13 @@
 import { processStatusOf, type ProcessStatus } from "../platformStatus.ts";
 import { readBoolean, readRecord, readRecordArray, readString, readStringArray } from "./decode.ts";
 
-export interface ZeropsLogEntry {
+interface ZeropsLogEntry {
   readonly timestamp?: string;
   readonly severity?: string;
   readonly message: string;
 }
 
-export interface ZeropsEventEntry {
+interface ZeropsEventEntry {
   readonly timestamp?: string;
   readonly action: string;
   readonly status: string;
@@ -21,14 +21,14 @@ export interface ZeropsEventEntry {
   readonly processId?: string;
 }
 
-export interface ZeropsProcessEntry {
+interface ZeropsProcessEntry {
   readonly processId?: string;
   readonly action?: string;
   readonly status: ProcessStatus;
   readonly failReason?: string;
 }
 
-export interface ZeropsDiscoveredService {
+interface ZeropsDiscoveredService {
   readonly hostname: string;
   readonly type?: string;
   readonly status: string;

@@ -3,7 +3,7 @@ import { PNG } from "pngjs";
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 export const MACOS_ICON_SIZE = 1024;
-export const MACOS_ICON_OPAQUE_INSET = 100;
+const MACOS_ICON_OPAQUE_INSET = 100;
 export const WINDOWS_ICON_SIZES = [16, 24, 32, 48, 64, 128, 256] as const;
 
 export interface MacOsActoolInput {

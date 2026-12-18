@@ -33,7 +33,7 @@ export interface ScopeOwner {
 }
 
 /** How a family is observed on Zerops: a registration pair per scope, and a decoder. */
-export interface ZeropsFamilySource<Value> {
+interface ZeropsFamilySource<Value> {
   /** The REST entity: registrations and reads by id go to `/{entity}/search`. */
   readonly entity: string;
   /**
@@ -110,7 +110,7 @@ export interface HqFamilySource<Value> {
  * (`listing`, `data.items`) or carry the rows that changed (`rows`, `data.update`). Its rows carry
  * no `_version`: each newer answer replaces the one before.
  */
-export interface ZeropsQuerySource<Value> {
+interface ZeropsQuerySource<Value> {
   readonly path: string;
   /** The search, without the receiver and the subscription the adapter adds. */
   readonly body: (owner: ScopeOwner) => Readonly<Record<string, unknown>>;
@@ -280,7 +280,7 @@ export interface FamilySpec<F extends Family> {
 }
 
 /** A further listing a Mate's adapter reads when asked: `…:<suffix>:<ownerId>` under its link. */
-export interface MateDetailListing {
+interface MateDetailListing {
   readonly suffix: string;
   readonly leaving: MemberState;
 }

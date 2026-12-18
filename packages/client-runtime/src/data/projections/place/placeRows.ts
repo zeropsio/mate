@@ -121,7 +121,7 @@ export interface PlaceRowsRead {
 }
 
 /** How many addresses a row shows before `+N more`. */
-export const PLACE_ROW_ADDRESSES = 1;
+const PLACE_ROW_ADDRESSES = 1;
 
 /** The words a row says where its state alone does not. */
 const PLACE_ROW_WORDS = {

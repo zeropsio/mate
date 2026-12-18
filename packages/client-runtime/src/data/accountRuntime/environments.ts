@@ -125,7 +125,7 @@ export interface RegisteredEnvironment {
   readonly origin: string | null;
 }
 
-export interface CatalogListener {
+interface CatalogListener {
   /** Every environment registered now; again on each change. */
   readonly environments: (registered: ReadonlyArray<RegisteredEnvironment>) => void;
   /** Each publication of an environment's link (region L): every one is an observation. */

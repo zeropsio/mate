@@ -131,7 +131,7 @@ export type PlacementValue = typeof Project.Type;
  * apart from its other parts: its lines move on every save while the Mate works, and nothing that
  * reads who signs it in or what runs for it draws anew for that. `null`: the record carries none.
  */
-export interface MateInventoryValue {
+interface MateInventoryValue {
   readonly work: NonNullable<HqMateParts["inventoryWork"]> | null;
 }
 /**

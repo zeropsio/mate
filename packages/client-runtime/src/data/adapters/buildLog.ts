@@ -44,7 +44,7 @@ interface BuildLogSocket {
 
 type BuildLogSocketConstructor = new (url: string) => BuildLogSocket;
 
-export interface BuildLogPageRequest {
+interface BuildLogPageRequest {
   readonly projectId: string;
   readonly query: BuildLogQuery;
   readonly limit: number;
@@ -65,7 +65,7 @@ interface BuildLogFollowCallbacks {
   readonly onClose: () => void;
 }
 
-export interface BuildLogFollowRequest {
+interface BuildLogFollowRequest {
   readonly projectId: string;
   readonly query: BuildLogQuery;
   readonly fromLineId?: string;

@@ -10,7 +10,7 @@ import { hqMateOverview, hqMates } from "./hqMates.ts";
 import { hqMenuNavigation } from "./hqNavigation.ts";
 import { organizationProjects } from "./projects.ts";
 
-export type MyChief =
+type MyChief =
   | { readonly kind: "unknown" }
   | { readonly kind: "absent" }
   | { readonly kind: "present"; readonly projectId: string; readonly placement: PlacementValue };

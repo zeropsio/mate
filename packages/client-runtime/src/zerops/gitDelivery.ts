@@ -19,7 +19,7 @@ export interface GitDeliveryFacts {
   readonly preflight?: Readonly<Record<string, HqGitReleasePreflight>> | undefined;
 }
 
-export type GitStanding =
+type GitStanding =
   | "checking"
   | "not-released"
   | "pushing"

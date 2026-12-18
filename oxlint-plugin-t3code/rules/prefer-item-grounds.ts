@@ -42,7 +42,7 @@ const splitVariants = (token: string): { readonly variants: string; readonly uti
  * A string that also sets a resting ground of its own (a chip, a tile) is its own surface, lit a
  * step deeper, and is not reported.
  */
-export const handDrawnItemGrounds = (classes: readonly string[]): readonly string[] => {
+const handDrawnItemGrounds = (classes: readonly string[]): readonly string[] => {
   const split = classes.map(splitVariants);
   const rests = split.some(
     ({ variants, utility }) => variants === "" && /^bg-(?!clip-|none$)/u.test(utility),

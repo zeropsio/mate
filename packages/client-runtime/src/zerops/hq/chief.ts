@@ -24,8 +24,8 @@ export const HqChief = Schema.Struct({ projectId: Schema.NonEmptyString, since: 
 export type HqChief = typeof HqChief.Type;
 
 /** What registering a Chief answers. */
-export const HqChiefRegistration = Schema.Struct({ chief: HqChief });
-export type HqChiefRegistration = typeof HqChiefRegistration.Type;
+const HqChiefRegistration = Schema.Struct({ chief: HqChief });
+type HqChiefRegistration = typeof HqChiefRegistration.Type;
 
 /** One proposal's decision as HQ holds it. */
 export const HqProposalDecision = Schema.Struct({

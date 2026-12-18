@@ -56,11 +56,7 @@ export function conversationsListed(
 }
 
 export const mateConversationStoreAtom = Atom.make<AccountStore | null>(null).pipe(Atom.keepAlive);
-export const publishConversation = (
-  store: AccountStore,
-  key: ConversationKey,
-  value: MateShellValue,
-) => {
+const publishConversation = (store: AccountStore, key: ConversationKey, value: MateShellValue) => {
   const family = "mateShell";
   const scope = conversationScope(key);
   const id = conversationId(key);

@@ -26,7 +26,7 @@ import {
 } from "./decode.ts";
 import { READ_DECODERS, type ZeropsReadCardPayload } from "./readResults.ts";
 
-export interface ZeropsCheckLine {
+interface ZeropsCheckLine {
   readonly name: string;
   readonly status: string;
   readonly detail?: string;
@@ -188,7 +188,7 @@ export type ZeropsCardPayload =
  * page with the page's answer (`get count main h3` → "6 found"). Capped: a
  * page's shape is in its first screens.
  */
-export interface BrowserRead {
+interface BrowserRead {
   readonly page?: { readonly kind: "tree" | "text"; readonly text: string };
   readonly answers: ReadonlyArray<{ readonly asked: string; readonly answer: string }>;
 }

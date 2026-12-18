@@ -311,7 +311,7 @@ export function releaseInFlightReason(tag: string): string {
 }
 
 /** How HQ judged a release, at its birth: approved, or refused (`Release.state`). */
-export type ReleaseVerdict = Release["state"];
+type ReleaseVerdict = Release["state"];
 
 /** The newest release HQ ended without all of it going live, and HQ's words for why. */
 export interface ReleaseStall {

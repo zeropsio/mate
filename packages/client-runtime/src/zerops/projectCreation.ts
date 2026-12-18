@@ -18,7 +18,7 @@
 import type { ProcessStatus } from "./platformStatus.ts";
 
 /** The platform's own words on a process that did not finish. */
-export interface ZeropsProcessError {
+interface ZeropsProcessError {
   readonly code: string;
   readonly message: string;
 }

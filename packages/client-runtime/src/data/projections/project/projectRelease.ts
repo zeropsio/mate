@@ -171,7 +171,7 @@ export interface ReleaseWaits {
  * production outside Mate it says nothing, by intent: HQ's gate names no first production there,
  * and a Put it live that would replace that production is no release waiting.
  */
-export function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
+function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
   if (release.offered) return { count: release.count };
   return release.firstProduction && release.putLive && release.putLiveBy === null
     ? { count: release.count, first: true }

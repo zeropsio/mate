@@ -12,7 +12,7 @@ import { createShadcnGuardRule, UI_SOURCE_MARKER, WEB_SOURCE_MARKER } from "../s
  * Layout classes (width, flex, margin, position) stay allowed because placement belongs to the
  * parent. Contracts widen that per component where the className is the component's API.
  */
-export const NO_RESTYLE_OPTIONS = {
+const NO_RESTYLE_OPTIONS = {
   allow: ["layout"],
   contracts: [
     {

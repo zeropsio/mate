@@ -71,7 +71,7 @@ interface QuerySubscription {
 }
 
 /** One open receiver: its frames, and requests made on its behalf. */
-export interface ZeropsLink {
+interface ZeropsLink {
   readonly receiverId: string;
   /** Every JSON-decoded frame from open on; fails with the classified fault when the socket breaks. */
   readonly frames: Stream.Stream<unknown, StreamFault>;

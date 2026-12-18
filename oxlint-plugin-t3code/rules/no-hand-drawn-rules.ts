@@ -41,10 +41,7 @@ const HAIRLINE_ACROSS = /^h-px$/u;
 type Finding = { readonly summary: string };
 
 /** What a plain element's classes draw by hand that `List` or `Separator` draws. */
-export const handDrawnRuleOf = (
-  classes: readonly string[],
-  selfClosing: boolean,
-): Finding | undefined => {
+const handDrawnRuleOf = (classes: readonly string[], selfClosing: boolean): Finding | undefined => {
   if (
     classes.some((name) => DIVIDES.test(base(name))) &&
     !classes.some((name) => DIVIDES_ACROSS.test(base(name)))

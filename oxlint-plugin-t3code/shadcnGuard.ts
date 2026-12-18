@@ -46,8 +46,7 @@ interface InnerDescriptor {
 export const WEB_SOURCE_MARKER = "/apps/web/src/";
 export const UI_SOURCE_MARKER = "/apps/web/src/components/ui/";
 
-export const normalizeGuardFilename = (filename: string): string =>
-  `/${filename.replaceAll("\\", "/")}`;
+const normalizeGuardFilename = (filename: string): string => `/${filename.replaceAll("\\", "/")}`;
 
 export const createShadcnGuardRule = (config: ShadcnGuardRuleConfig) => {
   const inner = shadcn.rules[config.innerRuleName];

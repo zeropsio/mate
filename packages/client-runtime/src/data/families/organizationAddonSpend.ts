@@ -21,7 +21,7 @@ import { dayIn, SPEND_FRESH_MS, type SpendDay } from "./projectSpend.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 /** One add-on charge, net of its refund, on the day it was charged in the viewer's time zone. */
-export interface AddonCharge {
+interface AddonCharge {
   readonly day: SpendDay;
   readonly usd: number;
 }

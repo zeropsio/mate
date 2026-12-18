@@ -24,7 +24,7 @@ import { accessEnded, APP_DENIED_WORDS } from "../../zerops/hq/accessEnded.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 import type { RosterRead } from "./projects.ts";
 
-export interface HqAppRecipes {
+interface HqAppRecipes {
   readonly mate?: RecipeTierResponse;
   readonly stage?: RecipeTierResponse;
   readonly production?: RecipeTierResponse;
@@ -73,9 +73,9 @@ export interface HqAppFailure {
   readonly message: string;
 }
 
-export type HqReleaseChanges = (typeof HqAppDetailFields)["releaseChanges"]["Type"];
+type HqReleaseChanges = (typeof HqAppDetailFields)["releaseChanges"]["Type"];
 
-export type HqReleaseOutside = (typeof HqAppDetailFields)["releaseOutside"]["Type"];
+type HqReleaseOutside = (typeof HqAppDetailFields)["releaseOutside"]["Type"];
 
 export interface HqAppKey {
   readonly orgId: string;

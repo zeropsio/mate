@@ -41,7 +41,7 @@ export const gitRemote = {
   via: "token",
   githubAppId: null,
 } as const;
-export const gitPreflight = {
+const gitPreflight = {
   repo: "web",
   remote: gitRemote,
   ref: "refs/heads/main",
@@ -51,7 +51,7 @@ export const gitPreflight = {
   reason: null,
   checkedAt: "2026-10-13T10:01:00Z",
 } as const;
-export const gitAdoption = {
+const gitAdoption = {
   repo: "web",
   remote: { url: gitRemote.url, repositoryId: gitRemote.repositoryId },
   branch: "main",

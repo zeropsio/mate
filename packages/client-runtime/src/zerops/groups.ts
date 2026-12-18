@@ -198,7 +198,7 @@ export type CanonicalGroupEnvironment =
       readonly role: "stage" | "prod";
       readonly project: ZeropsProject | undefined;
     };
-export interface ZeropsGroupEnvironment {
+interface ZeropsGroupEnvironment {
   readonly project: ZeropsProject;
   readonly role: ZeropsEnvironmentRole | undefined;
 }
@@ -208,7 +208,7 @@ export interface ZeropsGroupEnvironment {
  * HQ holds no application without a name, so a group whose name reads blank is a read problem,
  * drawn as one with its id as the handle, never an invitation to name it.
  */
-export type ZeropsGroupNameSource = "hq" | "unread";
+type ZeropsGroupNameSource = "hq" | "unread";
 
 /**
  * Where an environment HQ is making stands in the account's projects, as HQ's birth places it —

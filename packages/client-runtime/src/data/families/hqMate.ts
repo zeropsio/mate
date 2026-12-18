@@ -20,7 +20,7 @@ import type { ScopeKey } from "../model.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 /** A Mate's summary as its readers read it: its presence, the report sections HQ holds, its attention. */
-export interface HqMateValue {
+interface HqMateValue {
   readonly presence: MatePresence;
   /**
    * The sections of the Mate's report HQ holds, each absent where the Mate sent none; `main` is

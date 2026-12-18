@@ -14,7 +14,7 @@
  * through Electron's own safeStorage), so the list is empty and the staged
  * install carries nothing but Electron.
  */
-export const DESKTOP_RUNTIME_EXTERNAL_PREFIXES: readonly string[] = [];
+const DESKTOP_RUNTIME_EXTERNAL_PREFIXES: readonly string[] = [];
 
 export function isDesktopRuntimeExternalDependency(id: string): boolean {
   return DESKTOP_RUNTIME_EXTERNAL_PREFIXES.some((prefix) => id.startsWith(prefix));

@@ -29,7 +29,7 @@ export interface ZeropsProjectCarrier {
   readonly project: ZeropsProject;
 }
 
-export type CanonicalGroupTreeEnvironment<T> = CanonicalGroupEnvironment & {
+type CanonicalGroupTreeEnvironment<T> = CanonicalGroupEnvironment & {
   readonly item: T | undefined;
 };
 

@@ -141,7 +141,7 @@ export function mateChangeIn(
  * lease mounts, the one the lease names with the change's branch checked out (`leaseOfRepository`);
  * none where the checkout holds none of them.
  */
-export function checkoutRepoOf(
+function checkoutRepoOf(
   change: Pick<FlowPullRequest, "repos" | "branch">,
   repository: string,
   leases: ReadonlyArray<CheckoutLease> = [],
@@ -180,7 +180,7 @@ export interface GitBlockEvidence {
 }
 
 /** What the person is looking at, in one word the block is built around. */
-export type GitBlockState =
+type GitBlockState =
   /** HQ has not told the changes. Says nothing, and must not be made to. */
   | "unread"
   /** The checkout could not be read. Says so, and nothing about the work in it. */
@@ -265,7 +265,7 @@ const MAIN = "main";
  * never matches: its source is `release`, and a merge to a branch does not
  * release anything (`docs/group-repo.md`).
  */
-export function environmentForBranch(
+function environmentForBranch(
   declarations: ReadonlyArray<Pick<GroupEnvironment, "name" | "tier" | "sources">>,
   branch: string | null,
 ): string | undefined {
@@ -289,7 +289,7 @@ export function environmentForBranch(
  * zeros either: `↑0 ↓0` is the one case where the arrows carry nothing, and a
  * person who reads them learns exactly what their absence would have told them.
  */
-export function gitCheckoutLine(
+function gitCheckoutLine(
   checkout: GitCheckoutState,
   /** Whose checkout it is, so its own branch reads as a name (`branchLabel`). */
   mateName?: string | undefined,
@@ -313,7 +313,7 @@ export function gitCheckoutLine(
 }
 
 /** Where one repository's work stands, as the tab opens with it. */
-export interface GitVerdict {
+interface GitVerdict {
   readonly tone: ServiceStatusToneId;
   /** One sentence: what is true of this repository's work right now. */
   readonly text: string;
@@ -435,7 +435,7 @@ export const GIT_UNREADABLE_LINE = "Could not read this repository";
  * live account, 2026-11-09). The cause is said in the person's words; what git
  * said is `gitTroubleDetail`, folded under it.
  */
-export function gitTrouble(evidence: GitBlockEvidence): string {
+function gitTrouble(evidence: GitBlockEvidence): string {
   return evidence.remoteReachable === false ? GIT_UNREACHABLE_LINE : "";
 }
 
@@ -443,7 +443,7 @@ export function gitTrouble(evidence: GitBlockEvidence): string {
  * What git said when the remote refused, as the probe capped it: the detail
  * under the trouble's sentence. Nothing where git said nothing.
  */
-export function gitTroubleDetail(evidence: GitBlockEvidence): string | undefined {
+function gitTroubleDetail(evidence: GitBlockEvidence): string | undefined {
   if (evidence.remoteReachable !== false) return undefined;
   const detail = evidence.remoteDetail?.trim() ?? "";
   return detail.length === 0 ? undefined : detail.slice(0, ZEROPS_GIT_REMOTE_DETAIL_MAX_CHARS);

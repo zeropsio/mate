@@ -33,7 +33,7 @@ interface ProposalHead {
   readonly serviceName?: string;
 }
 
-export interface ZeropsEnvProposalParams {
+interface ZeropsEnvProposalParams {
   readonly scope: "project" | "service";
   readonly key: string;
   readonly value: string;
@@ -62,7 +62,7 @@ export interface ZeropsChiefMessageParams {
   readonly attachment?: { readonly title: string; readonly text: string };
 }
 
-export interface ZeropsDomainProposalParams {
+interface ZeropsDomainProposalParams {
   /** The domains, put on one routing: `shop.com` and `www.shop.com` answer alike. */
   readonly domains: ReadonlyArray<string>;
   /** The service's web port they point at. */
@@ -72,7 +72,7 @@ export interface ZeropsDomainProposalParams {
 /** The levels access gives on a project, as an application's People give them. */
 export type ZeropsAccessLevel = "full" | "read" | "none" | "remove";
 
-export interface ZeropsAccessProposalParams {
+interface ZeropsAccessProposalParams {
   /** Every project the access is written on: an application's production, stage and Mates. */
   readonly projects: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   /**
@@ -122,7 +122,7 @@ interface ZeropsMcpCredentialField {
  * The definition apart from its credential fields: they may later live at different scopes (a
  * server the organization defines, each Mate signing in itself).
  */
-export interface ZeropsMcpProposalParams {
+interface ZeropsMcpProposalParams {
   readonly scope: ZeropsMcpScope;
   readonly server: ZeropsMcpServerDefinition;
   readonly credentials: ReadonlyArray<ZeropsMcpCredentialField>;
@@ -132,7 +132,7 @@ export interface ZeropsMcpProposalParams {
  * A hidden value the agent cannot read, shown to the person on the card: its name and whether it is
  * the project's or a service's own. Never the value: a document carrying one is no proposal.
  */
-export interface ZeropsRevealProposalParams {
+interface ZeropsRevealProposalParams {
   readonly scope: "project" | "service";
   readonly key: string;
 }
@@ -141,7 +141,7 @@ export interface ZeropsRevealProposalParams {
  * What waits for production, as HQ offered it when the Mate asked: the recipe's `main` the offer
  * was read at, which pins the ask, and the release name HQ suggested.
  */
-export interface ZeropsReleaseOfferParams {
+interface ZeropsReleaseOfferParams {
   readonly head: string;
   readonly suggestion: string;
 }

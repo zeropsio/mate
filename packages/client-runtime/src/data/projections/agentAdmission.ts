@@ -302,7 +302,7 @@ export function engineRunRefusal(
 }
 
 /** A typed refusal joins the selected login by ID, regardless of labels or words. */
-export function admissionExplainsRefusal(
+function admissionExplainsRefusal(
   attention: AgentAdmissionAttention | null,
   source: AgentAdmissionRefusal | undefined,
 ): boolean {
@@ -389,7 +389,7 @@ function endedSignIn(action: AgentSignInStanding["action"]): AgentAdmissionAtten
 }
 
 /** Normalize only admission evidence. Independent install, runtime and compatibility failures stay visible. */
-export function admissionProviderStatus<
+function admissionProviderStatus<
   T extends {
     readonly instanceId: string;
     readonly status: string;

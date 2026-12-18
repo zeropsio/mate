@@ -61,7 +61,7 @@ export function sourceAliases(root: string): Record<string, string[]> {
   return paths;
 }
 
-export const retainedTestFile = /\.test\.tsx?$/u;
+const retainedTestFile = /\.test\.tsx?$/u;
 
 /** A case's witness line, `// witness: <owner path> | <old> → <new>`; an empty new text deletes. */
 export interface Witness {

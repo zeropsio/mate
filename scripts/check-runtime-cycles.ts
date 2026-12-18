@@ -19,7 +19,7 @@ import {
 type Graph = Readonly<Record<string, readonly string[]>>;
 
 /** Count strongly connected components, rather than Madge's overlapping circular paths. */
-export function cyclicComponents(graph: Graph): string[][] {
+function cyclicComponents(graph: Graph): string[][] {
   const indices = new Map<string, number>();
   const low = new Map<string, number>();
   const active = new Set<string>();
@@ -53,7 +53,7 @@ export function cyclicComponents(graph: Graph): string[][] {
   return cycles.sort((a, b) => a[0]!.localeCompare(b[0]!));
 }
 
-export async function scanRuntimeCycles(root: string, roots = SOURCE_ROOTS) {
+async function scanRuntimeCycles(root: string, roots = SOURCE_ROOTS) {
   const result = await madge(
     roots.map((source) => NodePath.join(root, source)),
     {

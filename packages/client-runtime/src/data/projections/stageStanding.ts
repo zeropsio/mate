@@ -272,7 +272,7 @@ export function workStageStanding(
 }
 
 /** One commit `main` has and a stop does not run, in the words it was merged under. */
-export interface StopChange {
+interface StopChange {
   /** The whole 40-hex commit. */
   readonly sha: string;
   readonly subject: string;

@@ -128,7 +128,7 @@ export interface ZeropsReleaseOffer {
 }
 
 /** Whether HQ answered an application's releases: not yet, answered, or refused. */
-export type ReleasesRead = "unread" | "answered" | "refused";
+type ReleasesRead = "unread" | "answered" | "refused";
 
 /** One project's flow: its environments, what is waiting, what was released. */
 export interface ZeropsProjectFlow {

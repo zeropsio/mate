@@ -4,7 +4,7 @@
 import type { ZeropsUserId } from "@t3tools/contracts";
 import type { ZeropsApp } from "../app.ts";
 
-export interface ZeropsClientMembership {
+interface ZeropsClientMembership {
   readonly id: string;
   readonly clientId?: string;
   readonly userId?: string;
@@ -22,7 +22,7 @@ export interface ZeropsClientMembership {
 }
 
 /** The account's picture, as `GET /user/info` returns it; every URL may be null. */
-export interface ZeropsUserAvatar {
+interface ZeropsUserAvatar {
   readonly smallAvatarUrl?: string | null;
   readonly largeAvatarUrl?: string | null;
   readonly externalAvatarUrl?: string | null;

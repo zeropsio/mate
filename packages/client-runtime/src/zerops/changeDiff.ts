@@ -17,7 +17,7 @@
  * @module changeDiff
  */
 
-export interface ChangeDiffLine {
+interface ChangeDiffLine {
   readonly kind: "context" | "add" | "del";
   /** Its number before the change; `null` for an added line. */
   readonly oldLine: number | null;
@@ -27,7 +27,7 @@ export interface ChangeDiffLine {
   readonly text: string;
 }
 
-export interface ChangeDiffHunk {
+interface ChangeDiffHunk {
   /** `@@ -10,7 +10,8 @@ import { web } …` — git's own line, what a reader places a hunk by. */
   readonly header: string;
   readonly lines: ReadonlyArray<ChangeDiffLine>;

@@ -81,7 +81,7 @@ export interface AppSettingKey {
 }
 
 /** What is read per organization, and per application. */
-export const ORG_SETTINGS = [
+const ORG_SETTINGS = [
   "hqSlack",
   "hqSlackManifest",
   "hqSlackChannels",
@@ -90,7 +90,7 @@ export const ORG_SETTINGS = [
   "hqGithub",
   "hqSnoozes",
 ] as const;
-export const APP_SETTINGS = [
+const APP_SETTINGS = [
   "hqAppSlack",
   "hqAppDiscord",
   "hqAppWebhooks",

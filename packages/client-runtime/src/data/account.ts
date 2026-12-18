@@ -55,7 +55,7 @@ interface RunningLink {
   readonly stop: () => void;
 }
 
-export function startZeropsNavigation(options: {
+function startZeropsNavigation(options: {
   readonly orgId: string;
   readonly store: AccountStore;
   readonly wire: ZeropsWire;
@@ -154,7 +154,7 @@ function startHqNavigation(options: {
 /** An organization's HQ as the app names it.
  * ownerId identifies the accepting project and address; a new owner replaces its observation.
  */
-export interface ShownHq {
+interface ShownHq {
   readonly orgId: string;
   readonly wire: HqWire;
   readonly ownerId?: string;

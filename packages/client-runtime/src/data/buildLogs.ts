@@ -21,19 +21,19 @@ import { factOf } from "./reducer.ts";
 import type { AccountStore } from "./store.ts";
 
 export type BuildLogStatus = "idle" | "loading" | "live" | "ended" | "error";
-export type BuildLogPublicError = "access" | "backfill" | "stream" | "account";
+type BuildLogPublicError = "access" | "backfill" | "stream" | "account";
 
-export interface BuildLogCursor {
+interface BuildLogCursor {
   readonly oldestLineId: string | null;
   readonly newestLineId: string | null;
 }
 
-export interface BuildLogGaps {
+interface BuildLogGaps {
   readonly older: boolean;
   readonly newer: boolean;
 }
 
-export interface BuildLogTruncation {
+interface BuildLogTruncation {
   readonly lines: number;
   readonly bytes: number;
 }
@@ -49,7 +49,7 @@ export interface BuildLogSnapshot {
   readonly error: BuildLogPublicError | null;
 }
 
-export interface SharedBuildLogSession {
+interface SharedBuildLogSession {
   getSnapshot(): BuildLogSnapshot;
   subscribe(listener: () => void): () => void;
   /** Resolves after currently reachable asynchronous transport work settles. */

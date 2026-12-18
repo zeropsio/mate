@@ -3,13 +3,13 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 /** Owned by mate-hq's `scripts/test-ramdisk.ts`, which creates and mounts the volume; z3 never does. */
-export const TEST_RAMDISK_TMPDIR = "/Volumes/mate-test/tmp";
+const TEST_RAMDISK_TMPDIR = "/Volumes/mate-test/tmp";
 
 /**
  * The file a z3 test process writes into its own scratch directory: the PID whose exit frees the
  * directory. Only a directory carrying it is ever reclaimed; a name alone proves no ownership.
  */
-export const SCRATCH_OWNER_FILE = "mate-test-owner";
+const SCRATCH_OWNER_FILE = "mate-test-owner";
 
 const writable = (directory: string): boolean => {
   try {
@@ -33,10 +33,7 @@ const pidAlive = (pid: number): boolean => {
  * Whether a scratch directory with this owner record (undefined: none) is orphaned: its owner
  * process is gone. A directory without a record, or with one that names no PID, is never judged.
  */
-export function scratchOrphaned(
-  record: string | undefined,
-  alive: (pid: number) => boolean,
-): boolean {
+function scratchOrphaned(record: string | undefined, alive: (pid: number) => boolean): boolean {
   if (record === undefined) return false;
   const pid = Number(record.trim());
   return Number.isInteger(pid) && pid > 0 && !alive(pid);
@@ -76,7 +73,7 @@ function removeScratch(directory: string): void {
  * Removes the scratch directories under `root` whose owner process is gone: runs killed before
  * their exit hook could remove their own. Returns the removed paths; everything else stays.
  */
-export function reclaimOrphanedScratch(
+function reclaimOrphanedScratch(
   root: string,
   alive: (pid: number) => boolean = pidAlive,
 ): ReadonlyArray<string> {

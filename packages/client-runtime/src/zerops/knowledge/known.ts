@@ -102,7 +102,7 @@ export type WithholdingCause = {
   readonly retryAtMs: number | null;
 } | null;
 
-export interface Withholding {
+interface Withholding {
   readonly reason: WithheldReason;
   readonly cause: WithholdingCause;
 }

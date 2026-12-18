@@ -136,7 +136,7 @@ export interface GroupEnvironmentRowInput {
 }
 
 export type CanonicalGroupEnvironmentRowInput = GroupEnvironmentRowInput & HqEnvironmentIdentity;
-export type CanonicalGroupEnvironmentDeclaration = GroupEnvironment & HqEnvironmentIdentity;
+type CanonicalGroupEnvironmentDeclaration = GroupEnvironment & HqEnvironmentIdentity;
 export interface CanonicalGroupStops {
   readonly declarations: ReadonlyArray<CanonicalGroupEnvironmentDeclaration>;
   readonly environments: ReadonlyArray<CanonicalGroupEnvironmentRowInput>;

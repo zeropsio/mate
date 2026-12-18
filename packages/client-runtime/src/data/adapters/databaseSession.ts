@@ -21,7 +21,7 @@ import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
 import { classifyDatabaseFailure } from "./databaseFailure.ts";
 
-export type DatabaseSessionEvent =
+type DatabaseSessionEvent =
   | { readonly kind: "session" }
   | { readonly kind: "lost" }
   | { readonly kind: "value"; readonly value: ZeropsDataConsoleSessionEvent };
@@ -63,7 +63,7 @@ export function makeDatabaseSessionWire(
 }
 
 /** A status sample has no wire revision; one source stream orders complete values, fenced by its scope generation. */
-export function makeDatabaseSessionSink(store: AccountStore, environmentId: EnvironmentId) {
+function makeDatabaseSessionSink(store: AccountStore, environmentId: EnvironmentId) {
   const scope = databaseSessionScope(environmentId);
   const prior = store.state().facts.get(`databaseSession:${environmentId}`)?.revision;
   let sequence = prior?.kind === "mate-link" ? prior.sequence : 0;

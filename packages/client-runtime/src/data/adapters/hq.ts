@@ -96,7 +96,7 @@ const WORK_READ_INCOMPLETE: StreamFault = {
 };
 
 /** One open segment: HQ's messages, and the requests sent on it. */
-export interface HqSegment {
+interface HqSegment {
   /**
    * Every message from open on, as sent. It ends when HQ ends the segment as planned; it fails
    * with the classified fault on any other ending.

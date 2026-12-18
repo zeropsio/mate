@@ -197,7 +197,7 @@ export interface HqEndpoint {
 }
 
 /** A Mate's record in HQ: its face in the grammar `readMateFace` reads. */
-export interface HqMateRecord {
+interface HqMateRecord {
   readonly face: string;
 }
 
@@ -244,7 +244,7 @@ export interface HqMate extends Partial<HqMateRecord> {
  * of an environment its deploys and removal, and `finish`. Absent while those roles are not read.
  * Where a Mate may go HQ answers as the move opens.
  */
-export interface HqOffered {
+interface HqOffered {
   readonly can?: HqOffers;
 }
 
@@ -479,7 +479,7 @@ export const HqBirthDeletion = Schema.Struct({
 export type HqBirthDeletion = typeof HqBirthDeletion.Type;
 
 /** Where a project stands, or is moved to: an application (`null`: none) and its kind there. */
-export interface HqPlacementSide {
+interface HqPlacementSide {
   readonly appId: string | null;
   readonly kind: RoleProjectKind;
 }
@@ -608,7 +608,7 @@ export type HqCreateBirth = {
 );
 
 /** An organisation role and its rights, as a `role` change or an invitation sets them. */
-export interface HqAccessMembership {
+interface HqAccessMembership {
   readonly roleCode: string;
   readonly canCreateProjects: boolean;
   readonly canViewFinances: boolean;
@@ -696,7 +696,7 @@ export interface HqLinkRefusal {
 
 /** HQ's answer to `POST /api/births`: the birth intent it recorded, by id, and its face. */
 const HqRecordedBirth = Schema.Struct({ id: Schema.String, face: Schema.String });
-export type HqRecordedBirth = typeof HqRecordedBirth.Type;
+type HqRecordedBirth = typeof HqRecordedBirth.Type;
 
 export class HqError extends Error {
   /**

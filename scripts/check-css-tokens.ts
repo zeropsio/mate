@@ -42,14 +42,14 @@ const DEFAULT_EXCEPTION_DIRECTORY = NodePath.join(
 );
 
 /** One declaration fingerprint before its ledger status is attached. */
-export interface CssTokenFinding {
+interface CssTokenFinding {
   readonly path: string;
   readonly kind: typeof CSS_KIND;
   readonly fingerprint: string;
 }
 
 /** The report and exit status returned by both tests and the Effect CLI. */
-export interface CssTokenCheckResult {
+interface CssTokenCheckResult {
   readonly report: string;
   readonly problemCount: number;
   readonly exitCode: 0 | 1;
@@ -215,7 +215,7 @@ const forEachDeclaration = (
 };
 
 /** Scans declarations while preserving the selector and at-rule ancestor stack. */
-export const scanCssSource = ({
+const scanCssSource = ({
   path,
   source,
 }: {
@@ -262,7 +262,7 @@ const topLevelItems = (value: string): ReadonlyArray<string> => selectorList(val
  * Whether one declaration sets a raw size, corner or transition length between the scale's
  * steps. Variables, `em`, percentages and keywords belong to whoever defines them.
  */
-export const offScaleProperty = (property: string, value: string): ScaleProperty | undefined => {
+const offScaleProperty = (property: string, value: string): ScaleProperty | undefined => {
   const name = property.trim().toLowerCase();
   const tokens = (text: string) =>
     text
@@ -301,9 +301,7 @@ export const offScaleProperty = (property: string, value: string): ScaleProperty
 };
 
 /** Counts the declarations in a stylesheet that sit between the scale's steps. */
-export const countOffScaleDeclarations = (
-  source: string,
-): Readonly<Record<ScaleProperty, number>> => {
+const countOffScaleDeclarations = (source: string): Readonly<Record<ScaleProperty, number>> => {
   const counts: Record<ScaleProperty, number> = { "font-size": 0, "border-radius": 0, duration: 0 };
   if (isGeneratedCssSource(source)) return counts;
   forEachDeclaration(source, (_stack, declaration) => {
@@ -405,7 +403,7 @@ const withoutKeyframes = (source: string): string => {
 };
 
 /** Names every web stylesheet outside the list, and every motion stylesheet holding more than keyframes. */
-export const checkWebStylesheets = (
+const checkWebStylesheets = (
   sources: ReadonlyArray<{ readonly path: string; readonly source: string }>,
 ): ReadonlyArray<string> =>
   sources.flatMap(({ path, source }) => {
@@ -421,7 +419,7 @@ export const checkWebStylesheets = (
   });
 
 /** Reconciles pre-scanned CSS declarations against the CSS scope of the shared ledger. */
-export const reconcileCssTokenFindings = ({
+const reconcileCssTokenFindings = ({
   directory,
   findings,
 }: {
@@ -489,7 +487,7 @@ const offScaleBaseline = (root: string) => {
 };
 
 /** Walks the web and mobile CSS roots and reconciles every ad-hoc raw-colour declaration. */
-export const checkCssTokens = Effect.fn("checkCssTokens")(function* ({
+const checkCssTokens = Effect.fn("checkCssTokens")(function* ({
   cwd = DEFAULT_REPO_ROOT,
   directory = DEFAULT_EXCEPTION_DIRECTORY,
   budget,
@@ -518,7 +516,7 @@ export const checkCssTokens = Effect.fn("checkCssTokens")(function* ({
   } satisfies CssTokenCheckResult;
 });
 
-export const checkCssTokensCommand = Command.make("check-css-tokens", {}, () =>
+const checkCssTokensCommand = Command.make("check-css-tokens", {}, () =>
   Effect.gen(function* () {
     const result = yield* checkCssTokens();
     yield* Console.log(result.report);

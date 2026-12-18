@@ -148,7 +148,7 @@ export interface MateAdapterPorts<C> {
 }
 
 /** One target's machines, as the adapter holds them now. */
-export interface MateMachines {
+interface MateMachines {
   readonly environment: EnvironmentMachine;
   readonly container: ContainerMachine;
 }

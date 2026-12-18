@@ -51,7 +51,7 @@ export interface ZeropsStatHistoryItem {
  * (`service-stack-info-chips.component.html`); every captured fixture carries
  * `null` here, so the field names are the GUI's, not a measurement.
  */
-export interface ZeropsGitIntegration {
+interface ZeropsGitIntegration {
   readonly isActive?: boolean;
   readonly eventType?: string;
   readonly branchName?: string | null;
@@ -97,7 +97,7 @@ interface ZeropsAutoscalingResource {
  * dashboard's autoscaling panel shows; `customAutoscaling` holds only the
  * overrides, mostly `null`.
  */
-export interface ZeropsAutoscaling {
+interface ZeropsAutoscaling {
   readonly verticalAutoscaling?: {
     readonly minResource?: ZeropsAutoscalingResource | null;
     readonly maxResource?: ZeropsAutoscalingResource | null;

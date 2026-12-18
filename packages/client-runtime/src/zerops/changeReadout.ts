@@ -11,7 +11,7 @@ import type { ChangeReview, HqChange, HqCorePush } from "@t3tools/shared/hqChang
 import type { GitCompare } from "@t3tools/shared/hqGitBrowse/compare";
 
 /** A file it changes, as its row draws it. */
-export interface ChangeReadoutFile {
+interface ChangeReadoutFile {
   readonly path: string;
   /** `unknown` where HQ has not recorded it: the row draws no letter, never a guessed one. */
   readonly status: "added" | "deleted" | "modified" | "unknown";

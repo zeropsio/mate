@@ -67,7 +67,7 @@ export type Access = "allowed" | "unverified" | "denied";
 export interface FamilyValues {}
 export type Family = keyof FamilyValues & string;
 
-export type FactContent<T> =
+type FactContent<T> =
   | { readonly kind: "value"; readonly value: T }
   | { readonly kind: "deleted"; readonly evidence: string }
   /**

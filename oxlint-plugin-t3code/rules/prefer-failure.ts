@@ -50,7 +50,7 @@ const coveredPath = (filename: string): string | undefined => {
  * step of its own and without being announced (`announced`, a role of alert or status) it is a
  * word in the failure's tone inside a line ("2 failed" among a row's facts), not a line.
  */
-export const isHandDrawnFailure = (classes: readonly string[], announced: boolean): boolean => {
+const isHandDrawnFailure = (classes: readonly string[], announced: boolean): boolean => {
   if (!classes.some((name) => FAILURE_INK.test(name))) return false;
   if (
     !announced &&

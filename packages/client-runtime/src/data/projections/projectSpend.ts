@@ -264,7 +264,7 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
   };
 }
 
-export interface SpendDayRow {
+interface SpendDayRow {
   readonly day: SpendDay;
   readonly computeUsd: number;
   readonly tokensUsd: number;

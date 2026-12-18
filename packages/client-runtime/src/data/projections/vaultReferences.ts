@@ -47,7 +47,7 @@ const MAX_DEPTH = 8;
 const REFERENCE = /\$\{([A-Za-z0-9_]+)\}/g;
 
 /** The names a template references, in order. */
-export const parseRefs = (template: string): ReadonlyArray<string> =>
+const parseRefs = (template: string): ReadonlyArray<string> =>
   [...template.matchAll(REFERENCE)].map((match) => match[1]!);
 
 /** A vault value's identity across scopes. */

@@ -44,7 +44,7 @@ interface AdmissionTimers {
 }
 
 /** One admitted attempt. */
-export interface AdmissionTicket {
+interface AdmissionTicket {
   /** Aborts when the attempt must give way: the route needs the lock, or its time ran out. */
   readonly signal: AbortSignal;
   /** The caller holds the ticket and will settle it. */
@@ -338,7 +338,7 @@ export function makeConnectionAdmission(
 export const connectionAdmission: ConnectionAdmission = makeConnectionAdmission();
 
 /** For a client with no browser connection lock (mobile): nobody ever waits or gives way. */
-export const passThroughAdmission: ConnectionAdmission = {
+const passThroughAdmission: ConnectionAdmission = {
   prefer: () => undefined,
   hold: () => () => undefined,
   down: () => () => undefined,

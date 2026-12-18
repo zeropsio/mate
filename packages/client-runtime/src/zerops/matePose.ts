@@ -46,7 +46,7 @@ export interface MatePoseFacts {
  * How long from its project's creation a Mate's face may wear its arrival: half an hour, well past
  * any first build measured. A pose only — whether it came up is its build's and its link's to say.
  */
-export const MATE_ARRIVAL_WINDOW_MS = 30 * 60_000;
+const MATE_ARRIVAL_WINDOW_MS = 30 * 60_000;
 
 /**
  * Until when a Mate is arriving, in epoch milliseconds — from its press, through its container
