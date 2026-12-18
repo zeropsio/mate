@@ -60,6 +60,8 @@ const SENT_BYTES_A_TICK = 64 * 1024;
 const MATE_ACCESS_ENDED_CLOSE = 4401;
 /** A Mate closed a ticket's socket because it restarts on purpose (an update): `1012`. */
 const MATE_RESTART_CLOSE = 1012;
+/** Its reason when the restart is its update: its release loader switching it in place. */
+const MATE_UPDATE_REASON = "update";
 /** A WebSocket's `readyState` once its handshake is done. */
 const SOCKET_OPEN = 1;
 
@@ -256,7 +258,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     // instead of looking like the server closed the connection.
     const pingTimedOut = yield* Ref.make(false);
     // Set by the socket's own close, which runs before the protocol's disconnect hook.
-    let closedBy: "mate-access-ended" | "mate-restarting" | null = null;
+    let closedBy: "mate-access-ended" | "mate-restarting" | "mate-updating" | null = null;
     // Set by the socket's own close: what the client still writes then has no socket to go to.
     let socketClosed = false;
     const hooks = RpcClient.ConnectionHooks.of({
@@ -272,11 +274,13 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
                   ? `${connection.label} ended this connection's access.`
                   : closedBy === "mate-restarting"
                     ? `${connection.label} is restarting.`
-                    : !wasConnected
-                      ? `${connection.label} could not establish a WebSocket connection.`
-                      : timedOut
-                        ? `${connection.label} stopped responding.`
-                        : `${connection.label} disconnected.`,
+                    : closedBy === "mate-updating"
+                      ? `${connection.label} is updating.`
+                      : !wasConnected
+                        ? `${connection.label} could not establish a WebSocket connection.`
+                        : timedOut
+                          ? `${connection.label} stopped responding.`
+                          : `${connection.label} disconnected.`,
             }),
           ),
         ),
@@ -305,7 +309,9 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
             event.code === MATE_ACCESS_ENDED_CLOSE
               ? "mate-access-ended"
               : event.code === MATE_RESTART_CLOSE
-                ? "mate-restarting"
+                ? event.reason === MATE_UPDATE_REASON
+                  ? "mate-updating"
+                  : "mate-restarting"
                 : null;
         },
         { once: true },

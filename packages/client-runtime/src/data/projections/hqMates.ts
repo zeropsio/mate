@@ -230,7 +230,8 @@ export const hqMateLink: Projection<MateProjectKey, HqPresence | null> = {
   keyOf: hqMateOverview.keyOf,
   derive: (read, key) => {
     const presence = overviewOf(read, key)?.presence ?? null;
-    if (presence?.restarting === true) return "restarting";
+    if (presence?.restarting === true)
+      return presence.restartFor === "update" ? "updating" : "restarting";
     if (presence?.online === true) return "live";
     if (projectBirths(read, key).length > 0) return "coming";
     return presence === null ? null : "offline";

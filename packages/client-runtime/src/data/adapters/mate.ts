@@ -49,6 +49,7 @@ import {
   type ContainerIntent,
   type ContainerMachine,
   type HqPresence,
+  hqAway,
   type IntentKind,
   type MateFlag,
   type PlatformStatus,
@@ -723,7 +724,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
       verified: account.verified,
       zeropsState: account.zeropsState,
       budget,
-      ...(container !== undefined && (platformSaysDown(container) || container.hq === "restarting")
+      ...(container !== undefined && (platformSaysDown(container) || hqAway(container.hq))
         ? { serverDown: true }
         : {}),
       ...(container?.hq === "coming" ? { unlinked: true } : {}),
@@ -805,21 +806,21 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
   };
 
   /**
-   * Its socket proves the container up; a proof lost reads it again. A socket its Mate closed as a
-   * planned restart (`1012`) says so as it drops.
+   * Its socket proves the container up; a proof lost reads it again. A socket its Mate closed on
+   * purpose (`1012`) says so as it drops, and why: a restart or its update.
    */
   const prove = (entry: Entry) => {
     if (entry.socket === (entry.container.connectedSince !== null)) return;
     const link = entry.environment.link;
-    const restarting =
-      !entry.socket &&
-      (link.phase === "backoff" || link.phase === "connecting") &&
-      link.mateRestarting === true;
+    const mateClosed =
+      !entry.socket && (link.phase === "backoff" || link.phase === "connecting")
+        ? link.mateClosed
+        : undefined;
     const next = transitionContainer(
       entry.container,
-      restarting
-        ? { type: "LINK", connected: false, mateRestarting: true }
-        : { type: "LINK", connected: entry.socket },
+      mateClosed === undefined
+        ? { type: "LINK", connected: entry.socket }
+        : { type: "LINK", connected: false, mateClosed },
       { now: clock.now(), watched: watched(entry) },
     );
     entry.container = next.state;

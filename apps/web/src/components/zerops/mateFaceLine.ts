@@ -31,7 +31,7 @@ import { mateFaceCues } from "~/zerops/mateFace.logic";
 import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
 import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
-import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
+import { useMateAwaySaid, useMateFaceWatch } from "~/zerops/useMateMoments";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useMateRows } from "~/zerops/useMateRows";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
@@ -141,7 +141,7 @@ export function useMateFaceLine<T extends CandidateRow>({
   const awayNowMs = useMateAwayNow(offlineSince);
   const stopPress = useStopPress(activity?.threadKey);
   // Its face's watch, and its update restarting it, which its line says.
-  const restartSaid = useMateRestartSaid(candidate.key);
+  const away = useMateAwaySaid(candidate.key);
   const watch = useMateFaceWatch({
     environmentId: candidate.environmentId ?? null,
     projectId: candidate.project.id,
@@ -245,7 +245,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     restart: mateRestartOf(candidate.project),
     projectChange: mateProjectChangeOf(candidate.project.hq?.operation),
     handOver: mateHandOverOf(candidate.project),
-    restarting: restartSaid,
+    away,
     stop,
     outsideHq,
     noContainer: mateHasNoContainer(candidate),

@@ -19,6 +19,7 @@ import {
 } from "../update/UpdateCandidate.ts";
 import { dropDatabaseSnapshots } from "./mateUpdateDatabase.ts";
 import { writeLoaderRequest } from "./loaderState.ts";
+import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
 import {
   abandonVerdict,
   answersStarting,
@@ -257,7 +258,7 @@ const cancelRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle
 /**
  * The loader's fenced exit (C3c). The check and the latch run in one synchronous step, so no drain,
  * cancel or turn's admission lands between them. The answer goes out before the stop: the stop is
- * the runtime's own SIGTERM path (sockets close as a restart, stores close), and the process ends
+ * the runtime's own SIGTERM path (sockets close as an update, stores close), and the process ends
  * with status 0, since this stop is the update's, not an interruption.
  */
 const exitRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<void, never>) =>
@@ -297,14 +298,19 @@ const exitRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<v
     }),
   );
 /**
- * The update's stop: the runtime's own SIGTERM path (sockets close as a restart, stores close), and
- * the process ends with status 0, since this stop is the update's, not an interruption.
+ * The update's stop: the runtime's own SIGTERM path (sockets close as an update, `1012` `update`:
+ * `ZeropsToldToStop.forUpdate`; stores close), and the process ends with status 0, since this stop
+ * is the update's, not an interruption.
  */
-const exitForUpdate = Effect.sync(() => {
-  process.once("exit", () => {
-    process.exitCode = 0;
+const exitForUpdate = Effect.gen(function* () {
+  const told = yield* Effect.serviceOption(ZeropsToldToStop);
+  if (Option.isSome(told)) yield* told.value.forUpdate;
+  yield* Effect.sync(() => {
+    process.once("exit", () => {
+      process.exitCode = 0;
+    });
+    setImmediate(() => process.kill(process.pid, "SIGTERM"));
   });
-  setImmediate(() => process.kill(process.pid, "SIGTERM"));
 });
 
 const readAttemptInput = Effect.gen(function* () {

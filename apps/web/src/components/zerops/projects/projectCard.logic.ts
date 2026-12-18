@@ -592,6 +592,7 @@ export function cardSecondWords(input: {
     case "move-stopped":
     case "moved":
     case "restarting":
+    case "updating":
     case "mate-changing":
     case "handing-over":
     case "stop":

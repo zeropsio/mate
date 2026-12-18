@@ -26,6 +26,7 @@ import type {
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 
 import { withStopPress, type StopPress } from "~/zerops/conversationStop.logic";
+import type { MateAwayWord } from "~/zerops/mateMoments.logic";
 
 import {
   mateAutomatedTitle,
@@ -124,6 +125,12 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
   };
 }
 
+/** A Mate's line while it is away (`mateAwaySaid`): its update in place, or a restart. */
+const MATE_AWAY_LINE = {
+  restarting: { kind: "restarting", text: "Restarting…" },
+  updating: { kind: "updating", text: "Updating…" },
+} as const satisfies Record<MateAwayWord, MateRowSecond>;
+
 /**
  * The one line under a Mate's name (`MateRowSecond`'s table): what the row and the card say of it,
  * ranked, its last message where nothing ranks over it.
@@ -140,8 +147,8 @@ export function mateLineOf(input: {
   readonly projectChange?: MateProjectChange | undefined;
   /** How HQ's hand-over of it stands (`mateHandOverOf`); absent: none. */
   readonly handOver?: MateHandOver | undefined;
-  /** Its container is restarting (`mateRestartSaid`), whoever restarted it. */
-  readonly restarting?: boolean | undefined;
+  /** Its container is away (`mateAwaySaid`): restarting, whoever restarted it, or updating. */
+  readonly away?: MateAwayWord | undefined;
   /** Where its computer stands in a stop and a start (`mateRow.stop`); absent: it runs. */
   readonly stop?: MateStopStanding | undefined;
   readonly outsideHq: boolean;
@@ -185,7 +192,7 @@ export function mateLineOf(input: {
     moveLine?.kind === "restart-failed" ||
     moveLine?.kind === "handover-failed";
   if (moveLine !== undefined && !moveEnded) return moveLine;
-  if (input.restarting === true) return { kind: "restarting", text: "Restarting…" };
+  if (input.away !== undefined) return MATE_AWAY_LINE[input.away];
   // Stopped, nothing it last said stands for it now: its computer's state is its line.
   const stopLine = mateStopLine(input.stop);
   if (stopLine !== undefined) return stopLine;

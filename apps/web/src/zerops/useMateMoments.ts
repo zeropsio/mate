@@ -20,11 +20,12 @@ import {
   arrivedCue,
   conversationCue,
   mateReachable,
-  mateRestartSaid,
+  mateAwaySaid,
   mateRestarting,
   mateUpdating,
   movedCue,
   restartBeat,
+  type MateAwayWord,
   type MateFaceCue,
   type RestartBeat,
 } from "./mateMoments.logic";
@@ -84,16 +85,17 @@ const mateLinkAtom = Atom.family((environmentId: EnvironmentId | null) =>
   ),
 );
 
-const restartSaidAtom = Atom.family((key: TargetKey) =>
-  Atom.make((get) => mateRestartSaid(get(shownMateLinksAtom).containers, key)),
+const awaySaidAtom = Atom.family((key: TargetKey) =>
+  Atom.make((get) => mateAwaySaid(get(shownMateLinksAtom).containers, key)),
 );
 
 /** Whether the Mate's link says its update is running. */
 export const useMateUpdating = (environmentId: EnvironmentId | null): boolean =>
   useAtomValue(mateLinkAtom(environmentId), (link) => link.updating);
 
-/** Whether a Mate's row and card say it is restarting (`mateRestartSaid`). */
-export const useMateRestartSaid = (key: TargetKey): boolean => useAtomValue(restartSaidAtom(key));
+/** Whether a Mate's row and card say it is restarting or updating (`mateAwaySaid`). */
+export const useMateAwaySaid = (key: TargetKey): MateAwayWord | undefined =>
+  useAtomValue(awaySaidAtom(key));
 
 /**
  * What a Mate's face watches change while it is on screen, wherever it is drawn (`mateFace`): its

@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { mateRestartSaid, mateUpdating } from "../../zerops/mateMoments.logic.ts";
+import { mateAwaySaid, mateUpdating } from "../../zerops/mateMoments.logic.ts";
 import { mateLineOf } from "./mateFaceLine.logic.ts";
 import {
   mateAsker,
@@ -174,7 +174,7 @@ it("MN-SELFUPDATE: A connected Mate whose own word says its updater runs reads u
   );
 });
 
-// witness: apps/web/src/zerops/mateMoments.logic.ts | return container?.state.level === "restarting" && !container.overdue; → return container?.state.level === "restarting" && container.connectedSince !== null && !container.overdue;
+// witness: apps/web/src/zerops/mateMoments.logic.ts | if (state?.level !== "restarting" || container?.overdue === true) return undefined; → if (state?.level !== "restarting") return undefined;
 it("MN67: A Mate restarting reads restarting on its row and card for the whole restart, after its socket to the tab is gone and over its sign-in line, and past the restart's cap no longer does; breaks: the row says it for three seconds on the Mate's page and never from the overview", () => {
   const key = "p1:s1" as TargetKey;
   const at = (ms: number) => ({ wall: ms, mono: ms });
@@ -184,7 +184,7 @@ it("MN67: A Mate restarting reads restarting on its row and card for the whole r
     mateLineOf({
       view: { state: "idle", reply: undefined, slot: { kind: "none" } },
       askLine: { kind: "sign-in", text: "Sign it in", waitsOnViewer: true },
-      restarting: mateRestartSaid(new Map([[key, machine]]), key),
+      away: mateAwaySaid(new Map([[key, machine]]), key),
       outsideHq: false,
       noContainer: false,
       mine: true,
@@ -205,6 +205,33 @@ it("MN67: A Mate restarting reads restarting on its row and card for the whole r
     200_001,
   );
   expect(second(pastCap)).toBe("sign-in");
+});
+
+// witness: apps/web/src/zerops/mateMoments.logic.ts | return state.by === "update" ? "updating" : "restarting"; → return "restarting";
+it("MN-UPDATING: A Mate its release loader switches to a new version in place reads Updating… on its row and card, and a Restart its person pressed reads Restarting…; breaks: every version update says the Mate is restarting", () => {
+  const key = "p1:s1" as TargetKey;
+  const at = (ms: number) => ({ wall: ms, mono: ms });
+  const step = (machine: ContainerMachine, event: ContainerEvent, ms: number) =>
+    transitionContainer(machine, event, { now: at(ms), watched: true }).state;
+  const second = (machine: ContainerMachine) =>
+    mateLineOf({
+      view: { state: "idle", reply: undefined, slot: { kind: "none" } },
+      askLine: undefined,
+      away: mateAwaySaid(new Map([[key, machine]]), key),
+      outsideHq: false,
+      noContainer: false,
+      mine: true,
+      change: undefined,
+    });
+  const linked = step(initialContainer(), { type: "LINK", connected: true }, 1);
+  const updating = step(linked, { type: "LINK", connected: false, mateClosed: "update" }, 2);
+  expect(second(updating)).toEqual({ kind: "updating", text: "Updating…" });
+  const pressed = step(
+    linked,
+    { type: "INTENT", intent: { kind: "restart", since: at(2), initAt: "2026-11-23T10:00:00Z" } },
+    2,
+  );
+  expect(second(pressed)).toEqual({ kind: "restarting", text: "Restarting…" });
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | ...(task.checksGivenUp == null ? {} : { checksGivenUp: task.checksGivenUp }), → ...(task.checksGivenUp == null ? { checksGivenUp: task.checksGivenUp } : {}),

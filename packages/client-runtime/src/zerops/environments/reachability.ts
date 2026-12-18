@@ -338,6 +338,7 @@ const RESTARTING_BY: Record<
   platform: "Zerops is restarting this Mate.",
   you: "Restarting this Mate.",
   announced: RESTARTING_PHRASE,
+  update: "Updating this Mate.",
 };
 
 const noticePhrase = (notice: ContainerNotice): string =>

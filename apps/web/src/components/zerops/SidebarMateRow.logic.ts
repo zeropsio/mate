@@ -961,6 +961,8 @@ type MateRowLine =
   | { readonly kind: "move-failed"; readonly text: string }
   /** HQ restarts the failed Mate, or its restart waits for its maker's Continue. */
   | { readonly kind: "restarting"; readonly text: string }
+  /** Its release loader switches it to another version in place (`mateAwaySaid`). */
+  | { readonly kind: "updating"; readonly text: string }
   /** HQ's restart of it failed: why, until the next restart. */
   | { readonly kind: "restart-failed"; readonly text: string }
   | { readonly kind: "mate-changing" | "mate-change-failed"; readonly text: string }

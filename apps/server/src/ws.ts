@@ -359,15 +359,16 @@ export const websocketRpcRouteLayer = HttpRouter.add(
       const socket = yield* Effect.orDie(request.upgrade);
       const reader = yield* Effect.orDie(socket.reader);
       const writer = yield* socket.writer;
-      // A process told to stop says it is restarting; runs before the socket's own close.
+      // A process told to stop says it is restarting, or updating for the release loader's
+      // switch (`1012` `update`); runs before the socket's own close.
       const toldToStop = yield* Effect.serviceOption(ZeropsToldToStop);
       yield* Effect.addFinalizer(() =>
         Effect.flatMap(
-          Option.isSome(toldToStop) ? toldToStop.value.told : Effect.succeed(false),
+          Option.isSome(toldToStop) ? toldToStop.value.told : Effect.succeed(null),
           (told) =>
-            told
-              ? writer.write(new Socket.CloseEvent(1012, "restart")).pipe(Effect.ignore)
-              : Effect.void,
+            told === null
+              ? Effect.void
+              : writer.write(new Socket.CloseEvent(1012, told)).pipe(Effect.ignore),
         ),
       );
       const first = yield* reader.pull.pipe(

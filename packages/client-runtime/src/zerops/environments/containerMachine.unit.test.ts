@@ -12,6 +12,7 @@ import {
   type ContainerEvent,
   type ContainerMachine,
   type HqPresence,
+  type MateClosed,
 } from "./containerMachine.ts";
 import { containerHealthOf } from "./containerRows.ts";
 import { initialEnvironment } from "./environmentMachine.ts";
@@ -69,10 +70,10 @@ const answered = (sentMs: number): ContainerEvent => ({
   sentAt: instant(sentMs),
 });
 
-const dropped = (mateRestarting: boolean): ContainerEvent =>
-  mateRestarting
-    ? { type: "LINK", connected: false, mateRestarting: true }
-    : { type: "LINK", connected: false };
+const dropped = (mateClosed?: MateClosed): ContainerEvent =>
+  mateClosed === undefined
+    ? { type: "LINK", connected: false }
+    : { type: "LINK", connected: false, mateClosed };
 
 /** A tab whose socket holds a ready Mate HQ says is live. */
 const connected = (watched: boolean): Step =>
@@ -212,7 +213,7 @@ it("EN4: A Mate somebody else restarted, in a tab that reads nothing of it, is n
   expect(process.machine.state).toEqual({ level: "unknown" });
 });
 
-// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return settleLevel(presence === "restarting" ? announce(next, now) : next, now); → return settleLevel(next, now);
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | const away = hqAway(presence) ? announce(next, now, by) : next; → const away = next;
 it("EN5: A Mate HQ says is restarting is said to be restarting in a tab with no socket to it, though every probe of it goes unanswered: never that it isn't answering", () => {
   const step = announcedUnanswered();
   expect(containerVerdict(step.machine)).toEqual({
@@ -224,17 +225,50 @@ it("EN5: A Mate HQ says is restarting is said to be restarting in a tab with no 
   expect(probeCadence(step.machine, true)).toEqual({ kind: "on-demand" });
 });
 
-// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | (event.mateRestarting === true || linked.hq === "restarting") → (linked.hq === "restarting")
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (event.connected || (event.mateClosed === undefined && !hqAway(linked.hq))) return linked; → if (event.connected || !hqAway(linked.hq)) return linked;
 it("EN6: A socket its Mate closed as a planned restart starts that restart before HQ has said anything", () => {
-  const planned = feed([dropped(true)], true, connected(true));
+  const planned = feed([dropped("restart")], true, connected(true));
   expect(containerVerdict(planned.machine)).toEqual({
     level: "restarting",
     by: "announced",
     overdue: false,
   });
 
-  const lost = feed([dropped(false)], true, connected(true));
+  const lost = feed([dropped()], true, connected(true));
   expect(containerVerdict(lost.machine)).toEqual({ level: "ready" });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | const by = event.mateClosed === "update" || linked.hq === "updating" ? "update" : "announced"; → const by = linked.hq === "updating" ? "update" : "announced";
+it("EN-UPDATING: A socket its Mate closed for its update in place says the Mate is updating, never restarting, and HQ's later bare restart word keeps it so; breaks: the row says Restarting… while the release loader only swaps versions", () => {
+  const updating = feed([dropped("update")], true, connected(true));
+  expect(containerVerdict(updating.machine)).toEqual({
+    level: "restarting",
+    by: "update",
+    overdue: false,
+  });
+  const hqRestarting = feed([hqSays("restarting")], true, updating);
+  expect(containerVerdict(hqRestarting.machine)).toEqual({
+    level: "restarting",
+    by: "update",
+    overdue: false,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | const by = presence === "updating" ? "update" : state.by; → const by = state.by;
+it("EN-HQ-UPDATING: HQ saying a Mate is updating turns a restart its Mate's bare close began into an update, and a tab with no socket reads the update from HQ alone; breaks: an old Mate's bare 1012 or HQ's word read alone leave Restarting… on a version update", () => {
+  const bare = feed([dropped("restart")], true, connected(true));
+  const named = feed([hqSays("updating")], true, bare);
+  expect(containerVerdict(named.machine)).toEqual({
+    level: "restarting",
+    by: "update",
+    overdue: false,
+  });
+  const noSocket = feed([platform("ACTIVE"), hqSays("updating")], true);
+  expect(containerVerdict(noSocket.machine)).toEqual({
+    level: "restarting",
+    by: "update",
+    overdue: false,
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | ? settleLevel(moveTo(next, { ...state, platformEnded: now }), now) → ? next
@@ -257,7 +291,7 @@ it("EN7: An announced restart ends on a connect, or on a reading sent after HQ g
   expect(containerVerdict(back.machine)).toEqual({ level: "ready" });
 
   // A tab that reads nothing of it, its socket closed as a planned restart while HQ says live.
-  const held = feed([dropped(true), silent(START_MS + 6_000)], false, connected(false));
+  const held = feed([dropped("restart"), silent(START_MS + 6_000)], false, connected(false));
   expect(containerVerdict(held.machine)).toEqual({
     level: "restarting",
     by: "announced",
@@ -319,7 +353,7 @@ it("EN10: A live socket outranks a boot still guessing, and a socket dropping un
   const linked = feed([{ type: "LINK", connected: true }], true, guessing);
   expect(containerVerdict(linked.machine)).toEqual({ level: "ready" });
 
-  const lost = feed([dropped(false)], true, connected(true));
+  const lost = feed([dropped()], true, connected(true));
   const unanswered = at(lost, silent(lost.nowMs + 1_000), lost.nowMs + 2_000, true);
   expect(containerVerdict(unanswered.machine)).toEqual({ level: "ready" });
   const why = feed([platform("RESTARTING")], true, unanswered);
@@ -408,7 +442,7 @@ it("EN24: When a restart ends and the online Mate's address still gives no answe
   expect(containerVerdict(fresh.machine)).toEqual({ level: "address-unreachable" });
 });
 
-// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return settleLevel(presence === "restarting" ? announce(next, now) : next, now); → return presence === "live" && state.level === "booting" ? next : settleLevel(presence === "restarting" ? announce(next, now) : next, now);
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return settleLevel(away, now); → return presence === "live" && state.level === "booting" ? next : settleLevel(away, now);
 it("EN25: When HQ reports a Mate online after its probe went unanswered, the route reports the unreachable address", () => {
   const waiting = feed([platform("ACTIVE"), silent(START_MS + 1_500)], true);
   expect(containerVerdict(waiting.machine)).toEqual({
@@ -420,7 +454,7 @@ it("EN25: When HQ reports a Mate online after its probe went unanswered, the rou
   expect(containerVerdict(online.machine)).toEqual({ level: "address-unreachable" });
 });
 
-// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return settleLevel(presence === "restarting" ? announce(next, now) : next, now); → return presence === "offline" && state.level === "address-unreachable" ? next : settleLevel(presence === "restarting" ? announce(next, now) : next, now);
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | return settleLevel(away, now); → return presence === "offline" && state.level === "address-unreachable" ? next : settleLevel(away, now);
 it("EN26: When HQ reports a Mate offline, its unanswered address no longer says the Mate is online", () => {
   const online = feed([platform("ACTIVE"), hq(true), unreachable(START_MS + 2_500)], true);
   const offline = feed([hq(false)], true, online);
@@ -441,7 +475,7 @@ it("EN27: An online Mate whose address answers again can open in the browser", (
 
 // witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (machine.offline && noMateAnswers(event.reading)) return machine; → if (!machine.offline && noMateAnswers(event.reading)) return machine;
 it("EN-OFFLINE: An online Mate whose probes go unanswered while the browser says it is offline is never said to have an unreachable address, and is again once the browser is back; breaks: after an offline spell the conversation says this browser can't reach the Mate's address", () => {
-  const away = feed([{ type: "NETWORK", online: false }, dropped(false)], true, connected(true));
+  const away = feed([{ type: "NETWORK", online: false }, dropped()], true, connected(true));
   const silentAway = away.nowMs + READY_SILENCE_MS + 1_000;
   const unanswered = at(away, unreachable(silentAway), silentAway + 50, true);
   expect(containerVerdict(unanswered.machine)).toEqual({ level: "ready" });

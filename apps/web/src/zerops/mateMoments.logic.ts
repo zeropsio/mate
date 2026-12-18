@@ -155,20 +155,29 @@ export function mateUpdating(
       : reachability.kind === "ready"
         ? reachability.notice
         : null;
-  return level?.level === "updating" && !level.overdue;
+  return (
+    (level?.level === "updating" || (level?.level === "restarting" && level.by === "update")) &&
+    !level.overdue
+  );
 }
 
 /**
- * Whether a Mate's row and card say it is restarting: its container's own level, read by its target,
- * which holds from the press until the Mate is proven back, with or without a socket to it. Past
- * the restart's cap they stop saying it.
+ * Whether a Mate's row and card say it is away, and which word: its container's own level, read by
+ * its target, which holds from the press until the Mate is proven back, with or without a socket to
+ * it. A restart its Mate announced for its update — its release loader switching it in place, the
+ * service never restarted — is `updating`; any other restart (a person's press, the platform's, a
+ * restart the Mate announced) is `restarting`. Past the cap they stop saying it.
  */
-export function mateRestartSaid(
+export type MateAwayWord = "restarting" | "updating";
+
+export function mateAwaySaid(
   containers: ReadonlyMap<TargetKey, ContainerMachine>,
   key: TargetKey,
-): boolean {
+): MateAwayWord | undefined {
   const container = containers.get(key);
-  return container?.state.level === "restarting" && !container.overdue;
+  const state = container?.state;
+  if (state?.level !== "restarting" || container?.overdue === true) return undefined;
+  return state.by === "update" ? "updating" : "restarting";
 }
 
 /** Where a restart is, for the beat it ends on: how many restarts came back while watched. */

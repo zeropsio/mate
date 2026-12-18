@@ -62,7 +62,9 @@ export interface MateVoiceInput {
 
 /** A restart or an update, in the Mate's name. */
 const containerWords = (notice: ContainerNotice, name: string): string =>
-  notice.level === "updating" ? `${name} is updating.` : `${name} is restarting.`;
+  notice.level === "updating" || notice.by === "update"
+    ? `${name} is updating.`
+    : `${name} is restarting.`;
 
 /** What the link says, and where (the module's table). */
 export function mateVoice(input: MateVoiceInput): MateVoice {

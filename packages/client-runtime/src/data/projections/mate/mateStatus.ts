@@ -311,6 +311,7 @@ const OPERATION_LABELS: Readonly<Partial<Record<string, string>>> = {
   moved: "Moved",
   "move-failed": "Move failed",
   restarting: "Restarting…",
+  updating: "Updating…",
   "restart-failed": "Restart failed",
   "mate-changing": "Updating settings…",
   "mate-change-failed": "Settings change failed",

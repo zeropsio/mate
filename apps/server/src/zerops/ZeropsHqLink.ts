@@ -1,6 +1,6 @@
 import { type ConnectionSubject, ZeropsConnections } from "./ZeropsConnections.ts";
 import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
-import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
+import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
 // @effect-diagnostics nodeBuiltinImport:off -- the link's socket resolves HQ through `node:dns`.
 /**
  * The Mate's link to its HQ (mate-hq `spec/protocol.md`, "Mate link"; `@t3tools/shared/mateLink`, the keys model): one
@@ -339,7 +339,7 @@ interface ZeropsHqLinkOptions {
    * Whether the process was told to stop (`ZeropsToldToStop`): the link then closes `1012`
    * `restart`, so HQ reads a restart; otherwise (the Mate's own reconnect) it closes bare.
    */
-  readonly toldToStop?: Effect.Effect<boolean>;
+  readonly toldToStop?: Effect.Effect<StopCause | null>;
   /** The Mate's report as it stands now; none when it cannot be read, tried again at the next change. */
   readonly report: Effect.Effect<Option.Option<LinkReport>>;
   /** A new delivery's id, a UUID. */
@@ -764,10 +764,10 @@ export const makeZeropsHqLink = (
           options.connect(url, dialHeadersOf(options.serverVersion, options.serviceId)),
         ),
         (socket) =>
-          Effect.flatMap(options.toldToStop ?? Effect.succeed(false), (toldToStop) =>
+          Effect.flatMap(options.toldToStop ?? Effect.succeed(null), (toldToStop) =>
             Effect.sync(() => {
               try {
-                if (toldToStop) socket.close(1012, "restart");
+                if (toldToStop !== null) socket.close(1012, "restart");
                 else socket.close();
               } catch {
                 // Gone already.

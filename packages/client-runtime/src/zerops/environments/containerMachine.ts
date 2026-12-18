@@ -108,8 +108,13 @@ export type ContainerLevel =
     }
   | {
       readonly level: "restarting";
-      /** Its announcer: the platform's status, our verb, or the Mate itself (HQ, a `1012`). */
-      readonly by: "platform" | "you" | "announced";
+      /**
+       * Its announcer: the platform's status, our verb, or the Mate itself (HQ, a `1012`): a
+       * restart it announced (`announced`), or its release loader switching it to another version
+       * in place, the service never restarted (`update`: HQ's `restartFor: "update"`, a `1012`
+       * `update`).
+       */
+      readonly by: "platform" | "you" | "announced" | "update";
       readonly since: Instant;
       readonly baseline: InitAtBaseline;
       /**
@@ -165,15 +170,25 @@ export interface ContainerMachine {
  * HQ's presence for a Mate: one of its links is open (`live`), it announced a restart HQ holds its
  * place through (`restarting`), or neither (`offline`).
  */
-/** `coming`: an open birth holds the project and its Mate has not linked yet. */
-export type HqPresence = "live" | "restarting" | "offline" | "coming";
+/**
+ * `coming`: an open birth holds the project and its Mate has not linked yet. `updating`: a
+ * `restarting` its Mate announced for its update.
+ */
+export type HqPresence = "live" | "restarting" | "updating" | "offline" | "coming";
+
+/** HQ holds a Mate's place while it restarts or updates. */
+export const hqAway = (presence: HqPresence | null): boolean =>
+  presence === "restarting" || presence === "updating";
+
+/** How the Mate closed a socket on purpose as it went: to restart, or for its update. */
+export type MateClosed = "restart" | "update";
 
 export type ContainerEvent =
   | { readonly type: "PLATFORM"; readonly status: PlatformStatus }
   | { readonly type: "PROCESS"; readonly running: boolean }
   | { readonly type: "PROBED"; readonly reading: ProbeReading; readonly sentAt: Instant }
-  /** `mateRestarting`: the Mate closed the socket as a planned restart (`1012`) as it dropped. */
-  | { readonly type: "LINK"; readonly connected: boolean; readonly mateRestarting?: true }
+  /** `mateClosed`: the Mate closed the socket on purpose (`1012`) as it dropped, and why. */
+  | { readonly type: "LINK"; readonly connected: boolean; readonly mateClosed?: MateClosed }
   /** HQ's presence for its Mate, as its relay holds it now; null while HQ cannot say. */
   | { readonly type: "HQ"; readonly presence: HqPresence | null }
   /** The browser's word on its network: `online` false while it says it is offline. */
@@ -362,7 +377,7 @@ const hqSaysLive = (machine: ContainerMachine): boolean =>
 const announced = (
   state: ContainerLevel,
 ): state is Extract<ContainerLevel, { readonly level: "restarting" }> =>
-  state.level === "restarting" && state.by === "announced";
+  state.level === "restarting" && (state.by === "announced" || state.by === "update");
 
 /**
  * HQ says the Mate of a container coming up is online, and the platform does not say it is down:
@@ -736,7 +751,11 @@ const intend = (machine: ContainerMachine, intent: ContainerIntent): ContainerMa
  * platform's level or our verb's, never while this tab's socket holds the Mate, and never while HQ
  * says it is offline.
  */
-const announce = (machine: ContainerMachine, now: Instant): ContainerMachine => {
+const announce = (
+  machine: ContainerMachine,
+  now: Instant,
+  by: "announced" | "update",
+): ContainerMachine => {
   switch (machine.state.level) {
     case "creating":
     case "provisioning":
@@ -748,7 +767,7 @@ const announce = (machine: ContainerMachine, now: Instant): ContainerMachine => 
       if (machine.connectedSince !== null || machine.hq === "offline") return machine;
       return moveTo(machine, {
         level: "restarting",
-        by: "announced",
+        by,
         since: now,
         baseline: baselineOf(machine),
         platformEnded: null,
@@ -762,7 +781,9 @@ const hear = (machine: ContainerMachine, presence: HqPresence | null, now: Insta
   const next: ContainerMachine = { ...machine, hq: presence };
   const state = machine.state;
   if (!announced(state)) {
-    return settleLevel(presence === "restarting" ? announce(next, now) : next, now);
+    const by = presence === "updating" ? "update" : "announced";
+    const away = hqAway(presence) ? announce(next, now, by) : next;
+    return settleLevel(away, now);
   }
   switch (presence) {
     case "offline":
@@ -774,7 +795,13 @@ const hear = (machine: ContainerMachine, presence: HqPresence | null, now: Insta
         ? settleLevel(moveTo(next, { ...state, platformEnded: now }), now)
         : next;
     case "restarting":
-      return state.platformEnded === null ? next : moveTo(next, { ...state, platformEnded: null });
+    case "updating": {
+      // HQ naming the update says what a bare `1012` could not; a bare restart never unsays it.
+      const by = presence === "updating" ? "update" : state.by;
+      return state.platformEnded === null && by === state.by
+        ? next
+        : moveTo(next, { ...state, by, platformEnded: null });
+    }
     case null:
       return next;
   }
@@ -846,9 +873,9 @@ const apply = (
       );
       // A socket its Mate closed as a planned restart, or one lost while HQ says its Mate is
       // restarting, drops into that restart.
-      return !event.connected && (event.mateRestarting === true || linked.hq === "restarting")
-        ? settleLevel(announce(linked, now), now)
-        : linked;
+      if (event.connected || (event.mateClosed === undefined && !hqAway(linked.hq))) return linked;
+      const by = event.mateClosed === "update" || linked.hq === "updating" ? "update" : "announced";
+      return settleLevel(announce(linked, now, by), now);
     }
     case "HQ":
       return hear(machine, event.presence, now);
