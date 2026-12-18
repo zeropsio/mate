@@ -29,6 +29,7 @@ import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { releaseReviewOwner } from "../families/hqReleaseReview.ts";
 import { hqMateFamily } from "../families/hqMate.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
+import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqAppsScope, matePartsFamily, placementsScope } from "../families/hqNavigation.ts";
 import type { ReadAfresh } from "../demand.ts";
 import type { Family } from "../model.ts";
@@ -910,7 +911,7 @@ it.effect(
   "AD-WORK-PUSHED-INCOMPLETE: A pushed Work answer whose summary this build cannot read ends the application's Work as its first answer does, and the person's Read Work again asks it whole from position 0; breaks: HQ pushes only what moves after it, so the Work stays incomplete with nothing to say so",
   () =>
     Effect.gen(function* () {
-      const { fixture, link, fiber } = yield* opened("org");
+      const { store, fixture, link, fiber } = yield* opened("org");
       const workScope = { kind: "app-work", appId: APPLICATION_DETAIL.appId } as const;
       const releaseWork = link.demandDetail({ family: "hqAppWork", ownerId: workScope.appId });
       yield* settle;
@@ -950,6 +951,9 @@ it.effect(
         removals: [],
       });
       yield* settle;
+      expect(streamOf(store.state(), hqAppWorkScope("org", workScope.appId))).toMatchObject({
+        fault: { message: "HQ's Work answer was incomplete. Read Work again." },
+      });
       // The person's Read Work again.
       link.retryDetail({ family: "hqAppWork", ownerId: workScope.appId });
       yield* settle;
