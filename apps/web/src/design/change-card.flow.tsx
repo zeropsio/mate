@@ -404,9 +404,10 @@ export default defineFlow(states, {
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
     }),
-    // Other work reached main and clashes with this Draft: Lark is fixing it, Accept stays lit.
+    // Other work reached main and clashes with this Draft: HQ's next move is still its author's
+    // Accept (HQ never hands a code Draft's clash to its Mate), the clash flagged beside it.
     "clash-draft": signedIn({
-      process: { ...ready, clashes: "mate" },
+      process: { ...ready, clashes: "people" },
       facts: facts({
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
@@ -731,7 +732,7 @@ export default defineFlow(states, {
       }),
       minimised: true,
     }),
-    "minimised-clash-draft": { process: { ...ready, clashes: "mate" }, minimised: true },
+    "minimised-clash-draft": { process: { ...ready, clashes: "people" }, minimised: true },
     "minimised-clash-review": {
       process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
       minimised: true,

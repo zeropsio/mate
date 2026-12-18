@@ -48,7 +48,10 @@ export default {
       id: "try-changing",
       label: "Its Mate changing it: Accept dimmed in its seat, the reason beside",
     },
-    { id: "clash-draft", label: "A Draft that clashes with main: its Mate fixing it, Accept lit" },
+    {
+      id: "clash-draft",
+      label: "A Draft that clashes with main: the author's Accept beside the clash",
+    },
     { id: "try-draft-asleep", label: "Ready, its Draft's copy asleep: opening wakes it" },
     {
       id: "try-checking",
