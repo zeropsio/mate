@@ -64,6 +64,35 @@ const states: Record<string, () => EngineRecords> = {
     runs: [run(1, 0, null)],
     items: [at(personItem(r(1), 1, "Add the footer."), 0), at(callItem(r(1), 2), 2)],
   }),
+  steerFirst: () => ({
+    runs: [run(1, 0, null)],
+    items: [
+      at(personItem(r(1), 1, "Look at the logs."), 0),
+      at(
+        personItem(r(1), 2, "How long will it take?", {
+          delivery: { state: "steered", at: s(1) },
+        } as never),
+        1,
+      ),
+    ],
+  }),
+  steerThenWords: () => ({
+    runs: [
+      run(1, 0, 10, {
+        summary: { items: 3, calls: {}, answerItemId: `${r(1)}/i/3`, lastItemSeq: 3 },
+      }),
+    ],
+    items: [
+      at(personItem(r(1), 1, "Look at the logs."), 0),
+      at(
+        personItem(r(1), 2, "How long will it take?", {
+          delivery: { state: "steered", at: s(2) },
+        } as never),
+        2,
+      ),
+      at(noteItem(r(1), 3, "About a minute."), 9),
+    ],
+  }),
   queuedWaiting: () => ({
     runs: [
       run(1, 0, null),
@@ -281,27 +310,30 @@ const cardsOfState = (name: string) => {
     Object.entries(cards).map(([id, card]) => [id, card.runs.map((run) => run.id)]),
   );
 };
-const shapeOfState = (name: string) => {
+const rowsOfState = (name: string) => {
   seq = 0;
   const records = states[name]!();
   const thread = engineThreadOfRecords(key, records);
-  if (thread === null) return ["no thread"];
+  if (thread === null) return null;
   const isWorking = records.runs.some((x) => x.turnState === "running");
-  return shapeOf(
-    deriveMessagesTimelineRows({
-      timelineEntries: deriveTimelineEntries(
-        thread.messages,
-        [],
-        deriveWorkLogEntries(thread.activities),
-      ),
-      runCards: engineRunCardsOfRecords(key, records),
-      isWorking,
-      activeTurnStartedAt: isWorking ? (thread.latestTurn?.startedAt ?? null) : null,
-      latestTurn: thread.latestTurn,
-      runningTurnId: isWorking ? (thread.latestTurn?.turnId ?? null) : null,
-      nowMs: NOW,
-    }),
-  );
+  return deriveMessagesTimelineRows({
+    timelineEntries: deriveTimelineEntries(
+      thread.messages,
+      [],
+      deriveWorkLogEntries(thread.activities),
+    ),
+    runCards: engineRunCardsOfRecords(key, records),
+    isWorking,
+    activeTurnStartedAt: isWorking ? (thread.latestTurn?.startedAt ?? null) : null,
+    latestTurn: thread.latestTurn,
+    runningTurnId: isWorking ? (thread.latestTurn?.turnId ?? null) : null,
+    nowMs: NOW,
+  });
+};
+
+const shapeOfState = (name: string) => {
+  const rows = rowsOfState(name);
+  return rows === null ? ["no thread"] : shapeOf(rows);
 };
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (working) { → if (false) {
@@ -333,14 +365,13 @@ it("CS-TURN-CARD: A person's turn is one card under their message: at work, its 
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? waitsBehind(run) → ? undefined
-it("CS-QUEUED-LINE: A message sent while a run works stands as a line above that run's working card, its words in the card, until a run of that card ended with an answer; then it stands under the answer and its run is a card of its own; breaks: a queued message joins a finished card for good and its work stands above the answer", () => {
+it("CS-QUEUED-LINE: A message sent into a working run is one bubble in that run's card and no line above it, also once a run of that card ended with an answer and the next run is a card of its own; breaks: a sent message stands twice, above the card and in it", () => {
   expect(
     Object.fromEntries(["queuedWaiting", "queuedAfter"].map((name) => [name, shapeOfState(name)])),
   ).toEqual({
     queuedWaiting: [
       "kind=seam seam=day",
       "kind=message receipt=seen aside=false msg=user:One.",
-      "kind=message receipt=sent aside=true msg=user:Two.",
       "kind=record turnId=c1/r/1 live=true items=step,person | live=true face=working worked=true",
       "kind=working cardKey=msg:send-c1/r/1-1",
       "kind=card-end",
@@ -350,8 +381,7 @@ it("CS-QUEUED-LINE: A message sent while a run works stands as a line above that
       "kind=message receipt=seen aside=false msg=user:One.",
       "kind=record turnId=c1/r/1 live=false cardOver=msg:send-c1/r/1-1 items=step | live=false face=idle worked=true wrote=true workedMs=10000",
       "kind=card-end cardOver=msg:send-c1/r/1-1",
-      "kind=message aside=false askedSince=send-c1/r/2-1 msg=assistant:Done.",
-      "kind=message receipt=sent aside=true msg=user:Two.",
+      "kind=message aside=false msg=assistant:Done.",
       "kind=record turnId=c1/r/2 live=true items=step,person | live=true face=working worked=true",
       "kind=working cardKey=turn:c1/r/2",
       "kind=card-end",
@@ -359,30 +389,30 @@ it("CS-QUEUED-LINE: A message sent while a run works stands as a line above that
   });
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         items.push({ →         if (stretch.lead.message.queued !== true) items.push({
-it("CS-QUEUED-UNREAD: A message still waiting in the queue behind the working run, a turn the agent opened itself included, stands queued above that run's card and is a line of the card; breaks: the queued message stands above the card alone and the card holds no line of it", () => {
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     rows.push(...exchanges); →     rows.splice(rows.findLastIndex((row) => row.kind === "record"), 0, ...exchanges);
+it("CS-QUEUED-UNREAD: A message still waiting in the queue behind the working run, a turn the agent opened itself included, stands queued after that run's card, where its own card will follow it; breaks: the queued message stands between the message that started the run and the run's card", () => {
   expect(shapeOfState("queuedUnread")).toEqual([
     "kind=seam seam=day",
     "kind=message receipt=seen aside=false msg=user:One.",
     "kind=work-line turnId=c1/r/1 live=false face=idle worked=false wrote=true workedMs=10000",
     "kind=message aside=false askedSince=send-c1/r/3-1 msg=assistant:Started.",
-    "kind=message receipt=queued aside=true msg=user:Two.",
-    "kind=record turnId=c1/r/2 live=true items=step,person | live=true face=working worked=true",
+    "kind=record turnId=c1/r/2 live=true items=step | live=true face=working worked=true",
     "kind=working cardKey=turn:c1/r/2",
     "kind=card-end",
+    "kind=message receipt=queued aside=true msg=user:Two.",
   ]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |           previous.message?.queued === true →           previous.message?.queued === false
-it("CS-QUEUED-FOLD: Messages waiting in a row behind the working run are one line of its card, which counts them; breaks: the card says the same next line once per waiting message", () => {
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         if (delivery !== null) →         if (delivery !== null || stretch.lead.message.queued === true)
+it("CS-QUEUED-FOLD: Messages waiting in a row behind the working run stand after its card in the order sent, each once, and the card holds no line of them; breaks: the card also says the waiting messages are next, so each is said twice", () => {
   expect(shapeOfState("queuedTwo")).toEqual([
     "kind=seam seam=day",
     "kind=message receipt=seen aside=false msg=user:One.",
-    "kind=message receipt=queued aside=true msg=user:Two.",
-    "kind=message receipt=queued aside=true msg=user:Three.",
-    "kind=record turnId=c1/r/1 live=true items=step,person | live=true face=working worked=true",
+    "kind=record turnId=c1/r/1 live=true items=step | live=true face=working worked=true",
     "kind=working cardKey=msg:send-c1/r/1-1",
     "kind=card-end",
+    "kind=message receipt=queued aside=true msg=user:Two.",
+    "kind=message receipt=queued aside=true msg=user:Three.",
   ]);
 });
 
@@ -612,4 +642,32 @@ it("CS-UNLOADED-CARD: A settled card the page holds none of yet, its lines to pa
     ["turn:c1/r/2", 2.5],
     ["msg:send-c1/r/3-1", 3],
   ]);
+});
+
+// witness: apps/web/src/components/chat/runCard.logic.ts |     if (selected.length === 0 && theirs && !sentInto) continue; →     if (selected.length === 0 && theirs) continue;
+it("CS-STEER-FIRST: A message sent into a run before the Mate's first step is a bubble in that run's card, live and once the run answered in words alone; breaks: the message is gone from the conversation, its standalone row removed and its bubble dropped as the card's leading person line", () => {
+  const bubbles = (name: string) =>
+    (rowsOfState(name) ?? []).flatMap((row) =>
+      row.kind === "record"
+        ? row.chatItems.flatMap(({ item }) =>
+            item.kind === "person" && item.message !== undefined ? [item.message.text] : [],
+          )
+        : [],
+    );
+  expect(shapeOfState("steerFirst")).toEqual([
+    "kind=seam seam=day",
+    "kind=message receipt=seen aside=false msg=user:Look at the logs.",
+    "kind=record turnId=c1/r/1 live=true items=person | live=true face=working worked=false",
+    "kind=working cardKey=msg:send-c1/r/1-1",
+    "kind=card-end",
+  ]);
+  expect(bubbles("steerFirst")).toEqual(["How long will it take?"]);
+  expect(shapeOfState("steerThenWords")).toEqual([
+    "kind=seam seam=day",
+    "kind=message receipt=seen aside=false msg=user:Look at the logs.",
+    "kind=record turnId=c1/r/1 live=false cardOver=msg:send-c1/r/1-1 items=person | live=false face=idle worked=false wrote=true workedMs=10000",
+    "kind=card-end cardOver=msg:send-c1/r/1-1",
+    "kind=message aside=false msg=assistant:About a minute.",
+  ]);
+  expect(bubbles("steerThenWords")).toEqual(["How long will it take?"]);
 });

@@ -95,6 +95,12 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly forBoard?: true | undefined;
   /** On an engine conversation, the message waits in the engine's queue: no run took it yet. */
   readonly queued?: true | undefined;
+  /** On an engine conversation, the agent moved it behind the turn it was sent into. */
+  readonly movedBehind?: true | undefined;
+  /** On an engine conversation, this queued message is one the agent moved here from its turn. */
+  readonly movedByAgent?: true | undefined;
+  /** On an engine conversation, steered into a running turn: when the agent's model took it (ISO). */
+  readonly takenAt?: string | undefined;
   /** On an engine conversation, the queued run of a message no agent has yet: it can be withdrawn. */
   readonly heldRunId?: string | undefined;
   /**

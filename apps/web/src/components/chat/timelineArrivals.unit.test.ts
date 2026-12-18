@@ -140,7 +140,8 @@ it("CS-QUEUEDWAITS: A message sent while the Mate works and held in the queue fo
     }).flatMap((row) => (row.kind === "message" && row.id === "also" ? [row.receipt] : []));
   };
   expect(receiptOf(true)).toEqual(["queued"]);
-  expect(receiptOf(false)).toEqual(["seen"]);
+  // Sent into the run, it is its card's bubble (R2): no line of the conversation.
+  expect(receiptOf(false)).toEqual([]);
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (now !== undefined && cardNow !== undefined && cardNow < now) moved.add(row.id); →     if (now !== undefined && cardNow !== undefined && cardNow > now) moved.add(row.id);

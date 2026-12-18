@@ -181,16 +181,35 @@ export const threadProfileFor = (
         Option.isNone(policy) ? Effect.succeed(undefined) : policy.value.profileFor(thread),
       );
 
-/** An unprofiled thread's tools, from whatever policy is installed now; none installed means none. */
+/**
+ * The conversation's own verbs a person's thread gets whatever policy is installed (the engine's
+ * `queue_after_this`): served beside the policy's tools, under the thread's own approvals.
+ */
+export interface ThreadVerbs {
+  readonly toolsFor: (thread: { readonly threadId: ThreadId }) => ReadonlyArray<ThreadTool>;
+}
+
+/**
+ * An unprofiled thread's tools: the installed policy's, none when none is installed, and the
+ * conversation's own verbs when the registry holds them.
+ */
 export const threadToolsFor = (
-  policies: Option.Option<InstallSlot<ThreadToolPolicy>>,
+  policies: Option.Option<
+    InstallSlot<ThreadToolPolicy> & { readonly verbs?: InstallSlot<ThreadVerbs> }
+  >,
   thread: Parameters<ThreadToolPolicy["toolsFor"]>[0],
 ): Effect.Effect<ReadonlyArray<ThreadTool>> =>
   Option.isNone(policies)
     ? Effect.succeed([])
-    : Effect.flatMap(policies.value.current, (policy) =>
-        Option.isNone(policy) ? Effect.succeed([]) : policy.value.toolsFor(thread),
-      );
+    : Effect.gen(function* () {
+        const policy = yield* policies.value.current;
+        const tools = Option.isNone(policy) ? [] : yield* policy.value.toolsFor(thread);
+        const verbs =
+          policies.value.verbs === undefined
+            ? Option.none<ThreadVerbs>()
+            : yield* policies.value.verbs.current;
+        return Option.isNone(verbs) ? tools : [...tools, ...verbs.value.toolsFor(thread)];
+      });
 
 /** The most words a thread keeps waiting: a blind retry loop repeats itself, never news. */
 const UNHEARD_PER_THREAD = 10;
@@ -225,14 +244,19 @@ const makeUnheardRefusals = Effect.map(
   }),
 );
 
-/** The installed policy and the refusals its gate gave that a driver could not tell. */
+/** The installed policy, the conversation's own verbs, and the refusals its gate gave that a driver could not tell. */
 export interface ThreadToolPolicies extends InstallSlot<ThreadToolPolicy> {
   readonly unheard: UnheardRefusals;
+  readonly verbs: InstallSlot<ThreadVerbs>;
 }
 
 export const makeThreadToolPolicies: Effect.Effect<ThreadToolPolicies> = Effect.gen(function* () {
   const slot = yield* makeInstallSlot<ThreadToolPolicy>();
-  return { ...slot, unheard: yield* makeUnheardRefusals };
+  return {
+    ...slot,
+    unheard: yield* makeUnheardRefusals,
+    verbs: yield* makeInstallSlot<ThreadVerbs>(),
+  };
 });
 
 export class ThreadToolPolicyRegistry extends Context.Service<

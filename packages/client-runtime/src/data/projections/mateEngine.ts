@@ -196,6 +196,12 @@ interface EngineMessage extends OrchestrationMessage {
   readonly taskId?: string;
   /** The person's message waits in the engine's queue: no run has taken it yet. */
   readonly queued?: true;
+  /** Moved by the agent behind the turn it was sent into (`queue_after_this`): it runs as its queued copy. */
+  readonly movedBehind?: true;
+  /** A queued message the agent moved here from the turn it was sent into. */
+  readonly movedByAgent?: true;
+  /** Steered into a running turn: when the agent's model took it (ISO). */
+  readonly takenAt?: string;
   /** A person's message whose run is still queued: no agent has it, and the person may withdraw it. */
   readonly heldRunId?: string;
 }
@@ -335,6 +341,11 @@ function messageOf(
         ...base,
         createdAt: storyAt,
         updatedAt: storyAt,
+        // Moved by the agent behind its turn (`queue_after_this`): its turn marks where it was sent,
+        // and its words stand whole as the queued message.
+        ...(item.movedTo === undefined ? {} : { movedBehind: true as const }),
+        // Steered: when the agent's model took it, as its driver told the engine.
+        ...(item.delivery.takenAt === undefined ? {} : { takenAt: iso(item.delivery.takenAt) }),
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
         ...(place?.runId === undefined
@@ -1604,9 +1615,15 @@ export function engineThreadOf(
   };
   // A try the limit refused again says nothing new: the card keeps the limit's first words.
   const refusedTries = new Set(runs.filter(refusedUsageTry).map((run) => run.id as string));
+  // Messages the agent moved behind their turn (`queue_after_this`): each one's queued copy.
+  const movedHere = new Set(
+    items.flatMap((item) =>
+      item.kind === "person" && item.movedTo !== undefined ? [item.movedTo as string] : [],
+    ),
+  );
   for (const item of items) {
     if (item.runId !== null && refusedTries.has(item.runId)) continue;
-    const message = messageOf(
+    const opened = messageOf(
       item,
       cardOf,
       neverStarted,
@@ -1617,6 +1634,10 @@ export function engineThreadOf(
       (runId) => runById.get(turnRunOf(runId) ?? runId)?.startedAt ?? null,
       placedInOrder,
     );
+    const message =
+      opened !== null && movedHere.has(item.id as string)
+        ? { ...opened, movedByAgent: true as const }
+        : opened;
     if (message !== null) messages.push(message);
     switch (item.kind) {
       case "call":

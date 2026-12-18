@@ -841,10 +841,17 @@ const itemBodyFields = {
     sendId: CommandId,
     /** Who or what the message came from, and what came with it (`ItemFrom`). */
     from: ItemFrom,
+    /**
+     * The agent moved it behind the turn it was sent into (`queue_after_this`): it stands, and runs,
+     * as this queued item; drawn there alone, not also in the turn.
+     */
+    movedTo: Schema.optionalKey(ItemId),
     delivery: Schema.Struct({
       /** `unknown`: a restart cut its send mid-flight; it may or may not have arrived. */
       state: forwardCompatibleLiterals(["queued", "delivered", "steered", "refused", "unknown"]),
       at: Schema.NullOr(Millis),
+      /** Steered: when the agent's model took it, as its driver reported (Claude); absent until then. */
+      takenAt: Schema.optionalKey(Millis),
     }),
   },
   note: {

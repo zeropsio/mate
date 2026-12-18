@@ -638,6 +638,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           turnStartMessageIds: resumeState?.turnStartMessageIds
             ? [...resumeState.turnStartMessageIds]
             : Array.from({ length: resumeState?.turnCount ?? 0 }, () => null),
+          steersSent: new Map(),
           promptQueue,
           query: queryRuntime,
           streamFiber: undefined,
@@ -989,6 +990,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     }
 
     if (steeringTurnState === null) context.turnStartMessageIds.push(turnId);
+    // A message into the running turn goes with a uuid of its own: the CLI's command_lifecycle
+    // "started" on it says when the model took it (`message.taken`).
+    const steerUuid =
+      steeringTurnState !== null && input.messageId !== undefined ? yield* randomUUIDv4 : undefined;
+    if (steerUuid !== undefined && input.messageId !== undefined)
+      context.steersSent.set(steerUuid, input.messageId);
     rememberTurnPictures(context.turnState, input);
     yield* updateResumeCursor(context);
     const offered = yield* Queue.offer(context.promptQueue, {
@@ -996,7 +1003,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       message:
         steeringTurnState === null
           ? { ...message, uuid: turnId as NonNullable<SDKUserMessage["uuid"]> }
-          : message,
+          : steerUuid === undefined
+            ? message
+            : { ...message, uuid: steerUuid as NonNullable<SDKUserMessage["uuid"]> },
     }).pipe(Effect.mapError((cause) => toRequestError(input.threadId, "turn/start", cause)));
     // A shut queue takes nothing: the message never reached Claude.
     if (!offered) {

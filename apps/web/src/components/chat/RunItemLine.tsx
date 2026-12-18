@@ -28,10 +28,14 @@ import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import type { RecordItem } from "./MessagesTimeline.logic";
 import { TimelineRowCtx } from "./timelineContext";
+import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { YOU } from "../zerops/SidebarMateRow.logic";
 import { stepOf } from "~/zerops/runSteps/steps";
 import { ChatLineContext, InSlotContext, useRisesIn } from "./runCardContext";
 import type { ChatLine } from "./runChatLine";
+import { deliveryWords } from "./deliveryWords.logic";
+import { DeliveryWhy } from "./ConversationRows";
+import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
 
 /** A thought's mark: a small asterisk, fainter than a call's. */
 export const THOUGHT_MARK = (
@@ -52,20 +56,57 @@ function ThoughtMark() {
  * Where a message the person sent into the run reached the Mate: "Read your message"; those still
  * waiting in the queue behind the run (`waiting`, how many in a row) have not reached it, and are next.
  */
-function ReadYourMessage({ waiting }: { readonly waiting: number }) {
-  const { asker } = use(TimelineRowCtx);
+function ReadYourMessage({ into, moved }: { readonly into?: SentInto; readonly moved?: boolean }) {
+  const { asker, speaker, timestampFormat } = use(TimelineRowCtx);
+  // Under a message sent into the run, its delivery in words (R3): held by the running step, read
+  // when the model took it, or only sent where nobody told; one moved to a task of its own says so.
+  if (into !== undefined) {
+    const words = deliveryWords(moved === true ? { kind: "moved" } : into, speaker.name, (at) =>
+      formatDayAwareTimestamp(at, timestampFormat),
+    );
+    return (
+      <Text variant="meta">
+        <DeliveryWhy words={words} />
+      </Text>
+    );
+  }
   const yours = asker === undefined || asker === YOU;
-  const whose = yours ? "Your" : `${asker}'s`;
   return (
     <Bubble kind="person-read" size={ROW} tone="tool">
-      {waiting > 1
-        ? `${whose} ${waiting} messages are next`
-        : waiting === 1
-          ? `${whose} message is next`
-          : yours
-            ? "Read your message"
-            : `Read ${asker}'s message`}
+      {yours ? "Read your message" : `Read ${asker}'s message`}
     </Bubble>
+  );
+}
+
+/** Where a message sent into the run stands: held by the running step, taken at a time, or sent. */
+type SentInto =
+  | { readonly kind: "waiting" }
+  | { readonly kind: "taken"; readonly at: string }
+  | { readonly kind: "sent" };
+
+/**
+ * A message the person sent into the running turn: one bubble in the card, where it was sent (R2),
+ * its delivery under it.
+ */
+function SentIntoRun({
+  sentKey,
+  text,
+  files,
+  into,
+  moved,
+}: {
+  readonly sentKey: string;
+  readonly text: string;
+  readonly files: Parameters<typeof AnswerFiles>[0]["attachments"];
+  readonly into: SentInto;
+  readonly moved: boolean;
+}) {
+  return (
+    <div className="flex w-full scroll-mt-4 flex-col items-end gap-1" data-sent-key={sentKey}>
+      {files.length > 0 ? <AnswerFiles attachments={files} /> : null}
+      {text.trim().length > 0 ? <PersonMark words={text} /> : null}
+      <ReadYourMessage into={into} moved={moved} />
+    </div>
   );
 }
 
@@ -144,14 +185,30 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
           mark: <MateMessageRunMark item={other} />,
           markLine: "voice",
         };
-      // An answer to its question stands whole on their side; a message they sent into the run
-      // stands on the page above the card, so its line here marks only where it was read.
-      if (item.words === undefined)
+      // A message they sent into the run stands here whole, where the agent got it, its answer
+      // under it; one the agent moved behind the run says so under it and opens the next turn.
+      if (item.message !== undefined && item.into !== undefined) {
         return {
           key: item.key,
           bubble: (
-            <ReadYourMessage waiting={item.message?.queued === true ? (item.waiting ?? 1) : 0} />
+            <SentIntoRun
+              sentKey={item.key}
+              files={item.message.attachments ?? []}
+              // The person's words as their own row shows them: the terminal output they attached
+              // is the agent's context, never drawn as text.
+              text={deriveDisplayedUserMessageState(item.message.text).visibleText}
+              into={item.into}
+              moved={item.message.movedBehind === true}
+            />
           ),
+          theirs: true,
+        };
+      }
+      // An answer to its question stands whole on their side.
+      if (item.words === undefined)
+        return {
+          key: item.key,
+          bubble: <ReadYourMessage />,
           mark: (
             <CornerDownRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
           ),

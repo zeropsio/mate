@@ -159,11 +159,12 @@ where a test sentence names that row, and updates the row in the same commit.
   answer, whether or not the answer's words had begun; it opens no card of its own. _Why:_ On an
   agent that starts writing its answer early the message stood between the two replies, elsewhere
   above both (3b2c243ea8). _Held by:_ CS-TAKENPLACE
-- A queued run draws on the card it waited behind until a run of that card ended with an answer;
-  then it is a card of its own under that answer, and the message glides from above the card to
-  under the answer. While it waits, the message is a line above the working card, its words in the
-  card. _Why:_ The working card stood thousands of pixels above finished work at the bottom; moved
-  in one frame, the message jumped 732 px. _Held by:_ CS-QUEUED-LINE, CS-QUEUED-GLIDE, PJ187
+- A queued message stands after the working card, once, with Queued and Take it back; the card
+  holds no line of it. When its run starts, that run's card follows it: message, its card, next
+  message, its card. _Why:_ Drawn between the message that started the run and the run's card, it
+  read as out of time order, the work seeming to answer it (the owner, 2026-12-18). Hover or tap on
+  Queued says who queued it: the person, or the Mate as another task. _Held by:_
+  CS-QUEUED-UNREAD, CS-QUEUED-FOLD, CS-DELIVERY-WHY
 - Messages queued in a row behind a turn go as one turn. _Why:_ The agent answered the first message
   without having seen the second. _Held by:_ engine tests
 - Every ask stays its own row after its turn's answer, in the order asked, open or settled; its card
@@ -178,15 +179,37 @@ where a test sentence names that row, and updates the row in the same commit.
   working row; one ended after work is a settled card with the answer under it; one that only wrote
   is its worked line over the answer, with no card. _Why:_ Loose parts on the page's ground left
   nobody sure which was the answer. _Held by:_ CS-TURN-CARD
-- A person's message stands where its agent took it: steered or taken at once, where it was sent;
-  delivered later, at its delivery. A steered message enters the running turn. _Why:_ Messages stood
-  above answers they never reached. _Held by:_ CS7, PJ167, PJ168
+- A person's message stands where its agent took it: taken at once, where it was sent; delivered
+  later, at its delivery. _Why:_ Messages stood above answers they never reached. _Held by:_ CS7,
+  PJ167, PJ168
+- A message sent into a working run (follow-ups set to Steer) is a bubble inside that run's card,
+  at the moment it was sent, never a line above the card; the run goes on as one card. _Why:_ A
+  message drawn above the card read as answered by work that began before it (z3 b80 R1, R2).
+  _Held by:_ CS-QUEUED-LINE, CS7
+- Under that bubble one meta line says where it stands, from the engine's record alone: "<Mate>
+  reads it after this step" while its step runs, "Read <time>" once the agent's model took it,
+  "Sent during work" when the turn ended untold. Only Claude reports taking a message (its command
+  lifecycle on the message's own uuid); every other agent stays on the waiting line and then says
+  sent, never read. Hover or tap gives the line's reason in a sentence naming the Mate (#1042).
+  _Why:_ "Sent" read as done while the message waited 40 s behind a step; the times had no who.
+  _Held by:_ CS-SENT-INTO, CS-DELIVERY-WHY, PJ-STEER-TAKEN, ED-STEER-TAKEN, PU-STEER-TAKEN
+- The agent's reply to a mid-turn message is its next public note after it: the steer note asks
+  the agent to answer in words before its next tool call, and nothing enforces it. An agent that
+  answers only in thinking shows no reply under the bubble; the run's answer still comes at its end
+  (R4; the owner rejected a server check on how an agent answers, #964/#965). _Held by:_ ED-STEER-NOTE
+- A message the agent judges a separate task, by queue_after_this, leaves the card: its bubble
+  says "Moved to its own task" and its copy waits after the card as Queued, "queued by <Mate>",
+  then runs as its own turn (R6). _Why:_ Another task answered inside the running one muddled both.
+  _Held by:_ ED-REQUEUE, PJ-MOVED-BY-AGENT, CS-DELIVERY-WHY
+- A closed card keeps one line per message sent into its run, with its time, the moved ones left
+  out; a press opens the work at that message (R5). _Why:_ Folded, the person's own words vanished
+  from the conversation. _Held by:_ CS-JOINED-LINES
 - The engine's own compaction draws no card; its marker stands in the card it joins. _Why:_ An empty
   "worked 36s" stood under the finishing message. _Held by:_ CS-COMPACTION
 - A run its person stopped and a run a restart cut end on the stopped face, unfinished. A run cut at
   a usage limit is unfinished on the plain face. A run that never started says so once. Stop on a
   shared card ends the run that works, never a queued message. _Why:_ A refused admission read as
-  stopped after 1 s, twice and in red. _Held by:_ CS-STOPPED-FACE, PJ74, PJ107
+  stopped after 1 s, twice and in red. _Held by:_ CS-STOPPED-FACE, CS-NEVER-STARTED, PJ74, PJ107
 - A run's clock and its worked line count from its admission. A finished run's name line says what
   its time went to ("worked", "wrote"). _Why:_ Two origins made the clock hold and the worked line
   leave the session opening out. _Held by:_ CS37

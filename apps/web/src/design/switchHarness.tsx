@@ -1073,8 +1073,8 @@ function send(key: string, text = "Ship it to stage when the tests pass.") {
   if (optimistic.kind !== "message") return;
   const turnId = sentTurnOf(key);
   const thread = THREADS.find((candidate) => candidate.key === key)!;
-  // Sent while its Mate's run works, it waits behind that run's card (CS-QUEUED-LINE): a line
-  // of it, from its first frame, until that run ends with its answer.
+  // Sent while its Mate's run works, it waits behind that run's card (CS-QUEUED-UNREAD): after
+  // the card, from its first frame, until that run ends with its answer.
   const behind = thread.live === true && !runEnded() ? `${key}-turn-${thread.turns - 1}` : null;
   const told = () => window.dispatchEvent(new Event(SENT_EVENT));
   const sending = (patch: Partial<typeof optimistic.message>, startedAt: string | null = null) =>

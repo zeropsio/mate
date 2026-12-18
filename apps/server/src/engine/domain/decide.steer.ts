@@ -5,7 +5,9 @@
  */
 import {
   itemId as deriveItemId,
+  runId as deriveRunId,
   type EffectId,
+  type ItemId,
   type PersonAttachment,
   type SessionId,
   mateMessageSenderName,
@@ -13,9 +15,9 @@ import {
 
 import type { Command } from "./command.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
-import { steeredWith, toldWith } from "./told.ts";
-import { Rejected, type StepBuilder } from "./decide.step.ts";
-import { actsForSomeone } from "./decide.runs.ts";
+import { requeuedWith, steeredWith, toldWith } from "./told.ts";
+import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
+import { actsForSomeone, admitNext, queueRun } from "./decide.runs.ts";
 import type { ItemFrom } from "@t3tools/contracts";
 import { TYPED, typedAbout } from "./itemFrom.ts";
 
@@ -37,7 +39,13 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   }
   // The agent hears the note after the words: it answers where the person reads (`steeredWith`);
   // in a run another Mate's message started, that the turn's end still goes back to that Mate.
-  const told = steeredWith(toldWith(command.text, command.context), mateSenderOf(b.state, run));
+  // The note names the message by its item, which the agent's `queue_after_this` moves behind the turn.
+  const mate = mateSenderOf(b.state, run);
+  const told = (item: ItemId) =>
+    steeredWith(toldWith(command.text, command.context), {
+      item,
+      ...(mate === undefined ? {} : { mate }),
+    });
   steerInto(b, run, session.id, command.text, attachments, told, typedAbout(command.about));
 };
 
@@ -71,10 +79,11 @@ export const steerInto = (
   sessionId: SessionId,
   text: string,
   attachments: ReadonlyArray<PersonAttachment>,
-  told: string = text,
+  told: string | ((item: ItemId) => string) = text,
   from: ItemFrom = TYPED,
 ): EffectId => {
   const item = deriveItemId(run.id, run.nextItemOrdinal);
+  const words = typeof told === "string" ? told : told(item);
   b.emit({
     _tag: "ItemOpened",
     runId: run.id,
@@ -94,7 +103,7 @@ export const steerInto = (
     runId: run.id,
     sessionId,
     itemId: item,
-    text: told,
+    text: words,
     ...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
     // Admitted for the instance of the session the words go into, which may still be the earlier one.
     instanceId: b.state.session?.instanceId ?? b.state.agent?.instanceId ?? null,
@@ -102,4 +111,68 @@ export const steerInto = (
   });
   b.result = { ...b.result, runId: run.id, itemId: item };
   return effect;
+};
+
+/**
+ * The agent moves a person's message that reached its running turn behind that turn (its
+ * `queue_after_this` verb): another task, which waits as the person's own message would and runs as
+ * a turn of its own when this one ends. The person's words stand in the queue as theirs, with its
+ * Withdraw, and a Stop of the conversation takes them back like any waiting message. Only a message
+ * steered into a turn still going moves; the verb's command id is the item's, so a second call is
+ * answered by the first's receipt and a message moves once.
+ */
+export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Requeue" }>): void => {
+  if (b.state.archived) throw new Rejected("archived");
+  const item = b.state.items[command.itemId];
+  if (
+    item === undefined ||
+    item.runId === null ||
+    item.body.kind !== "person" ||
+    item.by.kind !== "person" ||
+    item.body.delivery.state === "queued" ||
+    item.body.delivery.state === "refused" ||
+    item.body.movedTo !== undefined
+  )
+    throw new Rejected("unknown-run", "No message the person sent into this turn has that id.");
+  const run = b.state.runs[item.runId];
+  if (
+    run === undefined ||
+    !isLive(run) ||
+    (run.trigger.kind === "person" && run.trigger.itemId === item.id)
+  )
+    throw new Rejected("run-not-running", "That message is not one sent into the running turn.");
+  const body = item.body;
+  const queued = deriveItemId(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal), 1);
+  const queuedRun = queueRun(b, {
+    trigger: () => ({ kind: "person", itemId: queued }),
+    joins: null,
+    principal: item.by.principal,
+    maintenance: false,
+    text: requeuedWith(body.text),
+  });
+  b.emit({
+    _tag: "ItemOpened",
+    runId: queuedRun,
+    itemId: queued,
+    key: null,
+    by: item.by,
+    body: {
+      kind: "person",
+      text: body.text,
+      attachments: [...body.attachments],
+      sendId: b.envelope.commandId,
+      // Where it came from goes with it: the Draft it was aimed at is the moved task's, not the turn's.
+      from: body.from,
+      delivery: { state: "queued", at: null },
+    },
+  });
+  // The person's words stand once, where they now wait: the turn's copy is marked moved.
+  b.emit({
+    _tag: "ItemUpdated",
+    runId: run.id,
+    itemId: item.id,
+    body: { ...body, movedTo: queued },
+  });
+  b.result = { ...b.result, itemId: queued };
+  admitNext(b);
 };

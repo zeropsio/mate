@@ -13,6 +13,9 @@ import { prefold } from "./store/prefold.ts";
 
 export const engineLayer = liveEngineLayer();
 
+/** The agent's `queue_after_this`, served to every person's thread (`requeueVerb.ts`). */
+export { installRequeueVerb } from "./requeueVerb.ts";
+
 /** The engine's migration chain on the shared file: the update snapshot names it by its tuple. */
 export { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "./store/migrations.ts";
 

@@ -482,9 +482,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         body.kind === "person"
           ? withRun(state, event.runId, (run) => {
               const own = run.trigger.kind === "person" && run.trigger.itemId === event.itemId;
-              // A steer the agent refused never reached it: the run is not about its Draft.
+              // A steer the agent refused never reached it, and one it moved behind the turn is
+              // another run's: the run is not about its Draft.
               const refused =
-                body.delivery.state === "refused" &&
+                (body.delivery.state === "refused" || body.movedTo !== undefined) &&
                 run.aimed.some((message) => message.itemId === event.itemId);
               return own || refused
                 ? {

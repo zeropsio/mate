@@ -129,7 +129,7 @@ it("ED-ABOUTJOINS: A run works on what the run it joins works on, then on what i
   expect(about(watched, 3), "only the latest that ran").toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts |                 body.delivery.state === "refused" && → false &&
+// witness: apps/server/src/engine/domain/evolve.ts |                 (body.delivery.state === "refused" || body.movedTo !== undefined) && →                 (false || body.movedTo !== undefined) &&
 it("ED-ABOUTREFUSED: A run is about the Draft an aimed message names only while that message is delivered or being delivered: a steer the agent refused leaves it, while the opener's own aim stays; breaks: a refused steer aimed at another Draft holds that Draft's Accept until the run ends", () => {
   const steered = play([...aimedRunning(7), steer("and #9", 9)]);
   const opened = steered.events.findLast(
@@ -297,4 +297,15 @@ it("ED-ABOUTAPP: A run names each Draft with its application: an aimed message i
     send("fix it", { from: { kind: "aimed", about: { kind: "change", number: 5 } } }),
   ]);
   expect(about(older, 1), "an older client's aim").toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.steer.ts |       from: body.from, →       from: TYPED,
+it("ED-REQUEUE-ABOUT: A message aimed at a Draft that the agent moves behind its turn takes its Draft with it: the moved task's run works on it and the turn it left no longer does; breaks: the moved task runs about no Draft while the wrong run stays tied to it", () => {
+  const moved = play([
+    ...aimedRunning(7),
+    steer("and the login page", 9),
+    { command: { _tag: "Requeue", itemId: `${r(1)}/i/2` }, by: { kind: "engine" } },
+  ] as never);
+  expect(about(moved, 1)).toEqual([7]);
+  expect(about(moved, 2)).toEqual([9]);
 });

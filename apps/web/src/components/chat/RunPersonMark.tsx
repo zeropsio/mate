@@ -13,8 +13,8 @@ import { Skeleton } from "~/components/ui/skeleton";
 
 /**
  * The person's answer to the Mate's question, where it reached the Mate: on their side, in their
- * bubble, whole — it stands nowhere else. A message they sent into the run stands on the page
- * above the card, and its line in the card only marks where it was read (`itemLine`).
+ * bubble, whole — it stands nowhere else. A message they sent into the run is its own bubble
+ * in the card, where it was read (`itemLine`).
  */
 export function PersonMark({ words }: { readonly words: string }) {
   return (

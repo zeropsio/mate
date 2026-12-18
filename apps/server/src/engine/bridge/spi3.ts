@@ -228,6 +228,8 @@ export type SignalBody =
       /** steered: the running turn it joined; queued: the turn it waits behind. */
       readonly into?: TurnHandle;
     }
+  /** A message sent into the running turn reached the model (Claude). */
+  | { readonly type: "send.taken"; readonly turn: TurnHandle }
   | {
       readonly type: "send.refused";
       readonly turn: TurnHandle;

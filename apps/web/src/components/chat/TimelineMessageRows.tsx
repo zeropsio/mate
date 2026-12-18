@@ -33,6 +33,7 @@ import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+import { deliveryWords } from "./deliveryWords.logic";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { ANSWER_CARD, ANSWER_CARD_BODY, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
 import { TaskQuestionCard } from "../zerops/MateTaskCard";
@@ -419,7 +420,16 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           ) : null}
         </div>
       </div>
-      {queued ? <QueuedMessageLine onTakeBack={withdrawHeld} /> : null}
+      {queued ? (
+        <QueuedMessageLine
+          why={deliveryWords(
+            { kind: "queued", by: row.message.movedByAgent === true ? "agent" : "person" },
+            ctx.speaker.name,
+            (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
+          )}
+          onTakeBack={withdrawHeld}
+        />
+      ) : null}
       {held ? (
         <HeldMessageLine
           onWithdraw={withdrawHeld}

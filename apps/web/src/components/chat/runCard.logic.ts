@@ -91,7 +91,8 @@ export function chatItemHasLine(
 }
 
 /**
- * The log starts with the Mate's work, omitting leading person/answer entries.
+ * The log starts with the Mate's work, omitting leading person/answer entries, but for a message
+ * sent into the run, which stands where it was sent.
  * The opener reads this sequence's length without constructing any bubbles.
  * An answer pairs with the preceding visible question, across wordless thoughts.
  */
@@ -104,7 +105,9 @@ export function selectChatItems(
     if (!chatItemHasLine(item, liveLines)) continue;
     const theirs =
       item.kind === "person" || (item.kind === "call" && item.entry.questionAnswer !== undefined);
-    if (selected.length === 0 && theirs) continue;
+    // A message sent into the run is its own bubble even before the Mate's first line (R1).
+    const sentInto = item.kind === "person" && item.into !== undefined;
+    if (selected.length === 0 && theirs && !sentInto) continue;
     selected.push({ item, pairs: theirs && selected.at(-1)?.item.kind === "question" });
   }
   return selected;
@@ -719,6 +722,8 @@ export function workedMeta(status: RunStatus, asker?: string): string {
 function workedHow(status: RunStatus, asker: string | undefined): string {
   // Ended before it began: nothing ran to have stopped, and no time to name.
   if (status.face === "brokeOff" && status.brokeOff?.beforeStart === true) return "didn't start";
+  // Its engine started none of its runs: nothing ran to have stopped (CS-STOPPED-FACE).
+  if (status.neverStarted === true) return "didn't start";
   const took = formatWorkDuration(workedMs(status));
   // An error ended it, never a Stop: the line says so, and why stands under it.
   if (status.face === "brokeOff") return `broke off after ${took}`;

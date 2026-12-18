@@ -54,7 +54,9 @@ import {
 import { usageLimitHistoryWords } from "../../zerops/noticeWords";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import type { DeliveryWords } from "./deliveryWords.logic";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { waitedWords } from "./runCard.logic";
@@ -261,7 +263,14 @@ export function HeldMessageLine({
  * waits, and the press that takes it back before the Mate reads it. Once read, the line goes and
  * the card marks where it was read.
  */
-export function QueuedMessageLine({ onTakeBack }: { readonly onTakeBack: (() => void) | null }) {
+export function QueuedMessageLine({
+  why,
+  onTakeBack,
+}: {
+  /** Why it waits, as the record holds it (`deliveryWords`): shown on hover, or a tap on touch. */
+  readonly why: DeliveryWords;
+  readonly onTakeBack: (() => void) | null;
+}) {
   return (
     <Text
       className="mt-1 flex items-center justify-end gap-3 pe-1.5"
@@ -269,12 +278,45 @@ export function QueuedMessageLine({ onTakeBack }: { readonly onTakeBack: (() => 
       variant="note"
       data-queued-message-line=""
     >
-      <span className="flex items-center gap-1.5">
-        <ClockIcon aria-hidden="true" className="size-3.5" />
-        Queued
-      </span>
+      <DeliveryWhy words={why}>
+        <span className="flex items-center gap-1.5">
+          <ClockIcon aria-hidden="true" className="size-3.5" />
+          {why.line}
+        </span>
+      </DeliveryWhy>
       {onTakeBack === null ? null : <InlineButton onClick={onTakeBack}>Take it back</InlineButton>}
     </Text>
+  );
+}
+
+/**
+ * A message's delivery line whose reason opens beside it: on hover with a pointer, on a tap where
+ * nothing hovers, in a tooltip's look.
+ */
+export function DeliveryWhy({
+  words,
+  children,
+}: {
+  readonly words: DeliveryWords;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        delay={150}
+        closeDelay={150}
+        className="cursor-default"
+        data-delivery-why=""
+        nativeButton={false}
+        render={<span role="button" tabIndex={0} />}
+      >
+        {children ?? words.line}
+      </PopoverTrigger>
+      <PopoverPopup variant="tooltip" side="top">
+        {words.why}
+      </PopoverPopup>
+    </Popover>
   );
 }
 

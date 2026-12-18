@@ -211,6 +211,7 @@ const ModelReroutedType = Schema.Literal("model.rerouted");
 const ConfigWarningType = Schema.Literal("config.warning");
 const DeprecationNoticeType = Schema.Literal("deprecation.notice");
 const FilesPersistedType = Schema.Literal("files.persisted");
+const MessageTakenType = Schema.Literal("message.taken");
 const ToolDeniedType = Schema.Literal("tool.denied");
 const RuntimeWarningType = Schema.Literal("runtime.warning");
 const RuntimeErrorType = Schema.Literal("runtime.error");
@@ -784,6 +785,13 @@ const DeprecationNoticePayload = Schema.Struct({
 });
 export type DeprecationNoticePayload = typeof DeprecationNoticePayload.Type;
 
+/**
+ * A message sent into the running turn reached the model (Claude's command_lifecycle "started"):
+ * `messageId` is the id its send gave (`ProviderSendTurnInput.messageId`).
+ */
+const MessageTakenPayload = Schema.Struct({ messageId: TrimmedNonEmptyStringSchema });
+export type MessageTakenPayload = typeof MessageTakenPayload.Type;
+
 const FilesPersistedPayload = Schema.Struct({
   files: Schema.Array(
     Schema.Struct({
@@ -1167,6 +1175,13 @@ const ProviderRuntimeDeprecationNoticeEvent = Schema.Struct({
 export type ProviderRuntimeDeprecationNoticeEvent =
   typeof ProviderRuntimeDeprecationNoticeEvent.Type;
 
+const ProviderRuntimeMessageTakenEvent = Schema.Struct({
+  ...ProviderRuntimeEventBase.fields,
+  type: MessageTakenType,
+  payload: MessageTakenPayload,
+});
+export type ProviderRuntimeMessageTakenEvent = typeof ProviderRuntimeMessageTakenEvent.Type;
+
 const ProviderRuntimeFilesPersistedEvent = Schema.Struct({
   ...ProviderRuntimeEventBase.fields,
   type: FilesPersistedType,
@@ -1244,6 +1259,7 @@ export const ProviderRuntimeEventV2 = Schema.Union([
   ProviderRuntimeConfigWarningEvent,
   ProviderRuntimeDeprecationNoticeEvent,
   ProviderRuntimeFilesPersistedEvent,
+  ProviderRuntimeMessageTakenEvent,
   ProviderRuntimeToolDeniedEvent,
   ProviderRuntimeWarningEvent,
   ProviderRuntimeErrorEvent,

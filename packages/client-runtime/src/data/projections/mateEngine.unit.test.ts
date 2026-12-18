@@ -334,6 +334,73 @@ it("PJ-QUEUED-WAITS: A message reads queued only while its run waits in the queu
   expect(queuedOf(admitted)).toEqual([undefined]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | opened !== null && movedHere.has(item.id as string) → opened !== null && !movedHere.has(item.id as string)
+it("PJ-MOVED-BY-AGENT: A queued message the agent moved out of its turn as a separate task says the agent moved it; one the person sent while it worked says nothing of the kind; breaks: the queued line gives a person's message the agent's reason, or the agent's move reads as the person's", () => {
+  const run2 = "thread-ada/r/2";
+  const run3 = "thread-ada/r/3";
+  const waiting = { delivery: { state: "queued" as const, at: null } };
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null }),
+      engineRun("thread-ada", 2, { state: "queued", end: null, startedAt: null, endedAt: null }),
+      engineRun("thread-ada", 3, { state: "queued", end: null, startedAt: null, endedAt: null }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem(run1, 2, "Also write the blog post", {
+        delivery: { state: "steered", at: null },
+        movedTo: `${run2}/i/1` as never,
+      }),
+      personItem(run2, 1, "Also write the blog post", waiting),
+      personItem(run3, 1, "Then the logo", waiting),
+    ],
+  });
+  expect(
+    thread(state)
+      ?.messages.filter((message) => (message as { readonly queued?: true }).queued === true)
+      .map((message) => [
+        message.text,
+        (message as { readonly movedByAgent?: true }).movedByAgent ?? null,
+      ]),
+  ).toEqual([
+    ["Also write the blog post", true],
+    ["Then the logo", null],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(item.delivery.takenAt === undefined ? {} : { takenAt: iso(item.delivery.takenAt) }), → ...{},
+it("PJ-STEER-TAKEN: A message steered into a running turn carries the time its agent's model took it, once the engine recorded one, and a message the agent moved behind the turn says it moved; one not yet taken carries no time; breaks: the card says Read with no time, or never says Read", () => {
+  const T = engineRun("thread-ada", 1).startedAt ?? 0;
+  const state = held({
+    runs: [engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null })],
+    items: [
+      personItem(run1, 1, "Survey the workspace", { at: T }),
+      personItem(run1, 2, "How long?", {
+        at: T + 1_000,
+        delivery: { state: "steered", at: T + 1_000, takenAt: T + 40_000 } as never,
+      }),
+      personItem(run1, 3, "And the uptime", {
+        at: T + 2_000,
+        delivery: { state: "steered", at: T + 2_000 },
+      }),
+      personItem(run1, 4, "Write a poem", {
+        at: T + 3_000,
+        delivery: { state: "steered", at: T + 3_000 },
+        movedTo: "thread-ada/r/2/i/1" as never,
+      }),
+    ],
+  });
+  const of = (text: string) =>
+    thread(state)?.messages.find((message) => message.text === text) as
+      | { readonly createdAt: string; readonly takenAt?: string; readonly movedBehind?: true }
+      | undefined;
+  const asked = of("How long?");
+  expect(Date.parse(asked?.takenAt ?? "") - Date.parse(asked?.createdAt ?? "")).toBe(39_000);
+  expect(of("And the uptime")?.takenAt).toBeUndefined();
+  expect(of("Write a poem")?.movedBehind).toBe(true);
+  expect(of("And the uptime")?.movedBehind).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | stream.fault?.outcome === "authoritative-denial"; → stream.fault?.outcome === "definitive-refusal";
 it("PJ73: An engine conversation shows nothing it held while its Mate withholds access", () => {
   const scope = engineConversationScopes(key).item;

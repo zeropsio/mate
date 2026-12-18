@@ -236,6 +236,8 @@ export type ProviderSignal =
    * reached it, however many one turn took (Claude's idle, after it drained what it held).
    */
   | { readonly kind: "agent-caught-up" }
+  /** A message steered into the running turn reached the model; `turn` is its send's handle, its item. */
+  | { readonly kind: "message-taken"; readonly turn: TurnHandle }
   /** Deltas flowed: the turn is alive. Throttled by `decide`, so the pump may send it per batch. */
   | { readonly kind: "activity"; readonly turn: TurnHandle };
 
@@ -318,6 +320,11 @@ export type Command =
     }
   /** The person takes back their message while it still waits: refused once an agent has it. */
   | { readonly _tag: "Withdraw"; readonly runId: RunId }
+  /**
+   * The agent moves a person's message sent into its running turn behind that turn
+   * (`queue_after_this`): another task, run as a turn of its own when this one ends.
+   */
+  | { readonly _tag: "Requeue"; readonly itemId: ItemId }
   /** The person asks the work a usage limit holds to try the provider now. */
   | { readonly _tag: "Continue" }
   /** What the provider reports now of the usage of the account the agent is signed in to. */

@@ -1,7 +1,14 @@
 import { expect, it } from "vite-plus/test";
 import { stepOf, type WorkStep } from "~/zerops/runSteps/steps";
-import type { RecordItem, RunStatus } from "./MessagesTimeline.logic";
+import {
+  joinedLinesOf,
+  ranNone,
+  sentInto,
+  type RecordItem,
+  type RunStatus,
+} from "./MessagesTimeline.logic";
 import { failureStanding, recoveredFailures, workedMeta } from "./runCard.logic";
+import type { ChatMessage } from "../../types";
 
 const step = (key: string, state: WorkStep["state"]): RecordItem => ({
   kind: "step",
@@ -108,4 +115,59 @@ it("CS-COMMANDTITLE: A command its agent described nothing of (Codex, Grok) is t
   );
   expect(said("rg -n 'Codex e2e' client").words).toBe("Searched the code");
   expect(said("bun test").words).toBe("Ran a command");
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   return live ? { kind: "waiting" } : { kind: "sent" }; →   return { kind: "sent" };
+it("CS-SENT-INTO: A message sent into a working run says where it stands from the engine's record alone: queued, none in the card; taken, at the time its agent's model took it; told nothing yet, held by the running step while the turn lives and only sent once it ended, which is all an agent that reports no pickup ever says; breaks: a message behind a 40 s step reads as sent and done, or one an OpenCode turn ended on still reads as waiting", () => {
+  expect(sentInto({ queued: true }, true)).toBeNull();
+  expect(sentInto({ takenAt: "2026-12-18T20:32:00.000Z" }, true)).toEqual({
+    kind: "taken",
+    at: "2026-12-18T20:32:00.000Z",
+  });
+  expect(sentInto({ takenAt: "2026-12-18T20:32:00.000Z" }, false)).toEqual({
+    kind: "taken",
+    at: "2026-12-18T20:32:00.000Z",
+  });
+  // An agent with no pickup signal (OpenCode, Codex steering): no takenAt ever.
+  expect(sentInto({}, true)).toEqual({ kind: "waiting" });
+  expect(sentInto({}, false)).toEqual({ kind: "sent" });
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     item.message.movedBehind !== true →     true
+it("CS-JOINED-LINES: A closed card keeps one line per message the person sent into its run, in order, with its words and time, and leaves out a message the agent moved to its own task and the person's answers to its questions; breaks: the moved task stands twice, in the closed card and as its own turn", () => {
+  const message = (id: string, text: string, moved = false) =>
+    ({ id, role: "user", text, ...(moved ? { movedBehind: true } : {}) }) as unknown as ChatMessage;
+  const person = (key: string, text: string, moved = false): RecordItem => ({
+    kind: "person",
+    key,
+    at: `2026-12-18T20:3${key}:00.000Z`,
+    message: message(key, text, moved),
+    into: { kind: "sent" },
+  });
+  const items: RecordItem[] = [
+    step("a", "done"),
+    person("1", "Also include the uptime."),
+    { kind: "person", key: "answer", at: "2026-12-18T20:32:30.000Z", words: "Yes" },
+    person("2", "How long will it take?"),
+    person(
+      "4",
+      "And this error?\n\n<terminal_context>\n- Terminal 1 lines 1-1:\n  1 | boom\n</terminal_context>",
+    ),
+    person("3", "Another thing: write a poem.", true),
+  ];
+  expect(joinedLinesOf(items)).toEqual([
+    { key: "1", at: "2026-12-18T20:31:00.000Z", text: "Also include the uptime." },
+    { key: "2", at: "2026-12-18T20:32:00.000Z", text: "How long will it take?" },
+    { key: "4", at: "2026-12-18T20:34:00.000Z", text: "And this error?" },
+  ]);
+});
+
+// witness: apps/web/src/components/chat/runCard.logic.ts |   if (status.neverStarted === true) return "didn't start"; →   if (status.neverStarted === false) return "didn't start";
+it("CS-NEVER-STARTED: A card none of whose runs started says once that it didn't start, with no worked time; one whose run started says its time; breaks: a notice withdrawn while queued reads stopped after 1s", () => {
+  expect(ranNone([{ startedAt: null }, { startedAt: null }])).toBe(true);
+  expect(ranNone([{ startedAt: null }, { startedAt: 5 }])).toBe(false);
+  expect(ranNone([])).toBe(false);
+  const ended = status(false, "stopped");
+  expect(workedMeta({ ...ended, neverStarted: true })).toBe("didn't start");
+  expect(workedMeta(ended)).toBe("stopped after 2m");
 });

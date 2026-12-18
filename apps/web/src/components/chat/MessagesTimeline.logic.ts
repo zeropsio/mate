@@ -145,6 +145,7 @@ import {
   backgroundSaid,
   jobsListStands,
 } from "./backgroundLine.logic";
+import { deriveDisplayedUserMessageState } from "../../lib/terminalContext";
 
 export type TimelineLatestTurn = Pick<
   OrchestrationLatestTurn,
@@ -404,6 +405,8 @@ export interface RunStatus {
   readonly face: WorkLineFace;
   readonly startedAt: string;
   readonly endedAt: string | null;
+  /** Its engine started none of its runs: it ended before it began (a notice withdrawn while queued). */
+  readonly neverStarted?: true;
   /** How long the run waited on the person — its questions and approvals — which is not the Mate's work. */
   readonly waitedMs: number;
   /** Settled, the time it worked as its engine recorded its runs: never the span less waits. */
@@ -641,6 +644,8 @@ type MessagesTimelineRowBody =
       turnId?: TurnId | null;
       live: boolean;
       items: ReadonlyArray<RecordItem>;
+      /** The person's messages sent into its run, the lines its closed card keeps (R5). */
+      joined: ReturnType<typeof joinedLinesOf>;
       /** The held, eligible sequence; raw items retain recovery and slot identity evidence. */
       chatItems: ReturnType<typeof selectChatItems>;
       paging: EngineCardPaging | null;
@@ -1082,11 +1087,9 @@ export type RecordItem =
       readonly message: ChatMessage;
     }
   /**
-   * Where the person spoke into the run: a message sent into it stands on
-   * the page above the card, and the chat marks here, in one line, where it
-   * reached the Mate, or, still queued behind the run, that it is next; their
-   * answer to its question stands here whole, under the question, and nowhere
-   * else.
+   * Where the person spoke into the run: a message sent into it is its bubble here, where it
+   * reached the Mate, with its delivery in words (a queued one stands after the card, not here);
+   * their answer to its question stands here whole, under the question, and nowhere else.
    */
   | {
       readonly kind: "person";
@@ -1095,8 +1098,12 @@ export type RecordItem =
       /** A message sent into the run; an answer has its words instead. */
       readonly message?: ChatMessage;
       readonly words?: string;
-      /** Messages still waiting behind the run that this one line stands for, in a row (2+). */
-      readonly waiting?: number;
+      /**
+       * Sent into the running turn (R3): `waiting` while the running step holds it, `taken` once
+       * its agent's model took it (`takenAt`), `sent` where no taking was told (the run ended, or
+       * an agent that cannot say).
+       */
+      readonly into?: PersonInto;
     }
   /** A platform operation, once it settled: one line, its card a click away. */
   | {
@@ -3075,6 +3082,7 @@ export function assembleRecordCard(input: {
     chatItems,
     paging,
     hasWork: (paging?.hasWork ?? false) || chatItems.length > 0,
+    joined: joinedLinesOf(input.items),
     outcome: withPagedEffort(input.outcome, paging),
     slot: {
       ...slotModelOf({
@@ -3456,8 +3464,7 @@ export function deriveMessagesTimelineRows(input: {
   );
   // A task's brief still waiting for its turn has no place in the story yet (`personStoryAt`): it
   // stands under the working turn as the task next, after everything the turn drew, until its run
-  // takes it. The person's own waiting words stand where they were sent, above the working card, as
-  // the work they joined; and so does a brief a usage limit holds, under the pause that holds it.
+  // takes it. The person's own waiting words stand under the working card, the next turn's opener; and so does a brief a usage limit holds, under the pause that holds it.
   const waits = (entry: TimelineEntry): entry is MessageEntry =>
     entry.kind === "message" &&
     entry.message.queued === true &&
@@ -4059,12 +4066,11 @@ export function deriveMessagesTimelineRows(input: {
       heldCard.runs.at(-1)?.end?.kind !== "usage-limit";
     const pausedHere = !wentOn && (pause !== null || turn.limitOnly);
 
-    // What the person sent into the run while it went on stands on the page,
-    // in the order it was sent, and the run's card stays whole under it, as a
-    // typing indicator stays under the last message; the card's chat marks
-    // where each reached the Mate (the owner, 2026-09-28, of the card
-    // breaking around them: "these split working groups have no chance to
-    // stay like this when the work is done").
+    // A message still queued behind the run stands after its card (and after what the run left
+    // for the person), in the order it was sent: the card belongs to the message that started it,
+    // and a queued one starts a card of its own under itself once its run takes it (the owner,
+    // 2026-12-18: "ta další zpráva se teda zařadí pod to a je možný, že si rozběhne taky další
+    // fold"). A message the run took stands in its card, where the Mate read it.
     // What woke a run nobody wrote to start, as its record names it (`wokeBy`).
     const { woke, helper } = lead === null ? wokeBy(turn) : { woke: [], helper: null };
     /** What woke a run nobody wrote to, and whether its card quotes it. */
@@ -4091,24 +4097,22 @@ export function deriveMessagesTimelineRows(input: {
           ? personRow(stretch.lead, stretch.leadIndex, stretch.aside)
           : null;
       if (person !== null && stretch.lead !== null) {
-        exchanges.push(person);
-        // Its line in the card: where the Mate read it, or, still waiting in the queue behind this
-        // run, that it is next (the owner, 2026-10-13: above the card and a line of it, every agent).
-        // Messages waiting in a row are one line: "Your 2 messages are next", never the same
-        // line twice.
-        const previous = items.at(-1);
-        if (
-          stretch.lead.message.queued === true &&
-          previous?.kind === "person" &&
-          previous.message?.queued === true
-        )
-          items[items.length - 1] = { ...previous, waiting: (previous.waiting ?? 1) + 1 };
-        else
+        // A message sent into the run stands in its card, where the agent got it; one still queued
+        // behind the run stands after the card.
+        const into = stretch.lead.message.queued !== true;
+        if (!into) exchanges.push(person);
+        // Its delivery in words, from the engine's record of when the agent's model took it: never
+        // inferred from what the run did after it.
+        const delivery = sentInto(stretch.lead.message, turn.live);
+        // Its bubble in the card, where the Mate read it; one still queued stands after the card
+        // alone, said once.
+        if (delivery !== null)
           items.push({
             kind: "person",
             key: `person:${stretch.lead.id}`,
             at: stretch.lead.createdAt,
             message: stretch.lead.message,
+            into: delivery,
           });
       }
       const recordInput = {
@@ -4159,7 +4163,9 @@ export function deriveMessagesTimelineRows(input: {
     });
     const unheld = paging?.hasWork ?? false;
     const refusedOnly = refusedOnlyOf(turn);
-    const hasRecord = unheld || items.some((item) => item.kind !== "person");
+    // A message sent into the run is part of its record: its card holds it, even with no step yet.
+    const hasRecord =
+      unheld || items.some((item) => item.kind !== "person" || item.into !== undefined);
     // A live run with nothing in its record whose answer is known already is
     // drawn as it will settle: a result that woke the Mate and was answered in
     // one breath flashed a card for a frame, and the answer jumped up as it
@@ -4262,7 +4268,6 @@ export function deriveMessagesTimelineRows(input: {
     // The pause a card went on from says where it was picked up, over the card that went on.
     const pauseRow = pause !== null && !(carded && chatted && !refusedOnly) ? pause : null;
     if (wentOn && pauseRow !== null) rows.push(pauseRow);
-    rows.push(...exchanges);
     const { personMs, ...waited } = waitedOn(turn);
     const engineRan = engineCard === undefined ? undefined : engineRanSoFar(engineCard.runs);
     const engineWorked =
@@ -4289,6 +4294,9 @@ export function deriveMessagesTimelineRows(input: {
         : stretchFace({ stretch: last, turn, pausedHere: false }),
       startedAt: first.startedAt,
       endedAt: waitsOnLimit ? null : last.endedAt,
+      ...(!turn.live && engineCard !== undefined && ranNone(engineCard.runs)
+        ? { neverStarted: true as const }
+        : {}),
       ...(turn.brokeOff === null ? {} : { brokeOff: turn.brokeOff }),
       ...(turn.stoppedByPerson ? { stoppedBy: "person" as const } : {}),
       ...(turn.latest ? { latest: true as const } : {}),
@@ -4663,6 +4671,7 @@ export function deriveMessagesTimelineRows(input: {
     if (refusal != null && !atWork) rows.push(refusal);
     // What it asked the person for follows its words: they answer it there.
     for (const ask of asks) rows.push(ask);
+    rows.push(...exchanges);
     lastEnd = last.endedAt ?? last.startedAt;
   };
 
@@ -5148,6 +5157,31 @@ function sameFold(a: FoldsFrom | undefined, b: FoldsFrom | undefined): boolean {
  * Whether a record's item draws the same as the one on screen: messages by
  * identity (a streamed message is a new object), the rest by what it holds.
  */
+/** Where a message sent into a working run stands (R3): held by the running step, taken at a time, or sent. */
+export type PersonInto =
+  | { readonly kind: "waiting" }
+  | { readonly kind: "taken"; readonly at: string }
+  | { readonly kind: "sent" };
+
+/**
+ * A message's delivery in its run's card (R3), from the engine's record of when the agent's model
+ * took it, never from what the run did after it: none for one still queued (it stands after the
+ * card); taken at that time; else held by the running step while the turn lives, and only sent
+ * once it ended untold (an agent that reports no pickup says no more than that).
+ */
+export function sentInto(
+  message: { readonly queued?: boolean | undefined; readonly takenAt?: string | undefined },
+  live: boolean,
+): PersonInto | null {
+  if (message.queued === true) return null;
+  if (message.takenAt !== undefined) return { kind: "taken", at: message.takenAt };
+  return live ? { kind: "waiting" } : { kind: "sent" };
+}
+
+/** A card none of whose runs started: ended before it began (R8, a notice withdrawn while queued). */
+export const ranNone = (runs: ReadonlyArray<{ readonly startedAt: unknown }>): boolean =>
+  runs.length > 0 && runs.every((run) => run.startedAt === null);
+
 export function sameRecordItem(a: RecordItem, b: RecordItem): boolean {
   if (a === b) return true;
   if (a.kind !== b.kind || a.key !== b.key || a.at !== b.at) return false;
@@ -5164,7 +5198,12 @@ export function sameRecordItem(a: RecordItem, b: RecordItem): boolean {
     }
     case "person": {
       const bp = b as typeof a;
-      return a.message === bp.message && a.words === bp.words;
+      return (
+        a.message === bp.message &&
+        a.words === bp.words &&
+        a.into?.kind === bp.into?.kind &&
+        (a.into?.kind !== "taken" || bp.into?.kind !== "taken" || a.into.at === bp.into.at)
+      );
     }
     default:
       return sameValue(a, b);
@@ -5284,4 +5323,28 @@ export function conversationSpeaker(input: {
   }
   if (mate !== null) return { name: mate.name, tint: mate.tint, shape: mate.shape };
   return input.nobody ? { name: "Assistant", tint: "slate" } : { name: "This Mate", tint: "slate" };
+}
+
+/**
+ * The person's words a closed card keeps (R5): one line per message they sent into its run, in
+ * order, with its time; a message the agent moved to its own task is left out, since it stands
+ * where it runs.
+ */
+export function joinedLinesOf(
+  items: ReadonlyArray<RecordItem>,
+): ReadonlyArray<{ readonly key: string; readonly at: string; readonly text: string }> {
+  return items.flatMap((item) =>
+    item.kind === "person" &&
+    item.into !== undefined &&
+    item.message !== undefined &&
+    item.message.movedBehind !== true
+      ? [
+          {
+            key: item.key,
+            at: item.at,
+            text: deriveDisplayedUserMessageState(item.message.text).visibleText,
+          },
+        ]
+      : [],
+  );
 }

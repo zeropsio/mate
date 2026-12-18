@@ -110,7 +110,11 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
   turn ended while its helpers or jobs run on names that work, with its clock, so running background
   work is seen.
 - **Chat**: The whole journey happens here through cards, up to approving the change. Only the
-  author writes. A persona is independent of the model.
+  author writes. A persona is independent of the model. A message sent while the Mate works goes
+  into its running turn (Steer, the default) or waits after it (Queue): steered, it stands in the
+  run's card with a line saying whether the Mate has read it yet and why; the Mate answers it in
+  its next note or, judging it another task, moves it to a turn of its own after the current one.
+  Queued, it stands after the card with Take it back.
 - **Work card**: Plays Accept and Merge inside itself, then offers Stage and Production in one quiet
   line. A hover shows the stepper. Merged and live, it folds to one line, **Merged #N · Live**, for
   everyone; pressed, it opens the change's sheet.

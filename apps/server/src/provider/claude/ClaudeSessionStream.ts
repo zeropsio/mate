@@ -95,8 +95,24 @@ export const makeClaudeSessionStream = (
       });
     }
 
-    // Wire-only command bookkeeping has no user-facing T3 lifecycle.
+    // Command bookkeeping: only a steered message's start is told, as the moment the model took it.
     if (sdkMessageType(message) === "command_lifecycle") {
+      const lifecycle = message as never as { command_uuid?: unknown; state?: unknown };
+      const uuid = typeof lifecycle.command_uuid === "string" ? lifecycle.command_uuid : undefined;
+      const messageId = uuid === undefined ? undefined : context.steersSent.get(uuid);
+      if (uuid === undefined || messageId === undefined) return;
+      if (lifecycle.state === "started" || lifecycle.state === "cancelled")
+        context.steersSent.delete(uuid);
+      if (lifecycle.state !== "started") return;
+      const stamp = yield* makeEventStamp();
+      yield* offerRuntimeEvent({
+        ...stamp,
+        type: "message.taken",
+        provider: PROVIDER,
+        threadId: context.session.threadId,
+        providerRefs: {},
+        payload: { messageId },
+      });
       return;
     }
 

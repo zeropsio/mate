@@ -7,7 +7,7 @@ import {
   type TurnHandle,
 } from "@t3tools/contracts";
 
-import { STEERED_NOTE } from "./told.ts";
+import { steeredNote } from "./told.ts";
 import {
   ended,
   opened,
@@ -70,7 +70,7 @@ it("ED99: Steer puts a message, with the person's pictures where the driver take
   expect(pictures.effects[0]).toMatchObject({ payload: { attachments: [steeredPicture] } });
 });
 
-// witness: apps/server/src/engine/domain/decide.steer.ts | const told = steeredWith(toldWith(command.text, command.context), mateSenderOf(b.state, run)); → const told = toldWith(command.text, command.context);
+// witness: apps/server/src/engine/domain/decide.steer.ts | const words = typeof told === "string" ? told : told(item); → const words = text;
 it("ED100: A message sent while the Mate works asks its agent to answer it in words the person reads, and the record keeps what they typed", () => {
   // A Mate answered two such questions only in its thinking; a compaction then summarised them
   // as answered and the person never got a reply.
@@ -81,7 +81,7 @@ it("ED100: A message sent while the Mate works asks its agent to answer it in wo
   expect(scene.events[0]).toMatchObject({ body: { text: "is the stage live?" } });
   expect(scene.effects[0]).toMatchObject({
     kind: "provider.steer",
-    payload: { text: `is the stage live?\n\n${STEERED_NOTE}` },
+    payload: { text: `is the stage live?\n\n${steeredNote(`${r(1)}/i/2`)}` },
   });
 });
 
@@ -199,7 +199,7 @@ it("ED104: A person's waiting message is steered into a turn the agent starts it
         runId: r(2),
         sessionId: "s1",
         itemId: message(2),
-        text: `carry on\n\n${STEERED_NOTE}`,
+        text: `carry on\n\n${steeredNote()}`,
       },
     },
   ]);
@@ -328,4 +328,65 @@ it("ED-WOKEN-BY: A turn the agent starts itself keeps on its run's trigger the b
   });
   const unnamed = play([...running, turnEnded, selfTurn()]);
   expect(unnamed.state.runs[r(2)]?.trigger).toEqual({ kind: "wake", cause: "self", wakeId: null });
+});
+
+// witness: apps/server/src/engine/domain/decide.steer.ts | trigger: () => ({ kind: "person", itemId: queued }), → trigger: () => ({ kind: "wake", cause: "self", wakeId: null }),
+it("ED-REQUEUE: The agent moves a person's message sent into its turn behind the turn, as that person's own waiting message, which runs when the turn ends; breaks: another task sent mid-turn is folded into the current work or lost", () => {
+  const steered = [
+    ...runningWithSteer,
+    { _tag: "Steer", runId: r(1), text: "and write the docs" } as const,
+  ];
+  const into = `${r(1)}/i/2`;
+  const moved = play([
+    ...steered,
+    { command: { _tag: "Requeue", itemId: into }, by: { kind: "engine" } },
+  ] as never);
+  expect(moved.decision).toMatchObject({ _tag: "Accept" });
+  expect(moved.state.queue).toEqual([r(2)]);
+  expect(moved.state.runs[r(2)]).toMatchObject({ state: "queued", principal: ana });
+  expect(moved.state.runs[r(2)]?.personBody).toMatchObject({
+    kind: "person",
+    text: "and write the docs",
+    delivery: { state: "queued" },
+  });
+  expect(moved.state.items[into]).toMatchObject({ body: { movedTo: message(2) } });
+  const after = play([
+    ...steered,
+    { command: { _tag: "Requeue", itemId: into }, by: { kind: "engine" } },
+    turnEnded,
+  ] as never);
+  expect(after.state.activeRunId).toBe(r(2));
+
+  expect(
+    play([
+      ...steered,
+      { command: { _tag: "Requeue", itemId: message(1) }, by: { kind: "engine" } },
+    ] as never).decision,
+  ).toMatchObject({ _tag: "Reject" });
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (item.body.delivery.state !== "steered" || item.body.delivery.takenAt !== undefined) → if (item.body.delivery.state !== "steered")
+it("ED-STEER-TAKEN: A message steered into the running turn is marked taken when the agent's model took it, once, and a later telling leaves it; breaks: the person reads that the Mate read their message before it did, or the time moves", () => {
+  const steer = { _tag: "Steer", runId: r(1), text: "use pnpm" } as const;
+  const steered = play([...runningWithSteer, steer]);
+  const itemId = (steered.events[0] as { itemId: string }).itemId;
+  const taken = signal({ kind: "message-taken", turn: itemId as TurnHandle });
+  const first = play([...runningWithSteer, steer, taken]);
+  expect(first.events).toMatchObject([
+    {
+      _tag: "ItemUpdated",
+      itemId,
+      body: { delivery: { state: "steered", takenAt: expect.any(Number) } },
+    },
+  ]);
+  expect(play([...runningWithSteer, steer, taken, taken]).events).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/told.ts | your very next reply starts with words to them, before any tool call. → go on.
+it("ED-STEER-NOTE: The note on a message sent into a running turn asks the agent to answer in words before its next tool call, says its thinking never reaches the person, and names queue_after_this with the message for another task; the note asks, nothing enforces it (R4, owner #964/#965); breaks: a mid-turn question answered only in thinking, or another task done inside the running one", () => {
+  const note = steeredNote("thread-ada/r/1/i/2");
+  expect(note).toMatch(/before any tool call/u);
+  expect(note).toMatch(/thinking never reaches them/u);
+  expect(note).toMatch(/queue_after_this with message "thread-ada\/r\/1\/i\/2"/u);
+  expect(steeredNote()).not.toMatch(/queue_after_this/u);
 });

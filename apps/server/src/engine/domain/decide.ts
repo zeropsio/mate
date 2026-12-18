@@ -29,7 +29,7 @@ import { Rejected, StepBuilder } from "./decide.step.ts";
 import { closeSession, replaceTools } from "./decide.sessions.ts";
 import { admitNext, recordLoose } from "./decide.runs.ts";
 import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decide.settings.ts";
-import { steer } from "./decide.steer.ts";
+import { requeue, steer } from "./decide.steer.ts";
 import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { releaseTaskTake, send, stop, withdraw } from "./decide.send.ts";
@@ -113,6 +113,8 @@ const handle = (b: StepBuilder, command: Command): void => {
     }
     case "Withdraw":
       return withdraw(b, command.runId);
+    case "Requeue":
+      return requeue(b, command);
     case "Continue":
       return tryPastLimit(b, "the person asked to continue");
     case "ProviderUsage":

@@ -22,7 +22,7 @@ import * as ZeropsThreadLifecycle from "../persistence/ZeropsThreadLifecycle.ts"
 import { layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { conversationOfThread, MateEngine } from "../engine/MateEngine.ts";
-import { engineLayer, prefoldEngine } from "../engine/layer.ts";
+import { engineLayer, installRequeueVerb, prefoldEngine } from "../engine/layer.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
@@ -367,8 +367,11 @@ const ZeropsLifecycleLive = Layer.unwrap(
   Layer.provide(ZeropsZcpStatusModule.layer),
 );
 
+const RequeueVerbLive = Layer.effectDiscard(installRequeueVerb).pipe(Layer.provide(MateEngineLive));
+
 const liveLayer = Layer.mergeAll(
   ZeropsLifecycleLive,
+  RequeueVerbLive,
   // `ZeropsProjectSigners` is merged rather than hidden: the agent-auth feed
   // reads who signed each agent in for its snapshot, and the turn gate below
   // asks the same service before it lets a turn start (D6). Both go by the

@@ -77,6 +77,7 @@ export const makeDeliver = Effect.gen(function* () {
           ...(input.interactionMode === undefined
             ? {}
             : { interactionMode: input.interactionMode }),
+          ...(input.mode === "steer" ? { messageId: input.turn } : {}),
         })
         .pipe(
           Effect.matchCauseEffect({

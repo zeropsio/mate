@@ -99,20 +99,38 @@ export const refusedWith = (
  * surfaces such a message beside its next tool result, and an agent may answer it in its
  * thinking alone, which the person never sees: a compaction's summary then counts it answered.
  * An answer written alone, with no tool call after it, ends a Claude turn: the work the person
- * steered stops at the answer. So the answer stands in the same reply as the next step.
+ * steered stops at the answer. So the answer stands in the same reply as the next step. The
+ * message is an addition, a question or another task (the owner, 2026-12-18); another task the
+ * agent moves behind the turn by its `queue_after_this` verb, naming the message (`item`).
  */
-export const STEERED_NOTE =
-  "<zerops-note>The person sent this while you work. Answer it in words they read (your thinking never reaches them), in the same reply as your next step: the answer first, then go on working with your tools. Don't end your turn to answer; end it only when the work is done, or when they ask you to stop or to wait for them.</zerops-note>";
+export const steeredNote = (item?: string): string =>
+  "<zerops-note>The person sent this while you work. Your thinking never reaches them: your very next reply starts with words to them, before any tool call. " +
+  "If it adds to the current work, say in a line what you take in, and do it. If it is a question, answer it now, then go on working. " +
+  (item === undefined
+    ? ""
+    : `If it is another task, say in a line that you will do it after the current work, naming both, then call queue_after_this with message "${item}" and go on with the current work: it runs as a turn of its own when this one ends. `) +
+  "Don't end your turn to answer; end it only when the work is done, or when they ask you to stop or to wait for them.</zerops-note>";
 
 /**
  * The words a running turn takes from the person: the note after them, so the agent answers
  * where the person reads. A slash command goes alone, as `toldWith` keeps it.
  */
-export function steeredWith(told: string, mate?: string): string {
+export function steeredWith(
+  told: string,
+  on: { readonly mate?: string; readonly item?: string } = {},
+): string {
   if (isSlashCommand(told)) return told;
-  const note = mate === undefined ? STEERED_NOTE : `${STEERED_NOTE}\n${mateRunNote(mate)}`;
+  const base = steeredNote(on.item);
+  const note = on.mate === undefined ? base : `${base}\n${mateRunNote(on.mate)}`;
   return told.trim().length === 0 ? note : `${told}\n\n${note}`;
 }
+
+/**
+ * What the agent hears with a message it moved behind its turn (`Requeue`), when that turn has
+ * ended and the message's own begins.
+ */
+export const requeuedWith = (told: string): string =>
+  `<zerops-note>The person sent this while you worked on something else; you moved it here, to do after that work, with queue_after_this. That work has ended: take this up now.</zerops-note>\n\n${told}`;
 
 /**
  * What the agent also hears of the person's words steered into a run another Mate's message

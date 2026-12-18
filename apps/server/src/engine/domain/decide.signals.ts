@@ -10,6 +10,7 @@ import {
   wakeId as deriveWakeId,
   type ItemActor,
   type ItemBody,
+  type ItemId,
   type RunEnd,
   type RunEndDetail,
   type RunId,
@@ -520,6 +521,20 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         reportIfDue(b, owner.id, by, body.status, signal);
         expectAgentTurn(b);
       }
+      return;
+    }
+    case "message-taken": {
+      // When the agent's model took a message steered into its turn: the person reads it there.
+      const item = b.state.items[signal.turn as string as ItemId];
+      if (item === undefined || item.runId === null || item.body.kind !== "person") return;
+      if (item.body.delivery.state !== "steered" || item.body.delivery.takenAt !== undefined)
+        return;
+      b.emit({
+        _tag: "ItemUpdated",
+        runId: item.runId,
+        itemId: item.id,
+        body: { ...item.body, delivery: { ...item.body.delivery, takenAt: b.now } },
+      });
       return;
     }
     case "agent-caught-up": {

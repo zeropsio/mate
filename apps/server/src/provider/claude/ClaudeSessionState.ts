@@ -189,6 +189,8 @@ export interface ClaudeSessionContext {
   readonly stderrTail: StderrTail;
   startInput: Parameters<ClaudeAdapterShape["startSession"]>[0];
   readonly turnStartMessageIds: Array<string | null>;
+  /** Messages sent into a running turn by the uuid they went with, to their sender's id, until taken. */
+  readonly steersSent: Map<string, string>;
   readonly promptQueue: Queue.Queue<PromptQueueItem>;
   readonly query: ClaudeQueryRuntime;
   streamFiber: Fiber.Fiber<void, Error> | undefined;
