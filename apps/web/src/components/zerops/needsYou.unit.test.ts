@@ -25,6 +25,8 @@ import {
   crewDevAskOf,
   heldOpenList,
   needsYouList,
+  needsYouOpensWord,
+  needsYouPress,
   needsYouRow,
   reviewWork,
   waitingPhrase,
@@ -335,6 +337,44 @@ it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix 
     mate: { ...fix.mate, change: { ...fix.mate.change, signIn: true } },
   };
   expect([needsYouRow(fix).word, needsYouRow(signedOut).word]).toEqual(["Fix", "Sign in"]);
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts |   if (change === undefined || change.signIn === true) return undefined; →   if (change === undefined) return undefined;
+it("MN-ROWACTS: A change's Needs you row makes the act its word names at once (Accept, Accept and merge, Merge, Update Preview), and every other row, a signed-out Mate's included, opens where its ask is answered with its word saying so; breaks: a row's Accept or Merge only opens the change and sends nothing, or a row that opens names an act it does not make", () => {
+  const press = (need: HqWorkAsk["kind"], signIn = false) => {
+    const item = waitingChange("draft", ["stand", "herbs"], need);
+    if (item.kind !== "change" || item.mate.change === undefined) throw new Error("no change");
+    const row: WaitingItem = signIn
+      ? { ...item, mate: { ...item.mate, change: { ...item.mate.change, signIn: true } } }
+      : item;
+    const acts = needsYouPress(row);
+    return [
+      acts?.press ?? null,
+      acts === undefined ? needsYouOpensWord(needsYouRow(row).word) : needsYouRow(row).word,
+    ];
+  };
+  expect([
+    press("accept"),
+    press("try-again"),
+    press("accept-merge"),
+    press("merge"),
+    press("rebuild"),
+    press("merge", true),
+    press("review"),
+    press("fix"),
+    press("reconnect"),
+  ]).toEqual([
+    ["accept", "Accept"],
+    ["accept", "Accept"],
+    ["accept-merge", "Accept and merge"],
+    ["merge", "Merge"],
+    ["rebuild", "Update Preview"],
+    [null, "Sign in…"],
+    [null, "Accept…"],
+    [null, "Fix…"],
+    [null, "Reconnect GitHub…"],
+  ]);
+  expect(needsYouOpensWord("See why")).toBe("See why");
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";

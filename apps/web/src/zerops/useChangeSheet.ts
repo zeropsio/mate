@@ -26,7 +26,7 @@ import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import type { ProcessPress } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { repoUrl } from "@t3tools/shared/hqChanges";
+import { repoUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -479,30 +479,34 @@ export function useReviewFiles(
 }
 
 /**
- * A change's Merge where a surface offers it without drawing the change (a Needs you row): the
- * merge HQ's record of the change offers now, pressed through the change's one press
- * (`useChangeReviewPress`), so it holds while a Merge of it is on its way wherever it was pressed.
+ * A change's press where a surface offers it without drawing the change (a Needs you row): the
+ * write HQ's record of the change offers now for that press, pressed through the change's one
+ * press (`useChangeReviewPress`), so it holds while any press of the change is on its way,
+ * wherever it was pressed.
  */
-export function useChangeMergePress(link: { readonly appId: string; readonly number: number }): {
-  /** HQ offers the merge and it can be sent now (`changePressState`). */
+export function useChangeAskPress(
+  link: { readonly appId: string; readonly number: number },
+  press: HqChangePress,
+): {
+  /** HQ offers the press and it can be sent now (`changePressState`). */
   readonly ready: boolean;
   readonly press: () => void;
 } {
   const { read } = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
   const operation = useChangeReviewPress(read);
-  const merge = useMemo(() => {
+  const offered = useMemo(() => {
     if (read.kind !== "read") return undefined;
     const current = work === undefined ? read.detail.change : { ...read.detail.change, work };
     const action = changeReviewActions(current, changeReviewLook(current, undefined)).find(
-      (candidate) => candidate.press === "merge",
+      (candidate) => candidate.press === press,
     );
     return action !== undefined && "write" in action ? action : undefined;
-  }, [read, work]);
+  }, [press, read, work]);
   return {
-    ready: merge !== undefined && operation.stateOf(true).kind === "ready",
+    ready: offered !== undefined && operation.stateOf(true).kind === "ready",
     press: () => {
-      if (merge !== undefined) void operation.press(merge);
+      if (offered !== undefined) void operation.press(offered);
     },
   };
 }

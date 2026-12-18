@@ -441,7 +441,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useChangeSheetSide",
       "ChangeSheetSideAsk",
       "useChangeReviewRead",
-      "useChangeMergePress",
+      "useChangeAskPress",
       "useReviewFiles",
       "useSheetClock",
       "ChangeSheetTarget",
@@ -450,7 +450,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ChangeSheetComments",
     ],
     derive: [],
-    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its Merge through `useChangeMergePress`",
+    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`, and a Needs you row presses its change's act through `useChangeAskPress`",
   },
   {
     concept: "release verdict",
@@ -1579,7 +1579,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "waiting for you",
     owner: [`${WEB}/zerops/waiting.logic.ts`, `${WEB}/components/zerops/useNeedsYouRowSaid.ts`],
-    answer: ["needsYouList", "heldOpenList", "waitingCountWords", "useNeedsYouRowSaid"],
+    answer: [
+      "needsYouList",
+      "heldOpenList",
+      "waitingCountWords",
+      "useNeedsYouRowSaid",
+      "needsYouPress",
+      "needsYouOpensWord",
+    ],
     derive: [],
     inputs: {
       reader: `${WEB}/zerops/waiting.logic.ts`,

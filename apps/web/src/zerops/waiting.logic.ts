@@ -23,6 +23,7 @@ import {
   workNeedWord,
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
+import type { HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 
@@ -312,6 +313,45 @@ const changeOf = (item: WaitingItem): WaitingChange | undefined =>
 /** The press a change waits for: Sign in where its Mate needs one first, else its ask's. */
 const changeNeedWord = (change: WaitingChange | undefined): string =>
   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept");
+
+/**
+ * The HQ press a change's Needs you row makes at once, by the act its word names
+ * (`WORK_ASK_PRESSES`): Accept (HQ's next move a plain Accept, or Accept beside Try again on a
+ * stopped rule), Accept and merge, Merge, Update Preview. Every other ask is answered where
+ * its row opens.
+ */
+const ROW_PRESSES: Partial<Record<HqWorkAsk["kind"], HqChangePress>> = {
+  accept: "accept",
+  "try-again": "accept",
+  "accept-merge": "accept-merge",
+  merge: "merge",
+  rebuild: "rebuild",
+};
+
+/**
+ * The press a Needs you row makes at once on its change, through the change's one press: its
+ * change and HQ's press for the act its word names; none where its Mate needs a sign-in first or
+ * its ask is answered where the row opens.
+ */
+export function needsYouPress(item: WaitingItem):
+  | {
+      readonly change: { readonly groupId: string; readonly number: number };
+      readonly press: HqChangePress;
+    }
+  | undefined {
+  const change = changeOf(item);
+  if (change === undefined || change.signIn === true) return undefined;
+  const press = ROW_PRESSES[change.need ?? "accept"];
+  return press === undefined ? undefined : { change, press };
+}
+
+/**
+ * A row's press that opens where its ask is answered says so: its act's word and an ellipsis, as
+ * a press that asks for more before it acts; a word that is a look already (See why) stays.
+ */
+export function needsYouOpensWord(word: string): string {
+  return word === NEED_WORDS.seeWhy || word.endsWith("…") ? word : `${word}…`;
+}
 
 /** The act a change waits for, said on the work it waits for (`workNeedPhrase`). */
 export function changeNeedPhrase(item: WaitingItem, what: string): string {

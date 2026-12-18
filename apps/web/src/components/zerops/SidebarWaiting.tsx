@@ -20,12 +20,14 @@ import { cn } from "~/lib/utils";
 import { fadeFillIn } from "~/lib/loadFills";
 import { useOpenReview } from "~/zerops/review";
 import { useCrewDevAsk } from "~/zerops/crew/useCrewDevAsk";
-import { useChangeMergePress } from "~/zerops/useChangeSheet";
+import { useChangeAskPress } from "~/zerops/useChangeSheet";
 import { NEEDS_YOU_WORD, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   heldOpenList,
   NEEDS_YOU_OPENS_WORDS,
   needsYouList,
+  needsYouOpensWord,
+  needsYouPress,
   SIGN_IN_AGAIN_LINE,
   waitingCountWords,
   type NeedsYouEntry,
@@ -443,7 +445,7 @@ function HoldRow({
         />
         <span className={BOARD_ROW.seat}>
           <Button onClick={onFree} size="sm" variant="secondary">
-            {entry.word}
+            {needsYouOpensWord(entry.word)}
           </Button>
         </span>
         <CollapsiblePanel className="col-span-full">
@@ -511,10 +513,8 @@ function WaitingRow({
   // A builder's ask for the shared dev site is answered on its row: Let it, Not now.
   const presses = useCrewDevAsk(item);
   const said = useNeedsYouRowSaid(item, row);
-  // A change that waits for its Merge is merged from its row, as from its card.
-  const change =
-    item.kind === "work" ? item.change : item.kind === "change" ? item.mate.change : undefined;
-  const merges = change?.need === "merge" && change.signIn !== true ? change : undefined;
+  // A change's act its row names is made from the row, as from its card.
+  const acts = needsYouPress(item);
   return (
     <li
       className={cn(BOARD_ROW.row, RESOLVED)}
@@ -553,8 +553,8 @@ function WaitingRow({
       </Tooltip>
       {/* A dark press acts at once; a bordered one opens where the ask is answered. */}
       <span className={cn(BOARD_ROW.seat, "flex items-center gap-1")}>
-        {merges !== undefined && row.word !== null ? (
-          <MergePress change={merges} word={row.word} />
+        {acts !== undefined && row.word !== null ? (
+          <ChangeAskPress acts={acts} word={row.word} />
         ) : presses === null ? (
           row.word === null ? null : (
             <Button
@@ -564,7 +564,7 @@ function WaitingRow({
               size="sm"
               variant="secondary"
             >
-              {row.word}
+              {needsYouOpensWord(row.word)}
             </Button>
           )
         ) : (
@@ -583,24 +583,24 @@ function WaitingRow({
 }
 
 /**
- * A change's Merge on its row: the press its card and its sheet make (`useChangeMergePress`), held
- * while a Merge of it is on its way wherever it was pressed. The row leaves the list once HQ says
- * the change merged.
+ * A change's act on its row: the press its card and its sheet make (`useChangeAskPress`), held
+ * while any press of the change is on its way wherever it was pressed. The row leaves the list
+ * once HQ says the change no longer waits for it.
  */
-function MergePress({
-  change,
+function ChangeAskPress({
+  acts: { change, press },
   word,
 }: {
-  readonly change: { readonly groupId: string; readonly number: number };
+  readonly acts: NonNullable<ReturnType<typeof needsYouPress>>;
   readonly word: string;
 }) {
   const link = useMemo(
     () => ({ appId: change.groupId, number: change.number }),
     [change.groupId, change.number],
   );
-  const merge = useChangeMergePress(link);
+  const act = useChangeAskPress(link, press);
   return (
-    <Button disabled={!merge.ready} onClick={merge.press} size="sm">
+    <Button disabled={!act.ready} onClick={act.press} size="sm">
       {word}
     </Button>
   );
