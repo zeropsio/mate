@@ -2142,3 +2142,49 @@ it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Ma
   expect(changeWorkStep(change, standingReader).explain).toBe("It clashes with main.");
   expect(clashCard(unnamed, "sam")).toMatchObject({ mateAtIt: false, waits: false });
 });
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const state = draftAhead ? "making" : change.step.state; →   const state = change.step.state;
+it("WSA-DRAFTAHEAD: A change HQ calls checked while a newer Draft beside its accepted version stands ready and HQ asks its author to accept it, as after a failed Rebuild, stands at the Draft with HQ's Accept and no Merge seat; breaks: the author reads Ready to accept beside a dimmed Merge with no Accept anywhere", () => {
+  const may = ["review", "accept", "accept-merge", "send-back", "rebuild", "drop"] as const;
+  const listed = navigationStandingLiteral(8, "Health", {
+    standing: { draft: { kind: "ready" }, change: { kind: "rebuild-failed" } },
+    may,
+    asks: true,
+    next: { who: ["dana"], move: "accept" },
+  });
+  if (listed.work === undefined) throw new Error("no Work");
+  const change = {
+    ...listed,
+    work: { ...listed.work, state: "checked" as const },
+    acceptedVersion: {
+      number: 1,
+      title: "Health",
+      heads: { web: "a".repeat(40) },
+      acceptedAt: "2026-01-15T08:15:00.000Z",
+    },
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: true, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: [...may] },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  const card = changeCard(process, reader(people.reader), {
+    number: 8,
+    app: "web",
+    production: false,
+  });
+  expect([process.at, card.presses.map(({ act }) => act), card.seat]).toEqual([
+    "draft",
+    ["accept-draft", "accept-merge", "ask-to-change"],
+    undefined,
+  ]);
+});

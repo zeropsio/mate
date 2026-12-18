@@ -599,7 +599,8 @@ export interface WorkChangeFacts {
    * HQ's Work step of it (`changeWorkStep`): where HQ stands its work, in its cell's words. A state
    * absent or unknown until HQ's verdict is read stands nowhere.
    */
-  readonly step: Omit<ProcessWorkStep, "state"> & { readonly state: WorkStep["state"] };
+  readonly step: Omit<ProcessWorkStep, "state"> &
+    Pick<WorkStep, "readyDraft"> & { readonly state: WorkStep["state"] };
   /** Whether HQ says its work can reach Production (`reach`): its line's Live stop. */
   readonly reach?: HqWorkReach | undefined;
   /** HQ's verdict on its merge, where it is a setup change HQ judged. */
@@ -698,7 +699,16 @@ function setupLander(
  * has no steps.
  */
 export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
-  const { state } = change.step;
+  const record = change.record ?? {};
+  // HQ may call work checked while a newer Draft beside its accepted version waits for its Accept
+  // (HQ's step stands it a ready Draft, as after a failed Rebuild): the Draft is the moment, and its
+  // Accept the press, never the accepted version's Merge.
+  const draftAhead =
+    change.step.state === "checked" &&
+    change.step.readyDraft === true &&
+    !previewCheckRuns(record) &&
+    change.merging !== true;
+  const state = draftAhead ? "making" : change.step.state;
   const work = {
     process: "work",
     ...frame,
@@ -710,7 +720,6 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }
       : {}),
   } as const;
-  const record = change.record ?? {};
   const accepted = acceptedOf(record, change);
   const reaccepted = changedSinceAccept(record, change);
   const stopped = checkStopped(record, change);
