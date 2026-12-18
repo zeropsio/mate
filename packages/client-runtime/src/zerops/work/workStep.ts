@@ -62,9 +62,10 @@ export function previewCheckRuns(change: {
 }
 
 /**
- * Whether its Preview build failed and HQ keeps its Accept (_A failed build keeps the Accept_): the
- * failure is the Mate's to repair until HQ hands the Draft back to a person, `ready` (the kept Accept
- * ended, or a carried one was refused), stopped by the rule, or blocked.
+ * Whether its Preview build failed and HQ keeps its Accept (_A failed build keeps the Accept_): HQ
+ * stands its Draft `failed` at the build's head, or, for a failed Rebuild, names no newer Draft.
+ * Anything else ended the kept Accept: a send-back (Ask) stands the same head `working` beside the
+ * same failed build, a repair push moves the head, and a hand-back stands it `ready`.
  */
 export function previewFailureKept(change: {
   readonly standing?:
@@ -73,13 +74,8 @@ export function previewFailureKept(change: {
     | undefined;
   readonly previewBuild?: Pick<NonNullable<HqChange["previewBuild"]>, "state"> | undefined;
 }): boolean {
-  const kind = change.standing?.draft?.kind;
-  return (
-    change.previewBuild?.state === "failed" &&
-    kind !== "ready" &&
-    kind !== "rule-stopped" &&
-    kind !== "blocked"
-  );
+  const draft = change.standing?.draft;
+  return change.previewBuild?.state === "failed" && (draft === null || draft?.kind === "failed");
 }
 
 /**

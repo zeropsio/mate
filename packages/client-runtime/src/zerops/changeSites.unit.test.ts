@@ -203,8 +203,8 @@ const failedFirstAccept = {
   ],
 } as const satisfies NonNullable<HqChange["previewBuild"]>;
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | if (previewFailureKept(change)) return failed(); → if (false) return failed();
-it("ZV-KEPTFAIL: While HQ keeps a failed first Accept, the card stands at the build that failed, Preview · version 1, its parts the build's, the one that did not build saying so and the rest off, even while the Mate repairs it in a dev copy with an address; once HQ hands the Draft back, the card opens that copy; breaks: the Mate's repair copy hides the failed build, or the card offers parts the build never ran", () => {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | && (draft === null || draft?.kind === "failed"); → && draft?.kind !== "ready";
+it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the card stands at the build that failed, Preview · version 1, its parts the build's, the one that did not build saying so and the rest off, even beside the Mate's dev copy with an address; once the author sends it back (Ask) or HQ hands it back, the same failed build still named, the card opens that copy; breaks: the Mate's dev copy hides the failed build, the card offers parts the build never ran, or a Draft sent back to its Mate shows the failed Preview while the Mate works on it", () => {
   // HQ's shape: its previews stopped, `open` names the Mate's repair dev copy, which has an address.
   const repairing = [
     ...recorded.filter((run) => !(run.slot === "preview" && run.change === change.number)),
@@ -223,17 +223,16 @@ it("ZV-KEPTFAIL: While HQ keeps a failed first Accept, the card stands at the bu
       repairing,
       NO_ADDRESS_COMING,
     );
-  const kept = links({ draft: { kind: "working" }, change: null });
+  const kept = links({ draft: { kind: "failed" }, change: null });
   if (kept.kind === "none") throw new Error("the card shows nothing");
   expect([kept.kind, cardLinksLead(kept, "Lark")]).toEqual(["failed", "Preview · version 1"]);
   expect(kept.parts.map((part) => [part.name, part.changed, part.mark, part.words])).toEqual([
     ["web", false, "unknown", undefined],
     ["api", true, "failed", "Didn't build"],
   ]);
-  expect(links({ draft: { kind: "ready", note: "after failure" }, change: null })).toMatchObject({
-    kind: "copy",
-    place: "draft",
-  });
+  // Asked to change it: the same head stands working, HQ still naming the failed build.
+  for (const draft of [{ kind: "working" }, { kind: "ready", note: "after failure" }] as const)
+    expect(links({ draft, change: null })).toMatchObject({ kind: "copy", place: "draft" });
 });
 
 /** A dev copy reset to main: it runs for no change, and has since gone to sleep. */
