@@ -115,7 +115,7 @@ export function ReleaseCardFrame({
           </>
         ) : null}
         <div className="relative grid min-w-0 gap-1">
-          <Text id={titleId} render={<h3 />} variant="title">
+          <Text className="font-medium" id={titleId} render={<h3 />} variant="title">
             {title}
           </Text>
           {line}

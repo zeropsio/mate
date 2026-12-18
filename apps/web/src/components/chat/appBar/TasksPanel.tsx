@@ -31,7 +31,7 @@ import {
 } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
+import { Empty, EmptyHeader, EmptyMedia } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -233,7 +233,13 @@ export function TasksList({
   return (
     <div className="flex min-h-0 flex-auto flex-col">
       <div className="flex shrink-0 items-center gap-2 py-3 ps-5 pe-3">
-        <Text className="min-w-0 flex-1" id={titleId} render={<h2 />} truncate variant="title">
+        <Text
+          className="min-w-0 flex-1 font-medium"
+          id={titleId}
+          render={<h2 />}
+          truncate
+          variant="title"
+        >
           {MATE_BAR_WORDS.tasksTitle}
         </Text>
         <Button
@@ -299,12 +305,16 @@ export function TasksList({
             <EmptyMedia>
               <CircleCheckIcon
                 aria-hidden="true"
+                absoluteStrokeWidth
                 className="size-12 text-muted-foreground"
+                size={48}
                 strokeWidth={1.5}
               />
             </EmptyMedia>
             <EmptyHeader>
-              <EmptyTitle>{MATE_BAR_WORDS.noTasks}</EmptyTitle>
+              <Text className="font-medium text-muted-foreground" render={<p />} variant="title">
+                {MATE_BAR_WORDS.noTasks}
+              </Text>
             </EmptyHeader>
           </Empty>
         ) : null}
