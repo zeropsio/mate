@@ -57,8 +57,8 @@ it("ZV146: A release comparison reads as still reading while any comparison is u
   ).toBe("known");
 });
 
-// witness: packages/client-runtime/src/zerops/releaseCompare.ts |     const sha = input.deploys.get(hostname)?.live?.sha ?? null; →     const sha = null;
-it("ZV-RUNS-RECORDED: A production service the account does not list runs the commit HQ records it last deployed there, and only one HQ holds no live deploy of is untold; breaks: the release says which commit a service runs isn't on record while HQ records it", () => {
+// witness: packages/client-runtime/src/zerops/releaseCompare.ts |         ? { kind: "nothing" } →         ? { kind: "untold" }
+it("ZV-RUNS-RECORDED: A production service the account does not list runs the commit HQ records it last deployed there, nothing where HQ records no live deploy of it, and is untold only where HQ's live deploy holds no commit; breaks: the release a service is created by says it runs a version no release made", () => {
   const live = (service: string, sha: string | null) => {
     const job = {
       id: `job-${service}`,
@@ -87,5 +87,5 @@ it("ZV-RUNS-RECORDED: A production service the account does not list runs the co
   });
   expect(runs?.get("api")).toEqual({ kind: "commit", sha: "a".repeat(40) });
   expect(runs?.get("worker")).toEqual({ kind: "untold" });
-  expect(runs?.get("app")).toEqual({ kind: "untold" });
+  expect(runs?.get("app")).toEqual({ kind: "nothing" });
 });
