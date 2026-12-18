@@ -1,5 +1,5 @@
 import type { MateBarRow, MateTaskGroup } from "@t3tools/client-runtime/zerops/mateBar";
-import { describe, expect, it } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import { wayArrived, wayNameOf, wayShown, type WayPress } from "./tasksWay.logic";
 
@@ -24,55 +24,53 @@ const pressed = (act: WayPress["act"], pending = true): ReadonlyMap<string, WayP
 const NONE = new Map<string, WayPress>();
 const list = groups([row(14, "accept"), row(15)], [row(9, "merge")]);
 
-describe("wayShown", () => {
-  it("lights the step the row under the pointer stands at, with its number", () => {
-    const at = (key: string) =>
-      wayShown({
-        groups: list,
-        point: { key, at: 1, press: false },
-        presses: NONE,
-        flight: undefined,
-      });
-    expect(at("c:14")).toMatchObject({ step: "draft", number: 14, preview: [] });
-    expect(at("c:9")).toMatchObject({ step: "ready", number: 9 });
-    expect(at("c:15")).toMatchObject({ step: "draft", number: 15, preview: [] });
-    expect(at("c:gone")).toMatchObject({ step: undefined, number: undefined });
-  });
-
-  it("draws a press's way while pointed at, and half of it once sent", () => {
-    const point = { key: "c:14", at: 200, press: true };
-    expect(wayShown({ groups: list, point, presses: NONE, flight: undefined }).preview).toEqual([
-      "accept",
-    ]);
-    expect(
-      wayShown({ groups: list, point, presses: pressed("accept"), flight: undefined }),
-    ).toMatchObject({ preview: [], pending: { route: "accept", settled: true } });
-    expect(
-      wayShown({ groups: list, point, presses: pressed("accept", false), flight: undefined })
-        .pending,
-    ).toBeUndefined();
-  });
+// witness: apps/web/src/components/chat/appBar/tasksWay.logic.ts | group === "merge" ? "ready" → group === "merge" ? "draft"
+it("AB-WAYSTEP: The tasks' drawing lights the step the row under the pointer stands at, with its number, and none for a row no longer listed; breaks: pointing at a task ready to merge lights the Draft step", () => {
+  const at = (key: string) =>
+    wayShown({
+      groups: list,
+      point: { key, at: 1, press: false },
+      presses: NONE,
+      flight: undefined,
+    });
+  expect(at("c:14")).toMatchObject({ step: "draft", number: 14, preview: [] });
+  expect(at("c:9")).toMatchObject({ step: "ready", number: 9 });
+  expect(at("c:15")).toMatchObject({ step: "draft", number: 15, preview: [] });
+  expect(at("c:gone")).toMatchObject({ step: undefined, number: undefined });
 });
 
-describe("wayArrived", () => {
-  it("has an accepted task arrive once it is ready to merge, not while its checks run", () => {
-    expect(wayArrived(list, pressed("accept"))).toEqual([]);
-    expect(wayArrived(groups([row(14)]), pressed("accept"))).toEqual([]);
-    expect(wayArrived(groups([], [row(14, "merge")]), pressed("accept"))).toEqual([
-      { key: "c:14", route: "accept" },
-    ]);
-  });
-
-  it("has a merged task arrive once it left the list", () => {
-    expect(wayArrived(groups([], [row(14, "merge")]), pressed("merge"))).toEqual([]);
-    expect(wayArrived(groups([]), pressed("merge"))).toEqual([{ key: "c:14", route: "merge" }]);
-  });
+// witness: apps/web/src/components/chat/appBar/tasksWay.logic.ts | settled: sent.at < point.at → settled: sent.at > point.at
+it("AB-WAYPRESS: The tasks' drawing shows a press's way while the pointer is on it, and half of it once sent before the pointer came back, until HQ answers; breaks: a sent Accept draws its way as if not yet pressed", () => {
+  const point = { key: "c:14", at: 200, press: true };
+  expect(wayShown({ groups: list, point, presses: NONE, flight: undefined }).preview).toEqual([
+    "accept",
+  ]);
+  expect(
+    wayShown({ groups: list, point, presses: pressed("accept"), flight: undefined }),
+  ).toMatchObject({ preview: [], pending: { route: "accept", settled: true } });
+  expect(
+    wayShown({ groups: list, point, presses: pressed("accept", false), flight: undefined }).pending,
+  ).toBeUndefined();
 });
 
-describe("wayNameOf", () => {
-  it("centres a short name and cuts one longer than the drawing holds", () => {
-    expect(wayNameOf("Lark")).toEqual({ words: "Lark", centred: true });
-    expect(wayNameOf("Plant shop").centred).toBe(false);
-    expect(wayNameOf("x".repeat(40)).words).toHaveLength(30);
-  });
+// witness: apps/web/src/components/chat/appBar/tasksWay.logic.ts | group === "merge" ? [{ key, route: "accept" }] → group !== undefined ? [{ key, route: "accept" }]
+it("AB-WAYACCEPTED: An accepted task arrives on the tasks' drawing once it stands ready to merge, not while it still stands among the Drafts; breaks: the drawing flies a task to Ready to merge while its checks still run", () => {
+  expect(wayArrived(list, pressed("accept"))).toEqual([]);
+  expect(wayArrived(groups([row(14)]), pressed("accept"))).toEqual([]);
+  expect(wayArrived(groups([], [row(14, "merge")]), pressed("accept"))).toEqual([
+    { key: "c:14", route: "accept" },
+  ]);
+});
+
+// witness: apps/web/src/components/chat/appBar/tasksWay.logic.ts | group === undefined ? [{ key, route: "merge" }] → group !== "accept" ? [{ key, route: "merge" }]
+it("AB-WAYMERGED: A merged task arrives on the tasks' drawing once it left the list, not while it still stands ready to merge; breaks: the drawing flies a task to main before HQ merged it", () => {
+  expect(wayArrived(groups([], [row(14, "merge")]), pressed("merge"))).toEqual([]);
+  expect(wayArrived(groups([]), pressed("merge"))).toEqual([{ key: "c:14", route: "merge" }]);
+});
+
+// witness: apps/web/src/components/chat/appBar/tasksWay.logic.ts | centred: letters.length <= CENTRED → centred: letters.length <= LONGEST
+it("AB-WAYNAME: The Mate's name under its face on the tasks' drawing stands centred while it fits there, else from the drawing's edge, and is cut past 30 characters; breaks: a long name centred under the face runs off both sides of the drawing", () => {
+  expect(wayNameOf("Lark")).toEqual({ words: "Lark", centred: true });
+  expect(wayNameOf("Plant shop").centred).toBe(false);
+  expect(wayNameOf("x".repeat(40)).words).toHaveLength(30);
 });
