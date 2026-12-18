@@ -906,6 +906,19 @@ export function outsideProductionRefusalWords(refusal: {
 export const ASK_TO_CREATE_PROJECTS = "Ask an Owner or Admin to let you create projects.";
 
 /**
+ * Why New project makes nothing here, from the organization's closed `create_app`: a member Zerops
+ * does not let create projects is asked to ask; any other refusal, or an unreadable membership, in
+ * its own words.
+ */
+export function createAppClosedWords(
+  state: Extract<HqOfferState, { readonly kind: "refused" | "unreadable" }>,
+): string {
+  return state.kind === "refused" && state.reason === "cannot_create_projects"
+    ? ASK_TO_CREATE_PROJECTS
+    : hqOfferWords(state);
+}
+
+/**
  * What a control says beside a verb not offered (`hqOffer`): the refusal the person's Zerops roles
  * decide, or that it is not decided yet. Nothing for an offered one.
  */
@@ -919,6 +932,8 @@ export function hqOfferWords(state: HqOfferState): string | undefined {
       return hqRefusalWords({ code: "forbidden", reason: state.reason });
     case "unknown":
       return "HQ has not said yet.";
+    case "unreadable":
+      return `Couldn't read ${state.source}.`;
   }
 }
 

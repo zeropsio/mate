@@ -47,11 +47,8 @@ import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { Atom } from "effect/reactivity";
 import { useContext, useEffect, useMemo, useState } from "react";
 
-import {
-  generateBotName,
-  newMateTint,
-  resolveAddProjectVerb,
-} from "@t3tools/client-runtime/zerops";
+import { generateBotName, newMateTint } from "@t3tools/client-runtime/zerops";
+import { newProject } from "@t3tools/client-runtime/data/projections/project";
 
 import { configuredHq } from "~/zerops/accountHq";
 import { randomUUID } from "~/lib/utils";
@@ -72,7 +69,6 @@ import { useSharedBirths } from "~/zerops/sharedBirths";
 import { useCreateBirth } from "~/zerops/useRunNewProject";
 import { useCreditForecastRead } from "~/zerops/useCreditForecast";
 import { usePreloadMateViews } from "~/zerops/usePreloadMateViews";
-import { useOrgOffers } from "~/zerops/useHqOffers";
 import { useProjectNames } from "~/zerops/useProjectNames";
 import { useTakenBotNames, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import {
@@ -93,6 +89,9 @@ import {
   type NewProjectFormInput,
 } from "./ZeropsNewProjectForm";
 import { ZeropsOrganizationWait } from "./ZeropsOrganizationScope";
+
+/** What New project holds of `project.create` before the account is read: not read yet. */
+const UNREAD_NEW_PROJECT = Atom.make({ kind: "unread" } as const);
 
 /** How long New project waits for its reads before it opens with whatever is still out. */
 export const NEW_PROJECT_OPEN_WAIT_MS = 600;
@@ -208,15 +207,20 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     void navigate(newProjectView(birthId));
   }, [accepted, birthId, navigate]);
 
-  // HQ offers application creation to the people Zerops allows to create projects.
-  const addProject = resolveAddProjectVerb({ offer: useOrgOffers()("create_app") });
-  const canCreate = addProject.offered;
-  // Where it may live is read while the form can create: once on opening, and again while open.
   const account = useAccountDataOptional();
   const demandDetail = account?.demandDetail;
   const orgId = account?.orgId ?? null;
+  // Who may make an application: the organization's `create_app` from the person's Zerops
+  // membership alone (`project.create`). Not read yet keeps the form standing with Create held;
+  // only a refusal, or a membership that could not be read, closes it.
+  const createApp = useProjection(newProject, orgId, UNREAD_NEW_PROJECT);
+  const canCreate = createApp.kind === "open";
+  const closedWords = createApp.kind === "closed" ? createApp.reason : undefined;
+  // Where it may live is read while the form can create: once on opening, and again while open.
   const placesFor =
-    activeOrganization && canCreate && orgId === activeOrganization.id ? orgId : null;
+    activeOrganization && closedWords === undefined && orgId === activeOrganization.id
+      ? orgId
+      : null;
   useEffect(() => {
     if (demandDetail === undefined || placesFor === null) return;
     return demandDetail({ family: "organizationLocations", ownerId: placesFor });
@@ -250,7 +254,8 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     locations.some((location) => location.id === locationChoice.id)
       ? locationChoice.id
       : (recommendation ?? locations[0]?.id ?? null);
-  const locationStatus = !activeOrganization || !canCreate ? "ready" : offered.status;
+  const locationStatus =
+    !activeOrganization || closedWords !== undefined ? "ready" : offered.status;
   // Create waits for the first answer only: the reads made again while it is open keep the places
   // they had, and say nothing on the button.
   const locationsLoading = locationStatus === "loading" && offered.fact.kind !== "known";
@@ -258,13 +263,15 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   // The project limit is read from the form's opening, and the form opens once it and the
   // places have answered — whole, never growing a line a frame later — or once its short wait is
   // over, whatever is still out.
-  const limit = useCreditForecastRead(canCreate ? (activeOrganization?.id ?? null) : null);
+  const limit = useCreditForecastRead(
+    closedWords === undefined ? (activeOrganization?.id ?? null) : null,
+  );
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setWaited(true), NEW_PROJECT_OPEN_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
-  const opens = waited || !canCreate || (limit.settled && !locationsLoading);
+  const opens = waited || closedWords !== undefined || (limit.settled && !locationsLoading);
 
   if (organizationStatus !== "selected" || activeOrganization === null)
     return { kind: "organization-wait" };
@@ -320,9 +327,9 @@ export function useNewProjectAnswer(): NewProjectAnswer {
           <CreditForecastLine forecast={limit.forecast} organizationId={activeOrganization.id} />
         ),
       closed:
-        addProject.offered || creation !== undefined
+        closedWords === undefined || creation !== undefined
           ? undefined
-          : { reason: addProject.reason, browse: () => void navigate({ to: "/zerops" }) },
+          : { reason: closedWords, browse: () => void navigate({ to: "/zerops" }) },
       creating,
       names,
       retry:
@@ -350,7 +357,8 @@ export function useNewProjectAnswer(): NewProjectAnswer {
       defaultTintFor: (botName) => newMateTint(candidates, botName),
       locationError,
       locationId,
-      loading: locationsLoading,
+      // Create is held while the verdict is not read yet, on the form as it stands.
+      loading: locationsLoading || createApp.kind === "unread",
       locations: choices,
       onCreate: createProject,
       onLocation: (id) => {

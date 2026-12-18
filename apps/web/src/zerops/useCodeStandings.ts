@@ -17,6 +17,10 @@ import { useAccountOrgId, useProjection } from "./accountData";
 import { useAddMateDoor } from "./addMateDoor";
 import { useHqStructure, useOrgOffers } from "./useHqOffers";
 
+/** An organization verb as a standing's offer reads it: a membership not read is not yet decided. */
+const unreadAsUnknown = <Kind extends string>(kind: Kind | "unreadable") =>
+  kind === "unreadable" ? "unknown" : kind;
+
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
 const APP_MATES_UNREAD = Atom.make<
   Readonly<Record<string, ReadonlyArray<ProjectMate>>> | undefined
@@ -59,7 +63,8 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
             });
       const door = addMateDoor(appId);
       const offers = codeStandingOffers(standing, {
-        deleteApp: orgOffers("delete_app").kind,
+        // A membership that could not be read decides nothing: never a no.
+        deleteApp: unreadAsUnknown(orgOffers("delete_app").kind),
         addMate: door.kind === "unknown" ? "none" : door.kind,
       });
       return {

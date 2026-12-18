@@ -6,14 +6,17 @@
  * @module data/projections/project/projectOffers
  */
 import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
-import { organizationOffers } from "@t3tools/shared/zeropsOffers";
 
 import { environmentOffersOf } from "../../../zerops/addEnvironment.ts";
 import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { applicationCan, applicationPlacements } from "../hqNavigation.ts";
-import { applicationFacts, decided, livePermissionFacts } from "../permissionFacts.ts";
+import {
+  applicationFacts,
+  livePermissionFacts,
+  organizationOfferStates,
+} from "../permissionFacts.ts";
 import { releaseOfProject } from "./projectRelease.ts";
 
 export interface ProjectOffersRead {
@@ -71,8 +74,8 @@ export const offersOfProject = {
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { orgId, appId }) => {
     const facts = livePermissionFacts(read, orgId);
-    const organization = read.fact("hqOrganization", orgId);
-    const org = organization.kind === "known" ? decided(facts, [], organizationOffers) : undefined;
+    const organization = read.derived(organizationOfferStates, orgId);
+    const org = organization.kind === "known" ? organization.can : undefined;
     const app = read.fact("hqApp", appId);
     let can: HqOffers | undefined;
     if (app.kind === "known") {

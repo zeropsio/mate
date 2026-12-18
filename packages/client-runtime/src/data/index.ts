@@ -432,7 +432,6 @@ export {
   platformCapabilities,
   platformViewer,
   projectRoleOffers,
-  roleOffers,
   teamOffers,
 } from "./projections/platformCapabilities.ts";
 export { readsOfState } from "./store.ts";
@@ -835,7 +834,12 @@ export {
   automaticObserveRequestId,
   offersObserveAuthorize,
 } from "./projections/observeAuthorization.ts";
-export { projectOperator } from "./projections/permissionFacts.ts";
+export {
+  organizationOffer,
+  organizationOfferStates,
+  projectOperator,
+  type OrganizationOffersRead,
+} from "./projections/permissionFacts.ts";
 
 export {
   boardOffers,

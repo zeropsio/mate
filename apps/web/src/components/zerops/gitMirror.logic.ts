@@ -69,6 +69,8 @@ export function mirrorAuthorityLine(offer: HqOfferState): string | null {
         : hqRefusalWords({ code: "forbidden", reason: offer.reason });
     case "unknown":
       return "HQ hasn't said yet whether you can connect this project's code to GitHub.";
+    case "unreadable":
+      return `Couldn't read ${offer.source}.`;
   }
 }
 

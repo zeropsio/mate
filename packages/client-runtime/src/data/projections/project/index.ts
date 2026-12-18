@@ -19,6 +19,7 @@ import type { HqAppKey } from "../hqAppDetail.ts";
 import { projectPlacesOf } from "./places.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
+import { newProjectOfOrganization, type NewProjectRead } from "./newProject.ts";
 import { setupOfProject } from "./projectSetup.ts";
 import { productionOfProject } from "./projectProduction.ts";
 import { pressProgress, type PressProgress } from "./pressProgress.ts";
@@ -40,6 +41,7 @@ import {
 } from "./projectRelease.ts";
 
 export type {
+  NewProjectRead,
   ProjectListRead,
   ProjectOffersRead,
   ProjectReleaseRead,
@@ -71,6 +73,9 @@ export type {
 export const projectList: Projection<string, ProjectListRead> = listOfProjects;
 /** What the reader may do on this application's page (`project.offers`). */
 export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfProject;
+
+/** May the reader make a project in the organization, by its id (`project.create`). */
+export const newProject: Projection<string, NewProjectRead> = newProjectOfOrganization;
 /** The application's next release as HQ offers it, and its last failed one (`project.release`). */
 export const projectRelease: Projection<HqAppKey, ProjectReleaseRead> = releaseOfProject;
 /** The application's Merged gate: its one state on the way to Production (`mergedGateOf`). */

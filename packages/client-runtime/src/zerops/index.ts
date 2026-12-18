@@ -495,7 +495,6 @@ export {
   type GitOverviewChange,
   type GitOverviewRepository,
 } from "./gitOverview.ts";
-export { resolveAddProjectVerb } from "./groupCreation.ts";
 export {
   ENVIRONMENT_NOT_ADDED,
   type HeldEnvironment,

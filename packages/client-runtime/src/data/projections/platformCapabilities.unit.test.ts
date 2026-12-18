@@ -5,12 +5,7 @@ import { membershipInputs } from "../__fixtures__/membership.ts";
 import { emptyAccount } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
-import {
-  creditOffers,
-  platformCapabilities,
-  platformMembership,
-  roleOffers,
-} from "./platformCapabilities.ts";
+import { creditOffers, platformCapabilities, platformMembership } from "./platformCapabilities.ts";
 
 const stateOf = (inputs: AccountInput[]) =>
   inputs.reduce((s, i) => reduceAccount(s, i).state, emptyAccount);
@@ -45,28 +40,6 @@ it("PJ28: A person's role on a project, where the project names one, replaces th
   expect(overridden("BASIC_USER")).toEqual({ operates: true, reach: "work" });
   expect(overridden("READ_ONLY")).toEqual({ operates: false, reach: "read" });
   expect(overridden("NO_ACCESS")).toEqual({ operates: false, reach: "none" });
-});
-
-const offersTo = (role: string, mayCreate: boolean) => {
-  const reads = readsOfState(
-    stateOf([...liveProjects("org", [{ id: "p" }]), ...membershipInputs(role, mayCreate)]),
-  );
-  return roleOffers(
-    platformCapabilities.derive(reads, {
-      orgId: "org",
-      viewer: platformMembership.derive(reads, "org").viewer,
-    }),
-  );
-};
-
-// witness: packages/shared/src/zeropsRoles.ts | (roleAtLeast(member.roleCode, "ADMIN") || member.canCreateProjects === true) → (roleAtLeast(member.roleCode, "BASIC_USER") || member.canCreateProjects === true)
-it("PJ29: New project and a Chief are offered to an organization's Owner, its Admin and a member Zerops lets create projects, and to nobody else", () => {
-  expect(offersTo("OWNER", false)).toEqual({ newProject: true, setUpChief: true });
-  expect(offersTo("ADMIN", false)).toEqual({ newProject: true, setUpChief: true });
-  expect(offersTo("NO_ACCESS", true)).toEqual({ newProject: true, setUpChief: true });
-  expect(offersTo("NO_ACCESS", false)).toEqual({ newProject: false, setUpChief: false });
-  expect(offersTo("READ_ONLY", false)).toEqual({ newProject: false, setUpChief: false });
-  expect(offersTo("BASIC_USER", false)).toEqual({ newProject: false, setUpChief: false });
 });
 
 const creditTo = (role: string, canEditFinances: boolean) => {

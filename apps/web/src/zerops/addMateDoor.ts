@@ -1,15 +1,14 @@
 /**
  * What the web draws for Add a Mate and New project. A person who works on a project sees why a
- * refused door is disabled. The Add a Mate offer and the New project capability decide who may act.
+ * refused door is disabled. The Add a Mate offer and the organization's `create_app` decide who may act.
  */
-import { roleOffers } from "@t3tools/client-runtime/data";
 import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { ProjectReach } from "@t3tools/shared/zeropsRoles";
 import { useCallback } from "react";
 
 import { useAddMateOffer, useHqStructure } from "./useHqOffers";
-import { usePlatformCapabilities } from "./usePlatformCapabilities";
+import { usePlatformCapabilities, useRoleOffers } from "./usePlatformCapabilities";
 
 export const ASK_TO_ADD_MATES = "Ask an Owner or Admin to let you add Mates.";
 
@@ -59,11 +58,8 @@ export function useAddMateDoor(): (groupId: string) => AddMateDoor {
   );
 }
 
-/** The organization's New project door, from the same capabilities its press reads. */
+/** The organization's New project door, from the `create_app` verdict its page reads. */
 export function useNewProjectDoor(): AddMateDoor {
-  const capabilities = usePlatformCapabilities(null);
-  return addMateDoor({
-    createProject: roleOffers(capabilities).newProject,
-    reach: capabilities.reach,
-  });
+  const { reach } = usePlatformCapabilities(null);
+  return addMateDoor({ createProject: useRoleOffers().newProject, reach });
 }

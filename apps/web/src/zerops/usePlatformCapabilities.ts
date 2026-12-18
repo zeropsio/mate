@@ -4,7 +4,6 @@ import {
   platformCapabilities,
   platformViewer,
   projectRoleOffers,
-  roleOffers,
   teamOffers,
 } from "@t3tools/client-runtime/data";
 import { useMemo } from "react";
@@ -12,10 +11,9 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useAccountDataOptional, useProjection } from "./accountData";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
+import { useOrgOffers } from "./useHqOffers";
 const UNKNOWN = Atom.make({
   membershipKnown: false,
-  createProject: false,
-  setUpChief: false,
   reachesEveryProject: false,
   manageOrganization: false,
   editFinances: false,
@@ -53,12 +51,13 @@ export function usePlatformCapabilities(environmentId: EnvironmentId | null) {
 }
 
 /**
- * What the organization's surfaces offer by the viewer's role (`roleOffers`): New project and a
- * Chief of their own, each available while the role may start it.
+ * What the organization's surfaces offer to start: New project and a Chief of their own (a project
+ * too), each drawn unless the organization's `create_app` is refused. Not read yet, or unreadable,
+ * is no refusal: the page they open says which.
  */
 export function useRoleOffers() {
-  const capabilities = usePlatformCapabilities(null);
-  return useMemo(() => roleOffers(capabilities), [capabilities]);
+  const offered = useOrgOffers()("create_app").kind !== "refused";
+  return useMemo(() => ({ newProject: offered, setUpChief: offered }), [offered]);
 }
 
 /** Whether the viewer brings people into the organization (`teamOffers`): Invite. */

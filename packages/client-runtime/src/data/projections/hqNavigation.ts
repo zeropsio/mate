@@ -14,7 +14,6 @@ import {
   applicationOffers,
   environmentOffers,
   gitEnvironmentOffers,
-  organizationOffers,
   placeableOffers,
   placementOffers,
   type ApplicationFacts,
@@ -44,6 +43,7 @@ import {
   applicationProjects,
   decided,
   livePermissionFacts,
+  organizationOfferStates,
 } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
@@ -271,11 +271,7 @@ export const applicationCan = (
   appFacts: ApplicationFacts,
 ) => decided(facts, applicationProjects(appFacts), (live) => applicationOffers(live, appFacts));
 
-function structureOf(
-  read: ProjectionReads,
-  orgId: string,
-  organization: HqOrganizationValue | null,
-): HqStructure | null {
+function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
   if (
     read.coverage(hqAppsScope(orgId)) !== "complete" &&
     read.members(hqAppsScope(orgId)).ids.length === 0
@@ -291,8 +287,10 @@ function structureOf(
       placementOffers(live, { projectId, kind }, app),
     );
   const ungroupedApp: ApplicationFacts = { projectIds: [], placements: [], production: null };
+  // The organization's verbs from the person's Zerops membership alone (`organizationOfferStates`).
+  const organization = read.derived(organizationOfferStates, orgId);
   return {
-    ...(organization === null ? {} : offered(decided(facts, [], organizationOffers))),
+    ...(organization.kind === "known" ? { can: organization.can } : {}),
     // Placeable: in the person's own live Zerops list, with no row in HQ's read structure.
     ...(facts === undefined || read.coverage(placementsScope(orgId)) !== "complete"
       ? {}
@@ -399,7 +397,7 @@ function navigationOf(
   return {
     updateRequired: declared !== null && !supportsHqCore(declared),
     coreBuild: declared?.build,
-    structure: structureOf(read, orgId, organization),
+    structure: structureOf(read, orgId),
     deliveryEnvironments: Object.fromEntries(
       listed(read, "hqApp", scope).flatMap(({ id, value }) =>
         value.environments === undefined ? [] : [[id, value.environments]],

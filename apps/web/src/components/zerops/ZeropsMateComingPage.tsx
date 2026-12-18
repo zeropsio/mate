@@ -63,7 +63,7 @@ import { environmentShell } from "~/state/shell";
  * another screen on its own (the owner, 2026-09-30: "it just throws me at /zerops page").
  */
 import { chiefRegistrationOffered } from "./chief/chiefRegistration.logic";
-import { useProjectCapabilities, useRoleOffers } from "~/zerops/usePlatformCapabilities";
+import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useMateOffers, useOrgOffers } from "~/zerops/useHqOffers";
 import { mayRemoveMate, NO_CONTAINER_LINE } from "./ZeropsProjectRow.logic";
 import {
@@ -504,7 +504,6 @@ function ExistingMateComingPage({
   const project = useAtomValue(listedProjectAtom(projectId));
   const ownershipAnswered = useAtomValue(hqMateAnsweredAtom(projectId));
   const operations = useAccountOperationsOptional();
-  const maySetUpChief = useRoleOffers().setUpChief;
   const projectCapabilities = useProjectCapabilities(projectId);
   const mateOffersOf = useMateOffers();
   const createOffer = useOrgOffers()("create_app");
@@ -773,8 +772,7 @@ function ExistingMateComingPage({
   const offerChiefRegistration = chiefRegistrationOffered({
     project: project ?? undefined,
     own: ownChief,
-    maySetUp:
-      maySetUpChief && createOffer.kind === "allowed" && operations !== null && orgId !== null,
+    maySetUp: createOffer.kind === "allowed" && operations !== null && orgId !== null,
     mayObserve: projectCapabilities.operate,
     anotherPersonsChief: admissionRefusal?.chiefOwnerName !== undefined,
     ownershipAnswered,

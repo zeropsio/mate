@@ -71,19 +71,29 @@ export const HQ_REMOTE_WRITE_VERB = "structure" satisfies HqApplicationVerb;
 /** HQ's offer on a project (its `offers`): set a Mate up on it again after a deleted adoption. */
 export const HQ_OFFER_SET_UP_MATE = "set_up_mate";
 
-/** What a control draws for one verb. */
+/**
+ * What a control draws for one verb: allowed, refused with the rule's reason, not read yet
+ * (`unknown`), or unreadable — the read it is decided from failed, named by its source. Only
+ * `refused` is a no.
+ */
 export type HqOfferState =
   | { readonly kind: "allowed" }
   | { readonly kind: "refused"; readonly reason: string }
-  | { readonly kind: "unknown" };
+  | { readonly kind: "unknown" }
+  | { readonly kind: "unreadable"; readonly source: string };
 
 /** One decision's state: HQ's gate as it streams it, or unknown where it said none. */
-export function hqDecisionState(decision: HqDecision | undefined): HqOfferState {
+export function hqDecisionState(
+  decision: HqDecision | undefined,
+): Exclude<HqOfferState, { readonly kind: "unreadable" }> {
   if (decision === undefined) return { kind: "unknown" };
   return decision.allow ? { kind: "allowed" } : { kind: "refused", reason: decision.reason };
 }
 
 /** One verb's state, from its `can` record as last read. */
-export function hqOffer(can: HqOffers | undefined, verb: string): HqOfferState {
+export function hqOffer(
+  can: HqOffers | undefined,
+  verb: string,
+): Exclude<HqOfferState, { readonly kind: "unreadable" }> {
   return hqDecisionState(can?.[verb]);
 }

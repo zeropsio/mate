@@ -5,8 +5,6 @@
  *
  * - `membershipKnown` — the viewer's membership in the organization is read: until it is, a
  *   capability that reads `false` is not a refusal, and a control already drawn stays drawn.
- * - `createProject` — Zerops' own *can create projects* (`mayCreateProjects`): New project.
- * - `setUpChief` — a Chief is a project of the person's own, so it takes `createProject`.
  * - `reachesEveryProject` — the organization role reaches every project by itself (Read only or
  *   above); below it, a person sees only the projects they are given.
  * - `manageOrganization` — an owner or an admin: the team, and who has access to what.
@@ -18,12 +16,7 @@
  *   (`projectReach`): any, `work` or above, `administer`; and
  *   `projectAccessKnown` whether that project's access is read: until it is, `false` is no refusal.
  */
-import {
-  mayCreateProjects,
-  projectReach,
-  roleAtLeast,
-  type ProjectReach,
-} from "@t3tools/shared/zeropsRoles";
+import { projectReach, roleAtLeast, type ProjectReach } from "@t3tools/shared/zeropsRoles";
 import { zeropsClientsFromUser } from "../../zerops/api.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import { projectsScope } from "../families/project.ts";
@@ -70,8 +63,6 @@ interface PlatformCapabilitiesKey {
 }
 interface PlatformCapabilities {
   readonly membershipKnown: boolean;
-  readonly createProject: boolean;
-  readonly setUpChief: boolean;
   readonly reachesEveryProject: boolean;
   readonly manageOrganization: boolean;
   readonly editFinances: boolean;
@@ -120,11 +111,8 @@ export const platformCapabilities: Projection<PlatformCapabilitiesKey, PlatformC
     const reach = projectReach(access?.kind === "allowed" ? access.role : undefined);
     const member = viewer !== undefined && viewer.id === orgId ? viewer : undefined;
     const baseReach = projectReach(member?.roleCode);
-    const createProject = member !== undefined && mayCreateProjects(member);
     return {
       membershipKnown: member !== undefined,
-      createProject,
-      setUpChief: createProject,
       reachesEveryProject: baseReach !== "none",
       manageOrganization: member !== undefined && roleAtLeast(member.roleCode, "ADMIN"),
       editFinances:
@@ -141,23 +129,9 @@ export const platformCapabilities: Projection<PlatformCapabilitiesKey, PlatformC
 };
 
 /**
- * Which creation actions the viewer's role can start. While the membership is not read what is
- * drawn stays drawn, so a reload takes nothing back from a role that may.
- */
-export function roleOffers(
-  capabilities: Pick<PlatformCapabilities, "membershipKnown" | "createProject" | "setUpChief">,
-): { readonly newProject: boolean; readonly setUpChief: boolean } {
-  const unknown = !capabilities.membershipKnown;
-  return {
-    newProject: unknown || capabilities.createProject,
-    setUpChief: unknown || capabilities.setUpChief,
-  };
-}
-
-/**
  * Whether the viewer brings people into the organization — Invite on the team page and in the
  * project's Access tab: only an owner or an admin, whom Zerops lets invite. While the membership is not
- * read, what is drawn stays drawn, as with `roleOffers`.
+ * read, what is drawn stays drawn.
  */
 export function teamOffers(
   capabilities: Pick<PlatformCapabilities, "membershipKnown" | "manageOrganization">,
@@ -168,7 +142,7 @@ export function teamOffers(
 /**
  * Whether the organization's credit is the viewer's to add in HQ: only for someone who may edit
  * its finances; anyone else asks an owner. While the membership is not read, what is drawn stays
- * drawn, as with `roleOffers`.
+ * drawn, as with `teamOffers`.
  */
 export function creditOffers(
   capabilities: Pick<PlatformCapabilities, "membershipKnown" | "editFinances">,

@@ -5,12 +5,21 @@
  * Drawn, never decided here.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { accountReadsAtom } from "@t3tools/client-runtime/data";
+import {
+  accountReadsAtom,
+  organizationOffer,
+  organizationOfferStates,
+  type OrganizationOffersRead,
+} from "@t3tools/client-runtime/data";
 import { hqMateOffers, type HqMateOfferStates } from "@t3tools/client-runtime/zerops/hq";
 import { type HqOfferState, hqOffer } from "@t3tools/shared/hqOffers";
+import { Atom } from "effect/reactivity";
 import { useCallback } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
+import { useAccountDataOptional, useProjection } from "./accountData";
+
+const UNREAD = Atom.make<OrganizationOffersRead>({ kind: "unknown" });
 
 /** The organization in view's navigation and the standing of that read. */
 export function useHqNavigation() {
@@ -38,13 +47,15 @@ export function useMateOffers(): (projectId: string) => HqMateOfferStates | unde
 }
 
 /**
- * What HQ offers the reader of the organization (`organizationOffers`: `create_app`, `rename_app`,
- * `delete_app`, `add_automated_mate`, `origin_remote`), by verb; unknown while HQ has
- * not said.
+ * What the reader may do with the organization in view (`organizationOfferStates`: `create_app`,
+ * `structure`, `rename_app`, `delete_app`, `add_automated_mate`, `origin_remote`), by verb, from
+ * their Zerops membership there alone: unknown until it is read, unreadable when its read failed,
+ * never waiting on HQ. Another organization's verdict never stands for this one: the key is its id.
  */
 export function useOrgOffers(): (verb: string) => HqOfferState {
-  const structure = useHqStructure();
-  return useCallback((verb) => hqOffer(structure?.can, verb), [structure]);
+  const orgId = useAccountDataOptional()?.orgId ?? null;
+  const read = useProjection(organizationOfferStates, orgId, UNREAD);
+  return useCallback((verb) => organizationOffer(read, verb), [read]);
 }
 
 export function useAddMateOffer(): (groupId: string) => HqOfferState {

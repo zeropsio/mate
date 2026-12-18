@@ -6,14 +6,18 @@
  *
  * @module data/projections/permissionFacts
  */
-import type { ApplicationFacts } from "@t3tools/shared/zeropsOffers";
+import { hqDecisionState, type HqOffers, type HqOfferState } from "@t3tools/shared/hqOffers";
+import { organizationOffers, type ApplicationFacts } from "@t3tools/shared/zeropsOffers";
 import { operateMatePermission, type PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 
 import { viewerProjectGrant } from "../../zerops/mateAccess.ts";
 import type { HqAppValue } from "../families/hqNavigation.ts";
+import { detailScopeOf } from "../demand.ts";
 import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
+import { sameValue } from "./equal.ts";
 import { platformMembership } from "./platformCapabilities.ts";
+import { sampledRead } from "./sampled.ts";
 
 interface LivePermissionFacts extends PermissionFacts {
   /** Whether each of these projects is read: an offer over one not read yet stays unknown. */
@@ -48,6 +52,62 @@ export function livePermissionFacts(
     read: (projectIds) => projectIds.every((projectId) => fact(projectId)?.kind !== "unknown"),
   };
 }
+
+/** The source the organization's verbs are read from, as a person reads its name. */
+const MEMBERSHIP_SOURCE = "your membership in this organization from Zerops";
+
+/**
+ * The organization's verbs (`organizationOffers`: `create_app`, `structure` and the verbs HQ
+ * admits by `structure`), decided from the person's verified Zerops membership alone — HQ's rule
+ * reads the organization role and nothing else (mate-hq `internal/permissions`: `AppPermission`
+ * for `create_app`, `StructurePermission` for `structure`). No HQ navigation, organization row
+ * or project roster is waited on. Not read yet stays `unknown`; a failed or refused read is
+ * `unreadable`, never a refusal.
+ */
+export type OrganizationOffersRead =
+  | { readonly kind: "known"; readonly can: HqOffers }
+  | Extract<HqOfferState, { readonly kind: "unknown" | "unreadable" }>;
+
+const UNREAD: OrganizationOffersRead = { kind: "unknown" };
+const UNREADABLE: OrganizationOffersRead = { kind: "unreadable", source: MEMBERSHIP_SOURCE };
+
+/** Facts `organization.offers` · What may the reader do with the organization? · Key: its id. */
+export const organizationOfferStates = {
+  name: "organizationOfferStates",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId): OrganizationOffersRead => {
+    const membership = sampledRead(
+      read,
+      "organizationUser",
+      detailScopeOf(orgId, { family: "organizationUser", ownerId: orgId }),
+      orgId,
+    );
+    const user = membership.value;
+    if (user === undefined)
+      return membership.status === "failed" || membership.refused ? UNREADABLE : UNREAD;
+    // The verified user lists every organization they belong to: absent here, they are none.
+    const viewer = read.derived(platformMembership, orgId).viewer;
+    return {
+      kind: "known",
+      can: organizationOffers({
+        member:
+          viewer === undefined
+            ? undefined
+            : {
+                userId: user.id,
+                roleCode: viewer.roleCode,
+                canCreateProjects: viewer.canCreateProjects,
+              },
+        project: () => undefined,
+      }),
+    };
+  },
+  equals: sameValue,
+} satisfies Projection<string, OrganizationOffersRead>;
+
+/** One organization verb's state, from its read. */
+export const organizationOffer = (read: OrganizationOffersRead, verb: string): HqOfferState =>
+  read.kind === "known" ? hqDecisionState(read.can[verb]) : read;
 
 /**
  * Whether the person works in a project — operates its Mate, changes it with their own token: Basic
