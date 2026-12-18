@@ -475,7 +475,12 @@ it("WSA33: C8 reads a conflict HQ reports as its Mate bringing main in, with no 
   check(
     {
       ...change,
-      detail: { ...accepted, ...standingLiterals.conflictAuthor, may: ["review", "drop"] },
+      detail: {
+        ...accepted,
+        ...standingLiterals.conflictAuthor,
+        may: ["review", "drop"],
+        next: { who: "mate", move: "merge-main" },
+      },
     },
     { cell: "C8", menu: ["drop"], tone: "busy" },
   );

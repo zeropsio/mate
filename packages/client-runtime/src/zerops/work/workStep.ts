@@ -113,6 +113,17 @@ export function copyStanding(change: {
   };
 }
 
+/**
+ * Who is on a change's clash with main, by HQ's next move (HQ's protocol, _A current conflict_):
+ * its Mate while that move is its `merge-main`; else the people HQ hands it to, as its `next` and
+ * `asks` say, or nobody. The one reading every surface that says a clash takes.
+ */
+export function clashMover(change: {
+  readonly next?: Pick<NonNullable<HqChange["next"]>, "who" | "move"> | null | undefined;
+}): "mate" | "people" {
+  return change.next?.who === "mate" && change.next.move === "merge-main" ? "mate" : "people";
+}
+
 export const WORK_ASK_PRESSES = {
   fix: {
     word: NEED_WORDS.fix,
@@ -899,12 +910,11 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
    * gone, or its notice ended without a repair) does it wait, on that person's review.
    */
   function clash(): WorkStepDecision {
-    const reviewed = evidence?.next?.move === "review";
     const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
     return cell(
       "C8",
       {
-        taken: !reviewed,
+        taken: clashMover(evidence ?? {}) === "mate",
         watcher: watcher || (!own && ask === undefined),
         owner: row.holderOwner,
         ...(clashWith === undefined ? {} : { clashWith }),

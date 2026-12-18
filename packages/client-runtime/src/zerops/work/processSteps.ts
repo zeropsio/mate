@@ -375,8 +375,11 @@ export type WorkProcess = {
    * every In review state, it withdraws the Accept and the reader's next message is the ask.
    */
   readonly maySendBack?: true | undefined;
-  /** Git judges its head clashes with main: its Mate brings main in, Accept stays possible. */
-  readonly clashes?: true | undefined;
+  /**
+   * Git judges its head clashes with main, and who is on it (`clashMover`): its Mate bringing main
+   * in, or the people HQ hands it to. Accept stays possible.
+   */
+  readonly clashes?: "mate" | "people" | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */

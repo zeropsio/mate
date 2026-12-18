@@ -1034,10 +1034,10 @@ export function changeCard(
     ...(mainFailed === undefined ? {} : { mainFailed }),
     ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }),
     tips: phaseTips(process, at, facts, shown.presses),
-    // Its Mate changes it, or repairs its clash with main: HQ's ask waits for it.
+    // Its Mate changes it, or repairs its clash with main as HQ's next move: HQ's ask waits for it.
     mateAtIt:
       (process.at === "draft" && process.changing === true && process.hold === undefined) ||
-      (process.clashes === true &&
+      (process.clashes === "mate" &&
         (process.at === "draft" || process.at === "checking" || process.at === "checked")),
   };
 }
@@ -1045,8 +1045,10 @@ export function changeCard(
 /**
  * What the card says where a tile or a clash says it better: a preview that did not build names
  * its part on its tile, the one mark in the failure's ink, so the card's line keeps only who is on
- * it and its folded row names the part; a head that clashes with main says so, its Mate fixing it, beside a Draft's lit Accept, or
- * in review in place of anything to press but the ask.
+ * it and its folded row names the part. A head that clashes with main always says so: while HQ's
+ * next move is its Mate's, with its Mate fixing it, beside a Draft's lit Accept or in review in
+ * place of anything to press but the ask; where HQ hands it to people, beside their presses and
+ * their mark, as HQ's next move and asks give them.
  */
 function cardSays(
   process: WorkProcess,
@@ -1067,12 +1069,21 @@ function cardSays(
       word: { ...word, flag: CHANGE_CARD_WORDS.didNotBuild(failedPart.name) },
     };
   }
-  if (process.clashes !== true) return model;
-  if (process.at === "draft" && process.changing !== true && process.hold === undefined) {
+  if (process.clashes === undefined) return model;
+  const repairs = process.clashes === "mate";
+  if (
+    repairs &&
+    process.at === "draft" &&
+    process.changing !== true &&
+    process.hold === undefined
+  ) {
     const clash = { said: CHANGE_CARD_WORDS.clashFixing(mate), working: true } as const;
     return { ...model, line: clash, word: clash, pulse: true };
   }
-  if (process.at === "checking" || (process.at === "checked" && process.merging !== true)) {
+  if (
+    repairs &&
+    (process.at === "checking" || (process.at === "checked" && process.merging !== true))
+  ) {
     const clash = {
       flag: CHANGE_CARD_WORDS.clashes,
       said: CHANGE_CARD_WORDS.fixing(mate).word,
@@ -1086,7 +1097,15 @@ function cardSays(
       run: undefined,
     };
   }
-  return model;
+  // HQ hands it to people: an accepted version's clash is HQ's step (C8), which says it beside their
+  // presses and their mark. Elsewhere, a Draft's, or one its Mate is at other work on, the mark
+  // stands beside what the card says.
+  if (!repairs && process.at === "checked") return model;
+  return {
+    ...model,
+    line: { ...model.line, flag: CHANGE_CARD_WORDS.clashes },
+    word: { ...model.word, flag: CHANGE_CARD_WORDS.clashes },
+  };
 }
 
 /**

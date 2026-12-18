@@ -50,7 +50,12 @@ import {
   WAIT_FOR_GITHUB,
   type StandingFacts,
 } from "./standingTable.ts";
-import { changeWorkStep, type WorkChangeEvidence, type WorkStep } from "./work/workStep.ts";
+import {
+  changeWorkStep,
+  clashMover,
+  type WorkChangeEvidence,
+  type WorkStep,
+} from "./work/workStep.ts";
 import type { WorkRungTone } from "./work/workLadder.ts";
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
@@ -495,8 +500,19 @@ function standingSheetWords(
             title,
             detail: `${changeTitle} · ${mateName} needs an update before it can put it on the Preview`,
           };
-        case CLASHES_WITH_MAIN:
-          return { title, detail: `${changeTitle} · clashes with main · ${mateName} is fixing it` };
+        case CLASHES_WITH_MAIN: {
+          // Who is on the clash is HQ's next move: its Mate bringing main in, else whom HQ asks.
+          const on =
+            clashMover(change) === "mate"
+              ? `${mateName} is fixing it`
+              : asks
+                ? undefined
+                : changeNextWords(change, reader);
+          return {
+            title,
+            detail: [changeTitle, "clashes with main", on].filter(Boolean).join(" · "),
+          };
+        }
         default:
           return { title, detail: "" };
       }

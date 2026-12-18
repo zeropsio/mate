@@ -1,4 +1,4 @@
-import type { HqChangeNext } from "@t3tools/shared/hqChanges";
+import { CLASHES_WITH_MAIN, type HqChangeNext } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -1945,4 +1945,85 @@ it("WSA-LIVE-UNTAGGED: Work HQ calls live whose release HQ does not name stands 
   if (process === null) throw new Error("no moment");
   const card = changeCard(process, reader(dana), { number: 23, app: "web", production: true });
   expect([card.line?.said, card.line?.version]).toEqual(["Live", undefined]);
+});
+
+/** A change's card for a reader, through HQ's step, people and moment, from HQ's answer. */
+const cardFrom = (
+  answer: Parameters<typeof navigationStandingLiteral>[2],
+  userId: "dana" | "sam",
+) => {
+  const change = {
+    ...navigationStandingLiteral(15, "Opening hours", answer),
+    authorUserId: "dana",
+  };
+  const standingReader = {
+    mateName: "Lark",
+    userId,
+    person: (id: string) => (id === "dana" ? "Dana" : "Sam"),
+  };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: true, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    {
+      step,
+      people,
+      presses: (answer.may ?? []).flatMap((press) => (press === "end-task" ? [] : [press])),
+    },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  const card = changeCard(process, reader(people.reader), {
+    number: 15,
+    app: "web",
+    production: false,
+  });
+  return {
+    line: card.line,
+    presses: card.presses.map(({ act }) => act),
+    mateAtIt: card.mateAtIt,
+    waits: cardStanding(process).waits,
+  };
+};
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |   return change.next?.who === "mate" && change.next.move === "merge-main" ? "mate" : "people"; →   return "mate";
+it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, its face working and nobody asked, only while HQ's next move is the Mate's merge-main; where HQ hands it to a person it says the clash beside that person's press and mark, and a ready Draft that clashes keeps its author's Accept and mark beside the clash; breaks: a person HQ asks to review a clash reads that the Mate is fixing it and is never asked, or a clash goes unsaid", () => {
+  const conflict = standingLiterals.conflictAuthor;
+  expect(cardFrom({ ...conflict, next: { who: "mate", move: "merge-main" } }, "dana")).toEqual({
+    line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
+    presses: ["ask-to-change"],
+    mateAtIt: true,
+    waits: false,
+  });
+  // The Mate gone or its notice released: HQ hands the clash to its author's review.
+  expect(cardFrom({ ...conflict, next: { who: ["dana"], move: "review" } }, "dana")).toEqual({
+    line: { said: "Clashes with main" },
+    presses: ["ask-to-change"],
+    mateAtIt: false,
+    waits: true,
+  });
+  expect(
+    cardFrom(
+      { ...standingLiterals.conflictReader, next: { who: ["dana"], move: "review" } },
+      "sam",
+    ),
+  ).toMatchObject({ mateAtIt: false, waits: false, line: { said: "Clashes with main" } });
+  const readyClash = {
+    ...standingLiterals.ready,
+    standing: {
+      draft: { kind: "ready", note: CLASHES_WITH_MAIN, repo: "web" },
+      change: null,
+    },
+    next: { who: ["dana"], move: "accept" },
+  } as const;
+  expect(cardFrom(readyClash, "dana")).toEqual({
+    line: { flag: CHANGE_CARD_WORDS.clashes },
+    presses: ["accept-draft"],
+    mateAtIt: false,
+    waits: true,
+  });
 });

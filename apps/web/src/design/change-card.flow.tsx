@@ -406,7 +406,7 @@ export default defineFlow(states, {
     }),
     // Other work reached main and clashes with this Draft: Lark is fixing it, Accept stays lit.
     "clash-draft": signedIn({
-      process: { ...ready, clashes: true },
+      process: { ...ready, clashes: "mate" },
       facts: facts({
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
@@ -491,7 +491,7 @@ export default defineFlow(states, {
     // Its preview's head clashes with today's main: Lark is fixing it, Merge waits.
     "clash-review": signedIn({
       // HQ asks nobody while Lark repairs it.
-      process: { ...checked, step: { ...checked.step, waits: false }, clashes: true },
+      process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
       facts: facts({
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
       }),
@@ -731,9 +731,9 @@ export default defineFlow(states, {
       }),
       minimised: true,
     }),
-    "minimised-clash-draft": { process: { ...ready, clashes: true }, minimised: true },
+    "minimised-clash-draft": { process: { ...ready, clashes: "mate" }, minimised: true },
     "minimised-clash-review": {
-      process: { ...checked, step: { ...checked.step, waits: false }, clashes: true },
+      process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
       minimised: true,
     },
     "minimised-merging": { process: { ...checked, merging: true }, minimised: true },

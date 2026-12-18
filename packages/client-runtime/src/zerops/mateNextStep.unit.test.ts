@@ -302,3 +302,30 @@ it("ZV-REQUIRED-CHECKS: A change's line says a check failed only for a required 
   expect(waiting()).toContain("required checks have not passed");
   expect(waiting()).not.toContain("failed");
 });
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts |             clashMover(change) === "mate" →             change.number > 0
+it("ZV-CLASHMENU: A ready Draft that clashes with main says in the menu that its Mate is fixing it only while HQ's next move is the Mate's merge-main, else the clash beside whom HQ asks; breaks: the menu says the Mate fixes a clash HQ handed to a person", () => {
+  const clash = (next: NonNullable<Parameters<typeof navigationStandingLiteral>[2]["next"]>) =>
+    changeStandingLine(
+      {
+        ...navigationStandingLiteral(15, "Opening hours", {
+          ...standingLiterals.ready,
+          standing: {
+            draft: { kind: "ready", note: "clashes with main", repo: "web" },
+            change: null,
+          },
+          asks: false,
+          next,
+        }),
+        authorUserId: "dana",
+      },
+      { ...reader, userId: "sam", person: () => "Dana" },
+    )?.review;
+  expect([
+    clash({ who: "mate", move: "merge-main" })?.detail,
+    clash({ who: ["dana"], move: "accept" })?.detail,
+  ]).toEqual([
+    "Opening hours · clashes with main · Theo is fixing it",
+    "Opening hours · clashes with main · Dana accepts next",
+  ]);
+});

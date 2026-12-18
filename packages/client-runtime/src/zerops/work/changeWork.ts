@@ -35,6 +35,7 @@ import {
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
 import type { DraftWork } from "./turnSubject.ts";
 import {
+  clashMover,
   copyStanding,
   previewFailedRepo,
   previewFailureReason,
@@ -67,6 +68,8 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
   readonly standing?: HqChange["standing"] | undefined;
   readonly may?: HqChange["may"] | undefined;
   readonly asks?: HqChange["asks"] | undefined;
+  /** HQ's next move on it: who is on a clash with main. */
+  readonly next?: HqChange["next"] | undefined;
   /** The release it went live in. */
   readonly live?: WorkChangeFacts["live"];
   /** The application's next release, which may carry it once merged. */
@@ -229,7 +232,7 @@ export function changeWorkProcess(
     mayDrop: presses.includes("drop"),
     mayTryAgain: presses.includes("try-again"),
     maySendBack: presses.includes("send-back"),
-    clashes: copyStanding(change).clashes === true,
+    ...(copyStanding(change).clashes === true ? { clashes: clashMover(change) } : {}),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     changing,
