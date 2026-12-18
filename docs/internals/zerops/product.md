@@ -37,7 +37,9 @@ this page adds only what a design needs on top. User-facing words are the
 - Work shows your own things and your own crew first.
 - Access: what a person's Zerops role can do, they can do in Mate. Access to a Mate opens
   everything in it. A read-only colleague cannot start a run. A person without a Production token
-  is not offered a release. V: **Person standing**.
+  is not offered a release. A person watching another's Mate gets every press HQ offers them on its
+  changes (Update Preview, Merge, Accept); only acts in its conversation stay its operator's.
+  V: **Person standing**.
 - When a person leaves, their work stays as it is.
 - Team communication is a light note on a conversation, for the person running its agent; Mate
   does not duplicate what a team already does in its other tools.
@@ -59,12 +61,13 @@ this page adds only what a design needs on top. User-facing words are the
 - **#N** (V: **Accepted version**): Born with the Draft; travels to Production in each phase's
   colour for as long as it makes sense.
 - **change** (V: **Accept**, **Merge**): Born when Accept's Preview build passes CI: the PR, the
-  public part of the project. It stays its author's; anyone allowed may merge or close it.
+  public part of the project. It stays its author's; anyone allowed may merge or close it. Its pull
+  request step opens it on GitHub, in a new tab.
 - **Preview** (V: **Preview**, **Open**, **Update Preview**): A change's own: its accepted version
   joined with main as it was when the Preview was built. When main moves the Preview builds again on
   today's main by itself (**Building again on today's main**), and reads Behind main only when that
   was stopped; only a Preview built on the main it lands on merges. Newer work after Accept stops the
-  Preview until the next Accept. Each part's stage is its main's
+  Preview until the next Accept; Behind main says so beside its press, naming the version it takes. Each part's stage is its main's
   preview, at Merged.
 - **Dev** (V: **Dev**): The personal phase: each Mate's own project with its Drafts, its changes'
   previews and its main's previews. Shown as one phase, grouped per Mate.

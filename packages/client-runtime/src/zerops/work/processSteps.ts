@@ -142,6 +142,8 @@ export type ProcessStage = "running" | "done" | "failed";
 /** The pull request its Accept opened on GitHub; `at` only where HQ says when. */
 export interface ProcessPullRequest {
   readonly number: number;
+  /** Its page on GitHub, which its step's tag opens. */
+  readonly url: string;
   readonly at?: string | undefined;
 }
 
@@ -580,6 +582,8 @@ export interface ProcessHold {
   readonly repo?: string | undefined;
   /** Its Mate took HQ's notice of the failure: it knows and is on it. */
   readonly told?: true | undefined;
+  /** A quiet line after whose step it is: newer work its Mate has not handed over, and the version the press takes. */
+  readonly remark?: string | undefined;
 }
 
 export type ProcessAct =
@@ -640,6 +644,8 @@ export type ProcessStepView =
       readonly actor?: ProcessActor | undefined;
       readonly meter?: { readonly done: number; readonly total: number } | undefined;
       readonly tag?: string | undefined;
+      /** The page on GitHub its tag opens in a new tab: the pull request. */
+      readonly tagUrl?: string | undefined;
       readonly figure?: string | undefined;
       readonly time?: string | undefined;
       /** What went wrong at a failed step, after who does it. */
@@ -800,7 +806,8 @@ function holdTitle(hold: ProcessHold): string {
 /**
  * The person's step: for the reader it waits on, the one block of theirs — their face, "You" (or
  * the `title` that says what is wrong), their presses, the main one naming the act; for anyone
- * else, a row that names the act and who it waits on, with no presses.
+ * else, a row that names the act and who it waits on, with no presses but those HQ offers the
+ * reader on it (`offered`: a hold's Update Preview or Merge), which are the reader's whoever's step it is.
  */
 /** A press that opens a page (the review on GitHub) only reads: anyone may press it, whoever the step waits on. */
 const opensPage = (press: ProcessPress) => press.url !== undefined;
@@ -810,19 +817,35 @@ function personsStep(
   act: string,
   owner: ProcessPerson,
   reader: ProcessReader,
-  block: Omit<StepOf<"person">, "kind" | "key" | "title" | "person" | "tone"> & {
+  block: Omit<StepOf<"person">, "kind" | "key" | "title" | "person" | "tone" | "presses"> & {
     readonly tone?: StepOf<"person">["tone"];
     readonly title?: string | undefined;
+    readonly presses?: ReadonlyArray<ProcessPress> | undefined;
+    readonly offered?: ReadonlyArray<ProcessPress> | undefined;
   },
 ): ProcessStepView {
+  const {
+    title = PROCESS_STEP.you,
+    tone = "attention",
+    presses = [],
+    offered = [],
+    ...rest
+  } = block;
   if (owner.id !== reader.person.id)
-    return step(key, block.tone === "failed" ? "failed" : "waiting", block.title ?? act, {
+    return step(key, tone === "failed" ? "failed" : "waiting", block.title ?? act, {
       actor: personActor(owner, reader),
       remark: block.remark,
-      presses: (block.presses ?? []).filter(opensPage),
+      presses: [...presses.filter(opensPage), ...offered],
     });
-  const { title = PROCESS_STEP.you, tone = "attention", ...rest } = block;
-  return { kind: "person", key, title, person: reader.person, tone, ...rest };
+  return {
+    kind: "person",
+    key,
+    title,
+    person: reader.person,
+    tone,
+    ...rest,
+    presses: [...presses, ...offered],
+  };
 }
 
 /** A step HQ names someone for: a person's step as `personsStep` draws it, else a waiting row naming the Mate or the role. */
@@ -838,7 +861,7 @@ function whoseStep(
   return step(key, block.tone === "failed" ? "failed" : "waiting", title, {
     actor: whoActor(who, mate, reader),
     remark: block.remark,
-    presses: block.presses?.filter(opensPage) ?? [],
+    presses: [...(block.presses?.filter(opensPage) ?? []), ...(block.offered ?? [])],
   });
 }
 
@@ -1097,6 +1120,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
               step("pull-request", "done", PROCESS_STEP.pullRequest, {
                 actor: GITHUB,
                 tag: `#${String(work.pullRequest.number)}`,
+                tagUrl: work.pullRequest.url,
                 time:
                   work.pullRequest.at === undefined ? undefined : reader.clock(work.pullRequest.at),
               }),
@@ -1119,7 +1143,8 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
             title: holdTitle(hold),
             tone: hold.failed ? "failed" : "attention",
-            presses: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
+            remark: hold.remark,
+            offered: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
           }),
           step("merge", "waiting", merge.label, {
             actor:
@@ -1301,7 +1326,8 @@ function setupSteps(
       whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
         title: holdTitle(hold),
         tone: hold.failed ? "failed" : "attention",
-        presses: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
+        remark: hold.remark,
+        offered: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
       }),
       step("merge", "waiting", merge.label, { actor: merger }),
     ];

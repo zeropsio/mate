@@ -14,7 +14,7 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { HqWork, HqWorkAsk, HqWorkReach } from "@t3tools/shared/hqWork";
 
-import type { PressContext } from "../applicationLadder.ts";
+import { changePressWords, type PressContext } from "../applicationLadder.ts";
 import type { CrewOnTask } from "../crew/crews.ts";
 import { crewOnTaskWords } from "../crew/phrases.ts";
 import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
@@ -352,9 +352,15 @@ export function workHold(
     reason,
     repo,
     told,
+    newer,
   }: {
     readonly mateName: string;
     readonly who: ProcessWho;
+    /**
+     * Newer work in its Draft that its Mate has not handed over (HQ stands the Draft working): who
+     * holds it, as HQ names its describer, and the accepted version a press here still takes.
+     */
+    readonly newer?: { readonly by: string; readonly version?: number | undefined } | undefined;
     /** Why its check failed, where its build says. */
     readonly reason?: string | undefined;
     /** The repository whose check failed, where the Preview builds several (`previewFailedRepo`). */
@@ -369,12 +375,17 @@ export function workHold(
   if (step.cell === "C13" || step.cell === "C10-main-moved") {
     const press = holdPress(step.primary, "primary");
     const also = holdPress(step.secondary, "secondary");
+    const remark =
+      step.cell === "C10-main-moved" && newer !== undefined
+        ? newerWorkRemark(newer, press)
+        : undefined;
     return {
       word,
       failed: false,
       who,
       ...(press === undefined ? {} : { press }),
       ...(also === undefined ? {} : { also }),
+      ...(remark === undefined ? {} : { remark }),
     };
   }
   const act = ask == null || !step.waits ? undefined : ASK_ACTS[ask.kind];
@@ -404,6 +415,22 @@ export function workHold(
           },
         }),
   };
+}
+
+/**
+ * Behind main while its Mate holds newer work not handed over: HQ rebuilds only the accepted
+ * version, so the line says whose newer work waits and which version the hold's press takes.
+ */
+function newerWorkRemark(
+  newer: { readonly by: string; readonly version?: number | undefined },
+  press: ProcessPress | undefined,
+): string {
+  const held = `${newer.by} has newer work not handed over`;
+  if (press === undefined) return held;
+  const act = press.act === "update-merge" ? changePressWords("merge").label : press.label;
+  const version =
+    newer.version === undefined ? "the accepted version" : `version ${String(newer.version)}`;
+  return `${held}; this ${act} takes ${version}`;
 }
 
 /** The roles HQ names in place of people, as a line names them. */
@@ -968,11 +995,11 @@ function checkStopped(
 
 /** The pull request a change's Accept opened on GitHub, as its row draws it; none once GitHub closed it. */
 export function openedPullRequest(
-  pullRequest: Pick<HqPullRequest, "number" | "state"> | undefined,
+  pullRequest: Pick<HqPullRequest, "number" | "state" | "url"> | undefined,
 ): ProcessPullRequest | undefined {
   return pullRequest === undefined || pullRequest.state === "closed"
     ? undefined
-    : { number: pullRequest.number };
+    : { number: pullRequest.number, url: pullRequest.url };
 }
 
 /**

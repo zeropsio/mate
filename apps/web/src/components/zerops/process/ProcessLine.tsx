@@ -540,7 +540,15 @@ function LineStep({
             >
               {item.act}
             </span>
-            {item.tag === undefined ? null : <Chip form="change">{item.tag}</Chip>}
+            {item.tag === undefined ? null : item.tagUrl === undefined ? (
+              <Chip form="change">{item.tag}</Chip>
+            ) : (
+              // Its page on GitHub, a link out: a new tab, marked as leaving Mate.
+              <InlineButton render={<a href={item.tagUrl} rel="noreferrer" target="_blank" />}>
+                {item.tag}
+                <ArrowUpRightIcon aria-hidden="true" />
+              </InlineButton>
+            )}
             {item.actor === undefined ? null : (
               <LineWho actor={item.actor} marked={item.mark === "running"} />
             )}

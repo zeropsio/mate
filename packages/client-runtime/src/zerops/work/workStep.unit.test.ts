@@ -269,7 +269,7 @@ it("WSA20: D8 keeps a Draft blocked by its base out of the acceptance flow", () 
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (watcher || (!own && ask === undefined && writes.length === 0)) { → if (watcher || (!own && ask !== undefined && writes.length === 0)) {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (!own && ask === undefined && writes.length === 0) { → if (!own && ask !== undefined && writes.length === 0) {
 it("WSA21: D9 shows a colleague’s Ready work without offering its writes", () => {
   check(
     {
@@ -1098,4 +1098,25 @@ it("WSA-UPDATE-MERGE: A change behind main offers a merger Update and merge firs
     workStep({ ...change, detail: author, standing: author.standing, ask: null }, reader).primary
       ?.label,
   ).toBe("Update Preview");
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     detail === undefined || look === undefined →     detail === undefined || look === undefined || watcher
+it("WSA-WATCHER-PRESSES: A person watching another's Mate gets the change presses HQ offers them, Update and merge behind main and Accept on a ready Draft, and still no composer, the conversation staying its operator's; breaks: an Owner watching a colleague's Mate sees Behind main or a ready Draft with nothing to press", () => {
+  const watcher = { ...reader, watching: true };
+  const merger = { ...accepted, ...standingLiterals.mainMovedMerger };
+  const behind = workStep(
+    { ...change, mine: false, detail: merger, standing: merger.standing, ask: null },
+    watcher,
+  );
+  const draftStep = workStep(
+    { ...change, mine: false, state: "making", detail: ready, standing: ready.standing },
+    watcher,
+  );
+  expect([
+    [behind.cell, behind.primary?.id, behind.secondary?.id, behind.composer],
+    [draftStep.cell, draftStep.primary?.id, draftStep.composer],
+  ]).toEqual([
+    ["C10-main-moved", "rebuild-merge", "rebuild", "none"],
+    ["D3", "accept", "none"],
+  ]);
 });

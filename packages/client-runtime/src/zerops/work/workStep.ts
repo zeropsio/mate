@@ -577,8 +577,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       ? []
       : [offered("ask-mate-work", prompt.label, { kind: "prompt", prompt: prompt.prompt })];
   const revising = workRevisionInProgress(standing);
+  // HQ's offers are the reader's whoever operates its Mate: a watcher is kept only from the
+  // conversation's acts (identity-and-access, the opener rule), never from a change's presses.
   const writes =
-    detail === undefined || look === undefined || watcher
+    detail === undefined || look === undefined
       ? []
       : changeReviewWriteOffers(detail, look, {
           mateName: mate,
@@ -823,7 +825,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         write("accept-merge") === undefined
       )
         return cell("D12", {}, { ...writesWith(), readyDraft: true });
-      if (watcher || (!own && ask === undefined && writes.length === 0)) {
+      if (!own && ask === undefined && writes.length === 0) {
         return cell(
           "D9",
           { owner: row.holderOwner, reason: "ready" },

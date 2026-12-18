@@ -13,6 +13,7 @@ import { draftOfCopy, type MateWorkLine } from "../mateWork.ts";
 import {
   cutoverChangeLiterals,
   navigationStandingLiteral,
+  overviewStandingLiterals,
   standingLiterals,
 } from "../standingLiterals.ts";
 import {
@@ -671,7 +672,9 @@ it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and me
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number }; →     : undefined;
+const prUrl = "https://github.com/acme/shop/pull/58";
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number, url: pullRequest.url }; →     : undefined;
 it("WSA130: An accepted change's card carries the pull request its Accept opened on GitHub as a done row named by its number, with no time where HQ gives none, and none once GitHub closed it; breaks: the card goes from Accepted straight to Checked over an open pull request", () => {
   const facts = {
     number: 12,
@@ -681,7 +684,7 @@ it("WSA130: An accepted change's card carries the pull request its Accept opened
     merger: { kind: "person", person: dana },
   } as const;
   const rowOf = (state: "open" | "merged" | "closed") => {
-    const pullRequest = openedPullRequest({ number: 58, state });
+    const pullRequest = openedPullRequest({ number: 58, state, url: prUrl });
     const process = workMoment(
       { mate: lark, owner: dana },
       pullRequest === undefined ? facts : { ...facts, pullRequest },
@@ -1802,7 +1805,7 @@ it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask tha
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     presses: block.presses?.filter(opensPage) ?? [], →     presses: [],
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     presses: [...(block.presses?.filter(opensPage) ?? []), ...(block.offered ?? [])], →     presses: [...(block.offered ?? [])],
 it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of draws Open the review on its hold, opening the review's page on GitHub, though the hold is its Mate's to clear; breaks: the hold says Changes requested on GitHub with no way to read who asked and why", () => {
   const url = "https://github.com/acme/shop/pull/12#pullrequestreview-7";
   const literal = {
@@ -2187,4 +2190,68 @@ it("WSA-DRAFTAHEAD: A change HQ calls checked while a newer Draft beside its acc
     ["accept-draft", "accept-merge", "ask-to-change"],
     undefined,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                 tagUrl: work.pullRequest.url, →                 tagUrl: undefined,
+it("WSA-PR-LINK: An accepted change's pull request row opens its page on GitHub, the url HQ gives with its number; breaks: the card names #N and nothing opens it", () => {
+  const process = workMoment(
+    { mate: lark, owner: dana },
+    {
+      number: 12,
+      step: hq("checked"),
+      record: { acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" } },
+      check: [{ name: "Preview", state: "done" }],
+      merger: { kind: "person", person: dana },
+      pullRequest: openedPullRequest({ number: 58, state: "open", url: prUrl }),
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const row = processSteps(process, reader(dana)).steps.find(
+    (item) => item.kind === "step" && item.key === "pull-request",
+  );
+  expect(row?.kind === "step" ? [row.tag, row.tagUrl] : null).toEqual(["#58", prUrl]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     newer: newerWorkOf(change, reader), →     newer: undefined,
+it("WSA-BEHIND-NEWER: A change behind main whose Mate holds newer work not handed over says the Mate HQ asks to describe it holds newer work not handed over and which version this Merge takes, beside the Update and merge HQ offers the merger reading it; breaks: the card says Behind main beside the Mate with no press and no word of the newer work", () => {
+  const answer = {
+    ...standingLiterals.mainMovedMerger,
+    standing: { draft: { kind: "working" }, change: { kind: "main-moved", repo: "api" } },
+    next: { who: "mate", move: "describe" },
+  } as Parameters<typeof navigationStandingLiteral>[2];
+  const listed = navigationStandingLiteral(103, "Opening hours", answer);
+  const acceptedVersion = { ...overviewStandingLiterals.author[1]!.acceptedVersion!, number: 4 };
+  const detail = { ...overviewStandingLiterals.author[1]!, ...answer, acceptedVersion };
+  const change = {
+    ...listed,
+    acceptedVersion,
+    authorUserId: "dana",
+    work: { ...listed.work!, detail },
+  };
+  const standingReader = {
+    mateName: "Lark",
+    userId: "sam",
+    person: (id: string) => (id === "dana" ? "Dana" : "Sam"),
+  };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process, hold } = changeWorkProcess(
+    change,
+    { step, people, presses: ["rebuild-merge", "rebuild"] },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  const row = processSteps(process, reader(people.reader)).steps.find(
+    (item) => item.key === "hold",
+  );
+  expect(hold?.remark).toBe("Lark has newer work not handed over; this Merge takes version 4");
+  expect(
+    row?.kind === "person"
+      ? [row.person.id, row.remark === hold?.remark, row.presses.map(({ act }) => act)]
+      : row?.kind,
+  ).toEqual(["sam", true, ["update-merge", "update-preview"]]);
 });

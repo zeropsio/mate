@@ -27,6 +27,7 @@ import {
   previewCheck,
   workHold,
   workMoment,
+  workNamed,
   type ChangeWorkPeople,
   type WorkChangeFacts,
   type WorkChangeRecord,
@@ -52,7 +53,7 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
     | ReadonlyArray<{
         readonly repo: string;
         readonly mergeRoute?: HqMergeRoute | undefined;
-        readonly pullRequest?: Pick<HqPullRequest, "number" | "state"> | undefined;
+        readonly pullRequest?: Pick<HqPullRequest, "number" | "state" | "url"> | undefined;
       }>
     | undefined;
   readonly merge?: Pick<NonNullable<HqChange["merge"]>, "repos"> | undefined;
@@ -141,6 +142,20 @@ export function changeBeingChanged(input: {
 }
 
 /**
+ * The newer work its Draft holds that its Mate has not handed over (HQ stands the Draft working):
+ * named for whom HQ asks to describe it, else its Mate, with the accepted version it stands beside.
+ */
+function newerWorkOf(
+  change: Pick<ChangeWorkRecord, "standing" | "next" | "acceptedVersion">,
+  reader: Pick<StandingReader, "mateName" | "person">,
+): { readonly by: string; readonly version?: number | undefined } | undefined {
+  if (change.standing?.draft?.kind !== "working") return undefined;
+  const describer =
+    change.next?.move === "describe" ? workNamed(change.next, reader)?.name : undefined;
+  return { by: describer ?? reader.mateName, version: change.acceptedVersion?.number };
+}
+
+/**
  * The one moment a change stands at, for its Mate and the reader: its Accepts as HQ offers them in
  * HQ's order, its pull request, its Preview check, its hold, its merge, Stage and release.
  */
@@ -158,6 +173,7 @@ export function changeWorkProcess(
     told:
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",
+    newer: newerWorkOf(change, reader),
   });
   const being = {
     cell: step.cell,
