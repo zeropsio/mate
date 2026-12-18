@@ -366,6 +366,34 @@ it("MN169: A Mate's row read off the thread its page follows names a task's brie
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts |     ...(thread.latestUserMessagePreview?.from === "notice" →     ...(thread.latestUserMessagePreview?.from === "nobody"
+it("MN-NOTICE-THREAD: A Mate's row read off the thread its page follows says HQ's notice with nobody's name before it, as its row from the list does; breaks: the menu reads \"You: #8 changed after its checks failed\" as though the person had written it", () => {
+  const thread = {
+    id: "main",
+    environmentId: "env-1",
+    title: "#8 changed after its checks failed",
+    interactionMode: "default",
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    hasActionableProposedPlan: false,
+    session: null,
+    latestTurn: null,
+    latestUserMessageAt: "2026-11-28T20:00:00.000Z",
+    latestUserMessagePreview: { text: "#8 changed after its checks failed", from: "notice" },
+  } as unknown as AgentActivityThread;
+  expect(
+    mateRowAskLine({
+      view: mateRowView(threadAgentActivity(thread, undefined, reading), "idle"),
+      signIn: undefined,
+      draft: undefined,
+      sent: undefined,
+      deleting: false,
+      read: true,
+      asker: mateAsker({ called: "Ana", isViewer: true }),
+    }),
+  ).toEqual({ kind: "ask", text: "#8 changed after its checks failed", by: undefined });
+});
+
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |   return input.limit ? "Provider limit" : mateDotLabel(input.dot); →   return mateDotLabel(input.dot);
 it("MN475: The Mate's dot says its own word to a screen reader, Failed where it stopped, and a provider limit says so; never its Work's step, which its line and count say; breaks: the row's accessible name reads a third version of the line", () => {
   expect([

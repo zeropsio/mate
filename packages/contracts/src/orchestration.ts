@@ -465,10 +465,11 @@ export const ThreadMessagePreview = Schema.Struct({
   createdAt: IsoDateTime,
   /**
    * Whose words a user message's preview is when they are not the person's: a task's brief, named
-   * by its task's title (`ConversationRow.subjectTask`), or another Mate's message, led by its name
-   * (`ConversationRow.subjectFrom`). Absent: the person's own words.
+   * by its task's title (`ConversationRow.subjectTask`), another Mate's message, led by its name
+   * (`ConversationRow.subjectFrom`), or HQ's notice to the Mate (`ConversationRow.subjectNotice`).
+   * Absent: the person's own words.
    */
-  from: Schema.optionalKey(Schema.Literals(["task", "mate"])),
+  from: Schema.optionalKey(Schema.Literals(["task", "mate", "notice"])),
 });
 export type ThreadMessagePreview = typeof ThreadMessagePreview.Type;
 

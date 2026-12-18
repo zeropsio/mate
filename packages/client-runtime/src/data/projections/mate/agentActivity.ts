@@ -503,6 +503,7 @@ export function threadAgentActivity(
     // Whose words its ask is, where its preview says they are not the person's.
     ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}),
     ...(thread.latestUserMessagePreview?.from === "mate" ? { askedByMate: true as const } : {}),
+    ...(thread.latestUserMessagePreview?.from === "notice" ? { askedByNotice: true as const } : {}),
     ...agentActivityLiveStep(thread, resolved.kind, liveStepWords),
     ...(agentActivityWaitsOnHelpers(thread, resolved.kind)
       ? {

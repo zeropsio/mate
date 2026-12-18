@@ -2338,9 +2338,15 @@ const rowWords = (
 > | null => {
   if (row.subject === null && row.snippet === null) return null;
   const createdAt = iso(rowRunAt(row));
-  // Whose words the subject is goes with it: a task's title, or another Mate's message.
+  // Whose words the subject is goes with it: a task's title, another Mate's message, HQ's notice.
   const from: ThreadMessagePreview["from"] =
-    row.subjectTask === true ? "task" : row.subjectFrom === undefined ? undefined : "mate";
+    row.subjectTask === true
+      ? "task"
+      : row.subjectNotice === true
+        ? "notice"
+        : row.subjectFrom === undefined
+          ? undefined
+          : "mate";
   const asked =
     row.subject === null
       ? null

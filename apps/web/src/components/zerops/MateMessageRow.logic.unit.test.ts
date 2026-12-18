@@ -69,7 +69,7 @@ it("MN-CHECKSETTLED: A settled check notice says how its change moved on, never 
     settled: "obsolete" as const,
   };
   const heading = mateNoticeLook(notice, failedTryOnMain).heading;
-  expect([heading.includes("no longer current"), heading.includes(previewBuild.reason)]).toEqual([
+  expect([heading.includes("changed after"), heading.includes(previewBuild.reason)]).toEqual([
     true,
     false,
   ]);

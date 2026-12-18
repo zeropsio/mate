@@ -748,8 +748,8 @@ it("PJ167: A task's brief stands in the story where its run took it, under the t
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | row.subjectTask === true ? "task" : row.subjectFrom === undefined ? undefined : "mate"; → undefined;
-it("PJ170: A conversation's row overlaid on its thread keeps whose words its subject is: a task's brief named by its title, another Mate's message, or the person's own; breaks: a Mate's menu row followed off its own socket reads \"You: <task>\" or \"You: <Mate>: …\"", () => {
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       : row.subjectNotice === true →       : row.subjectNotice === false
+it("PJ170: A conversation's row overlaid on its thread keeps whose words its subject is: a task's brief named by its title, another Mate's message, HQ's notice, or the person's own; breaks: a Mate's menu row followed off its own socket reads \"You: <task>\", \"You: <Mate>: …\" or \"You: <notice>\"", () => {
   const preview = (patch: Partial<ConversationRow>) =>
     threadsOf(
       overlayEngineShell(shellOf([]), [
@@ -762,8 +762,9 @@ it("PJ170: A conversation's row overlaid on its thread keeps whose words its sub
       subject: "Berry: The build is green",
       subjectFrom: { projectId: "p-berry", mateName: "Berry" },
     })?.from,
+    notice: preview({ subject: "#8 changed after its checks failed", subjectNotice: true })?.from,
     typed: preview({})?.from,
-  }).toEqual({ task: "task", mate: "mate", typed: undefined });
+  }).toEqual({ task: "task", mate: "mate", notice: "notice", typed: undefined });
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(to?.followUp === true ? { mateFollowUp: true as const } : {}), → ...(to?.followUp !== true ? { mateFollowUp: true as const } : {}),

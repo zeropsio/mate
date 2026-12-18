@@ -209,16 +209,16 @@ export const mateMessageNoticeHeading = (
 ): string => {
   const name = title?.trim();
   const change = name || `#${about.number}`;
-  if (settled === "merged" || settled === "closed") {
-    const reference = name ? `"${name}"` : change;
+  const reference = name ? `"${name}"` : change;
+  if (settled === "merged" || settled === "closed")
     return settled === "merged" ? `Merged ${reference}` : `${reference} was dropped`;
-  }
+  // The change moved on before its Mate was told: what happened since, in the product's words.
   if (settled === "obsolete")
     return "refused" in about
-      ? `HQ’s refusal of ${change} is no longer current`
+      ? `${reference} changed after HQ couldn’t merge it`
       : "conflict" in about
-        ? `Conflict notice for ${change} is no longer current`
-        : `Failed checks on ${change} are no longer current`;
+        ? `${reference} changed after it conflicted with main`
+        : `${reference} changed after its checks failed`;
   if ("conflict" in about) return `${change} conflicts with main`;
   if ("refused" in about) return `HQ couldn’t merge ${change}`;
   const previewBuild = about.failed.includes("preview-build");
