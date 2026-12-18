@@ -19,7 +19,9 @@ import {
   type StageStandings,
 } from "@t3tools/client-runtime/data";
 import {
+  builtServicesOf,
   carriedMoved,
+  changeServices,
   type FlowRelease,
   deployedVersion,
   flowVerbKey,
@@ -46,6 +48,7 @@ import {
   shortCommit,
   type CompareRead,
   type Moved,
+  type ProductionParts,
   type ProductionRun,
   type ReleaseEntry,
   type ReleaseFacts,
@@ -123,7 +126,7 @@ export type ReleaseSheetChangeRow = {
   readonly mateProjectId: string | undefined;
   readonly mergedAt: string | undefined;
   readonly stage: ReleaseStageMark;
-  /** The production services it moves, by name, where they are known (`changeParts`). */
+  /** The production services it moves, by name, where they are known (`changeServices`). */
   readonly parts?: ReadonlyArray<string> | undefined;
 };
 
@@ -158,32 +161,15 @@ type ReleasePlanValues = {
 type ReleaseVaultGap = ReleaseSheetServicePlan["vault"]["gaps"][number];
 
 /**
- * The production services a change moves, by name: each repository it merged into, as the
- * services built from it (`repositories`, service → repository); none where nothing is known.
- */
-export function changeParts(
-  repos: ReadonlyArray<string>,
-  repositories: ReadonlyMap<string, string> | undefined,
-): ReadonlyArray<string> {
-  const wanted = new Set(repos);
-  return [...(repositories ?? [])].flatMap(([service, repo]) =>
-    wanted.has(repo) ? [service] : [],
-  );
-}
-
-/**
  * Rows for HQ's current offer, before the release has a recorded history: one per change, its
- * parts from the change's own record.
+ * parts from the change's own record (`changeServices`).
  */
 export function releaseOfferRows(
   work: Pick<ReturnType<typeof useAppWork>, "answer" | "rows">,
   changes?:
-    | ReadonlyArray<{
-        readonly number: number;
-        readonly repos: ReadonlyArray<{ readonly repo: string }>;
-      }>
+    | ReadonlyArray<Parameters<typeof changeServices>[0] & { readonly number: number }>
     | undefined,
-  repositories?: ReadonlyMap<string, string> | undefined,
+  production?: ProductionParts | undefined,
 ): ReadonlyArray<ReleaseSheetChangeRow> | undefined {
   const carries = work.answer?.release.carries;
   if (carries == null) return undefined;
@@ -195,12 +181,7 @@ export function releaseOfferRows(
     const record =
       row.change === null ? undefined : changes?.find((change) => change.number === row.change);
     const parts =
-      record === undefined
-        ? []
-        : changeParts(
-            record.repos.map(({ repo }) => repo),
-            repositories,
-          );
+      record === undefined || production === undefined ? [] : changeServices(record, production);
     return [
       {
         key: row.key,
@@ -223,8 +204,13 @@ export function releaseOfferRows(
 export function releaseSheetRows(input: {
   readonly tag: string;
   readonly releases: ReadonlyArray<Pick<FlowRelease, "tag" | "history">>;
-  readonly known: Parameters<typeof carriedMoved>[0]["known"] | undefined;
+  readonly known:
+    | ReadonlyArray<
+        Parameters<typeof carriedMoved>[0]["known"][number] & Parameters<typeof changeServices>[0]
+      >
+    | undefined;
   readonly repositories: ReadonlyMap<string, string> | undefined;
+  readonly setups: ReadonlyMap<string, string> | undefined;
   readonly submitted: ReadonlyArray<ReleaseSheetChangeRow> | undefined;
   readonly offer: ReadonlyArray<ReleaseSheetChangeRow> | undefined;
 }): ReadonlyArray<ReleaseSheetChangeRow> | undefined {
@@ -238,17 +224,22 @@ export function releaseSheetRows(input: {
       repositories: input.repositories,
     }),
     marks: NO_MARKS,
+    servicesOf: builtServicesOf(input.known, input),
   });
 }
 
 /** The key a change's Work title is kept under: its number alone names it in its application. */
 export const changeTitleKey = (number: number) => `#${String(number)}`;
 
-/** Rows for the commits HQ compared, joining reviewed commits into their one change. */
+/**
+ * Rows for the commits HQ compared, joining reviewed commits into their one change: its parts are
+ * those its build changed (`servicesOf`), else the services built from each repository it moved.
+ */
 export function releaseChangeRows(input: {
   readonly moved: ReadonlyArray<Moved>;
   readonly marks: ReadonlyMap<string, ReleaseStageMark>;
   readonly titles?: ReadonlyMap<string, string> | undefined;
+  readonly servicesOf?: ((number: number) => ReadonlyArray<string> | undefined) | undefined;
 }): ReadonlyArray<ReleaseSheetChangeRow> {
   const rows = new Map<string, ReleaseSheetChangeRow>();
   const parts = new Map<string, Set<string>>();
@@ -259,7 +250,9 @@ export function releaseChangeRows(input: {
       const { change } = commit;
       const entry = change === null ? key : changeTitleKey(change.number);
       const its = parts.get(entry) ?? new Set<string>();
-      for (const service of services) its.add(service);
+      for (const service of (change === null ? undefined : input.servicesOf?.(change.number)) ??
+        services)
+        its.add(service);
       parts.set(entry, its);
       if (seen.has(key) || rows.has(entry)) continue;
       seen.add(key);
@@ -584,8 +577,8 @@ export function useReleaseSheetData({
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
   const currentRows = useMemo(
-    () => releaseOfferRows(work, detail.changes, flow.release.repositories),
-    [detail.changes, flow.release.repositories, work],
+    () => releaseOfferRows(work, detail.changes, flow.release),
+    [detail.changes, flow.release, work],
   );
   const [submittedRows, setSubmittedRows] = useState<ReadonlyArray<ReleaseSheetChangeRow>>();
 
@@ -698,6 +691,7 @@ export function useReleaseSheetData({
     releases: flow.releases,
     known: detail.changes,
     repositories: flow.release.repositories,
+    setups: flow.release.setups,
     submitted: submittedRows,
     offer: currentRows,
   });
@@ -1398,6 +1392,7 @@ export function useRollbackSheetData({
           releaseChangeRows({
             moved: carriedMoved({ changes: told.changes, known: detail.changes, repositories }),
             marks: NO_MARKS,
+            servicesOf: builtServicesOf(detail.changes, flow.release),
           }),
           { mates, mateNames, now, ages: true },
         ),
@@ -1419,6 +1414,7 @@ export function useRollbackSheetData({
               moved: moved.moved,
               marks: NO_MARKS,
               titles: changeTitles(detail.changes),
+              servicesOf: builtServicesOf(detail.changes, flow.release),
             }),
             {
               mates,

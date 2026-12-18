@@ -120,6 +120,11 @@ export interface ZeropsReleaseOffer {
   readonly runs: ReadonlyMap<string, ProductionRun> | undefined;
   /** The repository each production runtime builds from (the recipe's); `undefined` until read. */
   readonly repositories: ReadonlyMap<string, string> | undefined;
+  /**
+   * The setup each production runtime builds with (the recipe's); `undefined` until read, and for
+   * a release that deploys no Zerops services.
+   */
+  readonly setups: ReadonlyMap<string, string> | undefined;
 }
 
 /** Whether HQ answered an application's releases: not yet, answered, or refused. */
@@ -639,6 +644,7 @@ function projectFlow(
             repositories: gitTarget
               ? new Map([...candidate.keys()].map((repo) => [repo, repo]))
               : recipe?.productionRepositories,
+            setups: gitTarget ? undefined : recipe?.productionSetups,
           }
         : {
             ...offer,
@@ -655,6 +661,7 @@ function projectFlow(
             untold: [],
             runs: undefined,
             repositories: undefined,
+            setups: undefined,
           },
   };
 }

@@ -42,7 +42,7 @@ import {
   jobInFlight,
   jobsByService,
 } from "./hq/environments.ts";
-import { recipeTierRepositories, recipeTierServices } from "./recipeTier.ts";
+import { recipeTierRepositories, recipeTierServices, recipeTierSetups } from "./recipeTier.ts";
 import { gitDeliveryOf, type GitDelivery, type GitDeliveryFacts } from "./gitDelivery.ts";
 
 /** One runtime service of one Zerops project, as an environment's row needs it. */
@@ -154,6 +154,11 @@ export interface AppRecipe {
   readonly repositories: ReadonlyMap<string, string>;
   /** The production tier's alone: what a release lists, each at its repository's `main` (C01). */
   readonly productionRepositories: ReadonlyMap<string, string>;
+  /**
+   * The setup each of those production runtimes builds with, by hostname: its `zeropsSetup`, else
+   * its hostname (Zerops' import reference: `zeropsSetup` defaults to the service hostname).
+   */
+  readonly productionSetups: ReadonlyMap<string, string>;
   /** The services each tier on `main` declares, by hostname, in its order. */
   readonly declared: ReadonlyMap<GroupEnvironmentTier, ReadonlyArray<string>>;
 }
@@ -173,6 +178,7 @@ export function appRecipeOf(files: {
   const tiers: Array<GroupEnvironmentTier> = [];
   const repositories = new Map<string, string>();
   const productionRepositories = new Map<string, string>();
+  const productionSetups = new Map<string, string>();
   const declared = new Map<GroupEnvironmentTier, ReadonlyArray<string>>();
   for (const tier of ["stage", "production"] as const) {
     const file = files[tier];
@@ -182,14 +188,17 @@ export function appRecipeOf(files: {
       tier,
       (recipeTierServices(file) ?? []).map((service) => service.hostname),
     );
+    const setups = recipeTierSetups(file);
     for (const [hostname, cloneUrl] of recipeTierRepositories(file)) {
       const name = repositoryName(cloneUrl);
       if (name === undefined) continue;
       repositories.set(hostname, name);
-      if (tier === "production") productionRepositories.set(hostname, name);
+      if (tier !== "production") continue;
+      productionRepositories.set(hostname, name);
+      productionSetups.set(hostname, setups.get(hostname) ?? hostname);
     }
   }
-  return { tiers, repositories, productionRepositories, declared };
+  return { tiers, repositories, productionRepositories, productionSetups, declared };
 }
 
 /**

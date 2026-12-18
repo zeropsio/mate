@@ -305,10 +305,14 @@ export {
   type ProductionRun,
 } from "./releaseCompare.ts";
 export {
+  builtServices,
+  builtServicesOf,
   carriedByRecords,
   carriedMoved,
+  changeServices,
   outsideMoved,
   rollbackFromHistories,
+  type ProductionParts,
 } from "./releaseRecorded.ts";
 export {
   groupFlow,

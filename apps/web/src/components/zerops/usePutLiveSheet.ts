@@ -145,11 +145,11 @@ export function usePutLiveSheet(groupId: string) {
   const reader = readerAt(now);
   const release = flow?.release;
   const changes = useMemo(() => {
-    const rows = releaseOfferRows(work, detail.changes, release?.repositories);
+    const rows = releaseOfferRows(work, detail.changes, release);
     return rows === undefined
       ? undefined
       : reviewRowsOf(rows, { mates, mateNames, now, ages: false });
-  }, [detail.changes, mateNames, mates, now, release?.repositories, work]);
+  }, [detail.changes, mateNames, mates, now, release, work]);
   const creates = useMemo(
     () => (recipe.tier === undefined ? undefined : putLiveServices(recipe.tier.yaml)),
     [recipe.tier],

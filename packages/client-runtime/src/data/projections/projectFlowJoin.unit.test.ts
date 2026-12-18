@@ -121,6 +121,7 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
     tiers: ["stage", "production"],
     repositories: new Map([["app", "appdev"]]),
     productionRepositories: new Map([["app", "appdev"]]),
+    productionSetups: new Map([["app", "app"]]),
     declared: new Map([["production", ["app"]]]),
   };
   const compared: MovedCommits = {

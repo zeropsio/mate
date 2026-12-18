@@ -749,9 +749,15 @@ it("RV-RECORDED: A release HQ recorded lists the changes HQ recorded for it, nev
   };
   const releases = [{ tag: "v0.1.0", history }, { tag: "v0.0.9" }];
   const listed = (tag: string, submitted?: typeof offer) =>
-    releaseSheetRows({ tag, releases, known: [], repositories: undefined, submitted, offer })?.map(
-      ({ change }) => change?.number,
-    );
+    releaseSheetRows({
+      tag,
+      releases,
+      known: [],
+      repositories: undefined,
+      setups: undefined,
+      submitted,
+      offer,
+    })?.map(({ change }) => change?.number);
   expect([listed("v0.1.0"), listed("v0.1.1"), listed("v0.0.9"), listed("v0.0.9", offer)]).toEqual([
     [3, 4, 5, 7],
     [8, 6],
