@@ -19,6 +19,7 @@ import {
 } from "./state.ts";
 import { type StepBuilder, isLive } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
+import { HELD_FOR_SEND, stoppedWorkWakeId } from "./decide.lostWork.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
 import { continueText, resentText, admitNext, dispatch, endRun, sendAgain } from "./decide.runs.ts";
 
@@ -45,6 +46,12 @@ const cutsInARow = (state: ConversationState, run: RunRecord): number => {
   return cuts;
 };
 
+/**
+ * Why nothing unfinished goes on after a restore: the backup was taken up to a day before the disk
+ * was lost, and what it holds unfinished may have been sent, run and ended since.
+ */
+export const RESTORED_FROM_BACKUP = "restored from a backup";
+
 /** Why a cut run waiting on its person's answer is not continued: their answer goes on with it. */
 export const QUESTION_WAITS = "its question waits for your answer";
 
@@ -60,6 +67,57 @@ export const continuationRefusal = (state: ConversationState, run: RunRecord): s
   return null;
 };
 
+/**
+ * A boot on a restored backup goes on with nothing: every run not ended ends cut, none is sent
+ * again or continued, and a one-time wake already due does not fire, since each may have happened
+ * after the backup was taken. The person sees each cut run and says again what still matters.
+ */
+const settleRestored = (
+  b: StepBuilder,
+  words: string | undefined,
+  restart: MateRestart | undefined,
+): void => {
+  const end = {
+    kind: "cut-by-restart",
+    continuedBy: null,
+    notContinued: RESTORED_FROM_BACKUP,
+    ...(words === undefined ? {} : { words }),
+    ...(restart === undefined ? {} : { restart }),
+  } as const;
+  const active = activeRun(b.state);
+  if (active !== undefined) endRun(b, active, end, "inferred-from-restart");
+  const queue = b.state.queue;
+  for (const id of queue) {
+    const queued = b.state.runs[id];
+    if (queued !== undefined && queued.end === null)
+      endRun(b, queued, end, "inferred-from-restart");
+  }
+  for (const wake of Object.values(b.state.wakes)) {
+    if (wake.cron === null && wake.dueAt <= b.now) {
+      b.emit({ _tag: "WakeCancelled", wakeId: wake.id, reason: RESTORED_FROM_BACKUP });
+    }
+  }
+  if (b.state.session !== null) sessionClosed(b, b.state.session.id, "restart");
+  admitNext(b);
+  // Background work the session took with it is told with the person's next message, never in a
+  // turn of its own: the note is held as a Stop's is, which nothing releases.
+  const note = b.state.wakes[deriveWakeId(b.state.conversationId, "lost-work", "note")];
+  if (note?.text != null) {
+    const held = b.state.wakes[stoppedWorkWakeId(b)];
+    b.emit({ _tag: "WakeCancelled", wakeId: note.id, reason: RESTORED_FROM_BACKUP });
+    b.emit({
+      _tag: "WakeArmed",
+      wakeId: stoppedWorkWakeId(b),
+      kind: "lost-work",
+      dueAt: HELD_FOR_SEND,
+      cron: null,
+      principal: note.principal,
+      joins: null,
+      text: held?.text == null ? note.text : `${held.text} ${note.text}`,
+    });
+  }
+};
+
 export const recovered = (
   b: StepBuilder,
   cutEffects: ReadonlyArray<EffectId>,
@@ -67,6 +125,7 @@ export const recovered = (
   words: string | undefined,
   restart: MateRestart | undefined,
   lastWords: { readonly runId: RunId; readonly tail: string } | undefined,
+  restored = false,
 ): void => {
   const record = (id: EffectId, reason: string) => {
     const effect = b.state.effects[id];
@@ -93,6 +152,7 @@ export const recovered = (
     const effect = record(id, "the server restarted before it was tried");
     if (effect?.kind === "provider.send" && effect.runId !== null) neverSent.add(effect.runId);
   }
+  if (restored) return settleRestored(b, words, restart);
   const run = activeRun(b.state);
   const crewRun = run !== undefined && crewCarriesOn(b.state);
   if (run !== undefined && run.state === "sending" && neverSent.has(run.id) && !crewRun) {

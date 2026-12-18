@@ -8,6 +8,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import { KNOWN_MIGRATION_ID, MIGRATIONS_TABLE, runMigrations } from "../Migrations.ts";
 import { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "../../engine/layer.ts";
 import { prepareDatabaseForMigrations } from "../../zerops/mateUpdateDatabase.ts";
+import { restoreOnEmptyDisk } from "../../zerops/mateBackup.ts";
 import { ServerConfig } from "../../config.ts";
 import { markLoaderReady, whileWatchdogExtends } from "../../update/UpdateCandidate.ts";
 
@@ -66,6 +67,10 @@ const makeSqlitePersistenceLive = Effect.fn("makeSqlitePersistenceLive")(functio
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
+  // An empty disk on Zerops takes its newest backup point first (zerops/mateBackup.ts).
+  yield* whileWatchdogExtends(
+    restoreOnEmptyDisk(dbPath, { main: KNOWN_MIGRATION_ID, engine: KNOWN_ENGINE_MIGRATION_ID }),
+  );
   // Both chains migrate this file once it opens; the snapshot or restore comes before either.
   yield* whileWatchdogExtends(
     prepareDatabaseForMigrations(

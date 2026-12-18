@@ -17,7 +17,10 @@
  *    session still open — is told `Recovered`, with typed platform restart evidence: what was
  *    cut is recorded, a live run ends cut by the restart, its continuation is armed when its guards
  *    pass (no newer person message, no Stop, no archive, no maintenance turn), and every open
- *    session is closed, since its process died with the server. `Recovered` only commits events
+ *    session is closed, since its process died with the server. On state restored from a backup
+ *    (`RestoredBackup`) nothing is requeued, every unfinished effect is cut, every run not ended
+ *    ends cut and none is continued, and each one-time wake already due is cancelled: the copy's
+ *    unfinished work may have gone on after it was taken. `Recovered` only commits events
  *    and outbox rows and arms wakes: the effects and wakes it leaves run once the engine opens.
  *
  * Each page of events a load folds is one unit of the boot receipt's progress (`EngineStore.load`),
@@ -48,7 +51,7 @@ import { RECOVERED_COMMAND_PREFIX } from "./domain/ids.ts";
 import { tailOf } from "./domain/state.ts";
 import { makeEffectWorker } from "./outbox/EffectWorker.ts";
 import { OwnerDomains } from "./owners.ts";
-import { RestartEvidence } from "./ports.ts";
+import { RestartEvidence, RestoredBackup } from "./ports.ts";
 import { bootFolds, type BootFolds, type FoldRead } from "./bootFolds.ts";
 import { EngineStoreError, dropOtherSnapshots } from "./store/EngineStore.ts";
 import { TurnPump } from "./pump/TurnPump.ts";
@@ -154,7 +157,25 @@ export const bootEngine = (bootId: BootId) =>
       Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })),
     );
     const reconcileAt = yield* Clock.currentTimeMillis;
-    const { deferred, ...reconciled } = yield* worker.reconcileAtBoot(restartFor, lastWordsFor);
+    const restoredBackup = yield* Effect.serviceOption(RestoredBackup);
+    const restored = Option.isSome(restoredBackup) ? yield* restoredBackup.value.read : null;
+    if (restored !== null) {
+      yield* Effect.logInfo(
+        "engine boot: state restored from a backup, nothing unfinished goes on",
+        {
+          point: restored.point,
+        },
+      );
+    }
+    const { deferred, ...reconciled } = yield* worker.reconcileAtBoot(
+      restartFor,
+      lastWordsFor,
+      restored !== null,
+    );
+    // Settled only when every conversation took it: a boot cut short settles it again.
+    if (restored !== null && deferred.length === 0 && Option.isSome(restoredBackup)) {
+      yield* restoredBackup.value.settled;
+    }
     const endedAt = yield* Clock.currentTimeMillis;
     const report = {
       bootId,

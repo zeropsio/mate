@@ -110,6 +110,19 @@ export class RestartEvidence extends Context.Service<
   }
 >()("t3/engine/ports/RestartEvidence") {}
 
+/**
+ * Whether this boot's state came back from a backup on an empty disk (`read`), and its settlement
+ * done (`settled`): a restored boot goes on with nothing that was unfinished in the copy. Optional:
+ * a server without it never restores.
+ */
+export class RestoredBackup extends Context.Service<
+  RestoredBackup,
+  {
+    readonly read: Effect.Effect<{ readonly point: string } | null>;
+    readonly settled: Effect.Effect<void>;
+  }
+>()("t3/engine/ports/RestoredBackup") {}
+
 /** Where a conversation's agent works, and how freely: what a session opens with. */
 export interface WorkspaceSetup {
   readonly cwd: string;

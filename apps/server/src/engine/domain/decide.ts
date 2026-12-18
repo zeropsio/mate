@@ -221,6 +221,7 @@ const handle = (b: StepBuilder, command: Command): void => {
         command.words,
         command.restart,
         command.lastWords,
+        command.restored === true,
       );
   }
 };

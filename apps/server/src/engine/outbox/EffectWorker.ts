@@ -312,21 +312,25 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
       conversation: ConversationId,
     ) => Effect.Effect<{ readonly runId: RunId; readonly tail: string } | undefined> = () =>
       Effect.succeed(undefined),
+    /** The state came back from a backup on an empty disk: nothing unfinished goes on. */
+    restored = false,
   ) =>
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
-      const requeued = yield* outbox.requeueReplaySafe(boot, now);
+      const why = restored ? "restored from a backup" : "the server restarted";
+      // A restored copy's work may have run since it was taken: none of it goes back to its queue.
+      const requeued = restored ? 0 : yield* outbox.requeueReplaySafe(boot, now);
       // Outcomes decided before the restart are recorded before anything is cut.
       for (let told = 0; told < 10_000; told++) {
         if (!(yield* sweepOnce(Number.POSITIVE_INFINITY))) break;
         yield* advanceBoot;
       }
-      const owners = yield* outbox.recoveryOwners(boot);
+      const owners = yield* outbox.recoveryOwners(boot, restored ? now : undefined);
       const deferred: Array<Effect.Effect<void, StepFailure | EngineStoreError>> = [];
       for (const owner of owners) {
         // Its process-bound rows are cut first, so nothing of them runs while it waits.
         for (const effect of [...owner.cut, ...owner.unstarted]) {
-          yield* outbox.close(effect, "cut", "the server restarted");
+          yield* outbox.close(effect, "cut", why);
         }
         const restart = yield* restartFor(owner.conversationId);
         const lastWords = yield* lastWordsFor(owner.conversationId);
@@ -342,6 +346,7 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
               unstartedEffects: owner.unstarted,
               ...(restart === undefined ? {} : { restart }),
               ...(lastWords === undefined ? {} : { lastWords }),
+              ...(restored ? { restored: true } : {}),
             },
           }),
         );

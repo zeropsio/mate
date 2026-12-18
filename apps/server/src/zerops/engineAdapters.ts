@@ -33,6 +33,7 @@ import {
   PicturesRefused,
   ProviderUsageFeed,
   RestartEvidence,
+  RestoredBackup,
   RunAdmission,
   RunRefused,
   TakenTasks,
@@ -44,6 +45,7 @@ import { ProviderInstances, layer as providerInstancesLayer } from "../spi/provi
 import { CrewWorkspaceDirectory } from "./crew/engine/CrewWorkspaceDirectory.ts";
 import { ZeropsCli } from "./ZeropsCli.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
+import { RESTORED_FILE } from "./mateBackup.ts";
 import { restartCause, ZeropsRestartRead } from "./ZeropsRestartRead.ts";
 import { turnPrincipalOf, ZeropsTurnAdmission } from "./ZeropsTurnAdmission.ts";
 
@@ -231,6 +233,30 @@ const zeropsWorkWhere = Layer.effect(
   Effect.map(ZeropsCli, (cli) => WorkWhere.of({ read: (leases) => cli.where(leases) })),
 );
 
+/** Whether this start placed a backup point on an empty disk (`zerops/mateBackup.ts`). */
+const zeropsRestoredBackup = Layer.effect(
+  RestoredBackup,
+  Effect.gen(function* () {
+    const config = yield* ServerConfig;
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = path.join(config.stateDir, RESTORED_FILE);
+    return RestoredBackup.of({
+      // A marker that cannot be read is still a restore: its copy's work must not go on.
+      read: Effect.gen(function* () {
+        const exists = yield* fs.exists(file).pipe(Effect.option);
+        if (exists._tag === "None" || !exists.value) return null;
+        const text = yield* fs.readFileString(file).pipe(Effect.option);
+        const point = text._tag === "Some" ? /"point":"([^"]*)"/u.exec(text.value)?.[1] : undefined;
+        return { point: point ?? "unknown" };
+      }),
+      settled: fs
+        .rename(file, path.join(config.stateDir, "backup-restored.settled.json"))
+        .pipe(Effect.ignore),
+    });
+  }),
+).pipe(Layer.provide(NodeServices.layer));
+
 const zeropsAdapters = Layer.mergeAll(
   zeropsRunAdmission,
   zeropsLeaseRelease,
@@ -243,6 +269,7 @@ const zeropsAdapters = Layer.mergeAll(
     Effect.map(ZeropsTakenTasks.make, (told) => TakenTasks.of(told)),
   ),
   zeropsWorkWhere,
+  zeropsRestoredBackup,
   Layer.effect(
     RestartEvidence,
     Effect.map(ZeropsRestartRead, (reader) =>

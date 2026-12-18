@@ -134,6 +134,8 @@ export interface EffectOutboxShape {
    */
   readonly recoveryOwners: (
     boot: BootId,
+    /** On a boot from a restored backup: also each conversation with a one-time wake due by then. */
+    restoredAt?: number,
   ) => Effect.Effect<ReadonlyArray<RecoveryOwner>, EngineStoreError>;
 }
 
@@ -326,7 +328,7 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
         Effect.map((rows) => rows.length),
         Effect.mapError(failed("requeueReplaySafe")),
       ),
-    recoveryOwners: (boot) =>
+    recoveryOwners: (boot, restoredAt) =>
       Effect.gen(function* () {
         const left = yield* sql<{
           readonly effect_id: string;
@@ -335,7 +337,7 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
           readonly attempt: number;
         }>`
           SELECT effect_id, conversation_id, state, attempt FROM engine_effect
-          WHERE class = 'process-bound'
+          WHERE (class = 'process-bound' OR ${restoredAt === undefined ? 0 : 1} = 1)
             AND (state = 'pending'
               OR (state = 'running' AND (claimed_boot IS NULL OR claimed_boot != ${boot})))
           ORDER BY rowid
@@ -358,6 +360,13 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
           return found;
         };
         for (const row of touched) owner(row.conversation_id);
+        if (restoredAt !== undefined) {
+          const due = yield* sql<{ readonly owner_conversation_id: string }>`
+            SELECT DISTINCT owner_conversation_id FROM engine_wake
+            WHERE state = 'armed' AND cron IS NULL AND due_at <= ${restoredAt}
+          `;
+          for (const row of due) owner(row.owner_conversation_id);
+        }
         for (const row of left) {
           const untried = row.state === "pending" && row.attempt === 0;
           owner(row.conversation_id)[untried ? "unstarted" : "cut"].push(row.effect_id as EffectId);

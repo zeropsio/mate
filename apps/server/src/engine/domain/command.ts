@@ -471,6 +471,11 @@ export type Command =
        * long answer's body holds only its first 16 KiB, so `lastSaid` cannot say how it ended.
        */
       readonly lastWords?: { readonly runId: RunId; readonly tail: string };
+      /**
+       * The state the server booted on came back from a backup on an empty disk: what it holds
+       * unfinished may have gone on, and ended, after the backup was taken.
+       */
+      readonly restored?: boolean;
     };
 
 export type CommandTag = Command["_tag"];

@@ -789,6 +789,52 @@ it.effect(
     }).pipe(Effect.provide(engineLayer(":memory:", handlersOf()))),
 );
 
+// witness: apps/server/src/engine/outbox/EffectWorker.ts |               ...(restored ? { restored: true } : {}), →               ...{},
+it.effect(
+  "EO-RESTORED: A message accepted before the disk was lost reaches no agent after a boot on its restored backup, and replay-safe work the copy was running is cut, not requeued; breaks: a restored Mate sends again what may have run after the backup was taken",
+  () =>
+    Effect.gen(function* () {
+      const file = tempDb("eo-restored");
+      const world = new World();
+      yield* Effect.gen(function* () {
+        const conversations = yield* Conversations;
+        const worker = yield* makeEffectWorker(newBoot());
+        yield* conversations.ask(envelope(send("first")));
+        for (let i = 0; i < 3; i++) yield* worker.runOnce; // admission, session, send
+        yield* conversations.tell(signalled("w1", 1, firstTurnEnded));
+        yield* conversations.ask(envelope(send("second")));
+        yield* worker.runOnce; // the second is admitted: its send is queued on w1
+        // Replay-safe work the lost server was running.
+        yield* enqueue(ConversationId.make("side"), [{ id: "replayable" }]);
+        yield* (yield* EffectOutbox).claim(newBoot(), 0);
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      world.crash();
+      const after = yield* Effect.gen(function* () {
+        const worker = yield* makeEffectWorker(newBoot());
+        const report = yield* worker.reconcileAtBoot(undefined, undefined, true);
+        const replayable = yield* rowState("replayable");
+        for (let i = 0; i < 6; i++) {
+          yield* fireDue(yield* Clock.currentTimeMillis);
+          yield* worker.runOnce;
+        }
+        const { state } = yield* audit(conversation);
+        return {
+          requeued: report.requeued,
+          replayable,
+          received: world.received.map((x) => x.text),
+          second: (state.runs[r(2)]?.end as { readonly notContinued?: string } | undefined)
+            ?.notContinued,
+        };
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      expect(after).toEqual({
+        requeued: 0,
+        replayable: "cut",
+        received: ["first"],
+        second: "restored from a backup",
+      });
+    }),
+);
+
 /** Runs each row as it comes due, the clock moving straight to the next due row, until none is left. */
 const runUntilIdle = Effect.gen(function* () {
   const outbox = yield* EffectOutbox;

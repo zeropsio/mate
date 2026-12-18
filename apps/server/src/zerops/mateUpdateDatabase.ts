@@ -123,14 +123,14 @@ export function databaseStep(input: {
     : { kind: "none" };
 }
 
-interface RawDatabase {
+export interface RawDatabase {
   readonly get: (sql: string) => Record<string, unknown> | undefined;
   readonly exec: (sql: string) => void;
   readonly close: () => void;
 }
 
 /** One plain connection, closed before the server's own client opens the file. */
-const openRaw = (filename: string): Promise<RawDatabase> =>
+export const openRaw = (filename: string): Promise<RawDatabase> =>
   process.versions.bun !== undefined
     ? import("bun:sqlite" as string).then((module: { Database: new (f: string) => any }) => {
         const db = new module.Database(filename);

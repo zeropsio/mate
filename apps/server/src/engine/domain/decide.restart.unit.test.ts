@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { effectId, requestId } from "@t3tools/contracts";
 import {
+  ended,
   fired,
   note,
   opened,
@@ -16,6 +17,7 @@ import {
   T,
   T0,
   turnEnded,
+  waiting,
 } from "../testing/scene.ts";
 
 const recovered = (cut: ReadonlyArray<string> = []) =>
@@ -297,3 +299,93 @@ function delivery(log: ReturnType<typeof play>["log"]) {
     )
     .at(-1);
 }
+
+const MINUTE = 60_000;
+const restoredBoot = (unstarted: ReadonlyArray<string> = []) =>
+  ({
+    command: {
+      ...recovered(),
+      unstartedEffects: unstarted.map((id) => id as never),
+      restored: true,
+    },
+    at: T0 + MINUTE,
+  }) as const;
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | for (const id of queue) { → for (const id of queue.slice(1)) {
+it("ED-RESTORED: A boot on state restored from a backup ends every run not ended cut, the live one, the queued ones and one whose send never started, and continues or sends none of them; breaks: a Mate restored on a new disk sends again work that may have run and ended after its backup was taken", () => {
+  const scene = play([...waiting, send("next"), send("third"), restoredBoot()]);
+  for (const n of [1, 2, 3]) {
+    expect(scene.state.runs[r(n)]?.end).toMatchObject({
+      kind: "cut-by-restart",
+      continuedBy: null,
+      notContinued: "restored from a backup",
+    });
+  }
+  expect(scene.state.queue).toEqual([]);
+  expect(scene.events.some((e) => e._tag === "WakeArmed")).toBe(false);
+  expect(
+    scene.effects.filter((e) => e.kind === "provider.send" || e.kind === "session.open"),
+  ).toEqual([]);
+  const unsent = play([
+    ...running,
+    turnEnded,
+    send("second"),
+    prepared(2),
+    restoredBoot([effectId(r(2), "provider.send", 1)]),
+  ]);
+  expect(unsent.state.runs[r(2)]?.end).toMatchObject({ notContinued: "restored from a backup" });
+  expect(unsent.effects.filter((e) => e.kind === "session.open")).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | if (wake.cron === null && wake.dueAt <= b.now) { → if (wake.cron === null) {
+it("ED-RESTOREDWAKE: A boot on restored state cancels each one-time wake already due and keeps a later one and a schedule; breaks: a reminder that fired after the backup was taken fires a second time on the new disk", () => {
+  const due = {
+    _tag: "ArmWake",
+    kind: "draft-merged",
+    key: "due",
+    dueAt: T0,
+    text: "due",
+  } as const;
+  const later = { ...due, key: "later", dueAt: T0 + 60 * MINUTE } as const;
+  const daily = { _tag: "ArmWake", kind: "standup", key: "daily", cron: "0 9 * * *" } as const;
+  const scene = play([due, later, daily, restoredBoot()]);
+  const cancelled = scene.events.filter((e) => e._tag === "WakeCancelled");
+  expect(cancelled).toHaveLength(1);
+  expect(Object.values(scene.state.wakes).map((w) => w.dueAt)).toContain(T0 + 60 * MINUTE);
+  expect(Object.values(scene.state.wakes).some((w) => w.cron !== null)).toBe(true);
+  expect(Object.values(scene.state.wakes).some((w) => w.dueAt === T0 && w.cron === null)).toBe(
+    false,
+  );
+});
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | if (note?.text != null) { → if (note?.text === undefined) {
+it("ED-RESTOREDWORK: Background work lost with the restored session wakes no turn of its own and reaches the agent with the person's next message; breaks: a Mate restored on a new disk starts a turn by itself to tell the agent of work it lost", () => {
+  const sleeping = signal({
+    kind: "work-upserted",
+    work: "w1",
+    origin: T(1),
+    workKind: "shell",
+    status: "running",
+    title: "sleep 420",
+  });
+  const restored = play([...running, sleeping, ended(1), restoredBoot()]);
+  const lost = Object.values(restored.state.wakes).filter((w) => w.kind === "lost-work");
+  expect(lost).toHaveLength(1);
+  expect(lost.every((w) => w.dueAt === Number.MAX_SAFE_INTEGER)).toBe(true);
+  expect(restored.state.runs[r(2)]).toBeUndefined();
+  const next = play([
+    ...running,
+    sleeping,
+    ended(1),
+    restoredBoot(),
+    send("next"),
+    prepared(2),
+    opened(2),
+  ]);
+  const texts = next.effects.flatMap((e) =>
+    e.kind === "provider.send" ? [(e.payload as { text: string }).text] : [],
+  );
+  expect(texts).toEqual([
+    expect.stringMatching(/“sleep 420” was stopped by a restart before it reported\.\n\nnext$/),
+  ]);
+});

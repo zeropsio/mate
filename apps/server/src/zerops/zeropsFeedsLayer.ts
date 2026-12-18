@@ -22,7 +22,8 @@ import * as ZeropsThreadLifecycle from "../persistence/ZeropsThreadLifecycle.ts"
 import { layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { conversationOfThread, MateEngine } from "../engine/MateEngine.ts";
-import { engineLayer, prefoldEngine } from "../engine/layer.ts";
+import { ENGINE_MIGRATIONS_TABLE, engineLayer, prefoldEngine } from "../engine/layer.ts";
+import { MIGRATIONS_TABLE } from "../persistence/Migrations.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
@@ -75,6 +76,7 @@ import * as ZeropsTaskLedgerModule from "./ZeropsTaskLedger.ts";
 import * as ZeropsTasksModule from "./ZeropsTasks.ts";
 import * as ZeropsMateMessagesModule from "./ZeropsMateMessages.ts";
 import * as ZeropsTurnAdmissionModule from "./ZeropsTurnAdmission.ts";
+import { mateBackupLayer } from "./mateBackup.ts";
 
 /**
  * The Mate's own project feed, with the project key it reads Zerops with: read by the Mate in a
@@ -369,6 +371,8 @@ const ZeropsLifecycleLive = Layer.unwrap(
 
 const liveLayer = Layer.mergeAll(
   ZeropsLifecycleLive,
+  // The Mate's daily backup into its project's bucket (zerops/mateBackup.ts).
+  mateBackupLayer({ main: MIGRATIONS_TABLE, engine: ENGINE_MIGRATIONS_TABLE }),
   // `ZeropsProjectSigners` is merged rather than hidden: the agent-auth feed
   // reads who signed each agent in for its snapshot, and the turn gate below
   // asks the same service before it lets a turn start (D6). Both go by the

@@ -14,6 +14,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/zerops/hqLink/hqLink.unit.test.ts": [],
   "apps/server/src/zerops/keptFile.unit.test.ts": [],
   "apps/server/src/zerops/loaderUpdateView.unit.test.ts": [],
+  "apps/server/src/zerops/mateBackup.unit.test.ts": [],
   "apps/server/src/zerops/zcp/zcpPictures.unit.test.ts": [],
   "apps/server/src/zerops/zcp/zcpStatus.unit.test.ts": [],
   "packages/client-runtime/src/data/adapters/hq.unit.test.ts": ["scripts/data-paths-ledger.json"],
