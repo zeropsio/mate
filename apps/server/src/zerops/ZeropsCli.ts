@@ -205,7 +205,9 @@ const ZcpInventory = Schema.Struct({
   ),
 });
 export type ZcpInventory = typeof ZcpInventory.Type;
-const decodeInventory = Schema.decodeUnknownOption(Schema.fromJsonString(ZcpInventory));
+const decodeInventory = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Union([ZcpInventory, Schema.Struct({ error: Schema.String })])),
+);
 
 /** Withdrawal belongs to the conversation, before it invokes zcp. */
 type CliReleaseResult = Exclude<LeaseReleaseResult, { readonly outcome: "withdrawn" }>;
@@ -657,10 +659,15 @@ export const make = (options: ZeropsCliOptions) =>
         return undefined;
       }
       const { code, stdout } = result.success;
-      const answer =
-        code === 0 ? decodeInventory(stdout.trimEnd().split("\n").at(-1) ?? "") : Option.none();
-      if (Option.isNone(answer)) {
-        yield* Effect.logWarning("zcp inventory gave no observation", { code });
+      // zcp answers a failed read with its reason on the last line and exit 1.
+      const answer = decodeInventory(stdout.trimEnd().split("\n").at(-1) ?? "");
+      if (code !== 0 || Option.isNone(answer) || "error" in answer.value) {
+        yield* Effect.logWarning("zcp inventory gave no observation", {
+          code,
+          ...(Option.isSome(answer) && "error" in answer.value
+            ? { error: answer.value.error }
+            : {}),
+        });
         return undefined;
       }
       return answer.value;

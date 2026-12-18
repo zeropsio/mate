@@ -89,6 +89,37 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/ZeropsCli.ts | { error: answer.value.error } → {}
+it.effect(
+  "HL-INVENTORY-REASON: An inventory zcp could not read gives no observation and writes zcp's reason to the container's log; breaks: a Mate whose inventory never reaches HQ logs only an exit code",
+  () => {
+    const logged: Array<string> = [];
+    const logger = Logger.make(({ message }) => void logged.push(JSON.stringify(message)));
+    return Effect.gen(function* () {
+      const cli = yield* makeZeropsCli({ command: "zcp", baseArgs: [], cwd: "/fixture" });
+      expect(yield* cli.inventory).toBeUndefined();
+      expect(logged.some((line) => line.includes("inventory: list repositories: denied"))).toBe(
+        true,
+      );
+    }).pipe(
+      Effect.provideService(ProcessRunner, {
+        run: () =>
+          Effect.succeed({
+            code: ChildProcessSpawner.ExitCode(1),
+            stdout: `${JSON.stringify({ error: "inventory: list repositories: denied" })}\n`,
+            stderr: "",
+            timedOut: false,
+            stdoutTruncated: false,
+            stderrTruncated: false,
+            stdoutInvalidUtf8: false,
+            stderrInvalidUtf8: false,
+          }),
+      }),
+      Effect.provide(Logger.layer([logger], { mergeWithExisting: false })),
+    );
+  },
+);
+
 type Sent = { readonly type: string } & Readonly<Record<string, unknown>>;
 
 /** A `values` frame's members, in the order the Mate writes them. */
