@@ -143,7 +143,13 @@ export function releaseFollows(input: {
   readonly ticking: boolean;
 } {
   const pinned = input.press.kind === "refused" ? undefined : input.held?.tag;
-  const tag = input.made ?? pinned ?? input.inFlight ?? input.suggestion;
+  // A release whose deploy HQ already says failed is no longer on its way, whatever rollout read
+  // still names it: a review opened afresh is the next release's, and that one keeps its own door.
+  const onItsWay =
+    input.releases.find((entry) => entry.tag === input.inFlight)?.standing === "deploy-failed"
+      ? undefined
+      : input.inFlight;
+  const tag = input.made ?? pinned ?? onItsWay ?? input.suggestion;
   const tagged = input.releases.find((entry) => entry.tag === tag);
   const releasing =
     input.press.kind === "running" ||

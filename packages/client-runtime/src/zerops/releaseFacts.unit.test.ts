@@ -116,6 +116,23 @@ it("ZV-ONITSWAY: A release on its way that this review did not press, opened fro
   ).toBe("releasing");
 });
 
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | const tag = input.made ?? pinned ?? onItsWay ?? input.suggestion; → const tag = input.made ?? pinned ?? input.inFlight ?? input.suggestion;
+it("ZV-FAILEDNOTONWAY: A review opened afresh while a rollout read still names a release whose deploy failed is the next release's offer; breaks: a Mate's v0.1.1 proposal's Review release opens the failed v0.1.0", () => {
+  const follows = releaseFollows({
+    made: undefined,
+    held: undefined,
+    press: { kind: "idle" },
+    inFlight: "v0.1.0",
+    stalled: undefined,
+    suggestion: "v0.1.1",
+    releases: [row("v0.1.0", "deploy-failed")],
+  });
+  expect({ tag: follows.tag, releasing: follows.releasing }).toEqual({
+    tag: "v0.1.1",
+    releasing: false,
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | [entries.length === 1 ? reason : `${service}: ${reason}`] → [reason]
 it("ZV584: A release whose deploys failed says each failed service's reason as its production rollout recorded it, whatever job the service ran since; breaks: Production says the release didn't go live with no Zerops error", () => {
   const sha = "b".repeat(40);
