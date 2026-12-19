@@ -30,6 +30,7 @@ import {
 } from "../../../zerops/changeSites.ts";
 import {
   mainPreviewReport,
+  mainPreviewBehindBy,
   mainPreviewStanding,
   mergedMainStanding,
   type MergedMainStanding,
@@ -590,6 +591,8 @@ export interface MateMainPreviewRead {
   readonly sites: ChangeSites | undefined;
   /** HQ offers this reader the Update of its stage (`stage.may`). */
   readonly mayUpdate: boolean;
+  /** Behind main: the merged changes it lacks (`mainPreviewBehindBy`); none where not counted. */
+  readonly behindBy?: number | undefined;
 }
 
 /**
@@ -616,17 +619,27 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
         sites: undefined,
         mayUpdate,
       };
+    const behindRepos = stageBehindRepos(main.stage);
+    const standing = mainPreviewStanding({
+      reading: false,
+      runs: main.part.runs,
+      behind: behindRepos.length > 0,
+      failure: main.part.failure,
+      builds: mainPreviewBuilds(main.runs),
+    });
     return {
       name,
-      standing: mainPreviewStanding({
-        reading: false,
-        runs: main.part.runs,
-        behind: stageBehindRepos(main.stage).length > 0,
-        failure: main.part.failure,
-        builds: mainPreviewBuilds(main.runs),
-      }),
+      standing,
       sites: main.part.sites,
       mayUpdate,
+      behindBy:
+        standing === "behind"
+          ? mainPreviewBehindBy(
+              behindRepos,
+              main.runs,
+              read.derived(hqAppDetail, { orgId, appId }).changes,
+            )
+          : undefined,
     };
   },
   equals: sameValue,

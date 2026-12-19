@@ -1,4 +1,5 @@
-import type { HqRun, RepoListEntry } from "@t3tools/shared/hqChanges";
+import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import type { HqChange, HqRun, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqMateStage } from "@t3tools/shared/hqStream";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 
@@ -110,6 +111,26 @@ const HELD: HqMateStage = {
   ],
 };
 
+/** Lark's merged changes: #3 is what its held stage runs, #4 and #5 came after (Behind main · 2). */
+const landed = (number: number, mergedAt: string, title: string, sha: string): HqChange => ({
+  ...automaticChangeRecords.merged,
+  appId: MATE_LINKS.groupId,
+  mateProjectId: MATE_LINKS.mateProjectId,
+  number,
+  title,
+  mergedAt,
+  repos: ["app", "api"].map((name) => ({
+    ...automaticChangeRecords.merged.repos[0]!,
+    repo: name,
+    mergedSha: sha,
+  })),
+});
+const CHANGES: ReadonlyArray<HqChange> = [
+  landed(3, "2026-12-13T08:00:00Z", "Add a cart", OLDER),
+  landed(4, "2026-12-13T08:20:00Z", "Show plant care", "c".repeat(40)),
+  landed(5, "2026-12-13T08:40:00Z", "Pay by card", MAIN),
+];
+
 const evidence = (runs: ReadonlyArray<HqRun>, stage: HqMateStage | undefined): FlowEvidence => {
   const placement = matePlacement(MATE_LINKS.groupId, MATE_LINKS.mateProjectId, MATE_LINKS.name);
   return projectEvidence({
@@ -166,6 +187,12 @@ const evidence = (runs: ReadonlyArray<HqRun>, stage: HqMateStage | undefined): F
           id: `${MATE_LINKS.groupId}/repos`,
           revision: hqRevision,
           value: { kind: "repos", value: PARTS.map(repo) },
+        },
+        {
+          family: "hqAppDetail",
+          id: `${MATE_LINKS.groupId}/changes`,
+          revision: hqRevision,
+          value: { kind: "changes", value: stage === undefined ? [] : CHANGES, unread: 0 },
         },
       ]),
       projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-work:${MATE_LINKS.groupId}`, [

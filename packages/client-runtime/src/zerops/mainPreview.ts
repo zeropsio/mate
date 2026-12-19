@@ -62,6 +62,50 @@ export function mainPreviewStanding(facts: MainPreviewFacts): MainPreviewStandin
   return "current";
 }
 
+/** A change as `mainPreviewBehindBy` counts it: its number, when it merged, its merge in each repository. */
+export interface BehindByChange {
+  readonly number: number;
+  readonly mergedAt: string | null;
+  readonly repos: ReadonlyArray<{
+    readonly repo: string;
+    readonly mergedSha?: string | null | undefined;
+  }>;
+}
+
+/**
+ * How many merged changes a held main preview lacks (Behind main · N): in each repository HQ holds
+ * behind, the changes merged after the one whose merge its main run serves (zcp names that commit,
+ * `HqRun.commit`). None where a behind repository has no main run naming a commit, where that
+ * commit is no change's merge (main as born, a push of its own), or where nothing is counted:
+ * Behind main then stands without a number rather than a guessed one.
+ */
+export function mainPreviewBehindBy(
+  behindRepos: ReadonlyArray<string>,
+  runs: ReadonlyArray<Pick<HqRun, "slot" | "repo" | "commit">> | undefined,
+  changes: ReadonlyArray<BehindByChange> | undefined,
+): number | undefined {
+  if (behindRepos.length === 0 || changes === undefined) return undefined;
+  const lacking = new Set<number>();
+  for (const repo of behindRepos) {
+    const commit = (runs ?? []).find((run) => run.slot === "main" && run.repo === repo)?.commit;
+    if (commit === null || commit === undefined) return undefined;
+    const mergedInto = changes.filter(
+      (change) =>
+        change.mergedAt !== null &&
+        change.repos.some((landed) => landed.repo === repo && typeof landed.mergedSha === "string"),
+    );
+    const served = mergedInto.find((change) =>
+      change.repos.some((landed) => landed.repo === repo && landed.mergedSha === commit),
+    );
+    if (served?.mergedAt === null || served === undefined) return undefined;
+    const since = Date.parse(served.mergedAt);
+    for (const change of mergedInto)
+      if (change.mergedAt !== null && Date.parse(change.mergedAt) > since)
+        lacking.add(change.number);
+  }
+  return lacking.size === 0 ? undefined : lacking.size;
+}
+
 /** A Mate's main preview in words, wherever it stands: its card's pop, its page, its changes. */
 export const MAIN_PREVIEW_WORDS = {
   /** The pop's title. */
@@ -72,6 +116,9 @@ export const MAIN_PREVIEW_WORDS = {
   is: (mate: string) => `${mate}'s copy of the app, with everything merged so far.`,
   current: "Up to date",
   behind: "Behind main",
+  /** Behind main with the merged changes it lacks (`mainPreviewBehindBy`). */
+  behindBy: (count: number) =>
+    `Behind main · ${String(count)} ${count === 1 ? "change" : "changes"} since`,
   update: "Update",
   updating: "Updating",
   /** Nothing merged yet, so nothing of it runs. */

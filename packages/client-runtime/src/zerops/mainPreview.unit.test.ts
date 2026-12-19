@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
 import {
+  mainPreviewBehindBy,
   mainPreviewFailure,
   mainPreviewReport,
   mainPreviewStanding,
@@ -118,4 +119,29 @@ it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview sta
     "Behind main",
     undefined,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |       if (change.mergedAt !== null && Date.parse(change.mergedAt) > since) lacking.add(change.number); →       if (change.mergedAt !== null) lacking.add(change.number);
+it("ZV-MAINBEHINDBY: A held main preview counts the changes merged after the one whose merge its main run serves, across the repositories HQ holds behind, each change once; a run naming no commit or a commit that is no change's merge gives no count; breaks: Behind main · N counts changes the preview already runs", () => {
+  const merged = (number: number, at: string, ...repos: Array<[string, string]>) => ({
+    number,
+    mergedAt: at,
+    repos: repos.map(([repo, mergedSha]) => ({ repo, mergedSha })),
+  });
+  const changes = [
+    merged(6, "2026-12-19T19:26:40Z", ["app", "a6"]),
+    merged(7, "2026-12-19T19:31:45Z", ["app", "a7"]),
+    merged(8, "2026-12-19T19:40:00Z", ["app", "a8"], ["api", "p8"]),
+    merged(5, "2026-12-19T18:00:00Z", ["api", "p5"]),
+    { number: 9, mergedAt: null, repos: [{ repo: "app", mergedSha: null }] },
+  ];
+  const main = (repo: string, commit: string | null) => ({ slot: "main" as const, repo, commit });
+  expect([
+    mainPreviewBehindBy(["app"], [main("app", "a6")], changes),
+    mainPreviewBehindBy(["app", "api"], [main("app", "a6"), main("api", "p5")], changes),
+    mainPreviewBehindBy(["app"], [main("app", "a8")], changes),
+    mainPreviewBehindBy(["app"], [main("app", null)], changes),
+    mainPreviewBehindBy(["app"], [main("app", "born")], changes),
+    mainPreviewBehindBy([], [main("app", "a6")], changes),
+  ]).toEqual([2, 2, undefined, undefined, undefined, undefined]);
 });

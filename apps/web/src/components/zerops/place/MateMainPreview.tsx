@@ -64,7 +64,9 @@ function MainPreviewState({
     <span className="flex min-w-0 items-center gap-3">
       <Text variant="meta">
         <Badge dot tone="warning">
-          {MAIN_PREVIEW_WORDS.behind}
+          {read.behindBy === undefined
+            ? MAIN_PREVIEW_WORDS.behind
+            : MAIN_PREVIEW_WORDS.behindBy(read.behindBy)}
         </Badge>
       </Text>
       {read.mayUpdate ? (
