@@ -40,12 +40,24 @@ function useAddressOpening(address: AddressToOpen): (() => void) | null {
   };
 }
 
-/** A new tab's tip: what the press does, and the exact address it opens (decision 4: the URL lives here). */
+/**
+ * An address as every tooltip prints it, under what the tooltip says first: whole, in the
+ * tooltip's own ink (the mono face already sets it apart), never a fainter copy in one of them.
+ */
+export function TipAddress({ url }: { readonly url: string }) {
+  return (
+    <span className="font-normal">
+      <RealName>{url}</RealName>
+    </span>
+  );
+}
+
+/** A new tab's tip: what the press does, and the exact address it opens (`TipAddress`). */
 export function NewTabTip({ url }: { readonly url: string }) {
   return (
     <span className="grid gap-0.5">
       <span>{ADDRESS_LINK_WORDS.window}</span>
-      <span className="break-all font-mono text-muted-foreground">{url}</span>
+      <TipAddress url={url} />
     </span>
   );
 }

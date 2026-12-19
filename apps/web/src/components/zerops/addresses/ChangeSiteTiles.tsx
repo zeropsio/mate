@@ -14,7 +14,6 @@ import { Dot } from "~/components/ui/dot";
 import { Meter } from "~/components/ui/meter";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { formatElapsed, progressFraction } from "~/components/ui/progress.logic";
-import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
@@ -25,7 +24,7 @@ import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
-import { ADDRESS_LINK_WORDS, AddressLine, AddressTile } from "./AddressLink";
+import { ADDRESS_LINK_WORDS, AddressLine, AddressTile, TipAddress } from "./AddressLink";
 import { type CopyStartView, PART_MARK, partTileWords } from "./partMark.logic";
 import { ADDRESS_CAP, foldTiles, TILE_CAP } from "./tileRow.logic";
 import { useCopyStart } from "../mateBrowser/usePreviewWake";
@@ -208,10 +207,7 @@ function SiteTile({
         address === undefined ? undefined : (
           <>
             <PartWords part={part} />
-            {/* In the tooltip's own ink: the mono face already sets it apart. */}
-            <span className="font-normal">
-              <RealName>{address.url}</RealName>
-            </span>
+            <TipAddress url={address.url} />
           </>
         )
       }
