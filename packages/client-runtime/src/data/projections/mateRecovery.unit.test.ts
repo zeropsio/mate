@@ -5,9 +5,8 @@ import { expect, it } from "vite-plus/test";
 import type { HqBirth } from "../../zerops/hq/client.ts";
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
-import { mateSummaryKeyOf } from "../families/hqMate.ts";
-import { mateHealthFamily } from "../families/mateHealth.ts";
-import { scopeOf } from "../families/spec.ts";
+import { hqMateDetailScope } from "../families/hqMateDetail.ts";
+import { mateSummaryHealthOf } from "../families/hqNavigation.ts";
 import { emptyAccount, linkKeys, type AccountState, type StreamKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
@@ -127,14 +126,14 @@ const diskHealth: MateHealth = {
     unavailable: [],
   },
 };
-const relayedHealth = scopeOf(mateHealthFamily, ORG);
+const relayedHealth = hqMateDetailScope(ORG, "p");
 const stream = (key: StreamKey, event: StreamEvent): AccountInput => ({
   kind: "stream",
   key,
   now: 0,
   event,
 });
-/** HQ relays the Mate's health in its summary on navigation, live or as it stored it. */
+/** HQ relays the Mate's health in its summary on its `mate-detail`, live or as it stored it. */
 const healthRelayed = (healthState: "live" | "stored"): AccountInput => ({
   kind: "delivery",
   via: "hq-stream",
@@ -142,11 +141,14 @@ const healthRelayed = (healthState: "live" | "stored"): AccountInput => ({
   reset: true,
   rows: [
     {
-      family: "mateHealth",
+      family: "hqMateDetail",
       id: "p",
       revision: { kind: "hq", incarnation: "scope", revision: healthState === "live" ? 1 : 2 },
-      value: mateHealthFamily.hq!.decode(
-        {
+      value: {
+        parts: { everSignedIn: {} },
+        inventory: { work: null },
+        stage: null,
+        health: mateSummaryHealthOf({
           identity: {},
           main: null,
           threads: null,
@@ -162,16 +164,15 @@ const healthRelayed = (healthState: "live" | "stored"): AccountInput => ({
           healthState,
           attention: null,
           attentionState: "none",
-        },
-        mateSummaryKeyOf("p"),
-      ),
+        }),
+      },
     } as Row,
   ],
   removals: [],
 });
 
 // witness: packages/client-runtime/src/data/projections/mateRecovery.ts | !live && health?.evidence.status === "strained" && health.evidence.resources.includes("disk"); → false;
-it("PJ-DISKHEALTH: A Mate HQ no longer hears is said to have a full disk from its own last health on navigation, and one HQ hears is not (its health banner says it); breaks: every open reads Zerops usage to say a disk is full", () => {
+it("PJ-DISKHEALTH: A Mate HQ no longer hears is said to have a full disk from its own last health in its detail, and one HQ hears is not (its health banner says it); breaks: every open reads Zerops usage to say a disk is full", () => {
   const opened = (healthState: "live" | "stored"): AccountState =>
     [
       stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),

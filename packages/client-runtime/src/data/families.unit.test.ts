@@ -15,10 +15,13 @@ import { gitRemote } from "./__fixtures__/hqWire.ts";
 import { recordedValue } from "./__fixtures__/recorded.ts";
 import { detailScopeOf, zeropsNavigation } from "./demand.ts";
 import { hqAppDetailFamily } from "./families/hqAppDetail.ts";
-import { hqAppChangesFamily, hqStructureFamily } from "./families/hqNavigation.ts";
+import {
+  hqAppChangesFamily,
+  hqStructureFamily,
+  mateSummaryHealthOf,
+} from "./families/hqNavigation.ts";
 import { hqMateFamily, mateSummaryKeyOf } from "./families/hqMate.ts";
 import { mateAttentionFamily } from "./families/mateAttention.ts";
-import { mateHealthFamily } from "./families/mateHealth.ts";
 import { assetUrlExpired } from "./families/mateWorkspace.ts";
 import { processFamily } from "./families/process.ts";
 import { projectFamily, projectsScope } from "./families/project.ts";
@@ -592,7 +595,7 @@ const readSummary = (raw: unknown) => {
   return {
     mate: hqMateFamily.hq!.decode(raw, key),
     attention: mateAttentionFamily.hq!.decode(raw, key),
-    health: mateHealthFamily.hq!.decode(raw, key),
+    health: mateSummaryHealthOf(raw),
   };
 };
 

@@ -540,15 +540,12 @@ export type HqMateStage = typeof HqMateStage.Type;
 /**
  * A Mate's stage as navigation names it: from wire 10 only what its menu presses read (`follows`,
  * `may`, `behind`: whether one of its repositories is behind main); its repositories and who set it
- * are in its `mate-detail`. An HQ before wire 10 sends it whole.
+ * are in its `mate-detail`.
  */
 export const HqNavigationMateStage = Schema.Struct({
   follows: Schema.Boolean,
-  setBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  setAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   may: Schema.Array(Schema.String),
-  repos: Schema.optionalKey(HqMateStage.fields.repos),
-  behind: Schema.optionalKey(Schema.Boolean),
+  behind: Schema.Boolean,
 });
 export type HqNavigationMateStage = typeof HqNavigationMateStage.Type;
 
@@ -831,14 +828,9 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   head: Schema.NullOr(Schema.String),
   suggestion: Schema.String,
   summary: Schema.Struct({
-    /**
-     * Titles of the carried changes; from wire 10 in the application's `app-detail`
-     * (`releaseSummary`), absent here.
-     */
-    subjects: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(20))),
+    // Its titles are in the application's `app-detail` (`releaseSummary`).
     changeCount: Schema.Int,
     total: Schema.Int,
-    more: Schema.optionalKey(Schema.Int),
     atLeast: Schema.Boolean,
   }),
   /**

@@ -114,9 +114,9 @@ export function stageMenuOffers(
   });
   const entries: MateMenuAction[] = [];
   if (stage.may.includes("update")) {
-    // Navigation says it in one word from wire 10; before, by its repositories.
-    const behind = stage.behind ?? stage.repos?.some((repo) => repo.behind) ?? false;
-    entries.push(offer("update", behind ? STAGE_MENU_WORDS.updateBehind : STAGE_MENU_WORDS.update));
+    entries.push(
+      offer("update", stage.behind ? STAGE_MENU_WORDS.updateBehind : STAGE_MENU_WORDS.update),
+    );
   }
   if (stage.may.includes("follow")) entries.push(offer("follow", STAGE_MENU_WORDS.follow));
   if (stage.may.includes("hold"))

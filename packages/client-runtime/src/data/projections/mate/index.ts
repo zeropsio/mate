@@ -643,23 +643,17 @@ export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefine
 };
 
 /**
- * A Mate's stage (`HqMateStage`): its `mate-detail`'s from wire 10, else navigation's while it still
- * names the repositories (before wire 10); none while neither is read or from an HQ that names none,
- * where its main's previews follow main as before.
+ * A Mate's stage (`HqMateStage`) as its `mate-detail` carries it; none while that is unread or
+ * from an HQ that names none, where its main's previews follow main as before.
  */
 export const mateStageOf: Projection<{ readonly projectId: string }, StageHold | undefined> = {
   name: "mateStageOf",
   keyOf: ({ projectId }) => projectId,
   derive: (read, { projectId }) => {
     const detail = read.fact("hqMateDetail", projectId);
-    if (detail.kind === "known" && detail.value.stage !== null) {
-      const { follows, repos } = detail.value.stage;
-      return { follows, repos };
-    }
-    const placement = read.fact("placement", projectId);
-    if (placement.kind !== "known") return undefined;
-    const stage = placement.value.mate?.stage;
-    return stage?.repos === undefined ? undefined : { follows: stage.follows, repos: stage.repos };
+    if (detail.kind !== "known" || detail.value.stage === null) return undefined;
+    const { follows, repos } = detail.value.stage;
+    return { follows, repos };
   },
   equals: sameValue,
 };

@@ -104,7 +104,20 @@ function evidence(
           family: "mateParts",
           id: WREN,
           revision: hqRevision,
-          value: { everSignedIn: {}, runs: { at: minutesAgo(1), runs } },
+          value: { everSignedIn: {} },
+        },
+      ]),
+      projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mate-detail:${WREN}/${SHOP}`, [
+        {
+          family: "hqMateDetail",
+          id: WREN,
+          revision: hqRevision,
+          value: {
+            parts: { everSignedIn: {}, runs: { at: minutesAgo(1), runs } },
+            inventory: { work: null },
+            health: null,
+            stage: null,
+          },
         },
       ]),
       projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-detail:${SHOP}`, [

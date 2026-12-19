@@ -246,7 +246,7 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
       shop: {
         head: GROUP,
         suggestion: "v0.1.0",
-        summary: { subjects: ["Ship it"], total: 1, changeCount: 1, more: 0, atLeast: false },
+        summary: { total: 1, changeCount: 1, atLeast: false },
         gate: { allow: true },
         releaseTarget: ATTACHMENT,
         inFlight: null,

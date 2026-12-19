@@ -98,7 +98,6 @@ import { hqProtocolFamily } from "./hqProtocol.ts";
 import { hqPictureFamily } from "./hqPicture.ts";
 import { hqMateFamily } from "./hqMate.ts";
 import { hqMateReportFamily } from "./hqMateReport.ts";
-import { mateHealthFamily } from "./mateHealth.ts";
 import { mateAttentionFamily } from "./mateAttention.ts";
 import { organizationBalanceFamily } from "./organizationBalance.ts";
 import { clientStatusFamily } from "./clientStatus.ts";
@@ -232,7 +231,6 @@ export const FAMILIES = defineFamilies([
   hqMateReportFamily,
   serviceFamily,
   mateAttentionFamily,
-  mateHealthFamily,
   hqDiscussionFamily,
   usageFamily,
   usageHistoryFamily,

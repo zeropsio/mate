@@ -11,6 +11,11 @@ import * as Schema from "effect/Schema";
 import type { HqStructure } from "../../zerops/hq/client.ts";
 import { readNavigationEnvironments } from "../../zerops/hq/environments.ts";
 import { hqMateFamily, hqMatesScope } from "../families/hqMate.ts";
+import {
+  hqMateDetailFamily,
+  hqMateDetailScope,
+  mateDetailOwner,
+} from "../families/hqMateDetail.ts";
 import { mateAttentionFamily } from "../families/mateAttention.ts";
 import { scopeOf } from "../families/spec.ts";
 import {
@@ -182,16 +187,24 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
   });
-  // Each placed Mate's own parts: nobody signed in, what runs for it where the seed says.
-  const partsOf = (
-    projectId: string,
-    mate: NonNullable<HqStructure["ungrouped"][number]["mate"]>,
-  ): Row => ({
+  // Each placed Mate's own parts on navigation: nobody signed in. What runs for it is its detail's.
+  const partsOf = (projectId: string): Row => ({
     family: matePartsFamily.family,
     id: projectId,
     revision,
-    value: { everSignedIn: {}, ...(mate.runs === undefined ? {} : { runs: mate.runs }) },
+    value: { everSignedIn: {} },
   });
+  // Each Mate whose runs the seed says, as its `mate-detail` carries them (wire 8).
+  const detailed = [
+    ...(structure?.apps ?? []).flatMap((app) =>
+      app.projects.map((project) => ({ project, appId: app.id as string | undefined })),
+    ),
+    ...(structure?.ungrouped ?? []).map((project) => ({ project, appId: undefined })),
+  ].flatMap(({ project, appId }) =>
+    project.mate?.runs == null
+      ? []
+      : [{ projectId: project.projectId, appId, runs: project.mate.runs }],
+  );
   const rows: Row[] = [
     {
       family: "hqOrganization",
@@ -304,7 +317,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         },
       })),
       ...app.projects.flatMap((project) =>
-        project.mate == null ? [] : [partsOf(project.projectId, project.mate)],
+        project.mate == null ? [] : [partsOf(project.projectId)],
       ),
     ]),
     ...(structure?.ungrouped ?? []).map((project): Row => ({
@@ -321,7 +334,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         ...(project.operation === undefined ? {} : { operation: project.operation }),
       },
     })),
-    ...(structure?.ungrouped ?? []).map((project) => partsOf(project.projectId, project.mate)),
+    ...(structure?.ungrouped ?? []).map((project) => partsOf(project.projectId)),
     ...Object.entries(seed.mates ?? {}).flatMap(([projectId, { presence, ...overview }]): Row[] => {
       const attention = seed.attention?.[projectId];
       return [
@@ -355,6 +368,37 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
   store.dispatch({ kind: "hq-ready", scopes: navigationScopes });
   if (seed.people !== undefined) seedMembers(store, orgId, seed.people);
   for (const scope of opening) event(scope, { kind: "baseline-committed" });
+  for (const { projectId, appId, runs } of detailed) {
+    const scope = hqMateDetailScope(orgId, mateDetailOwner(projectId, appId));
+    if (!live(scope)) {
+      event(scope, { kind: "demand", demanded: true });
+      event(scope, { kind: "attempt" });
+      event(scope, { kind: "handshake" });
+    }
+    const detail = generations([scope]);
+    store.dispatch({
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: detail,
+      reset: true,
+      rows: [
+        {
+          family: hqMateDetailFamily.family,
+          id: projectId,
+          revision,
+          value: {
+            parts: { everSignedIn: {}, runs },
+            inventory: { work: null },
+            health: null,
+            stage: null,
+          },
+        },
+      ],
+      removals: [],
+    });
+    store.dispatch({ kind: "hq-ready", scopes: detail });
+    event(scope, { kind: "baseline-committed" });
+  }
   if (seed.live === false) {
     event(linkKeys.hq(orgId), {
       kind: "fault",

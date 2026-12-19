@@ -230,7 +230,7 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
             releaseOffer: {
               head: "a".repeat(40),
               suggestion: "v1.2.5",
-              summary: { subjects: [], total: 0, changeCount: 0, more: 0, atLeast: false },
+              summary: { total: 0, changeCount: 0, atLeast: false },
               gate: ended ? { allow: true } : { allow: false, reason: "Releasing v1.2.4…" },
               inFlight: ended ? null : "v1.2.4",
             },
@@ -330,7 +330,7 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
           releaseOffer: {
             head: "a".repeat(40),
             suggestion: "v1.2.5",
-            summary: { subjects: [], total: 0, changeCount: 0, more: 0, atLeast: false },
+            summary: { total: 0, changeCount: 0, atLeast: false },
             gate: { allow: true },
             inFlight: null,
           },
@@ -369,7 +369,7 @@ it("PJ173: A flow read without planning a release carries HQ's answer to whether
       releaser: { allow: true },
       head: SHA,
       suggestion: "v1.2.4",
-      summary: { subjects: [], total: 0, changeCount: 0, more: 0, atLeast: false },
+      summary: { total: 0, changeCount: 0, atLeast: false },
       inFlight: null,
     },
   });
@@ -408,7 +408,7 @@ it("PJ374: An application's releases read that leaves its release offer unsaid k
     releaser: { allow: true },
     head: change.repos[0]!.mergedSha,
     suggestion: "v0.1.1",
-    summary: { subjects: [change.title], total: 1, changeCount: 1, more: 0, atLeast: false },
+    summary: { total: 1, changeCount: 1, atLeast: false },
     inFlight: null,
   };
   deliverReleases({ id: "shop", problems: [], releaseOffer: offer }, 2);

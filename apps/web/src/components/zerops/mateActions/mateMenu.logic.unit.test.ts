@@ -261,28 +261,15 @@ it("MMO-AGAIN: A failed hand-over HQ offers again carries Hand over again beside
 it("MMO-STAGE: A Mate's menu offers the stage presses HQ's stage names for the reader: Hold on a stage that follows main, Update and Keep it on the latest main on a held one, Update saying behind main while a repository is, none where HQ names no stage; breaks: a person cannot hold or update a Mate's main's preview", () => {
   const offered = (stage: Parameters<typeof stageMenuOffers>[0]) =>
     stageMenuOffers(stage, "mate", "org-1", "p-1", false).map((entry) => entry.label);
-  const repos = (behind: boolean) => [{ repo: "app", target: null, behind }];
   expect([
     offered(undefined),
-    offered({ follows: true, may: ["hold"], repos: repos(false) }),
-    offered({ follows: false, may: ["follow", "update"], repos: repos(false) }),
-    offered({ follows: false, may: ["follow", "update"], repos: repos(true) }),
+    offered({ follows: true, may: ["hold"], behind: false }),
+    offered({ follows: false, may: ["follow", "update"], behind: false }),
+    offered({ follows: false, may: ["follow", "update"], behind: true }),
   ]).toEqual([
     [],
     ["Hold main's preview"],
     ["Update main's preview", "Keep main's preview on the latest main"],
     ["Update main's preview (behind main)", "Keep main's preview on the latest main"],
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts |     const behind = stage.behind ?? stage.repos?.some((repo) => repo.behind) ?? false; → const behind = stage.repos?.some((repo) => repo.behind) ?? false;
-it("MMO-STAGESLIM: From wire 10 navigation names a Mate's stage without its repositories, saying in one word whether one is behind main, and the menu's Update says behind main from that word; breaks: Update stops saying behind main once HQ slims navigation's stage", () => {
-  const labels = (behind: boolean) =>
-    stageMenuOffers({ follows: false, may: ["update"], behind }, "mate", "org-1", "p-1", false).map(
-      (entry) => entry.label,
-    );
-  expect([labels(true), labels(false)]).toEqual([
-    ["Update main's preview (behind main)"],
-    ["Update main's preview"],
   ]);
 });

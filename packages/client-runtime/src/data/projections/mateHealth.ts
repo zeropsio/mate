@@ -17,12 +17,10 @@ export const mateHealth: Projection<MateProjectKey, MateHealthRead> = {
   name: "mateHealth",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, { projectId }) => {
-    // Its detail's from wire 9, navigation leaving health out; navigation's before.
+    // Its Mate's detail alone carries it (wire 9).
     const detail = read.fact("hqMateDetail", projectId);
-    if (detail.kind === "known" && detail.value.health !== null) return detail.value.health;
-    const relayed = read.fact("mateHealth", projectId);
-    return relayed.kind === "known"
-      ? { health: relayed.value.health, live: relayed.value.live }
+    return detail.kind === "known" && detail.value.health !== null
+      ? detail.value.health
       : { health: null, live: false };
   },
   equals: sameValue,

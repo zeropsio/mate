@@ -295,7 +295,7 @@ export const decodeMateDetail = (raw: unknown) =>
     inventory: Option.map(decodeInventory(raw), ({ inventoryWork }) => ({
       work: inventoryWork ?? null,
     })),
-    health: Option.some(healthOf(raw)),
+    health: Option.some(mateSummaryHealthOf(raw)),
     stage: Option.some(stageOf(raw)),
   });
 
@@ -307,7 +307,9 @@ function stageOf(raw: unknown): HqMateStage | null {
 }
 
 /** A Mate's health as its summary relays it, with whether HQ hears the Mate now; none unsaid. */
-function healthOf(raw: unknown): { readonly health: MateHealth; readonly live: boolean } | null {
+export function mateSummaryHealthOf(
+  raw: unknown,
+): { readonly health: MateHealth; readonly live: boolean } | null {
   const summary = readHqMateSummary(raw);
   const health = summary?.sections.health;
   return summary === null || health == null

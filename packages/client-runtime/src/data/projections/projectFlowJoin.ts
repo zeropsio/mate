@@ -68,6 +68,12 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 type ComparedCommits = MovedCommits & { readonly again?: (() => void) | undefined };
 
 /** What *Release* offers on a project, when it is offered at all. */
+/** A release offer's counts with the titles it carries, from the application's detail where read. */
+type OfferSummary = HqNavigationReleaseOffer["summary"] & {
+  readonly subjects?: ReadonlyArray<string> | undefined;
+  readonly more?: number | undefined;
+};
+
 export interface ZeropsReleaseOffer {
   readonly problems?: HqNavigationAppReleases["problems"] | undefined;
   readonly releaseTarget?: HqReleaseTarget | undefined;
@@ -75,7 +81,7 @@ export interface ZeropsReleaseOffer {
   readonly comparisonFailure?:
     | { readonly reason: string; readonly again?: (() => void) | undefined }
     | undefined;
-  readonly summary?: HqNavigationReleaseOffer["summary"] | undefined;
+  readonly summary?: OfferSummary | undefined;
   /** "pending" while HQ has not read what a release would carry: `summary` then counts nothing. */
   readonly summaryRead?: "pending" | undefined;
   readonly gate: ReleaseGate;
@@ -309,7 +315,16 @@ export function joinProjectFlows(input: {
   readonly groups: ReadonlyArray<{ readonly groupId: string }>;
   readonly review?: boolean | undefined;
   readonly navigationOffers?:
-    | Readonly<Record<string, HqNavigationAppReleases["releaseOffer"] | undefined>>
+    | Readonly<
+        Record<
+          string,
+          | (NonNullable<HqNavigationAppReleases["releaseOffer"]> & {
+              readonly summary: OfferSummary;
+            })
+          | null
+          | undefined
+        >
+      >
     | undefined;
   /** Each group's stops, by its id, while HQ has told its environments. */
   readonly stops: ReadonlyMap<string, CanonicalGroupStops>;

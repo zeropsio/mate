@@ -232,9 +232,25 @@ const evidence = (
           family: "mateParts",
           id: MATE_LINKS.mateProjectId,
           revision: hqRevision,
-          value: { everSignedIn: {}, runs: { at, runs: [devCopy, ...runs] } },
+          value: { everSignedIn: {} },
         },
       ]),
+      projectFixtureBaseline(
+        `hq:${projectFixtureOrg}:hq-mate-detail:${MATE_LINKS.mateProjectId}/${MATE_LINKS.groupId}`,
+        [
+          {
+            family: "hqMateDetail",
+            id: MATE_LINKS.mateProjectId,
+            revision: hqRevision,
+            value: {
+              parts: { everSignedIn: {}, runs: { at, runs: [devCopy, ...runs] } },
+              inventory: { work: null },
+              health: null,
+              stage: null,
+            },
+          },
+        ],
+      ),
       projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-detail:${MATE_LINKS.groupId}`, [
         {
           family: "hqAppDetail",

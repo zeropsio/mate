@@ -1220,8 +1220,24 @@ function almanac(
             family: "mateParts",
             id: mate,
             revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-            value: { everSignedIn: {}, runs: { at: liveAt, runs: runs[mate] ?? [] } },
+            value: { everSignedIn: {} },
           })),
+        ),
+        // What runs for each Mate is its `mate-detail`'s (wire 8).
+        ...mates.map((mate) =>
+          projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mate-detail:${mate}/${id}`, [
+            {
+              family: "hqMateDetail",
+              id: mate,
+              revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+              value: {
+                parts: { everSignedIn: {}, runs: { at: liveAt, runs: runs[mate] ?? [] } },
+                inventory: { work: null },
+                health: null,
+                stage: null,
+              },
+            },
+          ]),
         ),
         ...mates.flatMap((mate) => overviewMateActivity(mate, "Hourly forecast", "Merged.", 3)),
       ],

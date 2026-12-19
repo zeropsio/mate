@@ -57,7 +57,7 @@ it("PJ-MATEMAINREAD: A Mate's part of the next release is reading only while HQ'
   ]);
 });
 
-// witness: packages/client-runtime/src/data/families/hqMateDetail.ts | if (parts.kind === "known" && parts.value.runs !== undefined) → if (parts.kind === "known")
+// witness: packages/client-runtime/src/data/families/hqMateDetail.ts |   return { known: false }; → return { known: true, runs: undefined };
 it("PJ-MATERUNSDETAIL: A Mate navigation lists without its runs (wire 8 leaves them to its mate-detail) is reading until its detail answers, never a Mate that runs nothing; breaks: its Sites say nothing is merged while its runs are not read yet", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
