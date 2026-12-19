@@ -599,10 +599,24 @@ function ChangeAskPress({
     [change.groupId, change.number],
   );
   const act = useChangeAskPress(link, press);
-  return (
-    <Button disabled={!act.ready} onClick={act.press} size="sm">
+  // Held, it still takes the press, which says why (`useChangeAskPress`): only one on its way waits.
+  const why = act.held ?? act.said;
+  const button = (
+    <Button
+      aria-disabled={act.held === undefined ? undefined : true}
+      disabled={act.pending}
+      onClick={act.press}
+      size="sm"
+    >
       {word}
     </Button>
+  );
+  if (why === undefined) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipPopup>{why}</TooltipPopup>
+    </Tooltip>
   );
 }
 

@@ -28,6 +28,7 @@ import {
   type ConversationReader,
 } from "@t3tools/client-runtime/zerops";
 import type {
+  ProcessAct,
   ProcessCheckPart,
   ProcessPress,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -66,7 +67,7 @@ import { TaskBrief } from "../TaskBrief";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
-import { ChangeCardExpanded, HeadSeat, WorkPath } from "../process/ChangeCard";
+import { ChangeCardExpanded, HeadSeat, type PressStanding, WorkPath } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
@@ -770,9 +771,14 @@ export function ChangeReviewView({
   const dropConfirmation = drop === undefined ? undefined : verdict.dropConfirmation(drop);
   const readout = props.files?.readout ?? verdict.readout;
   const repoAt = props.code;
-  const writeDisabled = pressState !== undefined && pressState.kind !== "ready";
-  const pressLine =
-    pressState?.kind === "held" ? pressState.why : said?.failed === false ? said.line : undefined;
+  // A write on its way waits; a held one is drawn held and, pressed, says why (`press`).
+  const writeDisabled = pressState?.kind === "on-its-way";
+  const writeHeld = pressState?.kind === "held";
+  const pressLine = said?.failed === false ? said.line : undefined;
+  const standingOf = writeHeld
+    ? (act: ProcessAct): PressStanding =>
+        stepPressWrite(act, writes, firstAccept) === undefined ? "free" : "held"
+    : undefined;
   const selected = props.selectedVersion;
   const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
   const onProcessPress = (press: ProcessPress) => {
@@ -905,6 +911,7 @@ export function ChangeReviewView({
           <AlertAction>
             <Button
               variant="destructive"
+              aria-disabled={writeHeld || undefined}
               disabled={writeDisabled}
               onClick={() => {
                 setConfirmation(null);
@@ -933,6 +940,7 @@ export function ChangeReviewView({
           {extraPresses.map((action) => (
             <PressWithSentence
               disabled={writeDisabled || (action.press === "send-back" && sendingBack !== null)}
+              held={writeHeld}
               key={
                 action.write.kind === "ask-version-merge"
                   ? `ask:${action.write.userId}`
@@ -1265,6 +1273,7 @@ export function ChangeReviewView({
         onFixMain={props.onFixMain}
         onPress={onProcessPress}
         pressing={writeDisabled}
+        standingOf={standingOf}
         process={process}
         reader={reader}
         steps={(run, yours) => (
@@ -1275,6 +1284,7 @@ export function ChangeReviewView({
             run={run}
             under={crewBuilt}
             writing={writeDisabled}
+            held={writeHeld}
             yours={yours}
           />
         )}

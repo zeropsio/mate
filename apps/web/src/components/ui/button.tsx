@@ -17,7 +17,8 @@ import { cn } from "~/lib/utils";
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
  * Review, everywhere it stands; 24 px, a step taller on a phone like the kit's xs Select), `2xs` a count on a tile's corner, `lg` only for a page's one hero
  * action; `icon-sm` and `icon-md` are the square forms of `sm` and `md`, `icon-xs` a 24 px one in
- * a card's head. A button is a rectangle on the control radius;
+ * a card's head. `aria-disabled` draws it held as `disabled` does, yet it still takes the press,
+ * so a press that cannot go now can say why. A button is a rectangle on the control radius;
  * a label is a Badge pill, so an action never reads as a tag.
  */
 const controlVariants = cva(
@@ -54,7 +55,7 @@ const controlVariants = cva(
       variant: {
         /** Black on a light page, white on a dark one: the page's own ink. */
         primary:
-          "border-foreground bg-foreground text-background shadow-xs/24 not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-foreground/85 disabled:border-transparent disabled:bg-foreground/9 disabled:text-muted-foreground disabled:opacity-100",
+          "border-foreground bg-foreground text-background shadow-xs/24 not-disabled:not-aria-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,[aria-disabled=true],:active,[data-pressed]]:shadow-none [&:where(:not([aria-disabled=true])):is(:hover,[data-pressed])]:bg-foreground/85 disabled:border-transparent disabled:bg-foreground/9 disabled:text-muted-foreground disabled:opacity-100 aria-disabled:border-transparent aria-disabled:bg-foreground/9 aria-disabled:text-muted-foreground aria-disabled:opacity-100",
         /**
          * A press on a ground of its own: under the pointer it keeps that ground and the item's
          * hover step (`--color-item-hover`) lies over it, an inset shade, so it lights like every

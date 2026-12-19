@@ -180,7 +180,7 @@ function cardProps({
   held = false,
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
-    heldOf: held ? () => true : undefined,
+    standingOf: held ? () => "held" as const : undefined,
     facts: making === undefined ? given : { ...given, number: undefined },
     knownBy: making?.knownBy,
     minimised,

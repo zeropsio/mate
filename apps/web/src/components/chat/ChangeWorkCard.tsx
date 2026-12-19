@@ -72,7 +72,12 @@ import {
 } from "@t3tools/client-runtime/data/projections/project";
 import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
-import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
+import {
+  ChangeCard,
+  ChangeCardActing,
+  EndedChangeCard,
+  type PressStanding,
+} from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
@@ -92,7 +97,9 @@ const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
 
-type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
+type PressMap = Partial<
+  Record<ProcessPress["act"], ReadonlyArray<Exclude<HqChangePress, "review">>>
+>;
 
 /** A change card's: its Accept is HQ's plain Accept, its Merge on a Draft HQ's Accept and merge. */
 const CARD_PRESSES: PressMap = {
@@ -253,8 +260,6 @@ function useChangePresses({
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
-  const operation = useChangeReviewPress(review.read);
-  const pressing = operation.pressing;
   const places = useApplicationPlaces(link.appId);
   const { addresses } = useApplicationAddresses(link.appId, places);
   const detail = review.read.kind === "read" ? review.read.detail.change : undefined;
@@ -267,30 +272,30 @@ function useChangePresses({
       sites: reviewAddresses(addresses, current, look),
     };
   }, [addresses, detail, work]);
+  // Its presses are drawn from the change's Work: they go once HQ's record offers them.
+  const operation = useChangeReviewPress(review.read, {
+    offers: reviewed?.actions,
+    readAfresh: review.readAfresh,
+  });
+  const pressing = operation.pressing;
   const live = reviewed?.sites.live;
   // The write HQ's record of the change offers for one of the card's HQ acts.
   const writeOf = (act: ProcessPress["act"]) => {
     const offered = CARD_PRESSES[act];
     const action = reviewed?.actions.find(
-      (candidate) =>
-        offered?.includes(candidate.press as HqChangePress) === true && "write" in candidate,
+      (candidate) => "write" in candidate && offered?.includes(candidate.press) === true,
     );
     return action !== undefined && "write" in action ? action : undefined;
   };
-  // An HQ act's press is enabled exactly when it can be sent (`changePressState`), the one answer
-  // its press acts on: held or another press on its way, it stands disabled, never a press that
-  // opens the sheet instead or does nothing.
-  const readyOf = (act: ProcessPress["act"]) => {
-    const action = writeOf(act);
-    return operation.stateOf(action !== undefined, action?.press).kind === "ready"
-      ? action
-      : undefined;
-  };
-  const heldOf = (act: ProcessPress["act"]) =>
-    CARD_PRESSES[act] !== undefined && readyOf(act) === undefined;
-  const write = (act: ProcessPress["act"]) => {
-    const action = readyOf(act);
-    if (action !== undefined) void operation.press(action);
+  // An HQ act's press is drawn by the one answer its press acts on (`changePressState`): free,
+  // sent at once or once HQ's record offers it; held, drawn held and, pressed, says why; only one
+  // waiting on another press on its way stands disabled. Never a press that opens the sheet
+  // instead or does nothing.
+  const standingOf = (act: ProcessPress["act"]): PressStanding => {
+    const presses = act === "ask-to-change" ? undefined : CARD_PRESSES[act];
+    if (presses === undefined) return "free";
+    const state = operation.stateOfAct(presses);
+    return state.kind === "held" ? "held" : state.kind === "on-its-way" ? "waits" : "free";
   };
   // The live site is Production: it opens at its own address in a new tab, never beside the chat
   // (`framedPlace`); its review while it is not known.
@@ -332,7 +337,8 @@ function useChangePresses({
       const back = writeOf(act);
       return askAbout(undefined, back === undefined ? undefined : () => void operation.press(back));
     }
-    if (CARD_PRESSES[act] !== undefined) return write(act);
+    const presses = CARD_PRESSES[act];
+    if (presses !== undefined) return operation.act(presses);
     switch (act) {
       case "drop":
         return openReview(target, { confirmDrop: true });
@@ -366,7 +372,7 @@ function useChangePresses({
   return {
     pressing,
     busy: operation.busy,
-    heldOf,
+    standingOf,
     said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
     // HQ offers the reader Drop.
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
@@ -603,7 +609,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, busy, heldOf, said, mayDrop, onAct, fixMain } = useChangePresses({
+  const { pressing, busy, standingOf, said, mayDrop, onAct, fixMain } = useChangePresses({
     card,
     change,
     mateProjectId,
@@ -623,7 +629,7 @@ function PressingChatChangeCard({
       onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={onAct}
-      heldOf={heldOf}
+      standingOf={standingOf}
       pressing={busy}
       process={process}
       said={said}

@@ -74,7 +74,7 @@ export function TaskPress({
   readonly label: string;
   readonly busyLabel: string;
   readonly pending: boolean;
-  /** Why it cannot be sent now; its reason is its tooltip. */
+  /** Why it cannot be sent now; its reason is its tooltip, and pressed it says so. */
   readonly held: string | undefined;
   /** What HQ said of the last press, where it did not simply go through. */
   readonly said: string | undefined;
@@ -99,7 +99,7 @@ export function TaskPress({
     <Button
       aria-disabled={held === undefined ? undefined : true}
       onBlur={() => way?.onPressPoint(false)}
-      onClick={held === undefined ? onPress : undefined}
+      onClick={onPress}
       onFocus={() => way?.onPressPoint(held === undefined)}
       onPointerEnter={() => way?.onPressPoint(held === undefined)}
       onPointerLeave={() => way?.onPressPoint(false)}

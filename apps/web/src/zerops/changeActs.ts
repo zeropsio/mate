@@ -4,14 +4,19 @@ import {
   operationEnd,
   operationProgress,
   shownHqNavigationAtom,
+  STREAM_POLICY,
   type ActEnd,
   type ActState,
   type HqChangeMetadata,
   type OperationEnd,
   type OperationProgress,
+  type ReadAfresh,
+  type ReadAfreshOptions,
 } from "@t3tools/client-runtime/data";
 import { changeReviewReceipt, type ReviewAction } from "@t3tools/client-runtime/zerops";
 import {
+  changePressAwaited,
+  changePressOutcomeStands,
   changePressState,
   changePressUnderWay,
   type ChangePressesSent,
@@ -30,6 +35,16 @@ const NO_PRESS = Atom.make<ChangePressed | null>(null);
 // No Merge followed here: read as nothing pressed (`merging` guards every use).
 const UNMERGED = Atom.make<ActState>({ stage: "working", sinceMs: null });
 type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
+type WritePress = ReviewWriteAction["press"];
+
+/**
+ * A surface that draws its presses from the change's Work (its card, a Needs you row), which HQ's
+ * record of the change can lag behind: the writes that record offers now, and a fresh read of it.
+ */
+export interface ChangePressesDrawn {
+  readonly offers: ReadonlyArray<ReviewAction> | undefined;
+  readonly readAfresh: (options: ReadAfreshOptions) => Promise<ReadAfresh>;
+}
 
 /**
  * A change's presses through HQ, for its card and its sheet alike: whether a press of an act can be
@@ -41,8 +56,12 @@ type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
  * operations keep its request id (`pressId`, so a press after a lost answer asks again under it),
  * and `actState` follows HQ's merge attempt that request claimed until it merged or was refused;
  * an attempt a newer one displaced is unconfirmed, never credited with the newer one's end.
+ *
+ * A surface that draws its presses from Work (`drawn`) presses an act (`act`): sent at once where
+ * the record offers it, made on a record still read it shows on its way and goes once the record
+ * is read again (`changePressAwaited`), held it says why.
  */
-export function useChangeReviewPress(read: HqChangeMetadata) {
+export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePressesDrawn) {
   const operations = useAccountOperationsOptional();
   // HQ's link lost: a write now would be answered at once, unsent, so the press waits for it.
   const hqAway = useAtomValue(shownHqNavigationAtom, (read) => hqAwaySaidAt(read.link) !== null);
@@ -57,9 +76,14 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
   // What came of the last press, and which press it was, until the next one or a fresh read.
   const [last, setLast] = useState<{
     readonly outcome: ChangePressOutcome;
-    readonly press: ReviewWriteAction["press"];
+    readonly press: WritePress | undefined;
   }>();
   const [starting, setStarting] = useState(false);
+  // An act pressed on a record still read: its presses, and how the fresh read asked for it ended.
+  const [awaiting, setAwaiting] = useState<{
+    readonly presses: ReadonlyArray<WritePress>;
+    readonly asked: ReadAfresh | undefined;
+  } | null>(null);
   const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
   const merging = request?.action.press === "merge";
   // A press of this change made on another of its surfaces (its card, its sheet, Needs you) is
@@ -206,21 +230,39 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
   const sent: ChangePressesSent = {
     sent: request === null ? null : { press: request.action.press, askAgain: answer === "retry" },
     elsewhere: pressedElsewhere,
-    settling: starting || readingFrom !== undefined,
+    settling: starting || readingFrom !== undefined || awaiting !== null,
   };
+  const connected = operations !== null && orgId != null;
+
+  // The write the record offers now for one of an act's presses.
+  const offers = drawn?.offers;
+  const offerAmong = (presses: ReadonlyArray<WritePress>) =>
+    offers?.find(
+      (action): action is ReviewWriteAction => "write" in action && presses.includes(action.press),
+    );
 
   const press = async (next: ReviewWriteAction) => {
     // A press HQ may not have received is asked again under its own id, never sent twice.
     if (answer === "retry" && request?.action.press === next.press) return retry();
-    // The press's own guard is the answer its button is drawn by; `sending` only holds a second
-    // press in the frame before the first one draws.
-    if (
-      operations === null ||
-      orgId == null ||
-      sending.current ||
-      changePressUnderWay(sent, next.press)
-    )
+    // The press's own guard is the answer its button is drawn by: on its way it waits; held, it
+    // says why in its outcome line.
+    const state = changePressState(read, {
+      connected,
+      hqAway,
+      underWay: changePressUnderWay(sent, next.press),
+      offered: true,
+    });
+    if (state.kind === "on-its-way") return;
+    if (state.kind === "held") {
+      setLast({ outcome: state, press: next.press });
       return;
+    }
+    return send(next);
+  };
+
+  // Sends one write; `sending` only holds a second press in the frame before the first one draws.
+  const send = async (next: ReviewWriteAction) => {
+    if (operations === null || orgId == null || sending.current) return;
     sending.current = true;
     if (next.press === "merge") {
       const intent = { ...next.write, orgId };
@@ -244,11 +286,70 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     }
   };
 
+  /** Whether an act drawn from Work can be pressed now: one answer for its button and `act`. */
+  const stateOfAct = (presses: ReadonlyArray<WritePress>) => {
+    const offer = offerAmong(presses);
+    return changePressState(read, {
+      connected,
+      hqAway,
+      underWay: changePressUnderWay(sent, offer?.press ?? presses[0]),
+      offered: offer !== undefined,
+      drawnByWork: true,
+    });
+  };
+  const act = (presses: ReadonlyArray<WritePress>) => {
+    const state = stateOfAct(presses);
+    const offer = offerAmong(presses);
+    if (state.kind === "ready" && offer !== undefined) return void press(offer);
+    if (state.kind === "awaits-record") {
+      setLast(undefined);
+      setAwaiting({ presses, asked: undefined });
+      return;
+    }
+    // Held: the press says why, in its outcome line.
+    if (state.kind === "held") setLast({ outcome: state, press: presses[0] });
+  };
+
+  // An awaited press asks the record afresh, bounded by the read's own deadline.
+  const asking = awaiting !== null && awaiting.asked === undefined;
+  const readAfresh = drawn?.readAfresh;
+  useEffect(() => {
+    if (!asking || readAfresh === undefined) return;
+    const stop = new AbortController();
+    void readAfresh({ within: STREAM_POLICY.baselineTimeoutMs, signal: stop.signal }).then(
+      (asked) => {
+        if (!stop.signal.aborted)
+          setAwaiting((before) => (before === null ? null : { ...before, asked }));
+      },
+    );
+    return () => stop.abort();
+  }, [asking, readAfresh]);
+  // It goes the moment the record offers it, or says why once the fresh read did not.
+  const awaitedOffer = awaiting === null ? undefined : offerAmong(awaiting.presses);
+  const awaited =
+    awaiting === null
+      ? undefined
+      : changePressAwaited(read, { offered: awaitedOffer !== undefined, asked: awaiting.asked });
+  const awaitedWhy = awaited?.kind === "held" ? awaited.why : undefined;
+  useEffect(() => {
+    if (awaiting === null || awaited === undefined || awaited.kind === "wait") return;
+    setAwaiting(null);
+    if (awaited.kind === "held") setLast({ outcome: awaited, press: awaiting.presses[0] });
+    else if (awaitedOffer !== undefined) void send(awaitedOffer);
+    // `send` is this render's; the press is decided by the awaited answer alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awaiting, awaited?.kind, awaitedWhy, awaitedOffer]);
+
   // On its way, not merely waiting to be asked again: every act holds and the stop breathes.
   const busy = sent.elsewhere || sent.settling || (sent.sent !== null && !sent.sent.askAgain);
+  // The record's hold now, whatever the press: a held press's why is said only while it holds.
+  const hold = changePressState(read, { connected, hqAway, underWay: false, offered: true });
   const outcome: ChangePressOutcome | undefined =
-    last?.outcome ??
-    (answer === "retry" ? { kind: "unanswered", reason: answerReason } : undefined);
+    last !== undefined && changePressOutcomeStands(last.outcome, hold)
+      ? last.outcome
+      : answer === "retry"
+        ? { kind: "unanswered", reason: answerReason }
+        : undefined;
   const moved = last?.outcome.kind === "moved";
 
   return {
@@ -256,7 +357,9 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     press,
     /** The press on its way: this surface's, or a Merge another surface of the change made. */
     pressing: busy
-      ? (request?.action.press ?? (pressedElsewhere && elsewhereMerges ? "merge" : undefined))
+      ? (request?.action.press ??
+        awaiting?.presses[0] ??
+        (pressedElsewhere && elsewhereMerges ? "merge" : undefined))
       : undefined,
     /** A press of the change is on its way, made here or on another of its surfaces: every act holds. */
     busy,
@@ -265,13 +368,15 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
      * its button is drawn by and `press` acts on. A press waiting to be asked again stands free
      * only where its own `press` is named.
      */
-    stateOf: (offered: boolean, press?: ReviewWriteAction["press"]) =>
+    stateOf: (offered: boolean, press?: WritePress) =>
       changePressState(read, {
-        connected: operations !== null && orgId != null,
+        connected,
         hqAway,
         underWay: changePressUnderWay(sent, press),
         offered,
       }),
+    stateOfAct,
+    act,
     outcome,
     changing: starting || request !== null,
     moved,

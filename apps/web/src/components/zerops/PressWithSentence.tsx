@@ -9,6 +9,7 @@ export function PressWithSentence({
   ariaLabel,
   sentence,
   disabled,
+  held,
   onClick,
   size = "md",
   variant = "secondary",
@@ -17,6 +18,8 @@ export function PressWithSentence({
   readonly ariaLabel?: string | undefined;
   readonly sentence?: string | undefined;
   readonly disabled?: boolean;
+  /** Drawn held, yet pressed: its press says why it does not go. */
+  readonly held?: boolean;
   readonly onClick: MouseEventHandler<HTMLButtonElement>;
   readonly size?: "xs" | "sm" | "md";
   readonly variant?: "ghost" | "primary" | "secondary";
@@ -25,6 +28,7 @@ export function PressWithSentence({
   const button = (
     <Button
       aria-describedby={sentence === undefined ? undefined : descriptionId}
+      aria-disabled={held || undefined}
       aria-label={ariaLabel}
       className={size === "md" ? "max-w-full whitespace-normal text-end" : undefined}
       disabled={disabled}

@@ -82,8 +82,8 @@ it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the ca
   }
 });
 
-// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |   const line = said; →   const line = said ?? (held ? { line: "Reading it from HQ…", failed: false } : undefined);
-it("MN-HELDQUIET: A card whose presses are held while HQ is read, reconnected or moves on keeps every element, class and word it has when they can be sent, open or folded, its presses only disabled; breaks: a card grows a line about a press nobody pressed and shrinks again a moment later, the folded row 50 to 70 px", async () => {
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |   const line = said; →   const line = said ?? (standing === "held" ? { line: "Reading it from HQ…", failed: false } : undefined);
+it("MN-HELDQUIET: A card whose presses are held while HQ is read, reconnected or moves on keeps every element, class and word it has when they can be sent, open or folded, its presses only drawn held, still taking the press that says why; breaks: a card grows a line about a press nobody pressed and shrinks again a moment later, the folded row 50 to 70 px", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   const drawn = async (state: string) => {
@@ -94,7 +94,7 @@ it("MN-HELDQUIET: A card whose presses are held while HQ is read, reconnected or
       layout: layout(card),
       held: [...card.querySelectorAll("button")]
         .filter((press) => press.textContent.trim() === "Accept")
-        .map((press) => press.disabled),
+        .map((press) => press.getAttribute("aria-disabled") === "true" && !press.disabled),
     };
   };
   try {

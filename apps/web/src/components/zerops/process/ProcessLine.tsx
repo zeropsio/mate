@@ -44,8 +44,11 @@ type OnPress = ((press: ProcessPress) => void) | undefined;
 
 /** What a press's look says it does: the work's own acts are the filled and outlined ones. */
 const ACTS: ReadonlySet<ProcessPress["look"]> = new Set(["primary", "secondary"]);
-/** The line's `writing`, read by each press however deep the step that holds it. */
-const Writing = createContext(false);
+/** The line's `writing` and `held`, read by each press however deep the step that holds it. */
+const Writing = createContext<{ readonly writing: boolean; readonly held: boolean }>({
+  writing: false,
+  held: false,
+});
 
 function Avatar({ person, size }: { readonly person: ProcessPerson; readonly size: 16 | 24 }) {
   return <PersonAvatar name={person.name} picture={person.picture} size={size} />;
@@ -93,11 +96,12 @@ const PRESS_LOOK = {
 
 function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPress: OnPress }) {
   const look = PRESS_LOOK[press.look];
-  const writing = use(Writing);
+  const { writing, held } = use(Writing);
   const tipId = useId();
   const button = (
     <Button
       aria-describedby={press.tip === undefined ? undefined : tipId}
+      aria-disabled={(held && ACTS.has(press.look)) || undefined}
       disabled={press.disabled === true || (writing && ACTS.has(press.look))}
       onClick={() => onPress?.(press)}
       size={look.size}
@@ -159,6 +163,8 @@ export interface ProcessLineProps {
   readonly yours: ReactNode | null;
   /** A write of the surface's is on its way: its acts wait, drawn disabled. */
   readonly writing?: boolean | undefined;
+  /** A write of the surface's is held: its acts are drawn held and, pressed, say why. */
+  readonly held?: boolean | undefined;
   /** A step of the surface's own before the derived ones, in their grammar (`ProcessAsk`). */
   readonly lead?: ReactNode;
   /**
@@ -656,6 +662,7 @@ export function ProcessLine({
   onPress,
   yours,
   writing = false,
+  held = false,
   lead,
   needs,
   folded = false,
@@ -663,8 +670,9 @@ export function ProcessLine({
   under,
 }: ProcessLineProps) {
   const view = useProcessView(process, reader);
+  const presses = useMemo(() => ({ writing, held }), [writing, held]);
   return (
-    <Writing value={writing}>
+    <Writing value={presses}>
       <ol aria-label="Steps" className="m-0 grid min-w-0 list-none p-0" data-process-line="">
         {lead}
         {view.steps.map((item, index) =>

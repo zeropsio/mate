@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  changePressAwaited,
+  changePressOutcomeStands,
   changePressSaid,
   changePressState,
   changePressUnderWay,
@@ -8,20 +10,23 @@ import {
   type ChangePressRead,
 } from "./changePress.ts";
 
-const settled: ChangePressRead = { kind: "read", unavailable: false };
+const settled: ChangePressRead = { kind: "read", refreshing: false, unavailable: false };
 const idle = { connected: true, hqAway: false, underWay: false, offered: true };
-const kindOf = (read: ChangePressRead, ask: Partial<typeof idle> = {}) => {
+const kindOf = (
+  read: ChangePressRead,
+  ask: Partial<typeof idle> & { readonly drawnByWork?: boolean } = {},
+) => {
   const state = changePressState(read, { ...idle, ...ask });
   return state.kind === "held" ? state.cause : state.kind;
 };
 
-// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return offered ? READY : held("not-offered", CHANGE_PRESS_WORDS.notOffered); →       return READY;
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |       if (offered) return READY; →       return READY;
 it("WSA-PRESSREADY: An act HQ writes can be pressed only when the change's record is read, answering and still offers it, with no press of it on its way; otherwise it stands held with its cause; breaks: a press enabled while its record is missing, so it opens the sheet or does nothing", () => {
   expect([
     kindOf(settled),
     kindOf(settled, { offered: false }),
     kindOf({ kind: "reading" }),
-    kindOf({ kind: "read", unavailable: true }),
+    kindOf({ kind: "read", refreshing: false, unavailable: true }),
     kindOf({ kind: "gone" }),
     kindOf({ kind: "unavailable", reason: "timeout" }),
     kindOf({ kind: "refused", reason: "forbidden" }),
@@ -50,9 +55,58 @@ it("WSA-PRESSHQAWAY: While the link to HQ is lost the press stands held, even th
 it("WSA-PRESSONITSWAY: A press on its way shows as on its way whatever its record is doing meanwhile; breaks: a press already sent offered again during a reconnect, so a second press sends twice", () => {
   expect([
     kindOf(settled, { underWay: true }),
-    kindOf({ kind: "read", unavailable: true }, { underWay: true }),
+    kindOf({ kind: "read", refreshing: false, unavailable: true }, { underWay: true }),
     kindOf({ kind: "reading" }, { underWay: true }),
   ]).toEqual(["on-its-way", "on-its-way", "on-its-way"]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return drawnByWork ? AWAITS_RECORD : held("not-offered", CHANGE_PRESS_WORDS.notOffered); →       return held("not-offered", CHANGE_PRESS_WORDS.notOffered);
+it("WSA-PRESSAWAITSRECORD: A press drawn from the change's Work can be pressed while HQ's record of the change is still read or lags behind Work, and awaits that record; drawn from the record itself it stands held; breaks: Accept right after a hand-over drawn dead while the record catches up, pressed, and nothing happens", () => {
+  expect([
+    kindOf({ kind: "reading" }, { drawnByWork: true }),
+    kindOf(settled, { offered: false, drawnByWork: true }),
+    kindOf(settled, { offered: false }),
+    kindOf(settled, { offered: false, drawnByWork: true, hqAway: true }),
+  ]).toEqual(["awaits-record", "awaits-record", "not-offered", "hq-away"]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return offered ? SEND : heldAwaited("not-offered", CHANGE_PRESS_WORDS.notOffered); →       return offered ? SEND : { kind: "wait" };
+it("WSA-PRESSAWAITED: A press awaiting the record goes the moment the record is read and offers it, and once a read asked after the press has ended it goes or says why, never left waiting; breaks: a press made on a lagging record left on its way for good", () => {
+  const awaited = (read: ChangePressRead, offered: boolean, asked?: "answered" | "unanswered") => {
+    const state = changePressAwaited(read, { offered, asked });
+    return state.kind === "held" ? state.cause : state.kind;
+  };
+  expect([
+    awaited({ kind: "reading" }, false),
+    awaited(settled, true),
+    awaited(settled, false),
+    awaited({ ...settled, refreshing: true }, true),
+    awaited(settled, false, "answered"),
+    awaited(settled, true, "answered"),
+    awaited(settled, false, "unanswered"),
+  ]).toEqual(["wait", "send", "wait", "wait", "not-offered", "send", "not-answering"]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { line: outcome.why, failed: false }; →       return { line: outcome.why, failed: true };
+it("WSA-PRESSHELDSAYS: A held press, pressed, says why it did not go, never as a failure; breaks: Accept pressed while HQ's link is away reported as HQ refusing it", () => {
+  expect(changePressSaid({ kind: "held", cause: "hq-away", why: "Reconnecting to HQ…" })).toEqual({
+    line: "Reconnecting to HQ…",
+    failed: false,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |   return hold.kind === "held"; →   return true;
+it('WSA-PRESSHELDSTANDS: A held press\'s why is said while its hold lasts, and one HQ no longer offers says so until the next press; breaks: "Reconnecting to HQ…" left under Accept after HQ came back', () => {
+  const away = changePressState(settled, { ...idle, hqAway: true });
+  const back = changePressState(settled, idle);
+  const said = { kind: "held", cause: "hq-away", why: "Reconnecting to HQ…" } as const;
+  const gone = { kind: "held", cause: "not-offered", why: "No longer offered" } as const;
+  expect([
+    changePressOutcomeStands(said, away),
+    changePressOutcomeStands(said, back),
+    changePressOutcomeStands(gone, back),
+    changePressOutcomeStands({ kind: "moved" }, back),
+  ]).toEqual([true, false, true, true]);
 });
 
 const nothingSent: ChangePressesSent = { sent: null, elsewhere: false, settling: false };

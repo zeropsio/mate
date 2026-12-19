@@ -4,11 +4,13 @@
  * act (the change card, its folded row, its sheet), so a press is enabled exactly when it can be
  * sent and every press has one visible outcome.
  *
- * A press is pinned to the change's own HQ record (`changeReviewActions`), so it can be sent only
- * once that record is read and still offers it; until then the act stands disabled with its
- * reason, never a press that does something else (opens the sheet) or nothing. A record read again
- * (each time the change's list moves) holds nothing: the press names the revision it was made on,
- * and HQ refuses one the change moved under (`moved`).
+ * A press is pinned to the change's own HQ record (`changeReviewActions`), so it is sent only once
+ * that record is read and still offers it. A press is never dead: one drawn from the change's Work
+ * while that record is read, or lags behind Work, can be pressed and goes once the record is read
+ * again (`changePressAwaited`); one held for another reason is drawn held and, pressed, says why;
+ * only a press already on its way stands disabled. A record read again (each time the change's
+ * list moves) holds nothing: the press names the revision it was made on, and HQ refuses one the
+ * change moved under (`moved`).
  */
 
 /** The change's own HQ record as the tab holds it (`hqChangeMetadata`). */
@@ -16,6 +18,8 @@ export type ChangePressRead =
   | { readonly kind: "reading" }
   | {
       readonly kind: "read";
+      /** Read again just now: what it holds may be from before. */
+      readonly refreshing: boolean;
       /** HQ stopped answering it. */
       readonly unavailable: boolean;
     }
@@ -41,6 +45,12 @@ export type ChangePressHeld =
 
 export type ChangePressState =
   | { readonly kind: "ready" }
+  /**
+   * Drawn from the change's Work while HQ's record of it is read, or lags behind Work: it can be
+   * pressed, shows on its way at once, and goes once the record is read again
+   * (`changePressAwaited`).
+   */
+  | { readonly kind: "awaits-record" }
   /** A press of this change is on its way to HQ, or HQ's answer is being read back. */
   | { readonly kind: "on-its-way" }
   | { readonly kind: "held"; readonly cause: ChangePressHeld; readonly why: string };
@@ -54,7 +64,22 @@ export type ChangePressOutcome =
   /** It never left this tab: HQ was out of reach, so nothing was sent. */
   | { readonly kind: "not-sent"; readonly reason: string | undefined }
   /** HQ did not confirm it: it may or may not have arrived. */
-  | { readonly kind: "unanswered"; readonly reason: string | undefined };
+  | { readonly kind: "unanswered"; readonly reason: string | undefined }
+  /** It could not be sent: why its press stands held (`ChangePressState`). */
+  | Extract<ChangePressState, { readonly kind: "held" }>;
+
+/**
+ * Whether the last press's outcome is still said. A held press's why stands while its hold does,
+ * so "Reconnecting to HQ…" never outlives the reconnection; one HQ no longer offers says so until
+ * the next press.
+ */
+export function changePressOutcomeStands(
+  outcome: ChangePressOutcome,
+  hold: ChangePressState,
+): boolean {
+  if (outcome.kind !== "held" || outcome.cause === "not-offered") return true;
+  return hold.kind === "held";
+}
 
 export const CHANGE_PRESS_WORDS = {
   connecting: "Connecting to your account…",
@@ -76,6 +101,7 @@ export const CHANGE_PRESS_WORDS = {
 } as const;
 
 const READY: ChangePressState = { kind: "ready" };
+const AWAITS_RECORD: ChangePressState = { kind: "awaits-record" };
 const ON_ITS_WAY: ChangePressState = { kind: "on-its-way" };
 
 const held = (cause: ChangePressHeld, why: string): ChangePressState => ({
@@ -87,7 +113,8 @@ const held = (cause: ChangePressHeld, why: string): ChangePressState => ({
 /**
  * What of a change's presses the tab has on their way: this surface's own (`sent`, by its press,
  * `askAgain` once HQ may not have received it), one made on another of the change's surfaces
- * (`elsewhere`), or a press asked again or its record read again after one (`settling`).
+ * (`elsewhere`), or a press asked again, one waiting for its record (`awaits-record`), or the
+ * record read again after a press (`settling`).
  */
 export interface ChangePressesSent {
   readonly sent: { readonly press: string; readonly askAgain: boolean } | null;
@@ -110,7 +137,8 @@ export function changePressUnderWay(sent: ChangePressesSent, press?: string): bo
  * Whether a press of one act can be sent now. `connected`: the tab can send on the account;
  * `hqAway`: the link to HQ is lost, so a write would be answered unsent; `underWay`: a press of
  * this change is on its way (`changePressUnderWay`); `offered`: the change's record holds a write
- * for the act.
+ * for the act; `drawnByWork`: the surface draws the press from the change's Work, which the record
+ * can lag behind, so a record still read or not offering it yet awaits the record.
  */
 export function changePressState(
   read: ChangePressRead,
@@ -119,11 +147,13 @@ export function changePressState(
     hqAway = false,
     underWay,
     offered,
+    drawnByWork = false,
   }: {
     readonly connected: boolean;
     readonly hqAway?: boolean;
     readonly underWay: boolean;
     readonly offered: boolean;
+    readonly drawnByWork?: boolean;
   },
 ): ChangePressState {
   if (underWay) return ON_ITS_WAY;
@@ -131,7 +161,7 @@ export function changePressState(
   if (hqAway) return held("hq-away", CHANGE_PRESS_WORDS.reconnecting);
   switch (read.kind) {
     case "reading":
-      return held("reading", CHANGE_PRESS_WORDS.reading);
+      return drawnByWork ? AWAITS_RECORD : held("reading", CHANGE_PRESS_WORDS.reading);
     case "gone":
       return held("gone", CHANGE_PRESS_WORDS.gone);
     case "refused":
@@ -139,9 +169,58 @@ export function changePressState(
       return held("unreadable", CHANGE_PRESS_WORDS.unreadable(read.reason));
     case "read":
       if (read.unavailable) return held("not-answering", CHANGE_PRESS_WORDS.notAnswering);
-      return offered ? READY : held("not-offered", CHANGE_PRESS_WORDS.notOffered);
+      if (offered) return READY;
+      return drawnByWork ? AWAITS_RECORD : held("not-offered", CHANGE_PRESS_WORDS.notOffered);
   }
 }
+
+/** Where a press made on a record still read (`awaits-record`) stands as that record moves. */
+export type ChangePressAwaited =
+  | { readonly kind: "wait" }
+  | { readonly kind: "send" }
+  | Extract<ChangePressState, { readonly kind: "held" }>;
+
+const WAIT: ChangePressAwaited = { kind: "wait" };
+const SEND: ChangePressAwaited = { kind: "send" };
+
+/**
+ * A press that awaits the record: sent the moment the record is read, settled and offers it;
+ * once a read of it asked after the press has ended (`asked`, the data layer's `ReadAfresh`),
+ * sent where that read offers it and held with its cause where it does not, never left waiting
+ * past it.
+ */
+export function changePressAwaited(
+  read: ChangePressRead,
+  {
+    offered,
+    asked,
+  }: {
+    readonly offered: boolean;
+    readonly asked: "answered" | "refused" | "unanswered" | undefined;
+  },
+): ChangePressAwaited {
+  if (asked === undefined)
+    return read.kind === "read" && !read.refreshing && !read.unavailable && offered ? SEND : WAIT;
+  switch (read.kind) {
+    case "gone":
+      return heldAwaited("gone", CHANGE_PRESS_WORDS.gone);
+    case "refused":
+    case "unavailable":
+      return heldAwaited("unreadable", CHANGE_PRESS_WORDS.unreadable(read.reason));
+    case "reading":
+      return heldAwaited("not-answering", CHANGE_PRESS_WORDS.notAnswering);
+    case "read":
+      if (asked === "unanswered" || read.unavailable)
+        return heldAwaited("not-answering", CHANGE_PRESS_WORDS.notAnswering);
+      return offered ? SEND : heldAwaited("not-offered", CHANGE_PRESS_WORDS.notOffered);
+  }
+}
+
+const heldAwaited = (cause: ChangePressHeld, why: string): ChangePressAwaited => ({
+  kind: "held",
+  cause,
+  why,
+});
 
 /** What a surface says of a press's outcome: its line, and whether it says something failed. */
 export function changePressSaid(outcome: ChangePressOutcome): {
@@ -157,5 +236,7 @@ export function changePressSaid(outcome: ChangePressOutcome): {
       return { line: CHANGE_PRESS_WORDS.unanswered(outcome.reason), failed: true };
     case "moved":
       return { line: CHANGE_PRESS_WORDS.moved, failed: false };
+    case "held":
+      return { line: outcome.why, failed: false };
   }
 }

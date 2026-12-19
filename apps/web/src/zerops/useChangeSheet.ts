@@ -11,6 +11,8 @@ import {
   changeReadOwner,
   hqChangeMetadata,
   type HqChangeMetadata,
+  type ReadAfresh,
+  type ReadAfreshOptions,
 } from "@t3tools/client-runtime/data";
 import type { ChangeSheetDetail, ChangeSheetLink } from "@t3tools/client-runtime/data/changeSheet";
 import {
@@ -427,9 +429,18 @@ export function useChangeReviewRead(
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
     [owner, retryDetail],
   );
+  // A read of the record begun now, which a press made on a lagging record waits for.
+  const readAfreshOf = account?.readAfresh;
+  const readAfresh = useCallback(
+    (options: ReadAfreshOptions) =>
+      readAfreshOf?.({ family: "hqChangeMetadata", ownerId: owner }, options) ??
+      Promise.resolve<ReadAfresh>("unanswered"),
+    [owner, readAfreshOf],
+  );
   return {
     read,
     readAgain,
+    readAfresh,
     openChanges: app.openChanges,
     changes: app.changes,
     releases: app.releases,
@@ -484,44 +495,40 @@ export function useReviewFiles(
 }
 
 /**
- * A change's press where a surface offers it without drawing the change (a Needs you row): the
- * write HQ's record of the change offers now for that press, pressed through the change's one
- * press (`useChangeReviewPress`), so it holds while any press of the change is on its way,
- * wherever it was pressed.
+ * A change's press where a surface offers it without drawing the change (a Needs you row), drawn
+ * from the change's Work: pressed through the change's one press (`useChangeReviewPress`), so it
+ * holds while any press of the change is on its way, wherever it was pressed, goes once HQ's
+ * record of the change offers it, and says why where it cannot.
  */
 export function useChangeAskPress(
   link: { readonly appId: string; readonly number: number },
   press: HqChangePress,
 ): {
-  /** HQ offers the press and it can be sent now (`changePressState`). */
+  /** It can be pressed now: sent at once, or once HQ's record of the change is read (`changePressState`). */
   readonly ready: boolean;
   /** A press of the change is on its way, wherever it was pressed. */
   readonly pending: boolean;
-  /** Why it cannot be sent now: still reading, no longer offered, or HQ's reason. */
+  /** Why it cannot be sent now: HQ's link, no longer offered, or HQ's reason; pressed, it says so. */
   readonly held: string | undefined;
   /** What HQ said of the last press of the change. */
   readonly said: string | undefined;
   readonly press: () => void;
 } {
-  const { read } = useChangeReviewRead(link);
+  const { read, readAfresh } = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
-  const operation = useChangeReviewPress(read);
-  const offered = useMemo(() => {
+  const offers = useMemo(() => {
     if (read.kind !== "read") return undefined;
     const current = work === undefined ? read.detail.change : { ...read.detail.change, work };
-    const action = changeReviewActions(current, changeReviewLook(current, undefined)).find(
-      (candidate) => candidate.press === press,
-    );
-    return action !== undefined && "write" in action ? action : undefined;
-  }, [press, read, work]);
-  const state = operation.stateOf(offered !== undefined, offered?.press);
+    return changeReviewActions(current, changeReviewLook(current, undefined));
+  }, [read, work]);
+  const operation = useChangeReviewPress(read, { offers, readAfresh });
+  const presses = useMemo(() => (press === "review" ? [] : [press]), [press]);
+  const state = operation.stateOfAct(presses);
   return {
-    ready: offered !== undefined && state.kind === "ready",
+    ready: state.kind === "ready" || state.kind === "awaits-record",
     pending: state.kind === "on-its-way",
     held: state.kind === "held" ? state.why : undefined,
     said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome).line,
-    press: () => {
-      if (offered !== undefined) void operation.press(offered);
-    },
+    press: () => operation.act(presses),
   };
 }
