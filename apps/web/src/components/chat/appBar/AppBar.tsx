@@ -51,6 +51,7 @@ import { Sheet, SheetPopup, SheetTrigger } from "~/components/ui/sheet";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { FaceCluster, MateFace, type MateFaceProps } from "~/components/zerops/primitives";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -273,6 +274,9 @@ function ReleasePart({
   readonly releaseCard: NonNullable<AppBarViewProps["releaseCard"]>;
 } & Pick<AppBarViewProps, "onReleaseSheet">) {
   const [open, setOpen] = useState(defaultOpen);
+  const close = () => {
+    setOpen(false);
+  };
   const { opens } = release;
   const mark = RELEASE_MARK[release.look];
   const words = (
@@ -318,7 +322,10 @@ function ReleasePart({
         sideOffset={8}
         width="lg"
       >
-        {releaseCard({ tag: opens.tag, close: () => setOpen(false) })}
+        {/* A site opened beside the chat from its tiles closes it, so the panel shows. */}
+        <LeaveDialogContext value={close}>
+          {releaseCard({ tag: opens.tag, close })}
+        </LeaveDialogContext>
       </PopoverPopup>
     </Popover>
   );

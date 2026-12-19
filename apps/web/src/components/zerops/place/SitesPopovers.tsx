@@ -5,6 +5,7 @@
 import { Suspense, useState, type ReactElement, type ReactNode } from "react";
 import { appLazy } from "~/lib/appChunks";
 
+import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { Loading } from "../../ui/loading";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 
@@ -46,7 +47,14 @@ export function MateSites({
               <Loading className="flex h-6 items-center" label="Main preview" quiet shape="line" />
             }
           >
-            <MateSitesOpen groupId={groupId} mateProjectId={mateProjectId} />
+            {/* A site opened beside the chat from its tiles closes it, so the panel shows. */}
+            <LeaveDialogContext
+              value={() => {
+                setOpen(false);
+              }}
+            >
+              <MateSitesOpen groupId={groupId} mateProjectId={mateProjectId} />
+            </LeaveDialogContext>
           </Suspense>
         ) : null}
       </PopoverPopup>

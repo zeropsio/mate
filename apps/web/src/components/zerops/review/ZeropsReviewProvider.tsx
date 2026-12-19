@@ -23,7 +23,6 @@ import {
 import { useLocation } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 
-import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { useReviewSheet, ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
@@ -261,11 +260,9 @@ function ReviewBody({
     }
   })();
   return (
-    // Keyed by what it shows, so another review starts from its own state. A link into the Git
-    // browser, or a site opened beside the chat (which the sheet covers), leaves the dialog: it
-    // closes as the press shows what it opened.
-    <LeaveDialogContext
-      value={close}
+    // Keyed by what it shows, so another review starts from its own state.
+    <div
+      className="contents"
       key={JSON.stringify([
         reviewTargetKey(target),
         shown.version,
@@ -273,25 +270,23 @@ function ReviewBody({
         shown.confirmDrop,
       ])}
     >
-      <div className="contents">
-        <Suspense
-          fallback={
-            <div className="relative h-96">
-              <h2 id={titleId} className="sr-only">
-                Review
-              </h2>
-              <div className="absolute end-2 top-2">
-                <Button aria-label="Close" onClick={close} size="icon-sm" variant="ghost-muted">
-                  <XIcon aria-hidden="true" />
-                </Button>
-              </div>
-              <Loading label="The review" shape="room" />
+      <Suspense
+        fallback={
+          <div className="relative h-96">
+            <h2 id={titleId} className="sr-only">
+              Review
+            </h2>
+            <div className="absolute end-2 top-2">
+              <Button aria-label="Close" onClick={close} size="icon-sm" variant="ghost-muted">
+                <XIcon aria-hidden="true" />
+              </Button>
             </div>
-          }
-        >
-          {body}
-        </Suspense>
-      </div>
-    </LeaveDialogContext>
+            <Loading label="The review" shape="room" />
+          </div>
+        }
+      >
+        {body}
+      </Suspense>
+    </div>
   );
 }

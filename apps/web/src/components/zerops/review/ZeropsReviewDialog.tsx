@@ -53,6 +53,7 @@ import {
 } from "./WorkSheet";
 import { pipelineOfSearch } from "~/zerops/pipelineSearch";
 
+import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { isField, keyStaysInReview, pressesPrimary, reviewOrigin } from "./reviewKeys.logic";
 
 const ReviewPortal = gatedPortal(DialogPrimitive.Portal);
@@ -173,6 +174,9 @@ export function ZeropsReviewDialog({
   readonly children: ReactNode;
 }) {
   const { wide } = sheet;
+  const leave = useCallback(() => {
+    onOpenChange(false);
+  }, [onOpenChange]);
   const popup = useRef<HTMLDivElement | null>(null);
   const escape = useRef<ReviewEscape | null>(null);
   const pipelineOver = useLocation({
@@ -314,7 +318,11 @@ export function ZeropsReviewDialog({
           >
             <ReviewEscapeContext.Provider value={takeEscape}>
               <ReviewHoldContext.Provider value={takeHold}>
-                <ReviewWideContext.Provider value={wide}>{children}</ReviewWideContext.Provider>
+                <ReviewWideContext.Provider value={wide}>
+                  {/* It covers the right panel: a site opened beside the chat, or a link into
+                      the Git browser, leaves it, so the press shows what it opened. */}
+                  <LeaveDialogContext value={leave}>{children}</LeaveDialogContext>
+                </ReviewWideContext.Provider>
               </ReviewHoldContext.Provider>
             </ReviewEscapeContext.Provider>
           </DialogPrimitive.Popup>
