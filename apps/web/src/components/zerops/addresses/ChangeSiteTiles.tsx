@@ -5,7 +5,7 @@ import {
   type PartAddresses,
 } from "@t3tools/client-runtime/zerops/changeSites";
 
-import { ChevronDownIcon, ChevronRightIcon, MoonIcon, PlayIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, PlayIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 
@@ -21,57 +21,19 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useForwardOnly } from "~/components/ui/useForwardOnly";
 import { placeLocation } from "~/components/settingsNext/settingsNext.logic";
 import { useIsMobile } from "~/hooks/useMediaQuery";
-import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { ADDRESS_LINK_WORDS, AddressLine, AddressTile, TipAddress } from "./AddressLink";
-import { type CopyStartView, PART_MARK, partTileWords } from "./partMark.logic";
+import { PartMark } from "./PartMark";
+import { type CopyStartView, partTileWords } from "./partMark.logic";
 import { ADDRESS_CAP, foldTiles, TILE_CAP } from "./tileRow.logic";
 import { useCopyStart } from "../mateBrowser/usePreviewWake";
-
-/**
- * How a part stands, in one 12 px seat whatever its state, so a tile never changes width with
- * it (`PART_MARK`): a dot, a moon, a breathing dot or a cross. A change of state cross-fades the
- * new mark in; the breath itself runs only where motion is welcome (`Dot`). In a tooltip the moon
- * takes the tooltip's own ink.
- */
-function PartMark({
-  part,
-  inTip = false,
-}: {
-  readonly part: ChangePart;
-  readonly inTip?: boolean;
-}) {
-  const [shown] = useState(part.mark);
-  const look = PART_MARK[part.mark];
-  return (
-    <span
-      className={cn(
-        "flex size-3 shrink-0 items-center justify-center",
-        part.mark !== shown && "animate-zerops-appear",
-      )}
-      key={part.mark}
-    >
-      {look.shape === "moon" ? (
-        <MoonIcon
-          aria-hidden="true"
-          className={cn("size-3 fill-current", !inTip && "text-muted-foreground")}
-          strokeWidth={0}
-        />
-      ) : look.shape === "cross" ? (
-        <XIcon aria-hidden="true" className="size-3 text-status-failed" strokeWidth={3.2} />
-      ) : (
-        <Dot pulse={look.breathes} tone={look.tone} />
-      )}
-    </span>
-  );
-}
 
 /** How a part stands, its tooltip's head: its mark, then its words (a turn's report says its deploy). */
 function PartWords({ part }: { readonly part: ChangePart }) {
   return part.words === undefined ? null : (
     <span className="flex items-center gap-1.5">
-      <PartMark inTip part={part} />
+      <PartMark inTip mark={part.mark} />
       {part.words}
     </span>
   );
@@ -215,7 +177,7 @@ function SiteTile({
         address === undefined || saying === undefined ? undefined : <TileWords saying={saying} />
       }
     >
-      <PartMark part={part} />
+      <PartMark mark={part.mark} />
       <span className="truncate font-medium text-body">{part.name}</span>
       {waiting === undefined ? null : <TileWords saying={waiting} />}
     </AddressTile>
@@ -407,7 +369,7 @@ function StartTile({ part }: { readonly part: TilePart & Required<Pick<ChangePar
           opens={view.action ?? view.words}
           tip={undefined}
         >
-          <PartMark part={{ ...part, mark: view.mark }} />
+          <PartMark mark={view.mark} />
           <span className="truncate font-medium text-body">{part.name}</span>
           <TileWords saying={{ words: view.words, progress: undefined, clock: undefined }} />
           <StartAction view={view} />
@@ -490,7 +452,7 @@ function MoreTiles({
   return (
     <Popover defaultOpen={open}>
       <PopoverTrigger render={<Button aria-label={label} size="sm" variant="secondary" />}>
-        {marked === undefined ? null : <PartMark part={marked} />}
+        {marked === undefined ? null : <PartMark mark={marked.mark} />}
         <span className="tabular-nums">+{behind.length}</span>
         <ChevronDownIcon aria-hidden="true" />
       </PopoverTrigger>
