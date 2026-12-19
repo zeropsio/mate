@@ -273,7 +273,11 @@ export function ReleaseData({
   return (
     <ReleaseReviewView
       {...data}
-      onRollBack={(tag) => openReview({ kind: "rollback", groupId: props.flow.groupId, tag })}
+      onRollBack={(tag) => {
+        // The app bar's card goes as its change rows do; a sheet stays and shows the roll back.
+        props.onClose();
+        openReview({ kind: "rollback", groupId: props.flow.groupId, tag });
+      }}
       project={project}
       sites={
         <ReleaseSites
