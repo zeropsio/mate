@@ -85,6 +85,11 @@ export type AskMate = (
      */
     readonly about?: ComposerAimAbout | undefined;
     /**
+     * Unsent and aimed: what its maker does once the person's message is out ("Ask <Mate> to change
+     * it" sends the change back then), never if they clear the aim.
+     */
+    readonly onSent?: (() => void) | undefined;
+    /**
      * The Draft it is about failed its check, for these words of why: in place of `ask`, the
      * composer is given the request to fix it ("Ask <Mate> to fix it").
      */
@@ -180,10 +185,11 @@ function askIn(
   send: boolean,
   ids: ComposerSendIds | undefined,
   about: ComposerAimAbout | undefined,
+  onSent: (() => void) | undefined,
 ): void {
   const drafts = useComposerDraftStore.getState();
   if (!send) {
-    if (about !== undefined) drafts.aimComposer(threadRef, about);
+    if (about !== undefined) drafts.aimComposer(threadRef, about, onSent);
     if (ask.trim() !== "")
       drafts.setPrompt(threadRef, askedDraft(drafts.getComposerDraft(threadRef)?.prompt, ask));
   } else {
@@ -225,12 +231,12 @@ export function useAskMate(
       if (target.kind === "mate" || chat === undefined) {
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
         openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, (opened) => {
-          askIn(opened, words, send, options?.ids, options?.about);
+          askIn(opened, words, send, options?.ids, options?.about, options?.onSent);
         });
         return;
       }
       const threadRef = scopeThreadRef(target.environmentId, chat.id);
-      askIn(threadRef, words, send, options?.ids, options?.about);
+      askIn(threadRef, words, send, options?.ids, options?.about, options?.onSent);
       void router.navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(threadRef),

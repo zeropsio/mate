@@ -255,6 +255,7 @@ export function useConversationSend(input: ConversationSendInput) {
     getDraftSession,
     setLogicalProjectDraftThreadId,
     getComposerAim,
+    getComposerAimSent,
     clearComposerAim,
   } = useComposerDraftStore.getState();
   // The command holds its Mate until it answers, even when the person opens another conversation.
@@ -613,6 +614,7 @@ export function useConversationSend(input: ConversationSendInput) {
       queuedMessage === undefined && sendIds === undefined
         ? getComposerAim(routeThreadRef)
         : undefined;
+    const aimSent = aimed === undefined ? undefined : getComposerAimSent(routeThreadRef);
     const ids: ComposerSendIds | undefined =
       aimed === undefined
         ? sendIds
@@ -1105,6 +1107,8 @@ export function useConversationSend(input: ConversationSendInput) {
       }
       // Gone with its turn: a send that failed went back to the composer still aimed.
       if (aimed !== undefined) clearComposerAim(routeThreadRef);
+      // Out: what the aim's maker does now (Ask to change it sends the change back with these words).
+      aimSent?.();
       input.onTurnContextTold(turnAgentNotes, toldVault);
       // The turn is under way and will spend quota, so that thread's limits
       // snapshot is stale. Uploads may have outlasted a navigation, so only

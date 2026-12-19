@@ -403,7 +403,9 @@ export interface ChangeReviewViewProps {
    * "Ask ‹Mate› to change it", and "Ask ‹Mate› to fix it" with its failed check's words: aims the
    * Mate's composer at this Draft.
    */
-  readonly onAskChange?: ((press: ProcessPress, reason: string | undefined) => void) | undefined;
+  readonly onAskChange?:
+    | ((press: ProcessPress, reason: string | undefined, onSent?: () => void) => void)
+    | undefined;
   /** "Ask ‹Mate› to fix it" under its Mate's main's previews that did not build. */
   readonly onFixMain?: (() => void) | undefined;
   /** Sign in, where its Mate needs the reader's sign-in before it can be asked: its agents page. */
@@ -790,11 +792,11 @@ export function ChangeReviewView({
       return;
     }
     if (writeDisabled) return;
-    // Ask ‹Mate› to change it: HQ's Send back with no note, then the composer aimed at the change.
+    // Ask ‹Mate› to change it aims the composer at the change; HQ's Send back goes with the
+    // person's message there, never at this press, so an aim cleared unsent takes nothing back.
     if (press.act === "ask-to-change") {
       const back = writes.find((offer) => offer.press === "send-back");
-      if (back !== undefined) pressWrite(back);
-      props.onAskChange?.(press, hold?.reason);
+      props.onAskChange?.(press, hold?.reason, back && (() => pressWrite(back)));
       return;
     }
     const write = stepPressWrite(press.act, writes, firstAccept);

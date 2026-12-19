@@ -458,6 +458,16 @@ export interface ComposerSendIds {
  */
 export type ComposerAimAbout = NonNullable<ComposerSendIds["about"]> & { readonly appId: string };
 
+/**
+ * An aim as the store holds it: what the send goes about, and what its maker does once the
+ * person's message is out (`onSent`: "Ask <Mate> to change it" sends the change back then, never
+ * at its press, so an aim cleared unsent did nothing). The message carries only `about`.
+ */
+interface ComposerAim {
+  readonly about: ComposerAimAbout;
+  readonly onSent?: () => void;
+}
+
 /** What a surface asked the composer to send: its words, and its ids when it carries some. */
 interface ComposerSendRequest {
   readonly prompt: string;
@@ -484,7 +494,7 @@ interface ComposerDraftStoreState {
    * until the person sends or clears it: its chip names it, nothing is written into the field, and
    * the next send goes about it (`MessageAbout`). Never persisted: a reload leaves it unaimed.
    */
-  aimsByThreadKey: Record<string, ComposerAimAbout>;
+  aimsByThreadKey: Record<string, ComposerAim>;
   draftThreadsByThreadKey: Record<string, DraftThreadState>;
   logicalProjectDraftThreadKeyByLogicalProjectKey: Record<string, string>;
   backgroundSubmissionThreadKeys: Record<string, true>;
@@ -573,12 +583,18 @@ interface ComposerDraftStoreState {
   takeSendRequest: (threadRef: ComposerThreadTarget) => ComposerSendRequest | null;
   /** Withdraws the filed request carrying `messageId`; false when none is filed. */
   withdrawSendRequest: (messageId: MessageId) => boolean;
-  /** Aims the conversation's composer at `about`, in place of any aim before. */
-  aimComposer: (threadRef: ComposerThreadTarget, about: ComposerAimAbout) => void;
+  /** Aims the conversation's composer at `about`, in place of any aim before (`ComposerAim`). */
+  aimComposer: (
+    threadRef: ComposerThreadTarget,
+    about: ComposerAimAbout,
+    onSent?: () => void,
+  ) => void;
   /** The composer is aimed at nothing: its aim went with a send, or the person cleared it. */
   clearComposerAim: (threadRef: ComposerThreadTarget) => void;
   /** What the conversation's next send goes about, read once as it goes. */
   getComposerAim: (threadRef: ComposerThreadTarget) => ComposerAimAbout | undefined;
+  /** What the aim's maker does once the aimed message is out, read with the aim as it goes. */
+  getComposerAimSent: (threadRef: ComposerThreadTarget) => (() => void) | undefined;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
     threadRef: ComposerThreadTarget,
@@ -2495,9 +2511,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           return true;
         },
 
-        aimComposer: (threadRef, about) => {
+        aimComposer: (threadRef, about, onSent) => {
           const threadKey = composerAimKey(threadRef);
-          set((state) => ({ aimsByThreadKey: { ...state.aimsByThreadKey, [threadKey]: about } }));
+          const aim = onSent === undefined ? { about } : { about, onSent };
+          set((state) => ({ aimsByThreadKey: { ...state.aimsByThreadKey, [threadKey]: aim } }));
         },
 
         clearComposerAim: (threadRef) => {
@@ -2510,7 +2527,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           });
         },
 
-        getComposerAim: (threadRef) => get().aimsByThreadKey[composerAimKey(threadRef)],
+        getComposerAim: (threadRef) => get().aimsByThreadKey[composerAimKey(threadRef)]?.about,
+
+        getComposerAimSent: (threadRef) => get().aimsByThreadKey[composerAimKey(threadRef)]?.onSent,
 
         setPrompt: (threadRef, prompt) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
@@ -3590,7 +3609,7 @@ export function useComposerThreadDraftBesideWords(threadRef: ComposerThreadTarge
   return useComposerDraftStore(
     useShallow((state) => {
       const draft = getComposerDraftState(state, threadRef);
-      const aim = state.aimsByThreadKey[composerAimKey(threadRef)];
+      const aim = state.aimsByThreadKey[composerAimKey(threadRef)]?.about;
       const aimed = aim === undefined ? {} : { aim };
       if (!draft)
         return aim === undefined ? EMPTY_DRAFT_BESIDE_WORDS : { ...EMPTY_DRAFT_BESIDE_WORDS, aim };

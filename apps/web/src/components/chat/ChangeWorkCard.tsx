@@ -99,7 +99,8 @@ const CARD_PRESSES: PressMap = {
   "accept-draft": ["accept"],
   "accept-merge": ["accept-merge"],
   merge: ["merge"],
-  // Ask ‹Mate› to change it: HQ's Send back with no note, the composer then aimed at the change.
+  // Ask ‹Mate› to change it: offered where HQ offers its Send back, which goes once the person's
+  // aimed message is out (the aim's `onSent`), never at the press.
   "ask-to-change": ["send-back"],
   "try-again": ["try-again"],
   "update-preview": ["rebuild"],
@@ -293,13 +294,14 @@ function useChangePresses({
       ? undefined
       : () => void window.open(live.url, "_blank", "noopener,noreferrer");
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
-  // failed check's request to fix it.
-  const askAbout = (failedCheck?: { readonly reason: string | undefined }) =>
+  // failed check's request to fix it; what its send does besides (`onSent`).
+  const askAbout = (failedCheck?: { readonly reason: string | undefined }, onSent?: () => void) =>
     askMate(mateProjectId, "", {
       send: false,
       threadId: timeline?.threadRef?.threadId,
       about: { kind: "change", appId: link.appId, number: link.number },
       failedCheck,
+      onSent,
     });
   // Leaves the request to fix main's preview in its Mate's composer: main is no Draft to aim at.
   const fixMain = (failure: MainPreviewFailure) =>
@@ -320,9 +322,10 @@ function useChangePresses({
   const onAct = (act: ProcessPress["act"]) => {
     // Its way to its users: Put it live while the application has no production, else its release.
     if (act === "open-release") return openNextRelease();
+    // HQ's Send back of the version on screen goes once the person's words are out.
     if (act === "ask-to-change") {
-      write(act);
-      return askAbout();
+      const back = writeOf(act);
+      return askAbout(undefined, back === undefined ? undefined : () => void operation.press(back));
     }
     if (CARD_PRESSES[act] !== undefined) return write(act);
     switch (act) {

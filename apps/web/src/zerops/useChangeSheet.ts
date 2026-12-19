@@ -298,6 +298,8 @@ export function useChangeSheetSide({
       readonly branch: string | undefined;
       readonly send: boolean;
       readonly failedCheck?: { readonly reason: string | undefined } | undefined;
+      /** Unsent: what its maker does once the aimed message is out (`AskMate`'s `onSent`). */
+      readonly onSent?: (() => void) | undefined;
     },
   ) =>
     askMate(mateProjectId, prompt, {
@@ -317,6 +319,7 @@ export function useChangeSheetSide({
             },
       send: options.send,
       failedCheck: options.failedCheck,
+      onSent: options.onSent,
     });
   // A Mate that needs a sign-in is asked nothing; where its sign-in waits on the reader, its one
   // press is Sign in, on its agents page.
@@ -355,11 +358,12 @@ export function useChangeSheetSide({
         ? () => askMate(change.mateProjectId, MAIN_PREVIEW_WORDS.ask(mainFailed), { send: false })
         : undefined,
     onAskChange: asks
-      ? (press: ProcessPress, reason: string | undefined) =>
+      ? (press: ProcessPress, reason: string | undefined, onSent?: () => void) =>
           askAbout(change.mateProjectId, "", change, {
             branch: change.branch,
             send: false,
             failedCheck: press.act === "ask-to-fix" ? { reason } : undefined,
+            onSent,
           })
       : undefined,
     /** Its Mate needs the reader's sign-in before it can be asked: the sheet offers Sign in. */
