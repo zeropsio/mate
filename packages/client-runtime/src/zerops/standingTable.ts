@@ -128,16 +128,16 @@ export function changeNumberLabel(number: number, row: StandingFacts | undefined
 
 export type ChangeBaseRepair =
   | {
-      readonly kind:
-        | "keep-base-work"
-        | "take-out-base-work"
-        | "keep-held-work"
-        | "take-out-held-work"
-        | "bring-base-in";
+      readonly kind: "keep-base-work" | "take-out-base-work" | "bring-base-in";
       readonly number: number | undefined;
     }
   /** HQ's offers on a refused merge: a new revision from main that keeps or removes the work of the changes it names. */
-  | { readonly kind: "keep-work" | "remove-work"; readonly numbers: ReadonlyArray<number> };
+  | { readonly kind: "keep-work" | "remove-work"; readonly numbers: ReadonlyArray<number> }
+  /** A Draft holding other Drafts' work it was not started from: kept as one with all of them, or rebuilt without them. */
+  | {
+      readonly kind: "keep-held-work" | "take-out-held-work";
+      readonly numbers: ReadonlyArray<number>;
+    };
 
 export type ChangeBasePress =
   | { readonly kind: "view-base"; readonly number: number }
@@ -174,12 +174,12 @@ function basePresses(
     ];
   switch (reason ?? item.kind) {
     case "holds other work": {
-      const [held] = blockingHolds(holds);
-      return held === undefined
+      const held = blockingHolds(holds);
+      return held.length === 0
         ? []
         : [
-            { kind: "keep-held-work", number: held },
-            { kind: "take-out-held-work", number: held },
+            { kind: "keep-held-work", numbers: held },
+            { kind: "take-out-held-work", numbers: held },
           ];
     }
     case "base not accepted":

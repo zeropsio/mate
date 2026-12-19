@@ -224,3 +224,44 @@ it.effect(
       ]);
     }).pipe(Effect.provide(engine)),
 );
+
+// witness: packages/contracts/src/engine.ts | without: Schema.optionalKey(Schema.Array(PositiveInt)), → without: Schema.optionalKey(PositiveInt),
+it.effect(
+  "ES-PLACE-SEAM: A placement ask as zcp sends it opens its card with every place, main naming each Draft it leaves out; breaks: zcp's ask opens no card or today's card, the agent ends its turn and the work waits on a question nobody sees",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      // zcp b69's leaseStartOffer: why same-files, into and on each open Draft, main without all of them.
+      const places = [
+        { place: "into", change: 12 },
+        { place: "on", change: 12, version: 3 },
+        { place: "main", without: [12, 14] },
+      ];
+      yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls({ requested: { start: { ...start, why: "same-files", places } } }),
+        ended(),
+      ]);
+      expect(yield* readRequests).toMatchObject([
+        { id, state: "open", ask: { kind: "start", start: { why: "same-files", places } } },
+      ]);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/pump/toCore.ts | return isStartAskValue(today) ? { kind: "start", start: today } : null; → return null;
+it.effect(
+  "ES-PLACE-LATER: A start ask whose places or reason this server cannot read (a newer zcp's) still opens the card of candidates and main; breaks: a newer zcp's ask opens no card and the work waits on a question nobody sees",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const later = { ...start, why: "later", places: [{ place: "beside", change: 12 }] };
+      yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls({ requested: { start: later } }),
+        ended(),
+      ]);
+      const [opened] = yield* readRequests;
+      expect(opened).toMatchObject({ id, state: "open", ask: { kind: "start", start } });
+      expect(opened).not.toHaveProperty("ask.start.places");
+    }).pipe(Effect.provide(engine)),
+);

@@ -1059,7 +1059,7 @@ export const StartAskValue = Schema.Struct({
   /**
    * The places zcp admits, in its order, which the card offers instead of `candidates`: into Draft
    * `change`, a Draft of its own on `change`'s Accepted `version` (without one: once a person
-   * Accepts its current revision), or from main, `without` naming the Draft it will not show.
+   * Accepts its current revision), or from main, `without` naming the Drafts it will not show.
    */
   places: Schema.optionalKey(
     Schema.Array(
@@ -1070,7 +1070,10 @@ export const StartAskValue = Schema.Struct({
           change: PositiveInt,
           version: Schema.optionalKey(PositiveInt),
         }),
-        Schema.Struct({ place: Schema.Literal("main"), without: Schema.optionalKey(PositiveInt) }),
+        Schema.Struct({
+          place: Schema.Literal("main"),
+          without: Schema.optionalKey(Schema.Array(PositiveInt)),
+        }),
       ]),
     ),
   ),

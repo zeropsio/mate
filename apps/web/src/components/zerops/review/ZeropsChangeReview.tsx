@@ -970,6 +970,8 @@ export function ChangeReviewView({
                   viewing ? props.onViewBase === undefined : props.operation?.changing === true
                 }
                 key={press.kind}
+                // A long held Draft's title wraps inside a narrow sheet rather than run past its edge.
+                className="h-auto min-h-8 max-w-full whitespace-normal text-start"
                 size="sm"
                 variant={index === 0 ? "primary" : "secondary"}
                 onClick={(event) => {

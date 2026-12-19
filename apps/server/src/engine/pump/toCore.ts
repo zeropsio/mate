@@ -52,7 +52,12 @@ const isStartAskValue = Schema.is(StartAskValue);
 function startAskOfCall(body: ItemBody): Extract<RequestAsk, { kind: "start" }> | null {
   const requested = zcpAnswerOfCall(body, "zerops_lease")?.requested;
   const start = isRecord(requested) ? requested.start : undefined;
-  return isStartAskValue(start) ? { kind: "start", start } : null;
+  if (isStartAskValue(start)) return { kind: "start", start };
+  // Places or a reason this server cannot read (a newer zcp's) still open the ask, as the card of
+  // candidates and main every zcp's answer holds: the agent ends its turn on it either way.
+  if (!isRecord(start) || !("places" in start || "why" in start)) return null;
+  const { places: _places, why: _why, ...today } = start;
+  return isStartAskValue(today) ? { kind: "start", start: today } : null;
 }
 
 /** How long a body's text is in the record; the rest is the item's detail. */

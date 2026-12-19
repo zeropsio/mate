@@ -32,7 +32,11 @@ export type StartPlaceRow =
   | { readonly kind: "into"; readonly number: number; readonly answer: StartAnswer }
   | { readonly kind: "on"; readonly number: number; readonly answer: StartAnswer }
   | { readonly kind: "waiting"; readonly number: number }
-  | { readonly kind: "main"; readonly without: number | undefined; readonly answer: StartAnswer };
+  | {
+      readonly kind: "main";
+      readonly without: ReadonlyArray<number>;
+      readonly answer: StartAnswer;
+    };
 
 /**
  * zcp's places as they stand now (zcp decides which places HQ admits and their order; HQ says
@@ -51,7 +55,7 @@ export function startPlaceRows(
   const gone: Array<StartPlaceGone> = [];
   for (const place of places) {
     if (place.place === "main") {
-      rows.push({ kind: "main", without: place.without, answer: "main" });
+      rows.push({ kind: "main", without: place.without ?? [], answer: "main" });
       continue;
     }
     const now = current?.get(place.change);

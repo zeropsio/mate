@@ -409,8 +409,6 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // A scope HQ no longer shows the reader: they lost access to it, or it is gone.
   "no-access": "This is no longer open to you: your access to it ended, or it is gone.",
   base_one_repo: "A change built on another change stays in its base's repository.",
-  combine_not_own:
-    "Only its Mate's own open Drafts can be kept as one Draft. Rebuild it without the other Mate's work.",
   ticket_refused:
     "This Mate's sign-in ticket was used already or has expired. Connect the Mate again.",
   parts: "HQ could not read which parts this Mate asked for.",

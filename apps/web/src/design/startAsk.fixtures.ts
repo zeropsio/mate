@@ -69,7 +69,7 @@ const needs = {
   places: [
     { place: "into", change: 42 },
     { place: "on", change: 42, version: 3 },
-    { place: "main", without: 42 },
+    { place: "main", without: [42] },
   ],
 } as const satisfies StartAskValue;
 /** #42 has unaccepted work on top of version 3: a Draft on it waits for the Accept. */
@@ -78,7 +78,7 @@ const needsFirst = {
   places: [
     { place: "into", change: 42 },
     { place: "on", change: 42 },
-    { place: "main", without: 42 },
+    { place: "main", without: [42] },
   ],
 } as const satisfies StartAskValue;
 const setToMerge = {
@@ -86,7 +86,7 @@ const setToMerge = {
   why: "set-to-merge",
   places: [
     { place: "into", change: 42 },
-    { place: "main", without: 42 },
+    { place: "main", without: [42] },
   ],
 } as const satisfies StartAskValue;
 const sameFiles = {
@@ -95,7 +95,8 @@ const sameFiles = {
   places: [
     { place: "into", change: 42 },
     { place: "on", change: 42, version: 3 },
-    { place: "main" },
+    // zcp b69's main row names every open Draft it leaves out.
+    { place: "main", without: [42] },
   ],
 } as const satisfies StartAskValue;
 const firstOpen: Current = { ...current(layout), title: "Layout", startPlace: "accept_first" };

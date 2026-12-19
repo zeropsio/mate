@@ -11,6 +11,7 @@ import {
   standingLiterals as baseLiterals,
   taskStandingLiterals as T,
 } from "./standingLiterals.ts";
+import { baseRepairWords, repairRelated } from "./changeAct.ts";
 import { changeNumberLabel, standingFacts } from "./standingTable.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
 import { changeWorkStep } from "./work/workStep.ts";
@@ -224,17 +225,33 @@ it("ZV310: A dropped base offers its Mate's reader both ways to repair the child
 });
 
 // witness: packages/client-runtime/src/zerops/baseNote.ts | admitted === "none" → admitted === "base"
-it("ZV311: A blocked draft holding other work offers a choice about the unadmitted change to its Mate's reader; breaks: the repair uses another change or offers Accept", () => {
+it("ZV311: A blocked draft holding other work offers a choice about every unadmitted change to its Mate's reader, and keeping it as one names them all; breaks: the repair uses another change, names only the first held Draft, or offers Accept", () => {
   expect(standingFacts(B.holdsOtherWork, true)).toEqual({
     draft: true,
     workKind: "draft",
     tone: "asks",
     presses: ["drop"],
     basePresses: [
-      { kind: "keep-held-work", number: B.layout.number },
-      { kind: "take-out-held-work", number: B.layout.number },
+      { kind: "keep-held-work", numbers: [B.layout.number] },
+      { kind: "take-out-held-work", numbers: [B.layout.number] },
     ],
   });
+  const two = {
+    ...B.holdsOtherWork,
+    holds: [
+      { number: B.layout.number, admitted: "none" as const },
+      { number: 9, admitted: "none" as const },
+    ],
+  };
+  const both = [B.layout.number, 9];
+  expect(standingFacts(two, true)?.basePresses).toEqual([
+    { kind: "keep-held-work", numbers: both },
+    { kind: "take-out-held-work", numbers: both },
+  ]);
+  const related = repairRelated({ kind: "keep-held-work", numbers: both }, () => undefined);
+  expect(baseRepairWords("keep-held-work", "Wren", "#7", related).prompt).toContain(
+    `combines #${B.layout.number} and #9, together with every Draft it already combines`,
+  );
   expect(standingFacts(B.holdsOtherWorkReader, true)).toEqual({
     draft: true,
     workKind: "draft",

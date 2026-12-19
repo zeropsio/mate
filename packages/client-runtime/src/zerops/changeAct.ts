@@ -207,7 +207,7 @@ export function baseRepairWords(
     case "keep-held-work":
       return {
         label: "Keep it as one Draft",
-        prompt: `Keep ${change} as one Draft with ${related}: declare that it combines ${related} (describe-change combine), so the two are reviewed and accepted together.`,
+        prompt: `Keep ${change} as one Draft with ${related}: declare with describe-change combine that it combines ${related}, together with every Draft it already combines, so they are reviewed and accepted together.`,
       };
     case "bring-base-in":
       return {

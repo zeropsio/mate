@@ -1,4 +1,4 @@
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { StartAnswer, StartAskValue } from "@t3tools/contracts";
 
 import { Badge } from "../ui/badge";
@@ -126,7 +126,9 @@ function placeSituation({ rows, gone, why }: Places): string {
         ? `It needs work from ${draft}, which is not accepted yet.`
         : `It needs work from ${draft}.`;
     case "same-files":
-      return `It touches the same files as ${draft}.`;
+      return `It touches the same files as ${listWords([
+        ...new Set(rows.flatMap((row) => (row.kind === "main" ? [] : [`#${row.number}`]))),
+      ])}.`;
     case "set-to-merge":
       return `${draft} is set to merge.`;
     default:
@@ -159,16 +161,23 @@ function placeWords(
         title: `Its own Draft on top of #${row.number}`,
         line: `Built on #${row.number}'s accepted version · each is accepted on its own`,
       };
-    case "main":
+    case "main": {
+      const left = row.without.filter((number) => !gone.some((draft) => draft.number === number));
+      const work = oneOrMany(
+        left.length,
+        `#${left[0]}'s work`,
+        `the work of ${listWords(left.map((number) => `#${number}`))}`,
+      );
       return {
         title: why === "set-to-merge" ? "Its own Draft" : "From main",
         line:
-          row.without === undefined || gone.some((left) => left.number === row.without)
+          left.length === 0
             ? "A Draft of its own from main"
             : why === "set-to-merge"
-              ? `From main · it will not show #${row.without}'s work`
-              : `It will not show #${row.without}'s work`,
+              ? `From main · it will not show ${work}`
+              : `It will not show ${work}`,
       };
+    }
   }
 }
 
