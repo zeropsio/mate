@@ -7,12 +7,13 @@ import * as Ref from "effect/Ref";
 
 import {
   ClaudeThreadExtensionRegistry,
+  claudeQueryOptionsPatch,
   readClaudeThreadRegistries,
   resolveClaudeThreadSetup,
 } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { crewLane } from "./CrewDefinition.ts";
-import { decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
+import { CREW_UNLISTED_TOOLS, decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
 import {
   CrewMateHost,
   CrewThreadDirectory,
@@ -403,5 +404,22 @@ it.effect(
         answers,
         (yield* Ref.get(calls)).map(([method, handle]) => `${method}:${handle}`),
       ]).toEqual([[true, false], ["memory:backend"]]);
+    }),
+);
+
+// witness: apps/server/src/spi/claudeThreadProfile.ts | ...(profile.unlistedTools === undefined ? {} : { disallowedTools: [...profile.unlistedTools] }), → ...(profile.unlistedTools !== undefined ? {} : { disallowedTools: [] }),
+it.effect(
+  "CM-UNSENT: A live crewmate's Claude session starts with the tools its gate always refuses disallowed, so its model is never sent them",
+  () =>
+    Effect.gen(function* () {
+      const disallowed = withPolicy(new Map([[CREW_THREAD, backend]]), () =>
+        Effect.map(
+          setupFor(CREW_THREAD),
+          (setup) =>
+            claudeQueryOptionsPatch(setup!.profile, setup!.extension, Effect.runPromise, "startup")
+              .disallowedTools,
+        ),
+      );
+      expect(yield* disallowed).toEqual([...CREW_UNLISTED_TOOLS]);
     }),
 );

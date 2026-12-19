@@ -159,6 +159,66 @@ const ZEROPS_READ_ONLY = new Set([
   "zerops_preprocess",
 ]);
 
+/**
+ * The tools the gate below refuses a live crewmate whatever the call, by the names its driver
+ * lists them under: Claude Code's built-ins outside `decideCrewTool`'s cases, and zcp's tools
+ * (zcp `internal/tools/*.go`) outside `decideZerops`'s, `zerops_deploy` too. A live
+ * crew thread leaves them out of what its model is sent (about 20k tokens a request). The
+ * dev server stays listed: its refusal names the exact command of a claim turn. A zcp tool
+ * added later stays listed and refused.
+ */
+export const CREW_UNLISTED_TOOLS: ReadonlyArray<string> = [
+  ...[
+    "Agent",
+    "AskUserQuestion",
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "EnterWorktree",
+    "ExitWorktree",
+    "ListAgents",
+    "PushNotification",
+    "RemoteTrigger",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "WebFetch",
+    "WebSearch",
+    "Workflow",
+  ],
+  ...[
+    "board_list",
+    "board_propose",
+    "box",
+    "check_log",
+    "delete",
+    "deploy",
+    "deploy_batch",
+    "env",
+    "import",
+    "lease",
+    "list_mates",
+    "manage",
+    "message_mate",
+    "mirror",
+    "mount",
+    "origin",
+    "process",
+    "propose_create_service",
+    "propose_env",
+    "propose_mcp",
+    "propose_release",
+    "propose_reveal",
+    "propose_service",
+    "publish_page",
+    "record_fact",
+    "scale",
+    "standup",
+    "subdomain",
+    "workspace_manifest",
+  ].map((tool) => `${ZEROPS_TOOL_PREFIX}zerops_${tool}`),
+];
+
 const allow: GateDecision = { kind: "allow" };
 const deny = (reason: string): GateDecision => ({ kind: "deny", reason });
 

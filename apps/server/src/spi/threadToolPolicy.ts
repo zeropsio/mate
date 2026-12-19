@@ -79,6 +79,12 @@ export interface ThreadToolProfile {
     readonly sessionId?: string;
   }) => Effect.Effect<ToolDecision>;
   readonly tools: ReadonlyArray<ThreadTool>;
+  /**
+   * Tools the gate refuses whatever the call, left out of what the model is
+   * sent so a request carries no description the thread may not use. A
+   * driver that cannot leave a tool out lists it, and the gate refuses it.
+   */
+  readonly unlistedTools?: ReadonlyArray<string>;
 }
 
 /**

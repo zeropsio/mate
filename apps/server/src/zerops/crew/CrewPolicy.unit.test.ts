@@ -2,7 +2,12 @@ import { expect, it } from "vite-plus/test";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { crewLane } from "./CrewDefinition.ts";
-import { crewExactCommandRule, decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
+import {
+  CREW_UNLISTED_TOOLS,
+  crewExactCommandRule,
+  decideCrewTool,
+  type LiveGateContext,
+} from "./CrewPolicy.ts";
 import { showOnDevCommand, showOnDevScript } from "./crewShowOnDev.ts";
 
 const lane = crewLane(
@@ -487,4 +492,49 @@ it("CM-LEADNODESCRIBE: No crewmate, the lead included, describes the run's Draft
     describe(lead, { service: "apppool-9", description: "…", handover: true }),
     describe(writer, { service: "apppool-9", description: "…" }),
   ]).toEqual(["deny", "deny", "deny"]);
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | "deploy", → "verify",
+it("CM-UNLISTED: The tools a crew request leaves out are ones the gate refuses every crewmate whatever the call, under the claim, on a pool container of its own or reviewing an app, and the tools a crewmate works with stay listed; breaks: a crewmate is never shown a tool its work needs, such as verify or the browser", () => {
+  const onPool: LiveGateContext = {
+    ...writer,
+    member: { ...writer.member, container: "node-id-7.runtime.webpool.zerops" },
+  };
+  const reviewing: LiveGateContext = {
+    ...reader,
+    member: { ...reader.member, reviewsApp: "http://appdev:3001" },
+  };
+  const holding: LiveGateContext = { ...writer, holdsClaim: true, turn: "claim-start" };
+  const anyCall = {
+    serviceHostname: "appdev",
+    url: "http://appdev:3001/",
+    action: "status",
+    file_path: "/var/www/appdev/.crew/main-backend/a.ts",
+  };
+  const allowedSomewhere = CREW_UNLISTED_TOOLS.filter((toolName) =>
+    [writer, holding, onPool, reader, reviewing, lead].some(
+      (ctx) => decision(ctx, toolName, anyCall).kind === "allow",
+    ),
+  );
+  expect(allowedSomewhere).toEqual([]);
+  const worksWith = [
+    "Read",
+    "Glob",
+    "Grep",
+    "Write",
+    "Edit",
+    "Bash",
+    "ToolSearch",
+    "TodoWrite",
+    "TaskCreate",
+    "mcp__crew__crew_report",
+    "mcp__zerops__zerops_discover",
+    "mcp__zerops__zerops_knowledge",
+    "mcp__zerops__zerops_logs",
+    "mcp__zerops__zerops_verify",
+    "mcp__zerops__zerops_browser",
+    "mcp__zerops__zerops_workflow",
+    "mcp__zerops__zerops_dev_server",
+  ];
+  expect(worksWith.filter((toolName) => CREW_UNLISTED_TOOLS.includes(toolName))).toEqual([]);
 });

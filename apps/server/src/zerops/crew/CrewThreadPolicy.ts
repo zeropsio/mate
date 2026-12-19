@@ -38,7 +38,12 @@ import {
   ClaudeThreadExtensionRegistry,
 } from "../../spi/claudeThreadProfile.ts";
 import { type ThreadToolProfile, ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
-import { crewExactCommandRule, decideCrewTool, type GateContext } from "./CrewPolicy.ts";
+import {
+  CREW_UNLISTED_TOOLS,
+  crewExactCommandRule,
+  decideCrewTool,
+  type GateContext,
+} from "./CrewPolicy.ts";
 import { crewSessionContext } from "./crewPrompt.ts";
 import {
   CrewMateHost,
@@ -90,6 +95,7 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
       host,
       liveMember(threadId),
     ),
+    unlistedTools: CREW_UNLISTED_TOOLS,
   });
 
   const denyAllProfile = (member: CrewThreadMember): ThreadToolProfile => ({
