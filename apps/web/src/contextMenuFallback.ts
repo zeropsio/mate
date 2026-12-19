@@ -283,19 +283,19 @@ export function showContextMenuFallback<T extends string>(
       closeMenusFromLevel(level);
 
       const menu = document.createElement("div");
+      // Never wider than a phone's screen, less the 4 px clampMenuPosition keeps at each edge.
       menu.className =
-        "popup-surface fixed z-[10000] min-w-32 max-w-sm overflow-hidden rounded-card bg-clip-padding text-popover-foreground outline-none";
+        "popup-surface fixed z-[10000] min-w-32 max-w-[min(24rem,calc(100vw-0.5rem))] overflow-hidden rounded-card bg-clip-padding text-popover-foreground outline-none";
       menu.style.cssText =
-        "position:fixed;z-index:10000;min-width:8rem;max-width:24rem;overflow:hidden;border-radius:var(--radius-card);background-clip:padding-box;color:var(--contrast-popover-foreground);outline:none;pointer-events:auto;";
+        "position:fixed;z-index:10000;min-width:8rem;max-width:min(24rem, calc(100vw - 0.5rem));overflow:hidden;border-radius:var(--radius-card);background-clip:padding-box;color:var(--contrast-popover-foreground);outline:none;pointer-events:auto;";
       menu.style.left = `${preferredLeft}px`;
       menu.style.top = `${preferredTop}px`;
       menu.dataset.level = String(level);
 
       const inner = document.createElement("div");
-      inner.className =
-        "max-h-[min(24rem,70vh)] min-w-0 max-w-sm overflow-y-auto overflow-x-hidden p-1";
+      inner.className = "max-h-[min(24rem,70vh)] min-w-0 overflow-y-auto overflow-x-hidden p-1";
       inner.style.cssText =
-        "max-height:min(24rem,70vh);min-width:0;max-width:24rem;overflow-x:hidden;overflow-y:auto;padding:0.25rem;";
+        "max-height:min(24rem,70vh);min-width:0;overflow-x:hidden;overflow-y:auto;padding:0.25rem;";
 
       for (const item of entries) {
         if (item.separatorBefore === true && inner.children.length > 0) {
