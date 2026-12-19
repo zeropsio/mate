@@ -62,6 +62,7 @@ import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { StopReadAgain } from "~/components/zerops/StopReadAgain";
 import { RecordedStageHistory } from "~/components/zerops/RecordedStageHistory";
+import { StageDeploys } from "~/components/zerops/stage/StageDeploys";
 import { ZeropsDeployAnswer } from "~/components/zerops/ZeropsDeployAnswer";
 import {
   ZeropsRepositoryHistory,
@@ -127,6 +128,8 @@ import { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useMakerFaces, useReleaseAsker } from "~/zerops/releaseMakers";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
+import { stageDeploysOf } from "~/zerops/stage.logic";
+import { useStageRecord } from "~/zerops/useStageSettings";
 
 import { PlaceServiceWork, zeropsAddressPress } from "./PlaceServiceWork";
 
@@ -270,6 +273,7 @@ function usePlaceWork({
   const repo = withheld === null ? stop?.versionRepository : undefined;
   const deployed = useMemo(() => deployedShas(shown), [shown]);
   const stage = stop?.tier === "stage";
+  const stageRecord = useStageRecord(groupId, stage ? projectId : undefined);
   const production = stop?.tier === "production";
   const mainHead =
     repo === undefined
@@ -296,6 +300,8 @@ function usePlaceWork({
   const summed = useNextReleaseSummary(groupId);
   // Who asked for a roll back, as the organization's members are named.
   const personName = useReleaseAsker();
+  // A branch Stage's Deploys are what it runs of its branch, never main's merged changes.
+  const stageDeploys = stageDeploysOf(stageRecord, personName);
   // Who a failure here is offered to: the person's own Mate in the project, used last first.
   const [fixer] = useFixMates({ projectId, groupId });
   const askMateToFix = useAskMateToFix();
@@ -792,7 +798,9 @@ function usePlaceWork({
       title="Deploys"
     >
       <Card size="md">
-        {stage && repo !== undefined ? (
+        {stageDeploys !== undefined ? (
+          <StageDeploys rows={stageDeploys} />
+        ) : stage && repo !== undefined ? (
           <RecordedStageHistory
             changes={
               flow.changesKnown && declared !== undefined

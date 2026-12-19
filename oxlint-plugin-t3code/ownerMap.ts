@@ -724,6 +724,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "StageRemovalFacts",
       "STAGE_REMOVAL_WORDS",
       "stageRemovalSaid",
+      "stageDeploysOf",
     ],
     derive: [],
     read: "a Stage's record comes from `useStageRecord`, its row's words from `stageRowOf`, its writes from `useStageSettings` and `useStageUpdate`, its Remove… from `useStageRemoval`",

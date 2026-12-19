@@ -13,6 +13,7 @@ import {
   newStageName,
   stageRemovalSaid,
   stageStartOf,
+  stageDeploysOf,
 } from "./stage.logic";
 
 const demo: HqStage = {
@@ -165,4 +166,39 @@ it("CDS-STAGE-REMOVAL: a Stage's removal says what goes with it: its project wit
   expect(stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: false }).goes).toBe(
     "Its Zerops project stays in Zerops as it is; Mate stops deploying to it.",
   );
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   if (stage === undefined || stage.source.kind === "main") return undefined; →   if (stage === undefined) return undefined;
+it("CDS-STAGE-DEPLOYS: a Stage that builds a branch lists in Deploys what it runs from that branch, its commit, what put it there, who and when, and only a Stage that builds main lists main's merged changes; breaks: a branch Stage's Deploys lists main's merged changes", () => {
+  const selected = {
+    repo: "app",
+    sha: "0123456789abcdef0123456789abcdef01234567",
+    cause: "push",
+    by: null,
+    at: "2026-12-19T22:00:00Z",
+    sourceSha: "0123456789abcdef0123456789abcdef01234567",
+    behind: false,
+  };
+  const branch = {
+    source: { kind: "branch" as const, branch: "release" },
+    follow: { afterMerge: "every-push", may: [] },
+    selection: [selected],
+    may: [],
+  };
+  const nameOf = (by: string) => (by === "u-ada" ? "Ada" : undefined);
+  expect(stageDeploysOf(branch, nameOf)).toEqual([
+    {
+      key: "app",
+      title: "0123456",
+      line: "Pushed to release · automatically",
+      at: "2026-12-19T22:00:00Z",
+    },
+  ]);
+  expect(
+    stageDeploysOf(
+      { ...branch, selection: [{ ...selected, cause: "update", by: "u-ada", behind: true }] },
+      nameOf,
+    )?.[0]?.line,
+  ).toBe("Update pressed · by Ada · behind release");
+  expect(stageDeploysOf({ ...branch, source: { kind: "main" } }, nameOf)).toBeUndefined();
 });

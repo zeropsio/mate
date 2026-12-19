@@ -227,3 +227,59 @@ export function stageRemovalSaid(stage: {
     going: `Removing ${stage.name}…`,
   };
 }
+
+/** One repository a Stage runs, as its Deploys lists it: the commit, what put it there and who, and when. */
+export interface StageDeployRow {
+  readonly key: string;
+  readonly title: string;
+  readonly line: string;
+  /** When, ISO 8601; `null` where HQ does not know. */
+  readonly at: string | null;
+}
+
+/** What put a commit on a Stage, said from its source's name; a cause HQ adds later is said as HQ names it. */
+function stageCauseSaid(cause: string, source: string): string {
+  switch (cause) {
+    case "push":
+      return `Pushed to ${source}`;
+    case "merge":
+      return "Merged into main";
+    case "update":
+      return "Update pressed";
+    case "source":
+      return `Source set to ${source}`;
+    case "follow":
+      return "Its rule moved it";
+    case "added":
+      return "Built when the Stage was added";
+    case "migrated":
+      return "Already running";
+    default:
+      return cause;
+  }
+}
+
+/**
+ * What a Stage that builds a branch runs, one row per repository from HQ's selection: the short
+ * commit, what put it there, who (HQ's own move says automatically), Behind its branch while the
+ * branch moved past it. `undefined` for a Stage that builds main, whose Deploys are main's merged
+ * changes, and before HQ carries the Stage.
+ */
+export function stageDeploysOf(
+  stage: HqStage | undefined,
+  nameOf: (by: string) => string | undefined,
+): ReadonlyArray<StageDeployRow> | undefined {
+  if (stage === undefined || stage.source.kind === "main") return undefined;
+  const source = stageSourceName(stage.source);
+  const many = stage.selection.length > 1;
+  return stage.selection.map((entry) => ({
+    key: entry.repo,
+    title: many ? `${entry.repo} ${entry.sha.slice(0, 7)}` : entry.sha.slice(0, 7),
+    line: [
+      stageCauseSaid(entry.cause, source),
+      entry.by === null ? "automatically" : `by ${nameOf(entry.by) ?? "someone on the project"}`,
+      ...(entry.behind ? [`behind ${source}`] : []),
+    ].join(" · "),
+    at: entry.at,
+  }));
+}
