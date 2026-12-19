@@ -417,6 +417,18 @@ export default defineFlow(states, {
         check: [{ name: "app", state: "running" }],
       },
     },
+    // Accepted after another merge: zcp takes its build once Lark's main preview built main.
+    "checking-waits-main": {
+      process: {
+        ...work,
+        step: hqStep("checked", "checking", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [{ name: "app", state: "queued" }],
+        queued: true,
+      },
+      facts: facts({ mainBuilding: true }),
+    },
     checked: { process: checked },
     "try-draft": signedIn({
       process: ready,

@@ -41,6 +41,10 @@ export default {
     { id: "checking-one", label: "Accepted, one part: its bar paced by the usual time" },
     { id: "rechecking", label: "Checked again: other work reached main, timed from the recheck" },
     { id: "checking-first", label: "Accepted, a first check: no usual time, no bar" },
+    {
+      id: "checking-waits-main",
+      label: "Accepted, its build queued behind its Mate's main preview: it waits for it to build",
+    },
     { id: "checked", label: "Checked: Merge is the one press" },
     { id: "try-draft", label: "Ready, its Draft: the entry part unchanged, the api it changed" },
     { id: "try-draft-again", label: "Ready again after an ask: its Draft at version 2" },

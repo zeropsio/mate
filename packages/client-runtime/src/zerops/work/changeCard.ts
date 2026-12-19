@@ -263,18 +263,18 @@ export const CHANGE_CARD_WORDS = {
   /** A merged change's way to its release: the first Production's, or the next release's review. */
   putLive: "Put it live",
   reviewRelease: "Review release",
-  /**
-   * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
-   * build main before it (zcp takes a build after a merge only then), else to be taken.
-   */
   /** Zerops or a preview did not answer its build: its Mate tries again, at `at` where known. */
   checkRetry: (mate: string, at: string | undefined) =>
     at === undefined
       ? "A preview didn’t answer"
       : `A preview didn’t answer · ${mate} tries again at ${at}`,
-  checkWaits: (mainBuilds: boolean) =>
+  /**
+   * Its build waits queued, nothing of it built yet: for its Mate's main preview to build main
+   * before it (zcp takes a build after a merge only then), else to be taken.
+   */
+  checkWaits: (mate: string, mainBuilds: boolean) =>
     mainBuilds
-      ? `Waits for ${LINK_WORDS.next} to build`
+      ? `Waits for ${MAIN_PREVIEW_WORDS.title(mate)} to build`
       : `Waits to build the ${PLACE_WORDS.preview}`,
   changing: (mate: string) => ({ line: `${mate} is changing it`, word: `${mate} is changing it` }),
   /** Only HQ says its Mate has yet to finish it: no turn of its Mate is known at work on it. */
@@ -909,7 +909,7 @@ export function changeCard(
         const from = process.checkFrom ?? process.accepted.at;
         // Queued, nothing of it builds: it says what it waits for, with no usual time to overrun.
         if (process.queued === true) {
-          const waits = CHANGE_CARD_WORDS.checkWaits(facts.mainBuilding === true);
+          const waits = CHANGE_CARD_WORDS.checkWaits(mate, facts.mainBuilding === true);
           return own(
             { word: { said: waits } },
             {

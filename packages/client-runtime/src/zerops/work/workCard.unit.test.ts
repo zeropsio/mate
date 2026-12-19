@@ -1987,7 +1987,7 @@ it("WSA-STEP-TIP: Each stop's tip stands as its stop does, passed, the one the w
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.queued === true) { → if (process.queued === false) {
-it("WSA-QUEUEDCHECK: A check whose build waits queued says what it waits for, the next release to build main after a merge or else to be built, as its one step with its clock and no meter; breaks: a check nothing builds of reads Building the Preview and Taking longer than usual for as long as main's previews build a merge", () => {
+it("WSA-QUEUEDCHECK: A check whose build waits queued says what it waits for, its Mate's main preview to build main after a merge or else to be built, as its one step with its clock and no meter; breaks: a check nothing builds of reads Building the Preview and Taking longer than usual for as long as main's previews build a merge", () => {
   const checking: WorkProcess = {
     process: "work",
     mate: lark,
@@ -2007,13 +2007,15 @@ it("WSA-QUEUEDCHECK: A check whose build waits queued says what it waits for, th
     }).run;
   const waiting = (mainBuilds: boolean) => ({
     label: CHANGE_CARD_WORDS.checkingLabel,
-    steps: [CHANGE_CARD_WORDS.checkWaits(mainBuilds)],
+    steps: [CHANGE_CARD_WORDS.checkWaits(lark.name, mainBuilds)],
     at: 0,
     startedAt: "2026-12-06T16:20:00Z",
     meter: false,
   });
   expect([runOf(true), runOf(false)]).toEqual([waiting(true), waiting(false)]);
-  expect(CHANGE_CARD_WORDS.checkWaits(true)).not.toBe(CHANGE_CARD_WORDS.checkWaits(false));
+  expect(CHANGE_CARD_WORDS.checkWaits(lark.name, true)).not.toBe(
+    CHANGE_CARD_WORDS.checkWaits(lark.name, false),
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(build?.state === "queued" ? { queued: true as const } : {}), →     ...(build !== undefined ? { queued: true as const } : {}),
