@@ -180,6 +180,8 @@ export interface PlaceService {
   readonly hostname: string;
   readonly mark: ServiceMark;
   readonly type: string;
+  /** The platform says it is stopped: it runs no container, and its row's mark says so. */
+  readonly stopped: boolean;
 }
 
 /** A place's resources: `waiting` while its use is read, else each metered service and the total. */
@@ -190,7 +192,7 @@ export type PlaceResources =
       readonly services: ReadonlyArray<
         PlaceService & {
           readonly usage: ZeropsServiceUsage;
-          /** How many containers it runs, of its range or as HA. */
+          /** How many containers it runs, of its range or as HA; none while it is stopped. */
           readonly scaling: string | undefined;
         }
       >;
@@ -209,7 +211,9 @@ export interface MateService {
   readonly mark: ServiceMark;
   /** Its hostname and type. */
   readonly kind: string;
-  /** How many containers it runs of what it may. */
+  /** The platform says it is stopped: it runs no container, and its row's mark says so. */
+  readonly stopped: boolean;
+  /** How many containers it runs of what it may; none while it is stopped. */
   readonly scaling: string | undefined;
   /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
   readonly usage: ZeropsServiceUsage | "waiting" | undefined;

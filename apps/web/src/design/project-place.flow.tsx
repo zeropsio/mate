@@ -9,7 +9,11 @@ import { defineFlow } from "./mount";
 import { insideAddresses, placePageRecords, type PlacePageKey } from "./project-place.fixtures";
 import { placeRowsFixtures, placeRowsWhen, type PlaceRowsRecord } from "./project-places.fixtures";
 import states from "./project-place.states";
-import { placeWorkFixtures, type PlaceWorkKey } from "./project-place-work.fixtures";
+import {
+  placeServiceAction,
+  placeWorkFixtures,
+  type PlaceWorkKey,
+} from "./project-place-work.fixtures";
 
 /** One place's page of one record. */
 export function PlaceFlowView({
@@ -33,7 +37,7 @@ export function PlaceFlowView({
       platformHref="https://app.zerops.io"
       read="known"
       row={row}
-      services={answers.services}
+      services={{ ...answers.services, actionOf: placeServiceAction }}
       vault={{
         line: answers.vault,
         empty: answers.vault === "No values yet",

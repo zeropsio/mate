@@ -7,6 +7,7 @@ import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 import type { MateVersionRow } from "~/components/settingsNext/mates/mateLead.logic";
+import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
 
 export type MenuVerb = "stop" | "rename" | "face" | "handOver" | "delete";
 
@@ -37,7 +38,36 @@ export interface MatePageRecord {
   };
   /** Its access to Stage and Production is missing (`observeMissing`); absent: it has it. */
   readonly access?: { readonly ownerChanged: boolean };
+  /** Its own project's services with their use and cost, where the reader's role reads them. */
+  readonly services?: {
+    readonly rows: ReadonlyArray<BandServiceRow>;
+    readonly cents: number | undefined;
+  };
 }
+
+/** One service of a Mate's own project as `bandServiceRows` answers it; no scaling: it is stopped. */
+const service = (
+  name: string,
+  type: string,
+  mark: BandServiceRow["mark"],
+  scaling: string | undefined,
+  [cores, memoryGb, diskGb]: readonly [number, number, number],
+  cents: number,
+): BandServiceRow => ({
+  serviceId: name,
+  name,
+  mark,
+  kind: `${name} · ${type}`,
+  stopped: scaling === undefined,
+  scaling,
+  usage: {
+    containers: scaling === undefined ? 0 : 1,
+    cores: { used: cores, limit: 2 },
+    memoryGb: { used: memoryGb, limit: 4 },
+    diskGb: { used: diskGb, limit: 20 },
+  },
+  cents,
+});
 
 const RUNNING: MateCardState = {
   word: "Running",
@@ -222,6 +252,15 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     menu: ADMIN,
     held: [],
     costCents: 2140,
+    services: {
+      rows: [
+        service("zcp", "Zerops Control Plane", "runtime", "1 container", [0.4, 1.9, 7.2], 1480),
+        service("pool", "Node.js 22", "runtime", "1 container · up to 10", [0.1, 0.6, 1.1], 420),
+        service("appstage", "Node.js 22", "runtime", undefined, [0, 0, 0.4], 60),
+        service("db", "PostgreSQL 17", "data", "1 container", [0.05, 0.3, 0.9], 180),
+      ],
+      cents: 2140,
+    },
     version: UP_TO_DATE,
     reached: true,
   },

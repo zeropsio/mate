@@ -13,7 +13,13 @@ import place from "~/design/project-place.flow";
 import { placeRowsFixtures } from "~/design/project-places.fixtures";
 import { usePlaceSheet } from "~/zerops/placeSheet";
 
-import { bandServiceRows, placeRowOf, placeSubPage } from "./places.logic";
+import {
+  bandServiceRows,
+  placeRowOf,
+  placeSubPage,
+  withTierStops,
+  type BandServiceRow,
+} from "./places.logic";
 
 /** Places of the kettle project as its owner sees them, with the press of `press` after. */
 async function kettlePlaces(press: (container: HTMLElement) => Promise<void>) {
@@ -84,6 +90,7 @@ it("SNL18: A place's page heads its services with each one's 30 days' cost and t
         hostname: "app",
         mark: "runtime",
         type: "Bun 1.2",
+        stopped: false,
         scaling: "1 container",
         usage: {
           containers: 1,
@@ -137,6 +144,7 @@ it("SNL26: A place's core is a row of its band, after its services, only where i
         hostname: "api",
         mark: "runtime",
         type: "Node.js 22",
+        stopped: false,
         scaling: "1 container",
         usage: {
           containers: 1,
@@ -188,6 +196,7 @@ it("SNL29: A billed service the topology meters nothing for, other than the core
         hostname: "api",
         mark: "runtime",
         type: "Node.js 22",
+        stopped: false,
         scaling: "1 container",
         usage,
       },
@@ -225,4 +234,42 @@ it("SNL32: A link that knows only a place's HQ environment opens that place's pa
     kind: "known",
     projectId: "zerops-production",
   });
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | listed.has(stop.serviceId) → !listed.has(stop.serviceId)
+it("SNL-TIERSTOP: A service HQ stopped because the place's setup no longer has it is said on its own row of the place's services, with why and whether it may be deleted, and one the list holds no row for gets a row; breaks: the stopped service is listed twice, or one whose use was not read is never offered for deletion", () => {
+  const row = (name: string): BandServiceRow => ({
+    serviceId: `svc-${name}`,
+    name,
+    mark: "runtime",
+    kind: `${name} · Node.js 22`,
+    stopped: false,
+    scaling: "1 container",
+    usage: undefined,
+    cents: 30,
+  });
+  const rows = withTierStops(
+    [row("app"), row("worker")],
+    [
+      {
+        hostname: "worker",
+        serviceId: "svc-worker",
+        why: "No longer in the setup",
+        deletable: true,
+      },
+      {
+        hostname: "mailer",
+        serviceId: "svc-mailer",
+        why: "Rolled back to v0.1.1",
+        deletable: false,
+      },
+    ],
+  );
+  expect(
+    rows.map(({ name, stopped, cents, tierStop }) => [name, stopped, cents, tierStop]),
+  ).toEqual([
+    ["app", false, 30, undefined],
+    ["worker", true, 30, { why: "No longer in the setup", deletable: true }],
+    ["mailer", true, undefined, { why: "Rolled back to v0.1.1", deletable: false }],
+  ]);
 });

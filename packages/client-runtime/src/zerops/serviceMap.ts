@@ -213,17 +213,20 @@ export const MATE_COMPUTER = "Mate computer";
 const containers = (count: number) =>
   `${String(count)} ${oneOrMany(count, "container", "containers")}`;
 
+/** Whether the platform says a service is stopped: it runs no container, whatever its envelope. */
+export const serviceStopped = ({ status }: Pick<ZeropsTopologyService, "status">): boolean =>
+  status === "STOPPED" || status === "SERVICE_STOPPED";
+
 /**
  * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it
  * runs and the most it may run ("1 container · up to 10"), a managed HA service's count ("HA · 3"), its count
  * alone where the range does not move or the platform states none; none before either is read. A
- * stopped service runs none: its status stands in their place.
+ * stopped service runs none, so it has none: its mark says that it is stopped (`serviceStopped`).
  */
 export function serviceScaling(
   service: Pick<ZeropsTopologyService, "usage" | "scaling" | "mode" | "status">,
 ): string | undefined {
-  if (service.status === "STOPPED" || service.status === "SERVICE_STOPPED")
-    return platformLabel(service.status);
+  if (serviceStopped(service)) return undefined;
   const range = service.scaling?.containers;
   const running = service.usage?.containers;
   if (service.mode === "HA" && running !== undefined) return `HA \u00b7 ${String(running)}`;

@@ -41,9 +41,10 @@ import { PlacePageLink } from "../SettingsSubPage";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import { vaultCount } from "../values/values.logic";
 import { PlaceServiceList } from "./PlaceServiceList";
-import { bandServiceRows, placeRowOf, type BandServiceRow } from "./places.logic";
+import { bandServiceRows, placeRowOf, withTierStops, type BandServiceRow } from "./places.logic";
 import { PlaceWork, type PlaceWorkParts } from "./PlaceWork";
 import type { PlaceRouteLine } from "./PlaceServiceWork";
+import { TierStopDelete } from "./TierStopDelete";
 import { PlaceFooterLine } from "./PlacesView";
 import type { OpeningPlace } from "@t3tools/client-runtime/zerops";
 
@@ -119,6 +120,10 @@ function PlaceFacts({
   const addresses = usePlaceAddresses(projectId);
   // A Zerops Stage's own source and rule, as HQ carries them on its environment.
   const stage = useStageRecord(groupId, row?.kind === "stage" ? projectId : undefined);
+  const deleteOf = ({ serviceId, name, tierStop }: BandServiceRow) =>
+    projectId !== undefined && tierStop?.deletable === true ? (
+      <TierStopDelete name={name} projectId={projectId} serviceId={serviceId} />
+    ) : undefined;
   return (
     <PlacePageView
       addresses={projectId === undefined ? undefined : addresses}
@@ -140,8 +145,9 @@ function PlaceFacts({
         resources === undefined
           ? undefined
           : {
-              rows: bandServiceRows(resources, spend),
+              rows: withTierStops(bandServiceRows(resources, spend), work?.tierStops ?? []),
               cents: spend.kind === "read" ? spend.totalCents : undefined,
+              actionOf: deleteOf,
             }
       }
       vault={
@@ -207,7 +213,12 @@ export function PlacePageView({
   /** Opens the Addresses sub-page, where the reader's role reads the project. */
   readonly addressesLink: ReactElement | undefined;
   readonly services:
-    | { readonly rows: ReadonlyArray<BandServiceRow>; readonly cents: number | undefined }
+    | {
+        readonly rows: ReadonlyArray<BandServiceRow>;
+        readonly cents: number | undefined;
+        /** A row's own press: *Delete* on a service HQ stopped (`TierStopDelete`). */
+        readonly actionOf?: ((row: BandServiceRow) => ReactElement | undefined) | undefined;
+      }
     | undefined;
   readonly vault:
     | { readonly line: string; readonly empty: boolean; readonly link: ReactElement }
@@ -272,59 +283,65 @@ export function PlacePageView({
         )}
       </header>
 
-      {work?.verdict ??
-        (row.cause === undefined ? null : (
-          <Failure
-            cause={row.cause}
-            details={row.raw === undefined ? undefined : <CodeBlock wrap>{row.raw}</CodeBlock>}
-            size="inline"
-          />
-        ))}
+      {/*
+        Its head stands 32 px over what follows; the sections stand 40 px apart, and one that
+        holds nothing takes no room.
+      */}
+      <div className="grid min-w-0 gap-10 *:empty:hidden">
+        {work?.verdict ??
+          (row.cause === undefined ? null : (
+            <Failure
+              cause={row.cause}
+              details={row.raw === undefined ? undefined : <CodeBlock wrap>{row.raw}</CodeBlock>}
+              size="inline"
+            />
+          ))}
 
-      {/* What needs the person first, then how the place got here, then what it is made of. */}
-      {work === undefined ? null : (
-        <div className="grid min-w-0 gap-8 *:empty:hidden">
-          {work.next}
-          {work.history}
-        </div>
-      )}
+        {/* What needs the person first, then how the place got here, then what it is made of. */}
+        {work?.next}
+        {work?.history}
 
-      {building}
+        {building}
 
-      {addresses === undefined ? null : (
-        <PlaceAddressesSection
-          addresses={addresses}
-          groupId={groupId}
-          place={row.kind}
-          open={addressesLink}
-          routeOf={work?.routeOf}
-          running={row.state?.tone === "success"}
-          when={when}
-        >
-          {work?.routes(new Set(addresses.addresses.map(({ serviceId }) => serviceId)))}
-        </PlaceAddressesSection>
-      )}
+        {addresses === undefined ? null : (
+          <PlaceAddressesSection
+            addresses={addresses}
+            groupId={groupId}
+            place={row.kind}
+            open={addressesLink}
+            routeOf={work?.routeOf}
+            running={row.state?.tone === "success"}
+            when={when}
+          >
+            {work?.routes(new Set(addresses.addresses.map(({ serviceId }) => serviceId)))}
+          </PlaceAddressesSection>
+        )}
 
-      {services === undefined ? null : (
-        <Section count={services.rows.length} title="Services">
-          <Card size="rows">
-            <PlaceServiceList rows={services.rows} totalCents={services.cents} />
-          </Card>
-          {work?.services}
-        </Section>
-      )}
+        {services === undefined ? null : (
+          <Section count={services.rows.length} title="Services">
+            <Card size="rows">
+              <PlaceServiceList
+                actionOf={services.actionOf}
+                rows={services.rows}
+                totalCents={services.cents}
+              />
+            </Card>
+            {work?.services}
+          </Section>
+        )}
 
-      {vault === undefined ? null : (
-        <Section open={vault.link} title="Vault">
-          <Card size="rows">
-            {vault.empty ? (
-              <EmptyState size="row">No values yet.</EmptyState>
-            ) : (
-              <Row size="sm" title={vault.line} />
-            )}
-          </Card>
-        </Section>
-      )}
+        {vault === undefined ? null : (
+          <Section open={vault.link} title="Vault">
+            <Card size="rows">
+              {vault.empty ? (
+                <EmptyState size="row">No values yet.</EmptyState>
+              ) : (
+                <Row size="sm" title={vault.line} />
+              )}
+            </Card>
+          </Section>
+        )}
+      </div>
     </div>
   );
 }

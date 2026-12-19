@@ -4,6 +4,7 @@ import type {
   PlaceSpendRead,
   ServiceMark,
 } from "@t3tools/client-runtime/data/projections/place";
+import type { StopTierStop } from "@t3tools/client-runtime/zerops/flow";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 
 /**
@@ -43,7 +44,9 @@ export interface ServiceLine {
   readonly mark: ServiceMark;
   /** Its hostname and type, said only where the name is pointed at; none for the core. */
   readonly kind: string | undefined;
-  /** How many containers it runs of what it may. */
+  /** The platform says it is stopped: its mark and word stand where its scaling would. */
+  readonly stopped: boolean;
+  /** How many containers it runs of what it may; none while it is stopped. */
   readonly scaling: string | undefined;
   /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
   readonly usage: ZeropsServiceUsage | "waiting" | undefined;
@@ -53,6 +56,11 @@ export interface ServiceLine {
 export interface BandServiceRow extends ServiceLine {
   /** Its whole cents of the place's total (`placeSpend`), where billing answered. */
   readonly cents: number | undefined;
+  /**
+   * HQ stopped it because the place's setup no longer has it (`withTierStops`): why, said in its
+   * mark's tooltip, and whether a person's *Delete* removes it.
+   */
+  readonly tierStop?: Pick<StopTierStop, "why" | "deletable"> | undefined;
 }
 
 /** The row of what a place cost outside the services its owner lists: services gone since and rows with no service. */
@@ -77,6 +85,7 @@ export function bandServiceRows(
     name: service.hostname,
     mark: service.mark,
     kind: `${service.hostname} · ${service.type}`,
+    stopped: service.stopped,
     scaling: "scaling" in service ? service.scaling : undefined,
     usage: "usage" in service ? service.usage : "waiting",
     cents: costs.get(service.serviceId),
@@ -93,6 +102,7 @@ export function bandServiceRows(
     name,
     mark,
     kind: undefined,
+    stopped: false,
     scaling: undefined,
     usage: undefined,
     cents,
@@ -115,5 +125,45 @@ export function bandServiceRows(
     ),
     // What no service of the owner's list holds opens nothing on Zerops, as the core does not.
     ...(read.otherCents === 0 ? [] : [unmetered(OTHER_SPEND, "Other", "core", read.otherCents)]),
+  ];
+}
+
+/**
+ * A place's services with what HQ stopped among them (`stopTierStops`): a stopped service's own row
+ * says why and offers its *Delete*, so the fact stands once, on the service it is about. One the
+ * list holds no row for (its use unread) gets a row of its own, with nothing to meter.
+ */
+export function withTierStops(
+  rows: ReadonlyArray<BandServiceRow>,
+  stops: ReadonlyArray<StopTierStop>,
+): ReadonlyArray<BandServiceRow> {
+  if (stops.length === 0) return rows;
+  const said = (stop: StopTierStop) => ({
+    stopped: true,
+    tierStop: { why: stop.why, deletable: stop.deletable },
+  });
+  const stopOf = new Map(stops.map((stop) => [stop.serviceId, stop] as const));
+  const listed = new Set(rows.map(({ serviceId }) => serviceId));
+  return [
+    ...rows.map((row) => {
+      const stop = stopOf.get(row.serviceId);
+      return stop === undefined ? row : { ...row, ...said(stop) };
+    }),
+    ...stops.flatMap((stop): ReadonlyArray<BandServiceRow> =>
+      listed.has(stop.serviceId)
+        ? []
+        : [
+            {
+              serviceId: stop.serviceId,
+              name: stop.hostname,
+              mark: "runtime",
+              kind: undefined,
+              scaling: undefined,
+              usage: undefined,
+              cents: undefined,
+              ...said(stop),
+            },
+          ],
+    ),
   ];
 }

@@ -10,6 +10,7 @@ import type { DeployAnswerJob, DeployLogTarget } from "@t3tools/client-runtime/z
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
 import { StopPublicAccessStatus } from "~/components/zerops/StopPublicAccess";
@@ -154,30 +155,32 @@ export function PlaceServiceWork({
   ];
   if (lines.length === 0 && children === undefined) return null;
   return (
-    <div className="grid min-w-0 gap-2" data-place-service-work="">
+    <div className="grid min-w-0 gap-3" data-place-service-work="">
       {lines.length === 0 ? null : (
-        <List>
-          {lines.map(({ hostname, line, control, log }) => (
-            <div className="grid min-w-0" key={hostname}>
-              <Row
-                control={control ?? undefined}
-                controlStays
-                data-place-service-work-row={hostname}
-                line={line}
-                lineWraps
-                size="sm"
-                title={hostname}
-              />
-              {log === undefined ? null : (
-                // Only a deploy that failed opens its log here: a calm row opens on Zerops.
-                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] px-3 pb-2">
-                  <span />
-                  <ZeropsDeployLog projectId={projectId} service={hostname} target={log} />
-                </div>
-              )}
-            </div>
-          ))}
-        </List>
+        <Card size="rows">
+          <List>
+            {lines.map(({ hostname, line, control, log }) => (
+              <div className="grid min-w-0" key={hostname}>
+                <Row
+                  control={control ?? undefined}
+                  controlStays
+                  data-place-service-work-row={hostname}
+                  line={line}
+                  lineWraps
+                  size="sm"
+                  title={hostname}
+                />
+                {log === undefined ? null : (
+                  // Only a deploy that failed opens its log here: a calm row opens on Zerops.
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] px-3 pb-2">
+                    <span />
+                    <ZeropsDeployLog projectId={projectId} service={hostname} target={log} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </List>
+        </Card>
       )}
       {children}
     </div>

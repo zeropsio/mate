@@ -43,6 +43,7 @@ import {
   stopView,
   type StopFailedDeploy,
   type StopServiceRow,
+  type StopTierStop,
 } from "@t3tools/client-runtime/zerops/flow";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
@@ -60,7 +61,6 @@ import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { StopReadAgain } from "~/components/zerops/StopReadAgain";
-import { StopTierStops } from "~/components/zerops/StopTierStops";
 import { RecordedStageHistory } from "~/components/zerops/RecordedStageHistory";
 import { ZeropsDeployAnswer } from "~/components/zerops/ZeropsDeployAnswer";
 import {
@@ -152,6 +152,11 @@ export interface PlaceWorkParts {
   readonly routes: (addressed: ReadonlySet<string>) => ReactNode;
   /** Under its services: what of them needs a person. */
   readonly services: ReactNode;
+  /**
+   * The services HQ stopped because its setup no longer has them (`stopTierStops`): each is said on
+   * its own row of the place's services, with its *Delete* (`withTierStops`).
+   */
+  readonly tierStops: ReadonlyArray<StopTierStop>;
 }
 
 const NO_ROUTE_NAVIGATION = Atom.make(undefined);
@@ -871,17 +876,8 @@ function usePlaceWork({
     );
   };
   const serviceExtras =
-    tierStops.length === 0 &&
-    stopsUnverified.length === 0 &&
-    otherDeploys === undefined ? undefined : (
+    stopsUnverified.length === 0 && otherDeploys === undefined ? undefined : (
       <>
-        {tierStops.length === 0 ? null : (
-          <StopTierStops
-            projectId={projectId}
-            rowClassName="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-2"
-            rows={tierStops}
-          />
-        )}
         {stopsUnverified.length === 0 ? null : (
           // Never drawn as stopped: HQ has not confirmed it, and says so until it does.
           <div className="grid gap-2" data-place-stop-unverified="">
@@ -944,6 +940,7 @@ function usePlaceWork({
         projectId={projectId}
       />
     ),
+    tierStops,
     services: (
       <PlaceServiceWork
         absentVerb={addVerb}

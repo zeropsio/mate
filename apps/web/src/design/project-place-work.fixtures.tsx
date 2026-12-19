@@ -1,6 +1,8 @@
 import type { FlowReleaseRow } from "@t3tools/client-runtime/zerops";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 
+import { ServiceRowPress } from "~/components/settingsNext/places/PlaceServiceList";
+import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
 import {
   PlaceRouteOffers,
   PlaceServiceWork,
@@ -176,6 +178,17 @@ const running = (over: Partial<RunningLine>): RunningLine => ({
 });
 
 const noRoutes = () => null;
+const NO_TIER_STOPS: PlaceWorkParts["tierStops"] = [];
+
+/** A row's *Delete*, as the page offers it on a service HQ stopped that its setup no longer has. */
+export const placeServiceAction = ({ tierStop }: BandServiceRow) =>
+  tierStop?.deletable === true ? (
+    <ServiceRowPress>
+      <Button size="sm" variant="secondary">
+        Delete
+      </Button>
+    </ServiceRowPress>
+  ) : undefined;
 const services = (slots: ReadonlyArray<string>) => (
   <PlaceServiceWork
     absentVerb={(hostname) => (
@@ -200,6 +213,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     history,
     routeOf: none,
     routes: noRoutes,
+    tierStops: NO_TIER_STOPS,
     services: null,
   },
   "releases-stage": {
@@ -208,6 +222,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     history,
     routeOf: none,
     routes: noRoutes,
+    tierStops: NO_TIER_STOPS,
     services: null,
   },
   "deploy-failed": {
@@ -236,6 +251,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     history: null,
     routeOf: none,
     routes: noRoutes,
+    tierStops: NO_TIER_STOPS,
     services: null,
   },
   "no-key": {
@@ -256,6 +272,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     history: null,
     routeOf: none,
     routes: noRoutes,
+    tierStops: NO_TIER_STOPS,
     services: null,
   },
   "stage-running": {
@@ -269,6 +286,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     history: null,
     routeOf: none,
     routes: noRoutes,
+    tierStops: NO_TIER_STOPS,
     services: services(["worker"]),
   },
   inside: {
@@ -289,6 +307,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
         projectId="flow"
       />
     ),
+    tierStops: NO_TIER_STOPS,
     services: null,
   },
 };

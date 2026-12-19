@@ -1,12 +1,13 @@
 /**
  * What runs in a place's Zerops project and what it uses: each service with its kind's mark, its
- * type's words, how it scales and its CPU, RAM and Disk used over its limit. A service whose use
- * was not read has no meter, never a zero.
+ * type's words, whether it is stopped, how it scales and its CPU, RAM and Disk used over its
+ * limit. A service whose use was not read has no meter, never a zero.
  */
 import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import {
   MATE_COMPUTER,
   serviceScaling,
+  serviceStopped,
   zeropsServiceRow,
   zeropsTypeLabel,
   zeropsTypeShort,
@@ -34,6 +35,7 @@ const placeService = (service: ZeropsTopologyService): PlaceService => ({
   hostname: service.hostname,
   mark: serviceMark(service),
   type: zeropsTypeShort(service),
+  stopped: serviceStopped(service),
 });
 
 const addPair = (a: ZeropsServiceUsage["cores"], b: ZeropsServiceUsage["cores"]) => ({
@@ -123,6 +125,7 @@ export function mateServicesOf(
         name,
         kind: `${service.hostname} · ${type}`,
         mark,
+        stopped: serviceStopped(service),
         scaling: serviceScaling(service),
         usage: usageOf(service.serviceId),
       },

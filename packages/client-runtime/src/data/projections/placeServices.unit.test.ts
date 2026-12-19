@@ -79,8 +79,8 @@ it("PJ267: A place's resources list each service it meters with its use, and the
   );
 });
 
-// witness: packages/client-runtime/src/zerops/serviceMap.ts |   if (service.status === "STOPPED" || service.status === "SERVICE_STOPPED") →   if (service.status === "SERVICE_STOPPED")
-it("PJ-STOPPEDSCALES: A stopped service in a place's resources says Stopped where a running one says its containers; breaks: production's services list a stopped service as running one container", () => {
+// witness: packages/client-runtime/src/zerops/serviceMap.ts |   status === "STOPPED" || status === "SERVICE_STOPPED"; →   status === "SERVICE_STOPPED";
+it("PJ-STOPPEDSCALES: A stopped service in a place's resources is stopped and runs no containers, where a running one says its containers; breaks: production's services list a stopped service as running one container", () => {
   const scaling = { containers: { min: 1, max: 1 } };
   const stopped = {
     ...service("svc-press", "press"),
@@ -90,9 +90,11 @@ it("PJ-STOPPEDSCALES: A stopped service in a place's resources says Stopped wher
   };
   const api = { ...service("svc-api", "api"), scaling, usage: running(1) };
   const resources = placeResourcesOf(topology([stopped, api], true));
-  expect(resources?.kind === "known" ? resources.services.map((row) => row.scaling) : []).toEqual([
-    "Stopped",
-    "1 container",
+  expect(
+    resources?.kind === "known" ? resources.services.map((row) => [row.stopped, row.scaling]) : [],
+  ).toEqual([
+    [true, undefined],
+    [false, "1 container"],
   ]);
 });
 

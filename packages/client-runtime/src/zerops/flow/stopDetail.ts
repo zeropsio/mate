@@ -569,15 +569,22 @@ export function notInZerops(input: {
 }
 
 /**
- * A service HQ stopped because the stop's tier no longer declares it (`TierStop`), as its row says
- * it: why it stands, and — only where the tier itself dropped it — the service a person's *Delete*
- * removes. A rollback's stop offers none: the next release naming the part starts it again.
+ * A service HQ stopped because the stop's tier no longer declares it (`TierStop`), as its row in the
+ * place's services says it: why it is stopped, and whether a person's *Delete* removes it, which
+ * only a service the tier itself dropped offers. A rollback's stop offers none: the next release
+ * naming the part starts it again.
  */
 export interface StopTierStop {
   readonly hostname: string;
-  readonly line: string;
-  readonly deletable: { readonly serviceId: string } | undefined;
+  readonly serviceId: string;
+  readonly why: string;
+  readonly deletable: boolean;
 }
+
+export const TIER_STOP_WORDS = {
+  dropped: "No longer in the setup",
+  rolledBack: (version: string) => `Rolled back to ${version}`,
+} as const;
 
 /**
  * Each service HQ stopped that the project still has, by hostname; none while its services are
@@ -593,13 +600,12 @@ export function stopTierStops(input: {
     const listed = platform.value.find((entry) => entry.hostname === service);
     if (listed === undefined) return [];
     return [
-      rollbackTo === null
-        ? {
-            hostname: service,
-            line: "stopped, no longer in the setup",
-            deletable: { serviceId: listed.service.serviceId },
-          }
-        : { hostname: service, line: `stopped by rollback to ${rollbackTo}`, deletable: undefined },
+      {
+        hostname: service,
+        serviceId: listed.service.serviceId,
+        why: rollbackTo === null ? TIER_STOP_WORDS.dropped : TIER_STOP_WORDS.rolledBack(rollbackTo),
+        deletable: rollbackTo === null,
+      },
     ];
   });
 }
