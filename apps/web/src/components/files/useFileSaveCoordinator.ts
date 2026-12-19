@@ -1,5 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { createRef, useEffect, useMemo } from "react";
+import { createRef, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { projectEnvironment } from "~/state/projects";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -13,19 +13,36 @@ interface FileSaveOptions {
   environmentId: EnvironmentId;
   cwd: string;
   relativePath: string;
+  /** The Mate says the path no longer holds the text file (`useProjectFileQuery`'s `isGone`). */
+  gone: boolean;
   onPendingChange: (relativePath: string, pending: boolean) => void;
+}
+
+/**
+ * Whether a save may write `contents`: they are still the file's draft, the newest any surface on
+ * it typed, and the Mate has not said the file is gone or no longer text. A draft over such a file
+ * stays on screen and is never written.
+ */
+export function writableDraft(draft: string | null, gone: boolean, contents: string): boolean {
+  return !gone && draft === contents;
 }
 
 export function useFileSaveCoordinator({
   environmentId,
   cwd,
   relativePath,
+  gone,
   onPendingChange,
 }: FileSaveOptions): Pick<FileSaveCoordinator, "change"> & {
   /** The file's draft: the newest contents any surface on it typed and has not yet written. */
   readonly draftContents: () => string | null;
 } {
   const writeFile = useAtomCommand(projectEnvironment.writeFile);
+  // Read when a save is due, the editor's close included, so it is always the latest answer.
+  const goneRef = useRef(gone);
+  useLayoutEffect(() => {
+    goneRef.current = gone;
+  }, [gone]);
   const session = useMemo(() => {
     const coordinatorRef = createRef<FileSaveCoordinator>();
     const draftContents = () =>
@@ -45,7 +62,7 @@ export function useFileSaveCoordinator({
           onConfirmed: (confirmedContents) => {
             confirmProjectFileQueryData(environmentId, cwd, relativePath, confirmedContents);
           },
-          isDraft: (contents) => draftContents() === contents,
+          isDraft: (contents) => writableDraft(draftContents(), goneRef.current, contents),
         });
         coordinatorRef.current = coordinator;
         return () => {

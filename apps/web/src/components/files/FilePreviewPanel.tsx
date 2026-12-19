@@ -146,6 +146,8 @@ interface EditableFileSurfaceProps {
   commentFilePath: string;
   composerDraftTarget: ScopedThreadRef | DraftId;
   contents: string;
+  /** The Mate says the file is gone or no longer text: what is typed here is not saved. */
+  gone: boolean;
   resolvedTheme: "light" | "dark";
   revealRequestId: number;
   wordWrap: boolean;
@@ -167,6 +169,7 @@ function EditableFileSurface({
   commentFilePath,
   composerDraftTarget,
   contents,
+  gone,
   resolvedTheme,
   revealRequestId,
   wordWrap,
@@ -199,6 +202,7 @@ function EditableFileSurface({
     environmentId,
     cwd,
     relativePath,
+    gone,
     onPendingChange,
   });
   const editor = useMemo(
@@ -491,11 +495,12 @@ function RenderedMarkdownSurface({
   codeFolder,
   relativePath,
   contents,
+  gone,
   threadRef,
   onPendingChange,
 }: Pick<
   EditableFileSurfaceProps,
-  "environmentId" | "cwd" | "relativePath" | "contents" | "onPendingChange"
+  "environmentId" | "cwd" | "relativePath" | "contents" | "gone" | "onPendingChange"
 > & {
   codeFolder: string;
   threadRef: ScopedThreadRef;
@@ -504,6 +509,7 @@ function RenderedMarkdownSurface({
     environmentId,
     cwd,
     relativePath,
+    gone,
     onPendingChange,
   });
 
@@ -811,6 +817,11 @@ function WorkspaceFilePreviewPanel({
           Only the first 1 MB of this {file.data.byteLength.toLocaleString()} byte file is shown.
         </Alert>
       ) : null}
+      {previewPath && file.isGone && file.data ? (
+        <Alert className="shrink-0" surface="band" variant="warning">
+          This file was removed or replaced. What you typed stays here and is not saved.
+        </Alert>
+      ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
           className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
@@ -842,6 +853,7 @@ function WorkspaceFilePreviewPanel({
                 relativePath={relativePath}
                 threadRef={threadRef}
                 contents={file.data.contents}
+                gone={file.isGone}
                 onPendingChange={onPendingChange}
               />
             ) : file.data.truncated ? (
@@ -882,6 +894,7 @@ function WorkspaceFilePreviewPanel({
                   commentFilePath={commentFilePath ?? relativePath}
                   composerDraftTarget={composerDraftTarget}
                   contents={file.data.contents}
+                  gone={file.isGone}
                   resolvedTheme={resolvedTheme}
                   revealRequestId={revealRequestId}
                   wordWrap={wordWrap}

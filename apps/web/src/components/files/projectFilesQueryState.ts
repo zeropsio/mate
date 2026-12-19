@@ -96,6 +96,8 @@ function errorMessage(cause: unknown): string | null {
 interface ProjectFileQueryState extends ProjectQueryState<ProjectReadFileResult> {
   /** The path exists but is not a regular file, typically a directory. */
   readonly isNotFile: boolean;
+  /** The Mate says the path no longer holds the text file: a draft over it is not saved. */
+  readonly isGone: boolean;
 }
 
 export function useProjectEntriesQuery(
@@ -177,6 +179,7 @@ export function useProjectFileQuery(
       cause !== null &&
       "code" in cause &&
       cause.code === "ProjectReadFileError:path_not_file",
+    isGone: "read" in result && result.read.gone,
     isPending: result.waiting,
     refresh,
   };

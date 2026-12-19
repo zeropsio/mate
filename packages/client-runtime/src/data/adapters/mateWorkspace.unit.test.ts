@@ -1,7 +1,13 @@
 import { expect, it } from "vite-plus/test";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
-import { EnvironmentId, type ProjectReadFileResult, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type ProjectFileFailure,
+  ProjectReadFileError,
+  type ProjectReadFileResult,
+  ThreadId,
+} from "@t3tools/contracts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { makeWorkspaceReads, workspaceFailure, type WorkspaceWire } from "./mateWorkspace.ts";
 import { workspaceReading } from "../projections/mateWorkspace.ts";
@@ -113,6 +119,53 @@ it("AD28: A Git probe keeps the Mate's negative answer, and a refused read never
   again();
   reads.close();
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mateWorkspace.ts | const gone = kind === "file" && fileNoLongerThere(fault); → const gone = false;
+it("AD-FILEGONE: A file the Mate says is gone or now a folder no longer shows its earlier contents, which a failed read keeps; breaks: an open editor saves a file the agent deleted back on the next keystroke", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  let failure: ProjectFileFailure | null = null;
+  const reads = makeWorkspaceReads(store, {
+    read: () =>
+      failure === null
+        ? Effect.succeed(value("old"))
+        : Effect.fail(
+            workspaceFailure(
+              new ProjectReadFileError({ cwd: "/repo", relativePath: "a", failure }),
+            ),
+          ),
+  } as WorkspaceWire);
+  const release = reads.demand("file", file);
+  const contentsAfter = async (next: ProjectFileFailure) => {
+    failure = next;
+    const failed = waitFor(
+      store,
+      () =>
+        workspaceReading("file").derive(readsOfState(store.state()), file).stream.fault?.code ===
+        `ProjectReadFileError:${next}`,
+    );
+    reads.again("file", file);
+    await failed;
+    const result = snapshot(store);
+    return result._tag === "Failure" && result.previousSuccess._tag === "Some"
+      ? result.previousSuccess.value.value.contents
+      : null;
+  };
+  try {
+    await waitFor(store, () => snapshot(store)._tag === "Success");
+    const gone = () => workspaceReading("file").derive(readsOfState(store.state()), file).gone;
+    expect(await contentsAfter("operation_failed")).toBe("old");
+    expect(gone()).toBe(false);
+    expect(await contentsAfter("not_found")).toBeNull();
+    expect(gone()).toBe(true);
+    expect(await contentsAfter("binary_file")).toBeNull();
+    expect(await contentsAfter("path_not_file")).toBeNull();
+  } finally {
+    release();
+    reads.close();
+    registry.dispose();
+  }
 });
 
 // witness: packages/client-runtime/src/data/adapters/mateFiles.ts | ["uncertain", "uncertain-unasked"].includes(record.submission) → ["uncertain"].includes(record.submission)

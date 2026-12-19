@@ -1,4 +1,5 @@
 /** Workspace surfaces consume retained owner answers and the read's coverage separately. */
+import type { ProjectFileFailure } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import {
@@ -21,7 +22,27 @@ export interface WorkspaceReading<A> {
   readonly result: AsyncResult.AsyncResult<A, StreamFault>;
   readonly coverage: Coverage;
   readonly refused: boolean;
+  /**
+   * A file read only: the Mate says the path no longer holds the text file read before. Its kept
+   * contents are dropped, and nothing typed earlier is written over it.
+   */
+  readonly gone: boolean;
 }
+/**
+ * The Mate's answers that the path no longer holds the text file read before: gone or renamed,
+ * now a folder or a binary, or now leading outside the project. A failed operation (an I/O error,
+ * a slow mount) says nothing about the file, and a lost answer is no answer.
+ */
+const NOT_THE_FILE: ReadonlyArray<ProjectFileFailure> = [
+  "not_found",
+  "path_not_file",
+  "binary_file",
+  "resolved_path_outside_root",
+];
+function fileNoLongerThere(fault: StreamFault | null): boolean {
+  return NOT_THE_FILE.some((failure) => fault?.code === `ProjectReadFileError:${failure}`);
+}
+
 export function workspaceReading<K extends WorkspaceRead>(
   kind: K,
 ): Projection<WorkspaceTarget<K>, WorkspaceReading<WorkspaceValue<K>>> {
@@ -44,13 +65,15 @@ export function workspaceReading<K extends WorkspaceRead>(
       const waiting =
         ["idle", "connecting", "baselining"].includes(stream.phase) ||
         (kind === "assetUrl" && ["recovering", "reauthenticating", "stale"].includes(stream.phase));
-      const previousSuccess =
-        value === undefined ? Option.none() : Option.some(AsyncResult.success(value));
       // A read that failed transiently, or passed its deadline, retries on its own link while the
       // scope waits for it: once the link is down past its grace, its fault is the read's to say.
       const link = read.stream(workspaceLinkKey(scope));
       const linkDown = link.fault !== null && !liveOrHeld(link) && link.patientSince === undefined;
       const fault = stream.fault ?? (stream.phase !== "live" && linkDown ? link.fault : null);
+      // Kept contents of a file the Mate says is gone would let an open editor save it back.
+      const gone = kind === "file" && fileNoLongerThere(fault);
+      const previousSuccess =
+        value === undefined || gone ? Option.none() : Option.some(AsyncResult.success(value));
       const result =
         fault !== null
           ? AsyncResult.fail<StreamFault, WorkspaceValue<K>>(fault, {
@@ -66,6 +89,7 @@ export function workspaceReading<K extends WorkspaceRead>(
         result,
         coverage: read.coverage(scope),
         refused: stream.phase === "refused",
+        gone,
       };
     },
     equals: sameValue,

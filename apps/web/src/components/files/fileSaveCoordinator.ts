@@ -5,7 +5,10 @@ interface FileSaveCoordinatorOptions<A, E> {
   readonly persist: (contents: string) => Promise<AtomCommandResult<A, E>>;
   readonly onPendingChange: (pending: boolean) => void;
   readonly onConfirmed: (contents: string) => void;
-  /** Whether the file's draft still holds these contents, the newest any surface typed. */
+  /**
+   * Whether these contents are still the file's draft to write: the newest any surface typed, on a
+   * file the Mate has not said is gone or no longer text.
+   */
   readonly isDraft: (contents: string) => boolean;
 }
 
@@ -53,9 +56,10 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
 
   private async persistLatest(): Promise<void> {
     if (this.saving || this.latestRevision === this.confirmedRevision) return;
-    // A closed editor writes only what the file's draft still holds: the surface that replaced it
-    // on the same file may have written newer text since, which an older write must not undo.
-    if (this.disposed && !this.options.isDraft(this.latestContents)) return;
+    // Only the file's draft is written, open or closed: the surface that replaced this one on the
+    // same file may have written newer text since, which an older write must not undo, and a file
+    // the Mate says is gone or now a binary takes no write at all. The draft stays unsaved.
+    if (!this.options.isDraft(this.latestContents)) return;
 
     this.saving = true;
     const contents = this.latestContents;
