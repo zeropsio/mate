@@ -1228,10 +1228,11 @@ function ReleaseSheet(props: {
           {stepsShown && changesShown ? <Separator /> : null}
           {changesShown ? props.children : null}
           {slides ? props.needs : null}
-          {slides || outcome.kind === "releasing" ? (
+          {/* Releasing, its steps and the app bar say so: no dead press repeats it under them. */}
+          {slides ? (
             <ReleaseSlide
-              beside={slides ? props.beside : null}
-              busy={!slides || slideBusy}
+              beside={props.beside}
+              busy={slideBusy}
               held={slideHeld}
               onHeld={props.onReleaseHeld}
               onRelease={release}
