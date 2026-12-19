@@ -10,6 +10,7 @@ import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { makeAccountStore } from "../store.ts";
 import {
+  birthAddressOf,
   birthDeleteOf,
   birthPresentation,
   CREATE_PROJECT_ROLE_REFUSED,
@@ -524,4 +525,42 @@ it("PJ161: A birth HQ stopped is its own card, and one HQ runs or finished never
     { stopped: false, attention: false, actions: [] },
     { stopped: false, attention: true, actions: [] },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/birthProgress.ts |   const born = births.born.find((entry) => entry.birthId === birthId); →   const born = births.born.find((entry) => entry.projectId === birthId);
+it("PJ-BORN-ADDRESS: A birth's address leads to its open birth while HQ lists it, to the Mate its hello ended it in once HQ keeps only that Mate's birth id, and nowhere for an id HQ names nowhere; breaks: reloading a new project's address after its Mate is up says the Mate is not in the person's projects", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  liveZerops({ running: [], projects: [], services: [] }).forEach(store.dispatch);
+  membershipInputs("ADMIN", false).forEach(store.dispatch);
+  const read = store.data.project(sharedBirths, { orgId: ORG, personId: "ada" });
+  const stop = registry.subscribe(read, () => registry.get(read), { immediate: true });
+  expect(birthAddressOf(registry.get(read), "born-1")).toEqual({ kind: "reading" });
+  seedHqNavigation(store, ORG, {
+    structure: {
+      apps: [
+        {
+          id: "app",
+          name: "Shop",
+          projects: [
+            {
+              projectId: "p1",
+              name: "Shop - Ada",
+              kind: "mate",
+              mate: { face: "rose:seal", birthId: "born-1" },
+            },
+          ],
+          births: [running],
+        },
+      ],
+      ungrouped: [],
+    },
+  });
+  const births = registry.get(read);
+  expect(birthAddressOf(births, "born-1")).toEqual({ kind: "born", projectId: "p1" });
+  expect(birthAddressOf(births, "birth")).toMatchObject({ kind: "open", birth: { id: "birth" } });
+  expect(birthAddressOf(births, "elsewhere")).toEqual({ kind: "unknown" });
+  stop();
+  store.close();
+  registry.dispose();
 });

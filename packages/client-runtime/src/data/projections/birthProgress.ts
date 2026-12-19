@@ -184,11 +184,14 @@ export interface SharedBirth {
 export interface SharedBirthState {
   readonly read: "pending" | "answered" | "failed";
   readonly open: ReadonlyArray<SharedBirth>;
-  /** HQ retains a birth ID on the linked Mate after its admitted hello ends the birth. */
-  readonly readyProjectIds: ReadonlyArray<string>;
+  /**
+   * Mates whose admitted hello ended their birth, with the birth's id HQ retains on the linked Mate
+   * (`mate.birthId`): where a birth's address (`/mate/new/$birthId`) leads once it has ended.
+   */
+  readonly born: ReadonlyArray<{ readonly birthId: string; readonly projectId: string }>;
 }
 
-export const UNREAD_BIRTHS: SharedBirthState = { read: "pending", open: [], readyProjectIds: [] };
+export const UNREAD_BIRTHS: SharedBirthState = { read: "pending", open: [], born: [] };
 
 export type MateBirthRead =
   | { readonly kind: "unread" }
@@ -200,6 +203,24 @@ export function mateBirthReadOf(births: SharedBirthState, projectId: string): Ma
   if (births.read !== "answered") return { kind: "unread" };
   const birth = births.open.find((entry) => entry.projectId === projectId);
   return birth === undefined ? { kind: "none" } : { kind: "open", birth };
+}
+
+/**
+ * Where a birth's address leads: its open birth, the Mate it ended in, still being read, or
+ * nowhere this person's HQ answer proves (a read that failed, a birth of another organization).
+ */
+export type BirthAddress =
+  | { readonly kind: "reading" }
+  | { readonly kind: "open"; readonly birth: SharedBirth }
+  | { readonly kind: "born"; readonly projectId: string }
+  | { readonly kind: "unknown" };
+
+export function birthAddressOf(births: SharedBirthState, birthId: string): BirthAddress {
+  if (births.read === "pending") return { kind: "reading" };
+  const birth = births.open.find((entry) => entry.id === birthId);
+  if (birth !== undefined) return { kind: "open", birth };
+  const born = births.born.find((entry) => entry.birthId === birthId);
+  return born === undefined ? { kind: "unknown" } : { kind: "born", projectId: born.projectId };
 }
 
 export const sharedBirths: Projection<
@@ -310,14 +331,14 @@ export const sharedBirths: Projection<
       }),
     );
     const openIds = new Set(open.map(({ id }) => id));
-    const readyProjectIds = structure.apps.flatMap((app) =>
+    const born = structure.apps.flatMap((app) =>
       app.projects.flatMap((project) =>
         project.mate?.birthId != null && !openIds.has(project.mate.birthId)
-          ? [project.projectId]
+          ? [{ birthId: project.mate.birthId, projectId: project.projectId }]
           : [],
       ),
     );
-    return { read: birthRead, open, readyProjectIds };
+    return { read: birthRead, open, born };
   },
   equals: sameValue,
 };

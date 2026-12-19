@@ -604,6 +604,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "what a picture ask has had answered comes from `pictureAnswersOf`, each step's picture as the person's message carries it (`PictureAnswer`)",
   },
   {
+    // A new Mate's addresses (Karel #1172): where a birth's address leads once HQ answers, and
+    // where a ready opening shows its conversation, so no address holds an id only one browser has.
+    concept: "a new Mate's address",
+    owner: [`${WEB}/zerops/mateAddress.ts`],
+    answer: ["useBirthAddress", "readyConversationPlace", "ReadyConversationPlace"],
+    derive: [],
+    read: "where `/mate/new/$birthId` leads comes from `useBirthAddress`; where a ready Mate page shows its conversation comes from `readyConversationPlace`",
+  },
+  {
     // The organization's tier tags (`@t3tools/shared/hqTierTags`, Karel #1096): HQ's setting, read
     // while Settings → Zerops shows it; what the row shows and offers by the reader's role.
     concept: "organization tier tags",

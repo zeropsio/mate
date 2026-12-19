@@ -9,9 +9,11 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
  * may have made anyway, with the way to the projects, where it would be listed.
  *
  * The moment the platform takes the Mate's project, that Mate's own view takes the route in place
- * of this one, painting the same frame (`MateComingFrame`). A creation this tab no longer holds —
- * the page was reloaded before the platform took it — says so in the route gate's words, with the
- * way to the projects: nothing here hands the person to another screen on its own.
+ * of this one, painting the same frame (`MateComingFrame`). The address stays valid for the life of
+ * the Mate it names, on any device: HQ lists the birth while it runs and keeps its id on the Mate
+ * its hello ended it in (`birthAddressOf`), so a reload or a second browser after the birth opens
+ * that Mate's view. Only an address HQ answers for nowhere says so in the route gate's words, with
+ * the way to the projects.
  */
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef } from "react";
@@ -27,7 +29,7 @@ import {
   newProjectHandOver,
 } from "~/zerops/newProjectBirth";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { useSharedBirths } from "~/zerops/sharedBirths";
+import { useBirthAddress } from "~/zerops/mateAddress";
 import { newMateView } from "~/zerops/newMate";
 import type { SharedBirth } from "@t3tools/client-runtime/data";
 
@@ -50,24 +52,56 @@ const NOBODY = {
 } as const;
 
 export function ZeropsNewProjectComingPage({ birthId }: { readonly birthId: string }) {
-  const birth = useSharedBirths().find((entry) => entry.id === birthId);
+  const address = useBirthAddress(birthId);
   const made = useCreation(birthId);
   // The creation this tab runs draws its own steps until its Mate's view takes the route: HQ
   // listing its birth meanwhile changes nothing the person sees. The shared stage is for a birth
   // nobody runs here, or one that stopped.
-  return birth === undefined || (made !== undefined && made.failed === null) ? (
-    <LocalNewProjectComingPage birthId={birthId} />
-  ) : (
-    <SharedNewProjectComingPage birth={birth} />
+  if (made !== undefined && made.failed === null)
+    return <LocalNewProjectComingPage birthId={birthId} />;
+  switch (address.kind) {
+    case "open":
+      return <SharedNewProjectComingPage birth={address.birth} />;
+    case "born":
+      return <BornHandOver projectId={address.projectId} />;
+    case "reading":
+      return made === undefined ? (
+        <ComingFrameReading />
+      ) : (
+        <LocalNewProjectComingPage birthId={birthId} />
+      );
+    case "unknown":
+      return <LocalNewProjectComingPage birthId={birthId} />;
+  }
+}
+
+/** The frame alone while HQ's answer on the birth is on its way, so no verdict flashes first. */
+function ComingFrameReading() {
+  return (
+    <MateComingFrame header={<MateComingHeader mate={{ ...NOBODY, projectUrl: undefined }} />}>
+      {null}
+    </MateComingFrame>
   );
 }
 
+/** A birth that has ended: its Mate's own view takes the address. */
+function BornHandOver({ projectId }: { readonly projectId: string }) {
+  useMateViewTakesAddress(projectId);
+  return <ComingFrameReading />;
+}
+
 function SharedNewProjectComingPage({ birth }: { readonly birth: SharedBirth }) {
+  useMateViewTakesAddress(birth.projectId);
+  return <SharedBirthStage birth={birth} />;
+}
+
+/** The Mate's own view by its project takes the address in place of this one, once it can paint. */
+function useMateViewTakesAddress(projectId: string | null) {
   const navigate = useNavigate();
   const router = useRouter();
   useEffect(() => {
-    if (birth.projectId === null) return;
-    const target = { ...newMateView(birth.projectId), replace: true };
+    if (projectId === null) return;
+    const target = { ...newMateView(projectId), replace: true };
     let current = true;
     const go = () => {
       if (current) void navigate(target);
@@ -76,8 +110,7 @@ function SharedNewProjectComingPage({ birth }: { readonly birth: SharedBirth }) 
     return () => {
       current = false;
     };
-  }, [birth.projectId, navigate, router]);
-  return <SharedBirthStage birth={birth} />;
+  }, [projectId, navigate, router]);
 }
 
 function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {

@@ -8,6 +8,7 @@ import {
   type MatePageOpening,
   type MatePageOpeningEvent,
 } from "~/zerops/matePageOpening";
+import { readyConversationPlace } from "~/zerops/mateAddress";
 
 type Evidence = Extract<MatePageOpeningEvent, { kind: "read" }>["evidence"];
 const environmentId = EnvironmentId.make("wren");
@@ -198,4 +199,19 @@ it("MN-DOOR-ASKS: A door opens a Mate's conversation without its page only where
     expect(matePageDoor({ going: false, evidence: { ...door, ...facts } }).kind).toBe(kind);
   expect(matePageDoor({ going: false, evidence: null }).kind).toBe("page");
   expect(matePageDoor({ going: true, evidence: { ...door, held: true } }).kind).toBe("going");
+});
+
+// witness: apps/web/src/zerops/mateAddress.ts |     ? { kind: "in-place", draftId: conversation.id, thread: conversation.thread } → ? { kind: "its-address", thread: conversation.thread }
+it("MN-DRAFT-ADDRESS: A new Mate's first conversation, a draft only this browser holds, is shown under the Mate's own address until its server holds it, while a conversation its server holds opens at its own address; breaks: reloading a new Mate's page between ready and its first ask, or opening it in another browser, lands on a draft address nobody else resolves", () => {
+  const ready = read(prepared(start()));
+  expect(ready).toMatchObject({ kind: "ready", conversation: draft });
+  if (ready.kind !== "ready") throw new Error("not ready");
+  expect(readyConversationPlace(ready.conversation)).toEqual({
+    kind: "in-place",
+    draftId: draft.id,
+    thread: draft.thread,
+  });
+  const existing = read(start(), { thread, detailReady: true });
+  if (existing.kind !== "ready") throw new Error("not ready");
+  expect(readyConversationPlace(existing.conversation)).toEqual({ kind: "its-address", thread });
 });

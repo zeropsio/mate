@@ -265,9 +265,11 @@ export { creationImports } from "./projections/creationImports.ts";
 export {
   appBirthDeletes,
   birthStopped,
+  birthAddressOf,
   birthPresentation,
   mateBirthReadOf,
   sharedBirths,
+  type BirthAddress,
   type MateBirthRead,
   type ArrivalStep,
   type SharedBirth,

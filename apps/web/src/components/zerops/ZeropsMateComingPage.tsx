@@ -165,6 +165,9 @@ import {
   initialMatePageOpening,
   type MatePageOpening,
 } from "~/zerops/matePageOpening";
+import { readyConversationPlace } from "~/zerops/mateAddress";
+import type { DraftId } from "~/composerDraftId";
+import { DraftConversation } from "~/routes/-draftConversation";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { MatePageConversationStage } from "./MatePageConversationStage";
 import { useUsualAgent } from "~/zerops/useUsualAgent";
@@ -240,7 +243,7 @@ export function ZeropsMateComingPage({
     <ExistingMateComingPage
       projectId={projectId}
       birth={birth}
-      birthReady={births.readyProjectIds.includes(projectId)}
+      birthReady={births.born.some((born) => born.projectId === projectId)}
       task={task}
     />
   );
@@ -501,6 +504,9 @@ function ExistingMateComingPage({
     readonly stage: MatePageOpening;
     readonly result: ReturnType<typeof prepareDraft>;
   } | null>(null);
+  // The first ask's draft, shown here under the Mate's own address once it is prepared: it owns the
+  // hand-over to the conversation's address from then on (`DraftConversation`).
+  const [draftShown, setDraftShown] = useState<DraftId | null>(null);
   const mateFeeds = useAtomValue(mateFeedReadsAtom);
   const { activeOrganization, user } = useZeropsSession();
   const viewer = user?.id;
@@ -1207,6 +1213,7 @@ function ExistingMateComingPage({
   if (advanceMatePageOpening(opening, observed) !== opening) changeOpening(observed);
 
   const runOpening = useEffectEvent(async (stage: MatePageOpening, current: () => boolean) => {
+    if (draftShown !== null) return;
     if (stage.kind === "starting-first-conversation") {
       if (pendingDraft.current?.stage !== stage) {
         pendingDraft.current = {
@@ -1240,22 +1247,25 @@ function ExistingMateComingPage({
       return;
     }
     if (stage.kind !== "ready") return;
-    const conversation = stage.conversation;
+    // A draft stays under this page's address; a conversation the server holds takes its own.
+    const place = readyConversationPlace(stage.conversation);
     const sourcePath = router.state.location.pathname;
     const destination =
-      conversation.kind === "existing"
-        ? comingHandOverDestination(conversation.thread, task)
-        : { to: "/draft/$draftId" as const, params: { draftId: conversation.id }, replace: true };
-    await Promise.all([router.preloadRoute(destination), chatViewReady()]);
+      place.kind === "its-address" ? comingHandOverDestination(place.thread, task) : null;
+    await Promise.all([
+      destination === null ? undefined : router.preloadRoute(destination),
+      chatViewReady(),
+    ]);
     if (!current() || router.state.location.pathname !== sourcePath) return;
-    const handOverId =
-      fromBirth && conversation.kind === "existing" ? handingOver(conversation.thread) : undefined;
+    const handOverId = fromBirth && destination !== null ? handingOver(place.thread) : undefined;
     try {
-      takeMateConversation(projectId)?.(conversation.thread);
-      await navigate({
-        ...destination,
-        ...(handOverId === undefined ? {} : { state: { mateHandOver: handOverId } }),
-      });
+      takeMateConversation(projectId)?.(place.thread);
+      if (place.kind === "in-place") setDraftShown(place.draftId);
+      else if (destination !== null)
+        await navigate({
+          ...destination,
+          ...(handOverId === undefined ? {} : { state: { mateHandOver: handOverId } }),
+        });
     } finally {
       if (handOverId !== undefined && router.state.location.state.mateHandOver !== handOverId)
         useMateHandOver.getState().cancel(handOverId);
@@ -1291,6 +1301,7 @@ function ExistingMateComingPage({
   if (showsDetailFailure) {
     return <MateDetailFailure mate={mate} message={detailFailure.message} again={readAgain} />;
   }
+  if (draftShown !== null) return <DraftConversation draftId={draftShown} />;
   return (
     // The person's Chief wears the product's mark here as in its conversation (`chief.ts`).
     <MateFaceAsMark.Provider value={isChief}>
