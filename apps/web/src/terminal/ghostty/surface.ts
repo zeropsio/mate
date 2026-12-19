@@ -1,6 +1,10 @@
 import { onReducedMotionChange, prefersReducedMotion } from "~/lib/reducedMotion";
 import { resolveEventKeys } from "../../keybindings";
-import { ghosttyMouseButton, ghosttyMouseButtonFromButtons } from "../../lib/terminalGestures";
+import {
+  ghosttyMouseButton,
+  ghosttyMouseButtonFromButtons,
+  isTerminalPasteShortcut,
+} from "../../lib/terminalGestures";
 import { isMacPlatform } from "../../lib/utils";
 import { collectWrappedTerminalLinkLine, extractTerminalLinks } from "../../terminal-links";
 import {
@@ -406,18 +410,6 @@ function applyTerminalCopyEvent(
   }
   clipboardData.setData("text/plain", selection);
   return { preventDefault: true, claimWriteFallback: true };
-}
-
-function isTerminalPasteShortcut(
-  event: Pick<KeyboardEvent, "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey">,
-  platform = navigator.platform,
-) {
-  const keys = resolveEventKeys(event);
-  if (keys.has("insert") && !isMacPlatform(platform)) {
-    return event.shiftKey && !event.ctrlKey && !event.metaKey;
-  }
-  if (!keys.has("v")) return false;
-  return isMacPlatform(platform) ? event.metaKey : event.ctrlKey && event.shiftKey;
 }
 
 /**
@@ -1223,7 +1215,7 @@ export class GhosttyTerminalSurface {
       this.suppressedKeyCodes.add(event.code);
       return;
     }
-    if (isTerminalPasteShortcut(event)) {
+    if (isTerminalPasteShortcut(event, navigator.platform)) {
       this.suppressedKeyCodes.add(event.code);
       const gesture = { code: event.code, readText: "" };
       this.pasteShortcutGesture = gesture;
