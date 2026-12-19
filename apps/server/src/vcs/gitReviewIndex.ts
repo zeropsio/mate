@@ -22,7 +22,9 @@ import type { GitProcess } from "./gitProcess.ts";
 export const makeGitReviewIndex = (git: GitProcess) => {
   const { digest, executeGit, fileSystem, path, random, runGitStdout, runGitStdoutWithOptions } =
     git;
-  // Use the same temporary index for patch and statistics so unstaged renames agree.
+  // Use the same temporary index for patch and statistics so unstaged renames agree. No
+  // environment: nothing to add, the real index serves. `untracked-changed`: the listed untracked
+  // files changed before they could be added.
   const prepareReviewIndex = Effect.fn("prepareReviewIndex")(function* (
     cwd: string,
     untrackedPaths: ReadonlyArray<string>,
@@ -94,7 +96,7 @@ export const makeGitReviewIndex = (git: GitProcess) => {
       [...tempIndexConfig, "update-index", "--no-split-index"],
       { env },
     );
-    yield* executeGit(
+    const added = yield* executeGit(
       "GitVcsDriver.readUnifiedWorkingTreeReviewDiff.addUntracked",
       cwd,
       [
@@ -108,9 +110,18 @@ export const makeGitReviewIndex = (git: GitProcess) => {
         "--pathspec-from-file=-",
         "--pathspec-file-nul",
       ],
-      { env, stdin: `${pathsToAdd.join("\0")}\0` },
+      { env, stdin: `${pathsToAdd.join("\0")}\0`, allowNonZeroExit: true },
     );
-    return env;
+    if (added.exitCode === 0) return env;
+    // One listed path that vanished or became ignored since `ls-files` fails the whole add.
+    yield* Effect.logWarning(
+      "The review's untracked files could not be added; showing tracked changes",
+      {
+        exitCode: added.exitCode,
+        stderr: added.stderr,
+      },
+    );
+    return "untracked-changed" as const;
   });
   /**
    * One commit's own changes against its first parent (a first commit's against nothing), as a

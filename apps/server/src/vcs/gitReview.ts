@@ -163,10 +163,11 @@ export const makeGitReview = (git: GitProcess & GitRemotes & GitStatus & GitRevi
           : splitNullSeparatedGitStdoutPaths(untracked).filter(
               (candidate) => !input.file || candidate === input.file.path,
             );
-      if (paths === null || paths.length > REVIEW_UNTRACKED_MAX_FILES) {
-        const tracked = yield* readTrackedDiff("HEAD");
-        return { ...tracked, files: undefined, stdoutTruncated: true };
-      }
+      // Tracked files only, the review marked incomplete.
+      const trackedOnly = readTrackedDiff("HEAD").pipe(
+        Effect.map((tracked) => ({ ...tracked, files: undefined, stdoutTruncated: true })),
+      );
+      if (paths === null || paths.length > REVIEW_UNTRACKED_MAX_FILES) return yield* trackedOnly;
       if (paths.length === 0) return yield* readTrackedDiff("HEAD");
       const env = yield* prepareReviewIndex(cwd, paths).pipe(
         Effect.catchTags({
@@ -182,6 +183,7 @@ export const makeGitReview = (git: GitProcess & GitRemotes & GitStatus & GitRevi
             ),
         }),
       );
+      if (env === "untracked-changed") return yield* trackedOnly;
       return yield* readTrackedDiff("HEAD", env);
     }).pipe(Effect.scoped);
     const [dirtyTrackedResult, baseResult] = yield* Effect.all(
