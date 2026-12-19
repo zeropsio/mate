@@ -3405,8 +3405,8 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
   return TerminalManager.of({
     updateDrain,
     open: (input) => guardUpdate(input, open(input)),
-    attachStream: (input, listener, registerCleanup) =>
-      guardUpdate(input, attachStream(input, listener, registerCleanup)),
+    attachStream: (input, listener, registerCleanup, viewerId) =>
+      guardUpdate(input, attachStream(input, listener, registerCleanup, viewerId)),
     resyncStream,
     write,
     resize,
