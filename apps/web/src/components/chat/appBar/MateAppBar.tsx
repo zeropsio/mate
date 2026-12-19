@@ -279,12 +279,13 @@ function MateCrewPopover({
 }
 
 /**
- * What the project's own parts read and where they go, with or without a Mate: the Board's tasks,
- * the live version and the release offer, and
+ * What the project's own parts read and where they go, with or without a Mate (`mate`, its project
+ * id, whose own changes the Release button says landed; `null` on the project's bar): the Board's
+ * tasks, the live version and the release offer, and
  * the presses to the Board, the project's page (its Overview, where its places stand) and a
  * release's sheet.
  */
-function useProjectParts(groupId: string | null) {
+function useProjectParts(groupId: string | null, mate: string | null) {
   const navigate = useNavigate();
   const { tasks, openWork, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
@@ -312,7 +313,7 @@ function useProjectParts(groupId: string | null) {
         ? NOTHING_TO_RELEASE
         : putLive.kind === "going"
           ? PUT_LIVE_RUNS
-          : mateBarRelease(gate, gateView, rollsBackTo),
+          : mateBarRelease(gate, gateView, rollsBackTo, mate),
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
@@ -394,7 +395,7 @@ export function ProjectAppBar({
   readonly projectName: string | null;
   readonly here: BarHere;
 }) {
-  const parts = useProjectParts(groupId);
+  const parts = useProjectParts(groupId, null);
   const bar = mateBar({
     mateProjectId: "",
     tasks: parts.tasks,
@@ -482,7 +483,8 @@ export function MateAppBar({
   const listedName = useProjectName(groupId);
   const projectName = groupId === null ? null : (listedName ?? mate.project ?? null);
   const faceFacts = useMateFaceFacts(environmentId, mate);
-  const projectParts = useProjectParts(groupId);
+  // The Release button reads this Mate's own changes: a Mate the Work rows name by its project id.
+  const projectParts = useProjectParts(groupId, mate.projectId ?? "");
   const tasks = projectParts.tasks;
   const { snapshot } = useCrew(environmentId);
   const reviewer = useCrewReviewer(mate.projectId);

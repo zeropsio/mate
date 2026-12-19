@@ -690,12 +690,52 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
     [failed(null), undefined, "failed", { kind: "card", tag: "v0.1.1" }],
   ];
   for (const [gate, rollsBackTo, look, opens] of table)
-    expect(mateBarRelease(gate, view, rollsBackTo), `${gate.g} ${String(rollsBackTo)}`).toEqual({
+    expect(
+      mateBarRelease(gate, view, rollsBackTo, null),
+      `${gate.g} ${String(rollsBackTo)}`,
+    ).toEqual({
       look,
       said: "said",
       opens,
     });
-  expect(mateBarRelease(at("unread"), null, undefined)).toBeNull();
+  expect(mateBarRelease(at("unread"), null, undefined, null)).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts | view.tone === "ok" && (mate === null || gate.mates.includes(mate)) → view.tone === "ok"
+it("ZV-OWNRELEASED: A Mate's Release reads Released for a day only where the landed release carries a change of that Mate's own; a release of the application's other Mates, one that landed before the Mate was made, or one whose rows name no Mate reads as the Release at rest, and a roll back that leaves the Mate's change out of what Production runs takes it away; the project's bar with no Mate says the application's release; breaks: a new Mate shows Released for a release another Mate made", () => {
+  const view = { head: "v0.4.1 is live", tone: "ok" } as const;
+  const landed = (mates: ReadonlyArray<string>): MergedGateState => ({
+    g: "released",
+    version: "v0.4.1",
+    count: 2,
+    at: "2026-12-01T10:00:00Z",
+    mates,
+  });
+  const look = (gate: MergedGateState, mate: string | null) =>
+    mateBarRelease(gate, view, undefined, mate)?.look;
+  expect({
+    own: look(landed(["axel", "theo"]), "axel"),
+    othersOnly: look(landed(["theo"]), "axel"),
+    bornAfter: look(landed(["theo"]), "new-mate"),
+    noMateNamed: look(landed([]), "axel"),
+    // A roll back lands the older release: its membership, without the Mate's change, is the gate's.
+    rolledBack: look(landed(["theo"]), "axel"),
+    projectBar: look(landed([]), null),
+    dayOver: mateBarRelease(
+      landed(["axel"]),
+      { head: "Production runs v0.4.1", tone: "neutral" },
+      undefined,
+      "axel",
+    )?.look,
+  }).toEqual({
+    own: "released",
+    othersOnly: "rest",
+    bornAfter: "rest",
+    noMateNamed: "rest",
+    rolledBack: "rest",
+    projectBar: "released",
+    dayOver: "rest",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | row.held === true || row.failed === true || row.act === undefined → row.act === undefined

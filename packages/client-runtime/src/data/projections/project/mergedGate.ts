@@ -6,7 +6,7 @@
  */
 import { mergedGateOf, type MergedGateState } from "../../../zerops/work/mergedGate.ts";
 import type { Projection } from "../../store.ts";
-import { appWork } from "../appWork.ts";
+import { appWork, appWorkRows } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { offersOfProject } from "./projectOffers.ts";
@@ -27,11 +27,21 @@ export const gateOfMerged: Projection<
   derive: (read, key) => {
     const merge = read.derived(offersOfProject, key).app?.["merge_change"];
     const people = zeropsPeople(read, key.orgId);
-    return mergedGateOf(read.derived(releaseOfProject, key), read.derived(appWork, key).answer, {
-      id: zeropsViewerId(read, key.orgId),
-      nameOf: (userId) => people.get(userId)?.called,
-      develops: merge !== undefined && (merge.allow || merge.reason === "not_app_merger"),
-    });
+    const work = read.derived(appWork, key);
+    // The Mates whose changes the landed release carries: each Live row's own Mate.
+    const landedBy = appWorkRows(work, work.answer?.phases.live).flatMap((row) =>
+      row.mate == null ? [] : [row.mate],
+    );
+    return mergedGateOf(
+      read.derived(releaseOfProject, key),
+      work.answer,
+      {
+        id: zeropsViewerId(read, key.orgId),
+        nameOf: (userId) => people.get(userId)?.called,
+        develops: merge !== undefined && (merge.allow || merge.reason === "not_app_merger"),
+      },
+      landedBy,
+    );
   },
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],

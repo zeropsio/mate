@@ -138,7 +138,9 @@ export interface MateBarRelease {
 
 /**
  * The Release button for one state of the Merged gate, `view` as the gate draws it now; `null`
- * while HQ has said nothing of the application's releases. A release that failed opens the one
+ * while HQ has said nothing of the application's releases. On a Mate's bar (`mate`, its project
+ * id) a landed release is the Mate's news only where it carries a change of that Mate's; the
+ * project's bar with no Mate (`null`) says the application's. A release that failed opens the one
  * that waits now where the reader may make it, else the failed one; a roll back on its way opens
  * its own sheet (`rollsBackTo`).
  */
@@ -146,6 +148,7 @@ export function mateBarRelease(
   gate: MergedGateState,
   view: Pick<MergedGateView, "head" | "tone"> | null,
   rollsBackTo: string | undefined,
+  mate: string | null,
 ): MateBarRelease | null {
   if (view === null) return null;
   const said = view.head;
@@ -164,8 +167,9 @@ export function mateBarRelease(
         opens: gate.next === null ? { kind: "card", tag: gate.version } : { kind: "card" },
       };
     case "released":
-      // Just live for a day (the gate's own clock); after it, nothing new to release.
-      return view.tone === "ok"
+      // Just live for a day (the gate's own clock), and on a Mate's bar its own change among it;
+      // otherwise nothing new to release.
+      return view.tone === "ok" && (mate === null || gate.mates.includes(mate))
         ? { look: "released", said, opens: { kind: "card", tag: gate.version } }
         : { look: "rest", said, opens: { kind: "card" } };
     case "ready":
