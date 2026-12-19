@@ -142,6 +142,11 @@ patchedDependencies:
   # Mate's. Drop once @zerops/session sets `app` itself.
   "@zerops/session@0.0.3": patches/@zerops__session@0.0.3.patch
   effect@4.2.1: patches/effect@4.2.1.patch
+  # A long run of `]` walked back over every event for each `]` (quadratic: 40k `]` held the tab
+  # for ~10 s); a walk that finds no opening now records where it started and later walks stop there.
+  micromark-core-commonmark@2.0.3: patches/micromark-core-commonmark@2.0.3.patch
+  # The footnote call construct walks back on each `]` the same way; same fix.
+  micromark-extension-gfm-footnote@2.1.0: patches/micromark-extension-gfm-footnote@2.1.0.patch
   expo-audio@57.0.4: patches/expo-audio@57.0.4.patch
   expo-modules-core@57.0.18: patches/expo-modules-core@57.0.18.patch
   expo-sharing@57.0.17: patches/expo-sharing@57.0.17.patch
