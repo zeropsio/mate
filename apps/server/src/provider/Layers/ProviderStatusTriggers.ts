@@ -2,7 +2,8 @@
  * ProviderStatusTriggersLive — probes an agent again when something it did says its status may
  * have moved, and never on a clock: a run that ended (its usage moved, its sign-in may have
  * lapsed), a session that exited or reported an error, a session that failed to start (a missing
- * binary, a lost sign-in). The usage-limit sources are read again when any run ends.
+ * binary, a lost sign-in). A run's end also reads again each usage-limit source whose reading is
+ * no longer fresh (`UsageLimitSources.refreshStale`).
  *
  * The other moments have their own owners: a settings change re-probes in
  * `makeManagedServerProvider`, a maintenance action re-probes when it ends
@@ -76,7 +77,7 @@ export const ProviderStatusTriggersLive = Layer.effectDiscard(
               Effect.map((ask) => [ask, new Map(current).set(instanceId, ask)] as const),
             );
       }).pipe(Effect.flatten);
-    const readUsageSources = yield* coalesced(scope, usageLimitSources.refresh);
+    const readUsageSources = yield* coalesced(scope, usageLimitSources.refreshStale);
 
     yield* providerService.streamEvents.pipe(
       Stream.runForEach((event) =>

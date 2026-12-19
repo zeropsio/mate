@@ -2,8 +2,9 @@
  * UsageLimitSources — quota from places this environment cannot run turns
  * on, today a CLIProxyAPI hub pooling several subscription accounts.
  *
- * Each configured `settings.usageLimitSources` entry is read on startup and
- * on every settings change, then published as one snapshot per source over
+ * Each configured `settings.usageLimitSources` entry is read on startup, on
+ * every settings change and when asked (a run's end keeps an error-free
+ * reading under {@link FRESH_READING_MS} old), then published as one snapshot per source over
  * `subscribeServerConfig`. A source that fails keeps its row with `error` set
  * so the user can see it is configured but unreachable. Nothing is persisted:
  * like provider status, this is live state that re-derives on boot.
@@ -40,6 +41,8 @@ export class UsageLimitSources extends Context.Service<
     readonly streamChanges: Stream.Stream<ReadonlyArray<UsageLimitSourceSnapshot>>;
     /** Re-read every source now. Never fails; failures land on the snapshot. */
     readonly refresh: Effect.Effect<void>;
+    /** Re-read each source whose last read failed or is {@link FRESH_READING_MS} old or more. */
+    readonly refreshStale: Effect.Effect<void>;
     readonly consumeResetCredit: (
       input: UsageLimitSourceConsumeResetCreditInput,
     ) => Effect.Effect<ProviderConsumeResetCreditResult, UsageLimitSourceError>;
@@ -54,6 +57,12 @@ function sourceLabel(id: string, config: UsageLimitSourceConfig): string {
     return id;
   }
 }
+
+/**
+ * How long a hub's reading stands for a run's end. A hub read makes management calls for every
+ * account it pools, so a crew whose runs end every few seconds would keep the hub busy.
+ */
+const FRESH_READING_MS = 5 * 60_000;
 
 /** @public Service construction is part of the canonical Effect module API. */
 export const make = Effect.gen(function* () {
@@ -94,20 +103,33 @@ export const make = Effect.gen(function* () {
   // must not publish after the change's own refresh and resurrect a removed
   // source. Callers queue behind the in-flight run and see current settings.
   const refreshLock = yield* Semaphore.make(1);
-  const refresh = Effect.gen(function* () {
-    const settings = yield* settingsService.getSettings.pipe(
-      Effect.orElseSucceed((): ServerSettings | null => null),
-    );
-    const entries = Object.entries(settings?.usageLimitSources ?? {}).filter(
-      ([, config]) => config.enabled,
-    );
-    const snapshots = yield* Effect.forEach(
-      entries,
-      ([id, config]) => readSource(id as UsageLimitSourceId, config),
-      { concurrency: 4 },
-    );
-    yield* publish(snapshots);
-  }).pipe(refreshLock.withPermits(1), Effect.ignoreCause({ log: true }));
+  const refreshSources = (staleOnly: boolean) =>
+    Effect.gen(function* () {
+      const settings = yield* settingsService.getSettings.pipe(
+        Effect.orElseSucceed((): ServerSettings | null => null),
+      );
+      const entries = Object.entries(settings?.usageLimitSources ?? {}).filter(
+        ([, config]) => config.enabled,
+      );
+      const previous = yield* Ref.get(stateRef);
+      const now = DateTime.toEpochMillis(yield* DateTime.now);
+      const snapshots = yield* Effect.forEach(
+        entries,
+        ([id, config]) => {
+          const last = staleOnly ? previous.find((source) => source.id === id) : undefined;
+          // A failed read is no reading: one transient error must not stand for 5 minutes.
+          return last !== undefined &&
+            last.error === undefined &&
+            now - Date.parse(last.checkedAt) < FRESH_READING_MS
+            ? Effect.succeed(last)
+            : readSource(id as UsageLimitSourceId, config);
+        },
+        { concurrency: 4 },
+      );
+      yield* publish(snapshots);
+    }).pipe(refreshLock.withPermits(1), Effect.ignoreCause({ log: true }));
+  const refresh = refreshSources(false);
+  const refreshStale = refreshSources(true);
 
   // Shares the refresh lock so a stale in-flight read cannot overwrite a redemption.
   const consumeResetCredit = (input: UsageLimitSourceConsumeResetCreditInput) =>
@@ -145,6 +167,7 @@ export const make = Effect.gen(function* () {
     current: Ref.get(stateRef),
     consumeResetCredit,
     refresh,
+    refreshStale,
     get streamChanges() {
       return Stream.unwrap(
         Effect.gen(function* () {

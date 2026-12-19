@@ -31,7 +31,9 @@ import { withAntigravityUsageLimits } from "../Layers/AntigravityProvider.ts";
 import * as ResetCreditCoordinator from "../Layers/resetCreditCoordinator.ts";
 import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "../providerUsageLimits.ts";
 import { makeCliproxyApi } from "../../usage/cliproxyApi.ts";
+import * as UsageLimitSourcesModule from "../../usage/UsageLimitSources.ts";
 import { UsageLimitSources } from "../../usage/UsageLimitSources.ts";
+import { ServerSettingsService } from "../../serverSettings.ts";
 import { asksOf, coalesced, ProviderStatusTriggersLive } from "../Layers/ProviderStatusTriggers.ts";
 import { binaryFiles, watchProviderFiles } from "../providerFileWatch.ts";
 import { ProviderRegistry } from "../Services/ProviderRegistry.ts";
@@ -529,6 +531,7 @@ function hub(upstream?: (request: HubRequestBody) => { status: number; body: unk
   );
   return {
     requests,
+    http,
     api: makeCliproxyApi.pipe(
       Effect.provideService(HttpClient.HttpClient, http),
       Effect.provide(NodeCrypto.layer),
@@ -610,6 +613,63 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/usage/UsageLimitSources.ts | const refreshStale = refreshSources(true); → const refreshStale = refreshSources(false);
+it.effect(
+  "US-HUBFRESH: A usage hub read without error less than 5 minutes ago keeps its reading when a run ends; one whose read failed, or once 5 minutes have passed, is read again, and an explicit refresh reads it at once",
+  () =>
+    Effect.gen(function* () {
+      const answered = hub(() => ({
+        status: 200,
+        body: { rate_limit: { primary_window: { used_percent: 12 } } },
+      }));
+      const sources = yield* UsageLimitSourcesModule.make.pipe(
+        Effect.provideService(ServerSettingsService, {
+          getSettings: Effect.succeed({ usageLimitSources: { hub: hubConfig } }),
+          streamChanges: Stream.never,
+        } as unknown as ServerSettingsService["Service"]),
+        // The hub's first answer, the startup read's, is a passing failure.
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request, url) =>
+            answered.requests.length === 0
+              ? Effect.sync(() => {
+                  answered.requests.push({ path: url.pathname });
+                  return HttpClientResponse.fromWeb(request, new Response(null, { status: 503 }));
+                })
+              : answered.http.execute(request),
+          ),
+        ),
+        Effect.provide(NodeCrypto.layer),
+      );
+      // The startup read has published once the hub's row is there.
+      yield* sources.streamChanges.pipe(
+        Stream.filter((snapshot) => snapshot.length > 0),
+        Stream.runHead,
+      );
+      const hubReads = () =>
+        answered.requests.filter((request) => request.path.endsWith("/auth-files")).length;
+      const startup = hubReads();
+      yield* sources.refreshStale;
+      const afterFailure = hubReads() - startup;
+
+      yield* TestClock.adjust("4 minutes");
+      yield* sources.refreshStale;
+      const fresh = hubReads() - startup - afterFailure;
+      yield* TestClock.adjust("1 minute");
+      yield* sources.refreshStale;
+      const stale = hubReads() - startup - afterFailure - fresh;
+      yield* sources.refresh;
+      const explicit = hubReads() - startup - afterFailure - fresh - stale;
+
+      expect({ afterFailure, fresh, stale, explicit }).toEqual({
+        afterFailure: 1,
+        fresh: 0,
+        stale: 1,
+        explicit: 1,
+      });
+    }).pipe(Effect.scoped),
+);
+
 // witness: apps/server/src/provider/Layers/ProviderStatusTriggers.ts | probe: STATUS_MOVES.has(event.type) ? event.providerInstanceId : undefined, → probe: RUN_ENDS.has(event.type) ? event.providerInstanceId : undefined,
 it.effect(
   "US-REPROBE: An agent is probed again when its session exits, reports an error, ends a run or fails to start, never on a clock or on a run's other events, and a run's end also reads the usage sources again",
@@ -648,7 +708,7 @@ it.effect(
                   Queue.offer(probed, instanceId).pipe(Effect.as([])),
               } as unknown as ProviderRegistry["Service"]),
               Layer.succeed(UsageLimitSources, {
-                refresh: Queue.offer(usageReads, undefined).pipe(Effect.asVoid),
+                refreshStale: Queue.offer(usageReads, undefined).pipe(Effect.asVoid),
               } as unknown as UsageLimitSources["Service"]),
             ),
           ),
