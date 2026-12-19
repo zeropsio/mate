@@ -216,7 +216,11 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     ),
     // A Preview whose page sends X-Frame-Options SAMEORIGIN, as Django does by default.
     "frame-refused": fixture(all, preview.url, { frameRefusal: "X-Frame-Options: SAMEORIGIN" }),
-    "unknown-host": fixture(all, "https://other.example/"),
+    // Opened on Wren's Preview, kept across a reload, after its change merged and the Preview ended.
+    "ended-preview": fixture(
+      all.filter((each) => each !== preview),
+      preview.url,
+    ),
     reading: fixture([], undefined, { read: "reading" }),
     // Stage and Production, no front door named, opened from a conversation whose Mate has none.
     pick: fixture(

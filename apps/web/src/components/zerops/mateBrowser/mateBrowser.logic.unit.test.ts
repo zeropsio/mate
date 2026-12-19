@@ -73,9 +73,14 @@ const addresses = [production, stage, stageApi];
 const application = { kind: "application" } satisfies VersionsFrom;
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = host === undefined ? firstAddress(framed, from) : undefined; → const target = firstAddress(framed, from);
-it("MB1: The browser refuses an explicit host outside the application's known addresses instead of showing another address.", () => {
+it("MB1: The browser opened on a host its known addresses no longer list says nothing runs there, or that the Draft it opened no longer does, instead of showing another address; breaks: a merged change's Preview kept across a reload shows the Stage the person never asked for", () => {
   expect(browserView(addresses, "elsewhere.example", "ready", application)).toEqual({
-    kind: "unknown-host",
+    kind: "closed-address",
+    message: "Nothing runs at elsewhere.example now.",
+  });
+  expect(browserView(addresses, "elsewhere.example", "ready", application, { number: 7 })).toEqual({
+    kind: "closed-address",
+    message: "Draft #7 no longer runs here.",
   });
   expect(browserView(addresses, undefined, "ready", application)).toEqual({
     kind: "target",

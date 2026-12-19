@@ -25,7 +25,11 @@ export default {
       label: "A Preview whose page refuses to be shown inside Mate",
       shows: "target",
     },
-    { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },
+    {
+      id: "ended-preview",
+      label: "A merged change's Preview it showed, ended since",
+      shows: "closed-address",
+    },
     { id: "reading", label: "Addresses arriving", shows: "reading" },
     { id: "pick", label: "Addresses answer, none stands first", shows: "pick" },
     { id: "empty", label: "No addresses", shows: "empty" },

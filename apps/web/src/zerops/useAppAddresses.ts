@@ -253,6 +253,7 @@ export function useAppAddresses(
       : {
           conversation: {
             topologyRead: conversation.topology !== undefined,
+            routesRead: mateFacts.every(({ mate }) => mate.routes !== undefined),
             readsCopies: mateFacts.some(({ sitesReadLeases }) => sitesReadLeases),
             copies: conversation.copies?.copies.state,
           },

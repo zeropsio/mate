@@ -81,7 +81,7 @@ export type BrowserView =
   | { readonly kind: "own-tab"; readonly target: AppAddress }
   /** Opened on no host where no address stands first for it (`firstAddress`): the person picks one. */
   | { readonly kind: "pick" }
-  | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
+  | { readonly kind: "reading" | "empty" | "unavailable" };
 
 /**
  * The Draft copy a link named when it opened the browser (`linkOpening`): its change and, for a
@@ -100,6 +100,11 @@ function closedAddressMessage(address: AppAddress): string {
   return `Nothing runs at ${address.host} yet.`;
 }
 
+const copyGone = (copy: BrowserCopy): BrowserView => ({
+  kind: "closed-address",
+  message: `Draft #${String(copy.number)} no longer runs here.`,
+});
+
 /** What the browser shows of one of its addresses: its page, its wake, or why nothing runs there. */
 function addressView(address: AppAddress): BrowserView {
   if (address.open) return { kind: "target", target: address };
@@ -110,8 +115,9 @@ function addressView(address: AppAddress): BrowserView {
 }
 
 /**
- * What the browser shows for the host it was opened on: that address, why it shows nothing, that
- * Production opens only in its own tab (`framedPlace`), or, opened on none, the first address for where it was opened from (`firstAddress`); with none first,
+ * What the browser shows for the host it was opened on: that address, why it shows nothing (also
+ * where nothing it lists runs there any more), that Production opens only in its own tab
+ * (`framedPlace`), or, opened on none, the first address for where it was opened from (`firstAddress`); with none first,
  * the person picks one of the addresses its bar lists (`browserVersions`). Opened on a Draft's copy
  * (`copy`) whose host now serves another change, or the same change anew, it says so and shows
  * nothing of what answers there now.
@@ -126,10 +132,7 @@ export function browserView(
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = host === undefined ? undefined : addressAt(addresses, host);
   if (explicit !== undefined && copy !== undefined && !servesCopy(explicit, copy))
-    return {
-      kind: "closed-address",
-      message: `Draft #${String(copy.number)} no longer runs here.`,
-    };
+    return copyGone(copy);
   if (explicit !== undefined)
     return framedPlace(explicit.place)
       ? addressView(explicit)
@@ -138,7 +141,13 @@ export function browserView(
   const target = host === undefined ? firstAddress(framed, from) : undefined;
   if (target !== undefined) return { kind: "target", target };
   if (read === "reading") return { kind: "reading" };
-  if (host !== undefined) return { kind: "unknown-host" };
+  // Every press opens beside the chat only what the browser shows (`browserShows`): a host it was
+  // opened on and no longer lists, once all are read, ran something that ended (a merged change's
+  // Preview, a Draft's released copy), never an address of elsewhere.
+  if (host !== undefined)
+    return copy !== undefined
+      ? copyGone(copy)
+      : { kind: "closed-address", message: `Nothing runs at ${host} now.` };
   return { kind: addresses.some(({ listed }) => listed) ? "pick" : "empty" };
 }
 

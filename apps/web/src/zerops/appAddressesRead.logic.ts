@@ -12,6 +12,8 @@ export interface AppAddressesReadInput {
   readonly conversation?: {
     /** The Mate's own topology, read where no application holds it. */
     readonly topologyRead: boolean;
+    /** Its Mate's own routes are read (its holding's or its topology's): its dev sites stand on them. */
+    readonly routesRead: boolean;
     /** Its Mate places Drafts by its copies (`readsAddressCopies`). */
     readonly readsCopies: boolean;
     readonly copies: Known<unknown>["state"] | undefined;
@@ -19,9 +21,10 @@ export interface AppAddressesReadInput {
 }
 
 /**
- * Whether the addresses are all known yet. A conversation's Mate that places its Drafts by its
- * copies knows a Draft's address only once they are read: until then the addresses are reading,
- * never ready without that Draft, so an address asked for is not called foreign.
+ * Whether the addresses are all known yet. A conversation's Mate knows its dev sites only once its
+ * routes are read, and one that places its Drafts by its copies a Draft's address only once they
+ * are read: until then the addresses are reading, never ready without that address, so an address
+ * its browser opened (kept across a reload) is not called gone.
  */
 export function appAddressesRead({
   groupId,
@@ -29,16 +32,17 @@ export function appAddressesRead({
   detailReading,
   conversation,
 }: AppAddressesReadInput): AppAddressesRead {
-  const copiesReading =
+  const mateReading =
     conversation !== undefined &&
-    conversation.readsCopies &&
-    (conversation.copies === undefined ||
-      conversation.copies === "unread" ||
-      conversation.copies === "reading");
+    (!conversation.routesRead ||
+      (conversation.readsCopies &&
+        (conversation.copies === undefined ||
+          conversation.copies === "unread" ||
+          conversation.copies === "reading")));
   if (groupId === undefined)
-    return conversation !== undefined && (!conversation.topologyRead || copiesReading)
+    return conversation !== undefined && (!conversation.topologyRead || mateReading)
       ? "reading"
       : "ready";
   if (groupRead === "unavailable") return "unavailable";
-  return groupRead === "reading" || detailReading || copiesReading ? "reading" : "ready";
+  return groupRead === "reading" || detailReading || mateReading ? "reading" : "ready";
 }

@@ -174,7 +174,10 @@ export function MateBrowser({
     >
       <PanelBar data-mate-bar="" edge="frame">
         <div className="flex min-w-0 flex-1">
-          {target === undefined && view.kind !== "pick" && view.kind !== "own-tab" ? null : (
+          {target === undefined &&
+          view.kind !== "pick" &&
+          view.kind !== "own-tab" &&
+          view.kind !== "closed-address" ? null : (
             <AddressMenu
               groupId={groupId}
               named={overApp}
@@ -271,7 +274,7 @@ export function MateBrowser({
           ) : view.kind === "asleep" ? (
             <PreviewWake address={view.target} appId={groupId} key={view.target.host} />
           ) : (
-            <BrowserEmpty url={url} view={view} />
+            <BrowserEmpty view={view} />
           )}
         </div>
         {whatChanged ? (
@@ -481,13 +484,7 @@ const OWN_TAB_WORDS = {
   says: "Production opens at its own address, in a new tab.",
 } as const;
 
-function BrowserEmpty({
-  view,
-  url,
-}: {
-  readonly view: BrowserView;
-  readonly url: string | undefined;
-}) {
+function BrowserEmpty({ view }: { readonly view: BrowserView }) {
   if (view.kind === "reading") return <Loading label="The application's addresses" shape="room" />;
   if (view.kind === "own-tab")
     return (
@@ -505,21 +502,11 @@ function BrowserEmpty({
     <EmptyState data-mate-browser-state={view.kind} role="status" size="page">
       {view.kind === "closed-address"
         ? view.message
-        : view.kind === "unknown-host"
-          ? "This address opens only in a new tab."
-          : view.kind === "unavailable"
-            ? "This application isn't available."
-            : view.kind === "pick"
-              ? "Pick an address above to open it."
-              : "Nothing of this application runs at an address yet."}
-      {view.kind === "unknown-host" && url !== undefined && isBrowsableUrl(url) ? (
-        <>
-          {" "}
-          <InlineButton render={<a href={url} rel="noreferrer" target="_blank" />}>
-            Open in new tab
-          </InlineButton>
-        </>
-      ) : null}
+        : view.kind === "unavailable"
+          ? "This application isn't available."
+          : view.kind === "pick"
+            ? "Pick an address above to open it."
+            : "Nothing of this application runs at an address yet."}
     </EmptyState>
   );
 }
