@@ -95,19 +95,12 @@ export interface HqNavigationRead extends Pick<ScopeFreshness, "unavailableReaso
   readonly coreBuild: string | undefined;
 }
 
-export interface HqDeliveryNavigationRead extends HqNavigationRead {
-  /** Additive delivery reader; protected facts, including Git, without invented project addresses. */
-  readonly deliveryEnvironments: Readonly<
-    Record<string, NonNullable<EnvironmentsWithJobs["environments"]>>
-  >;
-}
-
 export const hqNavigation = {
   name: "hqNavigation",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => navigationOf(read, orgId, true),
   equals: sameValue,
-} satisfies Projection<string, HqDeliveryNavigationRead>;
+} satisfies Projection<string, HqNavigationRead>;
 
 /** Work reports HQ returned on the application's visible placements. */
 export const hqAppMateWork: Projection<
@@ -412,7 +405,7 @@ function navigationOf(
   read: ProjectionReads,
   orgId: string,
   includePeople: boolean,
-): HqDeliveryNavigationRead {
+): HqNavigationRead {
   const scope = hqAppsScope(orgId);
   const { complete, reconnecting, unavailableReason } = scopeFreshness(read, scope);
   const organizationFact = read.fact("hqOrganization", orgId);
@@ -425,12 +418,6 @@ function navigationOf(
     updateRequired: declared !== null && !supportsHqCore(declared),
     coreBuild: declared?.build,
     structure: structureOf(read, orgId),
-    deliveryEnvironments: Object.fromEntries(
-      listed(read, "hqApp", scope).flatMap(({ id }) => {
-        const environments = environmentsWithJobs(read, id)?.environments;
-        return environments === undefined ? [] : [[id, environments]];
-      }),
-    ),
     organization,
     people: includePeople
       ? Object.fromEntries(
@@ -459,7 +446,7 @@ export const hqMenuNavigation = {
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => navigationOf(read, orgId, false),
   equals: sameValue,
-} satisfies Projection<string, HqDeliveryNavigationRead>;
+} satisfies Projection<string, HqNavigationRead>;
 
 /**
  * Whether HQ's navigation has answered for the organization: read, refused, failing past a first

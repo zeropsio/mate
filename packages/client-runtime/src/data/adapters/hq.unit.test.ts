@@ -41,6 +41,7 @@ import { waitForOperationApplied } from "../operations/applied.ts";
 import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
+import { environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
@@ -1821,7 +1822,7 @@ it.effect(
           removals: [],
         });
       const environments = () =>
-        hqNavigation.derive(readsOfState(store.state()), "v265").deliveryEnvironments;
+        environmentsWithJobs(readsOfState(store.state()), "v4")?.environments;
       const holdsGit = () =>
         [...store.state().facts.values()].some(
           (fact) =>
@@ -1830,16 +1831,16 @@ it.effect(
         );
       yield* delivered();
       yield* settle;
-      expect(environments()["v4"]).toMatchObject([{ id: gitEnvironment.id }]);
+      expect(environments()).toMatchObject([{ id: gitEnvironment.id }]);
 
       link.stop();
-      expect(environments()).toEqual({});
+      expect(environments()).toBeUndefined();
       expect(holdsGit()).toBe(false);
 
       const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v4" });
       yield* delivered();
       yield* settle;
-      expect(environments()).toEqual({});
+      expect(environments()).toBeUndefined();
       expect(holdsGit()).toBe(false);
       expect(link.details!()).toEqual([]);
       expect(streamOf(store.state(), hqAppDetailScope("v265", "v4")).demanded).toBe(false);
