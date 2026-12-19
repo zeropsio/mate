@@ -36,6 +36,7 @@ import { useReleaseSheetProject, useReleaseSheetRead } from "~/zerops/useRelease
 /** The gates with no release to show: their words are the whole card. */
 const SAID_ALONE: ReadonlySet<MergedGateState["g"]> = new Set([
   "nothing",
+  "reading",
   "noProduction",
   "hidden",
   "outside",
@@ -122,12 +123,15 @@ export function AppReleaseCard({
     [groupId, navigate, onClose, production],
   );
   const setUp = view?.presses.find((each) => each.press === "setUp");
+  // What Production runs, where the card says nothing waits or is read yet.
+  const runs =
+    (gate.g === "nothing" || gate.g === "reading") && gate.runs !== null ? gate.runs : null;
   if (view !== null && SAID_ALONE.has(gate.g))
     return (
       <ReleaseSaidCard
         detail={view.detail}
         head={view.head}
-        onAll={gate.g === "nothing" && gate.runs !== null ? look.onAll : undefined}
+        onAll={runs === null ? undefined : look.onAll}
         setUp={
           setUp === undefined
             ? undefined
@@ -140,9 +144,7 @@ export function AppReleaseCard({
               }
         }
         sites={
-          gate.g === "nothing" && gate.runs !== null ? (
-            <ReleaseSites groupId={groupId} inProduction tag={gate.runs} />
-          ) : undefined
+          runs === null ? undefined : <ReleaseSites groupId={groupId} inProduction tag={runs} />
         }
       />
     );

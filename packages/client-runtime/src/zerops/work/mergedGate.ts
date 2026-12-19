@@ -59,6 +59,8 @@ export type MergedGateState =
   | { readonly g: "unread" }
   /** Nothing merged that Production lacks. `runs`: Production's version, where HQ names it. */
   | { readonly g: "nothing"; readonly runs: string | null }
+  /** HQ reads what the next release would carry (its gate's `pending`): nothing is known to wait or not. */
+  | { readonly g: "reading"; readonly runs: string | null }
   /**
    * Nothing merged that Production lacks, and its last release, `version`, landed at `at` carrying
    * `count` changes.
@@ -170,6 +172,8 @@ export function mergedGateOf(
       return { g: "noProduction", count };
     case "outside-production":
       return { g: "outside" };
+    case "pending":
+      return { g: "reading", runs };
     case "nothing-merged":
     case "nothing-new":
       // Production runs its latest landed release: the gate says that release, and the changes it took.
@@ -289,6 +293,17 @@ export function mergedGateView(
           gate.runs === null
             ? "Nothing new to release"
             : `Production runs ${gate.runs} · nothing new to release`,
+        detail: null,
+        tone: "neutral",
+        pill: null,
+        presses: [],
+      };
+    case "reading":
+      return {
+        head:
+          gate.runs === null
+            ? "Reading what the next release carries…"
+            : `Production runs ${gate.runs} · reading what the next release carries…`,
         detail: null,
         tone: "neutral",
         pill: null,

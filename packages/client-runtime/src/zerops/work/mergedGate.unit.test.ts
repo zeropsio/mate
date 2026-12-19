@@ -78,6 +78,20 @@ it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader 
   });
 });
 
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | return { g: "reading", runs }; → return { g: "nothing", runs };
+it("WSA-READINGCANDIDATE: While HQ reads what the next release carries, the Merged gate says so with no press; breaks: a change merged a moment ago reads as nothing new to release beside the pill's Release", () => {
+  expect(
+    gate(
+      { offered: false, refused: true, count: 0, says: "Reading what a release would carry…" },
+      "pending",
+    ),
+  ).toEqual({
+    head: "Production runs v0.4.1 · reading what the next release carries…",
+    detail: null,
+    presses: [],
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (inFlight !== null) return →   if (inFlight !== null && release.failed === null) return
 it("WSA198: A release on its way outranks the last one that failed; a failed release says in red that it didn't go live with See why and, where the reader may release again, the next version; with no Production the gate offers to set it up; breaks: a release under way reads as failed, or a failed one offers no way to see why", () => {
   expect({
