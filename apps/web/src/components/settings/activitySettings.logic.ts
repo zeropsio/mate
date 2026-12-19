@@ -69,7 +69,11 @@ function sessionLength(at: string, endedAt: string): string {
 }
 
 /** A diagnostic session's length and what it read, as its line's note. */
-function sessionNote(entry: HqActivityEntry): string {
+function sessionNote(entry: {
+  readonly at: string;
+  readonly endedAt?: string | null;
+  readonly subjectLabel: string | null;
+}): string {
   const length =
     entry.endedAt === undefined || entry.endedAt === null
       ? null
