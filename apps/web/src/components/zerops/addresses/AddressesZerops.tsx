@@ -4,7 +4,7 @@ import { Row } from "~/components/ui/row";
 import { Switch } from "~/components/ui/switch";
 
 import { listWords } from "@t3tools/shared/listWords";
-import { keepsWorking, zeropsSwitch } from "./addresses.logic";
+import { keepsWorking, ZEROPS_ADDRESS_WORDS, zeropsSwitch } from "./addresses.logic";
 import type { WebMode } from "./AddressesDomains";
 import {
   AddressHostRow,
@@ -29,9 +29,9 @@ export function AddressesZerops({
   if (place.zerops.length === 0) return null;
   return (
     <AddressesSection
-      caption="Anyone with the link can open it"
+      caption={ZEROPS_ADDRESS_WORDS.means}
       part="zerops"
-      title="Zerops addresses"
+      title={ZEROPS_ADDRESS_WORDS.title}
     >
       {place.zerops.map((address) => (
         <ZeropsRow
@@ -92,9 +92,9 @@ function ZeropsRow({
         data-addresses-row={`zerops:${serviceName}`}
         line={
           control.turning === "on"
-            ? "Turning on…"
+            ? ZEROPS_ADDRESS_WORDS.turningOn
             : control.turning === "off"
-              ? "Turning off…"
+              ? ZEROPS_ADDRESS_WORDS.turningOff
               : undefined
         }
         size="sm"

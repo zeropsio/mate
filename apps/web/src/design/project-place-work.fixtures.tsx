@@ -4,9 +4,8 @@ import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runnin
 import { ServiceRowPress } from "~/components/settingsNext/places/PlaceServiceList";
 import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
 import {
-  PlaceRouteOffers,
   PlaceServiceWork,
-  routeOffer,
+  zeropsAddressPress,
 } from "~/components/settingsNext/places/PlaceServiceWork";
 import {
   PlaceReleaseHistory,
@@ -26,8 +25,9 @@ import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 /**
  * What slice 6b put on a place's page, as each state shows it: its next step, what runs now, its
  * releases with the way back, its failure with the verbs that fix it, a service the setup declares
- * and Zerops lacks, a port that answers only inside, and a production placed with no deploy key
- * (`stopVerdict`'s key gap), the reader's own to set up.
+ * and Zerops lacks, a part with no public address and the press that turns its Zerops address on
+ * (alone, and among many parts), and a production placed with no deploy key (`stopVerdict`'s key
+ * gap), the reader's own to set up.
  */
 export type PlaceWorkKey =
   | "releases"
@@ -35,6 +35,7 @@ export type PlaceWorkKey =
   | "deploy-failed"
   | "stage-running"
   | "inside"
+  | "many-parts"
   | "no-key";
 
 const SHA = (digit: string) => digit.repeat(40);
@@ -177,7 +178,13 @@ const running = (over: Partial<RunningLine>): RunningLine => ({
   ...over,
 });
 
-const noRoutes = () => null;
+/** *Turn on Zerops address* on every part that has none. */
+const turnOn = (serviceId: string) =>
+  zeropsAddressPress({
+    offer: { service: serviceId, serviceId, port: 3000 },
+    enablingServiceId: null,
+    onEnableRoute: () => undefined,
+  });
 const NO_TIER_STOPS: PlaceWorkParts["tierStops"] = [];
 
 /** A row's *Delete*, as the page offers it on a service HQ stopped that its setup no longer has. */
@@ -211,8 +218,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     verdict: null,
     next: nextRelease(false),
     history,
-    routeOf: none,
-    routes: noRoutes,
+    turnOn: none,
     tierStops: NO_TIER_STOPS,
     services: null,
   },
@@ -220,8 +226,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     verdict: null,
     next: nextRelease(true),
     history,
-    routeOf: none,
-    routes: noRoutes,
+    turnOn: none,
     tierStops: NO_TIER_STOPS,
     services: null,
   },
@@ -249,8 +254,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     ),
     next: null,
     history: null,
-    routeOf: none,
-    routes: noRoutes,
+    turnOn: none,
     tierStops: NO_TIER_STOPS,
     services: null,
   },
@@ -270,8 +274,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     ),
     next: null,
     history: null,
-    routeOf: none,
-    routes: noRoutes,
+    turnOn: none,
     tierStops: NO_TIER_STOPS,
     services: null,
   },
@@ -284,8 +287,7 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
       </>
     ),
     history: null,
-    routeOf: none,
-    routes: noRoutes,
+    turnOn: none,
     tierStops: NO_TIER_STOPS,
     services: services(["worker"]),
   },
@@ -293,20 +295,15 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     verdict: null,
     next: null,
     history: null,
-    routeOf: (serviceId) =>
-      routeOffer({
-        offer: { service: serviceId, serviceId, port: 3000 },
-        enablingServiceId: null,
-        onEnableRoute: () => undefined,
-      }),
-    routes: () => (
-      <PlaceRouteOffers
-        enablingServiceId={null}
-        offers={[{ service: "admin", serviceId: "admin", port: 8080 }]}
-        onEnableRoute={() => undefined}
-        projectId="flow"
-      />
-    ),
+    turnOn,
+    tierStops: NO_TIER_STOPS,
+    services: null,
+  },
+  "many-parts": {
+    verdict: null,
+    next: null,
+    history: null,
+    turnOn,
     tierStops: NO_TIER_STOPS,
     services: null,
   },

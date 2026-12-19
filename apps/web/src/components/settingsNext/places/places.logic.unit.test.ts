@@ -5,7 +5,11 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import type { PlaceResources, PlaceRowRead } from "@t3tools/client-runtime/data/projections/place";
+import type {
+  PlaceAddresses,
+  PlaceResources,
+  PlaceRowRead,
+} from "@t3tools/client-runtime/data/projections/place";
 import { legacyStateElement, stateElement } from "~/design/mount";
 import { ProjectHome } from "~/design/project-home.flow";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
@@ -15,6 +19,7 @@ import { usePlaceSheet } from "~/zerops/placeSheet";
 
 import {
   bandServiceRows,
+  placeParts,
   placeRowOf,
   placeSubPage,
   withTierStops,
@@ -234,6 +239,65 @@ it("SNL32: A link that knows only a place's HQ environment opens that place's pa
     kind: "known",
     projectId: "zerops-production",
   });
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (address.state === "off") continue; → if (address.state === "pending") continue;
+it("SNL-PARTS: A place's addresses stand by part, each part once with every address it answers at: a stopped part wears the stopped mark and word, an address says its own state only while it does not answer yet, and a part whose Zerops address is off lists no address; breaks: a part with six domains is six rows, a stopped part reads as running, or the host of an address that is off is offered as a link", () => {
+  const address = (
+    service: string,
+    host: string,
+    over: Partial<PlaceAddresses["addresses"][number]> = {},
+  ): PlaceAddresses["addresses"][number] => ({
+    service,
+    serviceId: `svc-${service}`,
+    port: 3000,
+    url: `https://${host}`,
+    host,
+    ownDomain: false,
+    state: "live",
+    answers: "serves",
+    open: true,
+    ...over,
+  });
+  const waiting = { open: false, state: "pending", ownDomain: true } as const;
+  const parts = placeParts({
+    addresses: [
+      address("app", "shop.example", { ownDomain: true }),
+      address("app", "www.shop.example", waiting),
+      address("app", "app-1.zerops.app"),
+      address("worker", "worker-1.zerops.app", { answers: "stopped", open: false }),
+      address("status", "status-1.zerops.app", { open: false, state: "pending" }),
+      address("api", "api-1.zerops.app", { open: false, state: "off" }),
+    ],
+    domains: [
+      { domainName: "shop.example", face: "live" },
+      { domainName: "www.shop.example", face: "dns" },
+    ] as unknown as PlaceAddresses["domains"],
+  });
+  expect(
+    parts.map(({ name, mark, words, lines, off }) => [
+      name,
+      mark,
+      words,
+      lines.map(({ host, standing, waiting }) => [host, standing?.word, waiting !== undefined]),
+      off,
+    ]),
+  ).toEqual([
+    [
+      "app",
+      "running",
+      undefined,
+      [
+        ["shop.example", undefined, false],
+        ["www.shop.example", "Waiting for your DNS", true],
+        ["app-1.zerops.app", undefined, false],
+      ],
+      false,
+    ],
+    ["worker", "stopped", "Stopped", [["worker-1.zerops.app", undefined, false]], false],
+    ["status", "running", undefined, [["status-1.zerops.app", "Turning on", false]], false],
+    ["api", "running", undefined, [], true],
+  ]);
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | listed.has(stop.serviceId) → !listed.has(stop.serviceId)

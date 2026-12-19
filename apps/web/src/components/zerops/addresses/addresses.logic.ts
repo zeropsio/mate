@@ -146,6 +146,21 @@ export function portProblem(
 
 export type FaceTone = "ok" | "warn" | "busy" | "fail";
 
+/**
+ * A service's zerops.app address, in the words of every surface that turns one on: its switch on
+ * the addresses page and the press on a place's page, where a part has no address yet.
+ */
+export const ZEROPS_ADDRESS_WORDS = {
+  title: "Zerops addresses",
+  /** What one being on means, under the title and in the press's tooltip. */
+  means: "Anyone with the link can open it",
+  turnOn: "Turn on Zerops address",
+  turningOn: "Turning on…",
+  turningOff: "Turning off…",
+  /** Beside an address that is on and that nothing serves yet. */
+  comingOn: "Turning on",
+} as const;
+
 const DOMAIN_FACE: Readonly<Record<DomainFace, { word: string; tone: FaceTone }>> = {
   adding: { word: "Adding", tone: "busy" },
   removing: { word: "Removing", tone: "busy" },

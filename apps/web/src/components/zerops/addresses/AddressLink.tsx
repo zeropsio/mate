@@ -8,7 +8,6 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { CopyButton } from "~/components/ui/copy-button";
 import { RealName } from "~/components/ui/real-name";
 import { Separator } from "~/components/ui/separator";
-import { StatusMark, type StatusState } from "~/components/ui/status-mark";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useOpenAddress, type AddressToOpen } from "~/zerops/openInMatePanel";
 
@@ -318,7 +317,7 @@ export function AddressLine({
  * (underlined on hover) opens it beside the conversation in the Mate browser (`useOpenAddress`),
  * and one quiet ↗ right after the host opens it in a new tab instead. The two presses are the
  * address's only ones, so neither competes with the row it stands in. A host wraps on a phone,
- * never cut. Its state is said only while it does not work yet (`state`).
+ * never cut. It takes the size of the text it stands in.
  *
  * Where hosts would be plumbing (a change's parts, each on a long generated host), the address is
  * drawn as a tile instead (`AddressTile`).
@@ -330,13 +329,10 @@ export function AddressLine({
 export function AddressLink({
   address,
   host,
-  state,
   ...data
 }: {
   readonly address: AddressToOpen;
   readonly host: string;
-  /** Said beside it while it does not work yet: a domain waiting for its DNS. */
-  readonly state?: StatusState | undefined;
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
   const beside = useAddressOpening(address);
   return (
@@ -383,7 +379,6 @@ export function AddressLink({
           </TooltipPopup>
         </Tooltip>
       )}
-      {state === undefined ? null : <StatusMark className="ms-1.5" state={state} />}
     </span>
   );
 }

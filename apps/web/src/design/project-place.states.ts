@@ -37,8 +37,12 @@ export default {
     },
     {
       id: "xyz-place-inside",
+      label: "xyz Production: its app has no public address; Turn on Zerops address",
+    },
+    {
+      id: "nursery-place-many-parts",
       label:
-        "xyz Production: its app answers only inside, admin has no address; Open to the internet",
+        "Nursery Demo Production: eight parts, its front door on six domains, an address turning on, a part with none; two stopped services, one to delete",
     },
   ],
 } as const satisfies FlowStates;

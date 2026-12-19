@@ -4,7 +4,7 @@
  * to fix it*, *Renew the key*, *Run again*); what runs on it now; what waits for its next release or
  * merges to the Stage; Production's releases with the way back to each, how many changes each
  * held and who made them, each opening its own sheet; a Stage's deploys; the services that need a
- * person and the ports nobody reaches from outside.
+ * person and the press that turns on a part's Zerops address.
  *
  * Read from the application's flow (`projectFlows`) and HQ's records, while the page shows. What a
  * row says is `projectFlow.ts`'s and `groupHistory.ts`'s (rule R5).
@@ -128,12 +128,7 @@ import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useMakerFaces, useReleaseAsker } from "~/zerops/releaseMakers";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 
-import {
-  PlaceRouteOffers,
-  PlaceServiceWork,
-  routeOffer,
-  type PlaceRouteLine,
-} from "./PlaceServiceWork";
+import { PlaceServiceWork, zeropsAddressPress } from "./PlaceServiceWork";
 
 /** What the place page draws of what its place does, each in its own place on the page. */
 export interface PlaceWorkParts {
@@ -144,12 +139,10 @@ export interface PlaceWorkParts {
   /** How the place got here: its releases or its deploys. */
   readonly history: ReactNode;
   /**
-   * An address's service that answers only inside: the address row's line and *Open to the
-   * internet* (`routeOffer`); none where its service has no such port.
+   * *Turn on Zerops address* for a part nothing reaches from outside (`zeropsAddressPress`); none
+   * where its service has no such address to turn on.
    */
-  readonly routeOf: (serviceId: string) => PlaceRouteLine | undefined;
-  /** Under its addresses: the ports of services no address stands for, nobody reaches them. */
-  readonly routes: (addressed: ReadonlySet<string>) => ReactNode;
+  readonly turnOn: (serviceId: string) => ReactNode;
   /** Under its services: what of them needs a person. */
   readonly services: ReactNode;
   /**
@@ -926,20 +919,12 @@ function usePlaceWork({
         {deploysSection}
       </>
     ),
-    routeOf: (serviceId) =>
-      routeOffer({
+    turnOn: (serviceId) =>
+      zeropsAddressPress({
         offer: routeOffers.find((offer) => offer.serviceId === serviceId),
         enablingServiceId: route.enablingServiceId,
         onEnableRoute,
       }),
-    routes: (addressed) => (
-      <PlaceRouteOffers
-        enablingServiceId={route.enablingServiceId}
-        offers={routeOffers.filter(({ serviceId }) => !addressed.has(serviceId))}
-        onEnableRoute={onEnableRoute}
-        projectId={projectId}
-      />
-    ),
     tierStops,
     services: (
       <PlaceServiceWork

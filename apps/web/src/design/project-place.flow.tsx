@@ -6,7 +6,7 @@ import { Page } from "~/components/ui/page";
 
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
-import { insideAddresses, placePageRecords, type PlacePageKey } from "./project-place.fixtures";
+import { placePageRecords, placeWorkAnswers, type PlacePageKey } from "./project-place.fixtures";
 import { placeRowsFixtures, placeRowsWhen, type PlaceRowsRecord } from "./project-places.fixtures";
 import states from "./project-place.states";
 import {
@@ -26,12 +26,14 @@ export function PlaceFlowView({
   /** What its work shows (`PlaceWork`); none where the state is about the place alone. */
   readonly work?: PlaceWorkKey | undefined;
 }) {
-  const answers = placePageRecords[place];
+  const answers = {
+    ...placePageRecords[place],
+    ...(work === undefined ? undefined : placeWorkAnswers[work]),
+  };
   const row = placeRowsFixtures[record].rows.find(({ page }) => page === place);
-  const addresses = work === "inside" ? insideAddresses : answers.addresses;
   return (
     <PlacePageView
-      addresses={addresses}
+      addresses={answers.addresses}
       addressesLink={<PlacePageLink groupId={record} place={place} sub="addresses" />}
       groupId={record}
       platformHref="https://app.zerops.io"
@@ -68,6 +70,7 @@ export default defineFlow<(typeof states.states)[number], Props>(states, {
     "p2red-place-production": fixture("p2red", "p2red-production", "deploy-failed"),
     "teashop-place-no-key": fixture("teashop", "teashop-production", "no-key"),
     "xyz-place-inside": fixture("xyz", "xyz-production", "inside"),
+    "nursery-place-many-parts": fixture("nursery", "nursery-production", "many-parts"),
   },
   view: (props) => (
     <Page>

@@ -1,8 +1,8 @@
 /**
  * What a place's services need from a person, under its list of services: a service whose newest
  * deploy did not make it run, one that runs a version HQ did not deploy, one its setup files declare
- * and Zerops lacks, with the verb that fixes each where HQ offers it; and the services that answer
- * on a port nobody reaches from outside, with *Open to the internet*.
+ * and Zerops lacks, with the verb that fixes each where HQ offers it; and the press that turns on
+ * the Zerops address of a part nothing reaches from outside.
  */
 import { flowVerbLabel, shortCommit, type ZeropsRouteOffer } from "@t3tools/client-runtime/zerops";
 import type { RunAgain } from "@t3tools/client-runtime/zerops/flow";
@@ -13,10 +13,10 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
-import { StopPublicAccessStatus } from "~/components/zerops/StopPublicAccess";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { ZEROPS_ADDRESS_WORDS } from "~/components/zerops/addresses/addresses.logic";
 import { ZeropsDeployLog } from "~/components/zerops/ZeropsDeployLog";
 import type { PlaceServiceRow } from "~/components/zerops/place/place.logic";
-import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 
 /** *Deploy … again* on a service, by whoever may *Run again* (the deploy-jobs design). */
 export interface StopDeployAgain {
@@ -187,17 +187,12 @@ export function PlaceServiceWork({
   );
 }
 
-/** An address's row while its service answers only inside: its line and *Open to the internet*. */
-export interface PlaceRouteLine {
-  readonly line: string;
-  readonly control: ReactNode;
-}
-
 /**
- * The address row's words and press for a service that answers on a port nobody reaches from
- * outside, so the one problem is said once, on the address; none where it has no such port.
+ * *Turn on Zerops address* for a part of a place that serves the web and that nothing reaches from
+ * outside (`ZeropsRouteOffer`), in the words the addresses page turns one on in; none where its
+ * service has no such address to turn on.
  */
-export function routeOffer({
+export function zeropsAddressPress({
   offer,
   enablingServiceId,
   onEnableRoute,
@@ -205,93 +200,24 @@ export function routeOffer({
   readonly offer: ZeropsRouteOffer | undefined;
   readonly enablingServiceId: string | null;
   readonly onEnableRoute: (serviceId: string) => void;
-}): PlaceRouteLine | undefined {
+}): ReactNode {
   if (offer === undefined) return undefined;
-  return {
-    line: `Answers on ${String(offer.port)} only inside`,
-    control: (
-      <OpenToInternet
-        enablingServiceId={enablingServiceId}
-        offer={offer}
-        onEnableRoute={onEnableRoute}
-      />
-    ),
-  };
-}
-
-function OpenToInternet({
-  offer,
-  enablingServiceId,
-  onEnableRoute,
-}: {
-  readonly offer: ZeropsRouteOffer;
-  readonly enablingServiceId: string | null;
-  readonly onEnableRoute: (serviceId: string) => void;
-}) {
-  const opening = enablingServiceId === offer.serviceId;
+  const turningOn = enablingServiceId === offer.serviceId;
   return (
-    <Button
-      disabled={opening || enablingServiceId !== null}
-      onClick={() => onEnableRoute(offer.serviceId)}
-      size="sm"
-      variant="secondary"
-    >
-      {opening ? "Opening…" : "Open to the internet"}
-    </Button>
-  );
-}
-
-/**
- * The services no address stands for that answer on a port and not from outside, each with *Open
- * to the internet* where the person may; where they may not, none is listed.
- */
-export function PlaceRouteOffers({
-  projectId,
-  offers,
-  onEnableRoute,
-  enablingServiceId,
-}: {
-  readonly projectId: string;
-  readonly offers: ReadonlyArray<ZeropsRouteOffer>;
-  readonly onEnableRoute: ((serviceId: string) => void) | undefined;
-  readonly enablingServiceId: string | null;
-}) {
-  const addressRead = usePlaceAddresses(projectId);
-  const shown = onEnableRoute === undefined ? [] : offers;
-  return (
-    <>
-      <div className="empty:hidden px-3">
-        <StopPublicAccessStatus access={addressRead} />
-      </div>
-      {shown.length === 0 ? null : (
-        <List>
-          {shown.map((offer) => {
-            return (
-              <div className="grid min-w-0 gap-1" data-place-route-offer="" key={offer.serviceId}>
-                <Row
-                  control={
-                    onEnableRoute === undefined ? undefined : (
-                      <OpenToInternet
-                        enablingServiceId={enablingServiceId}
-                        offer={offer}
-                        onEnableRoute={onEnableRoute}
-                      />
-                    )
-                  }
-                  controlStays
-                  line={`Answers on ${String(offer.port)}, not from outside`}
-                  lineWraps
-                  size="sm"
-                  title={offer.service}
-                />
-                <div className="empty:hidden px-3">
-                  <StopPublicAccessStatus access={addressRead} serviceId={offer.serviceId} />
-                </div>
-              </div>
-            );
-          })}
-        </List>
-      )}
-    </>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            disabled={enablingServiceId !== null}
+            onClick={() => onEnableRoute(offer.serviceId)}
+            size="sm"
+            variant="secondary"
+          />
+        }
+      >
+        {turningOn ? ZEROPS_ADDRESS_WORDS.turningOn : ZEROPS_ADDRESS_WORDS.turnOn}
+      </TooltipTrigger>
+      <TooltipPopup>{ZEROPS_ADDRESS_WORDS.means}</TooltipPopup>
+    </Tooltip>
   );
 }

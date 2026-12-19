@@ -23,12 +23,12 @@ import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
-import { StatePill } from "~/components/ui/status-mark";
+import { StatePill, StatusMark } from "~/components/ui/status-mark";
 import { Text } from "~/components/ui/text";
 import { Version } from "~/components/ui/version";
 import { AddressLink } from "~/components/zerops/addresses/AddressLink";
 import { DnsRecords } from "~/components/zerops/addresses/DnsRecords";
-import { domainFaceWords } from "~/components/zerops/addresses/addresses.logic";
+import { PartMark } from "~/components/zerops/addresses/PartMark";
 import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
@@ -41,9 +41,15 @@ import { PlacePageLink } from "../SettingsSubPage";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import { vaultCount } from "../values/values.logic";
 import { PlaceServiceList } from "./PlaceServiceList";
-import { bandServiceRows, placeRowOf, withTierStops, type BandServiceRow } from "./places.logic";
+import {
+  bandServiceRows,
+  placeParts,
+  placeRowOf,
+  withTierStops,
+  type BandServiceRow,
+  type PlacePart,
+} from "./places.logic";
 import { PlaceWork, type PlaceWorkParts } from "./PlaceWork";
-import type { PlaceRouteLine } from "./PlaceServiceWork";
 import { TierStopDelete } from "./TierStopDelete";
 import { PlaceFooterLine } from "./PlacesView";
 import type { OpeningPlace } from "@t3tools/client-runtime/zerops";
@@ -138,6 +144,7 @@ function PlaceFacts({
         ) : undefined
       }
       groupId={groupId}
+      onReadAddressesAgain={projectId === undefined ? undefined : addresses.again}
       platformHref={projectId === undefined ? undefined : zeropsProjectUrl(projectId)}
       read={read}
       row={row}
@@ -196,6 +203,7 @@ export function PlacePageView({
   platformHref,
   addresses,
   addressesLink,
+  onReadAddressesAgain,
   services,
   vault,
   when,
@@ -212,6 +220,8 @@ export function PlacePageView({
   readonly addresses: PlaceAddresses | undefined;
   /** Opens the Addresses sub-page, where the reader's role reads the project. */
   readonly addressesLink: ReactElement | undefined;
+  /** Reads its addresses again, after a read that failed. */
+  readonly onReadAddressesAgain?: (() => void) | undefined;
   readonly services:
     | {
         readonly rows: ReadonlyArray<BandServiceRow>;
@@ -307,14 +317,12 @@ export function PlacePageView({
           <PlaceAddressesSection
             addresses={addresses}
             groupId={groupId}
-            place={row.kind}
+            onReadAgain={onReadAddressesAgain}
             open={addressesLink}
-            routeOf={work?.routeOf}
-            running={row.state?.tone === "success"}
+            place={row.kind}
+            turnOn={work?.turnOn}
             when={when}
-          >
-            {work?.routes(new Set(addresses.addresses.map(({ serviceId }) => serviceId)))}
-          </PlaceAddressesSection>
+          />
         )}
 
         {services === undefined ? null : (
@@ -352,35 +360,32 @@ export const PLACE_ADDRESSES_WORDS = {
 } as const;
 
 /**
- * Every address of the place, by the part it reaches: each opens as every address does, its host
- * copies; one that does not work says its state, and a domain waiting for its records lists them
- * with when the platform last looked. Its one door, *Add a domain*, opens the place's Addresses
- * page; the tiles' *N more* lead here.
+ * Every address of the place, by the part it reaches (`placeParts`): a part once, with its mark and
+ * every address it answers at under one another. Its one door, *Add a domain*, opens the place's
+ * Addresses page; the tiles' *N more* lead here.
  */
 function PlaceAddressesSection({
   addresses,
   groupId,
   place,
   open,
-  routeOf,
-  running,
+  turnOn,
+  onReadAgain,
   when,
-  children,
 }: {
   readonly addresses: PlaceAddresses;
   readonly groupId: string;
   /** Where its addresses open: Production only in a new tab (`framedPlace`). */
   readonly place: OpeningPlace;
   readonly open: ReactElement | undefined;
-  /** An address's service that answers only inside: its row says so and opens it (`routeOffer`). */
-  readonly routeOf: ((serviceId: string) => PlaceRouteLine | undefined) | undefined;
-  /** The place runs: only then does no address mean nobody reaches it. */
-  readonly running: boolean;
+  /** The press that turns on the Zerops address of a part that has none (`PlaceWorkParts`). */
+  readonly turnOn: ((serviceId: string) => ReactNode) | undefined;
+  /** Reads its addresses again, after a read that failed. */
+  readonly onReadAgain: (() => void) | undefined;
   readonly when: (at: string | undefined) => string | undefined;
-  /** Under the addresses: the ports of services no address stands for (`PlaceRouteOffers`). */
-  readonly children?: ReactNode;
 }) {
-  const waiting = addresses.domains.filter(({ face }) => face === "dns");
+  const parts = placeParts(addresses);
+  const failed = addresses.state === "failed";
   return (
     <Section
       action={
@@ -391,77 +396,130 @@ function PlaceAddressesSection({
           </Button>
         )
       }
-      count={addresses.addresses.length}
+      count={parts.reduce((count, { lines }) => count + lines.length, 0)}
       title={PLACE_ADDRESSES_WORDS.title}
     >
       <Card size="rows">
-        {addresses.state === "reading" && addresses.addresses.length === 0 ? (
-          <Loading count={1} label="Reading addresses" shape="rows" />
-        ) : addresses.state === "failed" && addresses.addresses.length === 0 ? (
-          <Failure cause="Couldn't read its addresses" size="line" />
-        ) : addresses.addresses.length === 0 ? (
-          <Row
-            line={running ? "It runs, but nobody reaches it from outside" : undefined}
-            size="sm"
-            title="No public address yet"
-          />
-        ) : (
+        {parts.length > 0 ? (
           <List>
-            {addresses.addresses.map((address) => {
-              const domain = waiting.find(({ domainName }) => domainName === address.host);
-              const face = addresses.domains.find(({ domainName }) => domainName === address.host);
-              const words =
-                face === undefined || address.open ? undefined : domainFaceWords(face.face);
-              // Its service answers only inside: the row says it once and offers to open it.
-              const inside = address.open ? undefined : routeOf?.(address.serviceId);
-              return (
-                <div
-                  className="grid min-w-0 gap-2"
-                  data-place-address={address.host}
-                  key={address.url}
-                >
-                  <Row
-                    control={
-                      <span className="flex items-center gap-1">
-                        {inside?.control}
-                        <CopyButton label={address.host} size="icon-xs" value={address.host} />
-                      </span>
-                    }
-                    line={
-                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                        <AddressLink
-                          address={{ url: address.url, place, groupId, mateProjectId: undefined }}
-                          host={address.host}
-                        />
-                        {words !== undefined
-                          ? words.word
-                          : address.open
-                            ? null
-                            : (inside?.line ?? "Not answering")}
-                      </span>
-                    }
-                    lineWraps
-                    size="sm"
-                    title={address.service}
-                  />
-                  {domain === undefined ? null : (
-                    <div className="grid min-w-0 gap-2 px-3 pb-3" data-place-dns="">
-                      <DnsRecords {...domain.dns} />
-                      <Text render={<p />} variant="meta">
-                        {domain.checkedAt === undefined
-                          ? "Not checked yet."
-                          : `Checked ${when(domain.checkedAt) ?? ""}: not found yet. Zerops adds free HTTPS once it is.`}
-                      </Text>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {parts.map((part) => (
+              <PlacePartRow
+                groupId={groupId}
+                key={part.serviceId}
+                part={part}
+                place={place}
+                press={part.off ? turnOn?.(part.serviceId) : undefined}
+                when={when}
+              />
+            ))}
           </List>
+        ) : addresses.state === "reading" ? (
+          <Loading count={1} label="Reading addresses" shape="rows" />
+        ) : failed ? null : (
+          <Row size="sm" title={CHANGE_SITES_WORDS.noAddress} />
         )}
-        {children}
+        {failed ? (
+          <div className="flex min-w-0 px-3.5 py-2.5">
+            <Failure
+              action={
+                onReadAgain === undefined ? undefined : (
+                  <Button onClick={onReadAgain} size="sm" variant="secondary">
+                    Again
+                  </Button>
+                )
+              }
+              cause="Couldn't read its addresses"
+              size="line"
+            />
+          </div>
+        ) : null}
       </Card>
     </Section>
+  );
+}
+
+/**
+ * One part of the place and where it answers: its mark and name as its tile draws them, with a
+ * word only where it does not simply run, then each of its addresses on a line of its own, which
+ * opens as every address does, at the body's size, and copies its host; an address says its own
+ * state only while it does not answer yet, in the size and ink of a part's word, and a domain waiting for its records lists them with when the platform last
+ * looked. A part with no address says so in the addresses' place, with the press that gives it
+ * one. Wide, the names stand in one column and the addresses in the next, so eight parts and a
+ * part with six domains read down two edges; narrow, a part's addresses stand under its name.
+ */
+function PlacePartRow({
+  part,
+  groupId,
+  place,
+  press,
+  when,
+}: {
+  readonly part: PlacePart;
+  readonly groupId: string;
+  readonly place: OpeningPlace;
+  /** *Turn on Zerops address*, for a part that has none and may get one here. */
+  readonly press: ReactNode;
+  readonly when: (at: string | undefined) => string | undefined;
+}) {
+  return (
+    <div
+      className="grid min-w-0 gap-x-4 gap-y-1 px-3.5 py-2.5 @2xl/places:grid-cols-[14rem_minmax(0,1fr)]"
+      data-mark={part.mark}
+      data-place-part={part.name}
+    >
+      <div className="flex min-h-7 min-w-0 items-center gap-2">
+        <PartMark mark={part.mark} />
+        <Text className="block min-w-0" truncate variant="heading">
+          {part.name}
+        </Text>
+        {part.words === undefined ? null : (
+          <Text className="shrink-0 whitespace-nowrap" variant="meta">
+            {part.words}
+          </Text>
+        )}
+      </div>
+      <div className="grid min-w-0 gap-y-1 ps-5 @2xl/places:ps-0">
+        {part.off ? (
+          <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <Text className="min-w-0 flex-1" variant="meta">
+              {CHANGE_SITES_WORDS.noAddress}
+            </Text>
+            {press}
+          </div>
+        ) : (
+          part.lines.map((line) => (
+            <div className="grid min-w-0" data-place-address={line.host} key={line.url}>
+              <div className="flex min-h-7 min-w-0 items-center gap-2">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+                  <Text className="flex min-w-0" variant="description">
+                    <AddressLink
+                      address={{ url: line.url, place, groupId, mateProjectId: undefined }}
+                      host={line.host}
+                    />
+                  </Text>
+                  {line.standing === undefined ? null : (
+                    <Text className="flex min-w-0" variant="meta">
+                      <StatusMark state={line.standing} />
+                    </Text>
+                  )}
+                </span>
+                <CopyButton label={line.host} size="icon-xs" value={line.host} />
+              </div>
+              {line.waiting === undefined ? null : (
+                <div className="grid min-w-0 gap-2 pt-1 pb-2" data-place-dns="">
+                  <DnsRecords {...line.waiting.dns} />
+                  <Text render={<p />} variant="meta">
+                    {line.waiting.checkedAt === undefined
+                      ? "Not checked yet."
+                      : `Checked ${when(line.waiting.checkedAt) ?? ""}: not found yet. Zerops adds free HTTPS once it is.`}
+                  </Text>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
   );
 }
 

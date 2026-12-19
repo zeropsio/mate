@@ -11,19 +11,31 @@ import type { BandServiceRow } from "~/components/settingsNext/places/places.log
 import type { PlaceFooterFacts } from "~/components/settingsNext/places/PlacesView";
 
 import type { PlaceRowsRecord } from "./project-places.fixtures";
+import type { PlaceWorkKey } from "./project-place-work.fixtures";
 
 const IPS = { v6: "2a02:e00:ffec:3a::1", sharedV4: "185.215.164.100", zoneHasSharedV4: false };
 
-const address = (host: string, service: string, ownDomain: boolean, open = true) => ({
+const address = (
+  host: string,
+  service: string,
+  ownDomain: boolean,
+  open = true,
+): PlaceAddresses["addresses"][number] => ({
   service,
   serviceId: service,
   port: 3000,
   url: `https://${host}`,
   host,
   ownDomain,
-  state: open ? ("live" as const) : ("pending" as const),
-  answers: "serves" as const,
+  state: open ? "live" : "pending",
+  answers: "serves",
   open,
+});
+
+/** A part that serves the web with its Zerops address off: listed at the host turning it on publishes. */
+const off = (service: string): PlaceAddresses["addresses"][number] => ({
+  ...address(`${service}-44f8-3000.prg1.zerops.app`, service, false, false),
+  state: "off",
 });
 
 const domain = (
@@ -172,12 +184,70 @@ export const placePageRecords = {
   },
 } satisfies Readonly<Record<string, PlacePageRecord>>;
 
-/** xyz Production's one address while its app answers on 3000 only inside. */
-export const insideAddresses = read([
-  address("app-44f8-3000.prg1.zerops.app", "app", false, false),
-]);
-
 export type PlacePageKey = keyof typeof placePageRecords;
+
+const SHOP_DOMAINS = [
+  "shop.example",
+  "www.shop.example",
+  "shop.example.co.uk",
+  "www.shop.example.co.uk",
+  "shop.example.de",
+  "boutique.example",
+];
+const zerops = (service: string) => address(`${service}-1d6a-3000.prg1.zerops.app`, service, false);
+/** A service HQ stopped: still listed, and its address answers nothing. */
+const stoppedService = (name: string, cents: number, tierStop: BandServiceRow["tierStop"]) => ({
+  ...service(name, "Node.js 22", "runtime", usage(0, 0, 0.1, 0), cents),
+  stopped: true,
+  scaling: undefined,
+  tierStop,
+});
+
+/**
+ * What a state's work changes of its place's answers, by its work's key: a part with no public
+ * address, and a production of eight parts, its front door on six domains, one part turning its
+ * address on, one with none, and two that HQ stopped.
+ */
+export const placeWorkAnswers: Partial<Record<PlaceWorkKey, Partial<PlacePageRecord>>> = {
+  inside: { addresses: read([off("app")]) },
+  "many-parts": {
+    addresses: read(
+      [
+        ...SHOP_DOMAINS.slice(0, 5).map((host) => address(host, "app", true)),
+        address("boutique.example", "app", true, false),
+        zerops("app"),
+        address("api.shop.example", "api", true),
+        zerops("api"),
+        zerops("admin"),
+        zerops("docs"),
+        address("status-1d6a-3000.prg1.zerops.app", "status", false, false),
+        { ...zerops("worker"), answers: "stopped", open: false },
+        { ...zerops("mailer"), answers: "stopped", open: false },
+        off("search"),
+      ],
+      [
+        ...SHOP_DOMAINS.slice(0, 5).map((host) => domain(host, "live")),
+        domain("boutique.example", "certificate"),
+        domain("api.shop.example", "live"),
+      ],
+    ),
+    services: services(
+      service("app", "Bun 1.2", "runtime", usage(0.1, 0.21, 0.2, 2), 1120),
+      service("api", "Node.js 22", "runtime", usage(0.08, 0.3, 0.1), 640),
+      service("admin", "Node.js 22", "runtime", usage(0.01, 0.12, 0.1), 210),
+      service("docs", "Static 1.0", "static", usage(0.01, 0.04, 0.02), 90),
+      service("status", "Static 1.0", "static", usage(0.01, 0.04, 0.02), 90),
+      service("search", "Meilisearch 1.10", "data", usage(0.04, 0.44, 0.6), 410),
+      service("db", "PostgreSQL 17", "data", usage(0.05, 0.31, 0.4), 980),
+      stoppedService("worker", 30, { why: "No longer in the setup", deletable: true }),
+      stoppedService("mailer", 20, {
+        why: "Rolled back to v0.1.1",
+        deletable: false,
+      }),
+      core(70),
+    ),
+  },
+};
 
 /** Each place card's footer on Places, by its row's id. */
 export const placeFooterRecords: Partial<
