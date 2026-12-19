@@ -437,7 +437,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
 
 /**
  * Why HQ refused a press on a change (`mate-hq spec/changes.md`, the person change presses: accept,
- * stop, rebuild, merge, not-now, try-again, merge-ask, send-back and close, with their common
+ * stop, rebuild, merge, not-now, try-again, merge-ask, ask-mate, send-back and close, with their common
  * refusals), where no table above words it: keyed by HQ's reason, or by its code where it sends the
  * code alone.
  */

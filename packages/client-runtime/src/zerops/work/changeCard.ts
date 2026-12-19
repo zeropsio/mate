@@ -253,6 +253,9 @@ export const CHANGE_CARD_WORDS = {
   /** Git judges its head clashes with main: its Mate brings main in. */
   clashes: "Clashes with main",
   clashFixing: (mate: string) => `Clashes with main · ${mate} is fixing it`,
+  /** An accepted version that clashes with main where HQ asks people to have its Mate bring it in. */
+  cannotMerge: (repo: string | undefined) =>
+    `Can’t merge: clashes with main${repo === undefined ? "" : ` in ${repo}`}`,
   /** HQ told its Mate of the clash, which has yet to take it: offline, or not yet read. */
   clashNotTaken: (mate: string) => `${mate} hasn’t picked it up yet`,
   /** The part of its preview that did not build, on the folded row: its tile says it on the card. */
@@ -1151,6 +1154,12 @@ function cardSays(
       presses: model.presses.filter(({ act }) => act === "ask-to-change"),
       run: undefined,
     };
+  }
+  // Shown, never repaired unasked: an accepted version says it can't be merged beside the press that
+  // asks its Mate to bring main in, where HQ offers it.
+  if (process.clashes === "ask" && process.at === "checked" && process.merging !== true) {
+    const clash = { said: CHANGE_CARD_WORDS.cannotMerge(process.clashIn) } as const;
+    return { ...model, line: { ...model.line, ...clash }, word: { ...model.word, ...clash } };
   }
   // HQ hands it to people: an accepted version's clash is HQ's step (C8), which says it beside their
   // presses and their mark. Elsewhere, a Draft's, or one its Mate is at other work on, the mark

@@ -452,7 +452,7 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
 /**
  * A Draft whose head Git judges to clash with a `main` of its repositories, as HQ notes it on a
  * `working`, `accepting` or `ready` side (with `repo`, the first such repository in merge order):
- * its Mate merges `main` in on its dev copy, and Accept stays possible.
+ * Accept stays possible, and its Mate merges `main` in only when its person asks it to.
  */
 export const CLASHES_WITH_MAIN = "clashes with main";
 // The Accept's wish past its check, as HQ notes it: `merge` reads then merges, `live` then puts
@@ -617,6 +617,9 @@ const HqChangePress = Schema.Literals([
   "merge",
   "ask",
   "take-back",
+  // Ask ‹Mate› to bring it up to date: the person asks the change's Mate to merge main into a
+  // clashing Accepted version (`POST C/ask-mate`); HQ never tells it by itself.
+  "ask-mate",
   "drop",
 ]);
 export type HqChangePress = typeof HqChangePress.Type;
@@ -1770,6 +1773,9 @@ export type AskMergeReceipt = typeof AskMergeReceipt.Type;
 
 export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
 export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
+
+export const AskMateReceipt = Schema.Struct({});
+export type AskMateReceipt = typeof AskMateReceipt.Type;
 
 export const SendBackReceipt = Schema.Struct({});
 export type SendBackReceipt = typeof SendBackReceipt.Type;

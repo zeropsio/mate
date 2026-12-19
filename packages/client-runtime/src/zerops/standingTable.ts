@@ -203,6 +203,7 @@ const READER_MOVES = [
   "merge",
   "ask",
   "take-back",
+  "ask-mate",
 ] as const satisfies ReadonlyArray<HqChangePress>;
 export type ReaderMove = (typeof READER_MOVES)[number];
 

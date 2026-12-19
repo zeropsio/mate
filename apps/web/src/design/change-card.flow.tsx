@@ -547,6 +547,23 @@ export default defineFlow(states, {
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
       }),
     }),
+    // Its accepted version clashes with main in api: shown, never repaired unasked; its author asks Lark.
+    "clash-ask": signedIn({
+      process: {
+        ...checked,
+        clashes: "ask",
+        clashIn: "api",
+        hold: {
+          word: "clashes with main",
+          failed: false,
+          who: you,
+          press: { act: "ask-mate", label: "Ask Lark to bring it up to date", look: "primary" },
+        },
+      },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
+      }),
+    }),
     // Merge pressed: it runs in its seat, Ask steps away.
     merging: signedIn({
       process: { ...checked, merging: true },

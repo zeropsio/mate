@@ -2134,7 +2134,11 @@ const clashCard = (...args: Parameters<typeof cardFrom>) => {
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | if (who === "mate" && change.next?.move === "merge-main") { → if (who === "mate" || change.next?.move === "review") {
 it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, its face working and nobody asked, only while HQ's next move is the Mate's merge-main; where HQ hands it to a person it says the clash beside that person's press and mark, and a ready Draft that clashes keeps its author's Accept and mark beside the clash; breaks: a person HQ asks to review a clash reads that the Mate is fixing it and is never asked, or a clash goes unsaid", () => {
-  const conflict = standingLiterals.conflictAuthor;
+  // A kept notice: HQ no longer offers Ask ‹Mate› to bring it up to date.
+  const conflict = {
+    ...standingLiterals.conflictAuthor,
+    may: ["review", "send-back", "drop"],
+  } as const;
   expect(clashCard({ ...conflict, next: { who: "mate", move: "merge-main" } }, "dana")).toEqual({
     line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
     presses: ["ask-to-change"],
@@ -2167,6 +2171,23 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
     presses: ["accept-draft"],
     mateAtIt: false,
     waits: true,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |   if (change.next?.move === "ask-mate" && Array.isArray(who) && who.length > 0) return "ask"; →   if (change.next?.move === "never" && Array.isArray(who) && who.length > 0) return "ask";
+it("WSA-CLASHASK: An accepted change that clashes with main, while HQ's next move is a person's ask-mate, says it can't be merged with main in its repository and gives that person the named press Ask ‹Mate› to bring it up to date, its Mate at rest; a colleague HQ does not offer it reads the clash without the press; breaks: a clash is repaired or claimed as repaired unasked, or the person HQ names has no press to ask the Mate", () => {
+  expect(clashCard(standingLiterals.conflictAuthor, "dana")).toEqual({
+    line: { said: "Can’t merge: clashes with main in web" },
+    presses: ["ask-mate", "ask-to-change"],
+    mateAtIt: false,
+    waits: true,
+  });
+  expect(
+    clashCard({ ...standingLiterals.conflictAuthor, may: ["review", "drop"], asks: false }, "sam"),
+  ).toMatchObject({
+    presses: [],
+    mateAtIt: false,
+    line: { said: "Can’t merge: clashes with main in web" },
   });
 });
 

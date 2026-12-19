@@ -118,6 +118,7 @@ function askable(reader: ProcessReader, press: ProcessPress): boolean {
 const MATE_WAKING_ACTS: ReadonlySet<ProcessAct> = new Set<ProcessAct>([
   "ask-to-change",
   "ask-to-fix",
+  "ask-mate",
 ]);
 
 /**
@@ -394,6 +395,8 @@ export type WorkProcess = {
    * main in, or yet to take HQ's notice, the people HQ hands it to, or nobody. Accept stays possible.
    */
   readonly clashes?: ClashTurn | undefined;
+  /** The repository whose `main` its accepted version clashes with (HQ's standing `repo`). */
+  readonly clashIn?: string | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */
@@ -604,6 +607,7 @@ export type ProcessAct =
   | "ask-to-change"
   | "drop"
   | "ask-to-fix"
+  | "ask-mate"
   | "try-again"
   | "accept-piece"
   | "merge"

@@ -127,8 +127,18 @@ export const standingLiterals = {
   sendingPending: change({ kind: "sending", reason: "pending" }, reviewAndDrop, false),
   sendingBehind: change({ kind: "sending", reason: "behind" }, reviewAndDrop, false),
   sendingDiverged: change({ kind: "sending", reason: "diverged" }, reviewAndDrop, false),
-  conflictAuthor: change({ kind: "conflict" }, ["review", "send-back", "drop"], true),
-  conflictWith: change({ kind: "conflict", with: 12 }, ["review", "send-back", "drop"], true),
+  conflictAuthor: {
+    ...change({ kind: "conflict", repo: "web" }, ["review", "ask-mate", "send-back", "drop"], true),
+    next: { who: ["dana"], move: "ask-mate" },
+  },
+  conflictWith: {
+    ...change(
+      { kind: "conflict", with: 12, repo: "web" },
+      ["review", "ask-mate", "send-back", "drop"],
+      true,
+    ),
+    next: { who: ["dana"], move: "ask-mate" },
+  },
   conflictWaiting: {
     ...change({ kind: "conflict", notice: "waiting" }, reviewAndDrop, false),
     next: { who: "mate", move: "merge-main" },
@@ -291,7 +301,8 @@ export function navigationStandingLiteral(
     move === "rebuild" ||
     move === "reconnect" ||
     move === "disconnect" ||
-    move === "unarchive"
+    move === "unarchive" ||
+    move === "ask-mate"
       ? move
       : "review";
   const lifecycle = answer.standing?.change?.kind;

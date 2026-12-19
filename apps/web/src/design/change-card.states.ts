@@ -70,6 +70,10 @@ export default {
     { id: "try-rebuilding", label: "Main moved: its preview builds again on today's main" },
     { id: "try-preview", label: "Checked: its preview, one unchanged part asleep beside it" },
     { id: "clash-review", label: "Checked, its preview clashes with main: Merge dimmed, Ask" },
+    {
+      id: "clash-ask",
+      label: "Can't merge, it clashes with main in api: Ask Lark to bring it up to date",
+    },
     { id: "merging", label: "Merge pressed: it runs in its seat" },
     { id: "try-preview-building", label: "Checked: one part of its preview building again" },
     { id: "try-preview-many", label: "Checked: three changed parts of ten, seven unchanged" },
