@@ -1,6 +1,6 @@
 /**
  * What HQ's one `navigation` scope holds of the organization, as fact families: the organization's
- * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), each one's structure (`hqStructure`), its open changes with the reader's asks (`hqAppChanges`) and its release offer, Put it live verdict and problems (`hqAppReleases`), where HQ places each project and what
+ * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), each one's structure (`hqStructure`), its open changes with the reader's asks (`hqAppChanges`), its release offer, Put it live verdict and problems (`hqAppReleases`), its environments and rollouts (`hqAppDeploys`) and its Board revision and task intake (`hqAppBoard`), where HQ places each project and what
  * it computed of the reader for it (`placement`), a Mate's work inventory (`mateInventory`: it moves
  * while the Mate works) and its other parts the reader may see (`mateParts`: who signs it in, what
  * runs for it), both on its `mate:<projectId>` apart from its placement, and its open births in
@@ -13,7 +13,9 @@
 import {
   HqNavigationApp,
   HqNavigationAppChanges,
+  HqNavigationAppDeploys,
   HqNavigationAppReleases,
+  HqNavigationAppTasks,
   HqNavigationChange,
   HqNavigationStructure,
   HqNavigationProject,
@@ -92,10 +94,13 @@ const Birth = Schema.Struct({
 const NavigationBirth = Schema.Struct({ ...Birth.fields, ...HqNavigationBirthStart.fields });
 // The environments arrive raw: the family reads each on its own (`readDeliveryEnvironments`), so
 // one this build cannot read is said beside the readable ones, never taking them down.
-const App = navigationRecord({
-  ...HqNavigationApp.fields,
+const App = navigationRecord(HqNavigationApp.fields);
+const AppDeploys = navigationRecord({
+  ...HqNavigationAppDeploys.fields,
   environments: Schema.Array(Schema.Unknown),
 });
+/** An application's Board revision and task intake (`tasks:<appId>`). */
+const AppTasks = navigationRecord(HqNavigationAppTasks.fields);
 // So do the changes (`readEach`): one whose core HQ kept in an older shape never takes the
 // application's others away, and one section of a change this build cannot read never takes the
 // change away.
@@ -126,7 +131,12 @@ const Project = navigationRecord({
   operation: HqOperation,
 });
 
-export type HqAppValue = Omit<typeof App.Type, "environments"> & {
+export type HqAppValue = typeof App.Type;
+/**
+ * An application's environments and recent rollouts, as its `deploys:<appId>` carries them; each
+ * absent while unsaid.
+ */
+export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments"> & {
   /** The readable environments in HQ's order, the outside production among them; absent while unsaid. */
   readonly environments?: ReadonlyArray<HqDeliveryEnvironment | HqOutsideEnvironment>;
   /** The environments HQ sent that this build cannot read; absent when none. */
@@ -156,6 +166,8 @@ export type HqAppChangesValue = Omit<typeof AppChanges.Type, "changes"> & {
  * `releases:<appId>` carries them; each absent where HQ leaves it unsaid.
  */
 export type HqAppReleasesValue = typeof AppReleases.Type;
+/** An application's Board revision and task intake, as its `tasks:<appId>` carries them. */
+export type HqAppBoardValue = typeof AppTasks.Type;
 export type PlacementValue = typeof Project.Type;
 /**
  * A Mate's work inventory as its `mate:<projectId>` carries it (`HqMateParts.inventoryWork`), held
@@ -185,6 +197,8 @@ declare module "../model.ts" {
     readonly hqStructure: HqStructureValue;
     readonly hqAppChanges: HqAppChangesValue;
     readonly hqAppReleases: HqAppReleasesValue;
+    readonly hqAppDeploys: HqAppDeploysValue;
+    readonly hqAppBoard: HqAppBoardValue;
     readonly placement: PlacementValue;
     readonly mateInventory: MateInventoryValue;
     readonly mateParts: MatePartsValue;
@@ -194,7 +208,9 @@ declare module "../model.ts" {
 
 const decodeOrganization = Schema.decodeUnknownOption(Organization);
 const decodeStatus = Schema.decodeUnknownOption(HqNavigationStatus);
-const decodeAppRecord = Schema.decodeUnknownOption(App);
+const decodeApp = Schema.decodeUnknownOption(App);
+const decodeAppDeploysRecord = Schema.decodeUnknownOption(AppDeploys);
+const decodeAppTasks = Schema.decodeUnknownOption(AppTasks);
 const changeName = (change: { readonly number: number }) => String(change.number);
 const readChanges = readEach(HqNavigationChange.from.fields, {
   finish: withoutUnknownStandingOffers,
@@ -202,8 +218,8 @@ const readChanges = readEach(HqNavigationChange.from.fields, {
 });
 const idOfSent = (row: unknown): unknown =>
   typeof row === "object" && row !== null ? Reflect.get(row, "id") : undefined;
-const decodeApp = (raw: unknown): Option.Option<HqAppValue> =>
-  Option.map(decodeAppRecord(raw), ({ environments, ...app }): HqAppValue => {
+const decodeAppDeploys = (raw: unknown): Option.Option<HqAppDeploysValue> =>
+  Option.map(decodeAppDeploysRecord(raw), ({ environments, ...app }): HqAppDeploysValue => {
     if (environments === undefined) return app;
     const sent = readDeliveryEnvironments(environments);
     const order = environments.map(idOfSent);
@@ -279,6 +295,17 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
   family: "hqApp",
   authority: "hq",
   scope: navigation("hq-apps"),
+  hq: {
+    scope: "navigation",
+    ...prefixed("app"),
+    decode: (raw) => Option.getOrNull(decodeApp(raw)),
+  },
+};
+
+export const hqAppDeploysFamily: FamilySpec<"hqAppDeploys"> = {
+  family: "hqAppDeploys",
+  authority: "hq",
+  scope: navigation("hq-app-deploys"),
   // HQ leaves unread fields unsaid.
   keepUnsaid: (held, row) => ({
     ...row,
@@ -293,8 +320,19 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
   }),
   hq: {
     scope: "navigation",
-    ...prefixed("app"),
-    decode: (raw) => Option.getOrNull(decodeApp(raw)),
+    ...prefixed("deploys"),
+    decode: (raw) => Option.getOrNull(decodeAppDeploys(raw)),
+  },
+};
+
+export const hqAppBoardFamily: FamilySpec<"hqAppBoard"> = {
+  family: "hqAppBoard",
+  authority: "hq",
+  scope: navigation("hq-app-board"),
+  hq: {
+    scope: "navigation",
+    ...prefixed("tasks"),
+    decode: (raw) => Option.getOrNull(decodeAppTasks(raw)),
   },
 };
 
@@ -440,6 +478,29 @@ export function knownAppReleases(
   return releases.value;
 }
 
+/**
+ * An application's environments and rollouts (`deploys:<appId>`) once read; `undefined` while
+ * awaited (not read yet, withheld or withdrawn), never drawn as none.
+ */
+export function knownAppDeploys(
+  read: ProjectionReads,
+  appId: string,
+): HqAppDeploysValue | undefined {
+  const deploys = read.fact("hqAppDeploys", appId);
+  if (deploys.kind !== "known") return undefined;
+  return deploys.value;
+}
+
+/**
+ * An application's Board revision and task intake (`tasks:<appId>`) once read; `undefined` while
+ * awaited (not read yet, withheld or withdrawn), never drawn as none.
+ */
+export function knownAppBoard(read: ProjectionReads, appId: string): HqAppBoardValue | undefined {
+  const tasks = read.fact("hqAppBoard", appId);
+  if (tasks.kind !== "known") return undefined;
+  return tasks.value;
+}
+
 export const hqOrganizationScope = (orgId: string): ScopeKey =>
   scopeOf(hqOrganizationFamily, orgId);
 export const hqStatusScope = (orgId: string): ScopeKey => scopeOf(hqStatusFamily, orgId);
@@ -447,6 +508,8 @@ export const hqAppsScope = (orgId: string): ScopeKey => scopeOf(hqAppFamily, org
 export const hqStructuresScope = (orgId: string): ScopeKey => scopeOf(hqStructureFamily, orgId);
 export const hqAppChangesScope = (orgId: string): ScopeKey => scopeOf(hqAppChangesFamily, orgId);
 export const hqAppReleasesScope = (orgId: string): ScopeKey => scopeOf(hqAppReleasesFamily, orgId);
+export const hqAppDeploysScope = (orgId: string): ScopeKey => scopeOf(hqAppDeploysFamily, orgId);
+export const hqAppBoardScope = (orgId: string): ScopeKey => scopeOf(hqAppBoardFamily, orgId);
 export const placementsScope = (orgId: string): ScopeKey => scopeOf(placementFamily, orgId);
 export const hqBirthsScope = (orgId: string): ScopeKey => scopeOf(hqBirthFamily, orgId);
 export const matePartsScope = (orgId: string): ScopeKey => scopeOf(matePartsFamily, orgId);

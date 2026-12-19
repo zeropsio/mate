@@ -12,6 +12,7 @@ import type { HqNavigationRollout } from "@t3tools/shared/hqStream";
 import type { UnreadEnvironment, HqDeliveryEnvironment } from "../../zerops/hq/environments.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
+import { knownAppDeploys } from "../families/hqNavigation.ts";
 
 export interface AppEnvironmentsRead {
   /** `undefined` until HQ told them. */
@@ -34,10 +35,9 @@ const isOutside = (
 ): environment is HqOutsideEnvironment => environment.target.kind === "outside";
 
 function environmentsRead(read: ProjectionReads, appId: string): AppEnvironmentsRead {
-  const fact = read.fact("hqApp", appId);
-  if (fact.kind !== "known") return UNTOLD;
-  const { environments, unreadEnvironments, rollouts } = fact.value;
-  if (environments === undefined) return UNTOLD;
+  const deploys = knownAppDeploys(read, appId);
+  if (deploys?.environments === undefined) return UNTOLD;
+  const { environments, unreadEnvironments, rollouts } = deploys;
   const delivered: HqDeliveryEnvironment[] = [];
   let outside: HqOutsideEnvironment | undefined;
   for (const environment of environments) {

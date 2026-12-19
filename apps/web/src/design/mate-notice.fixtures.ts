@@ -218,6 +218,8 @@ const names = [
   baseline(`hq:${orgId}:hq-structures`, []),
   baseline(`hq:${orgId}:hq-app-changes`, []),
   baseline(`hq:${orgId}:hq-app-releases`, []),
+  baseline(`hq:${orgId}:hq-app-deploys`, []),
+  baseline(`hq:${orgId}:hq-app-board`, []),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",

@@ -3,8 +3,10 @@ import { expect, it } from "vite-plus/test";
 
 import { liveZerops, ORG, zeropsVersion } from "../__fixtures__/account.ts";
 import {
+  hqAppDeploysScope,
   hqAppsScope,
   hqStructuresScope,
+  type HqAppDeploysValue,
   type HqAppValue,
   type HqStructureValue,
 } from "../families/hqNavigation.ts";
@@ -53,7 +55,9 @@ const baselined = (
     scope,
     generation: 1,
     via:
-      scope === hqAppsScope(ORG) || scope === hqStructuresScope(ORG)
+      scope === hqAppsScope(ORG) ||
+      scope === hqAppDeploysScope(ORG) ||
+      scope === hqStructuresScope(ORG)
         ? "hq-stream"
         : "zerops-realtime",
     members: rows.map(({ id }) => id),
@@ -62,14 +66,22 @@ const baselined = (
   event(scope, { kind: "baseline-committed" }),
 ];
 
-/** An application as navigation sends it, its `app:` and its `structure:` record, baselined and live. */
+/**
+ * An application as navigation sends it, its `app:`, `deploys:` and `structure:` records,
+ * baselined and live.
+ */
 const navigated = (
-  app: HqAppValue & { readonly id: string },
+  { environments, ...app }: HqAppValue & HqAppDeploysValue & { readonly id: string },
   structure: HqStructureValue,
 ): ReadonlyArray<AccountInput> => {
   const revision = { kind: "hq", incarnation: "test", revision: 1 };
   return [
     ...baselined(hqAppsScope(ORG), [{ family: "hqApp", id: app.id, value: app }], revision),
+    ...baselined(
+      hqAppDeploysScope(ORG),
+      [{ family: "hqAppDeploys", id: app.id, value: { id: app.id, environments } }],
+      revision,
+    ),
     ...baselined(
       hqStructuresScope(ORG),
       [{ family: "hqStructure", id: app.id, value: { id: app.id, ...structure } }],
@@ -522,7 +534,7 @@ const kanboard = (outside?: { readonly address: string | null }): ReadonlyArray<
             },
           ]),
     ],
-  } satisfies HqAppValue;
+  } satisfies HqAppValue & HqAppDeploysValue;
   return [
     ...liveZerops({
       running: [],
@@ -583,7 +595,7 @@ it("PJ285: A place and its pages open by its Zerops project, the id every door t
         target: { kind: "zerops" as const, projectId: ProjectId.make("zerops-stage") },
       },
     ],
-  } satisfies HqAppValue;
+  } satisfies HqAppValue & HqAppDeploysValue;
   const linesOf = (inputs: ReadonlyArray<AccountInput>, appId: string) =>
     placeAnswers.derive(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, appId });
   const shop = linesOf(
@@ -757,7 +769,7 @@ const shop = ({
       environment("shop-prod", "production", "production", ["release"], 1),
       environment("shop-stage", "stage", "stage", ["main"], 2),
     ],
-  } satisfies HqAppValue;
+  } satisfies HqAppValue & HqAppDeploysValue;
   const structure = {
     createdAt: "2026-12-01T23:28:00Z",
     contents: { empty: false, deletingProjectIds: [] },

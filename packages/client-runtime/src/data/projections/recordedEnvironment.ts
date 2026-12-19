@@ -12,6 +12,7 @@ import { linkKeys } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { UNOBSERVED_PHASES } from "./operationEnd.ts";
+import { knownAppDeploys } from "../families/hqNavigation.ts";
 
 type RecordedEnvironment =
   | { readonly kind: "waiting" }
@@ -26,9 +27,7 @@ export const recordedEnvironment: Projection<
   keyOf: ({ orgId, appId, projectId }) => `${orgId}/${appId}/${projectId}`,
   equals: sameValue,
   derive: (read, { orgId, appId, projectId }) => {
-    const app = read.fact("hqApp", appId);
-    const environments = app.kind === "known" ? app.value.environments : undefined;
-    const environment = environments?.find(
+    const environment = knownAppDeploys(read, appId)?.environments?.find(
       (entry): entry is Exclude<typeof entry, HqOutsideEnvironment> =>
         entry.target.kind === "zerops" && entry.target.projectId === projectId,
     );

@@ -29,12 +29,14 @@ import {
   knownAppReleases,
   knownStructure,
   type HqAppChangesValue,
-  type HqAppValue,
   type HqStructureValue,
   type HqOrganizationValue,
   type HqPersonFacts,
   type HqStatusValue,
   type PlacementValue,
+  knownAppDeploys,
+  knownAppBoard,
+  type HqAppDeploysValue,
 } from "../families/hqNavigation.ts";
 import { hqProtocolOf, supportsHqCore } from "../families/hqProtocol.ts";
 import { projectsScope } from "../families/project.ts";
@@ -89,7 +91,9 @@ export interface HqNavigationRead extends Pick<ScopeFreshness, "unavailableReaso
 
 export interface HqDeliveryNavigationRead extends HqNavigationRead {
   /** Additive delivery reader; protected facts, including Git, without invented project addresses. */
-  readonly deliveryEnvironments: Readonly<Record<string, NonNullable<HqAppValue["environments"]>>>;
+  readonly deliveryEnvironments: Readonly<
+    Record<string, NonNullable<HqAppDeploysValue["environments"]>>
+  >;
 }
 
 export const hqNavigation = {
@@ -134,11 +138,9 @@ export const hqEnvironmentOffers = {
   name: "hqEnvironmentOffers",
   keyOf: ({ orgId, appId, environmentId }) => `${orgId}/${appId}/${environmentId}`,
   derive: (read, { orgId, appId, environmentId }) => {
-    const app = read.fact("hqApp", appId);
-    const environment =
-      app.kind === "known"
-        ? app.value.environments?.find((candidate) => candidate.id === environmentId)
-        : undefined;
+    const environment = knownAppDeploys(read, appId)?.environments?.find(
+      (candidate) => candidate.id === environmentId,
+    );
     if (environment === undefined) return undefined;
     if (environment.target.kind === "git")
       return decided(livePermissionFacts(read, orgId), [], gitEnvironmentOffers);
@@ -197,7 +199,7 @@ function mateOf(
  * do with it; none where HQ sent none this build can read.
  */
 function environmentsOfApp(
-  environments: HqAppValue["environments"],
+  environments: HqAppDeploysValue["environments"],
   offers: (projectId: string, tier: "stage" | "production") => HqOffers | undefined,
 ): Pick<HqStructure["apps"][number], "environments"> {
   if (environments === undefined) return {};
@@ -319,8 +321,10 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
       const structure = known ?? {};
       const told = knownAppChanges(read, id);
       const releases = knownAppReleases(read, id);
+      const deploys = knownAppDeploys(read, id);
+      const board = knownAppBoard(read, id);
       const projects = applicationPlacements(id, structure, placements);
-      const appFacts: ApplicationFacts = applicationFacts(app, structure, projects, releases);
+      const appFacts: ApplicationFacts = applicationFacts(deploys, structure, projects, releases);
       // HQ's offer takes the place of Add only where no other Mate of the application needs it.
       const setUpOffered =
         projects.some((row) => offersSetUp(row.placement)) &&
@@ -354,7 +358,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
         ...(structure.births === undefined ? {} : { births: structure.births }),
         ...(told?.asks === undefined ? {} : { asks: told.asks }),
         ...(releases?.releaseOffer === undefined ? {} : { releaseOffer: releases.releaseOffer }),
-        ...(app.intake === undefined ? {} : { intake: app.intake }),
+        ...(board?.intake === undefined ? {} : { intake: board.intake }),
         ...(structure.mergers == null ? {} : { mergers: structure.mergers }),
         ...(structure.newWorkStart === undefined ? {} : { newWorkStart: structure.newWorkStart }),
         ...(structure.dropDeletesBranch === undefined
@@ -364,7 +368,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
           ? {}
           : { hiddenEnvironments: structure.hiddenEnvironments }),
         // A production's deploy reads who merges: decided once the structure is read.
-        ...environmentsOfApp(app.environments, (projectId, tier) =>
+        ...environmentsOfApp(deploys?.environments, (projectId, tier) =>
           decided(
             known === undefined ? undefined : facts,
             [projectId, ...appFacts.projectIds],
@@ -417,9 +421,10 @@ function navigationOf(
     coreBuild: declared?.build,
     structure: structureOf(read, orgId),
     deliveryEnvironments: Object.fromEntries(
-      listed(read, "hqApp", scope).flatMap(({ id, value }) =>
-        value.environments === undefined ? [] : [[id, value.environments]],
-      ),
+      listed(read, "hqApp", scope).flatMap(({ id }) => {
+        const environments = knownAppDeploys(read, id)?.environments;
+        return environments === undefined ? [] : [[id, environments]];
+      }),
     ),
     organization,
     people: includePeople

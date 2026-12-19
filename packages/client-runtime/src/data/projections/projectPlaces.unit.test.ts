@@ -3,13 +3,13 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { ORG } from "../__fixtures__/account.ts";
-import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import { hqAppDeploysScope, type HqAppDeploysValue } from "../families/hqNavigation.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { projectPlaces } from "./project/index.ts";
 
 const appId = "shop";
-const scope = hqAppsScope(ORG);
+const scope = hqAppDeploysScope(ORG);
 const event = (store: AccountStore, streamEvent: StreamEvent) =>
   store.dispatch({ kind: "stream", key: scope, now: 0, event: streamEvent });
 
@@ -32,17 +32,13 @@ const environment = (
   release: null,
 });
 
-function placesOf(environments: NonNullable<HqAppValue["environments"]> | "untold") {
+function placesOf(environments: NonNullable<HqAppDeploysValue["environments"]> | "untold") {
   const store = makeAccountStore(AtomRegistry.make());
   event(store, { kind: "demand", demanded: true });
   event(store, { kind: "attempt" });
   event(store, { kind: "handshake" });
   if (environments !== "untold") {
-    const app = {
-      id: appId,
-      name: "Shop",
-      environments,
-    } satisfies HqAppValue;
+    const deploys = { id: appId, environments } satisfies HqAppDeploysValue;
     store.dispatch({
       kind: "baseline-commit",
       scope,
@@ -51,10 +47,10 @@ function placesOf(environments: NonNullable<HqAppValue["environments"]> | "untol
       members: [appId],
       rows: [
         {
-          family: "hqApp",
+          family: "hqAppDeploys",
           id: appId,
           revision: { kind: "hq", incarnation: "test", revision: 1 },
-          value: app,
+          value: deploys,
         },
       ],
     });

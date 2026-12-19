@@ -44,7 +44,7 @@ import {
   type ZeropsAddress,
 } from "../../../zerops/placeAddresses.ts";
 import type { ServiceValue } from "../../../zerops/projectServices.ts";
-import { hqAppsScope, knownStructure } from "../../families/hqNavigation.ts";
+import { hqAppsScope, knownStructure, knownAppDeploys } from "../../families/hqNavigation.ts";
 import { projectsScope } from "../../families/project.ts";
 import {
   portRoutingsScope,
@@ -330,9 +330,7 @@ const placeFrontDoor: Projection<
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, { orgId, projectId }) => {
     for (const appId of read.members(hqAppsScope(orgId)).ids) {
-      const app = read.fact("hqApp", appId);
-      if (app.kind !== "known") continue;
-      const places = app.value.environments ?? [];
+      const places = knownAppDeploys(read, appId)?.environments ?? [];
       if (!places.some(({ target }) => target.kind === "zerops" && target.projectId === projectId))
         continue;
       const structure = knownStructure(read, appId);

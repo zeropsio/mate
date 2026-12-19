@@ -45,7 +45,7 @@ import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import { jobsByService } from "../../zerops/hq/environments.ts";
 import { committedReached, hqDeliveryKey } from "./committed.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
-import { knownAppChanges, knownAppReleases } from "../families/hqNavigation.ts";
+import { knownAppChanges, knownAppReleases, knownAppDeploys } from "../families/hqNavigation.ts";
 import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
@@ -180,9 +180,7 @@ const releasesOf = (read: ProjectionReads, appId: string): ReadonlyArray<Release
 
 /** The jobs HQ's navigation lists for one of the application's environments. */
 const jobsOf = (read: ProjectionReads, appId: string, projectId: ProjectId) => {
-  const app = read.fact("hqApp", appId);
-  if (app.kind !== "known" || app.value.environments === undefined) return undefined;
-  return app.value.environments.find(
+  return knownAppDeploys(read, appId)?.environments?.find(
     (entry): entry is HqNavigationEnvironment =>
       entry.target.kind === "zerops" && entry.target.projectId === projectId,
   );

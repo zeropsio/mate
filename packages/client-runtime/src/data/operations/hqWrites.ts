@@ -7,7 +7,12 @@
  * @module data/operations/hqWrites
  */
 import type { HqAutoUpdatePolicy } from "@t3tools/shared/mateAutoUpdatePolicy";
-import { hqStructuresScope, knownStructure, type HqAppValue } from "../families/hqNavigation.ts";
+import {
+  hqStructuresScope,
+  knownAppDeploys,
+  knownStructure,
+  type HqAppValue,
+} from "../families/hqNavigation.ts";
 import type {
   HqCreateBirth,
   HqEnvironmentStart,
@@ -209,7 +214,7 @@ const operationBirth = (read: ProjectionReads, orgId: string, id: string) =>
 const appOperation = (read: ProjectionReads, appId: string, id: string) =>
   [
     structureOf(read, appId)?.operation,
-    ...(appOf(read, appId)?.environments ?? []).map((environment) =>
+    ...(knownAppDeploys(read, appId)?.environments ?? []).map((environment) =>
       "operation" in environment ? environment.operation : undefined,
     ),
   ].find((shown) => shown?.id === id);
@@ -349,8 +354,9 @@ const startProductionRemoval = shown(
   (read, intent) => {
     const app = read.fact("hqApp", intent.appId);
     if (removedForViewer(app)) return true;
-    if (app.kind !== "known" || app.value.environments === undefined) return false;
-    const production = app.value.environments.find(
+    const environments = knownAppDeploys(read, intent.appId)?.environments;
+    if (app.kind !== "known" || environments === undefined) return false;
+    const production = environments.find(
       (environment) =>
         environment.tier === "production" &&
         environment.target.kind === "zerops" &&

@@ -9,7 +9,8 @@ import {
   hqStructuresScope,
   placementFamily,
   placementsScope,
-  type HqAppValue,
+  hqAppDeploysScope,
+  type HqAppDeploysValue,
   type HqPersonFacts,
   type HqStructureValue,
 } from "../families/hqNavigation.ts";
@@ -37,6 +38,7 @@ const NAV: ReadonlyArray<ScopeKey> = [
   hqOrganizationScope(ORG),
   hqStatusScope(ORG),
   hqAppsScope(ORG),
+  hqAppDeploysScope(ORG),
   hqStructuresScope(ORG),
   placementsScope(ORG),
   hqBirthsScope(ORG),
@@ -113,11 +115,14 @@ function org(ungroupedMates: ReadonlyArray<ReturnType<typeof listing>>): Row {
   };
 }
 
-/** An application as navigation sends it: its `app:` record and its `structure:` record, `structure` over the latter. */
+/**
+ * An application as navigation sends it: its `app:`, `deploys:` and `structure:` records,
+ * `structure` over the latter.
+ */
 const app = (
   id: string,
   createdAt: string,
-  environments: NonNullable<HqAppValue["environments"]> = [],
+  environments: NonNullable<HqAppDeploysValue["environments"]> = [],
   mates: HqStructureValue["mates"] = [],
   structure: object = {},
 ): ReadonlyArray<Row> => [
@@ -125,7 +130,13 @@ const app = (
     family: "hqApp",
     id,
     revision,
-    value: { id, name: id, environments },
+    value: { id, name: id },
+  },
+  {
+    family: "hqAppDeploys",
+    id,
+    revision,
+    value: { id, environments },
   },
   {
     family: "hqStructure",

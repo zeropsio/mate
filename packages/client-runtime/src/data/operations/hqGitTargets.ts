@@ -7,6 +7,7 @@ import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { OperationReceipt } from "../model.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
+import { knownAppDeploys } from "../families/hqNavigation.ts";
 
 type GitInputs = {
   [K in SharedGitIntent["kind"]]: Omit<Extract<SharedGitIntent, { readonly kind: K }>, "kind">;
@@ -87,9 +88,7 @@ function gitSettled(
   const result = receipt.acceptance.result;
   if (result === undefined || typeof result !== "object" || result === null || !("jobs" in result))
     return null;
-  const app = read.fact("hqApp", intent.appId);
-  if (app.kind !== "known") return null;
-  const environments = app.value.environments;
+  const environments = knownAppDeploys(read, intent.appId)?.environments;
   if (environments === undefined) return null;
   const environment = environments.find(
     (entry): entry is Extract<typeof entry, { readonly target: { readonly kind: "git" } }> =>

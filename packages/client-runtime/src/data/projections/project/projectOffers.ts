@@ -13,6 +13,7 @@ import {
   knownStructure,
   placementsScope,
   type PlacementValue,
+  knownAppDeploys,
 } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
@@ -95,7 +96,12 @@ export const offersOfProject = {
       can = applicationCan(
         facts,
         structure,
-        applicationFacts(app.value, structure, projects, knownAppReleases(read, appId)),
+        applicationFacts(
+          knownAppDeploys(read, appId),
+          structure,
+          projects,
+          knownAppReleases(read, appId),
+        ),
       );
     }
     const release = read.derived(releaseOfProject, { orgId, appId });

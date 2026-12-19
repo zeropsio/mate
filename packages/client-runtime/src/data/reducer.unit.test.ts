@@ -323,7 +323,6 @@ const shop: Row = {
   value: {
     id: "shop",
     name: "Shop",
-    environments: [],
   },
   revision: { kind: "hq", incarnation: "a", revision: 1 },
 };

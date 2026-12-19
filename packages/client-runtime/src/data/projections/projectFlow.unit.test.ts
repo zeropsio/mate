@@ -7,7 +7,11 @@ import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import type { CanonicalHqEnvironment, HqJob } from "../../zerops/hq/environments.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
-import { hqAppReleasesFamily, hqAppReleasesScope, hqAppsScope } from "../families/hqNavigation.ts";
+import {
+  hqAppDeploysScope,
+  hqAppReleasesFamily,
+  hqAppReleasesScope,
+} from "../families/hqNavigation.ts";
 import type { OperationReceipt } from "../model.ts";
 import { readsOfState } from "../store.ts";
 import { environmentById } from "./appEnvironments.ts";
@@ -201,15 +205,15 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
   // The receipt is the press's answer, never the release's standing: HQ has said nothing yet.
   expect(read().inFlight).toBeUndefined();
   expect(read().gate).toEqual(gateBefore);
-  const app = readsOfState(f.store.state()).fact("hqApp", "shop");
-  if (app.kind !== "known" || !Array.isArray(app.value.environments))
+  const deploys = readsOfState(f.store.state()).fact("hqAppDeploys", "shop");
+  if (deploys.kind !== "known" || !Array.isArray(deploys.value.environments))
     throw new Error("App fixture missing");
-  const environments = app.value.environments;
+  const environments = deploys.value.environments;
   const publish = (ended: boolean) =>
     f.store.dispatch({
       kind: "delivery",
       via: "hq-stream",
-      scopes: [hqAppsScope("org"), hqAppReleasesScope("org")].map((scope) => ({
+      scopes: [hqAppDeploysScope("org"), hqAppReleasesScope("org")].map((scope) => ({
         scope,
         generation: f.store.state().streams.get(scope)!.generation,
       })),
@@ -233,11 +237,11 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
           },
         },
         {
-          family: "hqApp",
+          family: "hqAppDeploys",
           id: "shop",
           revision: { kind: "hq", incarnation: "seed", revision: ended ? 102 : 101 },
           value: {
-            ...app.value,
+            ...deploys.value,
             environments: environments.map((environment) => ({
               ...environment,
               release: {
@@ -302,14 +306,14 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
       },
     ],
   });
-  const app = readsOfState(f.store.state()).fact("hqApp", "shop");
-  if (app.kind !== "known" || !Array.isArray(app.value.environments))
+  const deploys = readsOfState(f.store.state()).fact("hqAppDeploys", "shop");
+  if (deploys.kind !== "known" || !Array.isArray(deploys.value.environments))
     throw new Error("App fixture missing");
-  const environments = app.value.environments;
+  const environments = deploys.value.environments;
   f.store.dispatch({
     kind: "delivery",
     via: "hq-stream",
-    scopes: [hqAppsScope("org"), hqAppReleasesScope("org")].map((scope) => ({
+    scopes: [hqAppDeploysScope("org"), hqAppReleasesScope("org")].map((scope) => ({
       scope,
       generation: f.store.state().streams.get(scope)!.generation,
     })),
@@ -333,11 +337,11 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
         },
       },
       {
-        family: "hqApp",
+        family: "hqAppDeploys",
         id: "shop",
         revision: { kind: "hq", incarnation: "seed", revision: 101 },
         value: {
-          ...app.value,
+          ...deploys.value,
           environments: environments.map((environment) => ({
             ...environment,
             release: {

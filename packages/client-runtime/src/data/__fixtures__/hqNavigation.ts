@@ -15,6 +15,8 @@ import { scopeOf } from "../families/spec.ts";
 import {
   hqAppChangesScope,
   hqAppReleasesScope,
+  hqAppDeploysScope,
+  hqAppBoardScope,
   hqAppsScope,
   hqStructuresScope,
   hqOrganizationScope,
@@ -32,6 +34,8 @@ import { seedMembers } from "./hqProjectPeople.ts";
 import type { Row } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
+
+const decodeEnvironments = Schema.decodeUnknownSync(HqNavigationEnvironments);
 
 /**
  * A structure as HQ's stream carries it: no verdict anywhere (`can`), which the client decides from
@@ -128,6 +132,8 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     hqStructuresScope(orgId),
     hqAppChangesScope(orgId),
     hqAppReleasesScope(orgId),
+    hqAppDeploysScope(orgId),
+    hqAppBoardScope(orgId),
     placementsScope(orgId),
     hqMatesScope(orgId),
     scopeOf(matePartsFamily, orgId),
@@ -216,14 +222,22 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         family: "hqApp",
         id: app.id,
         revision,
+        value: { id: app.id, name: app.name },
+      },
+      {
+        family: "hqAppBoard",
+        id: app.id,
+        revision,
+        value: { id: app.id, ...(app.intake === undefined ? {} : { intake: app.intake }) },
+      },
+      {
+        family: "hqAppDeploys",
+        id: app.id,
+        revision,
         value: {
           id: app.id,
-          name: app.name,
-          ...(app.intake === undefined ? {} : { intake: app.intake }),
           // The wire's environment schema leaves out the operation HQ shows on a production.
-          environments: Schema.decodeUnknownSync(HqNavigationEnvironments)(
-            app.environments ?? [],
-          ).map((environment, index) => {
+          environments: decodeEnvironments(app.environments ?? []).map((environment, index) => {
             const operation: unknown = Reflect.get(app.environments?.[index] ?? {}, "operation");
             return operation === undefined
               ? environment

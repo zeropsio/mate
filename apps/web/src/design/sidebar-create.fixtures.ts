@@ -43,6 +43,8 @@ const nothing: ReadonlyArray<Commit> = [
     "hq-structures",
     "hq-app-changes",
     "hq-app-releases",
+    "hq-app-deploys",
+    "hq-app-board",
     "hq-placements",
     "hq-births",
   ].map((scope) => baseline(`hq:${orgId}:${scope}`, [])),
@@ -58,6 +60,8 @@ const noMate: ReadonlyArray<Commit> = [
   baseline(`hq:${orgId}:hq-structures`, []),
   baseline(`hq:${orgId}:hq-app-changes`, []),
   baseline(`hq:${orgId}:hq-app-releases`, []),
+  baseline(`hq:${orgId}:hq-app-deploys`, []),
+  baseline(`hq:${orgId}:hq-app-board`, []),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",

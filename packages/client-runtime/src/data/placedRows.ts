@@ -24,6 +24,7 @@ import {
   hqBirthsScope,
   hqStructuresScope,
   placementsScope,
+  knownAppDeploys,
 } from "./families/hqNavigation.ts";
 import { projectsScope } from "./families/project.ts";
 import { platformMembership } from "./projections/platformCapabilities.ts";
@@ -48,9 +49,7 @@ function namedProjects(read: ProjectionReads, orgId: string): ReadonlyArray<stri
       if (birth.projectId != null) named.add(birth.projectId);
   }
   for (const id of read.members(hqAppsScope(orgId)).ids) {
-    const app = read.fact("hqApp", id);
-    if (app.kind !== "known") continue;
-    for (const environment of app.value.environments ?? [])
+    for (const environment of knownAppDeploys(read, id)?.environments ?? [])
       if (environment.target.kind === "zerops") named.add(environment.target.projectId);
   }
   return [...named];

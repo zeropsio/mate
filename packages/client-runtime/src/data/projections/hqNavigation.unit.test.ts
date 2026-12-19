@@ -4,9 +4,10 @@ import { expect, it } from "vite-plus/test";
 import {
   hqAppChangesFamily,
   hqAppChangesScope,
-  hqAppFamily,
+  hqAppDeploysFamily,
   hqAppReleasesFamily,
   hqAppReleasesScope,
+  hqAppDeploysScope,
   hqAppsScope,
   hqStructureFamily,
   hqStructuresScope,
@@ -40,6 +41,7 @@ const NAV: ReadonlyArray<ScopeKey> = [
   hqStructuresScope(ORG),
   hqAppChangesScope(ORG),
   hqAppReleasesScope(ORG),
+  hqAppDeploysScope(ORG),
   placementsScope(ORG),
   scopeOf(mateInventoryFamily, ORG),
 ];
@@ -85,7 +87,13 @@ const rows: ReadonlyArray<Row> = [
     family: "hqApp",
     id: "shop",
     revision,
-    value: { id: "shop", name: "Shop", environments: [] },
+    value: { id: "shop", name: "Shop" },
+  },
+  {
+    family: "hqAppDeploys",
+    id: "shop",
+    revision,
+    value: { id: "shop", environments: [] },
   },
   {
     family: "hqAppChanges",
@@ -237,7 +245,7 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
     [withoutRequester, false],
   ];
   for (const [release, asksReader] of cases) {
-    const app = hqAppFamily.hq!.decode(
+    const app = hqAppDeploysFamily.hq!.decode(
       {
         id: "shop",
         name: "Shop",
@@ -258,7 +266,7 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
           },
         ],
       },
-      "app:shop",
+      "deploys:shop",
     )!;
     const state = apply(read, [
       ...membershipInputs("BASIC_USER"),
@@ -267,7 +275,14 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
         via: "hq-stream",
         scopes: generations,
         reset: false,
-        rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
+        rows: [
+          {
+            family: "hqAppDeploys",
+            id: "shop",
+            value: app,
+            revision: { ...revision, revision: 2 },
+          },
+        ],
         removals: [],
       },
     ]);
@@ -289,7 +304,7 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
     leftOut: [],
     requestedBy: "colleague",
   } satisfies ReleaseRollout;
-  const app = hqAppFamily.hq!.decode(
+  const app = hqAppDeploysFamily.hq!.decode(
     {
       id: "shop",
       name: "Shop",
@@ -310,7 +325,7 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
         },
       ],
     },
-    "app:shop",
+    "deploys:shop",
   )!;
   const state = apply(read, [
     ...membershipInputs("BASIC_USER"),
@@ -319,7 +334,9 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
       via: "hq-stream",
       scopes: generations,
       reset: false,
-      rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
+      rows: [
+        { family: "hqAppDeploys", id: "shop", value: app, revision: { ...revision, revision: 2 } },
+      ],
       removals: [],
     },
   ]);

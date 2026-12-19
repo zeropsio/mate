@@ -912,7 +912,28 @@ export type HqNavigationStructure = typeof HqNavigationStructure.Type;
 export const HqNavigationApp = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
+});
+export type HqNavigationApp = typeof HqNavigationApp.Type;
+/**
+ * An application's environments and recent rollouts, as navigation's `deploys:<appId>` carries them
+ * (spec/live.md), apart from its `app:<appId>`: served with it and withdrawn `no-access` with it.
+ */
+export const HqNavigationAppDeploys = Schema.Struct({
+  id: Schema.String,
   environments: HqNavigationEnvironments,
+  /**
+   * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not
+   * known, never planned.
+   */
+  rollouts: Schema.optionalKey(Schema.Array(HqNavigationRollout)),
+});
+export type HqNavigationAppDeploys = typeof HqNavigationAppDeploys.Type;
+/**
+ * An application's Board revision and task intake, as navigation's `tasks:<appId>` carries them
+ * (spec/live.md), apart from its `app:<appId>`: served with it and withdrawn `no-access` with it.
+ */
+export const HqNavigationAppTasks = Schema.Struct({
+  id: Schema.String,
   /**
    * Where the application's automated Mates take tasks from (`HqIntake`), and how many wait for
    * one of them to be free; null: nowhere.
@@ -924,13 +945,8 @@ export const HqNavigationApp = Schema.Struct({
    * task rows read again when it moves, never on a timer. Absent before the first task move.
    */
   boardRevision: Schema.optionalKey(Schema.Int),
-  /**
-   * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not
-   * known, never planned.
-   */
-  rollouts: Schema.optionalKey(Schema.Array(HqNavigationRollout)),
 });
-export type HqNavigationApp = typeof HqNavigationApp.Type;
+export type HqNavigationAppTasks = typeof HqNavigationAppTasks.Type;
 /**
  * An application's open changes and the reader's Work asks in it, as navigation's
  * `changes:<appId>` carries them (spec/live.md), apart from its `app:<appId>`: served with it and

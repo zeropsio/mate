@@ -6,7 +6,7 @@
  * @module data/operations/hqAutomation
  */
 import type { HqAiKeyView } from "@t3tools/shared/hqIntake";
-import { hqAppsScope } from "../families/hqNavigation.ts";
+import { hqAppsScope, knownAppBoard } from "../families/hqNavigation.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind } from "./kind.ts";
 import { shownInFacts } from "./shownInFacts.ts";
@@ -34,10 +34,8 @@ declare module "../model.ts" {
 
 /** The application's intake as HQ's navigation holds it: `undefined` while it is not read. */
 export function navigationIntake(read: ProjectionReads, orgId: string, appId: string) {
-  const app = read.fact("hqApp", appId);
-  if (app.kind !== "known" || !read.members(hqAppsScope(orgId)).ids.includes(appId))
-    return undefined;
-  return app.value.intake;
+  if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
+  return knownAppBoard(read, appId)?.intake;
 }
 
 export const setIntake: OperationKind<"set-intake"> = {

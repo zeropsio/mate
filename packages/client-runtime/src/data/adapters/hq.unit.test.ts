@@ -286,7 +286,10 @@ it.effect(
       yield* fixture.send({
         type: "scope-reset",
         scope: NAVIGATION,
-        values: [{ key: "app:shop", value: { ...recordedApp, id: "shop", boardRevision: 17 } }],
+        values: [
+          { key: "app:shop", value: { ...recordedApp, id: "shop" } },
+          { key: "tasks:shop", value: { id: "shop", boardRevision: 17 } },
+        ],
         removals: [],
       });
       yield* fixture.send(scopeReady(NAVIGATION));
@@ -1798,12 +1801,11 @@ it.effect(
       yield* fixture.send(reset);
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
-      const shop = reset.values.find(({ key }) => key === "app:v4")!.value as object;
       const delivered = () =>
         fixture.send({
           type: "scope-values",
           scope: { kind: "navigation" },
-          values: [{ key: "app:v4", value: { ...shop, environments: [gitEnvironment] } }],
+          values: [{ key: "deploys:v4", value: { id: "v4", environments: [gitEnvironment] } }],
           removals: [],
         });
       const environments = () =>

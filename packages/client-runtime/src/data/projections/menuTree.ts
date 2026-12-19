@@ -29,9 +29,10 @@ import {
   knownStructure,
   hqBirthsScope,
   placementsScope,
-  type HqAppValue,
   type HqBirthValue,
   type PlacementValue,
+  knownAppDeploys,
+  type HqAppDeploysValue,
 } from "../families/hqNavigation.ts";
 import { projectsScope, type ProjectValue } from "../families/project.ts";
 import { linkKeys, type FamilyValues } from "../model.ts";
@@ -73,7 +74,7 @@ export interface MenuEnvironment {
   readonly kind: "environment";
   /** Its environment id. */
   readonly key: string;
-  readonly environment: NonNullable<HqAppValue["environments"]>[number];
+  readonly environment: NonNullable<HqAppDeploysValue["environments"]>[number];
   /** Its Zerops project; `null` for a Git or outside one. */
   readonly projectId: string | null;
   readonly placement: PlacementValue | null;
@@ -273,13 +274,14 @@ export const menuTree: Projection<string, MenuTree> = {
     // wherever it is placed: each is drawn there (or by the header), never as a plain member.
     const listedUngrouped = new Set(ungroupedMates.flatMap(({ projectId }) => projectId ?? []));
     const groups = apps.flatMap(({ id, value: app }): ReadonlyArray<MenuGroup> => {
+      const deploys = knownAppDeploys(read, id);
       // Its structure from its own `structure:<appId>`, absent until that is read.
       const structure = knownStructure(read, id) ?? {};
       const inApp = placements.filter(({ value }) => value.appId === id);
       for (const birth of structure.births ?? [])
         if (birth.projectId != null) named.add(birth.projectId);
       for (const hidden of structure.hiddenEnvironments ?? []) named.add(hidden.id);
-      const environments = (app.environments ?? [])
+      const environments = (deploys?.environments ?? [])
         .map((environment, index) => ({ environment, index }))
         .sort(
           (left, right) =>

@@ -4,7 +4,12 @@
  * state or ends.
  */
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
-import { hqAppsScope, placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
+import {
+  hqAppsScope,
+  placementsScope,
+  type PlacementValue,
+  knownAppBoard,
+} from "../families/hqNavigation.ts";
 import type { AccountState, PublicRead } from "../model.ts";
 import { readsOfState } from "../store.ts";
 
@@ -46,9 +51,9 @@ function automatedMates(state: AccountState, orgId: string) {
 export function boardVersion(state: AccountState, orgId: string, appId: string): number | null {
   const read = readsOfState(state);
   if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return null;
-  const app = read.fact("hqApp", appId);
-  if (app.kind !== "known") return null;
-  return app.value.boardRevision ?? 0;
+  const board = knownAppBoard(read, appId);
+  if (board === undefined) return null;
+  return board.boardRevision ?? 0;
 }
 
 /** What moves the organization's spend this month: any automated task's state. */

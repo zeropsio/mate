@@ -441,7 +441,7 @@ function navigationStore() {
       family: "hqApp",
       id: appId,
       revision: at,
-      value: { id: appId, name: "Shop", environments: [] },
+      value: { id: appId, name: "Shop" },
     });
     commit(hqAppReleasesScope(ORG), {
       family: "hqAppReleases",

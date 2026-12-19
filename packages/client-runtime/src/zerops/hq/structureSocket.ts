@@ -17,7 +17,7 @@
  * generation 5 reads its release offer, the reader's Put it live verdict and its problems from
  * `releases:<appId>` alone.
  */
-const HQ_WIRE_GENERATION = 5;
+const HQ_WIRE_GENERATION = 6;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>

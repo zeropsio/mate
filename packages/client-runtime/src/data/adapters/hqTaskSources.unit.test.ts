@@ -6,7 +6,8 @@ import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
 import {
   hqAppsScope,
   placementsScope,
-  type HqAppValue,
+  hqAppBoardScope,
+  type HqAppBoardValue,
   type PlacementValue,
 } from "../families/hqNavigation.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
@@ -56,31 +57,33 @@ const until = (store: AccountStore, holds: () => boolean) =>
     check();
   });
 
-// witness: packages/client-runtime/src/data/adapters/hqTaskBoardRefresh.ts | return app.value.boardRevision ?? 0; → return (app.value.boardRevision ?? 0) + (app.value.intake?.waiting ?? 0);
+// witness: packages/client-runtime/src/data/adapters/hqTaskBoardRefresh.ts | return board.boardRevision ?? 0; → return (board.boardRevision ?? 0) + (board.intake?.waiting ?? 0);
 it("AD127: Navigation refreshes the Board only when HQ advances the application's Board revision", () => {
   const store = makeAccountStore(AtomRegistry.make());
   const projectId = "mate";
   const app = {
     id: APP.appId,
     intake: { repo: "web", label: "work", waiting: 0 },
-  } satisfies HqAppValue;
+  } satisfies HqAppBoardValue;
   const placement = {
     projectId,
     appId: APP.appId,
     mate: { automated: true, task: null },
   } satisfies PlacementValue;
-  const publish = (revision: number, app: HqAppValue, placement: PlacementValue) => {
+  const publish = (revision: number, app: HqAppBoardValue, placement: PlacementValue) => {
     const source = { kind: "hq", incarnation: "navigation", revision } as const;
     store.dispatch({
       kind: "delivery",
       via: "hq-stream",
       scopes: [
         { scope: hqAppsScope(APP.orgId), generation: 0 },
+        { scope: hqAppBoardScope(APP.orgId), generation: 0 },
         { scope: placementsScope(APP.orgId), generation: 0 },
       ],
       reset: revision === 1,
       rows: [
-        { family: "hqApp", id: APP.appId, revision: source, value: app },
+        { family: "hqApp", id: APP.appId, revision: source, value: { id: APP.appId } },
+        { family: "hqAppBoard", id: APP.appId, revision: source, value: app },
         { family: "placement", id: projectId, revision: source, value: placement },
       ],
       removals: [],
@@ -91,7 +94,7 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
     ...app,
     boardRevision: 17,
     intake: { ...app.intake, waiting: 1 },
-  } satisfies HqAppValue;
+  } satisfies HqAppBoardValue;
   const active = {
     ...placement,
     mate: { ...placement.mate, task: { id: "a", title: "Update checkout", url: null } },
@@ -214,14 +217,23 @@ it("AD141: An application's Board demanded again at the Board revision its held 
     store.dispatch({
       kind: "delivery",
       via: "hq-stream",
-      scopes: [{ scope: hqAppsScope(APP.orgId), generation: 0 }],
+      scopes: [
+        { scope: hqAppsScope(APP.orgId), generation: 0 },
+        { scope: hqAppBoardScope(APP.orgId), generation: 0 },
+      ],
       reset: revision === 1,
       rows: [
         {
           family: "hqApp",
           id: APP.appId,
           revision: { kind: "hq", incarnation: "navigation", revision },
-          value: { id: APP.appId, boardRevision } satisfies HqAppValue,
+          value: { id: APP.appId },
+        },
+        {
+          family: "hqAppBoard",
+          id: APP.appId,
+          revision: { kind: "hq", incarnation: "navigation", revision },
+          value: { id: APP.appId, boardRevision } satisfies HqAppBoardValue,
         },
       ],
       removals: [],

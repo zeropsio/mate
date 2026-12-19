@@ -26,7 +26,8 @@ import { engineRowsScope, engineFactId } from "../families/mateEngine.ts";
 import { engineRow } from "../__fixtures__/mateEngine.ts";
 import {
   hqAppChangesScope,
-  hqAppFamily,
+  hqAppDeploysFamily,
+  hqAppDeploysScope,
   hqAppsScope,
   mateInventoryFamily,
   placementsScope,
@@ -327,11 +328,14 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
   const failed = "docs";
   baseline(store, hqAppsScope(orgId), [
     { family: "hqApp", id: appId, revision, value: { id: appId } },
+    { family: "hqApp", id: failed, revision, value: { id: failed, name: "Docs" } },
+  ]);
+  baseline(store, hqAppDeploysScope(orgId), [
     {
-      family: "hqApp",
+      family: "hqAppDeploys",
       id: failed,
       revision,
-      value: hqAppFamily.hq!.decode(
+      value: hqAppDeploysFamily.hq!.decode(
         {
           id: failed,
           name: "Docs",
@@ -359,7 +363,7 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
             },
           ],
         },
-        `app:${failed}`,
+        `deploys:${failed}`,
       )!,
     },
   ]);
