@@ -28,7 +28,8 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
 };
 
 /**
- * Only the currently open, still conflicting Accepted version can start this notice's run; while
+ * Only the currently open, still conflicting Accepted version can start this notice's run: its
+ * standing a clash with main, or a Merge that stopped on one (`not-merged`, reason `conflict`); while
  * HQ is merging or sending that version (both short-lived, ranked above conflict) the notice waits.
  * The branch read admits work. The link can name how a change that left the branch ended.
  */
@@ -50,6 +51,7 @@ export function conflictNoticeDelivery(
     )
       return "wait";
     if (standing.kind === "conflict") return "run";
+    if (standing.kind === "not-merged" && standing.reason === "conflict") return "run";
   }
   return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };
 }

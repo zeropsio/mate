@@ -307,6 +307,23 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |     if (standing.kind === "not-merged" && standing.reason === "conflict") return "run"; →     if (standing.kind === "not-merged" && standing.reason === "never") return "run";
+it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge stopped on a clash with main (not-merged, reason conflict) runs, as one standing in conflict does, while a Merge stopped for another reason settles it; breaks: a person's Ask ‹Mate› to bring it up to date on a failed Merge answers yes and nothing repairs it", () => {
+  const { id, about } = notice;
+  const at = (standing: { readonly kind: "not-merged"; readonly reason: string }) => ({
+    appId: about.appId,
+    number: about.number,
+    acceptedVersion: { number: about.conflict.version },
+    standing: { draft: null, change: { ...standing, notice: "taken" as const } },
+  });
+  expect(
+    conflictNoticeDelivery(id, about, at({ kind: "not-merged", reason: "conflict" }), undefined),
+  ).toBe("run");
+  expect(
+    conflictNoticeDelivery(id, about, at({ kind: "not-merged", reason: "refused" }), undefined),
+  ).not.toBe("run");
+});
+
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |   if (head === about.head) { →   if (head !== undefined) {
 it("TA-REFUSALGATE: A refusal notice runs only while its open change stands at the head Core refused and HQ asks its Mate to repair it; it waits while HQ cannot say or merges it, and once a push moved the head, a merge or a close it settles without a run; breaks: a refusal of a head the Mate already pushed past spends a turn repairing what is gone", () => {
   const head = "b".repeat(40);
