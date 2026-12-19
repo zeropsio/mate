@@ -53,7 +53,7 @@ import { PlaceTiles } from "../place/PlaceTiles";
 import type { NextReleaseSummed } from "../place/useNextReleaseSummary";
 import { StageMissing } from "../place/StageMissing";
 import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
-import { LiveSays, NextReleaseRow, NextReleaseSays, type LiveRelease } from "./PlaceSays";
+import { LiveSays, NextReleaseSays, type LiveRelease } from "./PlaceSays";
 import { SetupCard } from "./SetupCard";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useOpenLiveElsewhere } from "~/zerops/placeSheet";
@@ -280,9 +280,9 @@ export function ProjectPageBody<T>({
  * way or refused, whoever started it. No change's title stands here: a release says how many
  * changes and who made them, and its sheet lists them. Production not live yet, or under a Put it
  * live, is its one row with its one slot (`ProductionRow`); said to run outside Mate, its quiet
- * line with *Change* in that slot. With no Stage, the next release is a row of its own that opens
- * its sheet, and the missing Stage is its card (`StageMissing`); a half-made place offers *Finish
- * setup*. Until HQ has told which environments exist, the places are the group's own lines, their
+ * line with *Change* in that slot. Every row is a place: with no Stage, the missing Stage is its
+ * card (`StageMissing`) and no row stands for a release nothing runs; a half-made place offers
+ * *Finish setup*. Until HQ has told which environments exist, the places are the group's own lines, their
  * room held while none is read, so Mates and Changes never move down.
  */
 function ProjectPlaces<T>({
@@ -344,7 +344,8 @@ function ProjectPlaces<T>({
         <p className={PAGE_WORDS}>{note}</p>
       )
     ) : view.kind === "ready" ? null : (
-      // What is ready is the next release's to say, on its own row, its sheet one press away.
+      // What is ready is said by Stage's row, or with no Stage by the app bar's Release: its sheet
+      // one press away either way.
       <NextRelease {...next} failureSaid={line?.trouble === true} />
     );
   const fixVerb = (line: PlaceLineData) => {
@@ -489,22 +490,16 @@ function ProjectPlaces<T>({
             />
           </PlaceCard>
         );
-      // No Stage runs the next release: its row says what waits and opens its sheet, and the
-      // missing Stage is its own card under it, with what a Stage gives and the way to add one.
+      // No Stage: its own card where Stage would stand, with what a Stage gives and the way to add
+      // one. The section holds places only, so a release nothing runs has no row here: the app
+      // bar's Release and Production's page carry it.
       return (
-        <Fragment key="stage">
-          {summary.kind === "reading" ? null : (
-            <PlaceCard data-zerops-place="next">
-              <NextReleaseRow faces={summaryFaces} groupId={groupId} summary={summary} />
-            </PlaceCard>
-          )}
-          <PlaceCard data-zerops-place="stage">
-            <StageMissing
-              blocked={facts.addingBlocked}
-              onAdd={slot.add ? facts.onAddStage : undefined}
-            />
-          </PlaceCard>
-        </Fragment>
+        <PlaceCard data-zerops-place="stage" key="stage">
+          <StageMissing
+            blocked={facts.addingBlocked}
+            onAdd={slot.add ? facts.onAddStage : undefined}
+          />
+        </PlaceCard>
       );
     }
     if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {

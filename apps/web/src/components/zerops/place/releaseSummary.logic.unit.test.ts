@@ -6,36 +6,32 @@ const by = (...mates: ReadonlyArray<string | undefined>) =>
   mates.map((mateProjectId) => ({ mateProjectId }));
 
 // witness: apps/web/src/components/zerops/place/releaseSummary.logic.ts | ? PLACE_STATE_WORDS.notLive → ? RELEASE_SUMMARY_WORDS.same
-it("PDR-RELEASESUM: A place row sums the next release up as how many changes and each Mate who made one once, named First release before anything is live, and with nothing waiting says Not live yet before anything is live, Same as Live on a Stage and Nothing waiting without one; breaks: a project with no Stage claims a Stage runs what is live, or a project with nothing live claims a Stage runs the same as Live", () => {
+it("PDR-RELEASESUM: A place row sums the next release up as how many changes and each Mate who made one once, named First release before anything is live, and with nothing waiting says Not live yet before anything is live and Same as Live after; breaks: a project with nothing live claims its Stage runs the same as Live", () => {
   const live = { kind: "ahead", live: "v0.1.22", count: 3 } as const;
   const cases = [
-    [{ standing: undefined, carries: [], stage: true }, { kind: "reading" }],
+    [{ standing: undefined, carries: [] }, { kind: "reading" }],
     [
-      { standing: { kind: "same", live: "v0.1.22" }, carries: [], stage: true },
+      { standing: { kind: "same", live: "v0.1.22" }, carries: [] },
       { kind: "idle", words: "Same as Live" },
     ],
     [
-      { standing: { kind: "same", live: "v0.1.22" }, carries: [], stage: false },
-      { kind: "idle", words: "Nothing waiting" },
-    ],
-    [
-      { standing: { kind: "first", count: 0 }, carries: [], stage: true },
+      { standing: { kind: "first", count: 0 }, carries: [] },
       { kind: "idle", words: "Not live yet" },
     ],
     [
-      { standing: live, carries: by("axel", "willa", "axel", undefined), stage: false },
+      { standing: live, carries: by("axel", "willa", "axel", undefined) },
       { kind: "waits", name: "Next release", count: 4, makers: [] },
     ],
     [
-      { standing: live, carries: by("axel", "willa", "axel"), stage: false },
+      { standing: live, carries: by("axel", "willa", "axel") },
       { kind: "waits", name: "Next release", count: 3, makers: ["axel", "willa"] },
     ],
     [
-      { standing: { kind: "first", count: 2 }, carries: by("axel", "axel"), stage: true },
+      { standing: { kind: "first", count: 2 }, carries: by("axel", "axel") },
       { kind: "waits", name: "First release", count: 2, makers: ["axel"] },
     ],
     [
-      { standing: { kind: "ahead", live: "v0.1.22", count: 5 }, carries: [], stage: true },
+      { standing: { kind: "ahead", live: "v0.1.22", count: 5 }, carries: [] },
       { kind: "waits", name: "Next release", count: 5, makers: [] },
     ],
   ] as const;

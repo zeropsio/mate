@@ -1,17 +1,14 @@
 /**
  * What a calm place row says on the project page, in the words every release surface uses:
  * Production's Live and its version, or the roll back it runs and who made it, and when; Stage's
- * next release, how many changes and who made them; with no Stage, the next release's own row,
- * whose press opens its sheet. No change's title stands on any of them: the release's sheet lists
- * them.
+ * next release, how many changes and who made them. No change's title stands on either: the
+ * release's sheet lists them.
  */
 import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { ChevronRightIcon } from "lucide-react";
 
 import { Badge } from "~/components/ui/badge";
 import { InlineButton } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
-import { cn } from "~/lib/utils";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
 import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
@@ -35,8 +32,6 @@ export const PLACE_SAYS_WORDS = {
   live: "Live",
   rolledBack: RELEASE_ROW_WORDS.rolledBack,
   by: RELEASE_ROW_WORDS.by,
-  /** The next release's dot where no Stage runs it. */
-  notRunning: "Nothing runs it before it goes live",
 } as const;
 
 /**
@@ -116,63 +111,5 @@ export function NextReleaseSays({
         <ReleaseCount count={summary.count} faces={faces} />
       )}
     </>
-  );
-}
-
-/**
- * The next release where the application has no Stage to run it: one row, its name, how many
- * changes and who made them, the whole row the press that opens its sheet. No tile: nothing runs
- * the release before it goes live. With nothing waiting it says so and opens nothing.
- */
-export function NextReleaseRow({
-  groupId,
-  summary,
-  faces,
-}: {
-  readonly groupId: string;
-  readonly summary: Exclude<NextReleaseSummary, { kind: "reading" }>;
-  readonly faces: ReadonlyArray<ZeropsReviewMate>;
-}) {
-  const openNextRelease = useOpenNextRelease(groupId);
-  const waits = summary.kind === "waits";
-  const name = waits ? summary.name : LINK_WORDS.next;
-  return (
-    <div
-      className={cn(
-        "relative flex min-h-8 min-w-0 items-center gap-x-2 rounded-control text-body",
-        // Its name's press covers the row, which answers the pointer as a list's row does.
-        waits &&
-          "-mx-2 px-2 transition-colors duration-150 has-[[data-next-release-door]:focus-visible]:bg-item-hover has-[[data-next-release-door]:hover]:bg-item-hover motion-reduce:transition-none",
-      )}
-      data-zerops-next-release-row={summary.kind}
-    >
-      {/* Nothing runs it: its dot is hollow. */}
-      <Badge aria-label={PLACE_SAYS_WORDS.notRunning} dot hollow tone="neutral" />
-      {waits ? (
-        <InlineButton
-          className="after:absolute after:inset-0"
-          data-next-release-door=""
-          onClick={(event) => {
-            openNextRelease(event.currentTarget);
-          }}
-          tone="plain"
-        >
-          {name}
-        </InlineButton>
-      ) : (
-        <span className="shrink-0 font-medium text-foreground">{name}</span>
-      )}
-      {summary.kind === "idle" ? (
-        <span className="min-w-0 truncate text-muted-foreground">{summary.words}</span>
-      ) : (
-        <ReleaseCount count={summary.count} faces={faces} />
-      )}
-      {waits ? (
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="ms-auto size-4 shrink-0 text-muted-foreground"
-        />
-      ) : null}
-    </div>
   );
 }

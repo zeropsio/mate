@@ -40,14 +40,11 @@ const RELEASE_SUMMARY_WORDS = {
   first: "First release",
   /** A Stage that runs what Production runs. */
   same: "Same as Live",
-  /** No Stage, and nothing merged since the live release. */
-  nothing: "Nothing waiting",
 } as const;
 
 /**
- * The next release as a place row says it: unread; nothing waits (before anything is live, that it
- * is not live yet; on a Stage, that it runs the same as Live; without one, that nothing waits); or
- * what waits — named First release before anything is live — with how many changes (none where HQ
+ * The next release as Stage's row says it: unread; nothing waits (before anything is live, that it
+ * is not live yet; after, that Stage runs the same as Live); or what waits — named First release before anything is live — with how many changes (none where HQ
  * does not count them) and who made them.
  */
 export type NextReleaseSummary =
@@ -65,21 +62,14 @@ export function nextReleaseSummary(input: {
   readonly standing: NextReleaseStanding | undefined;
   /** Each change it carries once, by its Mate (`releaseOfferRows`). */
   readonly carries: ReadonlyArray<{ readonly mateProjectId: string | undefined }>;
-  /** The application has a Stage that runs it. */
-  readonly stage: boolean;
 }): NextReleaseSummary {
-  const { standing, carries, stage } = input;
+  const { standing, carries } = input;
   if (standing === undefined) return { kind: "reading" };
   const count = carries.length > 0 ? carries.length : standing.kind === "same" ? 0 : standing.count;
   if (count === 0)
     return {
       kind: "idle",
-      words:
-        standing.kind === "first"
-          ? PLACE_STATE_WORDS.notLive
-          : stage
-            ? RELEASE_SUMMARY_WORDS.same
-            : RELEASE_SUMMARY_WORDS.nothing,
+      words: standing.kind === "first" ? PLACE_STATE_WORDS.notLive : RELEASE_SUMMARY_WORDS.same,
     };
   return {
     kind: "waits",

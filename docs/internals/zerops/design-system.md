@@ -98,7 +98,9 @@ One word for each thing:
   it**. A tile's tooltip says how its part stands and its address, never what the press does. Draft, Preview, main
   preview and Stage are never a tile's word.
   **Next release** is everything merged and not live, previewed on Stage alone; with no Stage, **No Stage** stands
-  in its place with **Add stage**. A release is said by its count of changes, its makers' faces (all of them or
+  in its place with **Add stage**, and no row of the project page's places stands for a release nothing runs: the
+  app bar's **Release** carries it. A Mate's card counts none of its changes; its **Main preview** pop leads to its
+  tasks. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.
   It has no version until the slide names one. Production's page says its live release once, on its Releases row;

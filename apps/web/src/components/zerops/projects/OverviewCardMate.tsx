@@ -224,15 +224,14 @@ export function OverviewCardMate({
   );
   if (card) {
     // On its project's page (`OverviewMateCard`): its main preview is behind its door, with nothing
-    // merged yet too (its pop says so and leads to its tasks), its vault is beside it, and a change
-    // of its that waits is words of state — the Board has the change and its Review. What it asks
-    // is answered in its conversation and on the Board, so the card lifts nothing; only a verb its
-    // container needs (Start) stands on it.
+    // merged yet too (its pop says so and leads to its tasks), and its vault is beside it. Its
+    // changes are its tasks' and the Board's, never counted on the card. What it asks is answered
+    // in its conversation and on the Board, so the card lifts nothing; only a verb its container
+    // needs (Start) stands on it.
     const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
       <OverviewMateCard
         actions={containerActions}
-        changes={!doorsAvailable || inReview === 0 ? undefined : { count: inReview, mine: true }}
         doors={
           doorsAvailable ? (
             <PlaceDoors
