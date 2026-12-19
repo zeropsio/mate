@@ -13,7 +13,6 @@ import {
   MatePresence,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
-import { EnvironmentRpcRequestObserver } from "@t3tools/client-runtime/rpc";
 import { AuthZeropsClientScopes } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -33,10 +32,7 @@ import {
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import { appBasePath } from "../basePath";
 import { environmentIdFromAddress } from "../routes/-environmentRoute";
-import { acknowledgeRpcRequest, trackRpcRequestSent } from "../rpc/requestLatencyState";
 import { connectionStorageLayer } from "./storage";
-
-let nextObservedRpcRequestId = 0;
 
 /**
  * The network as the connection layer hears it from the browser. `navigator.onLine` is trusted
@@ -198,29 +194,13 @@ const environmentOwnedDataCleanupLayer = Layer.succeed(
   }),
 );
 
-const rpcRequestObserverLayer = Layer.succeed(
-  EnvironmentRpcRequestObserver,
-  EnvironmentRpcRequestObserver.of({
-    observe: ({ environmentId, method }) =>
-      Effect.sync(() => {
-        nextObservedRpcRequestId += 1;
-        const requestId = `${environmentId}:${nextObservedRpcRequestId}`;
-        trackRpcRequestSent(requestId, method, `${method} · ${environmentId}`);
-        return Effect.sync(() => {
-          acknowledgeRpcRequest(requestId);
-        });
-      }),
-  }),
-);
-
 type ConnectionPlatformLayerSource =
   | typeof connectionStorageLayer
   | typeof connectivityLayer
   | typeof wakeupsLayer
   | typeof capabilitiesLayer
   | typeof platformConnectionSourceLayer
-  | typeof environmentOwnedDataCleanupLayer
-  | typeof rpcRequestObserverLayer;
+  | typeof environmentOwnedDataCleanupLayer;
 
 export const connectionPlatformLayer: Layer.Layer<
   Layer.Success<ConnectionPlatformLayerSource>,
@@ -233,5 +213,4 @@ export const connectionPlatformLayer: Layer.Layer<
   capabilitiesLayer,
   platformConnectionSourceLayer,
   environmentOwnedDataCleanupLayer,
-  rpcRequestObserverLayer,
 );

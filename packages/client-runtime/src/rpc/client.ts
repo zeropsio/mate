@@ -26,21 +26,6 @@ export class EnvironmentRpcUnavailableError extends Schema.TaggedError<Environme
   },
 ) {}
 
-interface EnvironmentRpcRequestObservation {
-  readonly environmentId: string;
-  readonly method: string;
-}
-
-export class EnvironmentRpcRequestObserver extends Context.Reference<{
-  readonly observe: (
-    request: EnvironmentRpcRequestObservation,
-  ) => Effect.Effect<Effect.Effect<void>>;
-}>("@t3tools/client-runtime/rpc/EnvironmentRpcRequestObserver", {
-  defaultValue: () => ({
-    observe: () => Effect.succeed(Effect.void),
-  }),
-}) {}
-
 export type EnvironmentRpcTag = keyof WsRpcProtocolClient & string;
 type RpcMethod<TTag extends EnvironmentRpcTag> = WsRpcProtocolClient[TTag];
 
@@ -147,15 +132,10 @@ export const request = Effect.fn("EnvironmentRpc.request")(function* <
     "rpc.method": tag,
   });
   const session = yield* currentSession();
-  const observer = yield* EnvironmentRpcRequestObserver;
   const method = session.client[tag] as (
     input: EnvironmentRpcInput<TTag>,
   ) => Effect.Effect<EnvironmentRpcSuccess<TTag>, EnvironmentRpcFailure<TTag>>;
-  const completeObservation = yield* observer.observe({
-    environmentId: supervisor.target.environmentId,
-    method: tag,
-  });
-  return yield* method(input).pipe(Effect.ensuring(completeObservation));
+  return yield* method(input);
 });
 
 interface SubscriptionOptions<TTag extends EnvironmentSubscriptionRpcTag> {

@@ -19,11 +19,6 @@ export type ThreadToastData = {
   }>;
   secondaryActionProps?: ComponentPropsWithoutRef<"button">;
   secondaryActionVariant?: "primary" | "secondary" | "ghost" | "destructive" | "link";
-  /** Optional extra body shown after toggling “Show details” (e.g. a list of pending RPCs). */
-  expandableContent?: ReactNode;
-  expandableLabels?: { expand?: string; collapse?: string };
-  /** When set with `expandableContent`, the summary + label act as one text disclosure (no separate chevron row). */
-  expandableDescriptionTrigger?: boolean;
   actionLayout?: "inline" | "stacked-end";
   actionVariant?: "primary" | "secondary" | "ghost" | "destructive" | "link";
 };

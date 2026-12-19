@@ -5,14 +5,6 @@ import { definePlayground } from "../kitPlayground";
 
 const TYPES = ["success", "error", "info", "warning", "loading"] as const;
 
-const SLOW_REQUESTS = (
-  <ul className="m-0 ps-4 text-caption">
-    <li>project.list</li>
-    <li>service.logs</li>
-    <li>deploy.status</li>
-  </ul>
-);
-
 export default definePlayground({
   section: "toast",
   name: "Toast",
@@ -22,16 +14,14 @@ export default definePlayground({
     title: { kind: "text", note: "what just happened" },
     description: { kind: "text", note: "one more line; empty for none" },
     action: { kind: "boolean", note: "Undo, for what can be taken back" },
-    details: { kind: "boolean", note: "a folded list under Show details" },
   },
   initial: {
     type: "success",
     title: "storefront deployed",
     description: "The build from 18:02 is live.",
     action: false,
-    details: false,
   },
-  render: ({ type, title, description, action, details }) => (
+  render: ({ type, title, description, action }) => (
     <Button
       onClick={() =>
         toastManager.add({
@@ -39,7 +29,6 @@ export default definePlayground({
           title,
           ...(description === "" ? {} : { description }),
           ...(action ? { actionProps: { children: "Undo" } } : {}),
-          ...(details ? { data: { expandableContent: SLOW_REQUESTS } } : {}),
         })
       }
       variant="secondary"
@@ -47,14 +36,13 @@ export default definePlayground({
       Show the toast
     </Button>
   ),
-  jsx: ({ type, title, description, action, details }) =>
+  jsx: ({ type, title, description, action }) =>
     [
       "toastManager.add({",
       `  type: "${type}",`,
       `  title: "${title}",`,
       ...(description === "" ? [] : [`  description: "${description}",`]),
       ...(action ? ['  actionProps: { children: "Undo" },'] : []),
-      ...(details ? ["  data: { expandableContent: <ul>…</ul> },"] : []),
       "});",
     ].join("\n"),
   usage: {

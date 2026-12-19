@@ -1,21 +1,12 @@
 "use client";
 
 import { Toast } from "@base-ui/react/toast";
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import { useParams } from "@tanstack/react-router";
 import { create } from "zustand";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CopyIcon,
@@ -108,131 +99,21 @@ function CopyErrorButton({ text }: { text: string }) {
   );
 }
 
-/** Scrollable cap for long expandable lists (~10rem); keeps the toast from growing without bound. */
-const toastExpandablePanelClassName =
-  "mt-2 max-h-40 min-h-0 overflow-y-auto overscroll-contain pr-0.5 select-text";
-
-function ToastExpandableSection({
-  children,
-  labels,
-}: {
-  children: ReactNode;
-  labels: { expand?: string; collapse?: string };
-}) {
-  const [open, setOpen] = useState(false);
-  const expandLabel = labels.expand ?? "Show details";
-  const collapseLabel = labels.collapse ?? "Hide details";
-
-  return (
-    <div className="min-w-0">
-      <button
-        aria-expanded={open}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-control py-0.5 text-left text-caption font-medium text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => setOpen((prev) => !prev)}
-        type="button"
-      >
-        {open ? (
-          <ChevronUpIcon className="size-3.5 shrink-0 opacity-80" strokeWidth={2.25} />
-        ) : (
-          <ChevronDownIcon className="size-3.5 shrink-0 opacity-80" strokeWidth={2.25} />
-        )}
-        {open ? collapseLabel : expandLabel}
-      </button>
-      {open ? <div className={toastExpandablePanelClassName}>{children}</div> : null}
-    </div>
-  );
-}
-
-function ToastDescriptionAndExpandable({
-  toastData,
+function ToastDescription({
   toastDescription,
   toastType,
 }: {
-  toastData: ThreadToastData | undefined;
   toastDescription: unknown;
   toastType: unknown;
 }) {
-  const expandableContent = toastData?.expandableContent;
-  const labels = toastData?.expandableLabels ?? {};
-  const descriptionTrigger = toastData?.expandableDescriptionTrigger ?? false;
-  const descriptionClassName = cn(
-    "min-w-0 select-text wrap-break-word text-muted-foreground",
-    errorDescriptionClampClass(toastType, toastDescription),
-  );
-  const [open, setOpen] = useState(false);
-
-  if (!expandableContent) {
-    return <Toast.Description className={descriptionClassName} data-slot="toast-description" />;
-  }
-
-  if (!descriptionTrigger) {
-    return (
-      <>
-        <Toast.Description className={descriptionClassName} data-slot="toast-description" />
-        <ToastExpandableSection labels={labels}>{expandableContent}</ToastExpandableSection>
-      </>
-    );
-  }
-
-  const expandLabel = labels.expand ?? "Show details";
-  const collapseLabel = labels.collapse ?? "Hide details";
-
-  const toggle = () => setOpen((v) => !v);
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      toggle();
-    }
-  };
-
   return (
-    <>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <div
-              aria-label={open ? collapseLabel : expandLabel}
-              aria-expanded={open}
-              className={cn(
-                "group flex min-w-0 w-full cursor-pointer select-none items-start gap-1.5 rounded-control text-left outline-none ring-offset-background",
-                "transition-colors hover:bg-muted/40",
-                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
-              )}
-              onClick={toggle}
-              onKeyDown={onKeyDown}
-              role="button"
-              tabIndex={0}
-            />
-          }
-        >
-          <div className="min-w-0 flex-1">
-            <Toast.Description
-              className={cn(
-                "min-w-0 select-none wrap-break-word text-muted-foreground",
-                errorDescriptionClampClass(toastType, toastDescription),
-                "underline-offset-2 decoration-muted-foreground/60 group-hover:underline",
-              )}
-              data-slot="toast-description"
-            />
-          </div>
-          {open ? (
-            <ChevronUpIcon
-              aria-hidden
-              className="mt-0.5 size-3.5 shrink-0 text-muted-foreground opacity-80"
-              strokeWidth={2.25}
-            />
-          ) : (
-            <ChevronDownIcon
-              aria-hidden
-              className="mt-0.5 size-3.5 shrink-0 text-muted-foreground opacity-80"
-              strokeWidth={2.25}
-            />
-          )}
-        </TooltipTrigger>
-        <TooltipPopup side="top">{open ? collapseLabel : expandLabel}</TooltipPopup>
-      </Tooltip>
-      {open ? <div className={toastExpandablePanelClassName}>{expandableContent}</div> : null}
-    </>
+    <Toast.Description
+      className={cn(
+        "min-w-0 select-text wrap-break-word text-muted-foreground",
+        errorDescriptionClampClass(toastType, toastDescription),
+      )}
+      data-slot="toast-description"
+    />
   );
 }
 
@@ -335,11 +216,7 @@ function ToastBodyContent({
           ) : null}
           <Toast.Title className="min-w-0 wrap-break-word font-medium" data-slot="toast-title" />
         </div>
-        <ToastDescriptionAndExpandable
-          toastData={toastData}
-          toastDescription={toastDescription}
-          toastType={toastType}
-        />
+        <ToastDescription toastDescription={toastDescription} toastType={toastType} />
       </div>
       {hasTrailingControls ? (
         <div

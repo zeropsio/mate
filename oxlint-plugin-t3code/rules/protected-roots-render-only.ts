@@ -120,14 +120,6 @@ const SHARED_RUNTIME_READ_SCOPE_METHODS = new Map<string, ReadonlySet<string>>([
   ],
 ]);
 
-const LATENCY_CLASSIFICATION_ONLY_OPERATE_METHODS = new Map<string, ReadonlySet<string>>([
-  // These operate-scope tokens appear only as latency-classification Set members at requestLatencyState.ts:33–34, never as calls.
-  [
-    "apps/web/src/rpc/requestLatencyState.ts",
-    new Set(["serverUpdateProvider", "serverRefreshProviders"]),
-  ],
-]);
-
 function walkProtectedRoot(
   rootDir: string,
   rootFile: string,
@@ -322,8 +314,7 @@ function walkProtectedRoot(
           if (
             !PROTECTED_WS_READ_METHODS.has(method) &&
             !PROTECTED_WS_ALLOWED_COMMAND_METHODS.has(method) &&
-            !SHARED_RUNTIME_READ_SCOPE_METHODS.get(fileLabel)?.has(method) &&
-            !LATENCY_CLASSIFICATION_ONLY_OPERATE_METHODS.get(fileLabel)?.has(method)
+            !SHARED_RUNTIME_READ_SCOPE_METHODS.get(fileLabel)?.has(method)
           ) {
             report(
               fileLabel,

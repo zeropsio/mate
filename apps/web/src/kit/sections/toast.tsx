@@ -18,14 +18,6 @@ const COPY: Record<(typeof TYPES)[number], { title: string; description: string 
   loading: { title: "Deploying storefront", description: "Building, step 3 of 5." },
 };
 
-const SLOW_REQUESTS = (
-  <ul className="m-0 ps-4 text-caption">
-    <li>project.list</li>
-    <li>service.logs</li>
-    <li>deploy.status</li>
-  </ul>
-);
-
 function AnchoredOpener() {
   const anchor = useRef<HTMLButtonElement>(null);
   return (
@@ -60,7 +52,7 @@ function ToastSpecimens() {
           ))}
         </SpecimenGrid>
       </SpecimenBlock>
-      <SpecimenBlock note="Each press adds a real toast." title="Actions, details and anchors">
+      <SpecimenBlock note="Each press adds a real toast." title="Actions and anchors">
         <SpecimenGrid size="md">
           <Specimen label="toastManager.add({ actionProps })" note="A way to undo it">
             <Button
@@ -74,24 +66,6 @@ function ToastSpecimens() {
               variant="secondary"
             >
               with action
-            </Button>
-          </Specimen>
-          <Specimen
-            label="toastManager.add({ data: { expandableContent } })"
-            note="Details that open"
-          >
-            <Button
-              onClick={() =>
-                toastManager.add({
-                  type: "error",
-                  title: "Three requests are slow",
-                  description: "The server has not answered for 20 seconds.",
-                  data: { expandableContent: SLOW_REQUESTS },
-                })
-              }
-              variant="secondary"
-            >
-              with details
             </Button>
           </Specimen>
           <Specimen
