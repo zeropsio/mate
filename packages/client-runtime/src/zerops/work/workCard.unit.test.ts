@@ -2405,3 +2405,55 @@ it("WSA-BEHIND-NEWER: A change behind main whose Mate holds newer work not hande
       : row?.kind,
   ).toEqual(["sam", true, ["update-merge", "update-preview"]]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     (change.step.readyDraft === true || record.standing?.change?.kind === "newer-work") && →     change.step.readyDraft === true &&
+it("WSA-NEWERBUILDING: A change HQ calls checked whose Mate is making a newer version stands at that Draft, not yet accepted, with no Merge; the earlier Accept is only its quiet line; breaks: Accepted and Checked stand ticked above Merge for a version no longer in review while the newer one builds", () => {
+  const may = ["review", "send-back", "drop"] as const;
+  const listed = navigationStandingLiteral(8, "Health", {
+    standing: { draft: { kind: "working" }, change: { kind: "newer-work" } },
+    may,
+    asks: false,
+  });
+  if (listed.work === undefined) throw new Error("no Work");
+  const change = {
+    ...listed,
+    work: { ...listed.work, state: "checked" as const },
+    acceptedVersion: {
+      number: 1,
+      title: "Health",
+      heads: { web: "a".repeat(40) },
+      acceptedAt: "2026-01-15T08:15:00.000Z",
+    },
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: [...may] },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  const card = changeCard(process, reader(people.reader), {
+    number: 8,
+    app: "web",
+    production: false,
+  });
+  const steps = processSteps(process, reader(people.reader)).steps.flatMap((row) =>
+    row.kind === "step" ? [[row.key, row.mark]] : [],
+  );
+  expect([step.cell, process.at, steps, card.seat?.label]).toEqual([
+    "D10",
+    "draft",
+    [
+      ["build", "running"],
+      ["accept", "waiting"],
+    ],
+    "Accept",
+  ]);
+});

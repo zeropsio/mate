@@ -71,6 +71,10 @@ export default {
     { id: "B-newer-work-preview", label: "New work builds; its Preview #7 v3 stays named" },
     { id: "B-newer-work-other", label: "The author has newer work" },
     { id: "B-newer-work-version", label: "Accepted version with newer work" },
+    {
+      id: "B-newer-work-building",
+      label: "A checked change whose Mate makes a newer version: its steps, no Merge",
+    },
     { id: "B-working", label: "Undescribed Draft" },
     { id: "B-merging", label: "Merging" },
     { id: "B-merged", label: "Merged, building on Stage" },

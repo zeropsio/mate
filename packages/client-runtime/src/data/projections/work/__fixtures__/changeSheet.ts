@@ -447,6 +447,8 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
     id: "B-newer-work-version",
     answer: { ...B.newerWorkMerger, next: { who: ["u-dana"], move: "review" } },
   },
+  // Its Mate makes a newer version after a checked one: that version's steps, not the checked one's.
+  { id: "B-newer-work-building", answer: B.newerWorkAuthorWorking },
   { id: "B-working", answer: B.working },
   { id: "B-merging", answer: B.mergingClaimed },
   { id: "B-merged", answer: B.mergedInMate, stage: "building" },

@@ -742,12 +742,14 @@ function setupLander(
  */
 export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
   const record = change.record ?? {};
-  // HQ may call work checked while a newer Draft beside its accepted version waits for its Accept
-  // (HQ's step stands it a ready Draft, as after a failed Rebuild): the Draft is the moment, and its
-  // Accept the press, never the accepted version's Merge.
+  // HQ may call work checked while a newer Draft beside its accepted version is the version in
+  // play: ready for its Accept (HQ's step stands it a ready Draft, as after a failed Rebuild), or
+  // still being made, where HQ says newer work stands since the Accept (`newer-work`), which stops
+  // the Preview. The Draft is the moment, its Accept the press once ready, never the accepted
+  // version's ticks and Merge; the earlier Accept is its quiet line (`changedSinceAccept`).
   const draftAhead =
     change.step.state === "checked" &&
-    change.step.readyDraft === true &&
+    (change.step.readyDraft === true || record.standing?.change?.kind === "newer-work") &&
     !previewCheckRuns(record) &&
     change.merging !== true;
   const state = draftAhead ? "making" : change.step.state;
