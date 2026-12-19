@@ -914,7 +914,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 className="relative min-h-0 overflow-hidden pr-px"
                 style={{ height: modelListHeight }}
               >
-                <ComboboxListVirtualized flush>
+                <ComboboxListVirtualized aria-label="Models" flush>
                   <LegendList<string>
                     ref={modelListRef}
                     data={filteredItemKeys}

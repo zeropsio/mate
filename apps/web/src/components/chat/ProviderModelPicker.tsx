@@ -350,7 +350,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           ) : null}
           <ChevronDownIcon aria-hidden="true" />
         </PopoverTrigger>
-        <PopoverPopup align="start" className="before:hidden" padding="none" ref={menuRef}>
+        <PopoverPopup
+          align="start"
+          aria-label="Choose a model"
+          className="before:hidden"
+          padding="none"
+          ref={menuRef}
+        >
           {/* The note and the menu share the room the popup has: the list scrolls inside it. */}
           <div className="flex max-h-[var(--available-height,100vh)] flex-col">
             {availability === null ? null : (
@@ -429,7 +435,13 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           <ChevronDownIcon />
         </span>
       </PopoverTrigger>
-      <PopoverPopup align="start" className="before:hidden" padding="none" ref={menuRef}>
+      <PopoverPopup
+        align="start"
+        aria-label="Choose a model"
+        className="before:hidden"
+        padding="none"
+        ref={menuRef}
+      >
         {content}
       </PopoverPopup>
     </Popover>
