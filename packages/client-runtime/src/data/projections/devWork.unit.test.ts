@@ -1,12 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { WorkStanding } from "../../zerops/work/workCard.ts";
-import {
-  devWorkOf,
-  draftStandingOf,
-  type DevAddresses,
-  type DevWorkFacts,
-} from "./work/devWork.ts";
+import { devWorkOf, draftStandingOf, type DevAddresses } from "./work/devWork.ts";
 
 const ann = { projectId: "mate-ann", readable: true };
 const bo = { projectId: "mate-bo", readable: true };

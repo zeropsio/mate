@@ -15,7 +15,6 @@ import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import type { AppAddress } from "../../../zerops/placeAddresses.ts";
 import { GITHUB_DISCONNECTED } from "../../../zerops/standingTable.ts";
 import type { WorkStanding } from "../../../zerops/work/workCard.ts";
-import type { MateRowFacts } from "../mate/index.ts";
 import type { DraftMark } from "./index.ts";
 
 /** A state as a row says it (`StatusMark`): its word, its tone, whether work on it is under way. */
