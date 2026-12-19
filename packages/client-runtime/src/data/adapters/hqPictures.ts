@@ -134,6 +134,8 @@ export const makeHqPictureReads = (options: {
           continue;
         }
         store.dispatch({ kind: "baseline-begin", scope, generation });
+        // This read answers every ask made before it; one made while it is out reads again after.
+        options.refresh?.delete(scope);
         const readChange = spec === hqChangeMetadataFamily ? options.metadata : options.commits;
         const request: Effect.Effect<
           Blob | ChangeMetadataResponse | ChangeCommitsResponse | ReleaseServicePlan | unknown,
@@ -229,8 +231,8 @@ export const makeHqPictureReads = (options: {
                   } as Row,
                 ],
               });
-              options.refresh?.delete(scope);
               yield* signal(scope, { kind: "baseline-committed" });
+              if (options.refresh?.has(scope)) yield* signal(scope, { kind: "revalidate" });
             }),
           ),
           Effect.catch((fault) =>

@@ -455,15 +455,22 @@ export function hqNavigationLink(options: {
   const pendingOffers = new Map<string, Deferred.Deferred<unknown, StreamFault>>();
   let requests = 0;
   let wakeAttempt: (() => void) | null = null;
-  const refreshDetail = (scope: ScopeKey, now: number, retry: "manual-retry" | "input-changed") => {
+  /**
+   * Reads a detail again. A read already under way answers with what it read, and the detail is
+   * read again after it (`makeHqPictureReads`), so a change HQ keeps moving still shows. A release
+   * review begun before the person's again, and a change's read once HQ withdrew the change
+   * (`withdrawn`), are superseded instead: that answer is never shown.
+   */
+  const refreshDetail = (
+    scope: ScopeKey,
+    now: number,
+    retry: "manual-retry" | "input-changed",
+    withdrawn = false,
+  ) => {
     refresh.add(scope);
     const { phase } = streamOf(store.state(), scope);
-    // A change answer begun before the notice cannot answer it, nor a release review begun
-    // before the person's again. Supersede that generation before its response can commit and
-    // consume the refresh.
-    const family = scopeSpec(scope).family;
     const reading =
-      phase === "baselining" && (family === "hqChangeMetadata" || family === "hqReleaseReview");
+      phase === "baselining" && (withdrawn || scopeSpec(scope).family === "hqReleaseReview");
     store.dispatch({
       kind: "stream",
       key: scope,
@@ -499,12 +506,15 @@ export function hqNavigationLink(options: {
       // HQ omits a change when the reader's access to it ends: discard its private detail in the
       // same publication. A Draft HQ replaces with its Accepted version stays drawn while its
       // record is read again, so its sheet never blanks to a read between the two.
+      let withdrawn = false;
       if (request.snapshot?.version === undefined && next === undefined) {
         const held = read.fact("hqChangeMetadata", changeReadId(orgId, owner));
-        if (held.kind === "known" && held.value.change.revision !== undefined)
+        if (held.kind === "known" && held.value.change.revision !== undefined) {
           store.dispatch({ kind: "forget", scopes: [scope] });
+          withdrawn = true;
+        }
       }
-      refreshDetail(scope, now, "input-changed");
+      refreshDetail(scope, now, "input-changed", withdrawn);
     }
   };
   /** The scopes HQ refused, by key: asked again with `retry`, by the person or an access change. */

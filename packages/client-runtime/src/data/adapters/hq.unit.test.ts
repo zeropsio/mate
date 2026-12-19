@@ -346,7 +346,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | (family === "hqChangeMetadata" || family === "hqReleaseReview") → (family === "hqChangeCommits" || family === "hqReleaseReview")
+// witness: packages/client-runtime/src/data/adapters/hqPictures.ts | if (options.refresh?.has(scope)) yield* signal(scope, { kind: "revalidate" }); → if (!options.refresh?.has(scope)) yield* signal(scope, { kind: "revalidate" });
 it.effect(
   "AD99: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",
   () =>
@@ -402,7 +402,8 @@ it.effect(
         decode({
           change,
           review: {
-            mergeBase: null,
+            // The change itself is the application's detail's; its review is this read's alone.
+            mergeBase: change === accepted ? "e".repeat(40) : null,
             files: [],
             filesTruncated: false,
             conflictPaths: [],
@@ -448,6 +449,7 @@ it.effect(
             acceptedVersion: { number: 2 },
             versions: [second, first],
           },
+          review: { mergeBase: "e".repeat(40) },
         },
       });
       release();
@@ -530,6 +532,52 @@ it.effect(
         refreshing: false,
         detail: { change: { acceptedVersion: { number: 1 } } },
       });
+      release();
+      link.stop();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && (withdrawn || scopeSpec(scope).family === "hqReleaseReview"); → phase === "baselining" && (withdrawn || scopeSpec(scope).family !== "hqAppDetail");
+it.effect(
+  "AD-NOSTARVE: A change's first read answers while HQ keeps moving the change; breaks: a sheet opened while HQ re-checks a change stays on Reading change… for as long as HQ pushes it",
+  () =>
+    Effect.gen(function* () {
+      const review = {
+        mergeBase: null,
+        files: [],
+        filesTruncated: false,
+        conflictPaths: [],
+        commits: [],
+        commitsTruncated: false,
+      };
+      const answer = yield* Schema.decodeUnknownEffect(ChangeMetadataResponse)({
+        change: DRAFT_CHANGE,
+        review,
+      });
+      const first = yield* Deferred.make<ChangeMetadataResponse>();
+      let asked = 0;
+      // The first read waits for HQ; every later one is still out when the case looks.
+      const metadata = () =>
+        Effect.suspend(() => (++asked === 1 ? Deferred.await(first) : Effect.never));
+      const orgId = "org";
+      const owner = changeReadOwner({ link: CHANGE_LINK });
+      const { store, fixture, link } = yield* opened(orgId, { metadata });
+      const release = link.demandDetail({ family: "hqChangeMetadata", ownerId: owner });
+      const read = () => hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner });
+      yield* settle;
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* fixture.send(draftFrame([DRAFT_CHANGE]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(read()).toEqual({ kind: "reading" });
+      // HQ pushes the change as its check moves, twice before the first read answers.
+      yield* fixture.send(draftFrame([{ ...DRAFT_CHANGE, updatedAt: "2026-11-28T11:01:00Z" }], 2));
+      yield* settle;
+      yield* fixture.send(draftFrame([{ ...DRAFT_CHANGE, updatedAt: "2026-11-28T11:02:00Z" }], 3));
+      yield* settle;
+      yield* Deferred.succeed(first, answer);
+      yield* settle;
+      expect(read()).toMatchObject({ kind: "read", detail: { change: { number: 7 } } });
       release();
       link.stop();
     }),
@@ -2215,7 +2263,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | (family === "hqChangeMetadata" || family === "hqReleaseReview") → (family === "hqChangeMetadata" || family === "hqChangeCommits")
+// witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && (withdrawn || scopeSpec(scope).family === "hqReleaseReview"); → phase === "baselining" && (withdrawn || scopeSpec(scope).family === "hqChangeCommits");
 it.effect(
   "AD-REVIEW-AGAIN: The person's again on a release review supersedes the review read already under way, so the answer begun before it is never the review shown; breaks: Review again shows the plan HQ gave before the press",
   () =>
@@ -2249,6 +2297,13 @@ it.effect(
         },
       });
       const demand = { family: "hqReleaseReview", ownerId: owner } as const;
+      const derive = () => hqReleaseReview.derive(readsOfState(store.state()), { orgId, owner });
+      // Every plan the review stood ready with, publication by publication.
+      const shown = new Set<string>();
+      const stopWatching = store.subscribe(() => {
+        const now = derive();
+        if (now.kind === "ready") shown.add(now.plan.hash);
+      });
       const release = link.demandDetail(demand);
       yield* Deferred.await(started);
       review = Effect.succeed(plan("b".repeat(64)));
@@ -2256,10 +2311,9 @@ it.effect(
       yield* settle;
       yield* Deferred.succeed(older, plan("a".repeat(64)));
       yield* settle;
-      expect(hqReleaseReview.derive(readsOfState(store.state()), { orgId, owner })).toMatchObject({
-        kind: "ready",
-        plan: { hash: "b".repeat(64) },
-      });
+      expect(derive()).toMatchObject({ kind: "ready", plan: { hash: "b".repeat(64) } });
+      expect([...shown]).toEqual(["b".repeat(64)]);
+      stopWatching();
       release();
       link.stop();
       yield* Fiber.interrupt(fiber);
