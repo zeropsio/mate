@@ -1,4 +1,7 @@
-/** Saving retains a receipt and its owner read-back beyond the initiating view. */
+/**
+ * Saving retains a receipt and its owner read-back beyond the initiating view. A save that could
+ * not leave waits, unsent, for the Mate's link and is then sent under its own id.
+ */
 import { sameValue } from "../projections/equal.ts";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
@@ -9,7 +12,10 @@ import type {
   ProjectWriteFileResult,
 } from "@t3tools/contracts";
 import { makeOperations } from "../operations/coordinator.ts";
-import { makeFileWriteExecutor } from "../operations/executors/mateWriteFile.ts";
+import {
+  type FileWriteWire,
+  makeFileWriteExecutor,
+} from "../operations/executors/mateWriteFile.ts";
 import { operationResult } from "../model.ts";
 import type { AccountStore } from "../store.ts";
 import { workspaceId } from "../families/mateWorkspace.ts";
@@ -19,14 +25,16 @@ import type { StreamFault } from "../streamMachine.ts";
 export function makeFileWrites(options: {
   readonly store: AccountStore;
   readonly reads: ReturnType<typeof makeWorkspaceReads>;
-  readonly write: Parameters<typeof makeFileWriteExecutor>[0]["write"];
+  readonly wire: FileWriteWire;
   readonly current: () => boolean;
   readonly makeId: () => string;
 }) {
   const operations = makeOperations({
     store: options.store,
     makeId: options.makeId,
-    executors: { mate: makeFileWriteExecutor(options) },
+    executors: {
+      mate: makeFileWriteExecutor({ current: options.current, write: options.wire.write }),
+    },
   });
   return async (target: {
     readonly environmentId: EnvironmentId;
@@ -62,6 +70,19 @@ export function makeFileWrites(options: {
         beforeSequence: prior?.kind === "mate-link" ? prior.sequence : 0,
       }),
     );
+    // Why a save held for its Mate's link ended unsaved, in the person's words.
+    let stopped: string | undefined;
+    while (options.store.state().operations.get(requestId)?.submission === "unsent") {
+      if (!options.current()) {
+        stopped = "You switched account, so the file was not saved.";
+        break;
+      }
+      if (!(await Effect.runPromise(options.wire.linkUp(target.environmentId)))) {
+        stopped = "This Mate is no longer in this account, so the file was not saved.";
+        break;
+      }
+      await Effect.runPromise(operations.retry(requestId));
+    }
     const record = options.store.state().operations.get(requestId);
     const result = operationResult(record, "mate-write-file");
     // Also observe an uncertain save: its intended contents may be proven without resending.
@@ -119,7 +140,7 @@ export function makeFileWrites(options: {
     const reason =
       record?.receipt?.acceptance.kind === "refused"
         ? record.receipt.acceptance.reason
-        : record?.unsentBecause;
+        : (stopped ?? record?.unsentBecause);
     return AsyncResult.failure(
       Cause.fail({ outcome: "definitive-refusal", message: reason ?? "The file was not saved." }),
     );

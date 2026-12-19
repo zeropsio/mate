@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import {
@@ -12,6 +13,7 @@ import { makeAccountStore, readsOfState } from "../store.ts";
 import { makeWorkspaceReads, workspaceFailure, type WorkspaceWire } from "./mateWorkspace.ts";
 import { workspaceReading } from "../projections/mateWorkspace.ts";
 import { makeFileWrites } from "./mateFiles.ts";
+import { EnvironmentRpcUnavailableError } from "../../rpc/client.ts";
 
 const file = {
   environmentId: EnvironmentId.make("env"),
@@ -54,7 +56,10 @@ it("AD26: A file save stays pending until the Mate's later read-back holds its c
   const write = makeFileWrites({
     store,
     reads,
-    write: () => Effect.succeed({ relativePath: "a" }),
+    wire: {
+      write: () => Effect.succeed({ relativePath: "a" }),
+      linkUp: () => Effect.succeed(false),
+    },
     current: () => true,
     makeId: () => "save",
   });
@@ -195,7 +200,10 @@ it("AD-WRITEDIFF: A file saved from the Files tab reads the working-tree diff of
   const write = makeFileWrites({
     store,
     reads,
-    write: () => Effect.succeed({ relativePath: "src/a" }),
+    wire: {
+      write: () => Effect.succeed({ relativePath: "src/a" }),
+      linkUp: () => Effect.succeed(false),
+    },
     current: () => true,
     makeId: () => "save",
   });
@@ -226,9 +234,13 @@ it("AD53: A save whose answer was lost is never sent again: pressing Save again 
   const write = makeFileWrites({
     store,
     reads,
-    write: () => {
-      writes += 1;
-      return Effect.fail({ outcome: "transient", message: "Lost answer." });
+    wire: {
+      write: () => {
+        writes += 1;
+        // The save's deadline passed: it may have reached the Mate.
+        return Effect.fail(new Cause.TimeoutError());
+      },
+      linkUp: () => Effect.succeed(false),
     },
     current: () => true,
     // Each press gets its own request, as in the product: a reused id is held by the coordinator.
@@ -247,6 +259,59 @@ it("AD53: A save whose answer was lost is never sent again: pressing Save again 
   }
 });
 
+// witness: packages/client-runtime/src/data/operations/executors/mateWriteFile.ts | if (Option.isSome(error) && neverLeft(error.value)) → if (false)
+it("AD-UNSENTSAVE: A save made with no link to the Mate is unsent, and is sent once the link is up again; breaks: an edit typed offline never reaches the Mate and nothing saves it", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const reads = makeWorkspaceReads(store, {
+    read: () => Effect.succeed(value("new")),
+  } as WorkspaceWire);
+  const asked = Promise.withResolvers<void>();
+  const link = Promise.withResolvers<void>();
+  let writes = 0;
+  const write = makeFileWrites({
+    store,
+    reads,
+    wire: {
+      write: () => {
+        writes += 1;
+        return writes === 1
+          ? Effect.fail(
+              new EnvironmentRpcUnavailableError({
+                environmentId: "env",
+                message: "The Mate is not connected.",
+              }),
+            )
+          : Effect.succeed({ relativePath: "a" });
+      },
+      linkUp: () =>
+        Effect.promise(() => {
+          asked.resolve();
+          return link.promise.then(() => true);
+        }),
+    },
+    current: () => true,
+    makeId: () => "save",
+  });
+  try {
+    const saving = write({
+      environmentId: file.environmentId,
+      input: { ...file.input, contents: "new" },
+    });
+    await Promise.race([asked.promise, saving]);
+    expect(store.state().operations.get("save")?.submission).toBe("unsent");
+    expect(writes).toBe(1);
+    link.resolve();
+    const result = await saving;
+    expect(writes).toBe(2);
+    expect(result._tag).toBe("Success");
+  } finally {
+    link.resolve();
+    reads.close();
+    registry.dispose();
+  }
+});
+
 // witness: packages/client-runtime/src/data/adapters/mateFiles.ts | read.value.contents === target.input.contents → read.value.contents.length >= 0
 it("AD54: A save the Mate accepted is not confirmed by a read-back holding other contents: the person is told to read the file again", async () => {
   const registry = AtomRegistry.make();
@@ -257,7 +322,10 @@ it("AD54: A save the Mate accepted is not confirmed by a read-back holding other
   const write = makeFileWrites({
     store,
     reads,
-    write: () => Effect.succeed({ relativePath: "a" }),
+    wire: {
+      write: () => Effect.succeed({ relativePath: "a" }),
+      linkUp: () => Effect.succeed(false),
+    },
     current: () => true,
     makeId: () => "save",
   });

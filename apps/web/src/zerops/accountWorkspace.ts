@@ -46,7 +46,7 @@ export function useAccountWorkspace(store: AccountStore) {
       writeFile: makeFileWrites({
         store,
         reads,
-        write: fileWriteWire(connection),
+        wire: fileWriteWire(connection),
         current: () => active,
         makeId: randomUUID,
       }),

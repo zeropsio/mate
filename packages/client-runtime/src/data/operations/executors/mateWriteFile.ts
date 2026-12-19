@@ -1,7 +1,10 @@
-import { type StreamFault, STREAM_POLICY } from "../../streamMachine.ts";
-/** A lost file-write answer stays uncertain; it is never repeated automatically. */
+/**
+ * A save that never left (no link to the Mate) is unsent and waits for the link; a lost answer
+ * stays uncertain and is never repeated automatically.
+ */
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import {
   WS_METHODS,
   type EnvironmentId,
@@ -10,16 +13,38 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentRegistry } from "../../../connection/registry.ts";
 import { request } from "../../../rpc/client.ts";
+import { linkUp, neverLeft } from "../../../rpc/link.ts";
 import { workspaceId } from "../../families/mateWorkspace.ts";
 import { workspaceFailure } from "../../adapters/mateWorkspace.ts";
-import type { OperationExecutor } from "../coordinator.ts";
+import type { OperationExecutor, SubmissionFault } from "../coordinator.ts";
+import { STREAM_POLICY } from "../../streamMachine.ts";
 
-export function makeFileWriteExecutor(options: {
-  readonly current: () => boolean;
+const sendWrite = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  input: ProjectWriteFileInput,
+) =>
+  registry
+    .run(environmentId, request(WS_METHODS.projectsWriteFile, input))
+    .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs));
+
+/** Where a save goes: the Mate's write, and its link coming up for a save that could not leave. */
+export interface FileWriteWire {
+  /** Fails as the link and the Mate fail it; the executor alone says what that means. */
   readonly write: (
     environmentId: EnvironmentId,
     input: ProjectWriteFileInput,
-  ) => Effect.Effect<ProjectWriteFileResult, StreamFault>;
+  ) => Effect.Effect<ProjectWriteFileResult, Effect.Error<ReturnType<typeof sendWrite>>>;
+  /** Ends `true` when the Mate's link is up, `false` once this account no longer holds the Mate. */
+  readonly linkUp: (environmentId: EnvironmentId) => Effect.Effect<boolean>;
+}
+
+/** Said while a save waits for its Mate's link; why a wait ends unsaved is its waiter's to say. */
+const UNSENT_NOT_CONNECTED = "The Mate is not connected, so the file is saved once it is.";
+
+export function makeFileWriteExecutor(options: {
+  readonly current: () => boolean;
+  readonly write: FileWriteWire["write"];
 }): OperationExecutor {
   return {
     isCurrent: options.current,
@@ -31,7 +56,11 @@ export function makeFileWriteExecutor(options: {
             message: "This account is no longer active.",
           } as const);
         const result = yield* options.write(intent.environmentId, intent.input).pipe(
-          Effect.catchCause((cause) => {
+          Effect.catchCause((cause): Effect.Effect<never, SubmissionFault> => {
+            const error = Cause.findErrorOption(cause);
+            // Not taken: the coordinator records a transient failure as unsent.
+            if (Option.isSome(error) && neverLeft(error.value))
+              return Effect.fail({ outcome: "transient", message: UNSENT_NOT_CONNECTED });
             const fault = workspaceFailure(Cause.squash(cause));
             return Effect.fail(
               fault.outcome === "transient"
@@ -68,10 +97,8 @@ export function makeFileWriteExecutor(options: {
       }),
   };
 }
-export const fileWriteWire =
-  (registry: EnvironmentRegistry["Service"]) =>
-  (environmentId: EnvironmentId, input: ProjectWriteFileInput) =>
-    registry.run(environmentId, request(WS_METHODS.projectsWriteFile, input)).pipe(
-      Effect.timeout(STREAM_POLICY.baselineTimeoutMs),
-      Effect.catchCause((cause) => Effect.fail(workspaceFailure(Cause.squash(cause)))),
-    );
+
+export const fileWriteWire = (registry: EnvironmentRegistry["Service"]): FileWriteWire => ({
+  write: (environmentId, input) => sendWrite(registry, environmentId, input),
+  linkUp: (environmentId) => linkUp(registry, environmentId),
+});
