@@ -7,15 +7,17 @@
  */
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { List } from "~/components/ui/list";
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
 import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
+import { Section, SectionHeader } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { useRef } from "react";
 import {
   FOLLOW_BLOCK_LINES,
   FOLLOW_BLOCK_TITLE,
+  followAdvancedTitle,
   type FollowLevel,
   type FollowRow,
   type FollowRows,
@@ -125,12 +127,49 @@ function FollowSettingCard({
 
 /**
  * The organization's (Settings › Zerops), a project's (its settings) or a Mate's (its page): one block
- * with both rules.
+ * with both rules. `advanced` (a project's and a Mate's page) folds it shut under Advanced, its
+ * heading naming each rule in force that differs from the built-in (`followAdvancedTitle`).
  */
-export function FollowSettingsBlock({ level }: { readonly level: FollowLevel }) {
+export function FollowSettingsBlock({
+  level,
+  advanced = false,
+}: {
+  readonly level: FollowLevel;
+  readonly advanced?: boolean;
+}) {
   const { rows, save, again } = useFollowSettings(level);
+  if (!advanced) return <FollowBlock again={again} level={level} rows={rows} save={save} />;
   return (
-    <Section data-follow-block="" line={FOLLOW_BLOCK_LINES[level.level]} title={FOLLOW_BLOCK_TITLE}>
+    <Collapsible
+      className="flex min-w-0 flex-col gap-3"
+      data-follow-advanced=""
+      render={<section />}
+    >
+      <SectionHeader folds title={followAdvancedTitle(rows)} />
+      <CollapsiblePanel>
+        <FollowBlock again={again} heading={3} level={level} rows={rows} save={save} />
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
+function FollowBlock({
+  level,
+  rows,
+  save,
+  again,
+  heading,
+}: {
+  readonly level: FollowLevel;
+  readonly heading?: 3;
+} & ReturnType<typeof useFollowSettings>) {
+  return (
+    <Section
+      data-follow-block=""
+      level={heading}
+      line={FOLLOW_BLOCK_LINES[level.level]}
+      title={FOLLOW_BLOCK_TITLE}
+    >
       {rows.kind !== "shown" ? (
         <Card size="rows">
           <List>

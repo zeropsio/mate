@@ -28,7 +28,6 @@ export function GeneralSection({
   const [renaming, setRenaming] = useState(false);
   return (
     <div className={PAGE_TAB_BODY} data-settings-general="">
-      <FollowSettingsBlock level={{ level: "application", appId: groupId }} />
       <Section title="Project">
         <Card size="rows">
           <List>
@@ -89,6 +88,7 @@ export function GeneralSection({
       {renaming && name !== undefined ? (
         <ZeropsRenameProjectDialog groupId={groupId} onClose={() => setRenaming(false)} />
       ) : null}
+      <FollowSettingsBlock advanced level={{ level: "application", appId: groupId }} />
     </div>
   );
 }

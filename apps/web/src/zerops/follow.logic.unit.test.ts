@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import type { FollowRead } from "@t3tools/client-runtime/data";
 import type { HqFollow, HqFollowSetting } from "@t3tools/shared/hqFollow";
 
-import { followFromWords, followRows, pickIsChosen } from "./follow.logic";
+import { followAdvancedTitle, followFromWords, followRows, pickIsChosen } from "./follow.logic";
 
 const names = (id: string) => (id === "v1" ? "Jana" : undefined);
 const setting = (over: Partial<HqFollowSetting>): HqFollowSetting => ({
@@ -150,4 +150,32 @@ it("CDS-FOLLOW-PICK: A pointer press or Space on a choice saves it; the arrow ke
   expect(pickIsChosen({ type: "keydown", key: " " })).toBe(true);
   expect(pickIsChosen({ type: "keydown", key: "ArrowDown" })).toBe(false);
   expect(pickIsChosen({ type: "keydown", key: "Tab" })).toBe(false);
+});
+
+// witness: apps/web/src/zerops/follow.logic.ts |     .filter((row) => row.value !== FOLLOW_DEFAULTS[row.setting]) →     .filter((row) => row.value === FOLLOW_DEFAULTS[row.setting])
+it("CDS-FOLLOW-ADVANCED: The closed Advanced fold names each rule in force that differs from the built-in, wherever it is set, and only those", () => {
+  const manual = setting({
+    value: "manual",
+    from: "mate",
+    setBy: "v1",
+    choices: ["every-push", "manual"],
+  });
+  const builtIn = followRows(known(follow(setting({}))), "mate", names);
+  const fromAbove = followRows(
+    known(follow(setting({ value: "follow-main", from: "organisation", setBy: "v1" }))),
+    "application",
+    names,
+  );
+  const both = followRows(
+    known({
+      ...follow(setting({ value: "follow-main", from: "application" })),
+      afterMerge: manual,
+    }),
+    "mate",
+    names,
+  );
+  expect(followAdvancedTitle(builtIn)).toBe("Advanced");
+  expect(followAdvancedTitle(fromAbove)).toBe("Advanced · Follow main");
+  expect(followAdvancedTitle(both)).toBe("Advanced · Follow main, Only manually");
+  expect(followAdvancedTitle({ kind: "reading" })).toBe("Advanced");
 });

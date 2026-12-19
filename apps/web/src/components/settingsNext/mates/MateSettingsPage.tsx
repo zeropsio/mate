@@ -468,7 +468,7 @@ function ExistingMatePage({
       }}
       whose={card?.whose}
       mainPreview={<MateMainPreview form="page" groupId={groupId} mateProjectId={projectId} />}
-      follow={<FollowSettingsBlock level={{ level: "mate", projectId }} />}
+      follow={<FollowSettingsBlock advanced level={{ level: "mate", projectId }} />}
     />
   );
 }
