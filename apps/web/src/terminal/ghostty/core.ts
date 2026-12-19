@@ -271,6 +271,8 @@ function nextSynchronizedBoundary(bytes: Uint8Array, start: number): number {
 
 export class GhosttyTerminalCore {
   private readonly runtime: GhosttyRuntime;
+  // Called several times per cell of every dirty row: resolved once, not per call.
+  private readonly cellsGet: ReturnType<GhosttyRuntime["fn"]>;
   private terminalSlot = 0;
   private terminal = 0;
   private renderStateSlot = 0;
@@ -300,6 +302,7 @@ export class GhosttyTerminalCore {
 
   private constructor(runtime: GhosttyRuntime) {
     this.runtime = runtime;
+    this.cellsGet = runtime.fn("ghostty_render_state_row_cells_get");
     trackGhosttyKeyboardLayout();
   }
 
@@ -1216,12 +1219,7 @@ export class GhosttyTerminalCore {
       let foreground = this.getCellColor(cellsIterator, CELL_DATA.foreground, defaultForeground);
       let background = this.getCellColor(cellsIterator, CELL_DATA.background, defaultBackground);
       this.runtime.memoryBytes().fill(0, this.style, this.style + styleSize);
-      this.runtime.call(
-        "ghostty_render_state_row_cells_get",
-        cellsIterator,
-        CELL_DATA.style,
-        this.style,
-      );
+      this.cellsGet(cellsIterator, CELL_DATA.style, this.style);
       const graphemeLength = this.getCellU32(cellsIterator, CELL_DATA.graphemesLength);
       let text = "";
       if (graphemeLength > 0) {
@@ -1233,22 +1231,20 @@ export class GhosttyTerminalCore {
           this.graphemes = buffer;
           this.graphemeCapacity = capacity;
         }
-        const codepoints = this.runtime.view(this.codepointBuffer, CODEPOINT_BUFFER_BYTES);
-        codepoints.setUint32(0, this.graphemes, true);
-        codepoints.setUint32(4, graphemeLength, true);
-        codepoints.setUint32(8, 0, true);
+        const memory = this.runtime.memoryDataView();
+        memory.setUint32(this.codepointBuffer, this.graphemes, true);
+        memory.setUint32(this.codepointBuffer + 4, graphemeLength, true);
+        memory.setUint32(this.codepointBuffer + 8, 0, true);
         if (
-          this.runtime.call(
-            "ghostty_render_state_row_cells_get",
-            cellsIterator,
-            CELL_DATA.graphemes,
-            this.codepointBuffer,
-          ) === GHOSTTY_SUCCESS
+          this.cellsGet(cellsIterator, CELL_DATA.graphemes, this.codepointBuffer) ===
+          GHOSTTY_SUCCESS
         ) {
-          // A cell holds at most 65 codepoints, so one spread call takes them all.
-          text = String.fromCodePoint(
-            ...new Uint32Array(this.runtime.memoryBytes().buffer, this.graphemes, graphemeLength),
-          );
+          // At most 65 codepoints, read through the DataView: an allocation need not be 4-byte
+          // aligned, which a Uint32Array over it would require.
+          const codepoints = this.runtime.memoryDataView();
+          for (let index = 0; index < graphemeLength; index += 1) {
+            text += String.fromCodePoint(codepoints.getUint32(this.graphemes + index * 4, true));
+          }
         }
       }
       let wide = 0;
@@ -1256,12 +1252,7 @@ export class GhosttyTerminalCore {
       if (text.length === 0 && (cells.at(-1)?.text.length || cells.length === cols - 1)) {
         this.assertSuccess(
           "ghostty_render_state_row_cells_get(raw)",
-          this.runtime.call(
-            "ghostty_render_state_row_cells_get",
-            cellsIterator,
-            CELL_DATA.raw,
-            this.scratch,
-          ),
+          this.cellsGet(cellsIterator, CELL_DATA.raw, this.scratch),
         );
         const rawCell = this.runtime.memoryDataView().getBigUint64(this.scratch, true);
         this.runtime.memoryDataView().setUint32(this.scratch + 8, 0, true);
@@ -1440,13 +1431,7 @@ export class GhosttyTerminalCore {
 
   private getCellU32(iterator: number, data: number): number {
     this.runtime.memoryDataView().setUint32(this.scratch, 0, true);
-    const result = this.runtime.call(
-      "ghostty_render_state_row_cells_get",
-      iterator,
-      data,
-      this.scratch,
-    );
-    return result === GHOSTTY_SUCCESS
+    return this.cellsGet(iterator, data, this.scratch) === GHOSTTY_SUCCESS
       ? this.runtime.memoryDataView().getUint32(this.scratch, true)
       : 0;
   }
@@ -1454,20 +1439,16 @@ export class GhosttyTerminalCore {
   private getCellBool(iterator: number, data: number): boolean {
     this.runtime.memoryBytes()[this.scratch] = 0;
     return (
-      this.runtime.call("ghostty_render_state_row_cells_get", iterator, data, this.scratch) ===
-        GHOSTTY_SUCCESS && this.runtime.memoryBytes()[this.scratch] !== 0
+      this.cellsGet(iterator, data, this.scratch) === GHOSTTY_SUCCESS &&
+      this.runtime.memoryBytes()[this.scratch] !== 0
     );
   }
 
   private getCellColor(iterator: number, data: number, fallback: GhosttyColor): GhosttyColor {
     this.runtime.memoryBytes().fill(0, this.scratch, this.scratch + 3);
-    const result = this.runtime.call(
-      "ghostty_render_state_row_cells_get",
-      iterator,
-      data,
-      this.scratch,
-    );
-    return result === GHOSTTY_SUCCESS ? this.readColor(this.scratch) : fallback;
+    return this.cellsGet(iterator, data, this.scratch) === GHOSTTY_SUCCESS
+      ? this.readColor(this.scratch)
+      : fallback;
   }
 
   private readColor(pointer: number): GhosttyColor {
