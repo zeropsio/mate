@@ -15,9 +15,10 @@
  * application's structure from `structure:<appId>` alone, so `app:<appId>` may leave it out;
  * generation 4 reads its open changes and the reader's asks from `changes:<appId>` alone;
  * generation 5 reads its release offer, the reader's Put it live verdict and its problems from
- * `releases:<appId>` alone.
+ * `releases:<appId>` alone; generation 7 reads a Zerops environment's jobs and an application's
+ * rollouts from its `app-deploys` scope alone, navigation carrying the environment's brief.
  */
-const HQ_WIRE_GENERATION = 6;
+const HQ_WIRE_GENERATION = 7;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>
