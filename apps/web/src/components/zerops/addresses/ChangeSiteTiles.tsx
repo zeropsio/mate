@@ -184,7 +184,7 @@ function SiteTile({
             <PartWords part={part} />
             {/* In the tooltip's own ink: the mono face already sets it apart. */}
             <span className="font-normal">
-              <RealName>{address.host}</RealName>
+              <RealName>{address.url}</RealName>
             </span>
           </>
         )

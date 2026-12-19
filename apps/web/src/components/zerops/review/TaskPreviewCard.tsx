@@ -4,6 +4,8 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { NewTabTip } from "~/components/zerops/addresses/AddressLink";
 import type { CardPreview } from "@t3tools/client-runtime/zerops/changeSites";
 import {
   descriptionPicture,
@@ -91,14 +93,23 @@ export function TaskPreviewCard({
           </Text>
         </div>
         {address === undefined ? null : (
-          <Button
-            render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-            size="sm"
-            variant="ghost"
-          >
-            {PREVIEW_CARD_WORDS.open}
-            <ArrowUpRightIcon aria-hidden="true" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                  size="sm"
+                  variant="ghost"
+                />
+              }
+            >
+              {PREVIEW_CARD_WORDS.open}
+              <ArrowUpRightIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipPopup>
+              <NewTabTip url={address.url} />
+            </TooltipPopup>
+          </Tooltip>
         )}
       </div>
     </Card>

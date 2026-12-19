@@ -38,6 +38,16 @@ function useAddressOpening(address: AddressToOpen): (() => void) | null {
   };
 }
 
+/** A new tab's tip: what the press does, and the exact address it opens (decision 4: the URL lives here). */
+export function NewTabTip({ url }: { readonly url: string }) {
+  return (
+    <span className="grid gap-0.5">
+      <span>{ADDRESS_LINK_WORDS.window}</span>
+      <span className="break-all font-mono text-muted-foreground">{url}</span>
+    </span>
+  );
+}
+
 /** What a tile's press says to assistive technology: what it does, and which part it does it to. */
 const tileLabel = (does: string, name: string): string => `${does}: ${name}`;
 
@@ -130,7 +140,9 @@ function TileOpening({
                 >
                   <ArrowUpRightIcon aria-hidden="true" />
                 </TooltipTrigger>
-                <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+                <TooltipPopup>
+                  <NewTabTip url={address.url} />
+                </TooltipPopup>
               </Tooltip>
             </span>
           )}
@@ -284,7 +296,9 @@ export function AddressRow({
             >
               <ArrowUpRightIcon aria-hidden="true" />
             </TooltipTrigger>
-            <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+            <TooltipPopup>
+              <NewTabTip url={address.url} />
+            </TooltipPopup>
           </Tooltip>
         </span>
       )}
@@ -360,7 +374,9 @@ export function AddressLink({
           >
             <ArrowUpRightIcon aria-hidden="true" />
           </TooltipTrigger>
-          <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+          <TooltipPopup>
+            <NewTabTip url={address.url} />
+          </TooltipPopup>
         </Tooltip>
       )}
       {state === undefined ? null : <StatusMark className="ms-1.5" state={state} />}
