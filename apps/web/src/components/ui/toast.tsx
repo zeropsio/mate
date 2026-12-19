@@ -430,10 +430,10 @@ function ToastProvider({ children, position = "top-right", ...props }: ToastProv
 }
 
 /** How many sheets stand at the window's right edge now (`useToastsClearOfRightSheet`). */
-const rightSheets = create<{ readonly count: number }>(() => ({ count: 0 }));
+const useRightSheets = create<{ readonly count: number }>(() => ({ count: 0 }));
 
 /** The side panels standing inline at the window's right edge, each by its width (`useToastsClearOfRightPanel`). */
-const rightPanels = create<{ readonly widths: ReadonlyMap<string, number> }>(() => ({
+const useRightPanels = create<{ readonly widths: ReadonlyMap<string, number> }>(() => ({
   widths: new Map(),
 }));
 
@@ -446,9 +446,9 @@ function useToastsClearOfRightPanel(width: number | null): void {
   const id = useId();
   useEffect(() => {
     if (width === null) return undefined;
-    rightPanels.setState(({ widths }) => ({ widths: new Map(widths).set(id, width) }));
+    useRightPanels.setState(({ widths }) => ({ widths: new Map(widths).set(id, width) }));
     return () => {
-      rightPanels.setState(({ widths }) => {
+      useRightPanels.setState(({ widths }) => {
         const next = new Map(widths);
         next.delete(id);
         return { widths: next };
@@ -464,17 +464,17 @@ function useToastsClearOfRightPanel(width: number | null): void {
 function useToastsClearOfRightSheet(standing: boolean): void {
   useEffect(() => {
     if (!standing) return undefined;
-    rightSheets.setState(({ count }) => ({ count: count + 1 }));
+    useRightSheets.setState(({ count }) => ({ count: count + 1 }));
     return () => {
-      rightSheets.setState(({ count }) => ({ count: count - 1 }));
+      useRightSheets.setState(({ count }) => ({ count: count - 1 }));
     };
   }, [standing]);
 }
 
 function Toasts({ position }: { position: ToastPosition }) {
   const { toasts } = Toast.useToastManager<ThreadToastData>();
-  const clearRight = rightSheets((state) => state.count > 0);
-  const clearPanel = rightPanels((state) => Math.max(0, ...state.widths.values()));
+  const clearRight = useRightSheets((state) => state.count > 0);
+  const clearPanel = useRightPanels((state) => Math.max(0, ...state.widths.values()));
   const activeThreadRef = useActiveThreadRefFromRoute();
   const isTop = position.startsWith("top");
   const visibleToasts = toasts.filter((toast) =>
