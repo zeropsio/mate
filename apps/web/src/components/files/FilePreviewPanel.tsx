@@ -88,6 +88,8 @@ interface FilePreviewPanelProps {
   revealLine: number | null;
   revealRequestId: number;
   onOpenFile: (relativePath: string) => void;
+  /** Drops the open tab's line reveal while it is still `revealRequestId`. */
+  onSettleReveal: (revealRequestId: number) => void;
   onPendingChange: (relativePath: string, pending: boolean) => void;
 }
 
@@ -605,6 +607,7 @@ function WorkspaceFilePreviewPanel({
   revealLine,
   revealRequestId,
   onOpenFile,
+  onSettleReveal,
   onPendingChange,
 }: FilePreviewPanelProps & { codeFolder?: string; commentFilePath?: string }) {
   const { resolvedTheme } = useTheme();
@@ -641,20 +644,10 @@ function WorkspaceFilePreviewPanel({
   // Reading markdown rendered is a preference, not a property of one file. Keeping
   // it on the panel meant a thread switch dropped it and forced source back.
   const [renderMarkdownPreferred, setRenderMarkdownPreferred] = renderMarkdownPreference.useValue();
-  // Paired with the path on purpose: each file surface counts its reveals from
-  // one, so a bare id would let a dismissed reveal on one file swallow the first
-  // reveal on the next.
-  const [handledReveal, setHandledReveal] = useState<{ path: string; requestId: number } | null>(
-    null,
-  );
   const breadcrumbRef = useRef<HTMLDivElement>(null);
   const isMarkdown = previewPath ? isMarkdownPreviewFile(previewPath) : false;
   // A reveal still wins over the preference: the line only exists in the source.
-  const renderMarkdown =
-    isMarkdown &&
-    renderMarkdownPreferred &&
-    (revealLine === null ||
-      (handledReveal?.path === relativePath && handledReveal.requestId === revealRequestId));
+  const renderMarkdown = isMarkdown && renderMarkdownPreferred && revealLine === null;
   const absolutePath = relativePath ? resolvePathLinkTarget(relativePath, cwd) : null;
   const breadcrumbs = useMemo(
     () => (relativePath ? fileBreadcrumbs(projectName, relativePath) : []),
@@ -740,11 +733,9 @@ function WorkspaceFilePreviewPanel({
                     pressed={renderMarkdown}
                     onPressedChange={(pressed) => {
                       setRenderMarkdownPreferred(pressed);
-                      setHandledReveal(
-                        pressed && relativePath !== null
-                          ? { path: relativePath, requestId: revealRequestId }
-                          : null,
-                      );
+                      // Showing it rendered dismisses the line it was opened at, so it stays
+                      // rendered once the panel remounts.
+                      if (pressed && revealLine !== null) onSettleReveal(revealRequestId);
                     }}
                     aria-label={renderMarkdown ? "Show markdown source" : "Show rendered markdown"}
                     variant="ghost"

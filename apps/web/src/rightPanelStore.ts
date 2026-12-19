@@ -163,6 +163,8 @@ interface RightPanelStoreState {
     change: { readonly groupId: string; readonly number: number },
   ) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
+  /** Drops a file tab's line reveal once the person dismisses it, only while it is still `revealRequestId`. */
+  settleFileReveal: (ref: ScopedThreadRef, relativePath: string, revealRequestId: number) => void;
   openTerminal: (ref: ScopedThreadRef, terminalId: string) => void;
   splitTerminal: (
     ref: ScopedThreadRef,
@@ -409,6 +411,27 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                     entry.id === surface.id ? surface : entry,
                   )
                 : [...withoutStandaloneExplorer, surface],
+            };
+          }),
+        })),
+      settleFileReveal: (ref, relativePath, revealRequestId) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const existing = current.surfaces.find(
+              (surface): surface is Extract<RightPanelSurface, { kind: "file" }> =>
+                surface.id === `file:${relativePath}` && surface.kind === "file",
+            );
+            if (
+              !existing ||
+              existing.revealLine === null ||
+              existing.revealRequestId !== revealRequestId
+            )
+              return current;
+            return {
+              ...current,
+              surfaces: current.surfaces.map((surface) =>
+                surface === existing ? { ...existing, revealLine: null } : surface,
+              ),
             };
           }),
         })),

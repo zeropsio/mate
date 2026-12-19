@@ -3020,6 +3020,18 @@ function ConversationView(props: ChatViewProps) {
     },
     [activeProject, activeThreadRef],
   );
+  // Showing a file rendered dismisses the line it was opened at, in place: the tab stays the
+  // tab it is, and its reveal is gone for good, so a remount shows it rendered too.
+  const activeFilePath = activeFileSurface?.relativePath ?? null;
+  const settleFileReveal = useCallback(
+    (revealRequestId: number) => {
+      if (!activeThreadRef || activeFilePath === null) return;
+      useRightPanelStore
+        .getState()
+        .settleFileReveal(activeThreadRef, activeFilePath, revealRequestId);
+    },
+    [activeFilePath, activeThreadRef],
+  );
   // A path clicked in the active thread's terminal opens in its Files tab.
   const terminalFiles = useMemo(
     () => (activeProject && gitCwd ? { folder: gitCwd, open: openFileSurface } : null),
@@ -5506,6 +5518,7 @@ function ConversationView(props: ChatViewProps) {
                       revealLine={activeFileSurface?.revealLine ?? null}
                       revealRequestId={activeFileSurface?.revealRequestId ?? 0}
                       onOpenFile={openFileSurface}
+                      onSettleReveal={settleFileReveal}
                       onPendingChange={handleFilePendingChange}
                     />
                   </Suspense>

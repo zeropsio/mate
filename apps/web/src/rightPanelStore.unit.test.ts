@@ -170,3 +170,21 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
     expect(markup).toContain(`<output>${id}</output>`);
   }
 });
+
+// witness: apps/web/src/rightPanelStore.ts | existing.revealRequestId !== revealRequestId → existing.revealRequestId === -1
+it("RP-REVEALSETTLED: Showing a file tab rendered drops the line it was opened at in place, never a newer reveal of the same file; breaks: a Markdown tab opened at a line shows its source again after a thread switch", () => {
+  useRightPanelStore.getState().openFile(ref, "notes.md", 4);
+  const fileTab = () =>
+    useRightPanelStore
+      .getState()
+      .byThreadKey[threadKey]?.surfaces.find((surface) => surface.id === "file:notes.md");
+  const opened = fileTab();
+  if (opened?.kind !== "file") throw new Error("The file tab did not open.");
+  useRightPanelStore.getState().openFile(ref, "notes.md", 9);
+  useRightPanelStore.getState().settleFileReveal(ref, "notes.md", opened.revealRequestId);
+  expect(fileTab()).toMatchObject({ revealLine: 9 });
+  const newer = fileTab();
+  if (newer?.kind !== "file") throw new Error("The file tab closed.");
+  useRightPanelStore.getState().settleFileReveal(ref, "notes.md", newer.revealRequestId);
+  expect(fileTab()).toMatchObject({ revealLine: null, revealRequestId: newer.revealRequestId });
+});
