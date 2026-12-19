@@ -43,5 +43,19 @@ export default {
     { id: "xyz-mate-gael", label: "xyz · Gael: an automated Mate running" },
     { id: "p2many-mate-bea", label: "p2-many · Bea: stopped on an old version, an update ready" },
     { id: "mosaic-mate-lumi", label: "Mosaic: Lumi with four Previews of a many-part app" },
+    { id: "mateweb-mate-dax-backup-taken", label: "Backup: Dax's daily copy of this morning" },
+    {
+      id: "mateweb-mate-dax-backup-first",
+      label: "Backup: switched on, the first copy on its way",
+    },
+    { id: "mateweb-mate-dax-backup-off", label: "Backup: switched off, a lost disk starts fresh" },
+    {
+      id: "mateweb-mate-dax-backup-failed",
+      label: "Backup: today's copy failed, storage could not grow",
+    },
+    {
+      id: "mateweb-mate-dax-backup-restore-waits",
+      label: "Backup: a lost disk started fresh, the backup waits to be read",
+    },
   ],
 } as const satisfies FlowStates;

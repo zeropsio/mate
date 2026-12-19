@@ -34,6 +34,9 @@ import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { PlaceServiceList } from "../places/PlaceServiceList";
 import type { BandServiceRow } from "../places/places.logic";
 import type { MateSubPage } from "../settingsNext.logic";
+import type { HourClock } from "@t3tools/shared/dateWords";
+
+import { mateBackupLine, type MateBackupStatus } from "./mateBackup.logic";
 import type { MateVersionRow } from "./mateLead.logic";
 import type { MatePageMenuGroup } from "./mates.logic";
 import type { MateFaceReading } from "./MatesView";
@@ -72,6 +75,10 @@ export interface MateHowItWorksAnswers {
         readonly on: boolean;
         readonly disabled: boolean;
         readonly onChange: (on: boolean) => void;
+        /** What its server answers of the backup, its times on the person's clock; unread while undefined. */
+        readonly status?:
+          | { readonly value: MateBackupStatus; readonly clock: HourClock }
+          | undefined;
       }
     | undefined;
 }
@@ -399,11 +406,17 @@ export function MateHowItWorks({
                   onCheckedChange={(checked) => backup.onChange(Boolean(checked))}
                 />
               }
+              data-mate-backup=""
               line={
-                backup.on
-                  ? "A copy each day in its project, so a lost disk comes back"
-                  : "Off: a lost disk starts fresh"
+                <BackupLine
+                  {...mateBackupLine(
+                    backup.on,
+                    backup.status?.value,
+                    backup.status?.clock ?? "locale",
+                  )}
+                />
               }
+              lineWraps
               size="sm"
               title="Daily backup"
             />
@@ -428,6 +441,21 @@ const LINE_INK = {
   update: "text-update-role",
   failed: "text-status-failed-text",
 } as const;
+
+function BackupLine({
+  words,
+  tone,
+}: {
+  readonly words: string;
+  readonly tone: "muted" | "failed";
+}) {
+  return (
+    <span aria-live="polite" className={LINE_INK[tone]}>
+      {tone === "failed" ? <Dot className="me-1.5 align-middle" size="sm" tone="danger" /> : null}
+      {words}
+    </span>
+  );
+}
 
 /** The Mate's version and its update: one row that keeps its height and press width in every state. */
 function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateWhereItRuns) {

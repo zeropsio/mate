@@ -545,6 +545,80 @@ export function wokenByTask(live: boolean) {
 }
 
 /**
+ * A Mate whose disk was lost and that came back on its daily backup: the run working when the copy
+ * was taken ends cut, never continued or sent again (decide.restart settleRestored), and its card
+ * says why; the answered run before it reads as it did.
+ */
+export function restoredFromBackup() {
+  const conversationId = "design-restored";
+  const key = { environmentId, conversationId } as never;
+  const r = (n: number) => `${conversationId}/r/${n}`;
+  const s = (sec: number) => Date.parse(minutesAgo(30)) + sec * 1000;
+  const records: EngineRecords = {
+    runs: [
+      engineRun(conversationId, 1, {
+        queuedAt: s(0),
+        admittedAt: s(0),
+        startedAt: s(0),
+        endedAt: s(40),
+        summary: { items: 2, calls: {}, answerItemId: `${r(1)}/i/2`, lastItemSeq: 2 },
+      } as never),
+      engineRun(conversationId, 2, {
+        queuedAt: s(120),
+        admittedAt: s(120),
+        startedAt: s(120),
+        endedAt: s(1500),
+        end: {
+          kind: "cut-by-restart",
+          continuedBy: null,
+          notContinued: "restored from a backup",
+          words: "The Mate was restored from a backup after its disk was lost.",
+          restart: { cause: "replaced", at: new Date(s(1500)).toISOString(), restored: true },
+        },
+        summary: { items: 2, calls: {}, answerItemId: null, lastItemSeq: 2 },
+      } as never),
+    ],
+    items: [
+      { ...personItem(r(1), 1, "Which pages load slowest on the shop?"), seq: 1, at: s(0) },
+      {
+        ...noteItem(
+          r(1),
+          2,
+          "The product list: 2.4 s, most of it the image sizes. Checkout is fine.",
+        ),
+        seq: 2,
+        at: s(38),
+      },
+      {
+        ...personItem(r(2), 1, "Resize the product images and measure it again."),
+        seq: 3,
+        at: s(120),
+      },
+      {
+        ...callItem(r(2), 2, { words: "Read src/catalog/images.ts", endedAt: s(130) } as never),
+        seq: 4,
+        at: s(125),
+      },
+    ],
+  };
+  const thread = engineThreadOfRecords(key, records);
+  const fixture = timelineFixture(
+    thread === null ? [] : engineFixtureTimeline(thread as never),
+    names,
+  );
+  return {
+    ...fixture,
+    props: {
+      ...fixture.props,
+      routeThreadKey: conversationId,
+      isWorking: false,
+      activeTurnStartedAt: null,
+      givenRunCards: engineRunCardsOfRecords(key, records),
+    },
+  };
+}
+
+/**
  * A run Claude's weekly limit cut mid-work, then the person's Continue (on Claude again, or on
  * Codex, `onAnother`): the engine's usage resume joins the cut run and is taking up its session,
  * the menu row naming it on. The view reads the thread the row lays over the records, as a Mate's

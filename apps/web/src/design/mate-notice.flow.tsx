@@ -8,6 +8,7 @@ import {
   mergedRepair,
   noticeChanges,
   noticeWithChange,
+  restoredFromBackup,
   steeredIntoCompaction,
   wokenByNotice,
   wokenByTask,
@@ -39,5 +40,6 @@ export default defineFlow(states, {
     "N-limit-continued-on-another": continuedAfterLimit(true),
     "N-steer-compact-working": steeredIntoCompaction(true),
     "N-steer-compact-ended": steeredIntoCompaction(false),
+    "N-restored": restoredFromBackup(),
   },
 });

@@ -30,5 +30,9 @@ export default {
       id: "N-steer-compact-ended",
       label: "A turn ended past a steered message, the compaction after it answered it",
     },
+    {
+      id: "N-restored",
+      label: "A Mate restored from its backup: the run working at the copy ended, not sent again",
+    },
   ],
 } as const;

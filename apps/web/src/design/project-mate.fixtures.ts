@@ -9,6 +9,7 @@ import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import type { ObserveCredentialRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
+import type { MateBackupStatus } from "~/components/settingsNext/mates/mateBackup.logic";
 import type { MateVersionRow } from "~/components/settingsNext/mates/mateLead.logic";
 
 import { devWorkFixtures } from "./project-work.fixtures";
@@ -41,6 +42,8 @@ export interface MatePageRecord {
       readonly word: "End" | "Continue" | "Hand over again";
     }>;
   };
+  /** Its Daily backup row: the switch and what its server answers of the backup; absent: no row. */
+  readonly backup?: { readonly on: boolean; readonly status?: MateBackupStatus };
   /** Observe as HQ's metadata answers it; absent: authorized, read as Jonah. */
   readonly observe?: Extract<ObserveCredentialRead["metadata"], { state: "known" }>["value"];
 }
@@ -117,7 +120,12 @@ export type MatePageRecordKey =
   | "mateweb-mate-dax-loader-held"
   | "mateweb-mate-dax-loader-waiting"
   | "mateweb-mate-dax-loader-mark"
-  | "mateweb-mate-dax-loader-part-failed";
+  | "mateweb-mate-dax-loader-part-failed"
+  | "mateweb-mate-dax-backup-taken"
+  | "mateweb-mate-dax-backup-first"
+  | "mateweb-mate-dax-backup-off"
+  | "mateweb-mate-dax-backup-failed"
+  | "mateweb-mate-dax-backup-restore-waits";
 
 export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
   // Under the release loader (rows as mateVersionStanding and mateVersionRow answer them over Dax's
@@ -174,6 +182,41 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     },
   },
   "mateweb-mate-dax": dax,
+  // Its daily backup: the copy of this morning, 142 MB in a 1 GB bucket.
+  "mateweb-mate-dax-backup-taken": {
+    ...dax,
+    state: RUNNING,
+    backup: {
+      on: true,
+      status: { kind: "taken", at: "2026-12-19T03:12:00Z", bytes: 142_400_000, quotaGb: 1 },
+    },
+  },
+  // Switched on and no copy yet (a new Mate, or on again after off).
+  "mateweb-mate-dax-backup-first": {
+    ...dax,
+    state: RUNNING,
+    backup: { on: true, status: { kind: "first" } },
+  },
+  "mateweb-mate-dax-backup-off": { ...dax, state: RUNNING, backup: { on: false } },
+  // zcp could not grow the bucket before today's copy: yesterday's stays the last good one.
+  "mateweb-mate-dax-backup-failed": {
+    ...dax,
+    state: RUNNING,
+    backup: {
+      on: true,
+      status: {
+        kind: "failed",
+        lastAt: "2026-12-18T03:12:00Z",
+        why: { kind: "grow-failed", targetGb: 3 },
+      },
+    },
+  },
+  // The disk was lost and the bucket did not answer at the start: Dax runs fresh and saves nothing.
+  "mateweb-mate-dax-backup-restore-waits": {
+    ...dax,
+    state: RUNNING,
+    backup: { on: true, status: { kind: "restore-waits", since: "2026-12-19T09:40:00Z" } },
+  },
   "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
   // Jan handed Dax over: HQ ended Observe (stopped: owner_changed) until someone starts it again.
   "mateweb-mate-dax-observe-stopped": {

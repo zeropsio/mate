@@ -70,6 +70,19 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
             connected={record.reached}
             name={record.name}
             open={(page) => <MatePageLink groupId={GROUP} mate="mate" sub={page} />}
+            backup={
+              record.backup === undefined
+                ? undefined
+                : {
+                    on: record.backup.on,
+                    disabled: false,
+                    onChange: noop,
+                    status:
+                      record.backup.status === undefined
+                        ? undefined
+                        : { value: record.backup.status, clock: "24-hour" },
+                  }
+            }
             persona={record.reached ? "Teacher" : undefined}
             tools={record.reached ? ["GitHub", "Linear", "Sentry"] : undefined}
             vault={record.reached ? "4 values" : undefined}
