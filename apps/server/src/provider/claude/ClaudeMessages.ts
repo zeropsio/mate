@@ -363,7 +363,11 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
         context.turnState.compactedSinceLatestAssistantUsage = false;
       }
       yield* backfillThinkingFromSnapshot(context, message);
-      yield* backfillAssistantTextBlocksFromSnapshot(context, message);
+      // A refused limit's reply is the CLI's own sentence ("You've hit your monthly spend limit…"),
+      // not the agent's words: the run's usage-limit end says it in Mate's, with its ways on.
+      if (message.error !== "rate_limit") {
+        yield* backfillAssistantTextBlocksFromSnapshot(context, message);
+      }
     }
 
     context.lastAssistantUuid = message.uuid;
