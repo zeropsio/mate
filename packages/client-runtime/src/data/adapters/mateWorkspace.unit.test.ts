@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { AtomRegistry } from "effect/reactivity";
 import {
   EnvironmentId,
@@ -14,6 +15,7 @@ import { makeWorkspaceReads, workspaceFailure, type WorkspaceWire } from "./mate
 import { workspaceReading } from "../projections/mateWorkspace.ts";
 import { makeFileWrites } from "./mateFiles.ts";
 import { EnvironmentRpcUnavailableError } from "../../rpc/client.ts";
+import type { MateShellValue } from "../families/mateConversation.ts";
 
 const file = {
   environmentId: EnvironmentId.make("env"),
@@ -434,6 +436,72 @@ it("AD-FILESLOOK: The person looking at the tab again reads each open Files list
     expect([count("file", file), count("entries", listing), count("gitRemote", probe)]).toEqual([
       2, 2, 1,
     ]);
+  } finally {
+    for (const release of releases) release();
+    reads.close();
+    registry.dispose();
+  }
+});
+
+/** A Mate's pushed shell with one conversation whose latest turn ended at `ended`, or runs. */
+function shellOf(environmentId: string, sequence: number, ended: string | null) {
+  return {
+    family: "mateShell" as const,
+    id: environmentId,
+    revision: { kind: "mate-link" as const, sequence },
+    value: {
+      state: {
+        status: "cached",
+        error: Option.none(),
+        snapshot: Option.some({
+          snapshotSequence: sequence,
+          projects: [],
+          updatedAt: "2026-12-19T10:00:00.000Z",
+          threads: [
+            { id: "thread", latestTurn: { turnId: `turn-${sequence}`, completedAt: ended } },
+          ],
+        }),
+      },
+    } as unknown as MateShellValue,
+  };
+}
+
+// witness: packages/client-runtime/src/data/adapters/mateWorkspace.ts | (seen?.ended == null || ended > seen.ended) → (seen?.ended == null || ended < seen.ended)
+it("AD-FILESTURN: A turn ending on a Mate reads that Mate's open Files listing again, never another Mate's; breaks: files the agent created or deleted stay missing or listed after its turn ends", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const { wire, count } = countingWire();
+  const reads = makeWorkspaceReads(store, wire);
+  const other = { environmentId: EnvironmentId.make("other"), input: { cwd: "/repo" } };
+  const listing = { environmentId: file.environmentId, input: { cwd: "/repo" } };
+  // Read again last, after every read a turn's end wakes has answered.
+  const marker = {
+    environmentId: file.environmentId,
+    input: { url: "https://example.com", origin: "https://example.com" },
+  };
+  const releases = [
+    reads.demand("entries", other),
+    reads.demand("entries", listing),
+    reads.demand("frameCheck", marker),
+  ];
+  const push = (environmentId: string, sequence: number, ended: string | null) =>
+    store.dispatch({
+      kind: "rows",
+      scope: `mate:${environmentId}:conversation-shell:${environmentId}`,
+      generation: 0,
+      via: "mate-direct",
+      method: "push",
+      rows: [shellOf(environmentId, sequence, ended)],
+    } as Parameters<typeof store.dispatch>[0]);
+  try {
+    await waitFor(store, () => count("frameCheck", marker) === 1);
+    push("other", 1, "2026-12-19T09:00:00.000Z");
+    push(file.environmentId, 1, "2026-12-19T09:00:00.000Z");
+    push(file.environmentId, 2, null);
+    push(file.environmentId, 3, "2026-12-19T09:05:00.000Z");
+    reads.again("frameCheck", marker);
+    await waitFor(store, () => count("frameCheck", marker) === 2);
+    expect([count("entries", listing), count("entries", other)]).toEqual([2, 1]);
   } finally {
     for (const release of releases) release();
     reads.close();

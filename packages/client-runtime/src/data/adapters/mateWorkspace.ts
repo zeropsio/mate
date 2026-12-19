@@ -29,6 +29,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 import type { LinkKey } from "../model.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
+import type { MateShellValue } from "../families/mateConversation.ts";
 
 const denied = Schema.is(EnvironmentAuthorizationError);
 
@@ -111,6 +112,20 @@ interface Entry {
 const SHARED_READ_MS = 1_000;
 const RESTARTED = Symbol("restarted");
 
+/**
+ * When a Mate's conversations last saw a turn end: the latest end of any conversation's latest
+ * turn, null before its first. The account's pushed shell of the Mate says it.
+ */
+function latestTurnEnd(shell: MateShellValue | undefined): string | null {
+  if (shell === undefined || shell.state.snapshot._tag === "None") return null;
+  let latest: string | null = null;
+  for (const thread of shell.state.snapshot.value.threads) {
+    const ended = thread.latestTurn?.completedAt ?? null;
+    if (ended !== null && (latest === null || ended > latest)) latest = ended;
+  }
+  return latest;
+}
+
 export interface WorkspaceReadsOptions {
   /** The tab as the person sees it: a look at it again reads the Mates' files again. */
   readonly looks?: PlatformSignals["listen"];
@@ -126,13 +141,14 @@ export function makeWorkspaceReads(
   const pending = new Set<() => void>();
   /**
    * A Mate's files change by hands other than ours (its terminal, its agent) and no push says so:
-   * each demanded listing and file of every Mate is read again by a read begun now, when the
-   * person looks again.
+   * each demanded listing and file of that Mate, or of every Mate, is read again by a read begun
+   * now, when the person looks again or a turn on that Mate ends.
    */
-  const filesChanged = () => {
+  const filesChanged = (environmentId?: string) => {
     if (closed) return;
     for (const entry of active.values()) {
       if (entry.kind !== "entries" && entry.kind !== "file") continue;
+      if (environmentId !== undefined && entry.environmentId !== environmentId) continue;
       if (entry.wake === undefined) entry.wakeAsked = true;
       else entry.wake();
     }
@@ -141,6 +157,36 @@ export function makeWorkspaceReads(
     options.looks?.((signal) => {
       if (signal.type === "looked") filesChanged();
     }) ?? (() => {});
+  /**
+   * Per Mate whose files are read: the shell last seen, the latest turn end any shell has said, and
+   * whether a shell was seen at all (one that goes unknown and returns is no first sight).
+   */
+  const turnEnds = new Map<string, { shell: unknown; ended: string | null; seeded: boolean }>();
+  const stopFollowingTurns = store.subscribe(() => {
+    if (closed) return;
+    const reading = new Set<string>();
+    for (const entry of active.values())
+      if (entry.kind === "entries" || entry.kind === "file") reading.add(entry.environmentId);
+    for (const environmentId of turnEnds.keys())
+      if (!reading.has(environmentId)) turnEnds.delete(environmentId);
+    for (const environmentId of reading) {
+      const fact = store.state().facts.get(`mateShell:${environmentId}`);
+      const shell =
+        fact?.content.kind === "value" ? (fact.content.value as MateShellValue) : undefined;
+      const seen = turnEnds.get(environmentId);
+      if (seen !== undefined && seen.shell === shell) continue;
+      const ended = latestTurnEnd(shell);
+      // A turn that starts hides the end before it; only an end later than any seen is a new one.
+      const later = ended !== null && (seen?.ended == null || ended > seen.ended);
+      turnEnds.set(environmentId, {
+        shell,
+        ended: later ? ended : (seen?.ended ?? null),
+        seeded: seen?.seeded === true || shell !== undefined,
+      });
+      // The first shell seen is where the Mate's reads start from, not a turn that ended.
+      if (later && seen?.seeded === true) filesChanged(environmentId);
+    }
+  });
   const signal = (key: LinkKey | import("../model.ts").ScopeKey, event: StreamEvent) =>
     Effect.map(Clock.currentTimeMillis, (now) =>
       store.dispatch({ kind: "stream", key, now, event }),
@@ -480,6 +526,7 @@ export function makeWorkspaceReads(
     close: () => {
       closed = true;
       stopLooking();
+      stopFollowingTurns();
       for (const check of pending) check();
       for (const held of active.values()) {
         if (held.supervisor) Effect.runSync(held.supervisor.release);
