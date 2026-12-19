@@ -62,3 +62,17 @@ it("SH30: A pasted address, a change's number or a Mate's name links in prose on
   expect(read(isProseAddress, ADDRESSES)).toEqual(ADDRESSES);
   expect(read(standsAsWord, WORDS)).toEqual(WORDS);
 });
+
+// A container's own host names, which only the container resolves.
+const HOSTS: ReadonlyArray<Row> = [
+  ["The api answers at http://apistage:8080 now", "http://apistage:8080", false],
+  ["It runs on http://localhost:3000/health", "http://localhost:3000/health", false],
+  ["Ask http://user@db:5432 for it", "http://user@db:5432", false],
+  ["It is live at https://app.example.com:8443/x", "https://app.example.com:8443/x", true],
+  ["It is live at http://10.0.0.4:8080", "http://10.0.0.4:8080", true],
+];
+
+// witness: packages/shared/src/proseWord.ts |   if (host !== undefined && !/[^.]\.[^.]/u.test(host)) return false; →   if (host === "") return false;
+it("SH-REACH: A pasted address links in prose only where its host has a dot, so a container's own host name stays words; breaks: `http://apistage:8080` in a sent message draws a web link no browser opens", () => {
+  expect(read(isProseAddress, HOSTS)).toEqual(HOSTS);
+});

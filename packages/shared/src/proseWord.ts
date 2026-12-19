@@ -24,12 +24,19 @@ export function standsAsWord(text: string, start: number, end: number): boolean 
   return !(ENDS_OR_JOINS.test(after) && next !== undefined && CARRIED_ON.test(next));
 }
 
+/** The host of an address written with its scheme (`http://apistage:8080` → `apistage`). */
+const SCHEMED_HOST = /^[a-z][a-z\d+.-]*:\/\/(?:[^@/?#\s]*@)?([^/:?#\s]*)/iu;
+
 /**
- * Whether an address markdown found in bare prose is one: it stands as a word, and a `www.` one
- * names a host after it (`www.` before a full stop names none).
+ * Whether an address markdown found in bare prose is one: it stands as a word, a `www.` one names
+ * a host after it (`www.` before a full stop names none), and its host has a dot. A host of one
+ * label (`apistage`, `localhost`) is a machine's name inside a container, which no reader's
+ * browser reaches.
  */
 export function isProseAddress(text: string, start: number, end: number): boolean {
   const address = text.slice(start, end);
   if (/^www\b/iu.test(address) && !/^www\.[^\s.]/iu.test(address)) return false;
+  const host = SCHEMED_HOST.exec(address)?.[1];
+  if (host !== undefined && !/[^.]\.[^.]/u.test(host)) return false;
   return standsAsWord(text, start, end);
 }
