@@ -1,4 +1,4 @@
-import { readNavigationEnvironments } from "@t3tools/client-runtime/zerops/hq";
+import { navigationEnvironmentsOf } from "@t3tools/client-runtime/zerops/__fixtures__/navigationDeploys";
 
 import type { FlowEvidence } from "./mount";
 
@@ -120,8 +120,7 @@ function briefOf({
   ...deploys
 }: DeploysRecord): NavigationDeploys {
   if (environments === undefined) return deploys;
-  const { environments: brief, outside } = readNavigationEnvironments(environments);
-  return { ...deploys, environments: [...brief, ...(outside === undefined ? [] : [outside])] };
+  return { ...deploys, environments: navigationEnvironmentsOf(environments) };
 }
 
 /**

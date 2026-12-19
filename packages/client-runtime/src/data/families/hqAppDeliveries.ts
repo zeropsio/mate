@@ -76,7 +76,8 @@ export function knownAppDeliveries(
   appId: string,
 ): HqAppDeliveriesValue | undefined {
   const deliveries = read.fact("hqAppDeliveries", appId);
-  return deliveries.kind === "known" ? deliveries.value : undefined;
+  if (deliveries.kind !== "known") return undefined;
+  return deliveries.value;
 }
 
 /** The newer of two jobs first: the higher id, as HQ numbers them. */

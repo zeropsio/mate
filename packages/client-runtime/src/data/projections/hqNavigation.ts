@@ -36,7 +36,6 @@ import {
   type PlacementValue,
   knownAppDeploys,
   knownAppBoard,
-  type HqAppDeploysValue,
 } from "../families/hqNavigation.ts";
 import { environmentsWithJobs, type EnvironmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { hqProtocolOf, supportsHqCore } from "../families/hqProtocol.ts";

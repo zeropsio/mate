@@ -789,6 +789,10 @@
       "types": "./src/zerops/__fixtures__/mateStanding.ts",
       "default": "./src/zerops/__fixtures__/mateStanding.ts"
     },
+    "./zerops/__fixtures__/navigationDeploys": {
+      "types": "./src/zerops/__fixtures__/navigationDeploys.ts",
+      "default": "./src/zerops/__fixtures__/navigationDeploys.ts"
+    },
     "./zerops/__fixtures__/addressFacts": {
       "types": "./src/zerops/__fixtures__/addressFacts.ts",
       "default": "./src/zerops/__fixtures__/addressFacts.ts"
