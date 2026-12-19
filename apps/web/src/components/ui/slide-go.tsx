@@ -20,7 +20,8 @@ const DOTS = Array.from({ length: 7 }, (_, index) => index);
  *
  * The handle is a focusable slider named by `label`: an arrow moves it a quarter, End, Enter and
  * Space act at once. A press on the track moves nothing. `held` stands it still and dimmed, its
- * reason the caller's to say; `busyLabel` replaces it once the act is on its way.
+ * reason the caller's to say: with `onHeld` the handle still takes a press, a drag or a key, and
+ * calls it, so a held slide is never a dead one. `busyLabel` replaces it once the act is on its way.
  */
 export function SlideGo({
   label,
@@ -28,6 +29,7 @@ export function SlideGo({
   busyLabel,
   held = false,
   onGo,
+  onHeld,
 }: {
   /** What it does, as a screen reader hears it. */
   readonly label: string;
@@ -37,6 +39,8 @@ export function SlideGo({
   readonly busyLabel?: string | undefined;
   readonly held?: boolean;
   readonly onGo: () => void;
+  /** Held, a press, a drag or a key on the handle: the caller says why it does not go. */
+  readonly onHeld?: (() => void) | undefined;
 }) {
   const [position, setPosition] = useState(0);
   const go = () => {
@@ -64,20 +68,26 @@ export function SlideGo({
     if (!acts && !SLIDE_CONFIRM_KEYS.has(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    move({ type: "key", key: acts ? "End" : event.key });
+    if (held) onHeld?.();
+    else move({ type: "key", key: acts ? "End" : event.key });
   };
   return (
     <SliderPrimitive.Root
-      className="group/slide-go data-disabled:opacity-48"
+      aria-disabled={held || undefined}
+      className="group/slide-go data-held:opacity-48"
+      data-held={held || undefined}
       data-slot="slide-go"
-      disabled={held}
+      // Held with someone to say why, it stays pressable; its value stands at the start.
+      disabled={held && onHeld === undefined}
       max={100}
       min={0}
       onValueChange={(next, details) => {
         if (details.reason === "drag") move({ type: "drag", to: next / 100 });
         // A screen reader's increment arrives as the input's own change: it moves as an arrow does.
-        if (details.reason === "input-change" && next !== position * 100)
-          move({ type: "key", key: next > position * 100 ? "ArrowRight" : "ArrowLeft" });
+        if (details.reason === "input-change" && next !== position * 100) {
+          if (held) onHeld?.();
+          else move({ type: "key", key: next > position * 100 ? "ArrowRight" : "ArrowLeft" });
+        }
       }}
       onValueCommitted={(_, details) => {
         if (details.reason === "drag") move({ type: "release" });
@@ -101,7 +111,7 @@ export function SlideGo({
             <span className="flex min-w-0 flex-1 items-center justify-evenly overflow-hidden py-1">
               {DOTS.map((dot) => (
                 <span
-                  className="size-1 shrink-0 rounded-full bg-current opacity-(--dot-rest) group-data-disabled/slide-go:animate-none motion-safe:animate-slide-dot"
+                  className="size-1 shrink-0 rounded-full bg-current opacity-(--dot-rest) group-data-held/slide-go:animate-none motion-safe:animate-slide-dot"
                   key={dot}
                   style={
                     {
@@ -120,11 +130,12 @@ export function SlideGo({
           <SliderPrimitive.Thumb
             aria-label={label}
             className={cn(
-              "pointer-events-auto flex h-10 w-16 cursor-grab items-center justify-center rounded-control bg-slide-handle text-slide shadow-sm outline-none transition-[inset-inline-start] duration-260 ease-out-strong group-data-disabled/slide-go:cursor-not-allowed group-data-dragging/slide-go:cursor-grabbing group-data-dragging/slide-go:transition-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-popover motion-reduce:transition-none",
+              "pointer-events-auto flex h-10 w-16 cursor-grab items-center justify-center rounded-control bg-slide-handle text-slide shadow-sm outline-none transition-[inset-inline-start] duration-260 ease-out-strong group-data-held/slide-go:cursor-not-allowed group-data-dragging/slide-go:cursor-grabbing group-data-dragging/slide-go:transition-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-popover motion-reduce:transition-none",
             )}
             data-slot="slide-go-handle"
             getAriaValueText={() => "Not yet"}
             onKeyDownCapture={onKeyDownCapture}
+            onPointerDown={held ? onHeld : undefined}
           >
             <ChevronsRightIcon aria-hidden="true" className="size-5" />
           </SliderPrimitive.Thumb>

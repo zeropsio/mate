@@ -25,7 +25,11 @@ import {
   type RollbackAskView,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
-import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
+import type {
+  ReleasePressState,
+  ReleaseProgress,
+  ReleaseValueWrite,
+} from "~/zerops/releaseSheet.logic";
 import { ReleaseLookContext } from "~/components/zerops/review/ReleaseCard";
 import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
@@ -511,8 +515,24 @@ function Release({
   over,
   initialVersion = "0.1.57",
 }: ReleaseSheet["props"]) {
+  // Its press as the sheet's hook answers it for these facts (`releasePressState`).
+  const gate = over?.gate ?? { allowed: true };
+  const lacks =
+    over?.values?.state === "known" &&
+    over.values.steps.some((step) => step.write.kind !== "saved");
+  const releasePress: ReleasePressState =
+    (over?.press ?? press).kind === "running"
+      ? { kind: "on-its-way" }
+      : !gate.allowed
+        ? { kind: "held", why: gate.reason }
+        : over?.servicePlanPending === true
+          ? { kind: "awaits-review" }
+          : lacks
+            ? { kind: "held", why: "Add its values first" }
+            : { kind: "ready" };
   return (
     <ReleaseReviewView
+      releasePress={releasePress}
       sites={outcome.kind === "offered" ? FERNWOOD_NEXT : FERNWOOD_LIVE}
       onOpenChange={onOpenChange}
       fixer="Juno"

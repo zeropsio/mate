@@ -109,6 +109,8 @@ import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
 import {
   pressedEffects,
+  releasePressState,
+  valuesLacking,
   type ReleaseProgress,
   type ReleaseSheetServicePlan,
 } from "./releaseSheet.logic";
@@ -889,23 +891,69 @@ export function useReleaseSheetData({
             : undefined,
         };
 
+  // Whether it may release now: the one answer its slide is drawn by and `release` acts on. What
+  // goes out still read (the candidate's review, HQ's plan, the vault) is a wait, never a refusal.
+  const releasePress = releasePressState({
+    running: press.kind === "running",
+    reading:
+      outcome.kind === "offered" &&
+      ((!releaseGate.allowed && releaseGate.reason === RELEASE_CHECKING) ||
+        (releaseGate.allowed &&
+          (planPending ||
+            (plan.required && reviewedPlan === undefined && planFailure === undefined)))),
+    gate: releaseGate,
+    versionError: chosen.error,
+    lacking: values?.state === "known" ? valuesLacking(values.steps) : NO_VALUE_STEPS,
+  });
+  // A second press while one is on its way is never sent, nor replaces the running one's state.
+  const releasing = useRef(false);
   const release = async () => {
-    if (
-      chosen.tag === undefined ||
-      chosen.error !== undefined ||
-      candidate === undefined ||
-      !releaseGate.allowed
-    )
-      return;
-    if (plan.required && reviewedPlan === undefined) return;
+    if (releasing.current || releasePress.kind !== "ready") return;
+    releasing.current = true;
+    try {
+      await releaseNow();
+    } finally {
+      releasing.current = false;
+    }
+  };
+  // Pressed while what goes out is read, it goes once that is read, if still allowed; held, the
+  // press says why (`releaseSaid`) until it is no longer held.
+  const [queued, setQueued] = useState(false);
+  const [askedWhy, setAskedWhy] = useState(false);
+  if (askedWhy && releasePress.kind !== "held") setAskedWhy(false);
+  useEffect(() => {
+    if (!queued || releasePress.kind === "awaits-review") return;
+    setQueued(false);
+    if (releasePress.kind === "ready") void release();
+    else if (releasePress.kind === "held") setAskedWhy(true);
+    // `release` is this render's; the queued press goes by the press's answer alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, releasePress.kind]);
+  const onRelease = () => {
+    switch (releasePress.kind) {
+      case "ready":
+        return void release();
+      case "awaits-review":
+        return setQueued(true);
+      case "held":
+        return setAskedWhy(true);
+      case "on-its-way":
+        return;
+    }
+  };
+
+  const releaseNow = async () => {
+    // A version with no tag is its error (`releaseVersionField`): never ready.
+    const { tag } = chosen;
+    if (tag === undefined) return;
     // Capture the offer in the press. HQ's stream may change it before React draws "running".
     setHeldPlan(reviewedPlan);
     setSubmittedRows(currentRows);
-    setHeld({ ...facts, tag: chosen.tag });
-    setMade(chosen.tag);
+    setHeld({ ...facts, tag });
+    setMade(tag);
     setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
-    const answer = await verbs.release(flow, chosen.tag, reviewedPlan, candidate, plan.request);
+    const answer = await verbs.release(flow, tag, reviewedPlan, candidate, plan.request);
     if (answer.ok) {
       setReceipt({
         requestId: answer.requestId,
@@ -921,7 +969,7 @@ export function useReleaseSheetData({
       });
     }
     // The tag it made is the one the review follows from here.
-    setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);
+    setMade(answer.ok ? (answer.tag ?? tag) : undefined);
   };
 
   const wayOut = useReleaseWayOut(flow, follows.tag);
@@ -1076,9 +1124,14 @@ export function useReleaseSheetData({
       onClose();
     },
     appId: flow.groupId,
-    onRelease: () => {
-      void release();
-    },
+    releasePress,
+    /** A release pressed while what goes out is read, waiting to go. */
+    releaseQueued: queued,
+    onRelease,
+    /** A held release pressed: it says why. */
+    onReleaseHeld: () => setAskedWhy(true),
+    /** Why a held release did not go, once pressed. */
+    releaseSaid: askedWhy && releasePress.kind === "held" ? releasePress.why : undefined,
     outcome,
     outside,
     press,
@@ -1127,6 +1180,7 @@ const NO_ANSWERED: ReadonlyArray<{
   readonly job: string | undefined;
 }> = [];
 const NO_SERVICES: ReadonlyArray<never> = [];
+const NO_VALUE_STEPS: ReadonlyArray<never> = [];
 
 const NO_MOVED: ReadonlyArray<Moved> = [];
 

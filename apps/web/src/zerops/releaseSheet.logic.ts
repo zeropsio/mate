@@ -324,6 +324,38 @@ export function valuesHoldWords(lacking: ReadonlyArray<ReleaseValueStep>): strin
     : `Add ${listWords(keys)} first`;
 }
 
+/**
+ * Whether the release can be pressed now: one answer for its slide and for the press itself.
+ * Never dead: one made while what it releases is still read goes once it is read, if still
+ * allowed; one held is drawn held and, pressed, says why; only a release on its way holds it.
+ */
+export type ReleasePressState =
+  | { readonly kind: "ready" }
+  /** Its candidate's review, HQ's plan or production's vault is still read. */
+  | { readonly kind: "awaits-review" }
+  /** A release of this review is on its way: no other is sent. */
+  | { readonly kind: "on-its-way" }
+  | { readonly kind: "held"; readonly why: string };
+
+export function releasePressState(input: {
+  /** A release of this review is on its way. */
+  readonly running: boolean;
+  /** Its candidate's review, HQ's plan or production's vault is still read. */
+  readonly reading: boolean;
+  readonly gate: { readonly allowed: true } | { readonly allowed: false; readonly reason: string };
+  /** What is wrong with the version it would tag. */
+  readonly versionError: string | undefined;
+  /** The values production's vault lacks for it (`valuesLacking`). */
+  readonly lacking: ReadonlyArray<ReleaseValueStep>;
+}): ReleasePressState {
+  if (input.running) return { kind: "on-its-way" };
+  if (input.versionError !== undefined) return { kind: "held", why: input.versionError };
+  if (input.reading) return { kind: "awaits-review" };
+  if (!input.gate.allowed) return { kind: "held", why: input.gate.reason };
+  if (input.lacking.length > 0) return { kind: "held", why: valuesHoldWords(input.lacking) };
+  return { kind: "ready" };
+}
+
 /** The words of a value's row that name no value: its field, its presses. */
 export const RELEASE_VALUE_WORDS = {
   field: "Paste a value",

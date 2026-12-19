@@ -110,6 +110,7 @@ import {
   valuesAdded,
   valuesHoldWords,
   valuesLacking,
+  type ReleasePressState,
   wordsNaming,
   type KeyRenewal,
   releaseSheetFix,
@@ -491,7 +492,16 @@ export interface ReleaseReviewViewProps {
   /** The clock every age and elapsed time here is read against: seconds while it is on its way. */
   readonly now: number;
   readonly titleId?: string | undefined;
+  /** Whether it may release now (`releasePressState`): its slide and its press read this one answer. */
+  readonly releasePress: ReleasePressState;
+  /** A release pressed while what goes out is read, waiting to go. */
+  readonly releaseQueued?: boolean | undefined;
+  /** Release: sent where it may go now, waiting where what goes out is read, else it says why. */
   readonly onRelease: () => void;
+  /** A held Release pressed: it says why (`releaseSaid`). */
+  readonly onReleaseHeld?: (() => void) | undefined;
+  /** Why a held Release did not go, once pressed. */
+  readonly releaseSaid?: string | undefined;
   readonly onFix: (problem: ReleaseSheetFix) => void;
   /** The earlier release a live one may go back to (`rollBackTarget`), where there is one. */
   readonly rollBackTo?: string | undefined;
@@ -1105,6 +1115,15 @@ function ReleaseSheet(props: {
   readonly writing: boolean;
   /** Its Release pressed and not yet answered. */
   readonly pressing?: boolean | undefined;
+  /**
+   * Its Release cannot go now (`releasePressState`): the slide is drawn held and still takes the
+   * press, which says why (`onReleaseHeld`). Absent, `writing` holds it.
+   */
+  readonly releaseHeld?: boolean | undefined;
+  /** The held slide pressed. */
+  readonly onReleaseHeld?: (() => void) | undefined;
+  /** Its Release pressed while what goes out is read: on its way, it goes once that is read. */
+  readonly releaseQueued?: boolean | undefined;
   readonly presses: (stopped: StoppedStep | undefined) => ReadonlyArray<ProcessPress>;
   readonly beside?: ReactNode;
   readonly onPress: (press: ProcessPress, stopped: StoppedStep | undefined) => void;
@@ -1171,6 +1190,8 @@ function ReleaseSheet(props: {
     if (press !== undefined) onPress(press);
   };
   const stepPresses = slides ? presses.filter((press) => press.act !== "release") : presses;
+  const slideHeld = props.releaseHeld ?? props.writing;
+  const slideBusy = props.pressing === true || props.releaseQueued === true;
   if (look.kind === "card") {
     const { outcome } = props;
     const live = outcome.kind === "released";
@@ -1245,8 +1266,9 @@ function ReleaseSheet(props: {
           {slides || outcome.kind === "releasing" ? (
             <ReleaseSlide
               beside={slides ? props.beside : null}
-              busy={!slides || props.pressing === true}
-              held={props.writing}
+              busy={!slides || slideBusy}
+              held={slideHeld}
+              onHeld={props.onReleaseHeld}
               onRelease={release}
               tag={props.tag}
             />
@@ -1293,8 +1315,9 @@ function ReleaseSheet(props: {
             {slides ? (
               <ReleaseSlide
                 beside={props.beside}
-                busy={props.pressing === true}
-                held={props.writing}
+                busy={slideBusy}
+                held={slideHeld}
+                onHeld={props.onReleaseHeld}
                 onRelease={release}
                 tag={props.tag}
               />
@@ -1391,14 +1414,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // What production's vault lacks is added first: the release waits on each, named.
   const values = props.values?.state === "known" ? props.values : undefined;
   const lacking = offered && values !== undefined ? valuesLacking(values.steps) : NO_VALUES;
-  const mayRelease =
-    offered &&
-    model.primary?.enabled === true &&
-    !reading &&
-    checkedVersion?.error === undefined &&
-    props.servicePlanFailure === undefined &&
-    !vaultReading &&
-    lacking.length === 0;
+  // The hook's one answer (`releasePressState`); held, the slide still takes the press and says why.
+  const mayRelease = offered && props.releasePress.kind === "ready";
   // HQ does not offer this reader the release: its step names who may, and offers them nothing.
   const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined;
   const { reader } = props;
@@ -1540,7 +1557,10 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             }
           : blocked && (problems === undefined || problems.length === 0)
             ? { words: inProductionWords(model.verdict.why, props.environmentName) }
-            : undefined;
+            : // A held Release pressed says why, where nothing above says it already.
+              props.releaseSaid === undefined
+              ? undefined
+              : { words: props.releaseSaid };
   // Why it stopped, where its failed step is not the reader's own to say it.
   const stopped =
     stops && !theirsStopped
@@ -1712,6 +1732,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         frontDoor && { host: frontDoor.host, part: frontDoor.service, open: frontDoor.open }
       }
       pressing={press.kind === "running"}
+      releaseHeld={offered && props.releasePress.kind === "held" && !asksMate}
+      onReleaseHeld={props.onReleaseHeld}
+      releaseQueued={props.releaseQueued}
       steps={steps}
       tag={tag}
       titleId={props.titleId}

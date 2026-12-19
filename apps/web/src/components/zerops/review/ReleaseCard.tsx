@@ -179,12 +179,15 @@ export function ReleaseSlide({
   busy,
   beside,
   onRelease,
+  onHeld,
 }: {
   readonly tag: string;
   readonly held: boolean;
   readonly busy: boolean;
   readonly beside?: ReactNode;
   readonly onRelease: () => void;
+  /** Held, a slide or a press on it: the caller says why. */
+  readonly onHeld?: (() => void) | undefined;
 }) {
   return (
     <div className="grid gap-4">
@@ -193,6 +196,7 @@ export function ReleaseSlide({
         held={held}
         label={RELEASE_CARD_WORDS.slideSaid(tag)}
         onGo={onRelease}
+        onHeld={onHeld}
         words={RELEASE_CARD_WORDS.slide(tag)}
       />
       {beside == null ? null : <div className="flex justify-center">{beside}</div>}
