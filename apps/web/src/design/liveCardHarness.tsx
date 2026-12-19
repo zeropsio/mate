@@ -207,6 +207,10 @@ type Item =
       readonly start: number;
       readonly end: number;
       readonly tool: string;
+      /** Its arguments as its agent sent them: a workflow call's action. */
+      readonly input?: Readonly<Record<string, unknown>>;
+      /** Its agent's title for it, as an MCP server annotates the tool (zcp's). */
+      readonly title?: string;
     }
   | {
       readonly id: string;
@@ -309,12 +313,14 @@ function openCalls(entries: ReadonlyArray<TimelineEntry>) {
     }
     if (entry.kind !== "work" || entry.entry.toolLifecycleStatus !== "inProgress") return [];
     const id = entry.entry.toolCallId;
+    const title = entry.entry.toolPresentation?.title;
     return id === undefined
       ? []
       : [
           {
             id,
             startedAt: entry.entry.startedAt ?? entry.createdAt,
+            ...(title === undefined ? {} : { title }),
             words: null,
             toolName: "Bash",
           },
@@ -1211,7 +1217,16 @@ const BOARD: Run = {
       code: BOARD_ADD,
       output: "wrote src/pages/status.tsx\nupdated src/components/Footer.tsx",
     },
-    { id: "w2", kind: "tool", start: 28.2, end: 30.2, tool: "zerops_workflow" },
+    {
+      id: "w2",
+      kind: "tool",
+      start: 28.2,
+      end: 30.2,
+      tool: "zerops_workflow",
+      // The hand-over, as zcp titles its tool: its row says what it does.
+      input: { action: "describe-change", handover: true },
+      title: "Workflow orchestration",
+    },
     {
       id: "n2",
       kind: "note",
@@ -2052,6 +2067,8 @@ function entriesAt(t: number): TimelineEntry[] {
           work(item.id, item.start, {
             itemType: "dynamic_tool_call",
             detail: `${item.tool}: {}`,
+            ...(item.input === undefined ? {} : { toolInput: { ...item.input } }),
+            ...(item.title === undefined ? {} : { toolPresentation: { title: item.title } }),
             toolLifecycleStatus: returned ? "completed" : "inProgress",
             sourceActivityKind: returned ? "tool.completed" : "tool.started",
             ...(returned ? { updatedAt: iso(item.end) } : {}),

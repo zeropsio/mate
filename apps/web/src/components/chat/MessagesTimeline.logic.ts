@@ -2158,14 +2158,12 @@ function liveActivity(
         tone: "tool",
         itemType: "mcp_tool_call",
         toolCallId: call.id,
+        toolName: call.toolName,
         toolLifecycleStatus: "inProgress",
         callInput: { description: title },
       };
-      const step = stepOf(entry, tracked, true);
-      return {
-        kind: "step",
-        step: call.title === undefined ? step : { ...step, words: call.title, phrase: null },
-      };
+      // Its agent's title for it, where Mate has no words of its own for the call (`stepOf`).
+      return { kind: "step", step: stepOf(entry, tracked, true, call.title) };
     });
   } else {
     const latest = open.at(-1);

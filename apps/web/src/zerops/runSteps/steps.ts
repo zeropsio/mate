@@ -795,19 +795,9 @@ function plainWords(entry: WorkLogEntry, kind: StepKind, running: boolean): stri
         : say(`Searching the web for ${query}`, `Searched the web for ${query}`);
     }
     case "tool": {
-      // A message sent to another Mate says whom, as its result names it.
-      if (entry.mateMessageSent !== undefined) return mateMessageAskedLine(entry.mateMessageSent);
+      const own = ownCallWords(entry, running);
+      if (own !== undefined) return own;
       const named = namedToolCall(entry) ?? entry.toolTitle ?? titleName(entry.label);
-      // A workflow call by what it does: "Described the Draft", never "Checked the workflow".
-      const action = [named, entry.label, entry.toolTitle].includes("zerops_workflow")
-        ? workflowActionWords(entry.toolInput)
-        : undefined;
-      if (action !== undefined) return running ? action.running : action.done;
-      const zerops =
-        ZEROPS_WORDS[named ?? ""] ??
-        ZEROPS_WORDS[entry.label] ??
-        ZEROPS_WORDS[entry.toolTitle ?? ""];
-      if (zerops !== undefined) return running ? zerops[0] : zerops[1];
       // Its agent's own title for it (an MCP tool's), over its name in words.
       const presented = entry.toolPresentation?.title;
       if (presented !== undefined) return say(`Using ${presented}`, `Used ${presented}`);
@@ -819,6 +809,24 @@ function plainWords(entry: WorkLogEntry, kind: StepKind, running: boolean): stri
       return running ? words : pastWords(words);
     }
   }
+}
+
+/**
+ * A call Mate words itself, whatever title its agent gives it: a message sent to another Mate by
+ * whom, a workflow call by what it does ("Handing over the Draft", never zcp's "Workflow
+ * orchestration"), a Zerops tool no card shows by what it did. None for any other call.
+ */
+function ownCallWords(entry: WorkLogEntry, running: boolean): string | undefined {
+  // A message sent to another Mate says whom, as its result names it.
+  if (entry.mateMessageSent !== undefined) return mateMessageAskedLine(entry.mateMessageSent);
+  const named = namedToolCall(entry) ?? entry.toolTitle ?? titleName(entry.label);
+  const action = [named, entry.label, entry.toolTitle].includes("zerops_workflow")
+    ? workflowActionWords(entry.toolInput)
+    : undefined;
+  if (action !== undefined) return running ? action.running : action.done;
+  const zerops =
+    ZEROPS_WORDS[named ?? ""] ?? ZEROPS_WORDS[entry.label] ?? ZEROPS_WORDS[entry.toolTitle ?? ""];
+  return zerops === undefined ? undefined : running ? zerops[0] : zerops[1];
 }
 
 /** The verbs a call's words open with as it runs, as they read once it is done. */
@@ -858,11 +866,15 @@ function stepState(entry: WorkLogEntry, live: boolean): StepState {
   return live && entry.toolLifecycleStatus === "inProgress" ? "running" : "done";
 }
 
-/** One call as a step. `live`: the run is still going, so an unfinished call runs. */
+/**
+ * One call as a step. `live`: the run is still going, so an unfinished call runs. `title`: the
+ * live row's title for the call, its agent's, which it says where Mate has no words of its own.
+ */
 export function stepOf(
   entry: WorkLogEntry,
   tracked: TrackedCommands = NO_TRACKED_COMMANDS,
   live = true,
+  title?: string,
 ): WorkStep {
   const kind = stepKind(entry);
   const track = tracked.byCommand.get(entry.id);
@@ -882,11 +894,17 @@ export function stepOf(
   const code = unwrapped === null ? null : commandShown(unwrapped);
   const script = unwrapped === null ? null : commandWhole(unwrapped);
   const look = kind === "look" ? lookedAt(entry) : null;
+  // Mate's own words for the call stand over any title its agent gives it (zcp's "Workflow
+  // orchestration"); without them a running MCP call says its agent's title.
+  const own = kind === "tool" ? ownCallWords(entry, running) : undefined;
   const presented = kind === "tool" && running ? entry.toolPresentation?.title : undefined;
   const described =
-    presented === undefined
-      ? (entry.callInput?.description ?? track?.description ?? null)
-      : `Using ${presented}`;
+    own !== undefined
+      ? null
+      : (title ??
+        (presented === undefined
+          ? (entry.callInput?.description ?? track?.description ?? null)
+          : `Using ${presented}`));
   const ofJob =
     kind === "read" && described === null ? spilledReadPhrase(entry, tracked, running) : null;
   const plainCommand = described === null && code !== null ? commandWords(code, running) : null;

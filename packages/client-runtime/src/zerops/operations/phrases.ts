@@ -11,7 +11,7 @@
  */
 import { unknownSaying, type ProcessStatus } from "../platformStatus.ts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { isSetupHandoverCall } from "@t3tools/shared/changeHandover";
+import { isDraftHandoverCall, isSetupHandoverCall } from "@t3tools/shared/changeHandover";
 import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 
 import type {
@@ -91,38 +91,131 @@ export interface WorkflowActionWords {
   readonly refused: string;
 }
 
+/** An act in its three words: as it runs, once done, and refused. */
+const act = (running: string, done: string, refused: string): WorkflowActionWords => ({
+  running,
+  done,
+  refused,
+});
+
 /**
- * A `zerops_workflow` call by what it does, in the person's words: running, done, and refused.
- * zcp's action names are the agent's (`describe-change`); an action not named here keeps the
- * tool's own words.
+ * A `zerops_workflow` call by what it does, in the person's words: running, done, and refused,
+ * for every action zcp's tool takes. zcp's action names are the agent's (`describe-change`), and
+ * the tool's own title ("Workflow orchestration") is its MCP annotation: neither is a person's
+ * word. An action not named here keeps the tool's own words.
  */
 const WORKFLOW_ACTION_WORDS: Readonly<Record<string, WorkflowActionWords>> = {
-  "open-change": {
-    running: "Opening the Draft",
-    done: "Opened the Draft",
-    refused: "Couldn't open the Draft",
-  },
-  "describe-change": {
-    running: "Describing the Draft",
-    done: "Described the Draft",
-    refused: "Couldn't describe the Draft",
-  },
-  "close-change": {
-    running: "Closing the Draft",
-    done: "Closed the Draft",
-    refused: "Couldn't close the Draft",
-  },
-  status: {
-    running: "Checking where the work stands",
-    done: "Checked where the work stands",
-    refused: "Couldn't check where the work stands",
-  },
-  release: {
-    running: "Handing over the release",
-    done: "Handed over the release",
-    refused: "Couldn't hand over the release",
-  },
+  "open-change": act("Opening the Draft", "Opened the Draft", "Couldn't open the Draft"),
+  "describe-change": act(
+    "Describing the Draft",
+    "Described the Draft",
+    "Couldn't describe the Draft",
+  ),
+  "close-change": act("Closing the Draft", "Closed the Draft", "Couldn't close the Draft"),
+  status: act(
+    "Checking where the work stands",
+    "Checked where the work stands",
+    "Couldn't check where the work stands",
+  ),
+  release: act(
+    "Handing over the release",
+    "Handed over the release",
+    "Couldn't hand over the release",
+  ),
+  "group-recipe": act(
+    "Proposing a setup change",
+    "Proposed a setup change",
+    "Couldn't propose a setup change",
+  ),
+  complete: act("Finishing a step", "Finished a step", "Couldn't finish a step"),
+  skip: act("Skipping a step", "Skipped a step", "Couldn't skip a step"),
+  reset: act("Starting over", "Started over", "Couldn't start over"),
+  iterate: act("Starting another round", "Started another round", "Couldn't start another round"),
+  close: act("Wrapping up the work", "Wrapped up the work", "Couldn't wrap up the work"),
+  resume: act(
+    "Picking the work up again",
+    "Picked the work up again",
+    "Couldn't pick the work up again",
+  ),
+  list: act(
+    "Looking at the work under way",
+    "Looked at the work under way",
+    "Couldn't look at the work under way",
+  ),
+  route: act(
+    "Looking at ways to start",
+    "Looked at ways to start",
+    "Couldn't look at ways to start",
+  ),
+  "close-mode": act(
+    "Choosing how deploys finish",
+    "Chose how deploys finish",
+    "Couldn't choose how deploys finish",
+  ),
+  "git-push-setup": act(
+    "Setting up pushes to Git",
+    "Set up pushes to Git",
+    "Couldn't set up pushes to Git",
+  ),
+  "build-integration": act(
+    "Setting up builds on push",
+    "Set up builds on push",
+    "Couldn't set up builds on push",
+  ),
+  "prod-ops": act("Checking production", "Checked production", "Couldn't check production"),
+  "confirm-production": act(
+    "Confirming production",
+    "Confirmed production",
+    "Couldn't confirm production",
+  ),
+  "adopt-local": act(
+    "Taking over the local project",
+    "Took over the local project",
+    "Couldn't take over the local project",
+  ),
+  "set-default-setup": act(
+    "Choosing the default setup",
+    "Chose the default setup",
+    "Couldn't choose the default setup",
+  ),
+  "record-deploy": act("Recording a deploy", "Recorded a deploy", "Couldn't record a deploy"),
+  "mac-pair": act(
+    "Checking the Mac pairing",
+    "Checked the Mac pairing",
+    "Couldn't check the Mac pairing",
+  ),
 };
+
+/** Moving a part's dev service onto a dev pool: each of its steps (pool-env, retire) says it. */
+const POOL_MOVE_WORDS = act(
+  "Moving a part to a dev pool",
+  "Moved a part to a dev pool",
+  "Couldn't move a part to a dev pool",
+);
+
+/** A workflow's `start`, or a call naming its workflow alone, by the workflow it runs. */
+const WORKFLOW_START_WORDS: Readonly<Record<string, WorkflowActionWords>> = {
+  bootstrap: act(
+    "Starting the project's setup",
+    "Started the project's setup",
+    "Couldn't start the project's setup",
+  ),
+  develop: act("Getting ready to work", "Got ready to work", "Couldn't get ready to work"),
+  export: act("Exporting a service", "Exported a service", "Couldn't export a service"),
+  "launch-production": act(
+    "Preparing production",
+    "Prepared production",
+    "Couldn't prepare production",
+  ),
+  "pool-migrate": POOL_MOVE_WORDS,
+};
+
+/** describe-change with `handover`: the Mate hands its Draft to the person to accept. */
+const HANDOVER_WORDS = act(
+  "Handing over the Draft",
+  "Handed over the Draft",
+  "Couldn't hand over the Draft",
+);
 
 /** A hand-over aimed at the setup repository: a setup change takes none, so nothing is a Draft's. */
 const SETUP_HANDOVER_WORDS: WorkflowActionWords = {
@@ -134,13 +227,21 @@ const SETUP_HANDOVER_WORDS: WorkflowActionWords = {
 /**
  * What a `zerops_workflow` call says by its input's action, or undefined for an action with no
  * words here. An open or describe aimed at the setup repository names the setup change, never a
- * Draft.
+ * Draft; a describe that hands the Draft over says so; a start says the workflow it starts.
  */
 export function workflowActionWords(
   input: Readonly<Record<string, unknown>> | undefined,
 ): WorkflowActionWords | undefined {
   if (isSetupHandoverCall("zerops_workflow", input)) return SETUP_HANDOVER_WORDS;
   const action = input?.action;
+  const workflow = typeof input?.workflow === "string" ? input.workflow : undefined;
+  // Its hand-over, as every reader of a handover asks it: a describe that only notes is no hand-over.
+  if (action === "describe-change" && isDraftHandoverCall("zerops_workflow", input))
+    return HANDOVER_WORDS;
+  if (action === "pool-env" || action === "retire") return POOL_MOVE_WORDS;
+  // A start, or a call naming its workflow alone (export, pool-migrate), says the workflow.
+  if (action === "start" || (action === undefined && workflow !== undefined))
+    return workflow === undefined ? undefined : WORKFLOW_START_WORDS[workflow];
   return typeof action === "string" ? WORKFLOW_ACTION_WORDS[action] : undefined;
 }
 
