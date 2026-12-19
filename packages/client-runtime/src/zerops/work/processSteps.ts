@@ -536,8 +536,11 @@ export interface PieceProcess {
   readonly builder: ProcessMate;
   /** Who accepts it: the task's owner. */
   readonly owner: ProcessPerson;
-  /** `stopped`: its run stopped before it was built. */
-  readonly at: "building" | "stopped" | "review" | "done";
+  /**
+   * `queued`: its builder has not started it (it waits its turn, or goes again after a turn that
+   * broke off); `stopped`: it stopped, or its run did, before it was built.
+   */
+  readonly at: "queued" | "building" | "stopped" | "review" | "done";
   readonly tookMs?: number | undefined;
 }
 
@@ -1734,6 +1737,14 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
       step("build", "stopped", STOPPED_WORD, {
         actor: mateActor(piece.builder),
         time: tookOf(piece.tookMs),
+      }),
+    ];
+  // Not started: its builder is not on it yet, and nothing of it has run.
+  if (piece.at === "queued")
+    return [
+      step("build", "waiting", PROCESS_STEP.build, { actor: mateActor(piece.builder) }),
+      step("review", "waiting", PROCESS_STEP.review, {
+        actor: personActor(piece.owner, reader),
       }),
     ];
   if (piece.at === "building")

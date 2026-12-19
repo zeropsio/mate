@@ -195,9 +195,16 @@ export function leadHandOutsOf(tasks: ReadonlyArray<CrewTask>): ReadonlySet<stri
   return new Set(tasks.flatMap((task) => (task.source === "lead" ? [task.id] : [])));
 }
 
-/** Where a handed piece stands, by its state: built and waiting for the owner, or on its way in. */
+/**
+ * Where a handed piece stands, by its state: waiting for its builder to start it, built and
+ * waiting for the owner, on its way in, or stopped; its builder builds it only while it is on it.
+ */
 function handedAt(state: CrewTask["state"]): PieceProcess["at"] {
   switch (state) {
+    case "queued":
+      return "queued";
+    case "parked":
+      return "stopped";
     case "review":
     case "ready":
     case "waiting-on-you":
@@ -225,7 +232,8 @@ export function handedPieceProcess(input: {
 }): PieceProcess {
   const { task } = input;
   const handed = handedAt(task.state);
-  const at = handed === "building" && input.run?.state === "stopped" ? "stopped" : handed;
+  const stopped = input.run?.state === "stopped";
+  const at = stopped && (handed === "building" || handed === "queued") ? "stopped" : handed;
   const started = task.startedAt === undefined ? Number.NaN : Date.parse(task.startedAt);
   const until =
     at === "building"

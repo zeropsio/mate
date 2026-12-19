@@ -354,6 +354,10 @@ export function HandedPieceCard({
         face={{ tint: builder.tint, shape: builder.shape }}
         words={CREW_PROCESS_WORDS.pieceBuilding(builder.name)}
       />
+    ) : at === "queued" ? (
+      <Text render={<p />} variant="remark">
+        {CREW_PROCESS_WORDS.pieceQueued(builder.name)}
+      </Text>
     ) : at === "stopped" ? (
       <Text render={<p />} variant="remark">
         {STOPPED_WORD}
