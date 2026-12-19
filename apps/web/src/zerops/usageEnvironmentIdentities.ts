@@ -143,7 +143,10 @@ export function usageOwnersStatus(input: {
 export function usageBaselineStatus(input: {
   readonly orgId: string | null;
   readonly navigationOrgId: string | null;
-  readonly navigation: Pick<HqNavigationRead, "read" | "refusal" | "capped" | "updateRequired">;
+  readonly navigation: Pick<
+    HqNavigationRead,
+    "read" | "refusal" | "capped" | "unreachable" | "updateRequired"
+  >;
   readonly placement: { readonly complete: boolean; readonly unavailableReason?: string };
   readonly listing: Shown<unknown>["state"];
 }): UsageOwnersStatus {
@@ -152,7 +155,8 @@ export function usageBaselineStatus(input: {
   if (
     input.placement.unavailableReason !== undefined ||
     input.navigation.refusal !== null ||
-    (input.navigation.capped && (input.navigation.read !== "read" || !input.placement.complete)) ||
+    ((input.navigation.capped || input.navigation.unreachable) &&
+      (input.navigation.read !== "read" || !input.placement.complete)) ||
     input.navigation.updateRequired ||
     input.listing === "failed" ||
     input.listing === "withheld" ||

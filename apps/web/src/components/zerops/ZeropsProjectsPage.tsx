@@ -8,7 +8,7 @@ import { useAddMateDoor, useNewProjectDoor, type AddMateDoor } from "../../zerop
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
-import { placementNotice } from "./projects/placementNotice.logic";
+import { placementWait } from "./projects/placementNotice.logic";
 import { overviewPaints } from "./projects/projectsView.logic";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
@@ -781,6 +781,7 @@ export function ZeropsProjectsContent({
   // An application is drawn only while it has a visible member or a hidden environment.
   const hqStructure = useAtomValue(shownHqListNavigationAtom);
   const placementStatus = useAtomValue(hqPlacementStatusAtom);
+  const placementWaiting = placementWait(placementStatus, hqStructure);
   const { open: sharedBirths } = useSharedBirthState();
   // Whether HQ's structure is known: only then does a Mate it places nowhere have no record.
   const hqKnown = useAtomValue(hqPlacementsAtom) !== null;
@@ -1465,7 +1466,7 @@ export function ZeropsProjectsContent({
   const arrivalSettled =
     signInSettled({
       recordRead: hqOrganization !== null,
-      hqUnavailable: hqStructure.refusal !== null || hqStructure.capped,
+      hq: hqStructure,
     }) &&
     (mineView !== undefined || !candidates.some(hasMate)) &&
     flowGroups.every((entry) => addMateOffer(entry.group.groupId).kind !== "unknown");
@@ -2190,16 +2191,8 @@ export function ZeropsProjectsContent({
             <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />
           ) : undefined
         }
-        placementNotice={placementNotice(
-          placementStatus,
-          hqStructure.capped || placementStatus.reconnecting,
-        )}
-        placementReading={
-          !placementStatus.complete &&
-          placementStatus.unavailableReason === undefined &&
-          !hqStructure.capped &&
-          !placementStatus.reconnecting
-        }
+        placementNotice={placementWaiting.notice}
+        placementReading={placementWaiting.reading}
         // Under a filter, the projects it keeps alone: no container outside them.
         ungrouped={drawnUngrouped}
       />

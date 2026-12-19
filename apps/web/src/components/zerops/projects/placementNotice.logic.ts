@@ -30,3 +30,23 @@ export function placementNotice(
       return notAnswering ? "Projects not loaded yet — trying again" : "Loading your projects…";
   }
 }
+
+/**
+ * The cards' wait on HQ's placement: what they say in place of the count, and whether they stand in
+ * as loading. HQ capped, or failing its first answer past its grace as the menu says it
+ * (`unreachable`), or catching up, ends the stand-in with "trying again" rather than "loading".
+ */
+export function placementWait(
+  status: {
+    readonly complete: boolean;
+    readonly reconnecting: boolean;
+    readonly unavailableReason?: UnavailableReason | undefined;
+  },
+  hq: { readonly capped: boolean; readonly unreachable: boolean },
+): { readonly notice: string | undefined; readonly reading: boolean } {
+  const notAnswering = hq.capped || hq.unreachable || status.reconnecting;
+  return {
+    notice: placementNotice(status, notAnswering),
+    reading: !status.complete && status.unavailableReason === undefined && !notAnswering,
+  };
+}

@@ -65,9 +65,14 @@ export function firstVisit(signIn: ArrivalSignIn | undefined, nowMs: number): bo
  */
 export function signInSettled(input: {
   readonly recordRead: boolean;
-  readonly hqUnavailable: boolean;
+  /** HQ's navigation: refused, capped, or failing its first answer past its grace (`unreachable`). */
+  readonly hq: {
+    readonly refusal: string | null;
+    readonly capped: boolean;
+    readonly unreachable: boolean;
+  };
 }): boolean {
-  return input.recordRead || input.hqUnavailable;
+  return input.recordRead || input.hq.refusal !== null || input.hq.capped || input.hq.unreachable;
 }
 
 /** Whether the welcome is said now: a first visit, to projects someone else started. */
