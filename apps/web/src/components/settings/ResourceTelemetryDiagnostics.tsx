@@ -102,12 +102,20 @@ function formatRate(value: number): string {
   return `${formatBytes(value)}/s`;
 }
 
+/** Two decimals under ten, one from ten on, decided on the rounded figure: never "10.00". */
+function cpuFigure(value: number): string {
+  const figure = value.toFixed(2);
+  return Number(figure) < 10 ? figure : value.toFixed(1);
+}
+
+// Each unit is chosen on the rounded figure, so a value just under a minute or an hour never
+// reads "60.0s" or "60.0m".
 function formatCpuTime(valueMs: number): string {
-  const seconds = valueMs / 1_000;
-  if (seconds < 60) return `${seconds.toFixed(seconds >= 10 ? 1 : 2)}s`;
-  const minutes = seconds / 60;
-  if (minutes < 60) return `${minutes.toFixed(minutes >= 10 ? 1 : 2)}m`;
-  return `${(minutes / 60).toFixed(2)}h`;
+  const seconds = cpuFigure(valueMs / 1_000);
+  if (Number(seconds) < 60) return `${seconds}s`;
+  const minutes = cpuFigure(valueMs / 60_000);
+  if (Number(minutes) < 60) return `${minutes}m`;
+  return `${(valueMs / 3_600_000).toFixed(2)}h`;
 }
 
 // Each unit is chosen on the rounded figure, so a value just under the next unit never reads
