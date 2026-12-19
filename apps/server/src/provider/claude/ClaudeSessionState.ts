@@ -211,10 +211,8 @@ export interface ClaudeSessionContext {
   readonly crewInstructions: string | undefined;
   readonly pendingApprovals: Map<ApprovalRequestId, PendingApproval>;
   readonly pendingUserInputs: Map<ApprovalRequestId, PendingUserInput>;
-  /** Completed turn ids, reported by readThread and trimmed on rollback.
-   * SDK messages are not kept: rollback reads Claude's own history through
-   * turnStartMessageIds, and a long-lived session would otherwise hold every
-   * message it ever produced. */
+  /** Completed turn ids, which readThread reports. SDK messages are not kept: a long-lived
+   * session would otherwise hold every message it ever produced. */
   readonly turns: Array<{ readonly id: TurnId }>;
   /** By `inFlightToolKey`: a block index counts within one response, the parent's or a helper's. */
   readonly inFlightTools: Map<string, ToolInFlight>;

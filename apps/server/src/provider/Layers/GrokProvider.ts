@@ -48,7 +48,6 @@ import { discoverGrokSkills, grokProbeEnvironment } from "../Drivers/GrokSkills.
 
 const GROK_PRESENTATION = {
   displayName: "Grok Build",
-  supportsConversationRollback: false,
   badgeLabel: "Early Access",
   showInteractionModeToggle: false,
 } as const;

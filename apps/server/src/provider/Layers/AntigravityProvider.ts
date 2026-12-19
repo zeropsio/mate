@@ -280,7 +280,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           : "Antigravity is disabled in settings.",
       },
     }),
-    supportsConversationRollback: false,
     workspaceSnapshots: [],
   } satisfies ServerProviderDraft;
   const metadata = yield* SubscriptionRef.make<AntigravityProviderState>({

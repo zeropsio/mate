@@ -211,9 +211,6 @@ export interface CodexSessionRuntimeShape {
   readonly compactThread: Effect.Effect<void, CodexSessionRuntimeError>;
   readonly interruptTurn: (turnId?: TurnId) => Effect.Effect<void, CodexSessionRuntimeError>;
   readonly readThread: Effect.Effect<CodexThreadSnapshot, CodexSessionRuntimeError>;
-  readonly rollbackThread: (
-    numTurns: number,
-  ) => Effect.Effect<CodexThreadSnapshot, CodexSessionRuntimeError>;
   readonly uploadFeedback: (
     reason?: string,
   ) => Effect.Effect<EffectCodexSchema.V2FeedbackUploadResponse, CodexSessionRuntimeError>;
@@ -1362,22 +1359,6 @@ const readCodexThread = Effect.fn("readCodexThread")(function* (
     cursor = page.nextCursor;
   } while (cursor !== null);
   return { threadId, turns };
-});
-
-const rollbackCodexThread = Effect.fn("rollbackCodexThread")(function* (
-  client: CodexHistoryClient,
-  threadId: string,
-  numTurns: number,
-): Effect.fn.Return<CodexThreadSnapshot, CodexErrors.CodexAppServerError> {
-  // Codex replaces history at a turn boundary. It rejects threads that still
-  // use legacy history, which have no rollback API since Codex 0.156.
-  const snapshot = yield* readCodexThread(client, threadId);
-  const retainedCount = Math.max(0, snapshot.turns.length - numTurns);
-  const firstRemoved = snapshot.turns[retainedCount];
-  if (firstRemoved) {
-    yield* client.raw.request("thread/revert", { threadId, beforeTurnId: firstRemoved.id });
-  }
-  return { threadId, turns: snapshot.turns.slice(0, retainedCount) };
 });
 
 export const makeCodexSessionRuntime = (
@@ -2911,16 +2892,6 @@ export const makeCodexSessionRuntime = (
         const providerThreadId = yield* readProviderThreadId;
         return yield* readCodexThread(client, providerThreadId);
       }),
-      rollbackThread: (numTurns) =>
-        Effect.gen(function* () {
-          const providerThreadId = yield* readProviderThreadId;
-          const snapshot = yield* rollbackCodexThread(client, providerThreadId, numTurns);
-          yield* updateSession(sessionRef, {
-            status: "ready",
-            activeTurnId: undefined,
-          });
-          return snapshot;
-        }),
       uploadFeedback: (reason) =>
         Effect.gen(function* () {
           const providerThreadId = yield* readProviderThreadId;

@@ -2317,23 +2317,6 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
         return { threadId, turns: ctx.turns };
       });
 
-    const rollbackThread: GrokAdapterShape["rollbackThread"] = (threadId, numTurns) =>
-      Effect.gen(function* () {
-        yield* requireSession(threadId);
-        if (!Number.isInteger(numTurns) || numTurns < 1) {
-          return yield* new ProviderAdapterValidationError({
-            provider: PROVIDER,
-            operation: "rollbackThread",
-            issue: "numTurns must be an integer >= 1.",
-          });
-        }
-        return yield* new ProviderAdapterRequestError({
-          provider: PROVIDER,
-          method: "thread/rollback",
-          detail: "Grok ACP sessions do not support provider-side rollback yet.",
-        });
-      });
-
     const stopSession: GrokAdapterShape["stopSession"] = (threadId) =>
       withThreadLock(
         threadId,
@@ -2374,7 +2357,6 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
       provider: PROVIDER,
       capabilities: {
         sessionModelSwitch: "in-session",
-        supportsConversationRollback: false,
         // spi/acpThreadProfile.ts: context, crew tools over MCP, the gate on every ask, model.
         threadProfile: { tools: true },
       },
@@ -2383,7 +2365,6 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
       sendTurn,
       interruptTurn,
       readThread,
-      rollbackThread,
       respondToRequest,
       respondToUserInput,
       stopSession,

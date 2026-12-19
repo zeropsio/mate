@@ -1880,7 +1880,6 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
     provider: PROVIDER,
     capabilities: {
       sessionModelSwitch: "in-session",
-      supportsConversationRollback: false,
       // spi/acpThreadProfile.ts: context, crew tools over MCP, the gate on every ask, model. In
       // its default mode agy asks before every Zerops call, offering no "always" (measured, agy
       // 1.5.18).
@@ -1904,14 +1903,6 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       Effect.sync(() => sessions.has(threadId) && !sessions.get(threadId)?.stopped),
     readThread: (threadId) =>
       Effect.map(requireSession(threadId), (context) => ({ threadId, turns: context.turns })),
-    rollbackThread: (_threadId: ThreadId, _numTurns: number) =>
-      Effect.fail(
-        new ProviderAdapterValidationError({
-          provider: PROVIDER,
-          operation: "rollbackThread",
-          issue: "Antigravity does not support conversation rewind. Start a new thread instead.",
-        }),
-      ),
     streamEvents: Stream.fromPubSub(events),
   } satisfies Adapter;
 });

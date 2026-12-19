@@ -419,8 +419,6 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
               new ScriptedError("ProviderUnsupportedError", "no such instance"),
             ) as never);
       },
-      assertConversationRollbackSupported: () => Effect.die("not scripted"),
-      rollbackConversation: () => Effect.die("not scripted"),
       uploadFeedback: () => Effect.die("not scripted"),
     };
 

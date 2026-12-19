@@ -8,8 +8,6 @@
  */
 
 import type {
-  getSessionMessages,
-  forkSession,
   Options as ClaudeQueryOptions,
   PermissionMode,
   SettingSource,
@@ -125,7 +123,6 @@ import { makeClaudeMessages } from "../claude/ClaudeMessages.ts";
 import { makeClaudeSystemMessages } from "../claude/ClaudeSystemMessages.ts";
 import { makeClaudeSessionStream } from "../claude/ClaudeSessionStream.ts";
 import { makeClaudeSessionPermissions } from "../claude/ClaudePermissions.ts";
-import { makeClaudeRollback } from "../claude/ClaudeHistory.ts";
 /** Whether the turn's own call waits on the person: Claude's loop is parked on the answer. */
 const awaitsPerson = (context: ClaudeSessionContext, turnId: TurnId): boolean =>
   [...context.pendingApprovals.values(), ...context.pendingUserInputs.values()].some(
@@ -141,8 +138,6 @@ export interface ClaudeAdapterLiveOptions {
     readonly prompt: AsyncIterable<SDKUserMessage>;
     readonly options: ClaudeQueryOptions;
   }) => ClaudeQueryRuntime;
-  readonly getSessionMessages?: typeof getSessionMessages;
-  readonly forkSession?: typeof forkSession;
   readonly nativeEventLogPath?: string;
   readonly nativeEventLogger?: EventNdjsonLogger;
   readonly modelCatalog?: Effect.Effect<ClaudeModelCatalog>;
@@ -1068,13 +1063,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     },
   );
 
-  const { rollbackThread } = yield* makeClaudeRollback(
-    { resumeCursor, sessionStream },
-    startSession,
-    claudeEnvironment,
-    options,
-  );
-
   const respondToRequest: ClaudeAdapterShape["respondToRequest"] = Effect.fn("respondToRequest")(
     function* (threadId, requestId, decision) {
       const context = yield* requireSession(threadId);
@@ -1168,7 +1156,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     sendTurn,
     interruptTurn,
     readThread,
-    rollbackThread,
     respondToRequest,
     respondToUserInput,
     stopSession,

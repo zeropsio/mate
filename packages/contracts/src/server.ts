@@ -227,7 +227,6 @@ export const ServerProvider = Schema.Struct({
   // meter once its activities load. Clients reserve the meter's space on it.
   reportsContextWindow: Schema.optional(Schema.Boolean),
   requiresNewThreadForModelChange: Schema.optional(Schema.Boolean),
-  supportsConversationRollback: Schema.optional(Schema.Boolean),
   // The driver runs a thread by its thread tool profile (a crewmate's rules,
   // gate and overrides) and, with `tools`, serves the profile's tools to the
   // model. Absent: it never reads one, so no crewmate may run on it.

@@ -14,7 +14,6 @@ import {
   EventId,
   MessageId,
   ModelSelection,
-  NonNegativeInt,
   ProviderInterruptTurnInput,
   ProviderRespondToRequestInput,
   ProviderRespondToUserInputInput,
@@ -89,11 +88,6 @@ interface PendingCompaction {
 
 type ProviderServiceMethod<Name extends keyof ProviderService.ProviderService["Service"]> =
   ProviderService.ProviderService["Service"][Name];
-
-const ProviderRollbackConversationInput = Schema.Struct({
-  threadId: ThreadId,
-  numTurns: NonNegativeInt,
-});
 
 function toValidationError(
   operation: string,
@@ -1424,68 +1418,6 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
   const getInstanceInfo: ProviderServiceMethod<"getInstanceInfo"> = (instanceId) =>
     registry.getInstanceInfo(instanceId);
 
-  const assertConversationRollbackSupported: ProviderServiceMethod<"assertConversationRollbackSupported"> =
-    Effect.fn("assertConversationRollbackSupported")(function* (threadId) {
-      const routed = yield* resolveRoutableSession({
-        threadId,
-        operation: "ProviderService.assertConversationRollbackSupported",
-        allowRecovery: false,
-      });
-      if (routed.adapter.capabilities.supportsConversationRollback === false) {
-        return yield* toValidationError(
-          "ProviderService.assertConversationRollbackSupported",
-          `Provider '${routed.adapter.provider}' does not support conversation rewind.`,
-        );
-      }
-    });
-
-  const rollbackConversation: ProviderServiceMethod<"rollbackConversation"> = Effect.fn(
-    "rollbackConversation",
-  )(function* (rawInput) {
-    const input = yield* decodeInputOrValidationError({
-      operation: "ProviderService.rollbackConversation",
-      schema: ProviderRollbackConversationInput,
-      payload: rawInput,
-    });
-    if (input.numTurns === 0) {
-      return;
-    }
-    let metricProvider = "unknown";
-    return yield* Effect.gen(function* () {
-      yield* assertConversationRollbackSupported(input.threadId);
-      const routed = yield* resolveRoutableSession({
-        threadId: input.threadId,
-        operation: "ProviderService.rollbackConversation",
-        allowRecovery: true,
-      });
-      metricProvider = routed.adapter.provider;
-      yield* Effect.annotateCurrentSpan({
-        "provider.operation": "rollback-conversation",
-        "provider.kind": routed.adapter.provider,
-        "provider.thread_id": input.threadId,
-        "provider.rollback_turns": input.numTurns,
-      });
-      yield* routed.adapter.rollbackThread(routed.threadId, input.numTurns);
-      const session = (yield* routed.adapter.listSessions()).find(
-        (session) => session.threadId === routed.threadId,
-      );
-      if (session) {
-        yield* upsertSessionBinding(
-          { ...session, providerInstanceId: routed.instanceId },
-          input.threadId,
-        );
-      }
-    }).pipe(
-      withMetrics({
-        counter: providerTurnsTotal,
-        outcomeAttributes: () =>
-          providerMetricAttributes(metricProvider, {
-            operation: "rollback",
-          }),
-      }),
-    );
-  });
-
   const uploadFeedback: ProviderServiceMethod<"uploadFeedback"> = Effect.fn("uploadFeedback")(
     function* (rawInput) {
       const input = yield* decodeInputOrValidationError({
@@ -1596,8 +1528,6 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     listSessions,
     getCapabilities,
     getInstanceInfo,
-    assertConversationRollbackSupported,
-    rollbackConversation,
     uploadFeedback,
     eventBarrier: {
       changes: Stream.fromPubSub(barrierChanges),

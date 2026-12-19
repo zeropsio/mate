@@ -38,7 +38,7 @@ export default mergeConfig(
       },
     },
     pack: {
-      entry: ["src/bin.ts", "src/claudeHistoryWorker.ts", "src/attachmentFitWorker.ts"],
+      entry: ["src/bin.ts", "src/attachmentFitWorker.ts"],
       outDir: "dist",
       sourcemap: true,
       // jsonc-parser's main is a UMD wrapper that requires its own files at run

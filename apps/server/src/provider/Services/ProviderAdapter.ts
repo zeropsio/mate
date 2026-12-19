@@ -65,8 +65,6 @@ export interface ProviderAdapterCapabilities {
   /** Starts a resumed turn with no synthetic user prompt. Omitted means the
       adapter needs an explicit continuation instruction. */
   readonly promptlessTurnContinuation?: boolean;
-  /** False when native conversation history cannot be rewound. */
-  readonly supportsConversationRollback?: boolean;
   /**
    * The adapter asks the installed thread tool policy for a thread's
    * profile and runs the thread by it (`spi/threadToolPolicy.ts`). Omitted:
@@ -151,14 +149,6 @@ export interface ProviderAdapterShape<TError> {
    * Read a provider thread snapshot.
    */
   readonly readThread: (threadId: ThreadId) => Effect.Effect<ProviderThreadSnapshot, TError>;
-
-  /**
-   * Roll back a provider thread by N turns.
-   */
-  readonly rollbackThread: (
-    threadId: ThreadId,
-    numTurns: number,
-  ) => Effect.Effect<ProviderThreadSnapshot, TError>;
 
   /**
    * Upload a thread to the provider when the adapter supports feedback.
