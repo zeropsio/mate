@@ -28,6 +28,7 @@ import { superviseLink, type LinkSupervisor } from "../supervisor.ts";
 import { failureWords } from "@t3tools/shared/failureWords";
 import type { LinkKey } from "../model.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
+import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
 
 const denied = Schema.is(EnvironmentAuthorizationError);
 
@@ -110,10 +111,36 @@ interface Entry {
 const SHARED_READ_MS = 1_000;
 const RESTARTED = Symbol("restarted");
 
-export function makeWorkspaceReads(store: AccountStore, wire: WorkspaceWire) {
+export interface WorkspaceReadsOptions {
+  /** The tab as the person sees it: a look at it again reads the Mates' files again. */
+  readonly looks?: PlatformSignals["listen"];
+}
+
+export function makeWorkspaceReads(
+  store: AccountStore,
+  wire: WorkspaceWire,
+  options: WorkspaceReadsOptions = {},
+) {
   let closed = false;
   const active = new Map<string, Entry>();
   const pending = new Set<() => void>();
+  /**
+   * A Mate's files change by hands other than ours (its terminal, its agent) and no push says so:
+   * each demanded listing and file of every Mate is read again by a read begun now, when the
+   * person looks again.
+   */
+  const filesChanged = () => {
+    if (closed) return;
+    for (const entry of active.values()) {
+      if (entry.kind !== "entries" && entry.kind !== "file") continue;
+      if (entry.wake === undefined) entry.wakeAsked = true;
+      else entry.wake();
+    }
+  };
+  const stopLooking =
+    options.looks?.((signal) => {
+      if (signal.type === "looked") filesChanged();
+    }) ?? (() => {});
   const signal = (key: LinkKey | import("../model.ts").ScopeKey, event: StreamEvent) =>
     Effect.map(Clock.currentTimeMillis, (now) =>
       store.dispatch({ kind: "stream", key, now, event }),
@@ -452,6 +479,7 @@ export function makeWorkspaceReads(store: AccountStore, wire: WorkspaceWire) {
     },
     close: () => {
       closed = true;
+      stopLooking();
       for (const check of pending) check();
       for (const held of active.values()) {
         if (held.supervisor) Effect.runSync(held.supervisor.release);

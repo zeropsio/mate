@@ -20,6 +20,7 @@ import { randomUUID } from "../lib/utils";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { workspaceHostAtom } from "../state/workspace";
 import { onAccountLifetimeClose } from "./accountLifetime";
+import { browserPlatformSignals } from "./browserSignals";
 const registryAtom = connectionAtomRuntime.atom(
   Effect.map(EnvironmentRegistry, (registry) => registry),
 );
@@ -28,7 +29,9 @@ export function useAccountWorkspace(store: AccountStore) {
   const connection = Option.getOrUndefined(AsyncResult.value(useAtomValue(registryAtom)));
   useEffect(() => {
     if (connection === undefined) return;
-    const reads = makeWorkspaceReads(store, makeWorkspaceWire(connection));
+    const reads = makeWorkspaceReads(store, makeWorkspaceWire(connection), {
+      looks: browserPlatformSignals.listen,
+    });
     let active = true;
     const vcs = makeVcsReads(store, makeVcsWire(connection));
     const host = {

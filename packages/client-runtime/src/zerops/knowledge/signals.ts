@@ -13,6 +13,10 @@
  * - **Restored**, never coalesced: a return from the back-forward cache, which the browser raises
  *   amid `resume` and `visibilitychange` within one wake's window. It says every socket the page
  *   held is gone, whether or not its wake survived coalescing.
+ * - **Looked**, once per return: the page shown again or the window focused again after it was
+ *   hidden or focus left it, whichever comes first. Focus into a frame of the page and back is
+ *   none. A view showing what others may change meanwhile
+ *   (a Mate's files) reads it again then.
  * - **Sleep** is the two clocks drifting more than 5 s apart between two ticks, or two ticks more
  *   than 5 min apart. A throttled hidden tab ticks about once a minute, on both clocks alike, so
  *   throttling alone never looks like a sleep.
@@ -31,7 +35,11 @@ export interface SignalClocks {
 export type PageEvent =
   | { readonly type: "visibility"; readonly hidden: boolean }
   | { readonly type: "focus" }
-  | { readonly type: "blur" }
+  /**
+   * The window lost focus. `left` says focus left the page; focus moving into a frame of the page
+   * (a preview) blurs the window without leaving it.
+   */
+  | { readonly type: "blur"; readonly left: boolean }
   | { readonly type: "pageshow"; readonly persisted: boolean }
   | { readonly type: "resume" }
   | { readonly type: "online" }
@@ -47,6 +55,8 @@ export type PlatformSignal =
   | { readonly type: "network"; readonly online: boolean }
   /** The page came back from the back-forward cache: every socket it held is gone. */
   | { readonly type: "restored" }
+  /** The person looks at the page again: shown or focused again after being away, once per return. */
+  | { readonly type: "looked" }
   /**
    * The coalesced wake. A visible one fires pending retries now and resets every backoff; a hidden
    * one only re-evaluates deadlines.
@@ -82,6 +92,8 @@ interface WakeState {
   readonly hiddenSince: SignalClocks | null;
   /** Since when the window has been without focus, hidden or not; null while it has it. */
   readonly blurredSince: SignalClocks | null;
+  /** The person has looked at the page since it was last hidden or blurred. */
+  readonly looking: boolean;
   /** The last tick; null before the first. */
   readonly tickedAt: SignalClocks | null;
   /** The last wake of each kind; null before the first. */
@@ -100,6 +112,7 @@ export function initialWakeState(
     online: page.online,
     hiddenSince: page.hidden ? now : null,
     blurredSince: page.hidden ? now : null,
+    looking: !page.hidden,
     tickedAt: null,
     lastWake: { visible: null, hidden: null },
   };
@@ -143,6 +156,8 @@ function withWake(
 
 const unchanged = (state: WakeState): WakeStep => ({ state, signals: [] });
 
+const LOOKED: PlatformSignal = { type: "looked" };
+
 export function wakeStep(state: WakeState, event: PageEvent, now: SignalClocks): WakeStep {
   switch (event.type) {
     case "visibility": {
@@ -155,22 +170,33 @@ export function wakeStep(state: WakeState, event: PageEvent, now: SignalClocks):
             hidden: true,
             hiddenSince: now,
             blurredSince: state.blurredSince ?? now,
+            looking: false,
           },
           signals: [visibility],
         };
       }
-      const shown = { ...state, hidden: false, hiddenSince: null };
+      const shown = { ...state, hidden: false, hiddenSince: null, looking: true };
+      const signals = state.looking ? [visibility] : [visibility, LOOKED];
       return awayLongEnough(state.hiddenSince, now)
-        ? withWake(shown, [visibility], "shown", now)
-        : { state: shown, signals: [visibility] };
+        ? withWake(shown, signals, "shown", now)
+        : { state: shown, signals };
     }
     case "blur":
-      return { state: { ...state, blurredSince: state.blurredSince ?? now }, signals: [] };
+      return {
+        state: {
+          ...state,
+          blurredSince: state.blurredSince ?? now,
+          looking: event.left ? false : state.looking,
+        },
+        signals: [],
+      };
     case "focus": {
-      const focused = { ...state, blurredSince: null };
+      const looked = !state.hidden && !state.looking;
+      const focused = { ...state, blurredSince: null, looking: state.looking || looked };
+      const signals = looked ? [LOOKED] : [];
       return !state.hidden && awayLongEnough(state.blurredSince, now)
-        ? withWake(focused, [], "focus", now)
-        : unchanged(focused);
+        ? withWake(focused, signals, "focus", now)
+        : { state: focused, signals };
     }
     case "pageshow":
       // A restore shows the page, even while it still reports itself hidden.

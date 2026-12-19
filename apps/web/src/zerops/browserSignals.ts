@@ -25,7 +25,9 @@ export const browserPlatformSignals: PlatformSignals = makePlatformSignals({
       hear({ type: "pageshow", persisted: (event as PageTransitionEvent).persisted === true });
     const windowEvents = [
       ["focus", on({ type: "focus" })],
-      ["blur", on({ type: "blur" })],
+      // Chrome moves its focused frame before the window's blur: focus gone into a frame of this
+      // page (a preview) still reads as this document's.
+      ["blur", () => hear({ type: "blur", left: !page.hasFocus() })],
       ["online", on({ type: "online" })],
       ["offline", on({ type: "offline" })],
       ["pageshow", onPageShow],

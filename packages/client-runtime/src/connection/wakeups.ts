@@ -28,6 +28,7 @@ export function connectionWakeupForSignal(signal: PlatformSignal): ConnectionWak
     case "visibility":
       return signal.hidden ? null : "application-visible";
     case "network":
+    case "looked":
       return null;
   }
 }

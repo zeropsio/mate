@@ -1158,6 +1158,8 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
           case "restored":
             // The account hears a restore through the visible wake that comes with it.
             return;
+          case "looked":
+            return;
         }
       },
       request: (key) => {

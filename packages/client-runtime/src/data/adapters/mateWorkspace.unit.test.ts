@@ -383,3 +383,60 @@ it("AD-MCPREADONCE: Three views of one conversation's MCP servers that each read
     registry.dispose();
   }
 });
+
+/** Counts each workspace read the Mates answer, by kind and target. */
+function countingWire() {
+  const counts = new Map<string, number>();
+  const wire = {
+    read: (kind: string, target: { environmentId: string; input: unknown }) => {
+      const key = JSON.stringify([kind, target.environmentId, target.input]);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (kind === "entries") return Effect.succeed({ entries: [], truncated: false });
+      if (kind === "file") return Effect.succeed(value("text"));
+      return Effect.succeed({ reachable: true, remote: "origin", refCount: 1, detail: null });
+    },
+  } as unknown as WorkspaceWire;
+  const count = (kind: string, target: { environmentId: string; input: unknown }) =>
+    counts.get(JSON.stringify([kind, target.environmentId, target.input])) ?? 0;
+  return { wire, count };
+}
+
+// witness: packages/client-runtime/src/data/adapters/mateWorkspace.ts | if (signal.type === "looked") filesChanged(); → if (signal.type === "restored") filesChanged();
+it("AD-FILESLOOK: The person looking at the tab again reads each open Files listing and file again, and no other workspace read; breaks: a file deleted in the Mate's terminal stays listed and open after the person comes back to the tab", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const { wire, count } = countingWire();
+  let hear: (signal: { readonly type: "looked" }) => void = () => {};
+  const reads = makeWorkspaceReads(store, wire, {
+    looks: (listener) => {
+      hear = listener;
+      return () => {};
+    },
+  });
+  const probe = { environmentId: file.environmentId, input: { cwd: "/repo" } };
+  const listing = { environmentId: file.environmentId, input: { cwd: "/repo" } };
+  // Read again last, after every read a look wakes has answered.
+  const marker = {
+    environmentId: file.environmentId,
+    input: { url: "https://example.com", origin: "https://example.com" },
+  };
+  const releases = [
+    reads.demand("gitRemote", probe),
+    reads.demand("file", file),
+    reads.demand("entries", listing),
+    reads.demand("frameCheck", marker),
+  ];
+  try {
+    await waitFor(store, () => count("frameCheck", marker) === 1);
+    hear({ type: "looked" });
+    reads.again("frameCheck", marker);
+    await waitFor(store, () => count("frameCheck", marker) === 2);
+    expect([count("file", file), count("entries", listing), count("gitRemote", probe)]).toEqual([
+      2, 2, 1,
+    ]);
+  } finally {
+    for (const release of releases) release();
+    reads.close();
+    registry.dispose();
+  }
+});
