@@ -7,6 +7,7 @@
  * `docs/spec-mate.md` §2.8e, *The runs value*: a `main` run is `failed` while its newest deploy
  * failed), as each is checked and tried against it.
  */
+import { countWords } from "@t3tools/shared/listWords";
 import { runsMainSince, type HqRun } from "@t3tools/shared/hqChanges";
 
 import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
@@ -117,8 +118,7 @@ export const MAIN_PREVIEW_WORDS = {
   current: "Up to date",
   behind: "Behind main",
   /** Behind main with the merged changes it lacks (`mainPreviewBehindBy`). */
-  behindBy: (count: number) =>
-    `Behind main · ${String(count)} ${count === 1 ? "change" : "changes"} since`,
+  behindBy: (count: number) => `Behind main · ${countWords(count, "change")} since`,
   update: "Update",
   updating: "Updating",
   /** Nothing merged yet, so nothing of it runs. */
