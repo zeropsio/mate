@@ -16,9 +16,9 @@
  * read from the service's own variables (`MATE_HQ_URL`, `zeropsSubdomain`). The cache directory
  * (default `$XDG_CACHE_HOME/mate-web-deploy`, else `~/.cache/mate-web-deploy`) keeps what Zerops'
  * build cache keeps: the pnpm store the install names (`build/pnpm-store`), the base layer's
- * home (pnpm itself) and the setup's `cache` paths (node_modules, and in it the React Compiler's
- * cache), moved out of one build's checkout and into the next one's, as Zerops does; the checkout
- * has one path there, as a Zerops build's has. It also keeps the built files per commit and build variables, so the same
+ * home (pnpm itself) and the setup's other `cache` paths (the React Compiler's cache), moved out of
+ * one build's checkout and into the next one's, as Zerops does; the checkout has one path there, as a
+ * Zerops build's has. It also keeps the built files per commit and build variables, so the same
  * commit for the same service is deployed again without a build. The last stdout line is
  * `DEPLOYED <sha> <app version id>`; any failure exits 1 naming its step.
  */

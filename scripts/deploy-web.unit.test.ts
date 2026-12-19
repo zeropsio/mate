@@ -69,43 +69,34 @@ it("GA60: A test target's web deploy sends the files from where the build leaves
 });
 
 // witness: scripts/deploy-web.ts | NodeFS.renameSync(NodePath.join(taken, entry), NodePath.join(root, entry)); → NodeFS.rmSync(NodePath.join(taken, entry), { recursive: true });
-it("GA-CACHE: A test target's web build starts from the setup's cache paths the last build left, as a Zerops build does, the pnpm store's symlink left in place; breaks: each web deploy installs node_modules and compiles every React file again (33-46 s)", () => {
+it("GA-CACHE: A test target's web build starts from the setup's cache paths the last build left, as a Zerops build does, the pnpm store's symlink left in place; breaks: each web deploy compiles every React file again", () => {
   const cache = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "deploy-web-test-"));
   const kept = NodePath.join(cache, "kept");
-  const patterns = ["build/pnpm-store", "node_modules", "apps/*/node_modules"];
+  const patterns = ["build/pnpm-store", "build/react-compiler"];
   const write = (root: string, file: string) => {
     NodeFS.mkdirSync(NodePath.dirname(NodePath.join(root, file)), { recursive: true });
     NodeFS.writeFileSync(NodePath.join(root, file), file);
   };
   try {
     const first = NodePath.join(cache, "first");
-    write(first, "node_modules/.cache/react-compiler/entry");
-    write(first, "apps/web/node_modules/dep/index.js");
+    write(first, "build/react-compiler/entry");
     write(first, "apps/web/src/main.ts");
     NodeFS.mkdirSync(NodePath.join(cache, "store"));
-    NodeFS.mkdirSync(NodePath.join(first, "build"));
+    NodeFS.mkdirSync(NodePath.join(first, "build"), { recursive: true });
     NodeFS.symlinkSync(NodePath.join(cache, "store"), NodePath.join(first, "build/pnpm-store"));
     keepCache(first, kept, patterns);
-    expect(NodeFS.existsSync(NodePath.join(first, "node_modules"))).toBe(false);
+    expect(NodeFS.existsSync(NodePath.join(first, "build/react-compiler"))).toBe(false);
     expect(NodeFS.existsSync(NodePath.join(first, "apps/web/src/main.ts"))).toBe(true);
     expect(NodeFS.lstatSync(NodePath.join(first, "build/pnpm-store")).isSymbolicLink()).toBe(true);
 
     const second = NodePath.join(cache, "second");
     write(second, "apps/web/src/main.ts");
     restoreCache(second, kept, patterns);
-    expect(
-      NodeFS.existsSync(NodePath.join(second, "node_modules/.cache/react-compiler/entry")),
-    ).toBe(true);
-    expect(
-      NodeFS.readFileSync(
-        NodePath.join(second, "node_modules/.cache/react-compiler/entry"),
-        "utf8",
-      ),
-    ).toBe("node_modules/.cache/react-compiler/entry");
-    expect(NodeFS.existsSync(NodePath.join(second, "apps/web/node_modules/dep/index.js"))).toBe(
-      true,
+    expect(NodeFS.existsSync(NodePath.join(second, "build/react-compiler/entry"))).toBe(true);
+    expect(NodeFS.readFileSync(NodePath.join(second, "build/react-compiler/entry"), "utf8")).toBe(
+      "build/react-compiler/entry",
     );
-    expect(NodeFS.existsSync(NodePath.join(second, "build"))).toBe(false);
+    expect(NodeFS.existsSync(NodePath.join(second, "build/pnpm-store"))).toBe(false);
     expect(NodeFS.existsSync(kept)).toBe(false);
 
     const third = NodePath.join(cache, "third");

@@ -20,11 +20,13 @@ zerops:
         # The design harness's pass of a `beside` build, a process of its own after the app's
         # (`MATE_BUILD_WORKERS` below); it does nothing in a setup that builds no harness beside.
         - &web-harness 'pnpm_config_verify_deps_before_run=false "$HOME/.local/bin/pnpm" --filter @t3tools/web build:harness'
+      # The pnpm store and the React Compiler's cache, never a node_modules: pnpm (11.10) installing
+      # a patchedDependencies entry over a node_modules that already holds the package unpatched
+      # makes the patched copy from it without applying the patch. A fresh node_modules applies
+      # every patch, so each build links its own from the store.
       cache:
         - build/pnpm-store
-        - node_modules
-        - apps/*/node_modules
-        - packages/*/node_modules
+        - build/react-compiler
       # `~` shortens the deployed path: apps/web/dist lands at /var/www/dist.
       deployFiles:
         - apps/web/~dist
@@ -41,9 +43,8 @@ zerops:
         # build ships none: nothing reads them, and the Mate's own artifact carries none either.
         T3CODE_WEB_SOURCEMAP: "false"
         # Each pass compiles only the files the React Compiler's per-file cache lacks
-        # (`apps/web/scripts/reactCompilerCache.ts`): about 95 s of each pass otherwise. It lives in
-        # the cached node_modules, which the build can write into.
-        MATE_REACT_COMPILER_CACHE: node_modules/.cache/react-compiler
+        # (`apps/web/scripts/reactCompilerCache.ts`): about 95 s of each pass otherwise.
+        MATE_REACT_COMPILER_CACHE: build/react-compiler
     run:
       base: alpine/static@1.0
       routing:
