@@ -32,6 +32,7 @@ import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
+import { useGithubVisibility } from "~/zerops/useGithubVisibility";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { OriginAskCard } from "./OriginAskCard";
@@ -105,6 +106,7 @@ function AskCard({
   const follow = appId === null ? undefined : target.actions?.follow;
   // The apps are read while the GitHub way can still be picked.
   const github = useGitMirrorApps(!watching && ask.state === "open");
+  const visibility = useGithubVisibility(ask.url, !watching && ask.state === "open");
   const session = useZeropsSession();
   const admin = useOrgOffers()("origin_remote").kind === "allowed";
   const navigate = useNavigate();
@@ -218,6 +220,7 @@ function AskCard({
       }
       mateName={mate?.name ?? "Your Mate"}
       onAnswer={onAnswer}
+      visibility={visibility}
       state={originAskState({
         state: ask.state,
         pending,

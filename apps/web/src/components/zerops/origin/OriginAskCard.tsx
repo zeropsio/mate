@@ -15,7 +15,12 @@ import { Button } from "../../ui/button";
 import { Dialog, DialogPopup } from "../../ui/dialog";
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { OriginGithubSheet, type OriginGithubProps } from "./OriginGithubSheet";
-import { type OriginAskSaid, originAddress, originAskQuestion } from "./originAsk.logic";
+import {
+  type GithubVisibility,
+  type OriginAskSaid,
+  originAskDetails,
+  originAskQuestion,
+} from "./originAsk.logic";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
 
@@ -31,9 +36,18 @@ export interface OriginAskCardProps {
   readonly github: OriginGithubProps | undefined;
   /** Tells the engine the pick; `null` once it took it, else why not. */
   readonly onAnswer: (outcome: OriginAskSaid) => Promise<string | null>;
+  /** Whether GitHub shows the repository to anyone: a private one is given access on GitHub. */
+  readonly visibility?: GithubVisibility | undefined;
 }
 
-export function OriginAskCard({ ask, state, mateName, github, onAnswer }: OriginAskCardProps) {
+export function OriginAskCard({
+  ask,
+  state,
+  mateName,
+  github,
+  onAnswer,
+  visibility = "unknown",
+}: OriginAskCardProps) {
   const [sheet, setSheet] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const answer = async (outcome: OriginAskSaid) => {
@@ -41,7 +55,6 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
     setRefusal(await onAnswer(outcome));
   };
   const repository = githubName(ask.url);
-  const address = originAddress(ask.url);
   const waiting = state.kind === "waiting";
   const inMate = { label: "Keep the code in Mate", onPress: () => void answer("declined") };
 
@@ -80,11 +93,9 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
           }
           // What each choice means, one press away while it waits.
           details={
-            waiting ? (
+            waiting && visibility !== "hidden" ? (
               <Text render={<p />} variant="description">
-                {repository === null
-                  ? `${address} isn't on GitHub, so ${mateName} keeps the code in Mate and only reads from it.`
-                  : `On GitHub, ${mateName} pushes its branches there and its changes open there for review. In Mate, it keeps the code here and only reads from GitHub.`}
+                {originAskDetails({ url: ask.url, mateName, visibility })}
               </Text>
             ) : undefined
           }
@@ -94,6 +105,11 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
           where={{ scope: "mate", detail: null }}
           why={ask.reason === null ? null : { who: mateName, words: ask.reason }}
         >
+          {waiting && visibility === "hidden" ? (
+            <Text data-origin-private="" render={<p />} variant="description">
+              {originAskDetails({ url: ask.url, mateName, visibility })}
+            </Text>
+          ) : null}
           {refusal === null ? null : <Refusal words={refusal} />}
         </AskCard>
       </div>

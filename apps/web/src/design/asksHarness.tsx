@@ -825,6 +825,7 @@ function Reveal() {
 
 const CHOOSE_STATES = [
   ["open", "Needs you"],
+  ["private", "Needs you: a private repository"],
   ["pending", "Working"],
   ["copying", "Bringing the code in"],
   ["paused", "Paused: mains differ"],
@@ -866,9 +867,14 @@ function Choose() {
         }}
         mateName={MATE}
         onAnswer={async () => null}
+        visibility={state === "private" ? "hidden" : "public"}
         state={originAskState({
           state:
-            state === "pending" || state === "copying" || state === "paused" || state === "refused"
+            state === "pending" ||
+            state === "copying" ||
+            state === "paused" ||
+            state === "refused" ||
+            state === "private"
               ? "open"
               : state,
           pending: state === "pending" ? "declined" : null,
