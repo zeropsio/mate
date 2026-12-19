@@ -25,11 +25,15 @@ interface ProviderSnapshotState {
 
 /**
  * A kept answer a restart may serve without asking the agent again: one whose cause lives in the
- * agent's files (an installed, signed-in agent, or one signed out). A warning or an error can come
- * from the probe itself (a timeout on a busy host) and is asked again.
+ * agent's files (an installed, signed-in agent with its models, or one signed out). A warning or an
+ * error can come from the probe itself (a timeout on a busy host), and a ready answer that lists no
+ * models from a model list that failed to load (Antigravity's catalog read): each is asked again.
  */
 function keptAnswerStands(kept: ServerProvider): boolean {
-  return kept.status === "ready" || (kept.installed && kept.auth.status === "unauthenticated");
+  return (
+    (kept.status === "ready" && kept.models.length > 0) ||
+    (kept.installed && kept.auth.status === "unauthenticated")
+  );
 }
 
 function withUsageLimits(

@@ -319,7 +319,7 @@ const antigravityAnswer: ServerProvider = {
   status: "ready",
   auth: { status: "authenticated" },
   checkedAt: "2026-12-11T00:00:00Z",
-  models: [],
+  models: [{ slug: "gemini-4-neon", name: "Gemini Neon", isCustom: false, capabilities: null }],
   slashCommands: [],
   skills: [],
 };
@@ -333,7 +333,9 @@ const claudeAnswer: ServerProvider = {
   status: "ready",
   auth: { status: "authenticated" },
   checkedAt: "2026-12-11T00:00:00Z",
-  models: [],
+  models: [
+    { slug: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", isCustom: false, capabilities: null },
+  ],
   slashCommands: [],
   skills: [],
 };
@@ -504,6 +506,67 @@ it.effect(
         assert.deepStrictEqual(answered, Option.some("answered"));
         assert.equal(yield* Ref.get(probes), 0);
         assert.equal((yield* antigravity.snapshot.getSnapshot).version, "1.5.12");
+      }).pipe(
+        Effect.provide(
+          BackgroundPolicy.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                ServerCommandReadiness.layer,
+                ServerSettingsService.layerTest(),
+                NodeServices.layer,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+);
+
+// witness: apps/server/src/provider/makeManagedServerProvider.ts |     (kept.status === "ready" && kept.models.length > 0) || →     kept.status === "ready" ||
+it.effect(
+  "BT-KEPTNOMODELS: A restart asks Antigravity again, and reads its models, when its kept answer is signed in but lists no models, though agy and its token file are unchanged; breaks: an Antigravity whose model list once failed to load keeps an empty model picker through every restart until someone presses Check again",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fileSystem.makeTempDirectoryScoped();
+        for (const name of ["antigravity-oauth-token", "agy"]) {
+          yield* fileSystem.writeFileString(path.join(home, name), "{}");
+          yield* fileSystem.utimes(path.join(home, name), 1_000, 1_000);
+        }
+        const files = yield* watchProviderFiles({
+          binaryPath: path.join(home, "agy"),
+          environment: {},
+          credentialFiles: () => [path.join(home, "antigravity-oauth-token")],
+        });
+        const probes = yield* Ref.make(0);
+        const catalogReads = yield* Ref.make(0);
+        const readiness = yield* ServerCommandReadiness;
+        const antigravity = yield* makeAntigravityProvider(antigravitySettings, {
+          stampIdentity: (draft) => Effect.succeed({ ...antigravityAnswer, ...draft }),
+          probe: Ref.update(probes, (count) => count + 1).pipe(
+            Effect.as({ _tag: "Installed", version: "2.0.0", auth: "authenticated" } as const),
+          ),
+          fetchCatalog: Ref.update(catalogReads, (count) => count + 1),
+          files,
+        });
+        // Checked after the files were written.
+        yield* (
+          antigravity.snapshot.keep?.({
+            ...antigravityAnswer,
+            models: [],
+            checkedAt: "1970-01-01T00:33:20.000Z",
+          }) ?? Effect.die("no kept answer offered")
+        );
+
+        yield* readiness.complete;
+        const answered = yield* antigravity.snapshot.probeChanges.pipe(
+          Stream.filter((state) => state !== "pending"),
+          Stream.runHead,
+        );
+        assert.deepStrictEqual(answered, Option.some("answered"));
+        assert.deepStrictEqual([yield* Ref.get(probes), yield* Ref.get(catalogReads)], [1, 1]);
       }).pipe(
         Effect.provide(
           BackgroundPolicy.layer.pipe(
