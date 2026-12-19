@@ -2,7 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { createRef, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { projectEnvironment } from "~/state/projects";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import { confirmProjectFileQueryData, getProjectFileDraft } from "./projectFilesQueryState";
@@ -37,7 +37,8 @@ export function useFileSaveCoordinator({
   /** The file's draft: the newest contents any surface on it typed and has not yet written. */
   readonly draftContents: () => string | null;
 } {
-  const writeFile = useAtomCommand(projectEnvironment.writeFile);
+  // A save holds its Mate connected until it lands, the editor closed or not.
+  const writeFile = useMateCommand(projectEnvironment.writeFile);
   // Read when a save is due, the editor's close included, so it is always the latest answer.
   const goneRef = useRef(gone);
   useLayoutEffect(() => {
