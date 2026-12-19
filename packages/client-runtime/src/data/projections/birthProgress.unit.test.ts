@@ -47,10 +47,16 @@ const decodeBirths = Schema.decodeUnknownSync(
     ),
   }),
 );
-/** What HQ's recorded delivery offers on the birth it shows; nothing once the birth ended. */
-const answeredOffers = (name: string): ReadonlyArray<HqBirthOffer> =>
-  recorded("scope-values", `mate-hq/navigation.birth.${name}`)
-    .values.filter((v) => v.key.startsWith("app:"))
+/**
+ * What HQ's recorded delivery offers on the birth it shows; nothing once the birth ended. HQ sends a
+ * birth's offers in the navigation's reset and its end in the values that follow.
+ */
+const answeredOffers = (
+  name: string,
+  frame: "scope-reset" | "scope-values" = "scope-reset",
+): ReadonlyArray<HqBirthOffer> =>
+  recorded(frame, `mate-hq/navigation.birth.${name}`)
+    .values.filter((v) => v.key.startsWith("structure:"))
     .flatMap((v) => decodeBirths(v.value).births)
     .flatMap((b) => b.offers);
 
@@ -63,11 +69,9 @@ it("PJ135: A birth offers Continue, Delete or its project's deletion only where 
     { offers: ["continue"], person: nobody, offered: ["continue"] },
     { offers: ["end"], person: nobody, offered: ["end"] },
     { offers: [], person: everyone, offered: [] },
-    {
-      offers: answeredOffers("running"),
-      person: { addMate: true, editRecord: false },
-      offered: ["delete"],
-    },
+    { offers: ["delete"], person: { addMate: true, editRecord: false }, offered: ["delete"] },
+    // A running birth HQ gives no offer: nothing to press while it runs.
+    { offers: answeredOffers("running"), person: everyone, offered: [] },
     { offers: ["delete"], person: { addMate: false, editRecord: true }, offered: [] },
     {
       offers: ["delete_project"],
@@ -77,7 +81,7 @@ it("PJ135: A birth offers Continue, Delete or its project's deletion only where 
     { offers: ["delete_project"], person: { addMate: true, editRecord: false }, offered: [] },
     // A bound birth HQ gives no offer (its create in flight, its deletion running) offers its
     // maker no Delete.
-    { offers: answeredOffers("ended"), person: everyone, offered: [] },
+    { offers: answeredOffers("ended", "scope-values"), person: everyone, offered: [] },
     // A waiting bound birth: its maker continues it, and deletes its project only with the right.
     {
       offers: answeredOffers("waiting-token-expired"),

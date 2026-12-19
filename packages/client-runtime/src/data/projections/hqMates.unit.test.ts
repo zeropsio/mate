@@ -69,15 +69,12 @@ it("PJ41: A generic refusal or a transient error from HQ does not claim who owns
   }
 });
 
-/**
- * The births HQ's recorded navigation shows on its application, read as the web reads them. The
- * recording is older than `structure:<appId>` and holds them on `app:<appId>`, the same fields.
- */
+/** The births HQ's recorded navigation reset shows on its applications' structures, read as the web reads them. */
 const recordedBirths = () =>
-  recorded("scope-values", "mate-hq/navigation.birth.link-refused")
-    .values.filter((v) => v.key.startsWith("app:"))
+  recorded("scope-reset", "mate-hq/navigation.birth.link-refused")
+    .values.filter((v) => v.key.startsWith("structure:"))
     .flatMap(
-      (v) => hqStructureFamily.hq!.decode(v.value, v.key.slice("app:".length))?.births ?? [],
+      (v) => hqStructureFamily.hq!.decode(v.value, v.key.slice("structure:".length))?.births ?? [],
     );
 
 // witness: packages/client-runtime/src/data/projections/hqMates.ts | if (birth.projectId === projectId) births.push(birth); → births.push(birth);
@@ -96,7 +93,7 @@ it("PJ154: A new Mate's refused link is what HQ put on its own project's open bi
   const refusalOf = (projectId: string) =>
     registry.get(store.data.project(hqMateLinkRefusal, key(projectId)));
   expect([refused.projectId!, "quiet", "other"].map(refusalOf)).toEqual([
-    { code: "key_refused", at: "v14" },
+    { code: "key_refused", at: "v73" },
     null,
     null,
   ]);

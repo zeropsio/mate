@@ -15,10 +15,16 @@ const listed = (
 const decodeApplication = Schema.decodeUnknownSync(
   Schema.Struct({ operation: Schema.optionalKey(HqOperation) }),
 );
-/** The operation HQ's recorded delivery shows on its application; none once it ended. */
-const answered = (name: string): HqOperation | undefined => {
-  const applications = recorded("scope-values", `mate-hq/navigation.${name}`)
-    .values.filter((v) => v.key.startsWith("app:"))
+/**
+ * The operation HQ's recorded delivery shows on its application's structure; none once it ended.
+ * The app-rename recordings are older than `structure:<appId>` and hold it on `app:<appId>`.
+ */
+const answered = (
+  name: string,
+  frame: "scope-reset" | "scope-values" = "scope-reset",
+): HqOperation | undefined => {
+  const applications = recorded(frame, `mate-hq/navigation.${name}`)
+    .values.filter((v) => v.key.startsWith("structure:") || v.key.startsWith("app:"))
     .map((v) => decodeApplication(v.value).operation);
   return applications.find((operation) => operation !== undefined);
 };
@@ -61,8 +67,8 @@ it("PJ131: An application's environment, deploy-key, rename and Put it live oper
     [listed("deploy_key", "retire_requested"), "deploy_key", "going"],
     [listed("put_live", "release_requested"), "put_live", "going"],
     [listed("put_live", "release_requested", { needs: "release_review" }), "put_live", "needs"],
-    [answered("app-rename.running"), "app_rename", "going"],
-    [answered("app-rename.ended"), "app_rename", "none"],
+    [answered("app-rename.running", "scope-values"), "app_rename", "going"],
+    [answered("app-rename.ended", "scope-values"), "app_rename", "none"],
     [
       listed("environment", "accepted", {
         failure: failure("token_expired"),

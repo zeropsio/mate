@@ -12,14 +12,14 @@
       "It writes the public form: booleans, nulls and the kept paths of its answer entry stay as HQ sent them, among them a Mate summary's closed words (its presence, its sections' states and kinds) and a release offer's gate and releaser code while it is a code; every other string becomes v1, v2, … and every other number 1, 2, … in the order HQ sent them, the same value the same placeholder in the file; a delivery's key keeps its kind before the first colon and its id becomes that id's placeholder, the keys of id-keyed objects are replaced as values, every other object key stays, and a replaced value is replaced inside kept URLs; it refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host, the Zerops app domain, or the temporary template's id.",
       "It ends both sessions with DELETE /api/session before writing, and writes every answer or none; copy the files to recordings/answers/."
     ],
-    "recordedAt": "2026-12-11T13:45:16Z"
+    "recordedAt": "2026-12-19T01:14:30Z"
   },
   "value": {
     "type": "scope-reset",
     "scope": {
       "kind": "navigation"
     },
-    "commitCursor": "171582",
+    "commitCursor": "1227794",
     "values": [
       {
         "key": "org",
@@ -54,76 +54,21 @@
       {
         "key": "app:v3",
         "value": {
-          "draftMode": {
-            "value": "v4",
-            "choices": [
-              {
-                "mode": "v4",
-                "may": true
-              },
-              {
-                "mode": "v5",
-                "may": false,
-                "reason": "v6"
-              },
-              {
-                "mode": "v7",
-                "may": false,
-                "reason": "v6"
-              },
-              {
-                "mode": "v8",
-                "may": false,
-                "reason": "v6"
-              }
-            ],
-            "waiting": 1,
-            "hint": true
-          },
-          "automaticSteps": {
-            "value": "v9",
-            "setBy": "v10",
-            "setAt": "v11",
-            "may": false
-          },
-          "newWorkStart": {
-            "value": "v12"
-          },
           "asks": {},
-          "births": [],
           "changes": [],
-          "contents": {
-            "empty": false,
-            "deletingProjectIds": []
-          },
-          "createdAt": "v13",
           "environments": [],
           "id": "v3",
           "intake": null,
-          "mates": [
-            {
-              "key": "v14",
-              "projectId": "v14",
-              "automated": false,
-              "coming": false,
-              "bornAt": "v15"
-            }
-          ],
-          "mergers": {
-            "people": [
-              "v16"
-            ],
-            "setBy": "v10",
-            "setAt": "v17"
-          },
-          "name": "v18",
+          "name": "v4",
           "problems": null,
-          "projectIds": [
-            "v14"
-          ],
+          "putLive": {
+            "allow": false,
+            "reason": "v5",
+            "code": "not_app_merger"
+          },
           "releaseOffer": {
             "head": null,
-            "suggestion": "v19",
+            "suggestion": "v6",
             "summary": {
               "subjects": [],
               "total": 0,
@@ -133,53 +78,53 @@
             },
             "gate": {
               "allow": false,
-              "reason": "v20",
+              "reason": "v7",
               "code": "first-setup"
             },
             "releaser": {
               "allow": false,
-              "reason": "v20",
+              "reason": "v7",
               "code": "first-setup"
             },
             "releasers": [],
             "inFlight": null,
-            "parts": [],
+            "repos": [],
             "asked": null,
             "fromRoot": false
           },
           "rollouts": [
             {
-              "id": "v21",
+              "id": "v8",
               "note": null,
               "planned": true
             },
             {
-              "id": "v22",
+              "id": "v9",
               "note": null,
               "planned": true
             },
             {
-              "id": "v23",
+              "id": "v10",
               "note": null,
               "planned": true
             },
             {
-              "id": "v24",
+              "id": "v11",
               "note": null,
               "planned": true
             },
             {
-              "id": "v25",
+              "id": "v12",
               "note": null,
               "planned": true
             },
             {
-              "id": "v26",
+              "id": "v13",
               "note": null,
               "planned": true
             },
             {
-              "id": "v27",
+              "id": "v14",
               "note": null,
               "planned": true
             }
@@ -187,28 +132,79 @@
         }
       },
       {
-        "key": "project:v14",
+        "key": "structure:v3",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": false
+          },
+          "id": "v3",
+          "createdAt": "v15",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [
+            "v16"
+          ],
+          "mates": [
+            {
+              "key": "v16",
+              "projectId": "v16",
+              "automated": false,
+              "coming": false,
+              "bornAt": "v17"
+            }
+          ],
+          "births": [],
+          "newWorkStart": {
+            "value": "v18"
+          },
+          "mergers": {
+            "people": [
+              "v19"
+            ],
+            "setBy": "v20",
+            "setAt": "v21"
+          }
+        }
+      },
+      {
+        "key": "project:v16",
         "value": {
           "appId": "v3",
           "kind": "mate",
           "mate": {
-            "face": "v28",
-            "madeBy": "v10",
+            "face": "v22",
+            "madeBy": "v20",
             "standupRequestedBy": null,
-            "serviceId": "v29",
-            "bornAt": "v15",
-            "state": "v30",
+            "serviceId": "v23",
+            "bornAt": "v17",
+            "stage": {
+              "may": [],
+              "repos": [
+                {
+                  "repo": "v24",
+                  "behind": false,
+                  "target": "51d6029e2b0c1c776ed7f9e68d795138d7e55ea0"
+                }
+              ],
+              "setAt": null,
+              "setBy": null,
+              "follows": true
+            },
+            "state": "v26",
             "work": {
-              "key": "v31",
-              "state": "v32",
+              "key": "v27",
+              "state": "v28",
               "standing": {
                 "draft": null,
                 "change": {
-                  "kind": "v32",
-                  "reason": "v33"
+                  "kind": "v28",
+                  "reason": "v29"
                 }
               },
-              "title": "v34",
+              "title": "v30",
               "liveTag": null,
               "busy": [],
               "failed": []
@@ -218,21 +214,21 @@
               "checked": []
             }
           },
-          "name": "v35",
+          "name": "v31",
           "person": {
             "chiefProjectId": "v2",
             "entry": "operates",
             "mine": true,
-            "ownerUserId": "v36",
-            "role": "v37",
+            "ownerUserId": "v32",
+            "role": "v33",
             "unseen": null,
             "waitsOnViewer": false
           },
-          "projectId": "v14"
+          "projectId": "v16"
         }
       },
       {
-        "key": "mate:v14",
+        "key": "mate:v16",
         "value": {
           "identity": {},
           "main": null,
@@ -247,7 +243,7 @@
           "logins": {},
           "presence": {
             "online": false,
-            "since": "v38",
+            "since": "v34",
             "overview": "stored"
           },
           "health": null,
@@ -264,21 +260,21 @@
           "appId": null,
           "kind": "mate",
           "mate": {
-            "face": "v39",
-            "madeBy": "v10",
+            "face": "v35",
+            "madeBy": "v20",
             "standupRequestedBy": null,
             "serviceId": null,
             "bornAt": "",
-            "state": "v40"
+            "state": "v36"
           },
-          "name": "v41",
+          "name": "v37",
           "person": {
             "chief": "mine",
             "chiefProjectId": "v2",
             "entry": "operates",
             "mine": true,
-            "ownerUserId": "v36",
-            "role": "v37",
+            "ownerUserId": "v32",
+            "role": "v33",
             "unseen": null,
             "waitsOnViewer": false
           },
@@ -295,7 +291,7 @@
       {
         "key": "auto-update-policy",
         "value": {
-          "orgId": "v42",
+          "orgId": "v38",
           "enabled": true,
           "revision": 0
         }
@@ -303,7 +299,7 @@
       {
         "key": "persona-templates",
         "value": {
-          "orgId": "v42",
+          "orgId": "v38",
           "templates": []
         }
       }

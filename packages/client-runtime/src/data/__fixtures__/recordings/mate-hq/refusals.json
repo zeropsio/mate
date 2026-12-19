@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-17T20:01:13Z"
+    "recordedAt": "2026-12-18T12:05:59Z"
   },
   "value": {
     "refusals": {
@@ -105,7 +105,6 @@
         "ciphertext_invalid",
         "commands_refused",
         "conflict",
-        "conflict_not_current",
         "core_judging",
         "creation_not_granted",
         "creation_refused",
@@ -167,7 +166,6 @@
         "mate_needs_update",
         "mate_repairs",
         "mate_service_unknown",
-        "mate_unavailable",
         "may_release",
         "name_taken",
         "needs_owner_seal",
@@ -211,7 +209,6 @@
         "not_vault_operator",
         "nothing_merged",
         "nothing_to_deliver",
-        "notice_kept",
         "operation_id_taken",
         "operation_in_flight",
         "operation_not_continuable",
@@ -414,6 +411,8 @@
         "origin",
         "owner_role_required",
         "project_gone",
+        "recipe_validation_invalid",
+        "recipe_validation_unavailable",
         "repo_unavailable",
         "revision_moved",
         "slot_taken",

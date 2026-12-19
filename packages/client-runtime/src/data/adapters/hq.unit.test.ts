@@ -137,7 +137,7 @@ it.effect(
 
       const reads = readsOfState(store.state());
       expect(reads.fact("placement", "future")).toMatchObject({
-        value: { projectId: "future", person: { ownerUserId: "v36" } },
+        value: { projectId: "future", person: { ownerUserId: "v32" } },
       });
       const future = reads.fact("placement", "future");
       expect(future.kind === "known" && future.value.person?.entry).toBeUndefined();
@@ -277,16 +277,16 @@ it.effect(
       });
       const { open: _open, ...reads } = makeHqWire(api);
       const { store, fixture, link } = yield* opened(orgId, reads);
-      const app = recordedValue("scope-values", "mate-hq/navigation.birth.running");
+      const app = recordedValue("scope-reset", "mate-hq/navigation.birth.running");
       assert(typeof app === "object" && app !== null && "values" in app);
       assert(Array.isArray(app.values));
-      const recordedApp = app.values.find((entry: { key: string }) => entry.key === "app:v1").value;
+      const recordedApp = app.values.find((entry: { key: string }) =>
+        entry.key.startsWith("app:"),
+      ).value;
       yield* fixture.send({
         type: "scope-reset",
         scope: NAVIGATION,
-        values: [
-          { key: "app:shop", value: { ...recordedApp, id: "shop", births: [], boardRevision: 17 } },
-        ],
+        values: [{ key: "app:shop", value: { ...recordedApp, id: "shop", boardRevision: 17 } }],
         removals: [],
       });
       yield* fixture.send(scopeReady(NAVIGATION));
@@ -799,8 +799,9 @@ it.effect(
         ["hqOrganization", "v9"],
         ["hqStatus", "v9"],
         ["hqApp", "v3"],
-        ["placement", "v14"],
-        ["hqMate", "v14"],
+        ["hqStructure", "v3"],
+        ["placement", "v16"],
+        ["hqMate", "v16"],
         ["placement", "v2"],
         [matePartsFamily.family, "v2"],
         ["hqAutoUpdatePolicy", "v9"],
@@ -1233,8 +1234,9 @@ it.effect(
           "org",
           "status",
           "app:v3",
-          "project:v14",
-          "mate:v14",
+          "structure:v3",
+          "project:v16",
+          "mate:v16",
           "project:v2",
           "mate:v2",
           "auto-update-policy",
@@ -1419,18 +1421,7 @@ it.effect(
   "AD13: Each application, project and Mate summary of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope",
   () =>
     Effect.gen(function* () {
-      const recordedFrame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
-      // The recording is older than `structure:<appId>`; HQ sends each application's structure
-      // under it beside `app:<appId>`, the same fields.
-      const frame = {
-        ...recordedFrame,
-        values: [
-          ...recordedFrame.values,
-          ...recordedFrame.values.flatMap(({ key, value }) =>
-            key.startsWith("app:") ? [{ key: `structure:${key.slice("app:".length)}`, value }] : [],
-          ),
-        ],
-      };
+      const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
       const { store, fixture, link, fiber } = yield* opened("v265");
       yield* fixture.send(frame);
       // The applications carry their changes, so they are read once HQ has declared its Core.
@@ -1450,6 +1441,7 @@ it.effect(
         structure: "hqStructure",
         project: "placement",
         mate: "hqMate",
+        keptGit: "hqKeptGit",
       };
       // A Mate the reader may not observe comes as its parts alone, with no summary.
       const rows = frame.values.map(({ key, value }): [Family | undefined, string] => {
@@ -1459,18 +1451,18 @@ it.effect(
           kind === "mate" && typeof value === "object" && value !== null && !("presence" in value);
         return [partsAlone ? matePartsFamily.family : kinds[kind], id];
       });
-      expect(recordedFrame.values).toHaveLength(77);
+      expect(frame.values).toHaveLength(82);
       const reads = readsOfState(store.state());
       for (const [family, id] of rows) {
         expect.soft(family, id).toBeDefined();
         if (family !== undefined)
           expect.soft(reads.fact(family, id).kind, `${family} ${id}`).toBe("known");
       }
-      expect(reads.fact("hqStructure", "v128")).toMatchObject({
-        value: { projectIds: ["v176", "v130"] },
+      expect(reads.fact("hqStructure", "v489")).toMatchObject({
+        value: { projectIds: ["v550", "v490"] },
       });
-      expect(reads.fact("placement", "v130")).toMatchObject({ value: { appId: "v128" } });
-      expect(reads.fact("placement", "v109")).toMatchObject({ value: { appId: "v106" } });
+      expect(reads.fact("placement", "v490")).toMatchObject({ value: { appId: "v489" } });
+      expect(reads.fact("placement", "v158")).toMatchObject({ value: { appId: "v138" } });
 
       const scopes = fixture.sent.flatMap(({ request }) =>
         request.type === "subscribe" ? request.scopes.map(({ scope }) => scope) : [],
@@ -1946,8 +1938,8 @@ it.effect(
       yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
-      const detail = { kind: "app-detail", appId: "v51" } as const;
-      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v51" });
+      const detail = { kind: "app-detail", appId: "v36" } as const;
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v36" });
       yield* settle;
       yield* fixture.send({
         type: "scope-reset",
@@ -1961,11 +1953,11 @@ it.effect(
       release();
       yield* settle;
 
-      // Project v3 is application v51's: the move reaches the detail let go.
+      // Project v3 is application v36's: the move reaches the detail let go.
       link.accessChanged(["v3"]);
       yield* settle;
       const before = fixture.sent.length;
-      const again = link.demandDetail({ family: "hqAppDetail", ownerId: "v51" });
+      const again = link.demandDetail({ family: "hqAppDetail", ownerId: "v36" });
       yield* settle;
       const asked = fixture.sent
         .slice(before)

@@ -280,16 +280,20 @@ it("PJ190: A Mate reads as failed with Remove only when HQ's births and its buil
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   try {
-    const delivery = recorded("scope-values", "mate-hq/navigation.birth.waiting-token-expired");
-    const appEntry = delivery.values.find(({ key }) => key.startsWith("app:"));
-    if (appEntry === undefined) throw new Error("Missing HQ application");
-    const appId = appEntry.key.slice("app:".length);
-    const app = hqAppFamily.hq!.decode(appEntry.value, appId);
-    // The recording is older than `structure:<appId>`: its `app:` record holds the births.
-    const birth = hqStructureFamily
-      .hq!.decode(appEntry.value, appId)
-      ?.births?.find((birth) => birth.projectId != null);
-    if (app?.name === undefined || birth?.projectId == null)
+    const delivery = recorded("scope-reset", "mate-hq/navigation.birth.waiting-token-expired");
+    const bound = delivery.values.flatMap(({ key, value }) => {
+      if (!key.startsWith("structure:")) return [];
+      const appId = key.slice("structure:".length);
+      const birth = hqStructureFamily
+        .hq!.decode(value, appId)
+        ?.births?.find((birth) => birth.projectId != null);
+      return birth === undefined ? [] : [{ appId, birth }];
+    })[0];
+    if (bound === undefined) throw new Error("Missing bound HQ birth");
+    const { appId, birth } = bound;
+    const appEntry = delivery.values.find(({ key }) => key === `app:${appId}`);
+    const app = appEntry && hqAppFamily.hq!.decode(appEntry.value, appId);
+    if (app?.name === undefined || birth.projectId == null)
       throw new Error("Missing bound HQ birth");
     const listedApp = { id: appId, name: app.name, projects: [] };
     const projectId = birth.projectId;

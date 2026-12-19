@@ -12,7 +12,7 @@
       "It writes the public form: booleans, nulls and the kept paths of its answer entry stay as HQ sent them, among them a Mate summary's closed words (its presence, its sections' states and kinds) and a release offer's gate and releaser code while it is a code; every other string becomes v1, v2, … and every other number 1, 2, … in the order HQ sent them, the same value the same placeholder in the file; a delivery's key keeps its kind before the first colon and its id becomes that id's placeholder, the keys of id-keyed objects are replaced as values, every other object key stays, and a replaced value is replaced inside kept URLs; it refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host, the Zerops app domain, or the temporary template's id.",
       "It ends both sessions with DELETE /api/session before writing, and writes every answer or none; copy the files to recordings/answers/."
     ],
-    "recordedAt": "2026-12-11T13:45:16Z"
+    "recordedAt": "2026-12-19T01:14:30Z"
   },
   "value": {
     "apps": [
@@ -33,13 +33,14 @@
             "id": 2,
             "account": "v3",
             "accountType": "User",
-            "repositorySelection": "selected",
+            "repositorySelection": "all",
             "repositories": [
               {
                 "id": 3,
                 "fullName": "v5",
-                "private": false,
+                "private": true,
                 "defaultBranch": "v6",
+                "archived": false,
                 "usedBy": null
               },
               {
@@ -47,24 +48,519 @@
                 "fullName": "v7",
                 "private": false,
                 "defaultBranch": "v6",
-                "usedBy": {
-                  "application": null,
-                  "repo": null,
-                  "githubAppId": 1
-                }
+                "archived": false,
+                "usedBy": null
               },
               {
                 "id": 5,
                 "fullName": "v8",
                 "private": false,
-                "defaultBranch": "v6",
+                "defaultBranch": "v9",
+                "archived": false,
                 "usedBy": null
               },
               {
                 "id": 6,
-                "fullName": "v9",
+                "fullName": "v10",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 7,
+                "fullName": "v11",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 8,
+                "fullName": "v12",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 9,
+                "fullName": "v13",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 10,
+                "fullName": "v14",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 11,
+                "fullName": "v15",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 12,
+                "fullName": "v16",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 13,
+                "fullName": "v17",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 14,
+                "fullName": "v18",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 15,
+                "fullName": "v19",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 16,
+                "fullName": "v20",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 17,
+                "fullName": "v21",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 18,
+                "fullName": "v22",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 19,
+                "fullName": "v23",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 20,
+                "fullName": "v24",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 21,
+                "fullName": "v25",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 22,
+                "fullName": "v26",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 23,
+                "fullName": "v27",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 24,
+                "fullName": "v28",
                 "private": false,
                 "defaultBranch": "v6",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 25,
+                "fullName": "v29",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 26,
+                "fullName": "v30",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 27,
+                "fullName": "v31",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 28,
+                "fullName": "v32",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 29,
+                "fullName": "v33",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 30,
+                "fullName": "v34",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 31,
+                "fullName": "v35",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 32,
+                "fullName": "v36",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 33,
+                "fullName": "v37",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 34,
+                "fullName": "v38",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 35,
+                "fullName": "v39",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 36,
+                "fullName": "v40",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 37,
+                "fullName": "v41",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 38,
+                "fullName": "v42",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 39,
+                "fullName": "v43",
+                "private": true,
+                "defaultBranch": "v44",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 40,
+                "fullName": "v45",
+                "private": true,
+                "defaultBranch": "v46",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 41,
+                "fullName": "v47",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 42,
+                "fullName": "v48",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 43,
+                "fullName": "v49",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 44,
+                "fullName": "v50",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 45,
+                "fullName": "v51",
+                "private": true,
+                "defaultBranch": "v52",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 46,
+                "fullName": "v53",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 47,
+                "fullName": "v54",
+                "private": true,
+                "defaultBranch": "v6",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 48,
+                "fullName": "v55",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 49,
+                "fullName": "v56",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 50,
+                "fullName": "v57",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 51,
+                "fullName": "v58",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 52,
+                "fullName": "v59",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 53,
+                "fullName": "v60",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 54,
+                "fullName": "v61",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 55,
+                "fullName": "v62",
+                "private": true,
+                "defaultBranch": "v6",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 56,
+                "fullName": "v63",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 57,
+                "fullName": "v64",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 58,
+                "fullName": "v65",
+                "private": true,
+                "defaultBranch": "v6",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 59,
+                "fullName": "v66",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 60,
+                "fullName": "v67",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 61,
+                "fullName": "v68",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 62,
+                "fullName": "v69",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 63,
+                "fullName": "v70",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 64,
+                "fullName": "v71",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 65,
+                "fullName": "v72",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 66,
+                "fullName": "v73",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 67,
+                "fullName": "v74",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 68,
+                "fullName": "v75",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
                 "usedBy": {
                   "application": null,
                   "repo": null,
@@ -72,15 +568,452 @@
                 }
               },
               {
-                "id": 7,
-                "fullName": "v10",
+                "id": 69,
+                "fullName": "v76",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 70,
+                "fullName": "v77",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 71,
+                "fullName": "v78",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 72,
+                "fullName": "v79",
                 "private": true,
-                "defaultBranch": "v11",
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 73,
+                "fullName": "v80",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 74,
+                "fullName": "v81",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 75,
+                "fullName": "v82",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 76,
+                "fullName": "v83",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 77,
+                "fullName": "v84",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 78,
+                "fullName": "v85",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 79,
+                "fullName": "v86",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 80,
+                "fullName": "v87",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 81,
+                "fullName": "v88",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 82,
+                "fullName": "v89",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 83,
+                "fullName": "v90",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 84,
+                "fullName": "v91",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 85,
+                "fullName": "v92",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 86,
+                "fullName": "v93",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 87,
+                "fullName": "v94",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 88,
+                "fullName": "v95",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": true,
+                "usedBy": null
+              },
+              {
+                "id": 89,
+                "fullName": "v96",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 90,
+                "fullName": "v97",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 91,
+                "fullName": "v98",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 92,
+                "fullName": "v99",
+                "private": true,
+                "defaultBranch": "v100",
+                "archived": false,
                 "usedBy": {
                   "application": null,
                   "repo": null,
                   "githubAppId": 1
                 }
+              },
+              {
+                "id": 93,
+                "fullName": "v101",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 94,
+                "fullName": "v102",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 95,
+                "fullName": "v103",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 96,
+                "fullName": "v104",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 97,
+                "fullName": "v105",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 98,
+                "fullName": "v106",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 99,
+                "fullName": "v107",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 100,
+                "fullName": "v108",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 101,
+                "fullName": "v109",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 102,
+                "fullName": "v110",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 103,
+                "fullName": "v111",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 104,
+                "fullName": "v112",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 105,
+                "fullName": "v113",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": {
+                  "application": "v114",
+                  "repo": "v115",
+                  "githubAppId": 1
+                }
+              },
+              {
+                "id": 106,
+                "fullName": "v116",
+                "private": true,
+                "defaultBranch": "v117",
+                "archived": false,
+                "usedBy": {
+                  "application": "v114",
+                  "repo": "v118",
+                  "githubAppId": 1
+                }
+              },
+              {
+                "id": 107,
+                "fullName": "v119",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": {
+                  "application": "v114",
+                  "repo": "v120",
+                  "githubAppId": 1
+                }
+              },
+              {
+                "id": 108,
+                "fullName": "v121",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": {
+                  "application": "v114",
+                  "repo": "v122",
+                  "githubAppId": 1
+                }
+              },
+              {
+                "id": 109,
+                "fullName": "v123",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": {
+                  "application": "v114",
+                  "repo": "v124",
+                  "githubAppId": 1
+                }
+              },
+              {
+                "id": 110,
+                "fullName": "v125",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 111,
+                "fullName": "v126",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": {
+                  "application": "v114",
+                  "repo": "v127",
+                  "githubAppId": 1
+                }
+              },
+              {
+                "id": 112,
+                "fullName": "v128",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": {
+                  "application": "v114",
+                  "repo": "v129",
+                  "githubAppId": 1
+                }
+              },
+              {
+                "id": 113,
+                "fullName": "v130",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 114,
+                "fullName": "v131",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 115,
+                "fullName": "v132",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 116,
+                "fullName": "v133",
+                "private": true,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 117,
+                "fullName": "v134",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 118,
+                "fullName": "v135",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 119,
+                "fullName": "v136",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
+              },
+              {
+                "id": 120,
+                "fullName": "v137",
+                "private": false,
+                "defaultBranch": "v9",
+                "archived": false,
+                "usedBy": null
               }
             ],
             "suspended": false,

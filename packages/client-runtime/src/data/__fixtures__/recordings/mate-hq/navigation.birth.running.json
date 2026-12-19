@@ -1,7 +1,7 @@
 {
   "$provenance": {
     "producer": "mate-hq",
-    "schema": "scope-values",
+    "schema": "scope-reset",
     "target": "a prepared test environment's HQ, the standing owner of the test organisation; fixtures in mate-hq docs/operations/alfa.md",
     "command": "GOTOOLCHAIN=local go run ./cmd/live --hq \u003ctest environment\u003e --profile \u003ca second person's profile\u003e --owner-profile test-rw --answers-from \u003cjourney receipts\u003e --record-answers \u003cdir\u003e",
     "steps": [
@@ -10,73 +10,54 @@
       "The writer reads birth-continue-by-maker/test-rw-hq-frames.json and takes the navigation delivery showing the run's first birth operation birth.running.",
       "It writes the public form of the answers recorder (mate-hq docs/architecture/testing.md, Answers for the public repository) and refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host or the Zerops app domain."
     ],
-    "recordedAt": "2026-11-23T23:03:12Z"
+    "recordedAt": "2026-12-19T05:30:02Z"
   },
   "value": {
-    "type": "scope-values",
+    "type": "scope-reset",
     "scope": {
       "kind": "navigation"
     },
-    "incarnation": "bb1eae38-9c9c-4bc7-8578-92fbc585f10c:1",
-    "revision": 5,
+    "commitCursor": "1827",
     "values": [
       {
-        "key": "app:v1",
+        "key": "org",
         "value": {
-          "births": [
-            {
-              "id": "v2",
-              "face": "",
-              "madeBy": "v3",
-              "intent": {
-                "projectName": "v4",
-                "recipe": {
-                  "kind": "v5"
-                },
-                "agents": [],
-                "standUp": false,
-                "automated": false,
-                "placement": {
-                  "role": "v6",
-                  "name": "v7",
-                  "chief": false
-                },
-                "location": null,
-                "userRoles": [
-                  {
-                    "clientUserId": "v8",
-                    "roleCode": "v9"
-                  }
-                ]
-              },
-              "state": "running",
-              "offers": [
-                "delete"
-              ],
-              "operation": {
-                "kind": "birth",
-                "phase": "accepted",
-                "at": "v10",
-                "acceptedAt": "v10"
-              },
-              "startedAt": "v11"
-            }
-          ],
-          "changes": [],
-          "contents": {
-            "empty": false,
-            "deletingProjectIds": []
+          "build": "v1",
+          "viewer": {
+            "firstSignedInAt": "2026-11-13T18:00:52Z",
+            "founder": true
           },
-          "createdAt": "v11",
+          "ungroupedMates": []
+        }
+      },
+      {
+        "key": "status",
+        "value": {
+          "parts": {
+            "db": "up",
+            "git": "open",
+            "keys": "ok"
+          }
+        }
+      },
+      {
+        "key": "app:v2",
+        "value": {
+          "asks": {},
+          "changes": [],
           "environments": [],
-          "id": "v1",
+          "id": "v2",
           "intake": null,
-          "name": "v12",
-          "problems": [],
-          "projectIds": [],
+          "name": "v3",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
           "releaseOffer": {
             "head": null,
-            "suggestion": "v13",
+            "suggestion": "v5",
             "summary": {
               "subjects": [],
               "total": 0,
@@ -86,11 +67,2124 @@
             },
             "gate": {
               "allow": false,
-              "reason": "v14"
+              "reason": "v6",
+              "code": "first-setup"
             },
-            "inFlight": null
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
           },
           "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v2",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v2",
+          "createdAt": "v7",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v8",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v8",
+          "intake": null,
+          "name": "v9",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v8",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v8",
+          "createdAt": "v10",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v11",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v11",
+          "intake": null,
+          "name": "v12",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v11",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v11",
+          "createdAt": "v13",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v14",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v14",
+          "intake": null,
+          "name": "v15",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v14",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v14",
+          "createdAt": "v16",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v17",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v17",
+          "intake": null,
+          "name": "v18",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v17",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v17",
+          "createdAt": "v19",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [
+            {
+              "key": "v20",
+              "projectId": null,
+              "birthId": "v20",
+              "automated": false,
+              "coming": true,
+              "bornAt": "v19"
+            }
+          ],
+          "births": [
+            {
+              "id": "v20",
+              "face": "",
+              "madeBy": "v21",
+              "intent": {
+                "projectName": "v22",
+                "recipe": {
+                  "kind": "none"
+                },
+                "agents": [],
+                "standUp": false,
+                "automated": false,
+                "placement": {
+                  "role": "v23",
+                  "name": "v24",
+                  "chief": false
+                },
+                "location": null,
+                "userRoles": [
+                  {
+                    "clientUserId": "v25",
+                    "roleCode": "v26"
+                  }
+                ]
+              },
+              "state": "running",
+              "offers": [],
+              "operation": {
+                "kind": "birth",
+                "phase": "project_requested",
+                "at": "v27",
+                "acceptedAt": "v28"
+              },
+              "startedAt": "v19"
+            }
+          ],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v29",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v29",
+          "intake": null,
+          "name": "v30",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v29",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v29",
+          "createdAt": "v31",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v32",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v32",
+          "intake": null,
+          "name": "v33",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v32",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v32",
+          "createdAt": "v34",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v35",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v35",
+          "intake": null,
+          "name": "v36",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v35",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v35",
+          "createdAt": "v37",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v38",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v38",
+          "intake": null,
+          "name": "v39",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v38",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v38",
+          "createdAt": "v40",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v41",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v41",
+          "intake": null,
+          "name": "v42",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v41",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v41",
+          "createdAt": "v43",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v44",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v44",
+          "intake": null,
+          "name": "v45",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v44",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v44",
+          "createdAt": "v46",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v47",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v47",
+          "intake": null,
+          "name": "v48",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v47",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v47",
+          "createdAt": "v49",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v50",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v50",
+          "intake": null,
+          "name": "v51",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v50",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v50",
+          "createdAt": "v52",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v53",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v53",
+          "intake": null,
+          "name": "v54",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v53",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v53",
+          "createdAt": "v55",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v56",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v56",
+          "intake": null,
+          "name": "v57",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v56",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v56",
+          "createdAt": "v58",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v59",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v59",
+          "intake": null,
+          "name": "v60",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v59",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v59",
+          "createdAt": "v61",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v62",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v62",
+          "intake": null,
+          "name": "v63",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v62",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v62",
+          "createdAt": "v64",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v65",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v65",
+          "intake": null,
+          "name": "v66",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v65",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v65",
+          "createdAt": "v67",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v68",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v68",
+          "intake": null,
+          "name": "v69",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v68",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v68",
+          "createdAt": "v70",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v71",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v71",
+          "intake": null,
+          "name": "v72",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v71",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v71",
+          "createdAt": "v73",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v74",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v74",
+          "intake": null,
+          "name": "v75",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v4",
+            "code": "nothing_merged"
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "structure:v74",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v74",
+          "createdAt": "v76",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v77",
+        "value": {
+          "asks": {},
+          "changes": [],
+          "environments": [],
+          "id": "v77",
+          "intake": null,
+          "name": "v78",
+          "problems": null,
+          "putLive": {
+            "allow": true
+          },
+          "releaseOffer": {
+            "head": "a2310ae56a07eb97d39d107f50998b520ed9536d",
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [
+                "v80",
+                "v81",
+                "v82"
+              ],
+              "total": 3,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 3
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [
+              {
+                "repo": "v83",
+                "inProduction": true,
+                "changeCount": 1
+              }
+            ],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": [
+            {
+              "id": "v84",
+              "note": "v85",
+              "planned": true
+            },
+            {
+              "id": "v86",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v87",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v88",
+              "note": "v89",
+              "planned": true
+            },
+            {
+              "id": "v90",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v91",
+              "note": null,
+              "planned": true
+            }
+          ]
+        }
+      },
+      {
+        "key": "structure:v77",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v77",
+          "createdAt": "v92",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [
+            "v93"
+          ],
+          "mates": [
+            {
+              "key": "v94",
+              "projectId": "v93",
+              "automated": false,
+              "coming": false,
+              "bornAt": "v95"
+            }
+          ],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v96",
+        "value": {
+          "asks": {},
+          "changes": [
+            {
+              "revision": {
+                "heads": {
+                  "review": "f51e833a05bcc53aab8c2093b318dac6a70439b8"
+                },
+                "text": "38cc872ff74e048c468cbd0b06202ce74b8eb20360a164564021d57a35e85797",
+                "state": "ready",
+                "head": "f51e833a05bcc53aab8c2093b318dac6a70439b8"
+              },
+              "standing": {
+                "draft": {
+                  "kind": "ready",
+                  "note": "v99"
+                },
+                "change": null
+              },
+              "may": [],
+              "asks": false,
+              "next": null,
+              "open": null,
+              "number": 2,
+              "repos": [
+                {
+                  "repo": "v100",
+                  "hasHead": true,
+                  "mergeRoute": {
+                    "via": "hq"
+                  }
+                }
+              ],
+              "mateProjectId": "v101",
+              "title": "v102",
+              "state": "open",
+              "updatedAt": "v103",
+              "mergeability": "clean",
+              "ready": true,
+              "repo": "v100",
+              "hasHead": true,
+              "mergeRoute": {
+                "via": "hq"
+              }
+            }
+          ],
+          "environments": [],
+          "id": "v96",
+          "intake": null,
+          "name": "v104",
+          "problems": null,
+          "putLive": {
+            "allow": true
+          },
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v5",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v6",
+              "code": "first-setup"
+            },
+            "releasers": [],
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": [
+            {
+              "id": "v105",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v106",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v107",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v108",
+              "note": null,
+              "planned": true
+            }
+          ]
+        }
+      },
+      {
+        "key": "structure:v96",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v96",
+          "createdAt": "v109",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [
+            "v101"
+          ],
+          "mates": [
+            {
+              "key": "v101",
+              "projectId": "v101",
+              "automated": false,
+              "coming": false,
+              "bornAt": "v95"
+            }
+          ],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          },
+          "mergers": {
+            "people": [
+              "v21"
+            ],
+            "setBy": "v21",
+            "setAt": "v110"
+          }
+        }
+      },
+      {
+        "key": "project:v93",
+        "value": {
+          "appId": "v77",
+          "kind": "mate",
+          "mate": {
+            "birthId": "v94",
+            "importProcessId": "v111",
+            "face": "v112",
+            "madeBy": "v21",
+            "standupRequestedBy": null,
+            "serviceId": "v113",
+            "bornAt": "v95",
+            "stage": {
+              "may": [
+                "v114"
+              ],
+              "repos": [
+                {
+                  "repo": "v83",
+                  "behind": false,
+                  "target": "f954c135f2aa97d72468b1a7ac37d8bfc1ee210d"
+                }
+              ],
+              "setAt": null,
+              "setBy": null,
+              "follows": true
+            },
+            "state": "v116",
+            "work": {
+              "key": "v117",
+              "state": "v118",
+              "standing": {
+                "draft": null,
+                "change": {
+                  "kind": "v118",
+                  "reason": "v119"
+                }
+              },
+              "title": "v120",
+              "liveTag": null,
+              "busy": [],
+              "failed": []
+            },
+            "open": {
+              "making": [],
+              "checked": []
+            }
+          },
+          "name": "v121",
+          "person": {
+            "chiefProjectId": null,
+            "entry": "operates",
+            "mine": true,
+            "ownerUserId": "v21",
+            "role": "v26",
+            "unseen": 0,
+            "waitsOnViewer": true
+          },
+          "projectId": "v93"
+        }
+      },
+      {
+        "key": "mate:v93",
+        "value": {
+          "identity": {
+            "environmentId": "v122",
+            "serverVersion": "v123",
+            "runsWithoutSignIn": true,
+            "signIn": "not-needed",
+            "board": {
+              "protocol": 3
+            },
+            "previews": {
+              "protocol": 4
+            }
+          },
+          "main": {
+            "id": "v124",
+            "title": "v125",
+            "refusal": null,
+            "session": {
+              "status": "ready",
+              "lastError": null
+            },
+            "liveStep": null,
+            "updatedAt": "v126",
+            "latestTurn": {
+              "state": "completed",
+              "turnId": "v127",
+              "startedAt": "v128",
+              "completedAt": "v129",
+              "requestedAt": "v130"
+            },
+            "usagePause": null,
+            "planProgress": null,
+            "interactionMode": "default",
+            "pendingQuestion": null,
+            "backgroundLiveness": null,
+            "hasPendingApprovals": false,
+            "hasPendingUserInput": false,
+            "latestUserMessageAt": "v131",
+            "latestMessagePreview": {
+              "role": "assistant",
+              "text": "v132"
+            },
+            "latestUserMessagePreview": {
+              "text": "v125"
+            },
+            "hasActionableProposedPlan": false
+          },
+          "threads": {
+            "list": [
+              {
+                "id": "v124",
+                "kind": "idle",
+                "title": "v125",
+                "turnId": "v127",
+                "turnState": "completed",
+                "completedAt": "v129"
+              }
+            ],
+            "omitted": 5
+          },
+          "conversations": [
+            {
+              "at": 6,
+              "agent": {
+                "model": "v133",
+                "driver": "v134",
+                "profile": {
+                  "kind": "mate"
+                },
+                "instanceId": "v134"
+              },
+              "state": {
+                "kind": "idle"
+              },
+              "askedAt": null,
+              "snippet": "v132",
+              "subject": "v125",
+              "revision": {
+                "seq": 7,
+                "epoch": 8,
+                "environmentId": "v122"
+              },
+              "latestRun": {
+                "id": "v127",
+                "end": {
+                  "kind": "completed"
+                },
+                "endedAt": 9,
+                "turnState": "completed"
+              },
+              "runStatus": "ready",
+              "activeRunId": null,
+              "runtimeMode": "full-access",
+              "conversationId": "v124"
+            }
+          ],
+          "crew": {
+            "status": "none"
+          },
+          "logins": {
+            "grok": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "codex": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "antigravity": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "claude-code": {
+              "state": "authorized",
+              "token": true,
+              "present": true,
+              "signedInBy": "v21",
+              "lastSignedInAt": "v135",
+              "lastSignedInBy": "v21"
+            }
+          },
+          "presence": {
+            "online": true,
+            "since": "v136",
+            "overview": "live"
+          },
+          "health": {
+            "source": {
+              "epoch": 8,
+              "revision": 5,
+              "incarnation": "v137",
+              "environmentId": "v122"
+            },
+            "evidence": {
+              "io": {
+                "full": {
+                  "avg10": 0,
+                  "avg60": 0,
+                  "total": 5,
+                  "avg300": 0
+                },
+                "some": {
+                  "avg10": 0,
+                  "avg60": 0,
+                  "total": 10,
+                  "avg300": 0
+                }
+              },
+              "disk": {
+                "free": 11,
+                "total": 12
+              },
+              "pids": {
+                "max": 13,
+                "scope": "v138",
+                "current": 14
+              },
+              "memory": {
+                "max": 15,
+                "high": 16,
+                "scope": "v138",
+                "events": {
+                  "max": 5,
+                  "oom": 5,
+                  "high": 17,
+                  "oomKill": 5
+                },
+                "growth": {
+                  "max": 5,
+                  "oom": 5,
+                  "high": 5,
+                  "oomKill": 5
+                },
+                "current": 18,
+                "swapMax": 19,
+                "pressure": {
+                  "full": {
+                    "avg10": 0,
+                    "avg60": 0,
+                    "total": 5,
+                    "avg300": 0
+                  },
+                  "some": {
+                    "avg10": 0,
+                    "avg60": 0,
+                    "total": 5,
+                    "avg300": 0
+                  }
+                },
+                "swapGrowth": 5,
+                "oomKilledAt": null,
+                "swapCurrent": 20
+              },
+              "status": "ok",
+              "severity": "warning",
+              "resources": [],
+              "unavailable": [
+                "v139",
+                "v140"
+              ]
+            },
+            "sampledAt": "v141"
+          },
+          "healthState": "live",
+          "attention": {
+            "source": {
+              "epoch": 8,
+              "revision": 5,
+              "incarnation": "v137",
+              "environmentId": "v122"
+            },
+            "results": [
+              {
+                "turnId": "v127",
+                "threadId": "v124",
+                "completedAt": "v129"
+              }
+            ],
+            "waiting": 5,
+            "working": 5,
+            "questions": [],
+            "truncated": false,
+            "lastThreadId": "v124",
+            "mainThreadId": "v124"
+          },
+          "attentionState": "live",
+          "signedInNow": {},
+          "everSignedIn": {
+            "v142": "v21"
+          },
+          "inventoryWork": {
+            "at": "v143",
+            "lines": []
+          },
+          "runs": {
+            "at": "v144",
+            "runs": [
+              {
+                "slot": "v145",
+                "repo": "v83",
+                "part": "v146",
+                "host": "v146",
+                "commit": "fc15256a4f4dd073be0e84e642fc31d4152b10c6",
+                "address": "v148",
+                "state": "v149",
+                "serviceId": "v150",
+                "appVersionId": "v151",
+                "listeners": [
+                  {
+                    "port": 21,
+                    "state": "v149"
+                  }
+                ],
+                "pages": {
+                  "state": "v152"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "key": "project:v101",
+        "value": {
+          "appId": "v96",
+          "kind": "mate",
+          "mate": {
+            "face": "v153",
+            "madeBy": "v21",
+            "standupRequestedBy": null,
+            "serviceId": null,
+            "bornAt": "v95",
+            "stage": {
+              "may": [],
+              "repos": [
+                {
+                  "repo": "v154",
+                  "behind": false,
+                  "target": "eab8e1526a28102e827962285af5fa88ec5d38c4"
+                },
+                {
+                  "repo": "v100",
+                  "behind": false,
+                  "target": "a7e61903e15047ae7259585ff7cd0817dbeb9838"
+                }
+              ],
+              "setAt": null,
+              "setBy": null,
+              "follows": true
+            },
+            "state": "v157",
+            "work": {
+              "key": "v158",
+              "state": "v159",
+              "standing": {
+                "draft": {
+                  "kind": "v160",
+                  "note": "v99"
+                },
+                "change": null
+              },
+              "title": "v102",
+              "liveTag": null,
+              "busy": [],
+              "failed": []
+            },
+            "open": {
+              "making": [
+                "v158"
+              ],
+              "checked": []
+            }
+          },
+          "name": "v161",
+          "person": {
+            "chiefProjectId": null,
+            "entry": "operates",
+            "mine": true,
+            "ownerUserId": "v21",
+            "role": "v26",
+            "unseen": null,
+            "waitsOnViewer": false
+          },
+          "projectId": "v101"
+        }
+      },
+      {
+        "key": "mate:v101",
+        "value": {
+          "signedInNow": {},
+          "everSignedIn": {}
+        }
+      },
+      {
+        "key": "keptGit:v2",
+        "value": {
+          "appId": "v2",
+          "appName": "v3",
+          "projectId": "v162",
+          "projectName": null,
+          "askedAt": "v163"
+        }
+      },
+      {
+        "key": "keptGit:v11",
+        "value": {
+          "appId": "v11",
+          "appName": "v12",
+          "projectId": "v164",
+          "projectName": null,
+          "askedAt": "v165"
+        }
+      },
+      {
+        "key": "keptGit:v14",
+        "value": {
+          "appId": "v14",
+          "appName": "v15",
+          "projectId": "v166",
+          "projectName": null,
+          "askedAt": "v167"
+        }
+      },
+      {
+        "key": "keptGit:v29",
+        "value": {
+          "appId": "v29",
+          "appName": "v30",
+          "projectId": "v168",
+          "projectName": "v169",
+          "askedAt": "v170"
+        }
+      },
+      {
+        "key": "keptGit:v65",
+        "value": {
+          "appId": "v65",
+          "appName": "v66",
+          "projectId": "v171",
+          "projectName": null,
+          "askedAt": "v172"
+        }
+      },
+      {
+        "key": "keptGit:v68",
+        "value": {
+          "appId": "v68",
+          "appName": "v69",
+          "projectId": "v173",
+          "projectName": "v174",
+          "askedAt": "v175"
+        }
+      },
+      {
+        "key": "keptGit:v71",
+        "value": {
+          "appId": "v71",
+          "appName": "v72",
+          "projectId": "v176",
+          "projectName": "v177",
+          "askedAt": "v178"
+        }
+      },
+      {
+        "key": "keptGit:v74",
+        "value": {
+          "appId": "v74",
+          "appName": "v75",
+          "projectId": "v179",
+          "projectName": "v180",
+          "askedAt": "v181"
+        }
+      },
+      {
+        "key": "auto-update-policy",
+        "value": {
+          "orgId": "v182",
+          "enabled": true,
+          "revision": 0
+        }
+      },
+      {
+        "key": "persona-templates",
+        "value": {
+          "orgId": "v182",
+          "templates": []
         }
       }
     ],

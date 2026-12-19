@@ -10,37 +10,33 @@
       "The writer reads birth-continue-by-maker/test-rw-hq-frames.json and takes the navigation delivery showing the run's first birth operation birth.ended.",
       "It writes the public form of the answers recorder (mate-hq docs/architecture/testing.md, Answers for the public repository) and refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host or the Zerops app domain."
     ],
-    "recordedAt": "2026-11-23T23:03:12Z"
+    "recordedAt": "2026-12-19T05:30:02Z"
   },
   "value": {
     "type": "scope-values",
     "scope": {
       "kind": "navigation"
     },
-    "incarnation": "bb1eae38-9c9c-4bc7-8578-92fbc585f10c:1",
-    "revision": 14,
+    "commitCursor": "1843",
     "values": [
       {
         "key": "app:v1",
         "value": {
-          "births": [],
+          "asks": {},
           "changes": [],
-          "contents": {
-            "empty": false,
-            "deletingProjectIds": []
-          },
-          "createdAt": "v2",
           "environments": [],
           "id": "v1",
           "intake": null,
-          "name": "v3",
-          "problems": [],
-          "projectIds": [
-            "v4"
-          ],
+          "name": "v2",
+          "problems": null,
+          "putLive": {
+            "allow": false,
+            "reason": "v3",
+            "code": "nothing_merged"
+          },
           "releaseOffer": {
             "head": null,
-            "suggestion": "v5",
+            "suggestion": "v4",
             "summary": {
               "subjects": [],
               "total": 0,
@@ -50,39 +46,251 @@
             },
             "gate": {
               "allow": false,
-              "reason": "v6"
+              "reason": "v5",
+              "code": "first-setup"
             },
-            "inFlight": null
+            "releaser": {
+              "allow": false,
+              "reason": "v5",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "asked": null,
+            "fromRoot": false
           },
           "rollouts": []
         }
       },
       {
-        "key": "project:v4",
+        "key": "structure:v1",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v1",
+          "createdAt": "v6",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [
+            "v7"
+          ],
+          "mates": [
+            {
+              "key": "v8",
+              "projectId": "v7",
+              "automated": false,
+              "coming": false,
+              "bornAt": "v6"
+            }
+          ],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "project:v7",
         "value": {
           "appId": "v1",
-          "everSignedIn": {},
           "kind": "mate",
           "mate": {
-            "birthId": "v7",
+            "birthId": "v8",
             "face": "",
-            "madeBy": "v8",
+            "madeBy": "v9",
             "standupRequestedBy": null,
-            "serviceId": "v9",
-            "bornAt": "v2",
-            "state": "v10"
+            "serviceId": "v10",
+            "bornAt": "v6",
+            "stage": {
+              "may": [
+                "v11"
+              ],
+              "repos": [],
+              "setAt": null,
+              "setBy": null,
+              "follows": true
+            },
+            "state": "v12",
+            "work": null,
+            "open": {
+              "making": [],
+              "checked": []
+            }
           },
-          "name": "v11",
+          "name": "v13",
           "person": {
             "chiefProjectId": null,
             "entry": "operates",
             "mine": true,
-            "ownerUserId": "v8",
-            "unseen": null,
+            "ownerUserId": "v9",
+            "role": "v14",
+            "unseen": 0,
             "waitsOnViewer": false
           },
-          "projectId": "v4",
-          "signedInNow": {}
+          "projectId": "v7"
+        }
+      },
+      {
+        "key": "mate:v7",
+        "value": {
+          "identity": {
+            "environmentId": "v15",
+            "serverVersion": "v16",
+            "board": {
+              "protocol": 1
+            },
+            "previews": {
+              "protocol": 2
+            }
+          },
+          "main": null,
+          "threads": {
+            "list": [],
+            "omitted": 3
+          },
+          "conversations": [],
+          "crew": {
+            "status": "none"
+          },
+          "logins": {
+            "grok": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "codex": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "antigravity": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "claude-code": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            }
+          },
+          "presence": {
+            "online": true,
+            "since": "v17",
+            "overview": "live"
+          },
+          "health": {
+            "source": {
+              "epoch": 4,
+              "revision": 3,
+              "incarnation": "v18",
+              "environmentId": "v15"
+            },
+            "evidence": {
+              "io": {
+                "full": {
+                  "avg10": 0.34,
+                  "avg60": 0.2,
+                  "total": 5,
+                  "avg300": 0.05
+                },
+                "some": {
+                  "avg10": 0.82,
+                  "avg60": 0.39,
+                  "total": 6,
+                  "avg300": 0.09
+                }
+              },
+              "disk": {
+                "free": 7,
+                "total": 8
+              },
+              "pids": {
+                "max": 9,
+                "scope": "v19",
+                "current": 10
+              },
+              "memory": {
+                "max": 11,
+                "high": null,
+                "scope": "v19",
+                "events": {
+                  "max": 3,
+                  "oom": 3,
+                  "high": 3,
+                  "oomKill": 3
+                },
+                "growth": {
+                  "max": 3,
+                  "oom": 3,
+                  "high": 3,
+                  "oomKill": 3
+                },
+                "current": 12,
+                "swapMax": 13,
+                "pressure": {
+                  "full": {
+                    "avg10": 0,
+                    "avg60": 0,
+                    "total": 3,
+                    "avg300": 0
+                  },
+                  "some": {
+                    "avg10": 0,
+                    "avg60": 0,
+                    "total": 3,
+                    "avg300": 0
+                  }
+                },
+                "swapGrowth": 3,
+                "oomKilledAt": null,
+                "swapCurrent": 3
+              },
+              "status": "ok",
+              "severity": "warning",
+              "resources": [],
+              "unavailable": [
+                "v20",
+                "v21"
+              ]
+            },
+            "sampledAt": "v22"
+          },
+          "healthState": "live",
+          "attention": {
+            "source": {
+              "epoch": 4,
+              "revision": 3,
+              "incarnation": "v18",
+              "environmentId": "v15"
+            },
+            "results": [],
+            "waiting": 3,
+            "working": 3,
+            "questions": [],
+            "truncated": false,
+            "lastThreadId": null,
+            "mainThreadId": null
+          },
+          "attentionState": "live",
+          "signedInNow": {},
+          "everSignedIn": {},
+          "runs": {
+            "at": "v23",
+            "runs": []
+          }
         }
       }
     ],
