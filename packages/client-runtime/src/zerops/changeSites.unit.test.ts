@@ -782,18 +782,21 @@ it("ZV-TRYBYREVISION: A change's card opens first the Try of the revision its co
     ...change,
     state: "open" as const,
     revision: {
-      try: [{ repo: "app", setup: "webstage", path: "/connections", caption: "Connections" }],
+      try: [{ repo: "app", setup: "web", path: "/connections", caption: "Connections" }],
     },
     acceptedVersion: {
       number: 1,
       try: [
-        { repo: "app", setup: "webstage", path: "/before", caption: "Before" },
-        { repo: "api", setup: "apistage", port: 9999, path: "/x" },
+        { repo: "app", setup: "web", path: "/before", caption: "Before" },
+        { repo: "api", setup: "api", port: 9999, path: "/x" },
       ],
     },
   };
+  // zcp names each run's setup (HQ's protocol, Runs); a run naming none has no Try page.
+  const setups: Record<string, string> = { webstage: "web", apistage: "api" };
+  const named = runs.map((run) => ({ ...run, setup: setups[run.part] ?? run.part }));
   const read = (open: "dev" | "preview") => {
-    const links = changeCardLinks({ ...record, open: offering(open) }, runs, NO_ADDRESS_COMING);
+    const links = changeCardLinks({ ...record, open: offering(open) }, named, NO_ADDRESS_COMING);
     return [
       links.kind === "none" ? [] : links.parts.map((part) => [part.name, part.address?.url]),
       cardPreview(links, false),

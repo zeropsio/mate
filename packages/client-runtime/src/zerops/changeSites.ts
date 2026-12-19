@@ -515,6 +515,7 @@ export function changeCardLinks(
         key: run.host,
         part: run.part,
         repo: run.repo,
+        setup: run.setup,
         ports: run.listeners?.map(({ port }) => port),
         changed,
         beside,

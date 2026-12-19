@@ -27,8 +27,10 @@ export interface PlacedService {
   readonly key: string;
   /** Its part, by its setup's hostname (`medusastage`): the fallback name is `partName` of it. */
   readonly part: string;
-  /** Its repository: a Try item names its service by repository and setup (the part). */
+  /** Its repository: a Try item names its service by repository and setup. */
   readonly repo?: string | undefined;
+  /** Its part's `zeropsSetup`, where the runs report says it. */
+  readonly setup?: string | undefined;
   /** Its listeners' ports, where known: a Try item's port picks among a setup's services. */
   readonly ports?: ReadonlyArray<number> | undefined;
   /** The change touched it, or it runs beside as on main. */
@@ -126,7 +128,7 @@ function tryOffers(
     const service = services.find(
       (each) =>
         each.repo === item.repo &&
-        each.part === item.setup &&
+        each.setup === item.setup &&
         (item.port === undefined || each.ports === undefined || each.ports.includes(item.port)),
     );
     if (service === undefined) return [];

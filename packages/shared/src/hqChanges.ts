@@ -874,6 +874,8 @@ export const HqRun = Schema.Struct({
   slot: Schema.Literals(["dev", "preview", "main"]),
   repo: RepoName,
   part: Schema.String.check(Schema.isMinLength(1)),
+  /** Its part's `zeropsSetup` (a Try item names a service by it); absent where zcp does not say. */
+  setup: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   host: Schema.String.check(Schema.isMinLength(1)),
   branch: Schema.optionalKey(ChangeBranchName),
   change: Schema.optionalKey(ChangeNumber),

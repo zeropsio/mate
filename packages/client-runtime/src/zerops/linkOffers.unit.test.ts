@@ -95,11 +95,12 @@ it("ZV-OFFERFIRST: A change's offers stand changed first, each in the order give
 });
 
 // witness: packages/client-runtime/src/zerops/linkOffers.ts |   return distinguished([...tried, ...own], byKey).map( →   return distinguished([...own, ...tried], byKey).map(
-it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each on the service its repository and setup name: a page by its key reads its label, the usual one the name alone, a literal path its caption; an item whose service, listener or page the copy does not run, or whose path would leave its origin, is left out; the service's own offer of a page the Try already offers is not repeated, the rest follow changed first; breaks: a Draft's card opens its usual page before the one its result names, a Try names a page that opens elsewhere, or one page stands twice", () => {
+it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each on the service its repository and setup name (the setup its run names; a run that names none has no Try page): a page by its key reads its label, the usual one the name alone, a literal path its caption; an item whose service, listener or page the copy does not run, or whose path would leave its origin, is left out; the service's own offer of a page the Try already offers is not repeated, the rest follow changed first; breaks: a Draft's card opens its usual page before the one its result names, a Try names a page that opens elsewhere, or one page stands twice", () => {
   const services = [
     service({
       key: "medusapool-1",
       part: "medusastage",
+      setup: "medusa",
       repo: "medusa",
       ports: [9000],
       changed: false,
@@ -108,20 +109,24 @@ it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each o
     service({
       key: "webpool-2",
       part: "webstage",
+      setup: "web",
       repo: "web",
       origin: "https://webpool-a001-4002.prg1.zerops.app",
       pages: { state: "undescribed" },
     }),
+    service({ key: "docspool-3", part: "docs", repo: "docs", changed: false }),
   ];
   expect(
     linkOffers(services, [
-      { repo: "medusa", setup: "medusastage", page: "admin" },
-      { repo: "web", setup: "webstage", path: "/connections?tab=new", caption: "Connections" },
-      { repo: "web", setup: "webstage", path: "//elsewhere.example/x" },
+      { repo: "medusa", setup: "medusa", page: "admin" },
+      { repo: "web", setup: "web", path: "/connections?tab=new", caption: "Connections" },
+      { repo: "web", setup: "web", path: "//elsewhere.example/x" },
+      { repo: "web", setup: "webstage", path: "/not-its-setup" },
+      { repo: "docs", setup: "docs", path: "/no-setup-said" },
       { repo: "gone", setup: "gonestage", path: "/" },
       { repo: "medusa", setup: "medusastage", page: "missing" },
       { repo: "medusa", setup: "medusastage", port: 3000, path: "/elsewhere" },
-      { repo: "medusa", setup: "medusastage", page: "store" },
+      { repo: "medusa", setup: "medusa", page: "store" },
     ]).map(({ name, kind, changed, url }) => [name, kind, changed, url]),
   ).toEqual([
     ["Obchod · Admin", "try", false, "https://medusapool-a001-4001.prg1.zerops.app/app"],
@@ -133,5 +138,6 @@ it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each o
     ],
     ["Obchod", "try", false, "https://medusapool-a001-4001.prg1.zerops.app/"],
     ["web", "undescribed", true, "https://webpool-a001-4002.prg1.zerops.app/"],
+    ["docs", "undescribed", false, "https://medusapool-a001-4001.prg1.zerops.app/"],
   ]);
 });
