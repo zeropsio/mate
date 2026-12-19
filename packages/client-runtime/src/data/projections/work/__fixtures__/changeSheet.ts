@@ -392,6 +392,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   },
   { id: "B-base-dropped", answer: baseStandingLiterals.draftBaseDropped },
   { id: "B-blocked-holds", answer: baseStandingLiterals.holdsOtherWork },
+  { id: "B-blocked-holds-own", answer: baseStandingLiterals.holdsOtherWork },
   {
     id: "B-preview-not-yet",
     answer: B.rebuildFailedAcceptAgain,
@@ -852,7 +853,11 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     copyAt: copyAtOf(detail.change.open),
     pausedRepos: [],
     dropDeletesBranch: false,
-    related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],
+    // B-blocked-holds holds a teammate's Layout from another Mate; B-blocked-holds-own this Mate's.
+    related: [
+      id === "B-blocked-holds" ? { ...layout, mateProjectId: "sprig-sam" } : layout,
+      ...[...HELD_TITLES].map(([number, title]) => ({ number, title })),
+    ],
     crew: host.crew,
   };
   return {

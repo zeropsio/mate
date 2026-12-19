@@ -1,3 +1,4 @@
+import { listWords } from "@t3tools/shared/listWords";
 /**
  * What a change's sheet says of its standing, in its own sentences: the title and body under Now,
  * HQ's notes, the check's progress, GitHub's aggregate and the Mate's repair of a change GitHub holds
@@ -170,6 +171,8 @@ export function pullRequestTextNotes(change: Pick<HqChange, "repos">) {
 export interface RelatedChange {
   readonly title: string;
   readonly authorUserId?: string | null | undefined;
+  /** Its Mate: HQ combines only a Mate's own open changes (combine_not_own). */
+  readonly mateProjectId?: string | undefined;
 }
 
 /** Where the change is delivered: the Stages a merge feeds, and their deploys. */
@@ -343,9 +346,12 @@ export function changeSheetVerdict(
   const missed = missedMergeOf(change, changeSide, reader);
   const missedNotes =
     missed === undefined ? [] : [[missed.pressed, missed.why].filter(Boolean).join(" ")];
-  const sheet = (words: Omit<ReviewSheetWords, "title">, offeredBases = basePresses) => ({
+  const sheet = (
+    words: Omit<ReviewSheetWords, "title"> & { readonly title?: string },
+    offeredBases = basePresses,
+  ) => ({
     ...words,
-    title,
+    title: words.title ?? title,
     cell,
     speaks: standingSpeaks(
       cell,
@@ -519,15 +525,38 @@ export function changeSheetVerdict(
           return sheet({ body: builtOnDropped });
         case "holds other work": {
           const numbers = blockingHolds(change.holds);
-          const names = numbers.map((number) => {
-            const label = changeReference(number, titleOf);
+          const held = numbers.map((number) => {
+            const title = titleOf(number);
+            return title === undefined ? `#${number}` : `#${number} "${title}"`;
+          });
+          // HQ combines only this Mate's own open changes: another's held work can only come out.
+          const others = numbers.filter((number) => {
+            const related = relatedChange?.(number);
+            return (
+              related?.mateProjectId === undefined || related.mateProjectId !== change.mateProjectId
+            );
+          });
+          const owners = others.flatMap((number) => {
             const author = relatedChange?.(number)?.authorUserId;
             const owner = author == null ? undefined : nameOf(author);
-            return owner === undefined ? label : `${owner}'s ${label}`;
+            return owner === undefined ? [] : [owner];
           });
-          return sheet({
-            body: `It contains ${names.length > 0 ? names.join(", ") : "other work"}, not started from it. ${mateName} can keep it as one Draft or rebuild it without that work.`,
-          });
+          const notOwn =
+            owners.length > 0
+              ? `It can't be combined with ${listWords(owners)}'s Draft. `
+              : "It can't be combined with another Mate's Draft. ";
+          return sheet(
+            {
+              title: `Contains ${held.length > 0 ? listWords(held) : "other work"}, not started from it`,
+              body:
+                others.length === 0
+                  ? `${mateName} can keep it as one Draft or rebuild it without that work.`
+                  : `${notOwn}${mateName} can rebuild it without that work.`,
+            },
+            others.length === 0
+              ? basePresses
+              : basePresses.filter(({ press }) => press.kind !== "keep-held-work"),
+          );
         }
         default:
           return sheet({

@@ -420,6 +420,7 @@ export function changeSheetSourcesOf(
   const related = [...(detail.changes ?? []), ...listed].map((change) => ({
     number: change.number,
     authorUserId: "authorUserId" in change ? change.authorUserId : undefined,
+    mateProjectId: change.mateProjectId,
     title: changeWorkTitle(change),
   }));
   return {

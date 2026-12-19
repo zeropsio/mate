@@ -59,7 +59,8 @@ export default {
     { id: "B-base-first", label: "Merge the base first" },
     { id: "B-blocked-base", label: "Base draft awaits acceptance" },
     { id: "B-base-dropped", label: "Base dropped" },
-    { id: "B-blocked-holds", label: "Holds other work" },
+    { id: "B-blocked-holds", label: "Holds another Mate's Draft: rebuild without it" },
+    { id: "B-blocked-holds-own", label: "Holds its Mate's own Draft: keep as one or rebuild" },
     { id: "B-preview-not-yet", label: "Not on the Preview yet" },
     { id: "B-preview-not-yet-colleague", label: "Not on the Preview yet, colleague" },
     {

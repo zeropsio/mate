@@ -35,7 +35,6 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     ruleStopped: ["D7", "Automatic accept stopped"],
     blockedBaseNotAccepted: ["D8", "Couldn’t prepare it"],
     blockedBaseDropped: ["D8", "Couldn’t prepare it"],
-    blockedHoldsOtherWork: ["D8", "Couldn’t prepare it"],
     blockedGitHubDisconnected: ["C13", "Can’t merge · GitHub disconnected"],
     ready: ["D9", "Ready to accept"],
     readyFirstVersion: ["D9", "Ready to accept"],
@@ -126,6 +125,44 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     row: "Not on the Preview yet",
     strip: "Not on the Preview yet",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | related?.mateProjectId === undefined || related.mateProjectId !== change.mateProjectId → related === undefined
+it("MN-HELD-ONE: A Draft holding work it was not started from names that problem in its sheet's title, and offers Keep it as one Draft only where the held Draft is its own Mate's open change, which HQ alone combines; another Mate's gets Rebuild without and the reason; breaks: a person presses Keep it as one Draft and HQ refuses combine_not_own", () => {
+  const { acceptedVersion: _a, versions: _v, ...record } = changeNoticeLiterals.accepted;
+  const change = Schema.decodeUnknownSync(HqChange)({
+    ...record,
+    ...B.holdsOtherWork,
+    repos: record.repos,
+  });
+  const sheetOf = (mateProjectId: string) =>
+    changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: (id) => (id === "u-sam" ? "Sam R." : undefined),
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
+      parts: [],
+      relatedChange: (number) =>
+        number === B.layout.number
+          ? { title: "Layout", authorUserId: "u-sam", mateProjectId }
+          : undefined,
+      viewerId: "dana",
+      writeRefused: true,
+    });
+  const own = sheetOf(change.mateProjectId);
+  expect(own.title).toBe(`Contains #${B.layout.number} "Layout", not started from it`);
+  expect(own.basePresses.map(({ label }) => label)).toEqual([
+    "Keep it as one Draft",
+    'Rebuild without "Layout"',
+  ]);
+  const other = sheetOf("another-mate");
+  expect(other.title).toBe(own.title);
+  expect(other.body).toBe(
+    "It can't be combined with Sam R.'s Draft. Wren can rebuild it without that work.",
+  );
+  expect(other.basePresses.map(({ label }) => label)).toEqual(['Rebuild without "Layout"']);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |       status.build?.kind === "waiting" && status.build.reason.kind !== "queued", →       status.build?.kind === "waiting",
