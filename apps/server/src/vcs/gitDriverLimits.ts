@@ -24,6 +24,12 @@ export const REVIEW_DIFF_FILE_MAX_OUTPUT_BYTES = 1024 * 1024;
 // otherwise leak into the patch and leave every parsed file unnamed.
 export const PATCH_RENDER_PREFIX_ARGS = ["--src-prefix=a/", "--dst-prefix=b/"] as const;
 
+// Git options before the subcommand of every command whose output names files to a person.
+// Without core.quotePath=false git writes each non-ASCII byte as an octal escape
+// ("p\305\231ehled.md"); a name holding a quote, a backslash or a control character stays
+// quoted, and the client unquotes it.
+export const PATH_RENDER_CONFIG_ARGS = ["-c", "core.quotePath=false"] as const;
+
 export const STATUS_UPSTREAM_REFRESH_INTERVAL = Duration.seconds(15);
 
 export const STATUS_UPSTREAM_REFRESH_TIMEOUT = Duration.seconds(5);

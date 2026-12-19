@@ -324,8 +324,6 @@ export const make = Effect.gen(function* () {
         host,
         script(
           `${git("integration", [
-            "-c",
-            "core.quotePath=false",
             "diff",
             "--no-color",
             "--no-ext-diff",

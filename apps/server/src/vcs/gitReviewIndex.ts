@@ -12,6 +12,7 @@ import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import { parseReviewNumstat } from "./gitOutputParsing.ts";
 import {
   PATCH_RENDER_PREFIX_ARGS,
+  PATH_RENDER_CONFIG_ARGS,
   REVIEW_DIFF_FILE_MAX_OUTPUT_BYTES,
   REVIEW_DIFF_PATCH_MAX_OUTPUT_BYTES,
   REVIEW_METADATA_MAX_OUTPUT_BYTES,
@@ -158,6 +159,7 @@ export const makeGitReviewIndex = (git: GitProcess) => {
         )
       : [];
     const diffArgs = [
+      ...PATH_RENDER_CONFIG_ARGS,
       "diff",
       "--find-renames",
       "--no-color",
