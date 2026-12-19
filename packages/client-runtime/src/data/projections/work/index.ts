@@ -5,7 +5,8 @@
  *
  * @module data/projections/work
  */
-import { mateRunsRead } from "../../families/hqMateDetail.ts";
+import { mateDetailDemand, mateDetailOwner, mateRunsRead } from "../../families/hqMateDetail.ts";
+import { appMateDetailOwners } from "../hqNavigation.ts";
 import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
@@ -253,6 +254,7 @@ export const appChangeCopies: Projection<
     return copies;
   },
   equals: sameValue,
+  demand: (read, { orgId, appId }) => appMateDetailDemands(read, orgId, appId),
 };
 
 /** One change of one application, and the Mate whose runs report says where it runs. */
@@ -309,6 +311,7 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
     const links = read.derived(changeCardLinksOf, key);
     return [
       { family: "hqAppDetail", ownerId: key.appId },
+      mateDetailDemand(mateDetailOwner(key.mateProjectId, key.appId)),
       ...(links?.kind === "copy" && runsUnopened(links.parts)
         ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
         : []),
@@ -394,6 +397,7 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
     if (orgId === undefined || projectId === undefined || groupId === undefined) return [];
     return [
       ...(key.changes.length === 0 ? [] : [{ family: "hqAppDetail" as const, ownerId: groupId }]),
+      mateDetailDemand(mateDetailOwner(projectId, groupId)),
       ...siteBuildsDemand(read, read.derived(turnPartsOf, key).parts, {
         orgId,
         mateProjectId: projectId,
@@ -536,6 +540,7 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
     return [
       { family: "hqAppDetail", ownerId: appId },
       { family: "hqAppWork", ownerId: appId },
+      ...appMateDetailDemands(read, orgId, appId),
       // Its Stage's addresses, read from that project's own services and routings (`placePage`).
       ...(stage?.target.kind === "zerops"
         ? (placePage.demand?.(read, { orgId, projectId: stage.target.projectId }) ?? [])
@@ -1203,3 +1208,8 @@ export const noticeQuote: Projection<NoticeKey, string> = {
   },
   equals: sameValue,
 };
+
+/** The `mate-detail` demands of each Mate placed in an application: what runs for them is read there. */
+function appMateDetailDemands(read: ProjectionReads, orgId: string, appId: string) {
+  return read.derived(appMateDetailOwners, { orgId, appIds: [appId] }).map(mateDetailDemand);
+}

@@ -5,7 +5,7 @@
  *
  * @module data/projections/mate
  */
-import { mateRunsRead } from "../../families/hqMateDetail.ts";
+import { mateDetailDemand, mateDetailOwner, mateRunsRead } from "../../families/hqMateDetail.ts";
 import type { MessageAbout, PersonAttachment } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ZeropsMateFace } from "@t3tools/shared/mateFaces";
@@ -681,6 +681,9 @@ export const mainPreviewBuilding: Projection<
     );
   },
   equals: sameValue,
+  demand: (_read, { appId, mateProjectId }) => [
+    mateDetailDemand(mateDetailOwner(mateProjectId, appId)),
+  ],
 };
 
 /**
