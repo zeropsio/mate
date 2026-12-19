@@ -44,6 +44,11 @@ export interface McpLiveServer {
   readonly signedIn?: boolean;
   readonly error?: string;
   readonly tools?: ReadonlyArray<McpServerTool>;
+  /**
+   * A server a Claude plugin brings (the CLI names it `plugin:<plugin>:<server>`): in no config
+   * file the MCP tab reads, so it is listed apart, by the plugin and its own name.
+   */
+  readonly plugin?: { readonly name: string; readonly server: string };
 }
 
 /** A config change the MCP tab just wrote, as one agent's running sessions should see it. */
@@ -396,6 +401,8 @@ export interface ClaudeMcpStatus {
   readonly name: string;
   readonly status: string;
   readonly error?: string | undefined;
+  /** `plugin`: a plugin brings it, not a config file. */
+  readonly source?: string | undefined;
   readonly tools?:
     | ReadonlyArray<{
         readonly name: string;
@@ -416,10 +423,12 @@ const CLAUDE_STATES: Readonly<Record<string, McpServerState>> = {
 export function claudeMcpLiveServers(statuses: ReadonlyArray<ClaudeMcpStatus>): McpLiveServer[] {
   return statuses.map((status) => {
     const error = optionalString(status.error);
+    const plugin = claudePluginOf(status);
     return {
       name: status.name,
       state: CLAUDE_STATES[status.status] ?? "configured",
       ...(error !== undefined ? { error } : {}),
+      ...(plugin !== undefined ? { plugin } : {}),
       ...(status.tools !== undefined
         ? {
             tools: definedTools(
@@ -429,6 +438,15 @@ export function claudeMcpLiveServers(statuses: ReadonlyArray<ClaudeMcpStatus>): 
         : {}),
     };
   });
+}
+
+function claudePluginOf(status: ClaudeMcpStatus): McpLiveServer["plugin"] {
+  const parts = status.name.split(":");
+  if (status.source !== "plugin" && parts[0] !== "plugin") return undefined;
+  if (parts[0] === "plugin" && parts.length >= 3) {
+    return { name: parts[1] ?? "", server: parts.slice(2).join(":") };
+  }
+  return { name: "", server: status.name };
 }
 
 /** The calls of a running Claude SDK query the hook uses. */

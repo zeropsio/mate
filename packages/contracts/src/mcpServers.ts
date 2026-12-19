@@ -254,10 +254,25 @@ export const McpServersListInput = Schema.Struct({
 });
 export type McpServersListInput = typeof McpServersListInput.Type;
 
+/**
+ * A server a plugin of the conversation's Claude Code brings (a plugin synced from the person's
+ * Claude account, say): in no config the tab edits, so it is shown with its state, never changed.
+ */
+export const McpPluginServer = Schema.Struct({
+  name: Schema.String.check(Schema.isMaxLength(200)),
+  /** The plugin that brings it; empty where Claude Code doesn't say. */
+  plugin: Schema.String.check(Schema.isMaxLength(200)),
+  state: McpServerState,
+  error: Schema.optionalKey(Schema.String),
+});
+export type McpPluginServer = typeof McpPluginServer.Type;
+
 export const McpServersList = Schema.Struct({
   servers: Schema.Array(McpServerEntry),
   /** The agents installed here: the ones an added server is written for. */
   agents: Schema.Array(ProviderDriverKind),
+  /** The conversation's Claude Code's plugin servers, where it runs and has any. */
+  plugins: Schema.optionalKey(Schema.Array(McpPluginServer)),
 });
 export type McpServersList = typeof McpServersList.Type;
 

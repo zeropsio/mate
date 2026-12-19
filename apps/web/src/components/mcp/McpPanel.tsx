@@ -58,6 +58,7 @@ import type { McpProposal } from "../zerops/proposal/mcpProposal.logic";
 import {
   agentDisplayName,
   BLANK_SIGN_IN,
+  buildMcpPluginRows,
   buildMcpRows,
   groupMcpRows,
   MCP_SECRET_MASK,
@@ -74,6 +75,7 @@ import {
   type McpAddFormErrors,
   type McpEditSecrets,
   type McpRowGroup,
+  type McpPluginRow,
   type McpServerRow,
   type McpSignInChoice,
   type McpSignInFields,
@@ -102,6 +104,9 @@ const MCP_WORDS = {
     unchecked: "Not checked yet",
     off: "Off",
   } satisfies Record<McpRowGroup, string>,
+  plugins: "From Claude Code's plugins",
+  pluginsHow:
+    "Claude Code brings these with its plugins, such as the ones synced from your Claude account. Mate can't sign in to them or change them: sign in or turn the plugin off where you added it in Claude. Your agent works without them.",
   proposedBy: (mate: string) => `Proposed by ${mate}`,
   review: "Review",
   reads: "Reads",
@@ -288,6 +293,10 @@ export function McpPanelBody(props: {
     (proposal) => !listed.has(proposal.name.toLowerCase()),
   );
   const groups = groupMcpRows(rows);
+  const pluginRows = useMemo(
+    () => (state.list === null ? [] : buildMcpPluginRows(state.list)),
+    [state.list],
+  );
   // A press elsewhere (a proposal's card, the palette) opens Tools on one tool: that row opens.
   const [open, setOpen] = useState(() => ({
     focus,
@@ -442,6 +451,25 @@ export function McpPanelBody(props: {
         </section>
       ))}
 
+      {pluginRows.length > 0 ? (
+        <section className="flex flex-col gap-2" data-mcp-group="plugins">
+          <Text className="flex items-center gap-2" render={<h3 />} variant="label">
+            {MCP_WORDS.plugins}
+            <span className="tabular-nums" data-mcp-group-count>
+              {pluginRows.length}
+            </span>
+          </Text>
+          <Text variant="meta">{MCP_WORDS.pluginsHow}</Text>
+          <Card className="overflow-hidden">
+            <List className="flex flex-col" render={<ul />}>
+              {pluginRows.map((row) => (
+                <PluginRow key={row.key} row={row} />
+              ))}
+            </List>
+          </Card>
+        </section>
+      ) : null}
+
       {signInOpen ? (
         <ToolSignInDialog
           act={props.act}
@@ -487,6 +515,30 @@ export function McpPanelBody(props: {
 }
 
 // ── A row ────────────────────────────────────────────────────────────
+
+/** A plugin's server: its name, the plugin and any failure, and its state; nothing to press. */
+function PluginRow({ row }: { readonly row: McpPluginRow }) {
+  return (
+    <li
+      className="grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5"
+      data-mcp-plugin-row
+      data-mcp-state={row.state}
+    >
+      <Tile letters={mcpTileInitials(row.name, false)} />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="min-w-0 truncate font-medium text-body">{row.name}</span>
+        <Text className="line-clamp-2 break-words" title={row.meta} variant="meta">
+          {row.meta}
+        </Text>
+      </span>
+      <Badge dot tone={STATUS_BADGE_TONE[row.tone]}>
+        <Text variant="meta" data-mcp-state-words>
+          {row.words}
+        </Text>
+      </Badge>
+    </li>
+  );
+}
 
 /** The neutral tile: colour belongs to state, never to what a tool is. */
 function Tile({ letters }: { readonly letters: string }) {

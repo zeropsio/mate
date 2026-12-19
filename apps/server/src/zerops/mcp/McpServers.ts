@@ -29,6 +29,7 @@ import {
   type McpSignInLanding,
   type McpServerAgent,
   type McpServerEntry,
+  type McpPluginServer,
   type McpServersList,
   type McpServersListInput,
   type McpServerSetEnabledInput,
@@ -262,6 +263,26 @@ interface AgentServers {
   readonly servers: ReadonlyArray<McpConfigServer>;
 }
 
+/** The servers the conversation's agent's plugins bring, the ones asking for the person first. */
+export function mcpPluginServers(live: ReadonlyArray<McpLiveServer>): McpPluginServer[] {
+  const rank = (state: McpPluginServer["state"]) =>
+    state === "failed" || state === "needs-auth" ? 0 : 1;
+  return live
+    .flatMap((server) =>
+      server.plugin === undefined
+        ? []
+        : [
+            {
+              name: server.plugin.server.slice(0, 200),
+              plugin: server.plugin.name.slice(0, 200),
+              state: server.state,
+              ...(server.error !== undefined ? { error: server.error } : {}),
+            },
+          ],
+    )
+    .sort((a, b) => rank(a.state) - rank(b.state) || a.name.localeCompare(b.name));
+}
+
 /**
  * One entry per name across the agents, zcp's first, the rest by name. `live` is the
  * conversation's session, whose agent's state each entry carries; `running` is every agent's
@@ -484,9 +505,11 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         [session === undefined ? Effect.undefined : live.status(session), live.statusAll],
         { concurrency: 2 },
       );
+      const plugins = liveState === undefined ? [] : mcpPluginServers(liveState.servers);
       return {
         servers: mergeMcpServers(agents, liveState, running),
         agents: loaded.installed,
+        ...(plugins.length > 0 ? { plugins } : {}),
       } satisfies McpServersList;
     }).pipe(Effect.withSpan(`McpServers.${operation}`));
 

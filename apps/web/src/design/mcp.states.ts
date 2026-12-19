@@ -9,6 +9,7 @@ export default {
     { id: "error", label: "Read failed" },
     { id: "offline", label: "The Mate stopped answering" },
     { id: "empty", label: "None added" },
+    { id: "plugins", label: "Claude Code's plugins bring tools, some asking for a sign-in" },
     { id: "signed-in", label: "Tool is signed in" },
     { id: "sign-in-each", label: "Each login's sign-in, two still to do" },
     { id: "proposal", label: "Proposed tool" },

@@ -129,6 +129,28 @@ export const mcpFixtures = {
   error: { ...settings, state: { ...idle, error: refusal } },
   offline: { ...settings, offline: true },
   empty: { ...settings, state: { ...idle, list: { agents: servers.agents, servers: [zerops] } } },
+  // Claude Code's plugins bring servers of their own: two ask for a sign-in, one refuses Mate's.
+  plugins: {
+    ...conversation,
+    focus: undefined,
+    state: {
+      ...idle,
+      list: {
+        ...servers,
+        plugins: [
+          {
+            name: "Asana",
+            plugin: "productivity",
+            state: "failed",
+            error: "Incompatible auth server: does not support dynamic client registration",
+          },
+          { name: "figma", plugin: "design", state: "needs-auth" },
+          { name: "linear", plugin: "productivity", state: "needs-auth" },
+          { name: "context7", plugin: "data", state: "connected" },
+        ],
+      },
+    },
+  },
   "signed-in": { ...conversation, driver: CODEX },
   // A Mate that says each login's sign-in: the conversation's Claude holds one, its second
   // Claude login and Codex (the crew's) still need one; Grok Build says none.
