@@ -11,8 +11,10 @@ type InputProps = Omit<InputPrimitive.Props & React.RefAttributes<HTMLInputEleme
    * words — drawn as a hairline ring; `unstyled` leaves the typed words alone, the caret the only sign.
    * `name`: a name edited where it stands (a crew's on its card), the default field typed at the
    * name's 16 px step, semibold, so the name keeps its type as it becomes a field.
+   * `title`: a name that heads its page, typed while it is new (a crewmate's before Add): the
+   * default field at the title's 20 px step, semibold, with the room a field gives its words.
    */
-  size?: "sm" | "compact" | "default" | "lg" | "xl" | "hero" | "inline" | "name" | number;
+  size?: "sm" | "compact" | "default" | "lg" | "xl" | "hero" | "inline" | "name" | "title" | number;
   /** Monospace with tabular digits, for paths, commands, colors and numbers. */
   font?: "default" | "mono";
   unstyled?: boolean;
@@ -60,6 +62,7 @@ function Input({
     // A page that is this one field: 46 px tall, typed at the emphasis step.
     size === "hero" &&
       "h-11.5 px-[calc(--spacing(4)-1px)] text-emphasis leading-11.5 sm:h-11.5 sm:text-emphasis sm:leading-11.5",
+    size === "title" && "h-9 leading-9 sm:h-9 sm:leading-9",
     size === "inline" &&
       "field-sizing-content h-auto min-w-[1ch] px-0 leading-[inherit] [text-align:inherit] sm:h-auto sm:leading-[inherit]",
     props.type === "search" &&
@@ -109,6 +112,7 @@ function Input({
             "relative inline-flex w-full rounded-control border border-input bg-field bg-clip-ground text-typed text-foreground shadow-xs/5 ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-control)-1px)] not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-edge has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-field-invalid has-aria-invalid:border-destructive/36 has-focus-visible:border-ring has-autofill:bg-field-autofill has-disabled:opacity-64 has-[:disabled,:focus-visible,[aria-invalid]]:shadow-none has-focus-visible:ring-[3px] sm:text-body",
           !unstyled && size === "compact" && "rounded-control",
           !unstyled && size === "name" && "font-semibold sm:text-typed",
+          !unstyled && size === "title" && "text-title font-semibold sm:text-title",
           font === "mono" && "font-mono tabular-nums",
           className,
         ) || undefined
