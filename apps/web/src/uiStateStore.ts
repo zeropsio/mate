@@ -105,12 +105,12 @@ function sanitizePersistedThreadChangedFilesExpanded(
   return nextState;
 }
 
-function persistState(state: UiState): void {
+function persistState(state: UiState): boolean {
   if (typeof window === "undefined") {
-    return;
+    return false;
   }
   try {
-    accountLocalStorage.setItem(
+    const written = accountLocalStorage.setItem(
       PERSISTED_STATE_KEY,
       JSON.stringify({
         threadLastVisitedAtById: state.threadLastVisitedAtById,
@@ -118,31 +118,65 @@ function persistState(state: UiState): void {
         threadChangedFilesExpandedById: state.threadChangedFilesExpandedById,
       } satisfies PersistedUiState),
     );
+    if (!written) return false;
     if (!legacyKeysCleanedUp) {
       legacyKeysCleanedUp = true;
       for (const legacyKey of LEGACY_PERSISTED_STATE_KEYS) {
         accountLocalStorage.removeItem(legacyKey);
       }
     }
+    return true;
   } catch {
     // Ignore quota/storage errors to avoid breaking chat UX.
+    return false;
   }
 }
 
-const debouncedPersistState = new Debouncer(persistState, { wait: 500 });
+/**
+ * This tab's edits not yet written. Every tab writes the whole snapshot, so a write lays only these
+ * over what is stored now: another tab's visits and expansions, written since this one loaded,
+ * stay.
+ */
+const pendingVisits = new Map<string, "visit" | "unread">();
+const pendingExpansions = new Map<string, Set<string>>();
+
+function persistMerged(state: UiState): void {
+  const stored = readPersistedState();
+  const threadLastVisitedAtById = { ...stored.threadLastVisitedAtById };
+  for (const [threadId, edit] of pendingVisits) {
+    const visitedAt = state.threadLastVisitedAtById[threadId];
+    // A visit only moves forward; marking unread steps back on purpose.
+    if (
+      visitedAt !== undefined &&
+      (edit === "unread" || advancesVisit(threadLastVisitedAtById[threadId], visitedAt))
+    )
+      threadLastVisitedAtById[threadId] = visitedAt;
+  }
+  const threadChangedFilesExpandedById = { ...stored.threadChangedFilesExpandedById };
+  for (const [threadId, turnIds] of pendingExpansions) {
+    const turns = { ...threadChangedFilesExpandedById[threadId] };
+    for (const turnId of turnIds) {
+      const expanded = state.threadChangedFilesExpandedById[threadId]?.[turnId];
+      if (expanded !== undefined) turns[turnId] = expanded;
+    }
+    threadChangedFilesExpandedById[threadId] = turns;
+  }
+  if (persistState({ threadLastVisitedAtById, threadChangedFilesExpandedById })) {
+    pendingVisits.clear();
+    pendingExpansions.clear();
+  }
+}
+
+const debouncedPersistState = new Debouncer(persistMerged, { wait: 500 });
+
+function advancesVisit(previous: string | undefined, visitedAt: string): boolean {
+  const visitedAtMs = Date.parse(visitedAt);
+  const previousMs = previous ? Date.parse(previous) : NaN;
+  return Number.isFinite(visitedAtMs) && (!Number.isFinite(previousMs) || visitedAtMs > previousMs);
+}
 
 export function markThreadVisited(state: UiState, threadId: string, visitedAt: string): UiState {
-  const visitedAtMs = Date.parse(visitedAt);
-  if (!Number.isFinite(visitedAtMs)) {
-    return state;
-  }
-  const previousVisitedAt = state.threadLastVisitedAtById[threadId];
-  const previousVisitedAtMs = previousVisitedAt ? Date.parse(previousVisitedAt) : NaN;
-  if (
-    Number.isFinite(previousVisitedAtMs) &&
-    Number.isFinite(visitedAtMs) &&
-    previousVisitedAtMs >= visitedAtMs
-  ) {
+  if (!advancesVisit(state.threadLastVisitedAtById[threadId], visitedAt)) {
     return state;
   }
   return {
@@ -211,11 +245,24 @@ interface UiStateStore extends UiState {
 export const useUiStateStore = create<UiStateStore>((set) => ({
   ...readPersistedState(),
   markThreadVisited: (threadId, visitedAt) =>
-    set((state) => markThreadVisited(state, threadId, visitedAt)),
+    set((state) => {
+      const next = markThreadVisited(state, threadId, visitedAt);
+      if (next !== state) pendingVisits.set(threadId, "visit");
+      return next;
+    }),
   markThreadUnread: (threadId, latestTurnCompletedAt) =>
-    set((state) => markThreadUnread(state, threadId, latestTurnCompletedAt)),
+    set((state) => {
+      const next = markThreadUnread(state, threadId, latestTurnCompletedAt);
+      if (next !== state) pendingVisits.set(threadId, "unread");
+      return next;
+    }),
   setThreadChangedFilesExpanded: (threadId, turnId, expanded) =>
-    set((state) => setThreadChangedFilesExpanded(state, threadId, turnId, expanded)),
+    set((state) => {
+      const next = setThreadChangedFilesExpanded(state, threadId, turnId, expanded);
+      if (next !== state)
+        pendingExpansions.set(threadId, (pendingExpansions.get(threadId) ?? new Set()).add(turnId));
+      return next;
+    }),
 }));
 
 let changingAccount = false;
@@ -224,6 +271,9 @@ useUiStateStore.subscribe((state) => {
 });
 onAccountLifetimeClose(() => {
   debouncedPersistState.flush();
+  // An edit whose write failed belongs to the account that is closing, never to the next.
+  pendingVisits.clear();
+  pendingExpansions.clear();
   changingAccount = true;
   useUiStateStore.setState(initialState);
   changingAccount = false;
