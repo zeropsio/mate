@@ -280,7 +280,7 @@ function MateCrewPopover({
 
 /**
  * What the project's own parts read and where they go, with or without a Mate (`mate`, its project
- * id, whose own changes the Release button says landed; `null` on the project's bar): the Board's
+ * id, whose own changes the Release button says landed; `null` on the project's pages): the Board's
  * tasks, the live version and the release offer, and
  * the presses to the Board, the project's page (its Overview, where its places stand) and a
  * release's sheet.
@@ -483,8 +483,9 @@ export function MateAppBar({
   const listedName = useProjectName(groupId);
   const projectName = groupId === null ? null : (listedName ?? mate.project ?? null);
   const faceFacts = useMateFaceFacts(environmentId, mate);
-  // The Release button reads this Mate's own changes: a Mate the Work rows name by its project id.
-  const projectParts = useProjectParts(groupId, mate.projectId ?? "");
+  // In the Mate's conversation the Release button reads this Mate's own changes, a Mate the Work
+  // rows name by its project id; on the project's pages it says the application's release.
+  const projectParts = useProjectParts(groupId, here === "mate" ? (mate.projectId ?? "") : null);
   const tasks = projectParts.tasks;
   const { snapshot } = useCrew(environmentId);
   const reviewer = useCrewReviewer(mate.projectId);

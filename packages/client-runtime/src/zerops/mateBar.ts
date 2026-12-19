@@ -219,7 +219,10 @@ export interface MateBarInput {
   readonly crews: ReadonlyArray<MateBarCrewInput> | null;
   /** The version production runs; `null` where nothing runs there yet. */
   readonly live: string | null;
-  /** The Release button; `null` until the application's Merged gate is read. */
+  /**
+   * The Release button; `null` until the application's Merged gate is read. It is the project's,
+   * so it stands on that read alone, never waiting on the Mate's own reads.
+   */
   readonly release: MateBarRelease | null;
   /**
    * HQ sent changes of the application this build could not read, in the words every surface says
@@ -319,12 +322,12 @@ export interface MateBar {
   /** Taken into this Mate and not started: waiting their turn. */
   readonly queued: number;
   /**
-   * The Mate's crews; `null` while it has none, or until its stops are counted too: the crews, the
-   * count and the release's mark join the pill in one step.
+   * The Mate's crews; `null` while it has none, or until its stops are counted too: the crews and
+   * the count join the pill in one step.
    */
   readonly crew: MateBarCrews | null;
   readonly version: string | null;
-  /** None until the stops are counted, as the crews. */
+  /** The project's Release button, as the Merged gate stands; none until the gate is read. */
   readonly release: MateBarRelease | null;
   /** The stops' counts are not whole: HQ's changes this build could not read, in words; none: all read. */
   readonly unread?: string | undefined;
@@ -636,9 +639,8 @@ export function mateBar(input: MateBarInput): MateBar {
         ]
       : [],
   );
-  // Every read the pill's late parts draw from has answered: they join it together.
-  const whole =
-    tasks !== null && input.openWork !== null && crews !== null && input.release !== null;
+  // Every read the Mate's late parts draw from has answered: they join the pill together.
+  const whole = tasks !== null && input.openWork !== null && crews !== null;
   // The row the crew's run works leads In progress.
   const runKey = runAlone[0]?.key ?? runCarrier;
   const atStop1 = [
@@ -675,7 +677,7 @@ export function mateBar(input: MateBarInput): MateBar {
     version: input.live,
     ...(input.unread === undefined ? {} : { unread: input.unread }),
     ...(whole && hold !== undefined ? { hold } : {}),
-    release: whole ? input.release : null,
+    release: input.release,
   };
 }
 

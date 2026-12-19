@@ -615,7 +615,7 @@ describe("mateBar", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | tasks !== null && input.openWork !== null && crews !== null && input.release !== null; → true;
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | const whole = tasks !== null && input.openWork !== null && crews !== null; → const whole = true;
   it("ZV541: A Mate's app bar counts its stops only once its tasks, HQ's open Work and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
     const started = task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" });
     expect(mateBar(input({ tasks: [started], crews: null }))).toMatchObject({
@@ -631,28 +631,36 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | crew: whole ? crew : null, → crew,
-  it("ZV-ONESTEP: A Mate's app bar stands its crews, its count and its Release only once its tasks, HQ's open Work, every crew's feed and the Merged gate are all read, so they join the pill in one step; breaks: while a conversation opens Release, the crews' faces and the count each widen the pill a moment apart", () => {
+  it("ZV-ONESTEP: A Mate's app bar stands its crews and its count only once its tasks, HQ's open Work and every crew's feed are all read, so they join the pill in one step; breaks: while a conversation opens the crews' faces and the count each widen the pill a moment apart", () => {
     const crews = [crewOf("Docs crew", { kind: "free" }, [seat("nell", { kind: "lead" })])];
+    const unread = [
+      mateBar(input({ crews, tasks: null })),
+      mateBar(input({ crews, openWork: null })),
+      mateBar(input({ crews: null })),
+    ];
+    expect(unread.map((bar) => [bar.crew, bar.inProgress])).toEqual([
+      [null, null],
+      [null, null],
+      [null, null],
+    ]);
+    const read = mateBar(input({ crews }));
+    expect([read.crew?.crews.map(({ id }) => id), read.inProgress]).toEqual([["Docs crew"], []]);
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | release: input.release, → release: whole ? input.release : null,
+  it("ZV-RELEASEALONE: A project's Release stands on the bar as soon as its Merged gate is read, whatever the Mate's own reads say: its crews' feeds, its tasks or HQ's open Work unread; breaks: the project's pages lose their Release while a crew of the current Mate is not read off its conversation", () => {
     const release = {
       look: "offered",
       said: "You can release v0.4.2 · 1 change",
       opens: { kind: "card" },
     } as const;
-    const unread = [
-      mateBar(input({ crews, release, tasks: null })),
-      mateBar(input({ crews, release, openWork: null })),
-      mateBar(input({ crews, release: null })),
+    const bars = [
+      mateBar(input({ release, crews: null })),
+      mateBar(input({ release, tasks: null })),
+      mateBar(input({ release, openWork: null })),
     ];
-    expect(unread.map((bar) => [bar.crew, bar.release, bar.inProgress])).toEqual([
-      [null, null, null],
-      [null, null, null],
-      [null, null, null],
-    ]);
-    const read = mateBar(input({ crews, release }));
-    expect([read.crew?.crews.map(({ id }) => id), read.release?.look]).toEqual([
-      ["Docs crew"],
-      "offered",
-    ]);
+    expect(bars.map((bar) => bar.release?.look)).toEqual(["offered", "offered", "offered"]);
+    expect(mateBar(input({ release: null })).release).toBeNull();
   });
 });
 
