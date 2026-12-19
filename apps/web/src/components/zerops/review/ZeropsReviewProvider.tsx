@@ -27,6 +27,7 @@ import { useReviewSheet, ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import {
+  CloseReviewContext,
   ReviewContext,
   ReviewQueueContext,
   reviewTargetKey,
@@ -200,9 +201,11 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
   // without its entrance.
   return (
     <ReviewContext.Provider value={openReview}>
-      <ShownReviewContext value={showing ? reviewTargetKey(shown.target) : null}>
-        {children}
-      </ShownReviewContext>
+      <CloseReviewContext value={close}>
+        <ShownReviewContext value={showing ? reviewTargetKey(shown.target) : null}>
+          {children}
+        </ShownReviewContext>
+      </CloseReviewContext>
       <ZeropsReviewDialog
         from={shown?.from ?? null}
         labelledBy={titleId}

@@ -19,7 +19,15 @@ import {
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { Atom } from "effect/reactivity";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { liveVersions } from "@t3tools/client-runtime/zerops";
 import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -28,7 +36,7 @@ import { changeWorkKey, taskWorkKey, workReference } from "@t3tools/shared/hqWor
 
 import { useProjectFlows } from "~/zerops/projectFlows";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useOpenReview } from "~/zerops/review";
+import { useCloseReview, useShownReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { ProjectPagePill } from "../ProjectPagePill";
 
@@ -134,8 +142,23 @@ export function BoardPage({
           ),
     [releases, history.releases, nowMs],
   );
-  const openReview = useOpenReview();
   const navigate = useNavigate();
+  // One sheet stands over the Board at a time, whichever opened last: picked work closes a review
+  // open over the page, and a review opened over it (the Merged lane's release, a door in the
+  // menu) takes the picked work's place.
+  const closeReview = useCloseReview();
+  const pickWork = (next: string | null) => {
+    if (next !== null) closeReview();
+    onWork(next);
+  };
+  const pickChange = (number: number) => pickWork(changeWorkKey(number));
+  const shownReview = useShownReview();
+  const reviewOpened = useEffectEvent(() => {
+    if (work !== null) onWork(null);
+  });
+  useEffect(() => {
+    if (shownReview !== null) reviewOpened();
+  }, [shownReview]);
   const { read, stages, mateOf } = useAppChanges(
     groupId,
     detail,
@@ -164,7 +187,8 @@ export function BoardPage({
     onPick: (id) => {
       const row = rows.get(id);
       const made = row === undefined ? undefined : taskSheetChange(row);
-      onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.number));
+      if (made === undefined) pickWork(taskWorkKey(id));
+      else pickChange(made.number);
     },
     ...(release.offered || release.releasing || release.reason !== undefined ? { release } : {}),
     ...(!navigationRead || versions === undefined || versions.length === 0 ? {} : { versions }),
@@ -193,7 +217,8 @@ export function BoardPage({
     reconnecting: detail.reconnecting,
     appId: groupId,
     mateOf,
-    onOpenChange: ({ number }, from) => openReview({ kind: "change", groupId, number }, { from }),
+    // A change no task made opens in the Board's one sheet too, by its Work key.
+    onOpenChange: ({ number }) => pickChange(number),
     onReconnectGithub: (hold) => void navigate(githubHoldLocation(groupId, hold)),
   };
   const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;

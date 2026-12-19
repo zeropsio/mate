@@ -93,6 +93,21 @@ export function useOpenReview(): OpenReview {
 /** What the open review shows, by its key (`reviewTargetKey`); none while it is closed. Its provider owns it. */
 export const ShownReviewContext = createContext<string | null>(null);
 
+/**
+ * Closes the open review: a page's own sheet that opens over it takes its place, as one sheet
+ * stands open at a time.
+ */
+export const CloseReviewContext = createContext<() => void>(() => {});
+
+export function useCloseReview(): () => void {
+  return useContext(CloseReviewContext);
+}
+
+/** What the open review shows, by its key; none while it is closed (`ShownReviewContext`). */
+export function useShownReview(): string | null {
+  return useContext(ShownReviewContext);
+}
+
 /** Whether the open review shows this: its card stands picked meanwhile. */
 export function useReviewShows(target: ReviewTarget): boolean {
   return useContext(ShownReviewContext) === reviewTargetKey(target);
