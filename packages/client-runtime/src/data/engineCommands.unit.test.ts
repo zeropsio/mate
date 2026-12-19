@@ -265,7 +265,7 @@ it.effect("ST61: A message sent while the conversation's run is running steers t
 
 // witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts |           ...(target.forBoard === undefined ? {} : { forBoard: target.forBoard }), →           ...{},
 it.effect(
-  "ST61-BOARD: A message sent to be put on the Board while the run works steers that run with its Board mark; breaks: the steer drops it and the message reads as work to do",
+  "undefined: A message sent to be put on the Board while the run works steers that run with its Board mark; breaks: the steer drops it and the message reads as work to do",
   () =>
     Effect.gen(function* () {
       const r = rig(1);
