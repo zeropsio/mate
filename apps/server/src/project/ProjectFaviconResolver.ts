@@ -71,6 +71,15 @@ const FAVICON_CANDIDATES = [
   ".idea/icon.svg",
 ] as const;
 
+// SvelteKit's `static/` and template `src/lib/assets/` icons, checked after the icons a project
+// declares in its source so no earlier winner changes.
+const FALLBACK_FAVICON_CANDIDATES = [
+  "static/favicon.svg",
+  "static/favicon.ico",
+  "static/favicon.png",
+  "src/lib/assets/favicon.svg",
+] as const;
+
 // Files that may contain a <link rel="icon"> or icon metadata declaration.
 const ICON_SOURCE_FILES = [
   "index.html",
@@ -312,8 +321,15 @@ export const make = Effect.gen(function* () {
       return wellKnown;
     }
 
-    return yield* firstInOrder(ICON_SOURCE_FILES, (sourceFile) =>
+    const declared = yield* firstInOrder(ICON_SOURCE_FILES, (sourceFile) =>
       findIconFromSource(projectCwd, sourceFile),
+    );
+    if (declared) {
+      return declared;
+    }
+
+    return yield* firstInOrder(FALLBACK_FAVICON_CANDIDATES, (candidate) =>
+      findExistingFile(projectCwd, [candidate], "workspace"),
     );
   });
 
