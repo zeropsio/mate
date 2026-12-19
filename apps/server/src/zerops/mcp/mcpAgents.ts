@@ -231,7 +231,11 @@ function decodeMcpTransport(value: unknown): McpServerTransport | undefined {
   const url = nonEmpty(value["url"]) ?? nonEmpty(value["serverUrl"]) ?? nonEmpty(value["httpUrl"]);
   const type = nonEmpty(value["type"]);
   if (url !== undefined && type === "sse") return { type: "sse", url };
-  if (url !== undefined && (value["command"] === undefined || HTTP_TYPES.has(type ?? ""))) {
+  // A type Mate has no transport for, as Claude's `ws`, is no HTTP server: the entry is skipped.
+  if (
+    url !== undefined &&
+    (type === undefined ? value["command"] === undefined : HTTP_TYPES.has(type))
+  ) {
     return { type: "http", url };
   }
   const command = value["command"];
