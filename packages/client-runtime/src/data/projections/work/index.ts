@@ -335,7 +335,8 @@ export const mergedMainOf: Projection<ChangeSitesKey, MergedMainStanding | undef
     const change = read
       .derived(hqAppDetail, { orgId, appId })
       .changes?.find((candidate) => candidate.number === number);
-    if (change === undefined || change.state !== "merged") return undefined;
+    if (change === undefined) return undefined;
+    // A landing in a repository is its merge there: none before it merged.
     const merges = new Map(changeLandings(change).map(({ repo, sha }) => [repo, sha]));
     if (merges.size === 0) return undefined;
     const main = mateMainRead(read, orgId, appId, mateProjectId);
