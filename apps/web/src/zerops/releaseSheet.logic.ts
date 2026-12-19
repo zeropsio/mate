@@ -328,6 +328,8 @@ export function valuesHoldWords(lacking: ReadonlyArray<ReleaseValueStep>): strin
 export const RELEASE_VALUE_WORDS = {
   field: "Paste a value",
   generate: "Generate",
+  hidden: "Hidden · nobody reads it back once saved",
+  plain: "Not hidden · anyone here reads it back, your Mate included",
 } as const;
 
 /**
@@ -342,10 +344,9 @@ export function valueRowWords(step: ReleaseValueStep): {
 } {
   const vault =
     step.holder === null ? "production's vault" : `${step.holder}'s vault in production`;
-  if (step.write.kind === "saved")
-    return { tip: `In ${vault}, hidden.`, said: "Added", save: "Save" };
+  if (step.write.kind === "saved") return { tip: `In ${vault}.`, said: "Added", save: "Save" };
   const reads = `${listWords(step.readers)} ${oneOrMany(step.readers.length, "reads", "read")} it`;
-  const tip = `${reads}. Saved hidden in ${vault}.`;
+  const tip = `${reads}. Saved in ${vault}.`;
   return step.write.kind === "failed"
     ? { tip, save: "Try again", failed: step.write.words.replace(/\.$/u, "") }
     : { tip, save: "Save" };

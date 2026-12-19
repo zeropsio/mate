@@ -157,7 +157,7 @@ type ReleaseValueStep = {
 
 type ReleasePlanValues = {
   readonly steps: ReadonlyArray<ReleaseValueStep>;
-  readonly onSave: ((id: string, value: string) => void) | undefined;
+  readonly onSave: ((id: string, value: string, hidden: boolean) => void) | undefined;
 };
 
 type ReleaseVaultGap = ReleaseSheetServicePlan["vault"]["gaps"][number];
@@ -830,7 +830,7 @@ export function useReleaseSheetData({
     useState<ReadonlyMap<string, ValueWriteHeld>>(NO_VALUE_WRITES);
   const gaps =
     valuesAsked && reviewedPlan?.vault.state === "known" ? reviewedPlan.vault.gaps : NO_GAPS;
-  const saveValue = async (id: string, value: string) => {
+  const saveValue = async (id: string, value: string, hidden: boolean) => {
     const gap = gaps.find((each) => each.id === id) ?? valueWrites.get(id)?.gap;
     if (gap === undefined || operations === null || orgId === null) return;
     if (productionProjectId === undefined || valueWrites.get(id)?.write.kind === "saving") return;
@@ -845,7 +845,7 @@ export function useReleaseSheetData({
         projectId: productionProjectId,
         scope:
           gap.scope === "shared" ? { kind: "shared" } : { kind: "service", serviceId: gap.scope },
-        write: { kind: "add", key: gap.key, value, sensitive: true },
+        write: { kind: "add", key: gap.key, value, sensitive: hidden },
       });
       const ended = vaultOutcome(progress) ??
         vaultOutcome(await operations.untilEnd(requestId, orgOf)) ?? { ok: true };
@@ -883,8 +883,8 @@ export function useReleaseSheetData({
           state: "known",
           steps: valueSteps,
           onSave: valuesAsked
-            ? (id, value) => {
-                void saveValue(id, value);
+            ? (id, value, hidden) => {
+                void saveValue(id, value, hidden);
               }
             : undefined,
         };

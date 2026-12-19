@@ -4,15 +4,16 @@
  * anything deploys. Props only: the review hands every read in.
  */
 import type { DeployLogTarget } from "@t3tools/client-runtime/zerops/hq";
-import { CheckIcon, DicesIcon } from "lucide-react";
+import { CheckIcon, DicesIcon, LockIcon, LockOpenIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
+import { Toggle } from "~/components/ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
-import { generateVaultValue } from "../vault/vault.logic";
+import { generateVaultValue, sensitiveWordIn } from "../vault/vault.logic";
 import {
   RELEASE_VALUE_WORDS,
   valueRowWords,
@@ -30,8 +31,8 @@ export interface ReleaseStepLog {
 /** The values the release reads that production's vault lacks, each added before the press. */
 export interface ReleasePlanValues {
   readonly steps: ReadonlyArray<ReleaseValueStep>;
-  /** Writes one, hidden, into production's vault; none where it is not the person's to write now. */
-  readonly onSave: ((id: string, value: string) => void) | undefined;
+  /** Writes one into production's vault, hidden or not; none where it is not the person's to write now. */
+  readonly onSave: ((id: string, value: string, hidden: boolean) => void) | undefined;
 }
 
 /**
@@ -54,10 +55,10 @@ export function ReleaseValueRows({ values }: { readonly values: ReleasePlanValue
 }
 
 /**
- * A value production lacks, added in place: a field nobody reads back, a generated value or the
- * person's own pasted, written hidden into production's vault with the person's own Zerops access
- * — never through a Mate or HQ. Written before the release, the deploy starts with it. Once
- * there, the row says so and offers nothing.
+ * A value production lacks, added in place: a generated value or the person's own pasted, written
+ * into production's vault with the person's own Zerops access — never through a Mate or HQ —
+ * hidden as the vault's own Add decides by its name until the person says otherwise. Written
+ * before the release, the deploy starts with it. Once there, the row says so and offers nothing.
  */
 function ValueRow({
   step,
@@ -67,12 +68,15 @@ function ValueRow({
   readonly onSave: ReleasePlanValues["onSave"];
 }) {
   const [draft, setDraft] = useState("");
+  /** The person's own say on hiding it; until then its name decides. */
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const hidden = chosen ?? sensitiveWordIn(step.key) !== null;
   const words = valueRowWords(step);
   const saving = step.write.kind === "saving";
   const added = step.write.kind === "saved";
   const save = () => {
     if (onSave === undefined || draft === "" || saving) return;
-    onSave(step.id, draft);
+    onSave(step.id, draft, hidden);
   };
   return (
     <li
@@ -99,9 +103,9 @@ function ValueRow({
           {words.said}
         </Text>
       ) : onSave === undefined ? null : (
-        // Its field, Generate and Save on one row.
+        // Its field, whether it is hidden, Generate and Save on one row.
         <div
-          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5"
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1.5"
           data-zerops-surface="release-value"
         >
           <Input
@@ -116,9 +120,28 @@ function ValueRow({
             placeholder={RELEASE_VALUE_WORDS.field}
             size="sm"
             spellCheck={false}
-            type="password"
+            type={hidden ? "password" : "text"}
             value={draft}
           />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Toggle
+                  aria-label="Hidden"
+                  disabled={saving}
+                  onPressedChange={setChosen}
+                  pressed={hidden}
+                  size="sm"
+                  variant="ghost"
+                />
+              }
+            >
+              {hidden ? <LockIcon aria-hidden="true" /> : <LockOpenIcon aria-hidden="true" />}
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">
+              {hidden ? RELEASE_VALUE_WORDS.hidden : RELEASE_VALUE_WORDS.plain}
+            </TooltipPopup>
+          </Tooltip>
           <Button
             disabled={saving}
             onClick={() => setDraft(generateVaultValue())}
