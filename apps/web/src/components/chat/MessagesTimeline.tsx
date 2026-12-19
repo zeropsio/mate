@@ -47,6 +47,7 @@ import { useMovedMessageGlide } from "./useMovedMessageGlide";
 import { TimelineLoadEarlierHeader } from "./TimelineLoadEarlierHeader";
 import { TimelineProviders } from "./TimelineEarlierSeam";
 import { TimelineMinimap } from "./TimelineMinimap";
+import { forwardWheelToTimeline } from "./timelineScrollTarget";
 import { opensRoom, TimelineRowContent } from "./TimelineRowFrame";
 import { TimelineEmptyState } from "./TimelineEmptyState";
 import { TimelineDraftRows } from "./TimelineDraftRows";
@@ -1260,6 +1261,13 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     const node = listRef.current?.getScrollableNode();
     return node ? ownListScrolls(node) : undefined;
   }, [listRef, showsList]);
+  const forwardMinimapWheel = useCallback(
+    (event: WheelEvent) => {
+      const node = listRef.current?.getScrollableNode();
+      if (node) forwardWheelToTimeline(event, node);
+    },
+    [listRef],
+  );
   useTimelinePlacing({
     rows,
     showsList,
@@ -1412,6 +1420,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       hitStripWidth={minimapHitStripWidth}
                       currentIndex={minimapCurrentIndex}
                       stripMap={minimapStripMap}
+                      onWheel={forwardMinimapWheel}
                       onSelect={(item) => {
                         onManualNavigation();
                         // The person picked where to go: the list's way there is
