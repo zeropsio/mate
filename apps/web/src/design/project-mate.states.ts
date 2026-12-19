@@ -48,14 +48,17 @@ export default {
       id: "mateweb-mate-dax-backup-first",
       label: "Backup: switched on, the first copy on its way",
     },
-    { id: "mateweb-mate-dax-backup-off", label: "Backup: switched off, a lost disk starts fresh" },
+    {
+      id: "mateweb-mate-dax-backup-off",
+      label: "Backup: switched off, a lost disk loses every conversation",
+    },
     {
       id: "mateweb-mate-dax-backup-failed",
       label: "Backup: today's copy failed, storage could not grow",
     },
     {
-      id: "mateweb-mate-dax-backup-restore-waits",
-      label: "Backup: a lost disk started fresh, the backup waits to be read",
+      id: "mateweb-mate-dax-backup-waiting",
+      label: "Backup: a lost disk, its backup cannot be read yet",
     },
   ],
 } as const satisfies FlowStates;

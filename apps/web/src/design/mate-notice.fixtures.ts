@@ -544,6 +544,12 @@ export function wokenByTask(live: boolean) {
   };
 }
 
+/** A Mate whose disk was lost and whose backup cannot be read yet: no conversation shows. */
+export function emptyAfterLostDisk() {
+  const fixture = timelineFixture([], names);
+  return { ...fixture, props: { ...fixture.props, isWorking: false, activeTurnStartedAt: null } };
+}
+
 /**
  * A Mate whose disk was lost and that came back on its daily backup: the run working when the copy
  * was taken ends cut, never continued or sent again (decide.restart settleRestored), and its card

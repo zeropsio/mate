@@ -125,7 +125,7 @@ export type MatePageRecordKey =
   | "mateweb-mate-dax-backup-first"
   | "mateweb-mate-dax-backup-off"
   | "mateweb-mate-dax-backup-failed"
-  | "mateweb-mate-dax-backup-restore-waits";
+  | "mateweb-mate-dax-backup-waiting";
 
 export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
   // Under the release loader (rows as mateVersionStanding and mateVersionRow answer them over Dax's
@@ -188,7 +188,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     state: RUNNING,
     backup: {
       on: true,
-      status: { kind: "taken", at: "2026-12-19T03:12:00Z", bytes: 142_400_000, quotaGb: 1 },
+      status: { kind: "taken", at: "2026-12-19T03:12:00Z", bytes: 142_400_000 },
     },
   },
   // Switched on and no copy yet (a new Mate, or on again after off).
@@ -208,14 +208,15 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
         kind: "failed",
         lastAt: "2026-12-18T03:12:00Z",
         why: { kind: "grow-failed", targetGb: 3 },
+        retryAt: "2026-12-19T04:12:00Z",
       },
     },
   },
-  // The disk was lost and the bucket did not answer at the start: Dax runs fresh and saves nothing.
-  "mateweb-mate-dax-backup-restore-waits": {
+  // The disk was lost and the backup storage does not answer: Dax takes no message until it is read.
+  "mateweb-mate-dax-backup-waiting": {
     ...dax,
     state: RUNNING,
-    backup: { on: true, status: { kind: "restore-waits", since: "2026-12-19T09:40:00Z" } },
+    backup: { on: true, status: { kind: "waiting", why: "unreachable" } },
   },
   "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
   // Jan handed Dax over: HQ ended Observe (stopped: owner_changed) until someone starts it again.
