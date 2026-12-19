@@ -17,6 +17,7 @@ import {
   type OperationEnd,
   type OperationProgress,
   type StageStandings,
+  UNREVIEWED_CANDIDATE,
 } from "@t3tools/client-runtime/data";
 import {
   builtServicesOf,
@@ -39,6 +40,7 @@ import {
   releaseVersionField,
   releaseVersionSuggestions,
   offersMoreThan,
+  RELEASE_CHECKING,
   reviewAge,
   rollbackFromHistories,
   rollbackOnItsWay,
@@ -798,7 +800,14 @@ export function useReleaseSheetData({
         reason: flow.release.gate.allowed ? "Release is unavailable" : flow.release.gate.reason,
       }
     : "refused" in reviewedRequest
-      ? { allowed: false as const, reason: reviewedRequest.refused }
+      ? {
+          allowed: false as const,
+          // Its candidate's review still on its way is no refusal: the card reads it.
+          reason:
+            planPending && reviewedRequest.refused === UNREVIEWED_CANDIDATE
+              ? RELEASE_CHECKING
+              : reviewedRequest.refused,
+        }
       : planFailure !== undefined
         ? { allowed: false as const, reason: planFailure }
         : { allowed: true as const };

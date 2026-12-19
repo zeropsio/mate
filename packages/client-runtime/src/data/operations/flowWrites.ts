@@ -212,6 +212,9 @@ const NO_GROUP_MAIN = hqRefusalWords({ code: "conflict", reason: "no_group_main"
  * branch production's release of chosen merges (`gitCut`) names their selection and sends the
  * ready preflight HQ answered for that cut, not the offer's.
  */
+/** A press with no review of its candidate; while that review is on its way, the sheet reads it. */
+export const UNREVIEWED_CANDIDATE = "Review this release candidate before releasing.";
+
 export function releaseRequestOf(
   offer: Pick<ZeropsReleaseOffer, "git" | "gate" | "groupHead" | "suggestion" | "entries"> &
     Partial<Pick<ZeropsReleaseOffer, "releaseTarget">>,
@@ -233,7 +236,7 @@ export function releaseRequestOf(
   if (candidateKey === undefined && !offer.gate.allowed)
     return { refused: offer.gate.reason, says: false };
   if (offer.git === undefined && candidateKey !== undefined && plan?.candidateKey !== candidateKey)
-    return { refused: "Review this release candidate before releasing.", says: false };
+    return { refused: UNREVIEWED_CANDIDATE, says: false };
   const groupHead = reviewed?.groupHead ?? offer.groupHead;
   const productionShape = reviewed?.productionShape ?? shape;
   const releaseTarget = reviewed?.releaseTarget ?? offer.releaseTarget;

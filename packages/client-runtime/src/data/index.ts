@@ -339,6 +339,7 @@ export { makeHqExecutor, type HqWrites } from "./operations/executors/hq.ts";
 export { makeZeropsExecutor } from "./operations/executors/zerops.ts";
 export {
   releaseRequestOf,
+  UNREVIEWED_CANDIDATE,
   type FlowWriteIntent,
   type GitReleaseCut,
 } from "./operations/flowWrites.ts";
