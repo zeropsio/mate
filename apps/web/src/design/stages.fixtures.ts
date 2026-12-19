@@ -22,7 +22,7 @@ export const STAGE_READER: ProcessReader = {
 export const ADD_STAGE_MODEL: StageSheetModel = {
   title: "Add a Stage to Almanac",
   stage: {
-    line: "Its own address to try each change on before Production.",
+    line: "One shared address. Choose what it shows and when it updates.",
     creates: [
       { hostname: "app", kind: "Bun 1.4" },
       { hostname: "db", kind: "PostgreSQL 18" },

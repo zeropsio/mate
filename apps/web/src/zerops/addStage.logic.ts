@@ -58,7 +58,7 @@ export interface StageSheetModel {
   readonly setUpYourself?: boolean | undefined;
 }
 
-const STAGE_LINE = "Its own address to try each change on before Production.";
+const STAGE_LINE = "One shared address. Choose what it shows and when it updates.";
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the Mate to add them.";
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";

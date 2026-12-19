@@ -515,11 +515,7 @@ function ProjectPlaces<T>({
           <FirstStageSeat
             adding={facts.addingStage === true}
             blocked={facts.addingBlocked}
-            explain={
-              slot.add && facts.stageNow !== undefined
-                ? { project: entry.group.name, ...facts.stageNow }
-                : undefined
-            }
+            explain={slot.add && facts.stageNow !== undefined ? facts.stageNow : undefined}
             name={slot.name}
             onAdd={slot.add ? facts.onAddStage : undefined}
           />

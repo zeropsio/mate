@@ -50,7 +50,9 @@ Shared principles and words for every client surface. Domain meanings live in [t
 
 ## 2. Copy glossary
 
-Use short declarative sentences and second person; "developer-first" is the self-description. No hype. These are user-facing words;
+Use short declarative sentences and second person; "developer-first" is the self-description. No hype. UI text says
+what a thing does and what it gives the person, never why it exists by contrast with other parts: that context belongs
+in docs and tutorials (Karel 2026-12-19). These are user-facing words;
 identifiers, comments and test titles keep their code names. `t3code/no-legacy-vocabulary` (R4) checks user-facing copy
 against `packages/shared/src/legacyVocabulary.ts` and quotes the replacement for each match. Where a developer looks for
 an established technical term, our word carries it beside it, case by case, so both readers

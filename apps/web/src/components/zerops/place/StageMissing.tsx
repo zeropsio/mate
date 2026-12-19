@@ -16,12 +16,10 @@ export const STAGE_MISSING_WORDS = {
   addNow: "Add a Stage",
   sending: "Adding a Stage…",
   options: "Options…",
+  /** What a Stage is and what *Add a Stage* makes, what it does and gives (Karel 2026-12-19 23:38). */
+  explained:
+    "Your app at its own lasting address, shared by everyone on the project. It updates each time main moves, or stays on one version for a demo or review.",
 } as const;
-
-/** What a Stage is and what *Add a Stage* makes, said where a project has none. */
-export function stageMissingSaid(project: string): string {
-  return `A Stage is a second copy of ${project} with its own address, where you try each change before Production. Add a Stage makes it as a new Zerops project that builds main each time main moves.`;
-}
 
 /**
  * The project page's seat for a Stage it has none of: what a Stage is and what adding one makes,
@@ -29,7 +27,6 @@ export function stageMissingSaid(project: string): string {
  * and when it builds, or start it empty or with its own Mate.
  */
 function StageMissingExplained({
-  project,
   add,
   reading,
   sending,
@@ -37,7 +34,6 @@ function StageMissingExplained({
   onOptions,
   blocked,
 }: {
-  readonly project: string;
   /** None where it can't be sent at once: while its reads are under way it waits, else it opens the sheet, which says why. */
   readonly add: (() => void) | undefined;
   /** Its project's setup files or people are still read: the press waits for them. */
@@ -60,7 +56,7 @@ function StageMissingExplained({
         </span>
       </div>
       <Text render={<p />} variant="description">
-        {stageMissingSaid(project)}
+        {STAGE_MISSING_WORDS.explained}
       </Text>
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -103,7 +99,6 @@ export function StageMissing({
   /** The project page's: what a Stage is, *Add a Stage* at once, and *Options…* as `onAdd`. */
   readonly explain?:
     | {
-        readonly project: string;
         readonly add: (() => void) | undefined;
         readonly reading: boolean;
         readonly sending: boolean;

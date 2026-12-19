@@ -95,7 +95,6 @@ function StageSeatAt({ at }: { readonly at: "sending" | "setting-up" | "refused"
           <FirstStageSeat
             adding={at === "setting-up"}
             explain={{
-              project: "Almanac",
               add: noop,
               reading: false,
               sending: at === "sending",
