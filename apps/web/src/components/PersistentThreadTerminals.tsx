@@ -73,6 +73,21 @@ function serverTerminalIdsStrictSubsetOfClient(
   return true;
 }
 
+/**
+ * The thread a terminal works for, as its shell: the project, worktree and checkout leases without
+ * the history, so a streamed message, which replaces the detail, re-renders no terminal. An
+ * archived thread has no shell, so only then is its detail read, and only when `readDetail` allows
+ * (a draft has none yet; a hidden drawer keeps none).
+ */
+function useTerminalThread(
+  threadRef: PersistentThreadTerminalDrawerProps["threadRef"],
+  readDetail: boolean,
+) {
+  const shell = useThreadShell(threadRef);
+  const archived = useThread(shell === null && readDetail ? threadRef : null);
+  return shell ?? archived;
+}
+
 interface PersistentThreadTerminalDrawerProps {
   threadRef: { environmentId: EnvironmentId; threadId: ThreadId };
   threadId: ThreadId;
@@ -107,16 +122,11 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
   const closeTerminalMutation = useAtomCommand(terminalEnvironment.close, "terminal close");
   const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
-  // Hidden drawers stay mounted (see MAX_HIDDEN_MOUNTED_TERMINAL_THREADS), so they read only
-  // the shell: a detail subscription would keep each hidden thread's history in memory. The
-  // visible drawer shares ChatView's detail, which also covers archived threads (no shell).
-  const activeServerThread = useThread(visible ? threadRef : null, {
-    waitForShell: draftThread !== null,
-  });
-  const serverThreadShell = useThreadShell(threadRef);
-  const serverThread = activeServerThread ?? serverThreadShell;
+  // Hidden drawers stay mounted (see MAX_HIDDEN_MOUNTED_TERMINAL_THREADS), so only the visible one
+  // may read an archived thread's detail, which ChatView holds for it anyway.
+  const serverThread = useTerminalThread(threadRef, visible && draftThread === null);
   const projectRef = serverThread
-    ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
+    ? scopeProjectRef(threadRef.environmentId, serverThread.projectId)
     : draftThread
       ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
       : null;
@@ -496,9 +506,9 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   files,
 }: PersistentThreadTerminalPanelProps) {
   const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
-  const serverThread = useThread(threadRef, { waitForShell: draftThread !== null });
+  const serverThread = useTerminalThread(threadRef, draftThread === null);
   const projectRef = serverThread
-    ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
+    ? scopeProjectRef(threadRef.environmentId, serverThread.projectId)
     : draftThread
       ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
       : null;
