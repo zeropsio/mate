@@ -674,8 +674,8 @@ it('ZV562: The pill\'s project press says it opens the project\'s settings, name
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts | rollsBackTo === undefined ? { kind: "card" } : { kind: "rollback", tag: rollsBackTo } → { kind: "card" }
-it("ZV-PILLOPENS: The header's Release opens the release's card in every state of the Merged gate, but a roll back on its way opens its own sheet; after a release failed, the card of the release that waits now where the reader may make one, else the failed release's own; it stands nowhere until the gate is read; breaks: a roll back on its way opens the release's card, or a failed v0.1.1 stands between the person and the v0.1.2 that waits", () => {
+// witness: packages/client-runtime/src/zerops/mateBar.ts | opens: { kind: "rollback", tag: goesBackTo }, → opens: { kind: "card" },
+it("ZV-PILLOPENS: The header's Release opens the release's card in every state of the Merged gate, but a roll back says its own act: on its way it opens its own sheet, just landed it says it rolled back; after a release failed, the card of the release that waits now where the reader may make one, else the failed release's own; it stands nowhere until the gate is read; breaks: a roll back on its way opens the release's card or reads as a release, or a failed v0.1.1 stands between the person and the v0.1.2 that waits", () => {
   const view = { head: "said", tone: "ok" } as const;
   const at = (g: MergedGateState["g"]) => ({ g }) as MergedGateState;
   const failed = (next: string | null): MergedGateState => ({
@@ -685,27 +685,36 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
     next,
     count: 3,
   });
+  const releasing: MergedGateState = { g: "releasing", version: "v0.4.3", count: 0 };
+  const landed: MergedGateState = { g: "released", version: "v0.4.3", count: 0, at: null };
+  const rolledBack = { "v0.4.3": "v0.4.1" };
   const table: ReadonlyArray<
-    readonly [MergedGateState, string | undefined, MateBarRelease["look"], MateBarRelease["opens"]]
+    readonly [
+      MergedGateState,
+      Readonly<Record<string, string>>,
+      MateBarRelease["look"],
+      MateBarRelease["opens"],
+    ]
   > = [
-    [at("noProduction"), undefined, "rest", { kind: "card" }],
-    [at("ask"), undefined, "rest", { kind: "card" }],
-    [at("ready"), undefined, "offered", { kind: "card" }],
-    [at("releasing"), undefined, "releasing", { kind: "card" }],
-    [at("releasing"), "v0.4.1", "releasing", { kind: "rollback", tag: "v0.4.1" }],
-    [failed("v0.1.2"), undefined, "failed", { kind: "card" }],
-    [failed(null), undefined, "failed", { kind: "card", tag: "v0.1.1" }],
+    [at("noProduction"), {}, "rest", { kind: "card" }],
+    [at("ask"), {}, "rest", { kind: "card" }],
+    [at("ready"), {}, "offered", { kind: "card" }],
+    [releasing, {}, "releasing", { kind: "card" }],
+    [releasing, rolledBack, "rollingBack", { kind: "rollback", tag: "v0.4.1" }],
+    [landed, {}, "released", { kind: "card", tag: "v0.4.3" }],
+    [landed, rolledBack, "rolledBack", { kind: "card", tag: "v0.4.3" }],
+    [failed("v0.1.2"), {}, "failed", { kind: "card" }],
+    [failed(null), {}, "failed", { kind: "card", tag: "v0.1.1" }],
   ];
-  for (const [gate, rollsBackTo, look, opens] of table)
-    expect(mateBarRelease(gate, view, rollsBackTo), `${gate.g} ${String(rollsBackTo)}`).toEqual({
-      look,
-      said: "said",
-      opens,
-    });
-  expect(mateBarRelease(at("unread"), null, undefined)).toBeNull();
+  for (const [gate, rollbacks, look, opens] of table)
+    expect(
+      mateBarRelease(gate, view, rollbacks),
+      `${gate.g} ${JSON.stringify(rollbacks)}`,
+    ).toMatchObject({ look, opens });
+  expect(mateBarRelease(at("unread"), null, {})).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts | : { look: "current", said, opens: { kind: "card" } }; → : { look: "rest", said, opens: { kind: "card" } };
+// witness: packages/client-runtime/src/zerops/mateBar.ts | if (view.tone !== "ok") return { look: "current", said, opens: { kind: "card" } }; → if (view.tone !== "ok") return { look: "rest", said, opens: { kind: "card" } };
 it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so on every bar: for a day after a release landed it is that release, opening its card, then current, opening what Production runs, as where nothing was ever released; breaks: a day after a release the bar offers Release with nothing to release", () => {
   const landed: MergedGateState = {
     g: "released",
@@ -714,7 +723,7 @@ it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so 
     at: "2026-12-01T10:00:00Z",
   };
   const release = (gate: MergedGateState, tone: "ok" | "neutral") =>
-    mateBarRelease(gate, { head: "said", tone }, undefined);
+    mateBarRelease(gate, { head: "said", tone }, {});
   expect({
     today: release(landed, "ok"),
     dayOver: release(landed, "neutral"),

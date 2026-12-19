@@ -246,20 +246,27 @@ function MatePlaceMenu({
   );
 }
 
-/** The Release button's mark before its word, where its state has one. */
-const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
-  rest: null,
-  offered: null,
-  current: null,
-  releasing: <Spinner aria-hidden="true" size="sm" tone="busy" />,
-  released: (
+/** A release, or a roll back, that just landed: a check in Production's ink. */
+function ReleasedMark() {
+  return (
     <span
       aria-hidden="true"
       className="flex size-4 items-center justify-center rounded-full bg-success-foreground text-primary-foreground"
     >
       <CheckIcon className="size-3 text-primary-foreground" />
     </span>
-  ),
+  );
+}
+
+/** The Release button's mark before its word, where its state has one. */
+const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
+  rest: null,
+  offered: null,
+  current: null,
+  releasing: <Spinner aria-hidden="true" size="sm" tone="busy" />,
+  rollingBack: <Spinner aria-hidden="true" size="sm" tone="busy" />,
+  released: <ReleasedMark />,
+  rolledBack: <ReleasedMark />,
   failed: <TriangleAlertIcon aria-hidden="true" className="size-4 text-status-failed-text" />,
 };
 

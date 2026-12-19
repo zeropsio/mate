@@ -47,6 +47,10 @@ export const RELEASE_CARD_WORDS = {
   slide: (tag: string) => `slide to release ${tag}`,
   slideSaid: (tag: string) => `Slide to release ${tag} to production`,
   busy: "Releasing…",
+  /** A roll back's slide says its own act: the release Production goes back to. */
+  rollBackSlide: (tag: string) => `slide to roll back to ${tag}`,
+  rollBackSlideSaid: (tag: string) => `Slide to roll production back to ${tag}`,
+  rollBackBusy: "Rolling back…",
   all: "Show all releases",
   /** While what goes out is read. */
   reading: "Reading what goes out…",
@@ -148,9 +152,10 @@ export function ReleaseCardRows({
   );
 }
 
-/** The slide that releases, and beside it what it waits on. */
+/** The slide that releases, or rolls back to `tag`, and beside it what it waits on. */
 export function ReleaseSlide({
   tag,
+  rollback = false,
   held,
   busy,
   beside,
@@ -158,6 +163,7 @@ export function ReleaseSlide({
   onHeld,
 }: {
   readonly tag: string;
+  readonly rollback?: boolean | undefined;
   readonly held: boolean;
   readonly busy: boolean;
   readonly beside?: ReactNode;
@@ -168,12 +174,16 @@ export function ReleaseSlide({
   return (
     <div className="grid gap-4">
       <SlideGo
-        busyLabel={busy ? RELEASE_CARD_WORDS.busy : undefined}
+        busyLabel={
+          busy ? (rollback ? RELEASE_CARD_WORDS.rollBackBusy : RELEASE_CARD_WORDS.busy) : undefined
+        }
         held={held}
-        label={RELEASE_CARD_WORDS.slideSaid(tag)}
+        label={
+          rollback ? RELEASE_CARD_WORDS.rollBackSlideSaid(tag) : RELEASE_CARD_WORDS.slideSaid(tag)
+        }
         onGo={onRelease}
         onHeld={onHeld}
-        words={RELEASE_CARD_WORDS.slide(tag)}
+        words={rollback ? RELEASE_CARD_WORDS.rollBackSlide(tag) : RELEASE_CARD_WORDS.slide(tag)}
       />
       {beside == null ? null : <div className="flex justify-center">{beside}</div>}
     </div>

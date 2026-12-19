@@ -63,6 +63,20 @@ const releasedRelease = (version: string): MateBarRelease => ({
   opens: { kind: "card", tag: version },
 });
 
+/** A roll back to `to` on its way (the gate's `releasing`): it opens its own sheet. */
+const rollingBackRelease = (to: string): MateBarRelease => ({
+  look: "rollingBack",
+  said: `Rolling back to ${to}`,
+  opens: { kind: "rollback", tag: to },
+});
+
+/** A roll back to `to` just landed as `version` (the gate's `released`). */
+const rolledBackRelease = (to: string, version: string): MateBarRelease => ({
+  look: "rolledBack",
+  said: `Rolled back to ${to}`,
+  opens: { kind: "card", tag: version },
+});
+
 /** Production's last release ended without landing (the gate's `failed`). */
 const failedRelease = (version: string): MateBarRelease => ({
   look: "failed",
@@ -946,6 +960,16 @@ export const appBarFixtures = {
       { open: "release", releaseCard: card("released") },
     ),
   ),
+  "release-rolling-back": stage(WIDE, {
+    ...BAR,
+    version: "v0.4.2",
+    release: rollingBackRelease("v0.4.1"),
+  }),
+  "release-rolled-back": stage(WIDE, {
+    ...BAR,
+    version: "v0.4.3",
+    release: rolledBackRelease("v0.4.1", "v0.4.3"),
+  }),
   "release-not-yours": signedIn(
     stage(WIDE, BAR, { open: "release", releaseCard: card("notYours") }),
   ),

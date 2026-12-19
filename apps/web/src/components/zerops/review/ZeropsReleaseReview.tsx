@@ -1236,6 +1236,7 @@ function ReleaseSheet(props: {
               held={slideHeld}
               onHeld={props.onReleaseHeld}
               onRelease={release}
+              rollback={props.rollback}
               tag={props.tag}
             />
           ) : null}
@@ -1285,6 +1286,7 @@ function ReleaseSheet(props: {
                 held={slideHeld}
                 onHeld={props.onReleaseHeld}
                 onRelease={release}
+                rollback={props.rollback}
                 tag={props.tag}
               />
             ) : null}

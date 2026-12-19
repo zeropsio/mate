@@ -118,13 +118,16 @@ export type BarHere = "mate" | "board" | "project" | null;
 
 /**
  * How the head's Release button looks: at rest, a release to make, on its way, just live, nothing
- * merged that Production lacks (`current`), failed.
+ * merged that Production lacks (`current`), failed; a roll back on its way and just landed say
+ * their own act.
  */
 export type ReleaseButtonLook =
   | "rest"
   | "offered"
   | "releasing"
+  | "rollingBack"
   | "released"
+  | "rolledBack"
   | "current"
   | "failed";
 
@@ -151,34 +154,45 @@ export interface MateBarRelease {
  * every bar, a Mate's conversation's included. With nothing merged that Production lacks it says
  * so: just live for a day, opening that release's card, then current, opening what Production
  * runs. A release that failed opens the one that waits now where the reader may make it, else the
- * failed one; a roll back on its way opens its own sheet (`rollsBackTo`).
+ * failed one. A roll back (`rollbacks`: HQ's, by the tag each made, the release it goes back to)
+ * says its own act: on its way it opens its own sheet, and just landed it says where it went back to.
  */
 export function mateBarRelease(
   gate: MergedGateState,
   view: Pick<MergedGateView, "head" | "tone"> | null,
-  rollsBackTo: string | undefined,
+  rollbacks: Readonly<Record<string, string>>,
 ): MateBarRelease | null {
   if (view === null) return null;
   const said = view.head;
   switch (gate.g) {
-    case "releasing":
-      return {
-        look: "releasing",
-        said,
-        opens:
-          rollsBackTo === undefined ? { kind: "card" } : { kind: "rollback", tag: rollsBackTo },
-      };
+    case "releasing": {
+      const goesBackTo = rollbacks[gate.version];
+      return goesBackTo === undefined
+        ? { look: "releasing", said, opens: { kind: "card" } }
+        : {
+            look: "rollingBack",
+            said: MATE_BAR_WORDS.rollingBackTo(goesBackTo),
+            opens: { kind: "rollback", tag: goesBackTo },
+          };
+    }
     case "failed":
       return {
         look: "failed",
         said,
         opens: gate.next === null ? { kind: "card", tag: gate.version } : { kind: "card" },
       };
-    case "released":
+    case "released": {
       // Just live for a day (the gate's own clock); after it, what Production runs.
-      return view.tone === "ok"
+      if (view.tone !== "ok") return { look: "current", said, opens: { kind: "card" } };
+      const wentBackTo = rollbacks[gate.version];
+      return wentBackTo === undefined
         ? { look: "released", said, opens: { kind: "card", tag: gate.version } }
-        : { look: "current", said, opens: { kind: "card" } };
+        : {
+            look: "rolledBack",
+            said: MATE_BAR_WORDS.rolledBackTo(wentBackTo),
+            opens: { kind: "card", tag: gate.version },
+          };
+    }
     case "nothing":
       return { look: "current", said, opens: { kind: "card" } };
     case "ready":
@@ -771,10 +785,15 @@ export const MATE_BAR_WORDS = {
     rest: "Release",
     offered: "Release",
     releasing: "Releasing…",
+    rollingBack: "Rolling back…",
     released: "Released",
+    rolledBack: "Rolled back",
     current: "Released",
     failed: "Release failed",
   },
+  /** What a roll back says while it runs, and once it landed: the release it goes back to. */
+  rollingBackTo: (tag: string) => `Rolling back to ${tag}`,
+  rolledBackTo: (tag: string) => `Rolled back to ${tag}`,
   workspace: (mateName: string) => `${mateName}'s workspace`,
   settings: (mateName: string) => `${mateName}'s settings`,
   mateMenu: (mateName: string) => `${mateName}'s menu`,

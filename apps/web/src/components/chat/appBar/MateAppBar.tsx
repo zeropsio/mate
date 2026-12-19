@@ -162,6 +162,7 @@ const PUT_LIVE_RUNS: MateBarRelease = {
   opens: { kind: "put-live" },
 };
 const NO_DRAFTS: never[] = [];
+const NO_ROLLBACKS: Readonly<Record<string, string>> = {};
 
 /** The Mate's face, where a conversation's opening hands its own face over. */
 const openingSlot = (face: ReactElement<MateFaceProps>) => (
@@ -296,9 +297,11 @@ function useProjectParts(groupId: string | null) {
   // and its sheet one press away.
   const putLive = usePutLiveStanding(groupId ?? "");
   const openPutLive = useOpenPutLive();
-  // A roll back on its way opens its own sheet: the place door names where it goes back to. What
-  // production runs is the same door's chip, as the menu and the project's places say it.
-  const { rollsBackTo, production: productionChip } = useAtomValue(placeLineAtom(groupId ?? ""));
+  // A roll back says its own act, and on its way opens its own sheet: HQ's roll backs name where
+  // each goes back to. What production runs is the same door's chip, as the menu and the project's
+  // places say it.
+  const { releases, production: productionChip } = useAtomValue(placeLineAtom(groupId ?? ""));
+  const rollbacks = releases.kind === "answered" ? releases.rollbacks : NO_ROLLBACKS;
   return {
     tasks,
     openWork,
@@ -311,7 +314,7 @@ function useProjectParts(groupId: string | null) {
         ? NOTHING_TO_RELEASE
         : putLive.kind === "going"
           ? PUT_LIVE_RUNS
-          : mateBarRelease(gate, gateView, rollsBackTo),
+          : mateBarRelease(gate, gateView, rollbacks),
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });

@@ -8,6 +8,8 @@ export default {
     { id: "release-offered-360", label: "At 360, Release open" },
     { id: "release-live", label: "Released today: what shipped" },
     { id: "release-nothing", label: "Nothing new: Released, its card says what Production runs" },
+    { id: "release-rolling-back", label: "Rolling back to v0.4.1: the pill says its own act" },
+    { id: "release-rolled-back", label: "Rolled back to v0.4.1 as v0.4.3, today" },
     { id: "release-no-production", label: "Release: no production yet" },
     { id: "release-not-yours", label: "Release: the reader may not release" },
     { id: "release-value", label: "Release: production lacks a value" },
