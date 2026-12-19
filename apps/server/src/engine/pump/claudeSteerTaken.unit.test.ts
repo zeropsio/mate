@@ -2,11 +2,7 @@ import * as NodeOS from "node:os";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type {
-  Options as ClaudeQueryOptions,
-  SDKMessage,
-  SDKUserMessage,
-} from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { expect, it } from "@effect/vitest";
 import {
   ClaudeSettings,
@@ -21,7 +17,10 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../../config.ts";
-import { makeClaudeAdapter } from "../../provider/Layers/ClaudeAdapter.ts";
+import {
+  makeClaudeAdapter,
+  type ClaudeAdapterLiveOptions,
+} from "../../provider/Layers/ClaudeAdapter.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
@@ -45,8 +44,76 @@ const sdkFeed = () => {
   };
 };
 const decodeClaudeSettings = Schema.decodeEffect(ClaudeSettings);
+/** Claude's query, fed by the case: what it is sent and what it is asked to move to the background. */
+const fakeQuery =
+  (
+    feed: ReturnType<typeof sdkFeed>,
+    prompts: SDKUserMessage[],
+    moved: string[] = [],
+  ): NonNullable<ClaudeAdapterLiveOptions["createQuery"]> =>
+  (input) => {
+    void (async () => {
+      for await (const sent of input.prompt) prompts.push(sent);
+    })();
+    return {
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({
+        session: {
+          total_cost_usd: 0,
+          total_api_duration_ms: 0,
+          total_duration_ms: 0,
+          total_lines_added: 0,
+          total_lines_removed: 0,
+          model_usage: {},
+        },
+        subscription_type: null,
+        rate_limits_available: false,
+        rate_limits: null,
+        behaviors: null,
+      }),
+      setModel: async () => {},
+      setPermissionMode: async () => {},
+      setMaxThinkingTokens: async () => {},
+      backgroundTasks: async (toolUseId) => {
+        if (toolUseId !== undefined) moved.push(toolUseId);
+        return true;
+      },
+      applyFlagSettings: async () => {},
+      getContextUsage: async () => {
+        throw new Error("not read here");
+      },
+      close: () => {},
+      [Symbol.asyncIterator]: feed.iterator,
+    };
+  };
 /** Lets the adapter's fibers take what was pushed. */
 const settle = Effect.repeat(Effect.yieldNow, { times: 40 });
+const adapterLayer = Layer.mergeAll(
+  ServerConfig.layerTest(NodeOS.tmpdir(), NodeOS.tmpdir()),
+  ServerSettingsService.layerTest(),
+  ThreadToolPolicyRegistry.layer,
+  ClaudeThreadExtensionRegistry.layer,
+).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
+/** The CLI's word on a command it was sent (`command_lifecycle`). */
+const lifecycle = (command_uuid: string, state: string) =>
+  ({
+    type: "command_lifecycle",
+    command_uuid,
+    state,
+    session_id: "native-1",
+  }) as unknown as SDKMessage;
+/** Claude Code registered a call's shell or helper as a task, in the foreground or not. */
+const taskStarted = (task_id: string, tool_use_id: string, is_backgrounded: boolean) =>
+  ({
+    type: "system",
+    subtype: "task_started",
+    task_id,
+    tool_use_id,
+    description: "zcp deploy",
+    task_type: "local_bash",
+    is_backgrounded,
+    uuid: `${task_id}-started`,
+    session_id: "native-1",
+  }) as unknown as SDKMessage;
 
 // witness: apps/server/src/provider/claude/ClaudeSessionStream.ts |       if (lifecycle.state !== "started") return; →       if (lifecycle.state !== "queued") return;
 it.live(
@@ -55,43 +122,11 @@ it.live(
     Effect.gen(function* () {
       const feed = sdkFeed();
       const prompts: SDKUserMessage[] = [];
-      let options: ClaudeQueryOptions | undefined;
       const claudeSettings = yield* decodeClaudeSettings({});
       const adapter = yield* makeClaudeAdapter(claudeSettings, {
         environment: {},
-        createQuery: (input) => {
-          options = input.options;
-          void (async () => {
-            for await (const sent of input.prompt) prompts.push(sent);
-          })();
-          return {
-            usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => ({
-              session: {
-                total_cost_usd: 0,
-                total_api_duration_ms: 0,
-                total_duration_ms: 0,
-                total_lines_added: 0,
-                total_lines_removed: 0,
-                model_usage: {},
-              },
-              subscription_type: null,
-              rate_limits_available: false,
-              rate_limits: null,
-              behaviors: null,
-            }),
-            setModel: async () => {},
-            setPermissionMode: async () => {},
-            setMaxThinkingTokens: async () => {},
-            applyFlagSettings: async () => {},
-            getContextUsage: async () => {
-              throw new Error("not read here");
-            },
-            close: () => {},
-            [Symbol.asyncIterator]: feed.iterator,
-          };
-        },
+        createQuery: fakeQuery(feed, prompts),
       });
-      void options;
       const threadId = ThreadId.make("steer-taken");
       const events: ProviderRuntimeEvent[] = [];
       yield* Stream.runForEach(adapter.streamEvents, (event) =>
@@ -115,13 +150,6 @@ it.live(
       const uuid = prompts.at(-1)?.uuid;
       expect(typeof uuid).toBe("string");
       expect(uuid).not.toBe(first.turnId);
-      const lifecycle = (command_uuid: string, state: string) =>
-        ({
-          type: "command_lifecycle",
-          command_uuid,
-          state,
-          session_id: "native-1",
-        }) as unknown as SDKMessage;
       feed.push(lifecycle(uuid!, "queued"));
       feed.push(lifecycle("someone-else", "started"));
       yield* settle;
@@ -146,15 +174,118 @@ it.live(
       const takenSignals = told.filter((signal) => signal.type === "send.taken");
       expect(takenSignals).toHaveLength(1);
       expect(takenSignals[0]).toMatchObject({ type: "send.taken", turn: message });
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        Layer.mergeAll(
-          ServerConfig.layerTest(NodeOS.tmpdir(), NodeOS.tmpdir()),
-          ServerSettingsService.layerTest(),
-          ThreadToolPolicyRegistry.layer,
-          ClaudeThreadExtensionRegistry.layer,
-        ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-      ),
-    ),
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
+/** A Claude session whose turn deploys, its query recording each call asked to move to the background. */
+const deploying = Effect.gen(function* () {
+  const feed = sdkFeed();
+  const prompts: SDKUserMessage[] = [];
+  const moved: string[] = [];
+  const claudeSettings = yield* decodeClaudeSettings({});
+  const adapter = yield* makeClaudeAdapter(claudeSettings, {
+    environment: {},
+    createQuery: fakeQuery(feed, prompts, moved),
+  });
+  const threadId = ThreadId.make("steer-moves");
+  yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
+  yield* adapter.sendTurn({ threadId, input: "Deploy the app", attachments: [] });
+  return { adapter, feed, prompts, moved, threadId };
+});
+
+// witness: apps/server/src/provider/claude/ClaudeToolCalls.ts | if (context.stopped || turnId === undefined || !unread) return; → if (context.stopped || turnId === undefined) return;
+it.live(
+  "PU-STEER-MOVES: While a message sent into Claude's running turn waits unread, the Mate's own shell its call waits on in the foreground is asked to move to the background, whether it runs as the message is sent or starts while it waits; one already in the background, or one that starts once the message was taken, is never asked; breaks: a message sent during a 40 s deploy sits unread until the command ends, or a long command is cut loose from its call though nobody wrote",
+  () =>
+    Effect.gen(function* () {
+      const { adapter, feed, prompts, moved, threadId } = yield* deploying;
+      feed.push(taskStarted("deploy", "toolu-deploy", false));
+      feed.push(taskStarted("watch", "toolu-watch", true));
+      yield* settle;
+      expect(moved).toEqual([]);
+
+      yield* adapter.sendTurn({
+        threadId,
+        input: "Also bump the version",
+        attachments: [],
+        messageId: "item-9",
+      });
+      yield* settle;
+      expect(moved).toEqual(["toolu-deploy"]);
+
+      feed.push({
+        type: "system",
+        subtype: "task_updated",
+        task_id: "deploy",
+        patch: { is_backgrounded: true },
+        uuid: "deploy-moved",
+        session_id: "native-1",
+      } as unknown as SDKMessage);
+      feed.push(taskStarted("build", "toolu-build", false));
+      yield* settle;
+      expect(moved).toEqual(["toolu-deploy", "toolu-build"]);
+
+      feed.push(lifecycle(prompts.at(-1)!.uuid!, "started"));
+      feed.push(taskStarted("tests", "toolu-tests", false));
+      yield* settle;
+      expect(moved).toEqual(["toolu-deploy", "toolu-build"]);
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
+// witness: apps/server/src/provider/claude/ClaudeSessionStream.ts | if (lifecycle.state !== "queued") context.steersSent.delete(uuid); → if (lifecycle.state === "started") context.steersSent.delete(uuid);
+it.live(
+  "PU-STEER-DROPPED: A message sent into Claude's running turn that Claude Code discards or refuses waits no longer: a shell that starts after it stays in the foreground; breaks: after one discarded message every long command of the session moves to the background three seconds in, though nobody wrote",
+  () =>
+    Effect.gen(function* () {
+      const { adapter, feed, prompts, moved, threadId } = yield* deploying;
+      for (const [index, state] of ["discarded", "refused"].entries()) {
+        yield* adapter.sendTurn({
+          threadId,
+          input: "Also bump the version",
+          attachments: [],
+          messageId: `item-${index}`,
+        });
+        yield* settle;
+        feed.push(lifecycle(prompts.at(-1)!.uuid!, "queued"));
+        feed.push(lifecycle(prompts.at(-1)!.uuid!, state));
+      }
+      feed.push(taskStarted("deploy", "toolu-deploy", false));
+      yield* settle;
+      expect(moved).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
+// witness: apps/server/src/provider/claude/ClaudeToolCalls.ts | .some((steer) => steer.turnId === turnId); → .some(() => true);
+it.live(
+  "PU-STEER-OLDTURN: A message left unread when its turn ended never moves a shell of a later turn to the background; breaks: a message Claude never took sends the next turn's long commands to the background though nobody wrote during that turn",
+  () =>
+    Effect.gen(function* () {
+      const { adapter, feed, moved, threadId } = yield* deploying;
+      yield* adapter.sendTurn({
+        threadId,
+        input: "Also bump the version",
+        attachments: [],
+        messageId: "item-9",
+      });
+      feed.push({
+        type: "result",
+        subtype: "success",
+        uuid: "res1",
+        session_id: "native-1",
+        is_error: false,
+        num_turns: 1,
+        result: "Deployed.",
+        duration_ms: 1,
+        duration_api_ms: 1,
+        total_cost_usd: 0,
+        usage: { input_tokens: 1, output_tokens: 1 },
+        modelUsage: {},
+        permission_denials: [],
+      } as unknown as SDKMessage);
+      yield* settle;
+      yield* adapter.sendTurn({ threadId, input: "Run the test suite", attachments: [] });
+      feed.push(taskStarted("suite", "toolu-suite", false));
+      yield* settle;
+      expect(moved).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );

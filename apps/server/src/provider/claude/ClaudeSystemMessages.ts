@@ -50,7 +50,7 @@ export const makeClaudeSystemMessages = (
   const { makeEventStamp, offerRuntimeEvent } = kit;
   const { updateResumeCursor } = parts.resumeCursor;
   const { emitRuntimeError, emitRuntimeWarning, emitThreadTokenUsage } = parts.runtimeEmit;
-  const { closeHelperCalls } = parts.toolCalls;
+  const { closeHelperCalls, moveForegroundTasksForSteer } = parts.toolCalls;
   const { handleAssistantMessage } = parts.messages;
 
   /**
@@ -365,6 +365,18 @@ export const makeClaudeSystemMessages = (
           effort,
         });
         context.liveTaskIds.add(message.task_id);
+        // The Mate's own shell or helper its call waits on: a message sent into the turn waits on it.
+        const ownCall =
+          (launchingTool?.parentToolUseId ?? launchParentToolUseId) === undefined &&
+          owningAgentId === undefined;
+        if (
+          ownCall &&
+          message.is_backgrounded === false &&
+          message.tool_use_id !== undefined &&
+          (message.task_type === "local_bash" || message.task_type === "local_agent")
+        ) {
+          context.foregroundTasks.set(message.task_id, message.tool_use_id);
+        }
         yield* offerRuntimeEvent({
           ...base,
           type: "task.started",
@@ -382,6 +394,7 @@ export const makeClaudeSystemMessages = (
             ...(trimmedString(message.prompt) ? { prompt: trimmedString(message.prompt) } : {}),
           },
         });
+        yield* moveForegroundTasksForSteer(context);
         return;
       }
       case "task_progress": {
@@ -426,6 +439,14 @@ export const makeClaudeSystemMessages = (
         const patch = message.patch;
         const status =
           patch.status !== undefined ? CLAUDE_TASK_PATCH_STATUS[patch.status] : undefined;
+        if (
+          patch.is_backgrounded === true ||
+          status === "completed" ||
+          status === "failed" ||
+          status === "cancelled"
+        ) {
+          context.foregroundTasks.delete(message.task_id);
+        }
         if (status === "completed" || status === "failed" || status === "cancelled") {
           context.liveTaskIds.delete(message.task_id);
           yield* closeHelperCalls(
@@ -458,6 +479,7 @@ export const makeClaudeSystemMessages = (
       }
       case "task_notification": {
         context.liveTaskIds.delete(message.task_id);
+        context.foregroundTasks.delete(message.task_id);
         yield* closeHelperCalls(
           context,
           message.task_id,

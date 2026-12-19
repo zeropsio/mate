@@ -560,6 +560,7 @@ it.effect(
             setModel: async () => {},
             setPermissionMode: async () => {},
             setMaxThinkingTokens: async () => {},
+            backgroundTasks: async () => false,
             applyFlagSettings: async () => {},
             getContextUsage: async () => {
               throw new Error("not read at start");

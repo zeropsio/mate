@@ -96,14 +96,15 @@ export const makeClaudeSessionStream = (
     }
 
     // Command bookkeeping: only a steered message's start is told, as the moment the model took it.
+    // Any word but `queued` settles it (taken, cancelled, discarded, refused): no longer unread.
     if (sdkMessageType(message) === "command_lifecycle") {
       const lifecycle = message as never as { command_uuid?: unknown; state?: unknown };
       const uuid = typeof lifecycle.command_uuid === "string" ? lifecycle.command_uuid : undefined;
-      const messageId = uuid === undefined ? undefined : context.steersSent.get(uuid);
-      if (uuid === undefined || messageId === undefined) return;
-      if (lifecycle.state === "started" || lifecycle.state === "cancelled")
-        context.steersSent.delete(uuid);
+      const steer = uuid === undefined ? undefined : context.steersSent.get(uuid);
+      if (uuid === undefined || steer === undefined) return;
+      if (lifecycle.state !== "queued") context.steersSent.delete(uuid);
       if (lifecycle.state !== "started") return;
+      const { messageId } = steer;
       const stamp = yield* makeEventStamp();
       yield* offerRuntimeEvent({
         ...stamp,

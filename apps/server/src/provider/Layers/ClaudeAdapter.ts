@@ -656,6 +656,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           subagentToolParents,
           workflowMemberFingerprints,
           liveTaskIds,
+          foregroundTasks: new Map(),
           turnState: undefined,
           selectedContextWindow: runWindows.contextWindow,
           // A profile's window lands in the settings uncapped; Claude holds it to the model window.
@@ -989,8 +990,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     // "started" on it says when the model took it (`message.taken`).
     const steerUuid =
       steeringTurnState !== null && input.messageId !== undefined ? yield* randomUUIDv4 : undefined;
-    if (steerUuid !== undefined && input.messageId !== undefined)
-      context.steersSent.set(steerUuid, input.messageId);
+    if (steerUuid !== undefined && steeringTurnState !== null && input.messageId !== undefined)
+      context.steersSent.set(steerUuid, {
+        messageId: input.messageId,
+        turnId: steeringTurnState.turnId,
+      });
     rememberTurnPictures(context.turnState, input);
     yield* updateResumeCursor(context);
     const offered = yield* Queue.offer(context.promptQueue, {
@@ -1014,6 +1018,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       context.instructions = heard;
       yield* updateResumeCursor(context);
     }
+    if (steerUuid !== undefined) yield* toolCalls.moveForegroundTasksForSteer(context);
 
     return {
       threadId: context.session.threadId,

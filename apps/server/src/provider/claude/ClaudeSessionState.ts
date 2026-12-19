@@ -189,8 +189,11 @@ export interface ClaudeSessionContext {
   readonly stderrTail: StderrTail;
   startInput: Parameters<ClaudeAdapterShape["startSession"]>[0];
   readonly turnStartMessageIds: Array<string | null>;
-  /** Messages sent into a running turn by the uuid they went with, to their sender's id, until taken. */
-  readonly steersSent: Map<string, string>;
+  /**
+   * Messages sent into a running turn by the uuid they went with, to their sender's id and the turn
+   * they went into, until the CLI settles them (taken, cancelled, discarded, refused).
+   */
+  readonly steersSent: Map<string, { readonly messageId: string; readonly turnId: TurnId }>;
   readonly promptQueue: Queue.Queue<PromptQueueItem>;
   readonly query: ClaudeQueryRuntime;
   streamFiber: Fiber.Fiber<void, Error> | undefined;
@@ -241,6 +244,12 @@ export interface ClaudeSessionContext {
   readonly workflowMemberFingerprints: Map<string, string>;
   /** Task ids that have started and not yet reached a terminal state. */
   readonly liveTaskIds: Set<string>;
+  /**
+   * The Mate's own shells and helpers Claude Code runs in the foreground, its call waiting on
+   * them: task id to the tool use that started it. Claude Code registers a shell only once it
+   * outlasts a short command (about three seconds), and only these can move to the background.
+   */
+  readonly foregroundTasks: Map<string, string>;
   turnState: ClaudeTurnState | undefined;
   /**
    * The window the catalog gives for the model this session runs — the
@@ -287,6 +296,7 @@ export interface ClaudeQueryRuntime extends AsyncIterable<SDKMessage>, ClaudeMcp
   readonly usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: ClaudeSdkQuery["usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET"];
   /** SDK Query.supportedCommands — present on real queries; optional for test doubles. */
   readonly supportedCommands?: ClaudeSdkQuery["supportedCommands"];
+  readonly backgroundTasks: ClaudeSdkQuery["backgroundTasks"];
   readonly close: () => void;
 }
 

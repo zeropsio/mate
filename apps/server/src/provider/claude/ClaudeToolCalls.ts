@@ -2,6 +2,7 @@ import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { TurnId } from "@t3tools/contracts";
 import { claudeToolUseMeta } from "@t3tools/shared/toolActivity";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import {
   PROVIDER,
   type ToolInFlight,
@@ -19,6 +20,9 @@ import {
   toolInputFingerprint,
 } from "./ClaudeToolItems.ts";
 import { agentIdForParentToolUse, helperOfCall, frameAgentId } from "./ClaudeTasks.ts";
+
+/** How long a move to the background may take Claude Code to answer before it is given up. */
+const BACKGROUND_MOVE_TIMEOUT = "10 seconds";
 
 /** A tool call's life: started, presented, closed, a helper's calls with it. */
 export const makeClaudeToolCalls = (kit: ClaudeAdapterKit) => {
@@ -231,7 +235,41 @@ export const makeClaudeToolCalls = (kit: ClaudeAdapterKit) => {
     }
   });
 
+  /**
+   * A message the person sent into the running turn waits unread while the Mate's foreground
+   * shell or helper runs (a deploy, a build, a test suite): Claude Code reads it only when that
+   * call returns. Moved to the background, the call returns at once and the model reads the
+   * message, while the work runs on as background work: it reports as it ends, and a Stop still
+   * kills it with the CLI. Asked only while a message sent into this turn waits unread; a helper's
+   * own calls stay.
+   */
+  const moveForegroundTasksForSteer = Effect.fn("moveForegroundTasksForSteer")(function* (
+    context: ClaudeSessionContext,
+  ) {
+    const turnId = context.turnState?.turnId;
+    const unread = Array.from(context.steersSent.values()).some((steer) => steer.turnId === turnId);
+    if (context.stopped || turnId === undefined || !unread) return;
+    for (const toolUseId of context.foregroundTasks.values()) {
+      // Forked: Claude Code answers on its control channel, and the stream must not wait on it.
+      yield* Effect.tryPromise(() => context.query.backgroundTasks(toolUseId)).pipe(
+        Effect.timeoutOption(BACKGROUND_MOVE_TIMEOUT),
+        Effect.flatMap((moved) =>
+          // Claude Code registers a task before it can move it; a CLI that changes that leaves
+          // this trace instead of a message waiting unread for nothing.
+          Option.isSome(moved) && moved.value === false
+            ? Effect.logInfo("claude.steer.background-move-refused", { toolUseId })
+            : Effect.void,
+        ),
+        Effect.catch((cause) =>
+          Effect.logWarning("claude.steer.background-move-failed", { toolUseId, cause }),
+        ),
+        Effect.forkDetach,
+      );
+    }
+  });
+
   return {
+    moveForegroundTasksForSteer,
     closeUnreturnedCall,
     closeHelperCalls,
     helperStillWorks,
