@@ -22,7 +22,6 @@ export class VcsDriver extends Context.Service<
     readonly detectRepository: (
       cwd: string,
     ) => Effect.Effect<VcsRepositoryIdentity | null, VcsError>;
-    readonly isInsideWorkTree: (cwd: string) => Effect.Effect<boolean, VcsError>;
     readonly listWorkspaceFiles: (
       cwd: string,
     ) => Effect.Effect<VcsListWorkspaceFilesResult, VcsError>;

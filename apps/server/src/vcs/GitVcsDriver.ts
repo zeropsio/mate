@@ -256,19 +256,6 @@ const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* () {
     ignoreClassifier: "native" as const,
   };
 
-  const isInsideWorkTree: VcsDriver.VcsDriver["Service"]["isInsideWorkTree"] = (cwd) =>
-    gitCommand(
-      vcsProcess,
-      "GitVcsDriver.isInsideWorkTree",
-      cwd,
-      ["rev-parse", "--is-inside-work-tree"],
-      {
-        allowNonZeroExit: true,
-        timeoutMs: 5_000,
-        maxOutputBytes: 4_096,
-      },
-    ).pipe(Effect.map((result) => result.exitCode === 0 && result.stdout.trim() === "true"));
-
   const execute: VcsDriver.VcsDriver["Service"]["execute"] = (input) =>
     gitCommand(vcsProcess, input.operation, input.cwd, input.args, {
       ...(input.stdin !== undefined ? { stdin: input.stdin } : {}),
@@ -293,7 +280,6 @@ const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* () {
       ["rev-parse", "--is-inside-work-tree", "--show-toplevel", "--git-common-dir"],
       {
         allowNonZeroExit: true,
-        timeoutMs: 5_000,
         maxOutputBytes: 16_384,
       },
     );
@@ -379,7 +365,6 @@ const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* () {
         ["remote", "-v"],
         {
           allowNonZeroExit: true,
-          timeoutMs: 5_000,
           maxOutputBytes: 64 * 1024,
         },
       );
@@ -467,7 +452,6 @@ const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* () {
     capabilities,
     execute,
     detectRepository,
-    isInsideWorkTree,
     listWorkspaceFiles,
     listRemotes,
     filterIgnoredPaths,

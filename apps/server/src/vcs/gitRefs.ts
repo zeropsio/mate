@@ -86,7 +86,6 @@ export const makeGitRefs = Effect.fnUntraced(function* (git: GitProcess & GitRem
           },
         ),
         executeGit("GitVcsDriver.listRefs.remoteNames", fetchCwd, [...gitDirArgs, "remote"], {
-          timeoutMs: 5_000,
           allowNonZeroExit: true,
         }),
       ],

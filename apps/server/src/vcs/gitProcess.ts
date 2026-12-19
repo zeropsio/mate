@@ -173,10 +173,7 @@ export const makeGitProcess = Effect.fnUntraced(function* () {
       "GitVcsDriver.resolveRepositoryPaths.commonDir",
       cwd,
       ["rev-parse", "--git-common-dir"],
-      {
-        timeoutMs: 5_000,
-        allowNonZeroExit: true,
-      },
+      { allowNonZeroExit: true },
     );
     if (commonDirResult.exitCode !== 0) {
       const stderr = commonDirResult.stderr.trim();
@@ -209,19 +206,13 @@ export const makeGitProcess = Effect.fnUntraced(function* () {
           "GitVcsDriver.resolveRepositoryPaths.worktreeRoot",
           cwd,
           ["rev-parse", "--show-toplevel"],
-          {
-            timeoutMs: 5_000,
-            allowNonZeroExit: true,
-          },
+          { allowNonZeroExit: true },
         ),
         executeGit(
           "GitVcsDriver.resolveRepositoryPaths.currentBranch",
           cwd,
           ["symbolic-ref", "--quiet", "--short", "HEAD"],
-          {
-            timeoutMs: 5_000,
-            allowNonZeroExit: true,
-          },
+          { allowNonZeroExit: true },
         ),
       ],
       { concurrency: 2 },

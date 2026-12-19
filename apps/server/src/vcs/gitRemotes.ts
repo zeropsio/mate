@@ -24,10 +24,7 @@ export const makeGitRemotes = Effect.fnUntraced(function* (git: GitProcess) {
       "GitVcsDriver.branchExists",
       cwd,
       ["show-ref", "--verify", "--quiet", `refs/heads/${refName}`],
-      {
-        allowNonZeroExit: true,
-        timeoutMs: 5_000,
-      },
+      { allowNonZeroExit: true },
     ).pipe(Effect.map((result) => result.exitCode === 0));
   const defaultBranchCache = yield* Cache.makeWith(
     (gitCommonDir: string) =>
