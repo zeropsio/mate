@@ -1,12 +1,22 @@
 "use client";
 
 import { Toast } from "@base-ui/react/toast";
-import { useEffect, useMemo, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useParams } from "@tanstack/react-router";
 import { create } from "zustand";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CopyIcon,
@@ -44,16 +54,14 @@ const TOAST_ICONS = {
   warning: TriangleAlertIcon,
 } as const;
 
-/** Visually shorten long error bodies; clipboard copy still uses the full `description` string. */
+/** Long error bodies show four lines until opened; clipboard copy still uses the full `description` string. */
 const ERROR_DESCRIPTION_CLAMP_MIN_CHARS = 180;
-function errorDescriptionClampClass(type: unknown, description: unknown): string | undefined {
-  if (type !== "error" || typeof description !== "string") {
-    return undefined;
-  }
-  if (description.length < ERROR_DESCRIPTION_CLAMP_MIN_CHARS) {
-    return undefined;
-  }
-  return "line-clamp-4";
+function isLongErrorDescription(type: unknown, description: unknown): description is string {
+  return (
+    type === "error" &&
+    typeof description === "string" &&
+    description.length >= ERROR_DESCRIPTION_CLAMP_MIN_CHARS
+  );
 }
 
 /** Dismiss-only: circular control overlapping the card corner (iOS notification–style). */
@@ -99,6 +107,8 @@ function CopyErrorButton({ text }: { text: string }) {
   );
 }
 
+const toastDescriptionClassName = "min-w-0 select-text wrap-break-word text-muted-foreground";
+
 function ToastDescription({
   toastDescription,
   toastType,
@@ -106,14 +116,51 @@ function ToastDescription({
   toastDescription: unknown;
   toastType: unknown;
 }) {
+  return isLongErrorDescription(toastType, toastDescription) ? (
+    // A new text is measured again from closed.
+    <ToastLongErrorDescription key={toastDescription} />
+  ) : (
+    <Toast.Description className={toastDescriptionClassName} data-slot="toast-description" />
+  );
+}
+
+/** Four lines of a long error, and Show more for the rest when four lines do not hold it. */
+function ToastLongErrorDescription() {
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const descriptionRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const description = descriptionRef.current;
+    if (description === null || open) return;
+    setCut(description.scrollHeight > description.clientHeight);
+  }, [open]);
+
   return (
-    <Toast.Description
-      className={cn(
-        "min-w-0 select-text wrap-break-word text-muted-foreground",
-        errorDescriptionClampClass(toastType, toastDescription),
-      )}
-      data-slot="toast-description"
-    />
+    <div className="min-w-0">
+      <Toast.Description
+        className={cn(
+          toastDescriptionClassName,
+          open ? "max-h-48 overflow-y-auto overscroll-contain pr-0.5" : "line-clamp-4",
+        )}
+        data-slot="toast-description"
+        ref={descriptionRef}
+      />
+      {cut || open ? (
+        <button
+          aria-expanded={open}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-control py-0.5 text-left text-caption font-medium text-muted-foreground transition-colors hover:text-foreground"
+          onClick={() => setOpen((previous) => !previous)}
+          type="button"
+        >
+          {open ? (
+            <ChevronUpIcon className="size-3.5 shrink-0 opacity-80" strokeWidth={2.25} />
+          ) : (
+            <ChevronDownIcon className="size-3.5 shrink-0 opacity-80" strokeWidth={2.25} />
+          )}
+          {open ? "Show less" : "Show more"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 

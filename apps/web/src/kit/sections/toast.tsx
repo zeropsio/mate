@@ -18,6 +18,9 @@ const COPY: Record<(typeof TYPES)[number], { title: string; description: string 
   loading: { title: "Deploying storefront", description: "Building, step 3 of 5." },
 };
 
+const LONG_ERROR =
+  "npm could not resolve a peer dependency: react-dom@19 needs react@19, and the lockfile pins react@18.3.1 for storefront, api and the shared ui package. Update react in each package, or install with --legacy-peer-deps until the packages move together; the build stopped before any service changed.";
+
 function AnchoredOpener() {
   const anchor = useRef<HTMLButtonElement>(null);
   return (
@@ -66,6 +69,23 @@ function ToastSpecimens() {
               variant="secondary"
             >
               with action
+            </Button>
+          </Specimen>
+          <Specimen
+            label='toastManager.add({ type: "error", description })'
+            note="A long error opens"
+          >
+            <Button
+              onClick={() =>
+                toastManager.add({
+                  type: "error",
+                  title: "The deploy failed",
+                  description: LONG_ERROR,
+                })
+              }
+              variant="secondary"
+            >
+              long error
             </Button>
           </Specimen>
           <Specimen
