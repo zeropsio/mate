@@ -67,6 +67,7 @@ import { defaultUrlTransform } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import { MARKDOWN_SANITIZE_SCHEMA } from "./markdownSanitizeSchema";
+import { ticksTask } from "./markdownTaskBox";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { bareUrlLabel } from "../markdown-bare-urls";
@@ -2491,14 +2492,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
       </li>
     );
   },
-  // The sanitizer lets an input through only as a task list's checkbox (`defaultSchema`).
-  input: function MarkdownTaskBox({ checked }) {
+  // The sanitizer lets an input through only as a checkbox (`defaultSchema`): a task item's own,
+  // or one written as HTML.
+  input: function MarkdownTaskBox({ node, checked }) {
     const { onTaskListChange } = use(ChatMarkdownRendererContext);
     // `data-task` is the step's state wherever it is drawn: the copy reads it back as `[x]`.
     const task = checked ? "done" : "open";
     // A list the person may tick keeps its checkboxes; one the Mate wrote is its steps, drawn as
-    // marks (index.css), never as boxes that look pressable and are not.
-    if (!onTaskListChange) {
+    // marks (index.css), never as boxes that look pressable and are not; so is a checkbox written
+    // as HTML (`ticksTask`).
+    if (!onTaskListChange || !ticksTask(node)) {
       return <span aria-label={checked ? "Done" : "To do"} data-task={task} role="img" />;
     }
     return (
