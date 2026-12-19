@@ -27,13 +27,90 @@ type DialogProps = Omit<DialogPrimitive.Root.Props, "open" | "onOpenChange"> &
     | { open?: never; onOpenChange?: DialogPrimitive.Root.Props["onOpenChange"] }
   );
 
+/** What had focus as a controlled dialog opened: its close gives focus back there. */
+const DialogOpenerContext = React.createContext<HTMLElement | null>(null);
+
+function focusedElement(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active !== document.body ? menuOpener(active) : null;
+}
+
+/**
+ * A menu item unmounts as its menu closes, so a dialog it opened gives focus back to the control
+ * that opened the menu: the element whose `aria-controls` names the open menu's popup, followed
+ * out of a submenu to the menu it sits in.
+ */
+function menuOpener(element: HTMLElement): HTMLElement {
+  let opener = element;
+  let menu = opener.closest("[role='menu']");
+  while (menu !== null) {
+    const trigger = menuTrigger(menu);
+    if (trigger === null || menu.contains(trigger)) return opener;
+    opener = trigger;
+    menu = opener.closest("[role='menu']");
+  }
+  return opener;
+}
+
+/** The control whose `aria-controls` names the menu's popup or a wrapper of it. */
+function menuTrigger(menu: Element): HTMLElement | null {
+  for (let node: Element | null = menu; node !== null; node = node.parentElement) {
+    if (node.id === "") continue;
+    const trigger = document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(node.id)}"]`);
+    if (trigger !== null) return trigger;
+  }
+  return null;
+}
+
 /** A controlled dialog must give dismissal back to the owner of its open state. */
 function Dialog(props: DialogProps) {
+  const open = props.open === true;
+  const [wasOpen, setWasOpen] = React.useState(open);
+  // Read while the open renders: Base UI notes what has focus only once the popup is mounted, by
+  // when a field the dialog focuses has taken it, and a controlled dialog has no trigger to fall
+  // back on, so its close would give focus to that field as it goes.
+  const [opener, setOpener] = React.useState(() => (open ? focusedElement() : null));
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpener(focusedElement());
+  }
   return (
     <ControlledOpenContext value={props.open}>
-      <DialogPrimitive.Root {...props} />
+      <DialogOpenerContext value={opener}>
+        <DialogPrimitive.Root {...props} />
+      </DialogOpenerContext>
     </ControlledOpenContext>
   );
+}
+
+/**
+ * The popup's `finalFocus`: the opener, unless focus already left the popup for another place,
+ * which keeps it. Without an opener (a dialog with its own trigger) Base UI's own choice stands.
+ * `ref` goes on the popup, passing the node on to `forward`.
+ */
+function useOpenerFinalFocus(forward?: (node: HTMLDivElement | null) => void | (() => void)) {
+  const opener = React.use(DialogOpenerContext);
+  const popup = React.useRef<HTMLDivElement | null>(null);
+  const ref = React.useCallback(
+    (node: HTMLDivElement) => {
+      popup.current = node;
+      const cleanup = forward?.(node);
+      return () => {
+        popup.current = null;
+        if (cleanup) cleanup();
+        else forward?.(null);
+      };
+    },
+    [forward],
+  );
+  const finalFocus = (): HTMLElement | false | null => {
+    const active = popup.current?.ownerDocument.activeElement ?? null;
+    if (active !== null && active !== active.ownerDocument.body && !popup.current?.contains(active))
+      return false;
+    return opener?.isConnected && !popup.current?.contains(opener) ? opener : null;
+  };
+  return { ref, finalFocus };
 }
 
 const DialogPortal = gatedPortal(DialogPrimitive.Portal);
@@ -116,6 +193,7 @@ function DialogPopup({
   placement?: "top" | "center" | "window";
 }) {
   const held = useHeldHeight(props.ref, placement === "top");
+  const { ref, finalFocus } = useOpenerFinalFocus(held);
   const fills = placement === "window";
   return (
     <DialogPortal keepMounted={keepMounted}>
@@ -136,9 +214,10 @@ function DialogPopup({
             className,
           )}
           data-slot="dialog-popup"
+          finalFocus={finalFocus}
           render={renderRetainedPopup}
           {...props}
-          ref={held}
+          ref={ref}
         >
           <DialogSizeContext value={size}>{children}</DialogSizeContext>
           {showCloseButton && (
@@ -161,6 +240,7 @@ function DialogPopup({
  * near black behind it, the whole window its own. Esc closes it, as the media's own controls do.
  */
 function DialogMediaPopup({ children, ...props }: DialogPrimitive.Popup.Props) {
+  const { ref, finalFocus } = useOpenerFinalFocus();
   return (
     <DialogPortal>
       <DialogBackdrop tint="media" />
@@ -171,6 +251,8 @@ function DialogMediaPopup({ children, ...props }: DialogPrimitive.Popup.Props) {
           aria-modal="true"
           className="size-full outline-none transition-opacity duration-260 ease-in-out-strong data-ending-style:opacity-0 data-starting-style:opacity-0 [-webkit-app-region:no-drag]"
           data-slot="dialog-popup"
+          finalFocus={finalFocus}
+          ref={ref}
           {...props}
         >
           {children}
