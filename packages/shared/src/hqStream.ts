@@ -8,12 +8,11 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
 import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { usageCanonical } from "./agentUsage.ts";
-import { MatePresence, MateSummaryIdentity } from "./hqMates.ts";
+import { MatePresence, MateSummaryIdentity, NavigationConversations } from "./hqMates.ts";
 import { HqMergers } from "./hqMergers.ts";
 import { HqApplicationModes } from "./hqModes.ts";
 import {
   MateOverview,
-  OverviewConversations,
   OverviewCrew,
   OverviewLogins,
   OverviewMain,
@@ -1164,7 +1163,7 @@ const HqMateSummarySections = {
   identity: MateSummaryIdentity,
   main: Schema.NullOr(OverviewMain),
   threads: Schema.NullOr(OverviewThreads),
-  conversations: Schema.NullOr(OverviewConversations),
+  conversations: Schema.NullOr(NavigationConversations),
   crew: Schema.NullOr(OverviewCrew),
   logins: Schema.NullOr(OverviewLogins),
   health: Schema.NullOr(MateHealth),

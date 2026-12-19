@@ -1,5 +1,6 @@
 import { zoneWall } from "@t3tools/shared/dateWords";
-import { PROVIDER_DISPLAY_NAMES, type ConversationRow } from "@t3tools/contracts";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
+import type { NavigationConversationRow } from "@t3tools/shared/hqMates";
 import type { OverviewMain } from "@t3tools/shared/mateLink";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -72,7 +73,7 @@ export interface MateLimitSource {
   /** Absent on legacy HQ frames; null is authoritative recovery. */
   readonly refusal?: OverviewMain["refusal"];
   /** The engine row supersedes retained V1 scheduling/session fields. */
-  readonly engineRow?: ConversationRow;
+  readonly engineRow?: NavigationConversationRow;
   readonly latestTurn: {
     readonly turnId: string;
     readonly state: string;

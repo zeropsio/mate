@@ -10,7 +10,13 @@
  */
 import * as Schema from "effect/Schema";
 
-import { OverviewIdentity, MateOverviewSections } from "./mateLink.ts";
+import { ConversationAgent, ConversationRow } from "@t3tools/contracts";
+
+import {
+  MATE_OVERVIEW_CONVERSATIONS_MAX,
+  OverviewIdentity,
+  MateOverviewSections,
+} from "./mateLink.ts";
 
 export const MatePresence = Schema.Struct({
   /** One of the Mate's links to HQ is open. */
@@ -50,6 +56,48 @@ export const MateSummaryIdentity = Schema.Struct({
 });
 export type MateSummaryIdentity = typeof MateSummaryIdentity.Type;
 
+const {
+  conversationId,
+  state,
+  activeRunId,
+  latestRun,
+  subject,
+  subjectFrom,
+  subjectTask,
+  subjectNotice,
+  snippet,
+  at,
+  askedAt,
+  awaits,
+  pause,
+} = ConversationRow.fields;
+/**
+ * A conversation row as navigation carries it (wire 11): what the menu, the Mate's activity and its
+ * limit draw, its agent only by its driver. Its revision, run status, leases, mode and taken tasks
+ * are the Mate's own link's, and a row HQ still sends whole reads the same.
+ */
+export const NavigationConversationRow = Schema.Struct({
+  conversationId,
+  agent: Schema.NullOr(Schema.Struct({ driver: ConversationAgent.fields.driver })),
+  state,
+  activeRunId,
+  latestRun,
+  subject,
+  subjectFrom,
+  subjectTask,
+  subjectNotice,
+  snippet,
+  at,
+  askedAt,
+  awaits,
+  pause,
+});
+export type NavigationConversationRow = typeof NavigationConversationRow.Type;
+/** An engine Mate's rows as navigation carries them. */
+export const NavigationConversations = Schema.Array(NavigationConversationRow).check(
+  Schema.isMaxLength(MATE_OVERVIEW_CONVERSATIONS_MAX),
+);
+
 /** A Mate as a reader observes it: its presence, and the sections of its report HQ holds. */
 export const MateLiveView = Schema.Struct({
   presence: MatePresence,
@@ -58,6 +106,6 @@ export const MateLiveView = Schema.Struct({
   threads: MateOverviewSections.fields.threads,
   logins: MateOverviewSections.fields.logins,
   crew: MateOverviewSections.fields.crew,
-  conversations: MateOverviewSections.fields.conversations,
+  conversations: Schema.optionalKey(NavigationConversations),
 });
 export type MateLiveView = typeof MateLiveView.Type;

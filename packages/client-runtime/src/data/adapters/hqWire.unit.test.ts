@@ -366,7 +366,7 @@ it.effect(
           }),
         ),
       );
-      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?ticket=t%201&wire=10"]);
+      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?ticket=t%201&wire=11"]);
       expect(reloads).toBe(1);
       expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "reload_required" });
     }),

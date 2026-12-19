@@ -10,6 +10,7 @@ import {
   type OrchestrationThreadShell,
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
+import { readHqMateSummary } from "@t3tools/shared/hqStream";
 
 import { mateFaceOf, rowAgentActivity, type AgentActivityThread } from "./mate/agentActivity.ts";
 import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
@@ -291,4 +292,37 @@ it("PJ-ROW-STOP-TURN: A conversation read from its engine row alone names its la
     rowAgentActivity(working, environmentId, undefined, input).turnId,
     rowAgentActivity(engineRow, environmentId, undefined, input).turnId,
   ]).toEqual(["conversation/r/7", undefined]);
+});
+
+// witness: packages/shared/src/hqMates.ts | agent: Schema.NullOr(Schema.Struct({ driver: ConversationAgent.fields.driver })), → agent: Schema.NullOr(ConversationAgent),
+it("PJ-NAVROWSLIM: A Mate's conversation row navigation carries slim (no revision, run status, leases or mode, its agent only by its driver) reads as the whole row HQ sent before it, and its menu row works and names its coding agent alike; breaks: from HQ's wire 11 every engine Mate's rows go unread and its menu row falls back to its shell", () => {
+  const { revision: _revision, ...rest } = engineRow;
+  const slim = { ...rest, agent: { driver: "codex" } };
+  const whole = {
+    ...engineRow,
+    agent: { instanceId: "a", driver: "codex", model: null, profile: "default" },
+    runtimeMode: "full-access",
+    leases: [],
+  };
+  const summary = (row: unknown) =>
+    readHqMateSummary({
+      presence: overview.presence,
+      healthState: "live",
+      attentionState: "live",
+      conversations: [row],
+    });
+  for (const sent of [slim, whole]) {
+    const read = summary(sent);
+    expect(read?.unread).not.toContain("conversations");
+    const [row] = read?.sections.conversations ?? [];
+    expect(row?.agent).toEqual({ driver: "codex" });
+    expect(
+      row === undefined
+        ? undefined
+        : rowAgentActivity(row, environmentId, undefined, {
+            nowMs: since,
+            liveStepWords: () => ({ words: "" }),
+          }).kind,
+    ).toBe("working");
+  }
 });

@@ -1,10 +1,10 @@
 /** The words and faces of a conversation's activity, from a shell or the engine's row. */
+import type { NavigationConversationRow } from "@t3tools/shared/hqMates";
 import {
   MATE_ANSWER_WAIT_MS,
   ThreadId,
   TurnId,
   type BackgroundWork,
-  type ConversationRow,
   type EnvironmentId,
   type MateInterruption,
   type OrchestrationLatestTurn,
@@ -657,7 +657,7 @@ const firstLine = (text: string): string | undefined =>
  * plain restart where the end names none). A run the Mate carries on by itself, or one already
  * continued, is no such interruption.
  */
-export function rowInterruption(row: ConversationRow): MateInterruption | null {
+export function rowInterruption(row: NavigationConversationRow): MateInterruption | null {
   const run = row.latestRun;
   const end = run?.end;
   if (run == null || end?.kind !== "cut-by-restart") return null;
@@ -674,7 +674,7 @@ export function rowInterruption(row: ConversationRow): MateInterruption | null {
  * usage limit is the row's own pause (`projectMateLimit`), or the one `limit` holds of it.
  */
 export function rowAgentActivity(
-  row: ConversationRow,
+  row: NavigationConversationRow,
   environmentId: EnvironmentId,
   lastVisitedAt: string | undefined,
   {
@@ -767,7 +767,7 @@ export function rowAgentActivity(
 }
 
 /** The Mates a row still waits on, sent less than `MATE_ANSWER_WAIT_MS` ago. */
-const awaitsAnswerOf = (row: ConversationRow, nowMs: number) => {
+const awaitsAnswerOf = (row: NavigationConversationRow, nowMs: number) => {
   const names = (row.awaits ?? []).flatMap((awaited) =>
     nowMs - awaited.since < MATE_ANSWER_WAIT_MS ? [awaited.mateName] : [],
   );

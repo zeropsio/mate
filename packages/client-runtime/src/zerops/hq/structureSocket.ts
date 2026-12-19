@@ -21,9 +21,11 @@
  * `mate:<projectId>` leaving its runs out; generation 9 reads a Mate's health from its
  * `mate-detail` alone, navigation saying only its `healthState`; generation 10 reads a Mate's
  * stage whole from its `mate-detail` (navigation's saying only `follows`, `may` and `behind`) and
- * the release offer's titles from the application's `app-detail` (`releaseSummary`).
+ * the release offer's titles from the application's `app-detail` (`releaseSummary`); generation 11
+ * reads a Mate's conversation rows in navigation slim (`NavigationConversationRow`: no revision, run
+ * status, leases, mode or taken tasks, its agent only by its driver).
  */
-const HQ_WIRE_GENERATION = 10;
+const HQ_WIRE_GENERATION = 11;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>

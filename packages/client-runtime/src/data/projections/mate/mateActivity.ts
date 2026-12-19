@@ -1,12 +1,6 @@
 /** The activity of the Mates shown in one organization. */
-import type {
-  ConversationRow,
-  EnvironmentId,
-  MateAttention,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
-import type { MateLiveView } from "@t3tools/shared/hqMates";
+import type { EnvironmentId, MateAttention, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { MateLiveView, NavigationConversationRow } from "@t3tools/shared/hqMates";
 import {
   mateMarkStateForThread,
   toneIdForKind,
@@ -253,7 +247,7 @@ const ON_A_RUN: ReadonlySet<ThreadStatusKind> = new Set([
 function runClockOf(
   activity: ZeropsAgentActivity,
   previous: ZeropsAgentActivity | undefined,
-  row: ConversationRow | undefined,
+  row: NavigationConversationRow | undefined,
   turn: AgentActivityThread["latestTurn"] | undefined,
 ): Pick<ZeropsAgentActivity, "runSince" | "clockRunId"> {
   if (!ON_A_RUN.has(activity.kind)) return {};
