@@ -1287,7 +1287,6 @@ export function ChangeReviewView({
             yours={yours}
           />
         )}
-        waits={verdict.step.waits}
       />
     );
   return (

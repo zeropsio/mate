@@ -136,7 +136,6 @@ export function CrewChangeSheet({
                 yours={yours}
               />
             )}
-            waits={change.waits}
           />
         )
       }

@@ -309,7 +309,6 @@ export function TaskSheet({
             yours={yours}
           />
         )}
-        waits={life.yours}
       />
     ) : (
       // No steps known: the card's path, lit once a Mate has it, then what waits and its presses.

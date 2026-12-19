@@ -1775,7 +1775,6 @@ export function ChangeCardExpanded({
   reader,
   facts,
   number,
-  waits,
   pressing = false,
   standingOf,
   note,
@@ -1788,8 +1787,6 @@ export function ChangeCardExpanded({
   readonly facts: ChangeCardFacts;
   /** Its Draft's number; none before its Mate saves it (a Board task's sheet). */
   readonly number: number | undefined;
-  /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
-  readonly waits: boolean;
   /** A press under way: the presses wait. */
   readonly pressing?: boolean | undefined;
   /** How each press stands, as on the card (`ChangeCardProps.standingOf`). */
@@ -1825,7 +1822,9 @@ export function ChangeCardExpanded({
         tips={model.tips}
         tone={model.tone}
         toward={pressing ? undefined : hovered?.toward}
-        waits={waits && mayWait(model)}
+        // The sheet says that the step is the reader's once: their face with its dot, beside the
+        // press their step offers (`ProcessLine`), never again on its path or at the path's end.
+        waits={false}
       />
       {model.links === undefined ? null : <ChangeTiles links={model.links} />}
       {note}

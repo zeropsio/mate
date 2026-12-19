@@ -277,7 +277,6 @@ export function changeSheetOf(
     pictureOf,
     relatedChange,
     mainFailed: sources.mainFailed,
-    step,
     reader,
     hold,
     process,

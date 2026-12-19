@@ -78,7 +78,6 @@ export function DraftlessWorkSheet({
             steps={(run, yours) => (
               <ProcessLine process={process} reader={reader} run={run} yours={yours} />
             )}
-            waits={false}
           />
         )
       }
