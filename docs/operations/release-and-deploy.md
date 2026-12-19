@@ -19,8 +19,10 @@ How mate reaches users. Each step names the file that owns its detail.
   `pin`, `env`, `gate`) comes without the lock. Then it queues for a lock shared by
   every worktree. Holding it, it fetches again: when `origin/main` has not moved it pushes the
   tree it gated; otherwise it rebases that tree onto the new `main`, checks the pin and
-  fast-forward pushes with no second gate (what two landings break only together is CI's to catch), printing `LANDED <sha>`. Nothing carries the first gate's verdict but
-  that commit id inside the landing's own process. The
+  fast-forward pushes with no second gate (what two landings break only together is CI's to catch), printing `LANDED <sha>`. A gate's verdict is that commit id: the landing's
+  own, or `ZBOARD_GATE_PASSED`, the commit `bench ship` passed through the same `gate-changed.ts --base origin/main`
+  before it queued (so a red stage refuses before any land round); a tip that is exactly that commit is not gated
+  again, any other tip is. The
   landing host needs `MATE_HQ_CHECKOUT` set to a mate-hq clone and `flock` (Homebrew `flock` or
   Linux util-linux). Each fetch holds an exclusive
   flock on `land-fetch.lock` in that repository's common Git directory through the lookup of

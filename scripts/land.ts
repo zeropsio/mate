@@ -17,11 +17,14 @@
  * class to decide whether the builder gets the refusal back. No report line participates in the
  * landing's verdict.
  *
- * The pushed diff is the one a gate in this process passed, on the commit it was rebased onto
- * before the lock or rebased cleanly from it after `main` moved. The landing starts only
+ * The pushed diff is the one a gate passed, on the commit it was rebased onto before the lock or
+ * rebased cleanly from it after `main` moved. The landing starts only
  * in a worktree with no uncommitted change and no untracked file, and refuses a verdict when either
- * appears or HEAD moves while the gate runs; an edit saved and reverted within one gate is not seen. Nothing carries that
- * verdict but the gated commit's id in this process: the gate keeps no receipt and reuses no stage.
+ * appears or HEAD moves while the gate runs; an edit saved and reverted within one gate is not seen. The gate
+ * keeps no receipt and reuses no stage. A verdict is that commit's id: this process's own gate, or
+ * `ZBOARD_GATE_PASSED` (zcp's `scripts/land` contract), the commit `bench ship` passed through this same gate
+ * (`gate-changed.ts --base origin/main`, every stage) before it queued, so a red stage costs no landing. A
+ * rebased, fixed tip that is exactly that commit is pushed without gating again; any other tip is gated here.
  *
  * This command owns the repository's landing queue, so every caller (a lane, a person, a script)
  * gets the same behaviour and none adds a clock or lock of its own. A landing joins the queue with
@@ -56,6 +59,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 import { staleDependencies } from "./gate-installed-dependencies.ts";
 import { type HqMain, readHqRef, requireHqMain } from "./hq-ref.ts";
 import { landFetchScript } from "./land-fetch.ts";
+import { gatedBefore } from "./land-gated.ts";
 import { configureExceptionLedgerMerge } from "./merge-exception-ledgers.ts";
 import { recordingsDirectory, recordingsOffPin } from "./sync-recordings.ts";
 
@@ -744,6 +748,10 @@ async function verify(root: string, seen: Seen): Promise<Verified> {
   await fixBranch(root, base);
   await requirePin(root, await fetchHq(), base);
   const tip = await amendFix(root, own);
+  if (gatedBefore(tip, process.env.ZBOARD_GATE_PASSED)) {
+    process.stderr.write(`land: ${tip} passed this gate in bench ship; not gated again\n`);
+    return { seen, base, own, tip };
+  }
   const [command, ...args] = landingGateCommand(root, base);
   const result = await run(command, args, { cwd: root, stderrTail: true }).catch((error: Error) => {
     throw new Refusal("env", error.message);

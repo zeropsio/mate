@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 import { requireHqMain } from "./hq-ref.ts";
+import { gatedBefore } from "./land-gated.ts";
 import { lockedFetch } from "./land-fetch.ts";
 
 // witness: scripts/land-fetch.ts | const path = NodePath.join(common, "land-fetch.lock"); → const path = NodePath.join(repo, "land-fetch.lock");
@@ -91,4 +92,12 @@ it("GA17: A landing refuses a pin that joins HQ main only after the landing's fe
   } finally {
     NodeFS.rmSync(checkout, { force: true, recursive: true });
   }
+});
+
+// witness: scripts/land-gated.ts | return passed === tip; → return passed !== undefined;
+it("GA-PASSED: A landing skips its own gate only for the exact commit bench ship gated", () => {
+  expect(gatedBefore("a1b2c3", "a1b2c3")).toBe(true);
+  expect(gatedBefore("a1b2c3", "d4e5f6")).toBe(false);
+  expect(gatedBefore("a1b2c3", undefined)).toBe(false);
+  expect(gatedBefore("a1b2c3", "")).toBe(false);
 });
