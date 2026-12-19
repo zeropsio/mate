@@ -1,5 +1,5 @@
 /**
- * A Mate on its project's own page: a compact card in a grid, 64 px tall whatever the Mate says.
+ * A Mate on its project's own page: a card in a grid, one height whatever the Mate says.
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
  * it last moved) and, at the line's end, its two doors (`PlaceDoors`, `look="card"`): its main
  * preview (`MateMainPreview`) and its Vault. Its second line is what it says, cut at the card's
@@ -11,8 +11,8 @@
  *
  * The owner, 2026-11-10: "why not have the sites and vault quick link also … and the review done
  * properly, if its even needed on top of some state indicator"; "dont think the mate card needs
- * the top right arrow"; a door is worded, never a bare icon. 2026-11-29: "they can be more
- * compact".
+ * the top right arrow"; a door is worded, never a bare icon. 2026-12-19: its lines and doors
+ * squeezed together, so it has room again: 18 px inside its edge, 8 px between its lines.
  */
 import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
@@ -29,20 +29,21 @@ import type { MateRowProps } from "./MateRow";
 /** The grid of a project's Mates: `OverviewMateCard`s, `ComingMateCard`s, then its `OverviewAddMateCard`. */
 export function MateCards({ children }: { readonly children: ReactNode }) {
   return (
-    <ul aria-label="Mates" className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
+    <ul aria-label="Mates" className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
       {children}
     </ul>
   );
 }
 
 /** A compact card's columns: the face, its words, what stands at its first line's end. */
-const CARD_GRID = "grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5";
+const CARD_GRID = "grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-start gap-x-3.5 gap-y-2";
 /**
- * A compact card's room: its two lines and the 6 px between them stand 14 px inside its edge, and
- * a door at the first line's end, 28 px tall on a 20 px line, 10 px from the card's top and its
- * end alike. In a row a taller neighbour stretched, its words stand in the card's middle.
+ * A card's room: its two lines and the 8 px between them stand 18 px inside its edge (20 px at
+ * its start, past the face), and a door at the first line's end, 28 px tall on a 20 px line,
+ * 14 px from the card's top and its end alike. In a row a taller neighbour stretched, its words
+ * stand in the card's middle.
  */
-const CARD_ROOM = "flex-1 content-center py-3.5 ps-4";
+const CARD_ROOM = "flex-1 content-center py-4.5 ps-5";
 
 /**
  * One compact card on the card's own three columns: the face over both lines, the name and when
@@ -101,7 +102,7 @@ function CompactCard({
   return (
     // The kit's well is the card's ground; the press lights it from inside, edge to edge.
     <Card data-zerops-surface={surface} variant="well">
-      <div className={cn(CARD_GRID, CARD_ROOM, "pe-2.5")}>
+      <div className={cn(CARD_GRID, CARD_ROOM, "pe-3.5")}>
         {press === undefined ? (
           <div className={bodyClass}>{body}</div>
         ) : (
@@ -285,7 +286,7 @@ export function OverviewAddMateCard({
       disabled={why !== null}
       variant="bare"
     >
-      <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-center gap-x-3 gap-y-1.5 rounded-card px-4 py-3.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
+      <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-center gap-x-3.5 gap-y-2 rounded-card ps-5 pe-3.5 py-4.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
         <span
           aria-hidden="true"
           className="row-span-2 flex size-10 items-center justify-center self-center rounded-full bg-foreground/4 text-muted-foreground group-disabled/add:opacity-55 *:size-5"
