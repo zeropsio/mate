@@ -24,6 +24,16 @@ the dependent code are not repeated here.
 
   This verifies the baseline's access filtering; it does not establish push revocation or replay.
 
+- **A process's end reaches the realtime updates late, sometimes batched** (2026-12-19). A
+  project variables write (`stack.updateProjectEnvs`, no service) finished in under a second and
+  its `FINISHED` row arrived on the organization's process updates 16 s later, in one frame with a
+  restart's end; three restarts' ends arrived 1–7 s after their `finished` stamps, while
+  `GET /process/{id}` answered `FINISHED` within 1.5 s each time. Earlier saves waited up to 64 s
+  for a restart's end. Dependency: `packages/client-runtime/src/data/operations/vaultWrite.ts`
+  (`reflectedIn`: the vault showing a write reads its project history once instead of waiting on
+  the push) and `operations/serviceRestart.ts` (still waits on the push). Re-check by timing the
+  page's process frames against `GET /process/{id}`'s `finished` for one vault save.
+
 - **A public HTTP routing search requires its organization filter.** Omitting `clientId` is rejected.
   Dependency: `packages/client-runtime/src/data/families/publicRouting.ts` (`organization`) and
   `packages/client-runtime/src/data/adapters/zerops.ts` (listing filter).
