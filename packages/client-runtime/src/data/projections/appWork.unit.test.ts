@@ -28,6 +28,7 @@ import type { StreamEvent } from "../streamMachine.ts";
 import { appWork, appWorkRows, namedWork } from "./appWork.ts";
 import { openDrafts } from "./work/index.ts";
 import { projectRelease, releaseOffers } from "./project/index.ts";
+import { hqChangeMetadata } from "./hqChangeMetadata.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";
@@ -618,6 +619,85 @@ it("PJ241: A named change takes its Work title from its own record, the applicat
     [key(1), "Checkout"],
     [key(9), "Export invoices"],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | detail: listed === undefined ? fact.value : { ...fact.value, change: listed }, → detail: fact.value,
+it("PJ-SHEETSTAGE: A change's sheet stands its change as the application's detail lists it, keeping its own read's review, so a merge HQ pushes moves the sheet with the Board; breaks: after Merge the sheet still offers Merge while the Board lists the change merged", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const change = (merged: boolean) =>
+    ({
+      appId,
+      repos: [
+        {
+          repo: "api",
+          head: sha,
+          mergedSha: merged ? sha : null,
+          landedHead: merged ? sha : null,
+          mergeability: merged ? "already_merged" : "clean",
+          behind: false,
+        },
+      ],
+      number: 9,
+      mateProjectId: "fern",
+      title: "Export invoices",
+      body: "",
+      state: merged ? "merged" : "open",
+      openedAt: time,
+      mergedAt: merged ? time : null,
+      closedAt: null,
+      updatedAt: time,
+      comments: 0,
+      standing: { draft: null, change: merged ? { kind: "merged", reason: "in Mate" } : null },
+      may: [],
+      asks: false,
+    }) satisfies HqChange;
+  const review = {
+    mergeBase: sha,
+    files: null,
+    filesTruncated: false,
+    conflictPaths: [],
+    commits: null,
+    commitsTruncated: false,
+  };
+  const owner = changeReadOwner({ link: { appId, number: 9 } });
+  const metadataScope = changeMetadataScope(ORG, owner);
+  start(store, metadataScope);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: metadataScope,
+    generation: readsOfState(store.state()).stream(metadataScope).generation,
+    via: "hq-stream",
+    members: [changeReadId(ORG, owner)],
+    rows: [
+      {
+        family: "hqChangeMetadata",
+        id: changeReadId(ORG, owner),
+        revision: { kind: "hq", incarnation: "test", revision: 1 },
+        value: { change: change(false), review },
+      },
+    ],
+  });
+  const detailScope = hqAppDetailScope(ORG, appId);
+  start(store, detailScope);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: detailScope,
+    generation: 1,
+    via: "hq-stream",
+    members: [`${appId}/changes`],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: `${appId}/changes`,
+        revision: { kind: "hq", incarnation: "test", revision: 1 },
+        value: { kind: "changes", value: [change(true)], unread: 0 },
+      },
+    ],
+  });
+  event(store, detailScope, { kind: "baseline-committed" });
+  expect(hqChangeMetadata.derive(readsOfState(store.state()), { orgId: ORG, owner })).toMatchObject(
+    { kind: "read", detail: { change: { state: "merged" }, review } },
+  );
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts | ? stepStanding({ ...step, state }) → ? stepStanding({ ...step, state: "making" })
