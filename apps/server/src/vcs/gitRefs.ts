@@ -11,6 +11,7 @@ import { isMissingGitCwdError } from "./gitFailure.ts";
 import {
   filterBranchesForListQuery,
   paginateBranches,
+  parseDefaultBranchFromRemoteHeadRef,
   parseWorktreeBranchPaths,
 } from "./gitOutputParsing.ts";
 import {
@@ -48,7 +49,7 @@ export const makeGitRefs = Effect.fnUntraced(function* (git: GitProcess & GitRem
     const fetchCwd =
       path.basename(gitCommonDir) === ".git" ? path.dirname(gitCommonDir) : gitCommonDir;
     const gitDirArgs = ["--git-dir", gitCommonDir] as const;
-    const [refsResult, defaultRefResult, worktreeListResult, remoteNamesResult] = yield* Effect.all(
+    const [refsResult, worktreeListResult, remoteNamesResult] = yield* Effect.all(
       [
         executeGitWithStableDiagnostics(
           "GitVcsDriver.listRefs.snapshotRefs",
@@ -64,15 +65,6 @@ export const makeGitRefs = Effect.fnUntraced(function* (git: GitProcess & GitRem
             timeoutMs: 30_000,
             maxOutputBytes: 16 * 1024 * 1024,
             fallbackErrorDetail: "Git ref snapshot enumeration failed.",
-          },
-        ),
-        executeGit(
-          "GitVcsDriver.listRefs.defaultRef",
-          fetchCwd,
-          [...gitDirArgs, "symbolic-ref", "refs/remotes/origin/HEAD"],
-          {
-            timeoutMs: 5_000,
-            allowNonZeroExit: true,
           },
         ),
         executeGit(
@@ -99,10 +91,11 @@ export const makeGitRefs = Effect.fnUntraced(function* (git: GitProcess & GitRem
         `GitVcsDriver.listRefs: remote name lookup returned code ${remoteNamesResult.exitCode} for ${gitCommonDir}: ${remoteNamesResult.stderr.trim()}. Falling back to an empty remote name list.`,
       );
     }
-    const defaultBranch =
-      defaultRefResult.exitCode === 0
-        ? defaultRefResult.stdout.trim().replace(/^refs\/remotes\/origin\//, "")
-        : null;
+    // for-each-ref already prints origin/HEAD's target; it skips a dangling one, which names no branch.
+    const originHead = /^refs\/remotes\/origin\/HEAD\t[^\t]*\t([^\t\n]+)/m.exec(refsResult.stdout);
+    const defaultBranch = originHead
+      ? parseDefaultBranchFromRemoteHeadRef(originHead[1]!, "origin")
+      : null;
     const parsedWorktreeEntries =
       worktreeListResult.exitCode === 0
         ? [...parseWorktreeBranchPaths(worktreeListResult.stdout)].map(
