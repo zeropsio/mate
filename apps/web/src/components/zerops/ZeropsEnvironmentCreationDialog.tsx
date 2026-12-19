@@ -50,6 +50,7 @@ import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
 import type { DraftPeople } from "./projects/accessDraft.logic";
 import type { EnvironmentCreationChoice } from "~/zerops/useEnvironmentCreation";
 import { Text } from "~/components/ui/text";
+import type { stageStartOf } from "~/zerops/stage.logic";
 
 interface ZeropsEnvironmentCreationFormProps {
   readonly groupName: string;
@@ -101,6 +102,17 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly onSetupChange?: (() => void) | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
+  /**
+   * A Stage its sheet already named, with its source and rule (*Set up the Stage yourself…*): the
+   * form opens on its agent, recipe and access, saying the name and the rest, never asking them again.
+   */
+  readonly stage?:
+    | {
+        readonly name: string;
+        readonly said: string;
+        readonly start: ReturnType<typeof stageStartOf>;
+      }
+    | undefined;
   readonly git?:
     | Omit<GitEnvironmentFormProps, "groupName" | "tier" | "defaultName" | "onCancel" | "onBack">
     | undefined;
@@ -152,7 +164,9 @@ function CreationForm(props: ZeropsEnvironmentCreationFormProps) {
  * environment is one sheet, like putting it live).
  */
 function EnvironmentDestinationForm(props: ZeropsEnvironmentCreationFormProps) {
-  const [view, setView] = useState<"sheet" | "form" | "git">("sheet");
+  const [view, setView] = useState<"sheet" | "form" | "git">(
+    props.stage === undefined ? "sheet" : "form",
+  );
   if (view === "git" && props.git !== undefined)
     return (
       <GitEnvironmentForm
@@ -164,7 +178,13 @@ function EnvironmentDestinationForm(props: ZeropsEnvironmentCreationFormProps) {
         onCancel={props.onCancel}
       />
     );
-  if (view === "form") return <EnvironmentForm {...props} onBack={() => setView("sheet")} />;
+  if (view === "form")
+    return (
+      <EnvironmentForm
+        {...props}
+        onBack={props.stage === undefined ? () => setView("sheet") : undefined}
+      />
+    );
   return (
     <EnvironmentSheet {...props} onGit={() => setView("git")} onYourself={() => setView("form")} />
   );
@@ -288,6 +308,7 @@ function EnvironmentForm({
   onBack,
   access,
   forecast,
+  stage,
 }: ZeropsEnvironmentCreationFormProps & { readonly onBack?: (() => void) | undefined }) {
   const id = useId();
   const [userRoles, setUserRoles] = useState<ReadonlyArray<ProjectGrant>>([]);
@@ -327,6 +348,7 @@ function EnvironmentForm({
           withAgent,
           recipe: option.choice,
           ...(userRoles.length === 0 ? {} : { userRoles }),
+          ...(stage === undefined ? {} : { stage: stage.start }),
         });
       }}
     >
@@ -340,22 +362,33 @@ function EnvironmentForm({
       </DialogHeader>
       <DialogPanel>
         <div className="flex flex-col gap-5">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-name`}>Environment</Label>
-            <Input
-              aria-invalid={showErrors && errors.name !== undefined ? true : undefined}
-              id={`${id}-name`}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-              value={name}
-            />
-            {showErrors && errors.name !== undefined ? (
-              <FieldError match role="alert">
-                {errors.name}
-              </FieldError>
-            ) : null}
-          </div>
+          {stage !== undefined ? (
+            <div className="flex flex-col gap-0.5">
+              <Text render={<p />} variant="heading">
+                {stage.name}
+              </Text>
+              <Text render={<p />} variant="description">
+                {stage.said}
+              </Text>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-name`}>Environment</Label>
+              <Input
+                aria-invalid={showErrors && errors.name !== undefined ? true : undefined}
+                id={`${id}-name`}
+                onChange={(event) => {
+                  setName(event.target.value);
+                }}
+                value={name}
+              />
+              {showErrors && errors.name !== undefined ? (
+                <FieldError match role="alert">
+                  {errors.name}
+                </FieldError>
+              ) : null}
+            </div>
+          )}
 
           <div className="space-y-3">
             <label

@@ -11,7 +11,11 @@ import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewPro
 import { DialogPopup } from "~/components/ui/dialog";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { StageSheet } from "~/components/zerops/StageSheet";
+import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
+import { Card } from "~/components/ui/card";
+import { Text } from "~/components/ui/text";
 import { StageDraftForm } from "~/components/zerops/stage/StageForm";
+import { ZeropsEnvironmentCreationDialog } from "~/components/zerops/ZeropsEnvironmentCreationDialog";
 import type { StageDraft } from "~/zerops/stage.logic";
 
 import states from "./stages.states";
@@ -22,13 +26,16 @@ import {
   ADD_STAGE_MODEL,
   ADD_STAGE_PROCESS,
   BRANCH_DRAFT,
+  CARRIED_STAGE,
   NEW_DRAFT,
+  NEXT_DRAFT,
   STAGE_READER,
+  STAGE_TIER,
 } from "./stages.fixtures";
 
 const noop = () => undefined;
 
-/** The app's Add a Stage sheet, its form as a person filled it. */
+/** The app's Add a Stage sheet, its form as a person filled it, as Options… or a further Stage opens it. */
 function AddStage({ draft }: { readonly draft: StageDraft }) {
   return (
     <PlaceSheetDialog onClose={noop} open>
@@ -39,6 +46,7 @@ function AddStage({ draft }: { readonly draft: StageDraft }) {
           onClose={noop}
           onPress={noop}
           onProject={noop}
+          onSetUpYourself={noop}
           process={ADD_STAGE_PROCESS}
           project="Almanac"
           reader={STAGE_READER}
@@ -48,19 +56,99 @@ function AddStage({ draft }: { readonly draft: StageDraft }) {
   );
 }
 
-type View = "project" | "project-none" | "add" | "add-branch" | "settings" | "places";
+/** *Set up the Stage yourself…*: the project's own form, the sheet's name, source and rule said. */
+function SetUpYourself() {
+  return (
+    <ZeropsEnvironmentCreationDialog
+      defaultName="Almanac Client demo"
+      defaultTintFor={() => "sky"}
+      defaultWithAgent={false}
+      groupName="Almanac"
+      onCancel={noop}
+      onCreate={noop}
+      onOpenChange={noop}
+      open
+      recipe="present"
+      role="stage"
+      stage={CARRIED_STAGE}
+      takenBotNames={{ names: [], complete: true }}
+      tier={STAGE_TIER}
+      tierServices={["app", "db"]}
+    />
+  );
+}
+
+/**
+ * The project page's Stage seat from a newcomer's press on: the press on its way to HQ, the Stage
+ * being made (the app's own setting-up row), or HQ's refusal said under the press. Drawn alone, as
+ * the account's creation activity is no fixture.
+ */
+function StageSeatAt({ at }: { readonly at: "sending" | "setting-up" | "refused" }) {
+  return (
+    <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
+      <Text render={<h2 />} variant="heading">
+        Production and stage
+      </Text>
+      <Card>
+        <div className="grid gap-1.5 px-4 py-3 max-sm:px-3">
+          <FirstStageSeat
+            adding={at === "setting-up"}
+            explain={{
+              project: "Almanac",
+              add: noop,
+              sending: at === "sending",
+              refused:
+                at === "refused"
+                  ? "Another setup of Almanac is still running. Try again once it ends."
+                  : undefined,
+            }}
+            name="Stage"
+            onAdd={noop}
+          />
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+type View =
+  | "first-sending"
+  | "first-setting-up"
+  | "first-refused"
+  | "project"
+  | "project-none"
+  | "add"
+  | "add-next"
+  | "add-branch"
+  | "yourself"
+  | "settings"
+  | "places";
 
 type StagesProps = ProjectHomeProps & { readonly view: View };
 
 /** The app as it runs: its menu at the left, the project page or a Stage's place page beside it. */
 function StagesInApp({ view, ...home }: StagesProps) {
+  if (view === "first-sending" || view === "first-setting-up" || view === "first-refused")
+    return (
+      <StageSeatAt
+        at={
+          view === "first-sending"
+            ? "sending"
+            : view === "first-setting-up"
+              ? "setting-up"
+              : "refused"
+        }
+      />
+    );
   return (
     <AppSidebarLayout>
       <ZeropsReviewProvider>
         <SettingsNext {...home} />
       </ZeropsReviewProvider>
       {view === "add" ? <AddStage draft={NEW_DRAFT} /> : null}
+      {view === "add-next" ? <AddStage draft={NEXT_DRAFT} /> : null}
       {view === "add-branch" ? <AddStage draft={BRANCH_DRAFT} /> : null}
+      {view === "yourself" ? <SetUpYourself /> : null}
     </AppSidebarLayout>
   );
 }
@@ -80,8 +168,13 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
   states: {
     project: at("project", projectHomeStages),
     "project-none": at("project-none", projectHomeFixtures["names-mate"]),
-    add: at("add", projectHomeStages),
+    "first-sending": at("first-sending", projectHomeFixtures["names-mate"]),
+    "first-setting-up": at("first-setting-up", projectHomeFixtures["names-mate"]),
+    "first-refused": at("first-refused", projectHomeFixtures["names-mate"]),
+    add: at("add", projectHomeFixtures["names-mate"]),
+    "add-next": at("add-next", projectHomeStages),
     "add-branch": at("add-branch", projectHomeStages),
+    yourself: at("yourself", projectHomeStages),
     settings: at("settings", projectHomeStages, { tab: "places", place: "almanac-demo" }),
     places: at("places", projectHomeStages, { tab: "places" }),
   },

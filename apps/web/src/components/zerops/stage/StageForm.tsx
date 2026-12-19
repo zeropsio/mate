@@ -252,7 +252,6 @@ export function StageDraftForm({
           label="Name"
           labelShown={false}
           onChange={(value) => onDraft({ ...draft, name: value })}
-          placeholder="QA"
           problem={name}
           value={draft.name}
         />

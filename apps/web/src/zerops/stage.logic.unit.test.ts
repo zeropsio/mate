@@ -9,6 +9,8 @@ import {
   stageDraftProblem,
   stageRowOf,
   stageRuleChoices,
+  stageDraftWords,
+  newStageName,
   stageStartOf,
 } from "./stage.logic";
 
@@ -134,4 +136,19 @@ it("CDS-STAGE-WIRE: A Stage reads as HQ's navigation sends it, its After merge a
     behind: true,
     update: true,
   });
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   if (stages === 0 && !slugs.has(stageSlug(first))) return first; →   if (stages === 0 && !slugs.has(stageSlug(first))) return `${first} 1`;
+it("CDS-STAGE-NAMED: a new Stage starts with a real name, Stage for the first and Stage 2 for a second, never one the project holds; breaks: the first Stage is sent as Stage 1", () => {
+  expect(newStageName([], 0)).toBe("Stage");
+  expect(newStageName(["production", "stage"], 1)).toBe("Stage 2");
+  expect(newStageName(["production", "Stage 2"], 1)).toBe("Stage 3");
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   return `${sourceNameOf(draftSource(draft))} · ${stageRuleWord(draft.rule)}`; →   return `main · ${stageRuleWord(draft.rule)}`;
+it("CDS-STAGE-CARRIED: Set up the Stage yourself says the sheet's source and rule as its row will, so the form asks for neither again; breaks: a Stage typed from release is shown as main in the form it opens", () => {
+  expect(stageDraftWords(NEW_STAGE_DRAFT)).toBe("main · every push");
+  expect(
+    stageDraftWords({ name: "Demo", source: "branch", branch: " release ", rule: "manual" }),
+  ).toBe("release · manually");
 });

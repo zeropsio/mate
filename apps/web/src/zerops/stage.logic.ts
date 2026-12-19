@@ -158,6 +158,25 @@ export function stageDraftProblem(
   return draft.source === "branch" ? branchProblem(draft.branch) : undefined;
 }
 
+/**
+ * The name a new Stage starts with, a real one the person may keep: `Stage` for a project's first,
+ * then `Stage 2`, `Stage 3`… by how many it has, the first of them the project hasn't taken.
+ */
+export function newStageName(taken: ReadonlyArray<string>, stages: number): string {
+  const slugs = new Set(taken.map(stageSlug));
+  const first = "Stage";
+  if (stages === 0 && !slugs.has(stageSlug(first))) return first;
+  for (let n = Math.max(2, stages + 1); ; n += 1) {
+    const name = `${first} ${String(n)}`;
+    if (!slugs.has(stageSlug(name))) return name;
+  }
+}
+
+/** A draft's source and rule as its row will say them: `main · every push`, `release · manually`. */
+export function stageDraftWords(draft: StageDraft): string {
+  return `${sourceNameOf(draftSource(draft))} · ${stageRuleWord(draft.rule)}`;
+}
+
 /** What a new Stage's start sends HQ beside its project: its name, source and rule. */
 export function stageStartOf(draft: StageDraft): {
   readonly environment: { readonly name: string };

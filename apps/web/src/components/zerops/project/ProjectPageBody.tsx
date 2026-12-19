@@ -26,11 +26,7 @@ import { PRODUCTION_SLOT_WORDS, productionRowsOf } from "~/zerops/putLive.logic"
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
-import {
-  PRODUCTION_OUTSIDE_MATE,
-  STAGE_SETTING_UP,
-  type ProductionOffer,
-} from "@t3tools/client-runtime/zerops";
+import { PRODUCTION_OUTSIDE_MATE, type ProductionOffer } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
@@ -50,7 +46,7 @@ import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import type { NextReleaseSummed } from "../place/useNextReleaseSummary";
-import { StageMissing } from "../place/StageMissing";
+import { FirstStageSeat } from "../place/StageMissing";
 import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { LiveSays, NextReleaseSays, type LiveRelease } from "./PlaceSays";
 import { SetupCard } from "./SetupCard";
@@ -87,6 +83,17 @@ export interface ProjectPageFacts {
   readonly addingStage?: boolean | undefined;
   /** *Add stage*, pressed on a missing stage. */
   readonly onAddStage: () => void;
+  /**
+   * The project page's first Stage, added with no sheet (`useAddStageNow`): its press where it can
+   * be sent, whether it is on its way to HQ, and why HQ refused it. Options is `onAddStage`.
+   */
+  readonly stageNow?:
+    | {
+        readonly add: (() => void) | undefined;
+        readonly sending: boolean;
+        readonly refused: string | undefined;
+      }
+    | undefined;
   /** *Add a Stage* at the head of the places, where one stands and HQ offers another. */
   readonly onAddAnotherStage?: (() => void) | undefined;
   /** What production's slot offers the reader (`ProductionOffer`): its one row draws it. */
@@ -499,30 +506,20 @@ function ProjectPlaces<T>({
     const tier = slot.kind === "devstage" ? "stage" : slot.tier;
     if (slot.kind === "slot") {
       // Its press went: the slot says it is being set up from then on, never Add again.
-      if (facts.addingStage === true)
-        return (
-          <PlaceCard data-zerops-place="stage" key="stage">
-            <PlaceLine
-              density="row"
-              line={{
-                projectId: undefined,
-                kind: "stage",
-                name: slot.name,
-                dot: "releasing",
-                words: [STAGE_SETTING_UP],
-                trouble: false,
-                addresses: [],
-              }}
-            />
-          </PlaceCard>
-        );
       // No Stage: its own card where Stage would stand, with what a Stage gives and the way to add
-      // one. The section holds places only, so a release nothing runs has no row here: the app
-      // bar's Release and Production's page carry it.
+      // one, then its setting-up row from the press on. The section holds places only, so a release
+      // nothing runs has no row here: the app bar's Release and Production's page carry it.
       return (
         <PlaceCard data-zerops-place="stage" key="stage">
-          <StageMissing
+          <FirstStageSeat
+            adding={facts.addingStage === true}
             blocked={facts.addingBlocked}
+            explain={
+              slot.add && facts.stageNow !== undefined
+                ? { project: entry.group.name, ...facts.stageNow }
+                : undefined
+            }
+            name={slot.name}
             onAdd={slot.add ? facts.onAddStage : undefined}
           />
         </PlaceCard>

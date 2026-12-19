@@ -49,7 +49,7 @@ export function StageSheet({
   readonly onEnd?: (() => void) | undefined;
   /** The press on the reader's step (`model.press`). */
   readonly onPress: () => void;
-  /** The project's own form for a Stage: its name, an agent in it, or a branch of their Git. */
+  /** The project's own form for a Stage, under Options: started empty, or with its own Mate. */
   readonly onSetUpYourself?: (() => void) | undefined;
   readonly onProject: () => void;
   readonly onClose: () => void;
@@ -60,7 +60,7 @@ export function StageSheet({
   const [ending, setEnding] = useState(false);
   const end = model.end === true && onEnd !== undefined;
   const yours =
-    press === undefined && onSetUpYourself === undefined && !end ? null : (
+    press === undefined && !end ? null : (
       <>
         {press === undefined ? null : (
           <StepPress
@@ -78,11 +78,6 @@ export function StageSheet({
             press={{ act: "end", label: "End", look: "danger" }}
           />
         ) : null}
-        {onSetUpYourself === undefined ? null : (
-          <Button onClick={onSetUpYourself} size="sm" variant="link">
-            Set up the Stage yourself…
-          </Button>
-        )}
       </>
     );
   const said = model.hold ?? model.refused;
@@ -103,6 +98,16 @@ export function StageSheet({
             {stage.line}
           </Text>
           {form}
+          {onSetUpYourself === undefined ? null : (
+            <Button
+              className="justify-self-start"
+              onClick={onSetUpYourself}
+              size="sm"
+              variant="link"
+            >
+              Start it empty or with its own Mate…
+            </Button>
+          )}
           <ProcessLine
             process={process}
             reader={reader}

@@ -30,16 +30,21 @@ import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { creationRecipe, proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { noticeDoor } from "~/lib/notices";
 import { StageDraftForm } from "./stage/StageForm";
+import { stageDraftWords, stageStartOf, type StageDraft } from "~/zerops/stage.logic";
 
 /**
- * The project's own form for a Stage and its one creation, over the page the sheet stood on: what
- * the sheet decides for the person — the name, an agent, a Git branch instead — left to them.
+ * The project's own form for a Stage and its one creation, over the page the sheet stood on: the
+ * name, source and rule typed in the sheet carried in and said, never asked twice; what the sheet
+ * decides for the person — its agent, recipe and access — left to them.
  */
 export function SetUpYourselfForm({
   groupId,
+  draft,
   close,
 }: {
   readonly groupId: string;
+  /** The sheet's name, source and rule, as typed there (`useStageSheet`'s `setUpYourself`). */
+  readonly draft: StageDraft;
   readonly close: () => void;
 }) {
   const { entry, flow, people, recipe, create } = useSheetProject(groupId);
@@ -67,7 +72,7 @@ export function SetUpYourselfForm({
           )}
           defaultName={proposedEnvironmentName({
             groupName: group.name,
-            roleLabel: "stage",
+            roleLabel: draft.name.trim(),
             taken: members.map(({ item }) => item.project.name),
           })}
           defaultTintFor={(name) => newMateTint(candidates, name)}
@@ -104,6 +109,11 @@ export function SetUpYourselfForm({
           recipe={creationRecipe(recipe)}
           recipeRereading={recipe.rereading}
           role="stage"
+          stage={{
+            name: draft.name.trim(),
+            said: stageDraftWords(draft),
+            start: stageStartOf(draft),
+          }}
           takenBotNames={taken}
           tier={recipe.tier}
           tierServices={recipe.services}
@@ -234,15 +244,26 @@ export function StageSheetContainer({
   onSetUpYourself,
 }: {
   readonly ask: PlaceSheetAsk;
-  /** Asks for the project's own form for a Stage once the sheet has gone. */
-  readonly onSetUpYourself: () => void;
+  /** Asks for the project's own form for a Stage, with the sheet's draft, once the sheet has gone. */
+  readonly onSetUpYourself: (draft: StageDraft) => void;
 }) {
   const { groupId } = ask;
   const close = usePlaceSheet((state) => state.close);
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
-  const { sheet, project, process, reader, findings, add, askToFix, proceed, end, form } =
-    useStageSheet(groupId);
+  const {
+    sheet,
+    project,
+    process,
+    reader,
+    findings,
+    add,
+    askToFix,
+    proceed,
+    end,
+    form,
+    setUpYourself,
+  } = useStageSheet(groupId);
   return (
     <DialogPopup
       className="max-w-md"
@@ -281,7 +302,9 @@ export function StageSheetContainer({
         onSetUpYourself={
           sheet.setUpYourself === true
             ? () => {
-                onSetUpYourself();
+                const draft = setUpYourself();
+                if (draft === undefined) return;
+                onSetUpYourself(draft);
                 close();
               }
             : undefined

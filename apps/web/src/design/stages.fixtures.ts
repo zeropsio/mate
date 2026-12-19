@@ -9,7 +9,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import type { StageSheetModel } from "~/zerops/addStage.logic";
-import type { StageDraft } from "~/zerops/stage.logic";
+import type { StageDraft, stageStartOf } from "~/zerops/stage.logic";
 
 import { NOW } from "./time.fixtures";
 
@@ -42,7 +42,15 @@ export const ADD_STAGE_PROCESS: AddStageProcess = {
 };
 
 /** The form as it opens: no name yet, main, every push. */
-export const NEW_DRAFT: StageDraft = { name: "", source: "main", branch: "", rule: "every-push" };
+export const NEW_DRAFT: StageDraft = {
+  name: "Stage",
+  source: "main",
+  branch: "",
+  rule: "every-push",
+};
+
+/** A further Stage of a project that holds QA and Demo: its name filled, its details open. */
+export const NEXT_DRAFT: StageDraft = { ...NEW_DRAFT, name: "Stage 3" };
 
 /** A client's demo from the release branch, built only when someone presses Update. */
 export const BRANCH_DRAFT: StageDraft = {
@@ -50,4 +58,27 @@ export const BRANCH_DRAFT: StageDraft = {
   source: "branch",
   branch: "release",
   rule: "manual",
+};
+
+/** Almanac's Stage tier as the project's own form reads it: an app on Bun and its database. */
+export const STAGE_TIER = {
+  kind: "tier" as const,
+  revision: "almanac-recipe",
+  tier: "stage" as const,
+  yaml: "services:\n  - hostname: app\n  - hostname: db\n",
+};
+
+/** The client demo the sheet named, carried into *Set up the Stage yourself…*'s form. */
+export const CARRIED_STAGE: {
+  readonly name: string;
+  readonly said: string;
+  readonly start: ReturnType<typeof stageStartOf>;
+} = {
+  name: "Client demo",
+  said: "release · manually",
+  start: {
+    environment: { name: "client-demo" },
+    source: { branch: "release" },
+    afterMerge: "manual",
+  },
 };

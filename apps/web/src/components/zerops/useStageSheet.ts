@@ -14,6 +14,7 @@ import { useAccountOperations } from "~/zerops/accountOperations";
 import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
 import {
   NEW_STAGE_DRAFT,
+  newStageName,
   stageDraftProblem,
   stageStartOf,
   type StageDraft,
@@ -61,6 +62,67 @@ export function useSheetProject(groupId: string) {
 }
 
 /**
+ * *Add a Stage* pressed on a project with none, with no sheet: the next free `Stage` name, from
+ * main on every push, through the account's one creation, as the sheet's own press sends it. While
+ * HQ makes it, the page's Stage seat says so (`useEnvironmentCreationActivity`); a refusal is
+ * said where it was pressed, and Options opens the sheet to change what it sends.
+ */
+export function useAddStageNow(groupId: string) {
+  const { entry, flow, people, recipe, create } = useSheetProject(groupId);
+  const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState<string | undefined>(undefined);
+  const taken = flow?.environmentInputs.map(({ environment }) => environment) ?? [];
+  const stages = flow?.environmentInputs.filter(({ tier }) => tier === "stage").length ?? 0;
+  const draft = { ...NEW_STAGE_DRAFT, name: newStageName(taken, stages) };
+  const tier = recipe.tier;
+  const ready =
+    entry !== undefined &&
+    tier !== undefined &&
+    people.kind === "ready" &&
+    stageDraftProblem(draft, taken) === undefined;
+  const add = async () => {
+    if (!ready || sending) return;
+    setSending(true);
+    setRefused(undefined);
+    const run = await create(stageCreation(entry, tier, people.userRoles, draft));
+    setSending(false);
+    if (run.kind === "refused" && run.reason !== null) setRefused(run.reason);
+  };
+  return {
+    add: ready ? () => void add() : undefined,
+    sending,
+    refused,
+  };
+}
+
+type SheetProject = ReturnType<typeof useSheetProject>;
+
+/** What a Stage's press asks of the account's creation: its project's name, its people, its start. */
+function stageCreation(
+  { group, environments }: NonNullable<SheetProject["entry"]>,
+  tier: NonNullable<SheetProject["recipe"]["tier"]>,
+  userRoles: Extract<SheetProject["people"], { kind: "ready" }>["userRoles"],
+  draft: StageDraft,
+): Parameters<SheetProject["create"]>[0] {
+  return {
+    group,
+    environments: environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }])),
+    role: "stage",
+    choice: {
+      name: proposedEnvironmentName({
+        groupName: group.name,
+        roleLabel: draft.name.trim(),
+        taken: environments.flatMap(({ item }) => (item === undefined ? [] : [item.project.name])),
+      }),
+      withAgent: false,
+      recipe: tier,
+      userRoles,
+      stage: stageStartOf(draft),
+    },
+  };
+}
+
+/**
  * The press here: sent, or taken. `before` is the stopped set-up HQ showed as it was pressed, so
  * its stop is not read as this press's; `stages`, the Stages the application held once HQ took
  * it, so a new one there is this one, set up.
@@ -92,9 +154,12 @@ export function useStageSheet(groupId: string) {
   const askMateToFix = useAskMateToFix();
   const [press, setPress] = useState<StagePress>({ kind: "idle" });
   // Its name, source and rule as typed; what is wrong with them is said once Add was pressed.
-  const [draft, setDraft] = useState<StageDraft>(NEW_STAGE_DRAFT);
+  // Until typed, it is the next free `Stage` name from main on every push: a real name, kept as is.
+  const [edited, setDraft] = useState<StageDraft | undefined>(undefined);
   const [tried, setTried] = useState(false);
   const taken = flow?.environmentInputs.map(({ environment }) => environment) ?? [];
+  const stages = flow?.environmentInputs.filter(({ tier }) => tier === "stage").length ?? 0;
+  const draft = edited ?? { ...NEW_STAGE_DRAFT, name: newStageName(taken, stages) };
   const problem = stageDraftProblem(draft, taken);
   const orgId = useAccountOrgId();
   const operations = useAccountOperations();
@@ -109,7 +174,6 @@ export function useStageSheet(groupId: string) {
     standing.kind === "failed" && !(pressed && press.before === standing.id)
       ? standing.failure
       : undefined;
-  const stages = flow?.environmentInputs.filter(({ tier }) => tier === "stage").length ?? 0;
   const done = press.kind === "started" && standing.kind === "none" && stages > press.stages;
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
@@ -150,27 +214,9 @@ export function useStageSheet(groupId: string) {
     if (people.kind !== "ready") return;
     setTried(true);
     if (problem !== undefined) return;
-    const { group, environments } = entry;
     const before = standing.kind === "failed" ? standing.id : undefined;
     setPress({ kind: "sending", at: now, before });
-    const run = await create({
-      group,
-      environments: environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }])),
-      role: "stage",
-      choice: {
-        name: proposedEnvironmentName({
-          groupName: group.name,
-          roleLabel: draft.name.trim(),
-          taken: environments.flatMap(({ item }) =>
-            item === undefined ? [] : [item.project.name],
-          ),
-        }),
-        withAgent: false,
-        recipe: recipe.tier,
-        userRoles: people.userRoles,
-        stage: stageStartOf(draft),
-      },
-    });
+    const run = await create(stageCreation(entry, recipe.tier, people.userRoles, draft));
     setPress(
       run.kind !== "refused"
         ? { kind: "started", at: now, before, stages }
@@ -235,5 +281,22 @@ export function useStageSheet(groupId: string) {
     // Sent: what was asked stays as it was asked.
     disabled: pressed && stopped === undefined,
   };
-  return { sheet, project, process, reader, findings, add, askToFix, proceed, end, form };
+  /** The draft for the project's own form, once it can be sent; else its problem is said. */
+  const setUpYourself = (): StageDraft | undefined => {
+    setTried(true);
+    return problem === undefined ? draft : undefined;
+  };
+  return {
+    sheet,
+    project,
+    process,
+    reader,
+    findings,
+    add,
+    askToFix,
+    proceed,
+    end,
+    form,
+    setUpYourself,
+  };
 }

@@ -14,6 +14,7 @@ import { Suspense, useRef, useState, type ReactNode } from "react";
 import { appLazy } from "~/lib/appChunks";
 import { usePlaceSheet } from "~/zerops/placeSheet";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
+import type { StageDraft } from "~/zerops/stage.logic";
 
 import { Dialog } from "../ui/dialog";
 
@@ -64,7 +65,7 @@ export function PlaceSheetHost() {
   // The project's own form for a Stage opens once the sheet has gone, as from any other door: the
   // focus goes back to what opened the sheet first, and the form takes it from there.
   const then = useRef<(() => void) | null>(null);
-  const [form, setForm] = useState<string>();
+  const [form, setForm] = useState<{ readonly groupId: string; readonly draft: StageDraft }>();
   if (status !== "signed-in") return null;
   return (
     <>
@@ -84,8 +85,8 @@ export function PlaceSheetHost() {
             <StageSheetContainer
               ask={shown}
               key={`${shown.groupId}:stage`}
-              onSetUpYourself={() => {
-                then.current = () => setForm(shown.groupId);
+              onSetUpYourself={(draft) => {
+                then.current = () => setForm({ groupId: shown.groupId, draft });
               }}
             />
           ) : (
@@ -95,7 +96,12 @@ export function PlaceSheetHost() {
       </PlaceSheetDialog>
       {form === undefined ? null : (
         <Suspense fallback={null}>
-          <SetUpYourselfForm close={() => setForm(undefined)} groupId={form} key={form} />
+          <SetUpYourselfForm
+            close={() => setForm(undefined)}
+            draft={form.draft}
+            groupId={form.groupId}
+            key={form.groupId}
+          />
         </Suspense>
       )}
     </>
