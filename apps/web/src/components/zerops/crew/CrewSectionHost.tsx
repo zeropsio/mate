@@ -27,6 +27,7 @@ import {
   crewCopies,
   crewRemovable,
   crewmateNeed,
+  crewAgentRefusal,
   type CrewCardMode,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
@@ -577,6 +578,14 @@ export function CrewSectionHost({
           view.handle,
         );
 
+  // Its agent refused its piece on what it runs on: its page says why, by the picker that fixes it.
+  const pageRefused =
+    view?.handle == null || !created || snapshot === null
+      ? null
+      : (snapshot.attention
+          .map((row) => (row.handle === view.handle ? crewAgentRefusal(row) : null))
+          .find((reason) => reason !== null) ?? null);
+
   useCrewLandingRead(environmentId, snapshot?.crewId, snapshot?.landing?.refusal ?? null);
 
   if (view !== null) {
@@ -600,6 +609,7 @@ export function CrewSectionHost({
                 <NeedPress need={pageNeed} onNeed={onNeed} pushed={false} />
               ) : null
             }
+            refused={pageRefused}
             key={view.handle ?? `new:${view.seat ?? "writer"}`}
             mateCrewmates={mateCrewmates ?? []}
             mateTint={mate?.tint}

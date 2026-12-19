@@ -88,6 +88,11 @@ export interface CrewmatePageProps {
   readonly need: ReactNode;
   /** Why its copy did not start on dev at its last Show on dev; `null` where none stands. */
   readonly showFailed: string | null;
+  /**
+   * Why its agent refused its piece on what it runs on, in the agent's words, under the picker
+   * that changes it; `null` where it did not, or it runs on another since.
+   */
+  readonly agentRefused: string | null;
   readonly onClear: () => void;
   readonly onRemove: () => void;
   readonly onAdd: () => void;
@@ -184,6 +189,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
             ) : null}
           </div>
           {props.need === null ? null : <div className="-ms-2.5 flex min-w-0">{props.need}</div>}
+          {props.agentRefused === null ? null : <Failure cause={props.agentRefused} size="line" />}
           {props.showFailed === null ? null : <Failure cause={props.showFailed} size="line" />}
         </div>
       </div>

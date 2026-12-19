@@ -85,6 +85,7 @@ export function CrewmateJob({
   onOpened,
   onRemove,
   need,
+  refused: agentRefused,
 }: {
   readonly environmentId: EnvironmentId;
   readonly target: CrewmateTarget;
@@ -119,6 +120,8 @@ export function CrewmateJob({
   readonly onRemove: (handle: string) => void;
   /** What of its crew waits on the reader at it, as its crew's card presses it; `null` for nothing. */
   readonly need: ReactNode;
+  /** Why its agent refused its piece on what it runs on, in the agent's words; `null` for none. */
+  readonly refused: string | null;
 }) {
   const navigate = useNavigate();
   const org = useOrgPersonaTemplates();
@@ -221,6 +224,7 @@ export function CrewmateJob({
   return (
     <CrewmatePage
       need={need}
+      agentRefused={agentRefused}
       showFailed={standing === undefined ? null : crewShowFailedWords(standing)}
       // Add holds until the project's dev pools are read: a builder is never seated from unread ones.
       busy={adding || commands.pending || pools === undefined}

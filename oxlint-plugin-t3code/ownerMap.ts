@@ -1448,9 +1448,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "crewmate need",
     owner: [`${RUNTIME}/crew/crewTabLine.ts`],
-    answer: ["crewmateNeed"],
+    answer: ["crewmateNeed", "crewAgentRefusal"],
     derive: [],
-    read: "what of its crew waits on the reader at one crewmate: `crewmateNeed` from `@t3tools/client-runtime/zerops/crew/crewTabLine`, the same need the crew card's line presses",
+    read: "what of its crew waits on the reader at one crewmate: `crewmateNeed` from `@t3tools/client-runtime/zerops/crew/crewTabLine`, the same need the crew card's line presses; `crewAgentRefusal`: the reason its agent refused its piece, while it still runs on what refused",
   },
   {
     concept: "Mate settings address",

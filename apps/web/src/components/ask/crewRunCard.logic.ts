@@ -27,6 +27,7 @@ import type {
   CrewSnapshot,
   Crewmate,
 } from "@t3tools/contracts";
+import { crewAgentRefusal } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { crewTaskDraft } from "@t3tools/client-runtime/zerops/crew/crewTaskDraft";
 import type { MateTintId } from "@t3tools/shared/brand";
@@ -151,7 +152,9 @@ export type CrewRunPressAction =
       readonly draft: { readonly number: number };
     }
   /** A crewmate's conversation, where the reader tells it what to change. */
-  | { readonly kind: "chat"; readonly handle: string };
+  | { readonly kind: "chat"; readonly handle: string }
+  /** A crewmate's page in the Crew tab, where what it runs on is picked. */
+  | { readonly kind: "model"; readonly handle: string };
 
 /** The card's one press. */
 type CrewRunPress = CrewRunPressAction & {
@@ -692,9 +695,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         case "stuck": {
           const piece = placed.find(({ task }) => task.id === waits.taskId);
           const fix = fixOf(piece?.task ?? null, piece?.need);
-          return fix === undefined
-            ? null
-            : press(fix.label, fix.does, { kind: "command", command: fix.command });
+          return fix === undefined ? null : press(fix.label, fix.does, fix.action);
         }
         case "copy":
           return waits.face === null
@@ -866,11 +867,16 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     return need === undefined ? [] : needCommands(need);
   }
 
-  /** A broken piece's press: its row's first command, said as asking its builder. */
+  /**
+   * A broken piece's press: its row's first command, said as asking its builder; for a piece its
+   * builder's agent refused, its builder's page, where another model is picked.
+   */
   function fixOf(
     task: Placed["task"] | null,
     need: CrewAttention | undefined,
-  ): { readonly label: string; readonly does: string; readonly command: CrewCommand } | undefined {
+  ):
+    | { readonly label: string; readonly does: string; readonly action: CrewRunPressAction }
+    | undefined {
     const who = nameOf(task?.owner ?? need?.handle ?? null);
     if (need === undefined)
       return task === null
@@ -878,8 +884,14 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         : {
             label: CREW_RUN_PRESS.retry(who),
             does: CREW_RUN_PRESS.retryLine(who, crewReportPiece(task.title).name),
-            command: { _tag: "taskRetry", taskId: task.id },
+            action: { kind: "command", command: { _tag: "taskRetry", taskId: task.id } },
           };
+    if (need.handle !== null && crewAgentRefusal(need) !== null)
+      return {
+        label: CREW_RUN_PRESS.changeModel(who),
+        does: CREW_RUN_PRESS.changeModelLine(who),
+        action: { kind: "model", handle: need.handle },
+      };
     const [action] = needCommands(need);
     if (action === undefined) return undefined;
     // A piece that could not start is started again, its copy set up again where that held it:
@@ -891,7 +903,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             (action.command._tag === "taskRetry" || action.command._tag === "message")
           ? CREW_RUN_PRESS.retry(who)
           : action.label;
-    return { label, does: action.line, command: action.command };
+    return { label, does: action.line, action: { kind: "command", command: action.command } };
   }
 
   /** A piece's words: where it stands, and what it waits for. */

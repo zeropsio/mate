@@ -192,10 +192,18 @@ export interface LandedMeanwhile {
 
 type TaskWaitOn = "conflict" | "check-failed" | "review" | "your-tree" | "triage";
 
+/** The login and model a crewmate's agent refused a turn on (`null`: the login's default model). */
+export interface TaskRefusedOn {
+  readonly login: string;
+  readonly model: string | null;
+}
+
 interface TaskWait {
   readonly on: TaskWaitOn;
   readonly reason: string | null;
   readonly paths: ReadonlyArray<string>;
+  /** A task stopped because its crewmate's agent refused its turns: what it ran on then. */
+  readonly refusedOn?: TaskRefusedOn;
 }
 
 interface TaskReport {

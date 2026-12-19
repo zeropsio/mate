@@ -5,6 +5,7 @@
  * @module crew/engine/decide.observed
  */
 import type { EffectId, KnownEngineEvent, RunId } from "@t3tools/contracts";
+import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import { NO_REPORT, attemptEndingOf } from "../crewMachines.ts";
 import { deliveryOfCommand } from "./command.ts";
@@ -21,6 +22,7 @@ import {
   type DeliveryRecord,
   type MemberRecord,
   type TaskRecord,
+  type TaskRefusedOn,
 } from "./state.ts";
 import { wrongState, type Builder, userOf, crewAs, step, probeApp } from "./decide.step.ts";
 import {
@@ -314,13 +316,24 @@ const passedAdmission = (b: Builder, handle: string): void => {
 export type Ending =
   | { readonly kind: "completed" }
   | { readonly kind: "overflow" }
-  | { readonly kind: "infrastructure"; readonly detail: string }
+  | {
+      readonly kind: "infrastructure";
+      readonly detail: string;
+      /**
+       * Its agent answered the turn with a failure of its own (its quota, its model, its key), on
+       * this login and model: the same agent on the same model refuses it again.
+       */
+      readonly refusedOn?: TaskRefusedOn;
+    }
   | { readonly kind: "stopped" }
   | { readonly kind: "cut" }
   /** Its agent refused it at the plan's usage limit: no restart's cut, nothing to send again. */
   | { readonly kind: "usage-limit"; readonly resetsAt: number | null };
 
-const endingOf = (event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>): Ending => {
+const endingOf = (
+  event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>,
+  member: Pick<MemberRecord, "login" | "model">,
+): Ending => {
   if (event.detail === "overflow") return { kind: "overflow" };
   const end = event.end;
   // Its agent stopped the turn with nobody asking: interrupted, as V1 reads it, not broken.
@@ -332,6 +345,9 @@ const endingOf = (event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>): Endin
       kind: "infrastructure",
       detail:
         end.kind === "failed" || end.kind === "crashed" ? end.reason : "the provider broke off",
+      ...(end.kind === "failed" && end.reason.trim() !== ""
+        ? { refusedOn: { login: member.login, model: member.model } }
+        : {}),
     };
   }
   if (end.kind === "stopped") return { kind: "stopped" };
@@ -510,7 +526,7 @@ const runEnded = (
     return;
   }
 
-  const ending = endingOf(event);
+  const ending = endingOf(event, member);
   if (member.kind === "lead") {
     settleLead(b, b.state.members[member.handle]!, event.runId, ending.kind === "completed");
     // The lead has no task whose turn end rotates it (turnEnded): a lead conversation that outgrew
@@ -648,9 +664,27 @@ export const turnEnded = (b: Builder, task: TaskRecord, ending: Ending): void =>
       unattended(b, moved);
       return;
     }
-    case "infrastructure":
-      step(b, current, { type: "infrastructure-ending" }, { midway: null });
+    case "infrastructure": {
+      const moved = step(b, current, { type: "infrastructure-ending" }, { midway: null });
+      // Stopped after its second such turn: why, in its agent's own words where it said any, and
+      // what it ran on where its agent refused it, so its row offers another model first.
+      const words = brokeOffReason(ending.detail).trim();
+      if (moved?.state === "parked" && words !== "") {
+        b.emit({
+          _tag: "TaskUpdated",
+          taskId: moved.id,
+          set: {
+            wait: {
+              on: "triage",
+              reason: words,
+              paths: [],
+              ...(ending.refusedOn === undefined ? {} : { refusedOn: ending.refusedOn }),
+            },
+          },
+        });
+      }
       return;
+    }
     // Its crewmate's usage-limit row stands for it until the person continues it.
     case "usage-limit":
       return;

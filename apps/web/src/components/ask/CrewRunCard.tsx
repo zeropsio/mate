@@ -12,8 +12,19 @@ import {
   crewRunPhase,
   type CrewStartHeld,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import type { CrewCommand, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  type CrewCommand,
+  type EnvironmentId,
+  type ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, use, useMemo, useRef, useState } from "react";
+
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { openCrewView } from "~/zerops/crew/crewTab";
+import { useMateMainConversation } from "~/zerops/useBoardTasks";
 
 import { useCrew, useCrewTaskHold } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
@@ -325,6 +336,8 @@ function useCrewRunSurface({
   const people = useHqProjectPerson(project?.projectId ?? "");
   const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
+  const navigate = useNavigate();
+  const mainConversation = useMateMainConversation(environmentId);
   // One press of the crew's at a time, every card of the crew drawing it (`useCrewAct`).
   const crewAct = useCrewAct(`${environmentId}:${shownCrewId}`, snapshot, commands);
   const { refused, pressing } = crewAct;
@@ -433,6 +446,15 @@ function useCrewRunSurface({
       // A crewmate's conversation is the card's own to open (`CrewChangeCard`).
       case "chat":
         return;
+      // Its page in the Crew tab of the conversation the run reports to, which opens with it.
+      case "model": {
+        const conversation = run?.from?.conversationId ?? mainConversation;
+        if (conversation === undefined) return;
+        const ref = scopeThreadRef(environmentId, ThreadId.make(conversation));
+        openCrewView(ref, { kind: "crewmate", handle: press.handle, crew: shownCrewId });
+        void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
+        return;
+      }
     }
   };
   return {

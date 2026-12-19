@@ -28,11 +28,14 @@ const carefulEngineer: MatePersona = {
   template: { source: "premade", id: "careful-engineer", revision: 1 },
 };
 
-/** Claude Code and Codex, and an agent that cannot host the crew tools. */
+/** Claude Code and Codex, and an agent that cannot host the crew tools, with a free model. */
 const catalog = [
   ...CREW_AGENTS,
   {
-    ...crewLogin("opencode", "opencode", "OpenCode", [["sonnet", "Sonnet 5.5"]]),
+    ...crewLogin("opencode", "opencode", "OpenCode", [
+      ["sonnet", "Sonnet 5.5"],
+      ["deepseek-v4-1-flash-free", "DeepSeek V4.1 Flash 1214 Free"],
+    ]),
     threadProfile: { tools: false },
   },
 ];
@@ -41,6 +44,7 @@ const theo: Props = {
   crewName: "Guestbook crew",
   need: null,
   showFailed: null,
+  agentRefused: null,
   model: {
     fresh: false,
     conversation: "open",
@@ -139,5 +143,14 @@ Ask the lead before adding a dependency, and leave the database's schema to the 
     ...theo,
     places: ["appdev", "apidev", "workerdev"],
     place: "apidev",
+  },
+  // OpenCode's free model refused both its turns: the reason under the picker that changes it.
+  refused: {
+    ...theo,
+    name: "Rex",
+    tint: "coral",
+    runsOn: { login: "opencode", model: "deepseek-v4-1-flash-free", effort: "high" },
+    agentRefused:
+      "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
   },
 };

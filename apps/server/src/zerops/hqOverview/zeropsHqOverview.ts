@@ -13,6 +13,7 @@
  */
 import {
   PROVIDER_DISPLAY_NAMES,
+  crewNeedKind,
   ProviderDriverKind,
   type ConversationRow,
   type CrewSnapshot,
@@ -474,7 +475,7 @@ function crewOf(
           );
           return {
             id: key(row.id),
-            kind: row.kind,
+            kind: crewNeedKind(row),
             handle: row.handle,
             ...(title === null ? {} : { title }),
             crew: of.crewId,

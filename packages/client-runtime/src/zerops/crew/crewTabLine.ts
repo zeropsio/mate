@@ -13,7 +13,12 @@
  *
  * Pure: every fact arrives from the crew's snapshot, its home and the page's own state.
  */
-import type { CrewAttention, CrewMemberKind, Crewmate } from "@t3tools/contracts";
+import {
+  crewNeedKind,
+  type CrewAttention,
+  type CrewMemberKind,
+  type Crewmate,
+} from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
 import {
@@ -129,7 +134,7 @@ export interface CrewTabLineInput {
   /** The crew's id: a crewmate's page opens in it. */
   readonly crewId: string;
   /** What of the crew waits on the reader, in its feed's order (its snapshot's attention). */
-  readonly needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle">>;
+  readonly needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused">>;
   /** The standing crew: whose a need is, its name, its conversation in this crew. */
   readonly crewmates: ReadonlyArray<
     Pick<Crewmate, "handle" | "kind" | "displayName" | "currentThreadId">
@@ -152,15 +157,26 @@ export interface CrewTabLineInput {
  * (`crewNeedOwner`): "Accept Theo's work", "Answer Ines"; `null` while nothing waits.
  */
 export function crewNeedOf(
-  needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle">>,
+  needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused">>,
   crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "kind" | "displayName">>,
 ): string | null {
+  return crewNeedActOf(needs, crewmates)?.phrase ?? null;
+}
+
+/**
+ * That first thing as its act (`crewNeedAct`): its phrase, and the word of the press that opens
+ * where it is answered; `null` while nothing waits.
+ */
+export function crewNeedActOf(
+  needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused">>,
+  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "kind" | "displayName">>,
+): ReturnType<typeof crewNeedAct> | null {
   const [first] = needs;
   if (first === undefined) return null;
   const owner = crewNeedOwner(first, crewmates);
   const crewmate = crewmates.find((row) => row.handle === owner);
   if (crewmate === undefined) return null;
-  return crewNeedAct(crewmate.displayName, { kind: "row", row: first.kind }).phrase;
+  return crewNeedAct(crewmate.displayName, { kind: "row", row: crewNeedKind(first) });
 }
 
 /** The press for what waits: the first need (`crewNeedOf`), where it is answered, and the rest. */
@@ -176,13 +192,20 @@ function crewTabNeed(
   return {
     words,
     more: card.needs.length - 1,
-    opens: crewSeatOpens(
-      {
-        id: card.crewId,
-        seats: card.crewmates.map((row) => ({ handle: row.handle, chat: row.currentThreadId })),
-      },
-      crewmate.handle,
-    ),
+    // What its agent refused is answered on its page, where what it runs on is picked.
+    opens:
+      crewNeedKind(first) === "agent-refused"
+        ? { kind: "page", handle: crewmate.handle, crewId: card.crewId }
+        : crewSeatOpens(
+            {
+              id: card.crewId,
+              seats: card.crewmates.map((row) => ({
+                handle: row.handle,
+                chat: row.currentThreadId,
+              })),
+            },
+            crewmate.handle,
+          ),
   };
 }
 
@@ -200,6 +223,14 @@ export function crewmateNeed(
     needs: card.needs.filter((need) => crewNeedOwner(need, card.crewmates) === handle),
   });
 }
+
+/**
+ * The reason a crewmate's agent refused its piece, in the agent's words, while it still runs on the
+ * login and model that refused (`crewNeedKind`'s `agent-refused`); `null` for any other need.
+ */
+export const crewAgentRefusal = (
+  need: Pick<CrewAttention, "kind" | "agentRefused" | "text">,
+): string | null => (crewNeedKind(need) === "agent-refused" ? need.text : null);
 
 /** Whether a crew may be removed: never while it holds a task, at work or up next, left half done. */
 export const crewRemovable = (card: Pick<CrewTabLineInput, "atWork" | "upNext">): boolean =>

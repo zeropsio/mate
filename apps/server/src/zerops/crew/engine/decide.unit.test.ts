@@ -319,6 +319,31 @@ it("CD122: A crewmate's request to show its copy on dev that ends without its cl
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts |     const words = brokeOffReason(ending.detail).trim(); →     const words = "";
+it("CD-REFUSED: A piece whose agent refused its turn twice stops with the agent's own reason, read as refused only while its crewmate still runs on the model that refused; breaks: the person reads 'its turn broke off twice' and asks it to try again on a model that refuses every turn", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend", { model: "free" })));
+  newTask(w, "backend", "Paginate");
+  const refused = { kind: "failed", reason: "Free usage limit reached.", next: null } as const;
+  w.start("backend");
+  w.end("backend", refused);
+  w.checkpoint("backend");
+  const requeued = w.task(1).state;
+  w.start("backend");
+  w.end("backend", refused);
+  w.checkpoint("backend");
+  const need = () => {
+    const row = crewSnapshotOf(w.state, VIEW).attention.find((it) => it.handle === "backend");
+    return [row?.text, row?.agentRefused];
+  };
+  const before = [requeued, w.task(1).state, ...need()];
+  w.apply(home(writer("backend", { model: "paid" })));
+  expect([before, need()]).toEqual([
+    ["queued", "parked", "Free usage limit reached.", true],
+    ["Free usage limit reached.", undefined],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | end.reason === AGENT_STOPPED_ITSELF && event.detail === undefined → end.reason === AGENT_STOPPED_ITSELF && event.detail === "provider-error"
 it("CD4: A turn its agent stopped on its own is interrupted, not broken: its task stays in its attempt", () => {
   const w = new CrewWorld();

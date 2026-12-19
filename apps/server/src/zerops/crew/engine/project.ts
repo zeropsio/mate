@@ -279,9 +279,18 @@ const taskAttention = (
         (entry) => entry.taskId === task.id && entry.operation?.redo !== undefined,
       );
       const operation = failed === undefined ? undefined : operationOf(state, failed);
+      // Its agent refused it, and its crewmate still runs on that login and model: another model
+      // is its way on, never the same again.
+      const owner = state.members[task.owner];
+      const refused =
+        wait?.refusedOn !== undefined &&
+        owner !== undefined &&
+        owner.login === wait.refusedOn.login &&
+        owner.model === wait.refusedOn.model;
       return {
         ...row("parked", { text: wait?.reason ?? null }),
         ...(operation === undefined ? {} : { operation }),
+        ...(refused ? { agentRefused: true as const } : {}),
       };
     }
     case "rework":

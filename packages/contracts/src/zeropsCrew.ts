@@ -676,6 +676,12 @@ export const CrewAttention = Schema.Struct({
    * the crew put it: no finish succeeds, and *Stop* keeps and reports what landed.
    */
   unverified: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * A `parked` row whose crewmate's agent refused its turns (its quota, its model, its key), in the
+   * agent's own words (`text`), while the crewmate still runs on the login and model that refused:
+   * another model is its way on. Absent once it runs on another, where trying again is.
+   */
+  agentRefused: Schema.optionalKey(Schema.Literal(true)),
   /** A `delivery-failed` row whose delivery *Try again* sends once more; absent: it can't go again. */
   retry: Schema.optionalKey(Schema.Literal(true)),
   /**
@@ -685,6 +691,14 @@ export const CrewAttention = Schema.Struct({
   at: IsoDateTime,
 });
 export type CrewAttention = typeof CrewAttention.Type;
+
+/**
+ * A row's kind as every list of what waits names it (the crew's digest, its open vocabulary): a
+ * `parked` row its crewmate's agent refused (`agentRefused`) is `agent-refused`, whose way on is
+ * another model; any other row its own kind.
+ */
+export const crewNeedKind = (row: Pick<CrewAttention, "kind" | "agentRefused">): string =>
+  row.kind === "parked" && row.agentRefused === true ? "agent-refused" : row.kind;
 
 /** The crew as a whole, for the section's header and brief row. */
 export const CrewSummary = Schema.Struct({

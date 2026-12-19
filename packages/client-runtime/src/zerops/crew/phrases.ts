@@ -313,6 +313,13 @@ export const CREW_RUN_PRESS = {
   changesLine: "Opens the change the run made.",
   retry: (who: string) => `Ask ${who} to try again`,
   retryLine: (who: string, piece: string) => `Queues ${piece} again for ${who}.`,
+  /**
+   * A piece its crewmate's agent refused (`agentRefused`): what it runs on, on its page. Once it
+   * runs on another model, the piece's press is `retry`.
+   */
+  changeModel: (who: string) => `Change ${crewPossessive(who)} model`,
+  changeModelLine: (who: string) =>
+    `Opens ${crewPossessive(who)} page, where you pick what it runs on. Then ask it to try again.`,
 } as const;
 
 /* ------------------------------------------------------------ the run dialog */
@@ -752,6 +759,12 @@ export function crewNeedAct(
     // Its agent's plan is used up: where it is answered, its work goes on with another agent.
     case "usage-limit":
       return { phrase: `Continue ${crewPossessive(name)} work`, word: "Continue" };
+    // A stopped piece: in the words of the press that queues it again.
+    case "parked":
+      return { phrase: CREW_RUN_PRESS.retry(name), word: CREW_ROW_VERBS.tryAgain };
+    // Its agent refused it on the model it runs on: the same again is refused, another is its way.
+    case "agent-refused":
+      return { phrase: CREW_RUN_PRESS.changeModel(name), word: "Change model" };
     default:
       return { phrase: `Help ${name}`, word: "Fix" };
   }
@@ -845,7 +858,9 @@ export function crewNeedSentence(
         ? `Shows its work at ${mate} dev address once its current step ends.`
         : `Wants to show its work at ${mate} dev address.`;
     }
+    // Its agent's own words say why, and what it would take.
     case "parked":
+      if (row.agentRefused === true && row.text !== null) return sentence(row.text);
       return row.text === null ? "Stopped." : `Stopped: ${clause(row.text)}`;
     case "cant-start":
       return row.text === null ? "Couldn't start." : `Couldn't start: ${clause(row.text)}`;
