@@ -396,6 +396,19 @@ export function mcpServerNameHeld(
   return unlisted ? "unlisted" : undefined;
 }
 
+/**
+ * `edit`'s changes to an agent that lists the server `name`; none to one that holds it in a way
+ * Mate can't show, as Claude Code's WebSocket servers, so Remove or Turn off never touches it.
+ */
+export function editListedServer(
+  store: McpAgentStore,
+  files: McpFiles,
+  name: string,
+  edit: () => ReadonlyArray<McpFileEdit>,
+): ReadonlyArray<McpFileEdit> {
+  return store.read(files).some((server) => server.name === name) ? edit() : [];
+}
+
 interface Loaded {
   readonly stores: ReadonlyArray<McpAgentStore>;
   readonly installed: ReadonlyArray<ProviderDriverKind>;
@@ -671,7 +684,10 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       done: "removed",
       threadId: input.threadId,
       check: target("mcp.servers.remove", input.name),
-      edit: (store, loaded) => store.remove(loaded.files, input.name),
+      edit: (store, loaded) =>
+        editListedServer(store, loaded.files, input.name, () =>
+          store.remove(loaded.files, input.name),
+        ),
       nudge: () => ({ kind: "removed", name: input.name }),
     }).pipe(Effect.tap(() => ready.removed(input.name)));
 
@@ -682,7 +698,10 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       done: input.enabled ? "turned on" : "turned off",
       threadId: input.threadId,
       check: target("mcp.servers.setEnabled", input.name),
-      edit: (store, loaded) => store.setEnabled(loaded.files, input.name, input.enabled),
+      edit: (store, loaded) =>
+        editListedServer(store, loaded.files, input.name, () =>
+          store.setEnabled(loaded.files, input.name, input.enabled),
+        ),
       nudge: () => ({ kind: "enabled", name: input.name, enabled: input.enabled }),
     });
 

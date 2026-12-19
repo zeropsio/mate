@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { ProviderDriverKind } from "@t3tools/contracts";
 
 import { makeMcpAgentStores } from "./mcp/mcpAgents.ts";
-import { mcpServerNameHeld } from "./mcp/McpServers.ts";
+import { editListedServer, mcpServerNameHeld } from "./mcp/McpServers.ts";
 
 const claude = makeMcpAgentStores({
   cwd: "/work",
@@ -51,5 +51,38 @@ it("RH-UNLISTEDNAME: Adding a server named like one an agent holds but Mate can'
     "unlisted",
     "listed",
     undefined,
+  ]);
+});
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | return store.read(files).some((server) => server.name === name) ? edit() : []; → return edit();
+it("RH-UNLISTEDKEPT: Removing or turning off a server leaves an agent's server of that name that Mate can't show, as Claude Code's WebSocket server, untouched and unrefused, and changes the one it lists; breaks: removing Codex's `live` server deletes the person's Claude Code WebSocket server named `live`, and turning it off is refused for Claude Code", () => {
+  const files = new Map([
+    [
+      "/home/.claude.json",
+      JSON.stringify({
+        mcpServers: {
+          live: { type: "ws", url: "wss://live.example.com/mcp" },
+          docs: { type: "http", url: "https://docs.example.com/mcp" },
+        },
+      }),
+    ],
+  ]);
+  /** How many files the change writes, or the refusal it raises. */
+  const outcome = (change: () => ReadonlyArray<unknown>) => {
+    try {
+      return change().length;
+    } catch (cause) {
+      return cause instanceof Error ? cause.name : "refused";
+    }
+  };
+  const edited = (name: string) => [
+    outcome(() => editListedServer(claude, files, name, () => claude.remove(files, name))),
+    outcome(() =>
+      editListedServer(claude, files, name, () => claude.setEnabled(files, name, false)),
+    ),
+  ];
+  expect([edited("live"), edited("docs")]).toEqual([
+    [0, 0],
+    [1, 1],
   ]);
 });
