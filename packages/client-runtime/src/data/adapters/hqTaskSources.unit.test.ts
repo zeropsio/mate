@@ -62,7 +62,6 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
   const projectId = "mate";
   const app = {
     id: APP.appId,
-    changes: [],
     intake: { repo: "web", label: "work", waiting: 0 },
   } satisfies HqAppValue;
   const placement = {
@@ -92,19 +91,6 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
     ...app,
     boardRevision: 17,
     intake: { ...app.intake, waiting: 1 },
-    changes: [
-      {
-        repos: [{ repo: "web", hasHead: true }],
-        number: 7,
-        mateProjectId: projectId,
-        title: "Update checkout",
-        state: "open",
-        updatedAt: "2026-11-20T12:00:00Z",
-        standing: { draft: { kind: "ready" }, change: null },
-        may: [],
-        asks: false,
-      },
-    ],
   } satisfies HqAppValue;
   const active = {
     ...placement,
@@ -235,7 +221,7 @@ it("AD141: An application's Board demanded again at the Board revision its held 
           family: "hqApp",
           id: APP.appId,
           revision: { kind: "hq", incarnation: "navigation", revision },
-          value: { id: APP.appId, changes: [], boardRevision } satisfies HqAppValue,
+          value: { id: APP.appId, boardRevision } satisfies HqAppValue,
         },
       ],
       removals: [],

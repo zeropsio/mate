@@ -23,7 +23,12 @@ import {
 } from "../../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
-import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
+import {
+  hqAppChangesScope,
+  hqAppsScope,
+  knownAppChanges,
+  placementsScope,
+} from "../../families/hqNavigation.ts";
 import type { ScopeKey } from "../../model.ts";
 import type { Projection } from "../../store.ts";
 import { currentWorkOf, failedRelease } from "../boardWaits.ts";
@@ -212,6 +217,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const whole =
       answered(placementsScope(orgId)) &&
       answered(hqAppsScope(orgId)) &&
+      answered(hqAppChangesScope(orgId)) &&
       answered(hqMatesScope(orgId));
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const placement = read.fact("placement", projectId);
@@ -300,11 +306,14 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         },
       };
     };
-    for (const appId of read.members(hqAppsScope(orgId)).ids) {
-      const fact = read.fact("hqApp", appId);
-      if (fact.kind !== "known") continue;
-      const app = fact.value;
-      for (const [sourceKey, ask] of Object.entries(app.asks ?? {})) {
+    // An application's asks are read from its changes:<appId>, its release offer from its app:<appId>.
+    const appIds = new Set([
+      ...read.members(hqAppsScope(orgId)).ids,
+      ...read.members(hqAppChangesScope(orgId)).ids,
+    ]);
+    for (const appId of appIds) {
+      const listed = knownAppChanges(read, appId);
+      for (const [sourceKey, ask] of Object.entries(listed?.asks ?? {})) {
         const change = workReference(sourceKey).change;
         const mark =
           change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
@@ -313,7 +322,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         // A Draft whose Accept HQ withholds until its Mate is updated asks nobody to accept it.
         if (mark?.mateUpdate === true) continue;
         const told =
-          change === null ? undefined : app.changes?.find((each) => each.number === change);
+          change === null ? undefined : listed?.changes?.find((each) => each.number === change);
         const { title: rowTitle, ...work } = workOf(appId, sourceKey, mark, told);
         const title = ask.title ?? rowTitle;
         const repo = told === undefined ? undefined : changeHoldRepo(told);
@@ -336,6 +345,10 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         });
       }
 
+      // An application's release offer and releases are read once its app:<appId> is.
+      const fact = read.fact("hqApp", appId);
+      if (fact.kind !== "known") continue;
+      const app = fact.value;
       // An ask to roll back waits on everyone HQ lets roll back, never on whoever may not.
       const offer = app.releaseOffer;
       if (offer?.rollbackAsked !== undefined && offer.releaser?.allow === true) {
@@ -412,8 +425,7 @@ export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {
   name: "changeWaitsOnYou",
   keyOf: ({ appId, number }) => `${appId}#${String(number)}`,
   derive: (read, { appId, number }) => {
-    const app = read.fact("hqApp", appId);
-    return app.kind === "known" && app.value.asks?.[changeWorkKey(number)] !== undefined;
+    return knownAppChanges(read, appId)?.asks?.[changeWorkKey(number)] !== undefined;
   },
   equals: (left, right) => left === right,
 };

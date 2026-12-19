@@ -15,7 +15,7 @@ import { gitRemote } from "./__fixtures__/hqWire.ts";
 import { recordedValue } from "./__fixtures__/recorded.ts";
 import { detailScopeOf, zeropsNavigation } from "./demand.ts";
 import { hqAppDetailFamily } from "./families/hqAppDetail.ts";
-import { hqAppFamily, hqStructureFamily } from "./families/hqNavigation.ts";
+import { hqAppChangesFamily, hqStructureFamily } from "./families/hqNavigation.ts";
 import { hqMateFamily, mateSummaryKeyOf } from "./families/hqMate.ts";
 import { mateAttentionFamily } from "./families/mateAttention.ts";
 import { mateHealthFamily } from "./families/mateHealth.ts";
@@ -138,13 +138,9 @@ it("ST93: A change one of whose sections this build cannot read is kept without 
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | ...(read.unreadParts.length === 0 ? {} : { unreadChanges: read.unreadParts }), → ...{},
 it("ST94: An application's open change in navigation one of whose sections this build cannot read is kept without that section, which is named unread; breaks: one open Draft's Preview build in a newer shape takes its change card and Draft mark away, or reads as never built", () => {
-  const read = hqAppFamily.hq!.decode(
-    {
-      id: "shop",
-      name: "Shop",
-      changes: [sentOpen(1), { ...sentOpen(2), previewBuild: newerBuild }],
-    },
-    "app:shop",
+  const read = hqAppChangesFamily.hq!.decode(
+    { id: "shop", changes: [sentOpen(1), { ...sentOpen(2), previewBuild: newerBuild }] },
+    "changes:shop",
   );
   expect({
     numbers: read?.changes?.map(({ number }) => number),
@@ -171,15 +167,15 @@ it("ST95: A change's section this build cannot read keeps the one read before it
   ]);
 });
 
-// witness: packages/client-runtime/src/data/families/hqNavigation.ts | changes: Schema.Array(Schema.Unknown), → changes: HqNavigationApp.fields.changes,
+// witness: packages/client-runtime/src/data/families/hqNavigation.ts | changes: Schema.Array(Schema.Unknown), → changes: HqNavigationAppChanges.fields.changes,
 it("ST89: An application's open changes in navigation are read one record at a time: one this build cannot read is left out and the others are read; breaks: one open Draft kept in an older shape takes every change card and Draft mark in its application away", () => {
   const sent = (number: number) =>
     Schema.encodeSync(HqNavigationChange)(
       navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
     );
-  const read = hqAppFamily.hq!.decode(
-    { id: "shop", name: "Shop", changes: [sent(1), { ...sent(2), repos: "" }, sent(3)] },
-    "app:shop",
+  const read = hqAppChangesFamily.hq!.decode(
+    { id: "shop", changes: [sent(1), { ...sent(2), repos: "" }, sent(3)] },
+    "changes:shop",
   );
   expect(read?.changes?.map(({ number }) => number)).toEqual([1, 3]);
 });

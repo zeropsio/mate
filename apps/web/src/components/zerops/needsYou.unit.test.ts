@@ -156,7 +156,7 @@ describe("Navigation Work asks", () => {
     expect(observe({ work: null }, { asks: answer })).toEqual(pending);
   });
 
-  // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | ...(app.asks === undefined ? {} : { asks: app.asks }), → asks: app.asks ?? Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => ["c:" + change.number, { kind: "review", since: change.updatedAt } as const])),
+  // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | ...(told?.asks === undefined ? {} : { asks: told.asks }), → asks: told?.asks ?? Object.fromEntries((told?.changes ?? []).filter((change) => change.asks).map((change) => ["c:" + change.number, { kind: "review", since: change.updatedAt } as const])),
   it("MN466: Until HQ supplies application Work asks, the menu and Board show no ask from a change flag", () => {
     expect(observe({ work }, {})).toEqual({
       menu: { number: 7, title: work.title, dot: undefined },

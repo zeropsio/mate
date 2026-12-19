@@ -84,7 +84,7 @@ import {
 } from "./projections/hqNavigation.ts";
 import {
   placementsScope,
-  type HqAppValue,
+  type HqAppChangesValue,
   type HqPersonFacts,
   type HqStatusValue,
 } from "./families/hqNavigation.ts";
@@ -690,11 +690,11 @@ export function holdRoutePreview(
   };
 }
 
-const NO_CHANGES: Readonly<Record<string, NonNullable<HqAppValue["changes"]>>> = {};
+const NO_CHANGES: Readonly<Record<string, NonNullable<HqAppChangesValue["changes"]>>> = {};
 
 /** Each application's open changes in the organization shown, as HQ's navigation says them. */
 export const shownHqAppChangesAtom = Atom.make(
-  (get): Readonly<Record<string, NonNullable<HqAppValue["changes"]>>> => {
+  (get): Readonly<Record<string, NonNullable<HqAppChangesValue["changes"]>>> => {
     const account = get(accountReadsAtom);
     if (account === null || account.orgId === null) return NO_CHANGES;
     return get(account.data.project(hqAppChanges, account.orgId));

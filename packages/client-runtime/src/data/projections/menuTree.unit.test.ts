@@ -125,7 +125,7 @@ const app = (
     family: "hqApp",
     id,
     revision,
-    value: { id, name: id, environments, changes: [], releaseOffer: null },
+    value: { id, name: id, environments, releaseOffer: null },
   },
   {
     family: "hqStructure",

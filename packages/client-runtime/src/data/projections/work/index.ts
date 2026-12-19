@@ -46,7 +46,12 @@ import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
-import { hqAppsScope, matePartsScope, placementsScope } from "../../families/hqNavigation.ts";
+import {
+  hqAppChangesScope,
+  knownAppChanges,
+  matePartsScope,
+  placementsScope,
+} from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
@@ -671,10 +676,9 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     JSON.stringify([orgId, appId, mateProjectId, changes, userId, viewer]),
   derive: (read, key) => {
     const { orgId, appId, mateProjectId } = key;
-    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
-    const app = read.fact("hqApp", appId);
-    if (app.kind !== "known" || app.value.changes === undefined) return undefined;
-    const rows = app.value.changes;
+    if (!read.members(hqAppChangesScope(orgId)).ids.includes(appId)) return undefined;
+    const rows = knownAppChanges(read, appId)?.changes;
+    if (rows === undefined) return undefined;
     const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
     const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
     const detail = read.derived(hqAppDetail, { orgId, appId });
@@ -917,14 +921,11 @@ export const appChangeFolds: Projection<
   name: "appChangeFolds",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
-    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return NO_FOLDS;
-    const app = read.fact("hqApp", appId);
+    if (!read.members(hqAppChangesScope(orgId)).ids.includes(appId)) return NO_FOLDS;
+    const listed = knownAppChanges(read, appId)?.changes;
     // No change is known folded until navigation lists the application's open ones.
-    if (app.kind !== "known" || app.value.changes === undefined) return NO_FOLDS;
-    const folds = workFoldsOf(
-      app.value.changes,
-      read.derived(hqAppDetail, { orgId, appId }).changes,
-    );
+    if (listed === undefined) return NO_FOLDS;
+    const folds = workFoldsOf(listed, read.derived(hqAppDetail, { orgId, appId }).changes);
     return Object.keys(folds).length === 0 ? NO_FOLDS : folds;
   },
   equals: sameValue,
@@ -982,14 +983,13 @@ const draftReading: Projection<DraftKey, WorkReading | undefined> = {
   name: "draftReading",
   keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
   derive: (read, { orgId, appId, number }) => {
-    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
-    const app = read.fact("hqApp", appId);
+    if (!read.members(hqAppChangesScope(orgId)).ids.includes(appId)) return undefined;
+    const rows = knownAppChanges(read, appId)?.changes;
     // Its Mate's reading is none until navigation lists the application's changes.
-    if (app.kind !== "known" || app.value.changes === undefined) return undefined;
+    if (rows === undefined) return undefined;
     const same = (change: { readonly number: number }) => change.number === number;
     const listed =
-      app.value.changes.find(same) ??
-      read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
+      rows.find(same) ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
     if (listed === undefined) return undefined;
     return read.derived(workReading, {
       orgId,
@@ -1047,12 +1047,12 @@ export const draftMarks: Projection<
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
     const marks: Record<string, DraftMark> = {};
-    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return marks;
-    const app = read.fact("hqApp", appId);
-    if (app.kind !== "known" || app.value.changes === undefined) return marks;
+    if (!read.members(hqAppChangesScope(orgId)).ids.includes(appId)) return marks;
+    const rows = knownAppChanges(read, appId)?.changes;
+    if (rows === undefined) return marks;
     // One reading per Mate, of all its changes the application lists.
     const byMate = new Map<string, Array<number>>();
-    for (const { number, mateProjectId } of app.value.changes) {
+    for (const { number, mateProjectId } of rows) {
       const changes = byMate.get(mateProjectId) ?? [];
       changes.push(number);
       byMate.set(mateProjectId, changes);
@@ -1138,7 +1138,7 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
     const marks: Record<string, MateWorkMark> = {};
-    const apps = read.members(hqAppsScope(orgId)).ids;
+    const apps = read.members(hqAppChangesScope(orgId)).ids;
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const placement = read.fact("placement", projectId);
       if (placement.kind !== "known") continue;
@@ -1152,11 +1152,10 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
         marks[projectId] = { failed: card.tone === "failed" };
         continue;
       }
-      const app = apps.includes(appId) ? read.fact("hqApp", appId) : undefined;
       const told =
-        change === null || app?.kind !== "known"
+        change === null || !apps.includes(appId)
           ? undefined
-          : app.value.changes?.find(({ number }) => number === change);
+          : knownAppChanges(read, appId)?.changes?.find(({ number }) => number === change);
       const step = workStep(
         {
           ...work,
@@ -1199,10 +1198,9 @@ export const noticeQuote: Projection<NoticeKey, string> = {
   derive: (read, { orgId, about }) => {
     const { appId, number } = about;
     const named = (change: { readonly number: number }) => change.number === number;
-    const app = read.members(hqAppsScope(orgId)).ids.includes(appId)
-      ? read.fact("hqApp", appId)
+    const row = read.members(hqAppChangesScope(orgId)).ids.includes(appId)
+      ? knownAppChanges(read, appId)?.changes?.find(named)
       : undefined;
-    const row = app?.kind === "known" ? app.value.changes?.find(named) : undefined;
     const change = row ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(named);
     return noticeQuoteOf(about, change?.previewBuild);
   },

@@ -17,6 +17,7 @@ import {
   type ConversationWork,
   type TurnDraft,
 } from "../../../zerops/work/turnSubject.ts";
+import { knownAppChanges } from "../../families/hqNavigation.ts";
 import { mateFeedId } from "../../families/mateFeeds.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { hqMateOverview } from "../hqMates.ts";
@@ -113,11 +114,9 @@ export function mateTurnsAtWork(
   if (environmentId === undefined) return [];
   // HQ's navigation lists the application's open changes: one merged or dropped leaves it, and a
   // Draft of another application (a run from before its Mate moved) is never one of them.
-  const app = read.fact("hqApp", appId);
+  const listedChanges = knownAppChanges(read, appId)?.changes;
   const open =
-    app.kind === "known" && app.value.changes !== undefined
-      ? new Set(app.value.changes.map((change) => change.number))
-      : undefined;
+    listedChanges === undefined ? undefined : new Set(listedChanges.map((change) => change.number));
   const listed = (drafts: ReadonlyArray<TurnDraft>) =>
     drafts.filter(
       (draft) => draft.appId === appId && (open === undefined || open.has(draft.number)),

@@ -914,7 +914,6 @@ export const HqNavigationApp = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   environments: HqNavigationEnvironments,
-  changes: HqNavigationChanges,
   releaseOffer: HqNavigationRelease,
   /**
    * Where the application's automated Mates take tasks from (`HqIntake`), and how many wait for
@@ -927,8 +926,6 @@ export const HqNavigationApp = Schema.Struct({
    * task rows read again when it moves, never on a timer. Absent before the first task move.
    */
   boardRevision: Schema.optionalKey(Schema.Int),
-  /** The reader's asks by Work key, each naming its work (`HqNavigationAsk`). */
-  asks: Schema.optionalKey(HqNavigationAsks),
   /**
    * Whether this reader may start Put it live, by the verdict its start is decided by: a closed
    * one's `reason` is the sentence a person reads (who can put it live, or that nothing is merged
@@ -943,6 +940,18 @@ export const HqNavigationApp = Schema.Struct({
   rollouts: Schema.optionalKey(Schema.Array(HqNavigationRollout)),
 });
 export type HqNavigationApp = typeof HqNavigationApp.Type;
+/**
+ * An application's open changes and the reader's Work asks in it, as navigation's
+ * `changes:<appId>` carries them (spec/live.md), apart from its `app:<appId>`: served with it and
+ * withdrawn `no-access` with it.
+ */
+export const HqNavigationAppChanges = Schema.Struct({
+  id: Schema.String,
+  changes: HqNavigationChanges,
+  /** The reader's asks by Work key, each naming its work (`HqNavigationAsk`); absent: none said. */
+  asks: Schema.optionalKey(HqNavigationAsks),
+});
+export type HqNavigationAppChanges = typeof HqNavigationAppChanges.Type;
 export const HqNavigationProject = Schema.Struct({
   projectId: Schema.String,
   appId: Schema.NullOr(Schema.String),

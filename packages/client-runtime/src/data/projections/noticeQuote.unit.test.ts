@@ -3,7 +3,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "@effect/vitest";
 
 import { ORG } from "../__fixtures__/account.ts";
-import { hqAppsScope } from "../families/hqNavigation.ts";
+import { hqAppChangesScope } from "../families/hqNavigation.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { noticeQuote } from "./work/index.ts";
 
@@ -40,7 +40,7 @@ function quoted(
   buildId: string,
 ) {
   const store = makeAccountStore(AtomRegistry.make());
-  const scope = hqAppsScope(ORG);
+  const scope = hqAppChangesScope(ORG);
   const event = { kind: "stream", key: scope, now: 0 } as const;
   store.dispatch({ ...event, event: { kind: "demand", demanded: true } });
   store.dispatch({ ...event, event: { kind: "attempt" } });
@@ -54,15 +54,10 @@ function quoted(
     members: [appId],
     rows: [
       {
-        family: "hqApp",
+        family: "hqAppChanges",
         id: appId,
         revision: { kind: "hq", incarnation: "test", revision: 1 },
-        value: {
-          id: appId,
-          name: "Shop",
-          environments: [],
-          changes: [row],
-        },
+        value: { id: appId, changes: [row] },
       },
     ],
   });

@@ -29,7 +29,7 @@ import {
 import { ORG } from "../__fixtures__/account.ts";
 import { hqAppDetailScope, type HqAppDetailValue } from "../families/hqAppDetail.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
-import { hqAppsScope } from "../families/hqNavigation.ts";
+import { hqAppChangesScope, hqAppsScope } from "../families/hqNavigation.ts";
 import { hqProtocolScope } from "../families/hqProtocol.ts";
 import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
@@ -639,20 +639,15 @@ function navigationLists(store: AccountStore, changes: ReadonlyArray<HqChange>) 
   store.dispatch({
     kind: "delivery",
     via: "hq-stream",
-    scopes: [{ scope: hqAppsScope(ORG), generation: 0 }],
+    scopes: [{ scope: hqAppChangesScope(ORG), generation: 0 }],
     reset: false,
     rows: [
       {
-        family: "hqApp",
+        family: "hqAppChanges",
         id: "shop",
         revision: { kind: "hq", incarnation: "i", revision: (revision += 1) },
         value: {
           id: "shop",
-          name: "Shop",
-          contents: { empty: false, deletingProjectIds: [] },
-          projectIds: [],
-          births: [],
-          environments: [],
           changes: changes.map((change) => ({
             repos: [],
             number: change.number,

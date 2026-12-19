@@ -8,6 +8,7 @@ import { changeWorkKey, workReference, type HqWorkAsk } from "@t3tools/shared/hq
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import {
   hqAppsScope,
+  knownAppChanges,
   placementsScope,
   type HqAppValue,
   type PlacementValue,
@@ -118,8 +119,11 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
       if (fact.kind !== "known") continue;
       const app = fact.value;
       const appName = app.name ?? "Unknown";
-      const changes = new Map(app.changes?.map((change) => [changeWorkKey(change.number), change]));
-      const asks = app.asks ?? {};
+      const told = knownAppChanges(read, id);
+      const changes = new Map(
+        told?.changes?.map((change) => [changeWorkKey(change.number), change]),
+      );
+      const asks = told?.asks ?? {};
       // Its Work rows only while the open application's surfaces hold them: a released scope's
       // kept rows go stale; navigation's current Work names the rest.
       const held = read.demanded(hqAppWorkScope(orgId, id));

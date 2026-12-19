@@ -932,7 +932,16 @@ function readOf(commit: Commit): PageRead | "session" {
   const scope = "scope" in commit ? commit.scope : "";
   const kind = scope.split(":")[2] ?? "";
   if (kind === "organization-user") return "session";
-  if (["hq-apps", "hq-structures", "hq-placements", "hq-births", "hq-organization"].includes(kind))
+  if (
+    [
+      "hq-apps",
+      "hq-structures",
+      "hq-app-changes",
+      "hq-placements",
+      "hq-births",
+      "hq-organization",
+    ].includes(kind)
+  )
     return "head";
   if (["hq-mates", "mate-attention"].includes(kind) || scope.endsWith(":link")) return "mates";
   if (["members", "access-offers"].includes(kind)) return "access";

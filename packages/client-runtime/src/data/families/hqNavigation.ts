@@ -1,6 +1,6 @@
 /**
  * What HQ's one `navigation` scope holds of the organization, as fact families: the organization's
- * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`) and each one's structure (`hqStructure`), where HQ places each project and what
+ * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), each one's structure (`hqStructure`) and its open changes with the reader's asks (`hqAppChanges`), where HQ places each project and what
  * it computed of the reader for it (`placement`), a Mate's work inventory (`mateInventory`: it moves
  * while the Mate works) and its other parts the reader may see (`mateParts`: who signs it in, what
  * runs for it), both on its `mate:<projectId>` apart from its placement, and its open births in
@@ -12,6 +12,7 @@
  */
 import {
   HqNavigationApp,
+  HqNavigationAppChanges,
   HqNavigationChange,
   HqNavigationStructure,
   HqNavigationProject,
@@ -89,12 +90,16 @@ const Birth = Schema.Struct({
 /** A birth as navigation sends it, under its application or as `birth:<id>`, with its start. */
 const NavigationBirth = Schema.Struct({ ...Birth.fields, ...HqNavigationBirthStart.fields });
 // The environments arrive raw: the family reads each on its own (`readDeliveryEnvironments`), so
-// one this build cannot read is said beside the readable ones, never taking them down. So do the
-// changes (`readEach`): one whose core HQ kept in an older shape never takes the application's
-// others away, and one section of a change this build cannot read never takes the change away.
+// one this build cannot read is said beside the readable ones, never taking them down.
 const App = navigationRecord({
   ...HqNavigationApp.fields,
   environments: Schema.Array(Schema.Unknown),
+});
+// So do the changes (`readEach`): one whose core HQ kept in an older shape never takes the
+// application's others away, and one section of a change this build cannot read never takes the
+// change away.
+const AppChanges = navigationRecord({
+  ...HqNavigationAppChanges.fields,
   changes: Schema.Array(Schema.Unknown),
 });
 /** An application's structure (`structure:<appId>`), each field read on its own as the application's. */
@@ -118,14 +123,7 @@ const Project = navigationRecord({
   operation: HqOperation,
 });
 
-export type HqAppValue = Omit<typeof App.Type, "environments" | "changes"> & {
-  /** Its open changes this build can read, in HQ's order; absent while unsaid. */
-  readonly changes?: ReadonlyArray<HqNavigationChange>;
-  /**
-   * Each section of an open change this build could not read, left out of the change, as
-   * `<number>.<member>` (`readEach`); absent when none.
-   */
-  readonly unreadChanges?: ReadonlyArray<string>;
+export type HqAppValue = Omit<typeof App.Type, "environments"> & {
   /** The readable environments in HQ's order, the outside production among them; absent while unsaid. */
   readonly environments?: ReadonlyArray<HqDeliveryEnvironment | HqOutsideEnvironment>;
   /** The environments HQ sent that this build cannot read; absent when none. */
@@ -137,6 +135,19 @@ export type HqAppValue = Omit<typeof App.Type, "environments" | "changes"> & {
  * settings answers and the places the reader does not reach; each absent where HQ leaves it unsaid.
  */
 export type HqStructureValue = typeof Structure.Type;
+/**
+ * An application's open changes and the reader's Work asks in it, as its `changes:<appId>`
+ * carries them; each absent where HQ leaves it unsaid.
+ */
+export type HqAppChangesValue = Omit<typeof AppChanges.Type, "changes"> & {
+  /** Its open changes this build can read, in HQ's order; absent while unsaid. */
+  readonly changes?: ReadonlyArray<HqNavigationChange>;
+  /**
+   * Each section of an open change this build could not read, left out of the change, as
+   * `<number>.<member>` (`readEach`); absent when none.
+   */
+  readonly unreadChanges?: ReadonlyArray<string>;
+};
 export type PlacementValue = typeof Project.Type;
 /**
  * A Mate's work inventory as its `mate:<projectId>` carries it (`HqMateParts.inventoryWork`), held
@@ -164,6 +175,7 @@ declare module "../model.ts" {
     readonly hqStatus: HqStatusValue;
     readonly hqApp: HqAppValue;
     readonly hqStructure: HqStructureValue;
+    readonly hqAppChanges: HqAppChangesValue;
     readonly placement: PlacementValue;
     readonly mateInventory: MateInventoryValue;
     readonly mateParts: MatePartsValue;
@@ -182,34 +194,31 @@ const readChanges = readEach(HqNavigationChange.from.fields, {
 const idOfSent = (row: unknown): unknown =>
   typeof row === "object" && row !== null ? Reflect.get(row, "id") : undefined;
 const decodeApp = (raw: unknown): Option.Option<HqAppValue> =>
-  Option.map(
-    decodeAppRecord(raw),
-    ({ environments, changes: sentChanges, ...record }): HqAppValue => {
-      const read = readChanges(sentChanges);
-      const app =
-        read === undefined
-          ? record
-          : {
-              ...record,
-              changes: read.records,
-              ...(read.unreadParts.length === 0 ? {} : { unreadChanges: read.unreadParts }),
-            };
-      if (environments === undefined) return app;
-      const sent = readDeliveryEnvironments(environments);
-      const order = environments.map(idOfSent);
-      const readable = [
-        ...sent.environments,
-        ...(sent.outside === undefined ? [] : [sent.outside]),
-      ];
-      // The outside production is read apart: put back in HQ's order.
-      readable.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-      return {
-        ...app,
-        environments: readable,
-        ...(sent.unread.length === 0 ? {} : { unreadEnvironments: sent.unread }),
-      };
-    },
-  );
+  Option.map(decodeAppRecord(raw), ({ environments, ...app }): HqAppValue => {
+    if (environments === undefined) return app;
+    const sent = readDeliveryEnvironments(environments);
+    const order = environments.map(idOfSent);
+    const readable = [...sent.environments, ...(sent.outside === undefined ? [] : [sent.outside])];
+    // The outside production is read apart: put back in HQ's order.
+    readable.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    return {
+      ...app,
+      environments: readable,
+      ...(sent.unread.length === 0 ? {} : { unreadEnvironments: sent.unread }),
+    };
+  });
+const decodeAppChangesRecord = Schema.decodeUnknownOption(AppChanges);
+const decodeAppChanges = (raw: unknown): Option.Option<HqAppChangesValue> =>
+  Option.map(decodeAppChangesRecord(raw), ({ changes: sentChanges, ...record }) => {
+    const read = readChanges(sentChanges);
+    return read === undefined
+      ? record
+      : {
+          ...record,
+          changes: read.records,
+          ...(read.unreadParts.length === 0 ? {} : { unreadChanges: read.unreadParts }),
+        };
+  });
 const decodeStructure = Schema.decodeUnknownOption(Structure);
 const decodeProject = Schema.decodeUnknownOption(Project);
 const decodeInventory = Schema.decodeUnknownOption(Inventory);
@@ -263,9 +272,6 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
   // HQ leaves unread fields unsaid. An explicit null withdraws its release offer.
   keepUnsaid: (held, row) => ({
     ...row,
-    ...(row.changes === undefined || row.unreadChanges === undefined
-      ? {}
-      : { changes: keepUnreadParts(held?.changes, row.changes, row.unreadChanges, changeName) }),
     ...(row.environments === undefined && held?.environments !== undefined
       ? {
           environments: held.environments,
@@ -282,7 +288,6 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
     scope: "navigation",
     ...prefixed("app"),
     decode: (raw) => Option.getOrNull(decodeApp(raw)),
-    unread: (value) => value?.unreadChanges ?? [],
   },
 };
 
@@ -294,6 +299,26 @@ export const hqStructureFamily: FamilySpec<"hqStructure"> = {
     scope: "navigation",
     ...prefixed("structure"),
     decode: (raw) => Option.getOrNull(decodeStructure(raw)),
+  },
+};
+
+export const hqAppChangesFamily: FamilySpec<"hqAppChanges"> = {
+  family: "hqAppChanges",
+  authority: "hq",
+  scope: navigation("hq-app-changes"),
+  // A section of a change this build cannot read keeps the one last read.
+  keepUnsaid: (held, row) =>
+    row.changes === undefined || row.unreadChanges === undefined
+      ? row
+      : {
+          ...row,
+          changes: keepUnreadParts(held?.changes, row.changes, row.unreadChanges, changeName),
+        },
+  hq: {
+    scope: "navigation",
+    ...prefixed("changes"),
+    decode: (raw) => Option.getOrNull(decodeAppChanges(raw)),
+    unread: (value) => value?.unreadChanges ?? [],
   },
 };
 
@@ -365,11 +390,25 @@ export function knownStructure(read: ProjectionReads, appId: string): HqStructur
   return structure.value;
 }
 
+/**
+ * An application's open changes and the reader's asks in it (`changes:<appId>`) once read;
+ * `undefined` while awaited (not read yet, withheld or withdrawn), never drawn as none.
+ */
+export function knownAppChanges(
+  read: ProjectionReads,
+  appId: string,
+): HqAppChangesValue | undefined {
+  const changes = read.fact("hqAppChanges", appId);
+  if (changes.kind !== "known") return undefined;
+  return changes.value;
+}
+
 export const hqOrganizationScope = (orgId: string): ScopeKey =>
   scopeOf(hqOrganizationFamily, orgId);
 export const hqStatusScope = (orgId: string): ScopeKey => scopeOf(hqStatusFamily, orgId);
 export const hqAppsScope = (orgId: string): ScopeKey => scopeOf(hqAppFamily, orgId);
 export const hqStructuresScope = (orgId: string): ScopeKey => scopeOf(hqStructureFamily, orgId);
+export const hqAppChangesScope = (orgId: string): ScopeKey => scopeOf(hqAppChangesFamily, orgId);
 export const placementsScope = (orgId: string): ScopeKey => scopeOf(placementFamily, orgId);
 export const hqBirthsScope = (orgId: string): ScopeKey => scopeOf(hqBirthFamily, orgId);
 export const matePartsScope = (orgId: string): ScopeKey => scopeOf(matePartsFamily, orgId);

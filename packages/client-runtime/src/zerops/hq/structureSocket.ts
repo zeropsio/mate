@@ -12,9 +12,10 @@
  * `4426` (`HQ_STREAM_RELOAD_CLOSE`), and raises that generation only once the web of the new one
  * is live, so the reload it asks for lands on a web it serves. Generation 2 takes the values HQ
  * pushes for the scopes with positions, with no `retry` to ask them; generation 3 reads an
- * application's structure from `structure:<appId>` alone, so `app:<appId>` may leave it out.
+ * application's structure from `structure:<appId>` alone, so `app:<appId>` may leave it out;
+ * generation 4 reads its open changes and the reader's asks from `changes:<appId>` alone.
  */
-const HQ_WIRE_GENERATION = 3;
+const HQ_WIRE_GENERATION = 4;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>

@@ -24,7 +24,10 @@ import {
   hqAppsScope,
   hqStatusScope,
   placementsScope,
+  hqAppChangesScope,
+  knownAppChanges,
   knownStructure,
+  type HqAppChangesValue,
   type HqAppValue,
   type HqStructureValue,
   type HqOrganizationValue,
@@ -150,7 +153,7 @@ export const hqEnvironmentOffers = {
 >;
 
 /** The ids a navigation scope lists, each with its value. */
-function listed<F extends "hqApp" | "placement">(
+function listed<F extends "hqApp" | "hqAppChanges" | "placement">(
   read: ProjectionReads,
   family: F,
   scope: Parameters<ProjectionReads["members"]>[0],
@@ -313,6 +316,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
       // Its structure fields from its own `structure:<appId>`, absent until that is read.
       const known = knownStructure(read, id);
       const structure = known ?? {};
+      const told = knownAppChanges(read, id);
       const projects = applicationPlacements(id, structure, placements);
       const appFacts: ApplicationFacts = applicationFacts(app, structure, projects);
       // HQ's offer takes the place of Add only where no other Mate of the application needs it.
@@ -346,7 +350,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
               },
             }),
         ...(structure.births === undefined ? {} : { births: structure.births }),
-        ...(app.asks === undefined ? {} : { asks: app.asks }),
+        ...(told?.asks === undefined ? {} : { asks: told.asks }),
         ...(app.releaseOffer === undefined ? {} : { releaseOffer: app.releaseOffer }),
         ...(app.intake === undefined ? {} : { intake: app.intake }),
         ...(structure.mergers == null ? {} : { mergers: structure.mergers }),
@@ -497,13 +501,13 @@ export const hqStatus: Projection<string, HqStatusValue | null> = {
  */
 export const hqAppChanges: Projection<
   string,
-  Readonly<Record<string, NonNullable<HqAppValue["changes"]>>>
+  Readonly<Record<string, NonNullable<HqAppChangesValue["changes"]>>>
 > = {
   name: "hqAppChanges",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) =>
     Object.fromEntries(
-      listed(read, "hqApp", hqAppsScope(orgId)).flatMap(({ id, value }) =>
+      listed(read, "hqAppChanges", hqAppChangesScope(orgId)).flatMap(({ id, value }) =>
         value.changes === undefined ? [] : [[id, value.changes]],
       ),
     ),

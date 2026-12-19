@@ -47,7 +47,11 @@ import { workDropConfirmation, type ChangeWrite } from "../../../zerops/work/wor
 import { workLine } from "../../../zerops/work/workLadder.ts";
 import { changeWorkStep } from "../../../zerops/work/workStep.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
-import { hqAppsScope, hqStructuresScope } from "../../families/hqNavigation.ts";
+import {
+  hqAppChangesScope,
+  hqStructuresScope,
+  knownAppChanges,
+} from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
@@ -370,10 +374,10 @@ export function changeSheetSourcesOf(
   const told = read.derived(appEnvironments, { orgId, appId });
   const environments = told.environments;
   const appProduction = appProductionOf(told);
-  const app = read.members(hqAppsScope(orgId)).ids.includes(appId)
-    ? read.fact("hqApp", appId)
-    : undefined;
-  const listed = app?.kind === "known" ? (app.value.changes ?? []) : [];
+  const listed =
+    (read.members(hqAppChangesScope(orgId)).ids.includes(appId)
+      ? knownAppChanges(read, appId)?.changes
+      : undefined) ?? [];
   const structure = read.members(hqStructuresScope(orgId)).ids.includes(appId)
     ? read.fact("hqStructure", appId)
     : undefined;

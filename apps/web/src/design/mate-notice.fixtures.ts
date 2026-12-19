@@ -216,6 +216,7 @@ function baseline(scope: Baseline["scope"], rows: Baseline["rows"]): Baseline {
 const names = [
   baseline(`hq:${orgId}:hq-apps`, []),
   baseline(`hq:${orgId}:hq-structures`, []),
+  baseline(`hq:${orgId}:hq-app-changes`, []),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",

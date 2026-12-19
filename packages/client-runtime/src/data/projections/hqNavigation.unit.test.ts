@@ -2,6 +2,8 @@ import type { ReleaseRollout } from "@t3tools/shared/hqRelease";
 import { expect, it } from "vite-plus/test";
 
 import {
+  hqAppChangesFamily,
+  hqAppChangesScope,
   hqAppFamily,
   hqAppsScope,
   hqStructureFamily,
@@ -34,6 +36,7 @@ const NAV: ReadonlyArray<ScopeKey> = [
   hqStatusScope(ORG),
   hqAppsScope(ORG),
   hqStructuresScope(ORG),
+  hqAppChangesScope(ORG),
   placementsScope(ORG),
   scopeOf(mateInventoryFamily, ORG),
 ];
@@ -79,7 +82,13 @@ const rows: ReadonlyArray<Row> = [
     family: "hqApp",
     id: "shop",
     revision,
-    value: { id: "shop", name: "Shop", environments: [], changes: [CHANGE], releaseOffer: null },
+    value: { id: "shop", name: "Shop", environments: [], releaseOffer: null },
+  },
+  {
+    family: "hqAppChanges",
+    id: "shop",
+    revision,
+    value: { id: "shop", changes: [CHANGE] },
   },
   {
     family: "hqStructure",
@@ -673,19 +682,10 @@ it("PJ143: A Mate HQ holds no name for takes its identity from the person's own 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | value.changes === undefined ? [] : [[id, value.changes]], → [[id, value.changes]],
 it("PJ171: An application whose navigation record carries no change list this build can read (HQ refused its read) is absent from the told changes, while the others stand; breaks: a refused change list takes every page down", () => {
   const app = (id: string, changes: unknown) => ({
-    family: "hqApp" as const,
+    family: "hqAppChanges" as const,
     id,
     revision: { ...revision, revision: 2 },
-    value: hqAppFamily.hq!.decode(
-      {
-        id,
-        name: id,
-        environments: [],
-        changes,
-        releaseOffer: null,
-      },
-      `app:${id}`,
-    )!,
+    value: hqAppChangesFamily.hq!.decode({ id, changes }, `changes:${id}`)!,
   });
   const told = hqAppChanges.derive(
     readsOfState(

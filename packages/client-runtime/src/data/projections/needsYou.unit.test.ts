@@ -25,10 +25,12 @@ import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { engineRowsScope, engineFactId } from "../families/mateEngine.ts";
 import { engineRow } from "../__fixtures__/mateEngine.ts";
 import {
+  hqAppChangesScope,
   hqAppFamily,
   hqAppsScope,
   mateInventoryFamily,
   placementsScope,
+  type HqAppChangesValue,
   type HqAppValue,
 } from "../families/hqNavigation.ts";
 import { scopeOf } from "../families/spec.ts";
@@ -86,9 +88,24 @@ function baseline(store: AccountStore, scope: ScopeKey, rows: ReadonlyArray<Row>
   store.dispatch({ kind: "stream", key: scope, event: { kind: "baseline-committed" }, now: 0 });
 }
 
-function app(store: AccountStore, input: HqAppValue) {
+function app(
+  store: AccountStore,
+  { changes, asks, ...input }: HqAppValue & Omit<HqAppChangesValue, "id">,
+) {
   baseline(store, hqAppsScope(orgId), [
     { family: "hqApp", id: appId, revision, value: { id: appId, ...input } },
+  ]);
+  baseline(store, hqAppChangesScope(orgId), [
+    {
+      family: "hqAppChanges",
+      id: appId,
+      revision,
+      value: {
+        id: appId,
+        ...(changes === undefined ? {} : { changes }),
+        ...(asks === undefined ? {} : { asks }),
+      },
+    },
   ]);
 }
 
@@ -100,7 +117,7 @@ const person = {
   waitsOnViewer: true,
 } as const;
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const [sourceKey, ask] of Object.entries(app.asks ?? {})) { → for (const [sourceKey, ask] of Object.entries({ ...Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => [`c:${change.number}`, { kind: "review", since: change.updatedAt } as const])), ...app.asks })) {
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const [sourceKey, ask] of Object.entries(listed?.asks ?? {})) { → for (const [sourceKey, ask] of Object.entries({ ...Object.fromEntries((listed?.changes ?? []).filter((change) => change.asks).map((change) => [`c:${change.number}`, { kind: "review", since: change.updatedAt } as const])), ...listed?.asks })) {
 it("PJ204: Needs you follows navigation Work asks even when another Work has review standing and a null ask", () => {
   const { store, read } = account();
   const pulled = {
@@ -547,10 +564,8 @@ function wrenAsks() {
     mateProjectId: projectId,
     updatedAt: at,
   });
-  const changes: HqAppValue["changes"] = [draft(3), draft(4)];
-  const shop = readsOfState(store.state()).fact("hqApp", appId);
-  if (shop.kind !== "known") throw new Error("Missing the seeded application");
-  const scopes = [hqAppsScope(orgId)].map((scope) => ({
+  const changes: HqAppChangesValue["changes"] = [draft(3), draft(4)];
+  const scopes = [hqAppChangesScope(orgId)].map((scope) => ({
     scope,
     generation: store.state().streams.get(scope)?.generation ?? 0,
   }));
@@ -562,11 +577,11 @@ function wrenAsks() {
     removals: [],
     rows: [
       {
-        family: "hqApp",
+        family: "hqAppChanges",
         id: appId,
         revision: { ...revision, incarnation: "seed", revision: 9 },
         value: {
-          ...shop.value,
+          id: appId,
           changes,
           asks: { "c:3": ask, "c:4": ask },
         },
@@ -838,25 +853,23 @@ it("PJ-CREWDRAFT: While a crew's run works in a Draft, the Draft asks the reader
     mateProjectId: projectId,
     updatedAt: at,
   });
-  const shop = readsOfState(store.state()).fact("hqApp", appId);
-  if (shop.kind !== "known") throw new Error("Missing the seeded application");
   store.dispatch({
     kind: "delivery",
     via: "hq-stream",
     scopes: [
       {
-        scope: hqAppsScope(orgId),
-        generation: store.state().streams.get(hqAppsScope(orgId))?.generation ?? 0,
+        scope: hqAppChangesScope(orgId),
+        generation: store.state().streams.get(hqAppChangesScope(orgId))?.generation ?? 0,
       },
     ],
     reset: false,
     removals: [],
     rows: [
       {
-        family: "hqApp",
+        family: "hqAppChanges",
         id: appId,
         revision: { ...revision, incarnation: "seed", revision: 9 },
-        value: { ...shop.value, changes: [draft(3), draft(4)], asks: { "c:3": ask, "c:4": ask } },
+        value: { id: appId, changes: [draft(3), draft(4)], asks: { "c:3": ask, "c:4": ask } },
       },
     ],
   });
@@ -933,25 +946,23 @@ it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest
     mateProjectId: projectId,
     updatedAt: at,
   });
-  const shop = readsOfState(store.state()).fact("hqApp", appId);
-  if (shop.kind !== "known") throw new Error("Missing the seeded application");
   store.dispatch({
     kind: "delivery",
     via: "hq-stream",
     scopes: [
       {
-        scope: hqAppsScope(orgId),
-        generation: store.state().streams.get(hqAppsScope(orgId))?.generation ?? 0,
+        scope: hqAppChangesScope(orgId),
+        generation: store.state().streams.get(hqAppChangesScope(orgId))?.generation ?? 0,
       },
     ],
     reset: false,
     removals: [],
     rows: [
       {
-        family: "hqApp",
+        family: "hqAppChanges",
         id: appId,
         revision: { ...revision, incarnation: "seed", revision: 9 },
-        value: { ...shop.value, changes: [draft(3), draft(4)], asks: { "c:3": ask, "c:4": ask } },
+        value: { id: appId, changes: [draft(3), draft(4)], asks: { "c:3": ask, "c:4": ask } },
       },
     ],
   });
@@ -1088,10 +1099,20 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
     },
   });
   // HQ's word on the application after the seed's: a second baseline of its scope.
-  const generation = (store.state().streams.get(hqAppsScope(orgId))?.generation ?? 0) + 1;
-  store.dispatch({ kind: "stream", key: hqAppsScope(orgId), event: { kind: "attempt" }, now: 0 });
-  store.dispatch({ kind: "stream", key: hqAppsScope(orgId), event: { kind: "handshake" }, now: 0 });
-  const value: HqAppValue = {
+  const generation = (store.state().streams.get(hqAppChangesScope(orgId))?.generation ?? 0) + 1;
+  store.dispatch({
+    kind: "stream",
+    key: hqAppChangesScope(orgId),
+    event: { kind: "attempt" },
+    now: 0,
+  });
+  store.dispatch({
+    kind: "stream",
+    key: hqAppChangesScope(orgId),
+    event: { kind: "handshake" },
+    now: 0,
+  });
+  const value: HqAppChangesValue = {
     id: appId,
     asks: { "c:3": { kind: "accept", since: at } },
     changes: [
@@ -1111,15 +1132,15 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
   };
   store.dispatch({
     kind: "baseline-commit",
-    scope: hqAppsScope(orgId),
+    scope: hqAppChangesScope(orgId),
     generation,
     via: "hq-stream",
     members: [appId],
-    rows: [{ family: "hqApp", id: appId, revision, value }],
+    rows: [{ family: "hqAppChanges", id: appId, revision, value }],
   });
   store.dispatch({
     kind: "stream",
-    key: hqAppsScope(orgId),
+    key: hqAppChangesScope(orgId),
     event: { kind: "baseline-committed" },
     now: 0,
   });
@@ -1162,7 +1183,7 @@ it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign
       updatedAt: at,
     }) as const;
   // HQ's applications, again after the seed: the application its Mate's changes wait in.
-  const apps = hqAppsScope(orgId);
+  const apps = hqAppChangesScope(orgId);
   store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
   store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
   store.dispatch({
@@ -1173,7 +1194,7 @@ it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign
     members: [appId],
     rows: [
       {
-        family: "hqApp",
+        family: "hqAppChanges",
         id: appId,
         revision,
         value: {
@@ -1212,7 +1233,7 @@ it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by i
     },
     person,
   });
-  const apps = hqAppsScope(orgId);
+  const apps = hqAppChangesScope(orgId);
   const commit = (
     generationOf: number,
     asks: Record<string, { readonly kind: "fix" | "merge"; readonly since: string }>,
@@ -1227,7 +1248,7 @@ it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by i
       members: [appId],
       rows: [
         {
-          family: "hqApp",
+          family: "hqAppChanges",
           id: appId,
           revision: { ...revision, revision: generationOf },
           value: {

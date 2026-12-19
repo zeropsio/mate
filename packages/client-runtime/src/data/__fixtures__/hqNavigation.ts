@@ -13,12 +13,14 @@ import { hqMateFamily, hqMatesScope } from "../families/hqMate.ts";
 import { mateAttentionFamily } from "../families/mateAttention.ts";
 import { scopeOf } from "../families/spec.ts";
 import {
+  hqAppChangesScope,
   hqAppsScope,
   hqStructuresScope,
   hqOrganizationScope,
   hqStatusScope,
   matePartsFamily,
   placementsScope,
+  type HqAppChangesValue,
   type HqAppValue,
   type HqStructureValue,
   type HqPersonFacts,
@@ -54,9 +56,9 @@ export interface SeededHq {
   /** HQ answers now; `false` leaves it as it was read, its link down. */
   readonly live?: boolean;
   readonly person?: HqPersonFacts;
-  /** Each application's open changes as the menu draws them, by its id. */
   readonly releaseOffers?: Readonly<Record<string, HqAppValue["releaseOffer"]>>;
-  readonly changes?: Readonly<Record<string, HqAppValue["changes"]>>;
+  /** Each application's open changes as the menu draws them, by its id. */
+  readonly changes?: Readonly<Record<string, HqAppChangesValue["changes"]>>;
 }
 
 type SeededApp = NonNullable<SeededHq["structure"]>["apps"][number];
@@ -123,6 +125,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     hqStatusScope(orgId),
     hqAppsScope(orgId),
     hqStructuresScope(orgId),
+    hqAppChangesScope(orgId),
     placementsScope(orgId),
     hqMatesScope(orgId),
     scopeOf(matePartsFamily, orgId),
@@ -224,9 +227,14 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
               ? environment
               : ({ ...environment, operation } as typeof environment);
           }),
-          changes: seed.changes?.[app.id] ?? [],
           releaseOffer: seed.releaseOffers?.[app.id] ?? null,
         },
+      },
+      {
+        family: "hqAppChanges",
+        id: app.id,
+        revision,
+        value: { id: app.id, changes: seed.changes?.[app.id] ?? [] },
       },
       {
         family: "hqStructure",

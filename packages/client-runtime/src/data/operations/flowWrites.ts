@@ -45,6 +45,7 @@ import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import { jobsByService } from "../../zerops/hq/environments.ts";
 import { committedReached, hqDeliveryKey } from "./committed.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
+import { knownAppChanges } from "../families/hqNavigation.ts";
 import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
@@ -475,9 +476,9 @@ function mergeSettled(
     // Merged once the record the change's card stands from no longer offers it open: until
     // navigation's row catches up (or the detail's record is newer), every surface still draws
     // the old offers, so the hold stays on. Unread navigation draws no card at all.
-    const app = read.fact("hqApp", appId);
-    if (app.kind !== "known") return { kind: "succeeded" };
-    const listed = app.value.changes?.find((change) => change.number === number);
+    const told = knownAppChanges(read, appId);
+    if (told === undefined) return { kind: "succeeded" };
+    const listed = told.changes?.find((change) => change.number === number);
     return navigationRowDrawn(listed, record)?.state === "open" ? null : { kind: "succeeded" };
   }
   if (attempt.state !== "refused") return null;

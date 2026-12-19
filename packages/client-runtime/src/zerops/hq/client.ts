@@ -99,6 +99,7 @@ import {
   type HqMateOpenWork,
   type HqMateStage,
   type HqNavigationApp,
+  type HqNavigationAppChanges,
   type HqNavigationIntake,
   type HqNavigationMateTask,
 } from "@t3tools/shared/hqStream";
@@ -320,7 +321,7 @@ export interface HqStructure {
      * nowhere.
      */
     readonly intake?: HqNavigationIntake | null;
-    readonly asks?: HqNavigationApp["asks"];
+    readonly asks?: HqNavigationAppChanges["asks"];
     readonly releaseOffer?: HqNavigationApp["releaseOffer"];
     /**
      * Who merges its changes, where it limits that: the organization's Owner and Admins, and the

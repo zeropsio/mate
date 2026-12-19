@@ -16,7 +16,12 @@ import { hqRefusalWords } from "../../zerops/hq/index.ts";
 import { releaserOf } from "../../zerops/appOffers.ts";
 import type { GroupStopProject } from "../../zerops/groupDeploys.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
-import { hqAppsScope, hqStructuresScope, knownStructure } from "../families/hqNavigation.ts";
+import {
+  hqAppsScope,
+  hqStructuresScope,
+  knownAppChanges,
+  knownStructure,
+} from "../families/hqNavigation.ts";
 import { linkKeys } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
@@ -213,11 +218,12 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
               preflight: detail.preflight,
             },
           });
+    const listedChanges = knownAppChanges(read, appId)?.changes;
     const changes =
-      hqAddress === undefined || app.changes === undefined
+      hqAddress === undefined || listedChanges === undefined
         ? undefined
         : groupChangesOf(
-            { [appId]: app.changes },
+            { [appId]: listedChanges },
             new Map(detail.changes === undefined ? [] : [[appId, detail.changes]]),
             hqAddress,
           );
@@ -305,7 +311,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       ladder,
       stageEnvironments: environments?.filter(({ tier }) => tier === "stage") ?? [],
       stageSetup,
-      changeStandings: unavailable ? undefined : app.changes,
+      changeStandings: unavailable ? undefined : listedChanges,
       release:
         git === undefined
           ? flow.release
