@@ -7,6 +7,7 @@ import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { Projection } from "../store.ts";
 import { readRestartRecovery, type RestartRecovery } from "../../zerops/restart.ts";
 import { hqMatePresence } from "./hqMates.ts";
+import { placedMateDetailDemand } from "../families/hqMateDetail.ts";
 import { mateHealth } from "./mateHealth.ts";
 import { projectRestarts } from "./restartEvidence.ts";
 import { sameValue } from "./equal.ts";
@@ -71,4 +72,6 @@ export const mateRecovery: Projection<
     };
   },
   equals: sameValue,
+  // Its health is read from its Mate's detail (`mateHealth`), held while its route is drawn.
+  demand: (read, { projectId }) => placedMateDetailDemand(read, projectId),
 };

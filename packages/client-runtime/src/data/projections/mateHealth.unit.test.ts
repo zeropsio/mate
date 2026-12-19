@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { EnvironmentId, type MateHealth } from "@t3tools/contracts";
 
 import { mateSummaryKeyOf } from "../families/hqMate.ts";
+import { hqMateDetailScope } from "../families/hqMateDetail.ts";
 import { mateHealthFamily } from "../families/mateHealth.ts";
 import { scopeOf } from "../families/spec.ts";
 import { emptyAccount, linkKeys, type AccountState, type StreamKey } from "../model.ts";
@@ -82,4 +83,37 @@ it("PJ229: A Mate's health is of now while HQ relays it live, and the same sampl
   ]);
   expect(read(live)).toEqual({ health, live: true });
   expect(read(apply(live, [relayed(2, "stored")]))).toEqual({ health, live: false });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateHealth.ts | if (detail.kind === "known" && detail.value.health !== null) return detail.value.health; → void 0;
+it("PJ-HEALTHDETAIL: A Mate's health is read from its mate-detail, where wire 9 carries it, navigation saying only whether HQ hears it; breaks: a full disk goes unsaid on the Mate's own route once navigation leaves health out", () => {
+  const DETAIL = hqMateDetailScope(ORG, PROJECT);
+  const state = apply(emptyAccount, [
+    stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
+    stream(linkKeys.hq(ORG), { kind: "handshake" }),
+    stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
+    stream(DETAIL, { kind: "demand", demanded: true }),
+    stream(DETAIL, { kind: "attempt" }),
+    stream(DETAIL, { kind: "handshake" }),
+    {
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: [{ scope: DETAIL, generation: 1 }],
+      reset: true,
+      rows: [
+        {
+          family: "hqMateDetail",
+          id: PROJECT,
+          revision: { kind: "hq", incarnation: "scope", revision: 1 },
+          value: {
+            parts: { everSignedIn: {} },
+            inventory: { work: null },
+            health: { health, live: true },
+          },
+        } as Row,
+      ],
+      removals: [],
+    },
+  ]);
+  expect(read(state)).toEqual({ health, live: true });
 });

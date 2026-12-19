@@ -7,6 +7,7 @@
  *
  * @module data/families/hqMateDetail
  */
+import type { MateHealth } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 
 import type { ScopeKey } from "../model.ts";
@@ -17,6 +18,8 @@ import { scopeOf, type FamilySpec } from "./spec.ts";
 interface HqMateDetailValue {
   readonly parts: MatePartsValue;
   readonly inventory: MateInventoryValue;
+  /** Its health as its summary relays it, with whether HQ hears the Mate now; none unsaid. */
+  readonly health: { readonly health: MateHealth; readonly live: boolean } | null;
 }
 
 declare module "../model.ts" {
@@ -102,4 +105,12 @@ export function mateInventoryRead(
   const inventory = read.fact("mateInventory", projectId);
   if (inventory.kind !== "known") return undefined;
   return inventory.value;
+}
+
+/** The `mate-detail` demand of a Mate where it is placed, as HQ's placement of it says. */
+export function placedMateDetailDemand(read: ProjectionReads, projectId: string) {
+  // Its placement unread, where it is placed is not known yet: nothing is asked until it is.
+  const placement = read.fact("placement", projectId);
+  if (placement.kind !== "known") return [];
+  return [mateDetailDemand(ownerOf(projectId, placement.value.appId ?? undefined))];
 }

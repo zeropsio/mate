@@ -18,9 +18,10 @@
  * `releases:<appId>` alone; generation 7 reads a Zerops environment's jobs and an application's
  * rollouts from its `app-deploys` scope alone, navigation carrying the environment's brief;
  * generation 8 reads what runs for a Mate from its `mate-detail` scope alone, navigation's
- * `mate:<projectId>` leaving its runs out.
+ * `mate:<projectId>` leaving its runs out; generation 9 reads a Mate's health from its
+ * `mate-detail` alone, navigation saying only its `healthState`.
  */
-const HQ_WIRE_GENERATION = 8;
+const HQ_WIRE_GENERATION = 9;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>
