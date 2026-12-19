@@ -14,7 +14,13 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
-import { mainPreviewBuilds, mainPreviewRuns, type StageHold } from "../../../zerops/changeSites.ts";
+import {
+  mainPreviewBuilds,
+  mainPreviewHosts,
+  mainPreviewRuns,
+  type MainPreviewHost,
+  type StageHold,
+} from "../../../zerops/changeSites.ts";
 import { mainPreviewFailure, type MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
@@ -644,6 +650,23 @@ export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefine
   },
   equals: sameValue,
 };
+
+/**
+ * `mate.mainPreviewHosts`, keyed by its project: the services its main's previews run in, each with
+ * how its run stands (`mainPreviewHosts`), which its services list names "Main preview". None
+ * while its runs report is unread. Demand: its `mate-detail`, while the list is drawn.
+ */
+export const mateMainPreviewHosts: Projection<string, ReadonlyArray<MainPreviewHost> | undefined> =
+  {
+    name: "mateMainPreviewHosts",
+    keyOf: (projectId) => projectId,
+    derive: (read, projectId) => {
+      const parts = mateRunsRead(read, projectId);
+      return parts.known ? mainPreviewHosts(parts.runs?.runs) : undefined;
+    },
+    equals: sameValue,
+    demand: (_read, projectId) => [mateDetailDemand(mateDetailOwner(projectId, undefined))],
+  };
 
 /**
  * A Mate's stage (`HqMateStage`) as its `mate-detail` carries it; none while that is unread or

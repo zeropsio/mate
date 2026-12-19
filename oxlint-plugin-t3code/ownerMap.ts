@@ -389,8 +389,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // A Mate's own Zerops project's services with their use and cost: Mate settings › Services
     // and the Services tab beside its conversation draw this one list.
     concept: "a Mate's services",
-    owner: [`${WEB}/components/settingsNext/mates/MateServices.tsx`],
-    answer: ["useMateServices", "MateServiceList", "MateServicesPanel"],
+    owner: [
+      `${WEB}/components/settingsNext/mates/MateServices.tsx`,
+      `${WEB}/components/settingsNext/mates/mateServices.logic.ts`,
+    ],
+    answer: ["useMateServices", "MateServiceList", "MateServicesPanel", "mateServiceLines"],
     derive: [],
     read: "`useMateServices` and `MateServiceList`, or `MateServicesPanel` beside a conversation, from `components/settingsNext/mates/MateServices.tsx`",
   },

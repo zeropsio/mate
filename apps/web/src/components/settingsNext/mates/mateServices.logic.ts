@@ -1,0 +1,70 @@
+/**
+ * A Mate's services as its list names them: each row first says what it is for the Mate, its
+ * technical name second, and how it stands in the words the address tiles use.
+ */
+import type { MateService } from "@t3tools/client-runtime/data/projections/place";
+import type { MainPreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
+import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
+
+import type { BandServiceRow } from "../places/places.logic";
+
+/** What a Mate's services list knows besides its rows. */
+export interface MateServiceFacts {
+  /** The Mate's name: its computer's row reads "<name>'s computer". */
+  readonly mate: string;
+  /** The version its computer runs, where it is known. */
+  readonly version: string | undefined;
+  /** Its main's previews from its runs report (`mateMainPreviewHosts`); none while unread. */
+  readonly mainPreview: ReadonlyArray<MainPreviewHost> | undefined;
+  /** Its services by what they are (`mateServices`): which one is its computer, which its pools. */
+  readonly roles: ReadonlyArray<Pick<MateService, "serviceId" | "mark">> | undefined;
+}
+
+export const MATE_SERVICE_WORDS = {
+  computer: (mate: string) => `${mate}'s computer`,
+  pool: "Draft pool",
+  mainPreview: "Main preview",
+} as const;
+
+/**
+ * A Mate's services list (`bandServiceRows`) named by role: its computer (with the Mate's version
+ * after its hostname), its Draft pools, its main's previews, then the rest as they were, each
+ * with its hostname under the role. How each stands: a main preview as its run says; a stopped
+ * pool is asleep, since a Draft wakes it; any other stopped service is stopped; one that runs is
+ * running. A row with nothing to run (the core, what no service holds) says nothing.
+ */
+export function mateServiceLines(
+  rows: ReadonlyArray<BandServiceRow>,
+  facts: MateServiceFacts,
+): ReadonlyArray<BandServiceRow> {
+  const named = rows.map((row, index) => {
+    if (row.kind === undefined) return { rank: 3, index, row };
+    const main = facts.mainPreview?.find(({ host }) => host === row.name);
+    const mark =
+      facts.roles?.find(({ serviceId }) => serviceId === row.serviceId)?.mark ?? row.mark;
+    const [rank, role, detail] =
+      mark === "computer"
+        ? [
+            0,
+            MATE_SERVICE_WORDS.computer(facts.mate),
+            facts.version === undefined ? row.name : `${row.name} · ${facts.version}`,
+          ]
+        : mark === "pool"
+          ? [1, MATE_SERVICE_WORDS.pool, row.name]
+          : main !== undefined
+            ? [2, MATE_SERVICE_WORDS.mainPreview, row.name]
+            : [3, row.name, undefined];
+    const standing =
+      main !== undefined && main.words !== undefined
+        ? { mark: main.mark, words: main.words }
+        : !row.stopped
+          ? { mark: "running" as const, words: CHANGE_SITES_WORDS.running }
+          : mark === "pool"
+            ? { mark: "asleep" as const, words: CHANGE_SITES_WORDS.asleep }
+            : { mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped };
+    return { rank, index, row: { ...row, name: role, mark, detail, standing } };
+  });
+  return named
+    .toSorted((left, right) => left.rank - right.rank || left.index - right.index)
+    .map(({ row }) => row);
+}

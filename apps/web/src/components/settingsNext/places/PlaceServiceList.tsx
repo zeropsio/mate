@@ -71,8 +71,18 @@ function ServiceMarkTile({ mark }: { readonly mark: ServiceMark }) {
 function ServiceStanding({
   line,
 }: {
-  readonly line: Pick<BandServiceRow, "stopped" | "scaling" | "tierStop">;
+  readonly line: Pick<BandServiceRow, "stopped" | "scaling" | "tierStop" | "standing">;
 }) {
+  if (line.standing !== undefined && line.tierStop === undefined)
+    return (
+      <Text className="flex min-w-0 items-center gap-2" data-service-standing="" variant="meta">
+        <PartMark mark={line.standing.mark} />
+        <span className="min-w-0 truncate">
+          {line.standing.words}
+          {line.stopped || line.scaling === undefined ? null : ` · ${line.scaling}`}
+        </span>
+      </Text>
+    );
   if (!line.stopped)
     return line.scaling === undefined ? null : (
       <Text className="block min-w-0" truncate variant="meta">
@@ -158,7 +168,14 @@ function ServiceLineRow({
         <ServiceMarkTile mark={line.mark} />
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex min-w-0 text-body text-foreground">{name}</span>
+        <span className="flex min-w-0 items-baseline gap-2 text-body text-foreground">
+          {name}
+          {line.detail === undefined ? null : (
+            <Text className="min-w-0 shrink-[2]" truncate variant="meta">
+              {line.detail}
+            </Text>
+          )}
+        </span>
         <span className="flex min-w-0 empty:hidden @2xl/services:hidden">
           <ServiceStanding line={line} />
         </span>

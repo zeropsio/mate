@@ -1,0 +1,69 @@
+import { expect, it } from "vite-plus/test";
+
+import type { BandServiceRow } from "../places/places.logic";
+import { mateServiceLines } from "./mateServices.logic";
+
+const row = (name: string, mark: BandServiceRow["mark"], stopped = false): BandServiceRow => ({
+  serviceId: `id-${name}`,
+  name,
+  mark,
+  kind: `${name} · type`,
+  stopped,
+  scaling: stopped ? undefined : "1 container",
+  usage: undefined,
+  cents: 100,
+});
+
+const OTHER: BandServiceRow = {
+  serviceId: "other-spend",
+  name: "Other",
+  mark: "storage",
+  kind: undefined,
+  stopped: false,
+  scaling: undefined,
+  usage: undefined,
+  cents: 5,
+};
+
+// witness: apps/web/src/components/settingsNext/mates/mateServices.logic.ts | ? { mark: "asleep" as const, words: CHANGE_SITES_WORDS.asleep } → ? { mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped }
+it("MSV1: A Mate's services say first what each is for the Mate, its computer with the Mate's version, its Draft pool and its main preview, the technical name second, and how each stands in the tiles' words, a stopped pool asleep; breaks: the list reads weatherpool, weatherstage, zcp, or a sleeping pool reads Stopped", () => {
+  const lines = mateServiceLines(
+    [
+      row("weatherpool", "runtime", true),
+      row("weatherstage", "runtime"),
+      row("zcp", "runtime"),
+      OTHER,
+    ],
+    {
+      mate: "Theo",
+      version: "v0.9.1",
+      mainPreview: [{ host: "weatherstage", mark: "running", words: "Running" }],
+      roles: [
+        { serviceId: "id-weatherpool", mark: "pool" },
+        { serviceId: "id-zcp", mark: "computer" },
+      ],
+    },
+  );
+  expect(
+    lines.map(({ name, mark, detail, standing }) => [name, mark, detail, standing?.words]),
+  ).toEqual([
+    ["Theo's computer", "computer", "zcp · v0.9.1", "Running"],
+    ["Draft pool", "pool", "weatherpool", "Asleep"],
+    ["Main preview", "runtime", "weatherstage", "Running"],
+    ["Other", "storage", undefined, undefined],
+  ]);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateServices.logic.ts | : { mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped }; → : { mark: "asleep" as const, words: CHANGE_SITES_WORDS.asleep };
+it("MSV2: Before its runs report is read a Mate's other services keep their hostname, and one stopped that is no pool reads Stopped; breaks: an unread report names a service Main preview, or a stopped database reads Asleep", () => {
+  const lines = mateServiceLines([row("db", "data", true), row("zcp", "runtime")], {
+    mate: "Theo",
+    version: undefined,
+    mainPreview: undefined,
+    roles: [{ serviceId: "id-zcp", mark: "computer" }],
+  });
+  expect(lines.map(({ name, detail, standing }) => [name, detail, standing?.words])).toEqual([
+    ["Theo's computer", "zcp", "Running"],
+    ["db", undefined, "Stopped"],
+  ]);
+});

@@ -156,6 +156,8 @@ export const CHANGE_SITES_WORDS = {
   updating: "Serving the previous version · Updating",
   /** A change's copy part stopped with nothing to open that would wake it. */
   stopped: "Stopped",
+  /** A part stopped that wakes on use: opening it, or a Draft taking its pool. */
+  asleep: "Asleep",
   /** Over the parts a change changed that its row of tiles had no room for, behind its `+N`. */
   alsoChanged: "Also changed",
   /** Over the parts a change brings along unchanged, behind its row's `+N`. */
@@ -169,7 +171,7 @@ const MARK: Readonly<
 > = {
   running: { mark: "running", words: CHANGE_SITES_WORDS.running },
   unknown: { mark: "unknown" },
-  asleep: { mark: "asleep", words: "Asleep" },
+  asleep: { mark: "asleep", words: CHANGE_SITES_WORDS.asleep },
   waking: { mark: "busy", words: "Waking" },
   building: { mark: "busy", words: CHANGE_SITES_WORDS.building },
   failed: { mark: "failed", words: "Didn't build" },
@@ -266,6 +268,26 @@ export function mainPreviewRuns(
   return (runs ?? []).filter(
     (run) => run.slot === "main" && (declared === undefined || declared.has(run.host)),
   );
+}
+
+/** One of a Mate's main's previews as its runs report says it stands: its service and its mark. */
+export interface MainPreviewHost {
+  readonly host: string;
+  readonly mark: ChangePartMark;
+  readonly words: string | undefined;
+}
+
+/**
+ * The services a Mate's main's previews run in, each with how its run stands (`runStanding`): what
+ * a list of the Mate's services names its main preview by. None where the report names no main.
+ */
+export function mainPreviewHosts(
+  runs: ReadonlyArray<HqRun> | undefined,
+): ReadonlyArray<MainPreviewHost> {
+  return mainPreviewRuns(runs, undefined).map((run) => {
+    const { mark, words } = runStanding(run);
+    return { host: run.host, mark, words };
+  });
 }
 
 /**

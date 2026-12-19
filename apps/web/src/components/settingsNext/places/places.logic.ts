@@ -75,6 +75,10 @@ export interface BandServiceRow extends ServiceLine {
    * mark's tooltip, and whether a person's *Delete* removes it.
    */
   readonly tierStop?: Pick<StopTierStop, "why" | "deletable"> | undefined;
+  /** Its technical name, said after the name a Mate's list gives it by role (`mateServiceLines`). */
+  readonly detail?: string | undefined;
+  /** How it stands, in the tiles' words, where a Mate's list says it for every row. */
+  readonly standing?: { readonly mark: ChangePartMark; readonly words: string } | undefined;
 }
 
 /** The row of what a place cost outside the services its owner lists: services gone since and rows with no service. */
