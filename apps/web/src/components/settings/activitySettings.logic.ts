@@ -3,6 +3,7 @@
  */
 import type { ActivityPageRead } from "@t3tools/client-runtime/data";
 import type { HqActivityActor, HqActivityEntry } from "@t3tools/shared/hqActivity";
+import { listWords } from "@t3tools/shared/listWords";
 
 export interface ActivityNames {
   /** A person's name by their Zerops user id. */
@@ -76,10 +77,7 @@ function sessionNote(entry: HqActivityEntry): string {
   const reads = (entry.subjectLabel ?? "")
     .split(",")
     .flatMap((word) => (SESSION_READS[word] === undefined ? [] : [SESSION_READS[word]]));
-  const read =
-    reads.length === 0
-      ? null
-      : `read ${reads.length === 1 ? reads[0] : `${reads.slice(0, -1).join(", ")} and ${reads.at(-1)}`}`;
+  const read = reads.length === 0 ? null : `read ${listWords(reads)}`;
   return [length, read].filter((part) => part !== null).join(", ") || "read the Mate";
 }
 
