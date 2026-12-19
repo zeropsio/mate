@@ -2,7 +2,6 @@ import type { ComponentProps } from "react";
 
 import { PlaceFooterLine, PlacesView } from "~/components/settingsNext/places/PlacesView";
 import { AddCard } from "~/components/ui/add-card";
-import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
 import { Page } from "~/components/ui/page";
 import { DevLine } from "~/components/zerops/primitives/DevLine";
 import { MateCard } from "~/components/zerops/primitives/MateCard";
@@ -70,20 +69,6 @@ export function PlacesFlowView({
       onAction={noop}
       rows={placeRowsFixtures[record]}
       soleMate={undefined}
-      // Each place's tiles, one per address its record holds, named by the host's first word.
-      tiles={(row) =>
-        row.kind === "dev" || row.projectId === undefined ? undefined : (
-          <ChangeSiteTiles
-            parts={row.addresses.map(({ host, url }) => ({
-              key: host,
-              name: host.split(/[.-]/u)[0] ?? host,
-              mark: "running",
-              address: { url, host, groupId },
-            }))}
-            place={row.kind}
-          />
-        )
-      }
       when={placeRowsWhen}
     />
   );

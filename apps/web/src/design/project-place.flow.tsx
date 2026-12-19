@@ -3,7 +3,6 @@ import type { ComponentProps } from "react";
 import { PlacePageView } from "~/components/settingsNext/places/PlacePage";
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { Page } from "~/components/ui/page";
-import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
 
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
@@ -35,32 +34,6 @@ export function PlaceFlowView({
       read="known"
       row={row}
       services={answers.services}
-      // Its tiles: a part per service that answers, its first open address, then its others.
-      tiles={
-        row === undefined || row.kind === "dev" || addresses === undefined ? undefined : (
-          <ChangeSiteTiles
-            parts={[...new Set(addresses.open.map(({ service }) => service))].flatMap((service) => {
-              const own = addresses.open.filter((address) => address.service === service);
-              const [first] = own;
-              return first === undefined
-                ? []
-                : [
-                    {
-                      key: service,
-                      name: service,
-                      mark: "running" as const,
-                      address: { url: first.url, host: first.host, groupId: record },
-                      addresses: {
-                        all: own.map(({ url, host }) => ({ url, host })),
-                        projectId: place,
-                      },
-                    },
-                  ];
-            })}
-            place={row.kind}
-          />
-        )
-      }
       vault={{
         line: answers.vault,
         empty: answers.vault === "No values yet",

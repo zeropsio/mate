@@ -1,19 +1,21 @@
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 export const STAGE_MISSING_WORDS = {
-  name: "No Stage",
-  why: "Check the whole release together before it goes live.",
+  name: "Stage",
+  optional: "Optional",
+  why: "Try each release on Stage before it goes live.",
   add: "Add stage",
   adding: "Adding stage…",
 } as const;
 
 /**
  * A project with no Stage, said wherever its release would open on Stage: the project page's
- * places, Production's page, Release in the app bar and the release's sheet. A release is
- * previewed on Stage and nowhere else, so this card stands in Stage's seat with what Stage is for
- * and its one way forward, never a stray button beside another row.
+ * places, the Places page, Production's page, Release in the app bar and the release's sheet.
+ * Stage is optional, so it is one quiet line in Stage's seat, no taller than Production's: a
+ * hollow dot (nothing runs there), its name, that it is optional, and its one way forward at the
+ * line's end, whose tooltip says what Stage is for.
  */
 export function StageMissing({
   onAdd,
@@ -28,18 +30,30 @@ export function StageMissing({
   readonly blocked?: boolean | undefined;
 }) {
   return (
-    <Card data-zerops-stage-missing="" size="sm" variant="slot">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <Text variant="heading">{STAGE_MISSING_WORDS.name}</Text>
-          <Text variant="note">{STAGE_MISSING_WORDS.why}</Text>
-        </span>
-        {onAdd === undefined ? null : (
-          <Button disabled={adding || blocked} onClick={onAdd} size="sm" variant="secondary">
+    <div
+      className="flex min-h-8 min-w-0 items-center gap-x-2 text-body"
+      data-zerops-stage-missing=""
+    >
+      <Badge aria-label={STAGE_MISSING_WORDS.optional} dot hollow tone="neutral" />
+      <span className="shrink-0 font-medium text-foreground">{STAGE_MISSING_WORDS.name}</span>
+      <span aria-hidden="true" className="text-muted-foreground">
+        ·
+      </span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        {STAGE_MISSING_WORDS.optional}
+      </span>
+      {onAdd === undefined ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button disabled={adding || blocked} onClick={onAdd} size="xs" variant="secondary" />
+            }
+          >
             {adding ? STAGE_MISSING_WORDS.adding : STAGE_MISSING_WORDS.add}
-          </Button>
-        )}
-      </div>
-    </Card>
+          </TooltipTrigger>
+          <TooltipPopup>{STAGE_MISSING_WORDS.why}</TooltipPopup>
+        </Tooltip>
+      )}
+    </div>
   );
 }

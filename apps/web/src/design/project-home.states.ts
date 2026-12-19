@@ -10,12 +10,12 @@ export default {
     },
     {
       id: "names-mate",
-      label: "Almanac · no Stage: the next release's row, then the missing Stage's card",
+      label: "Almanac · no Stage: Production, then Stage's quiet line",
       shows: "overview",
     },
     {
       id: "names-mates",
-      label: "Almanac · no Stage, two Mates: one next release row and no Mate's copy",
+      label: "Almanac · no Stage, two Mates: no release row and no Mate's copy",
       shows: "overview",
     },
     {

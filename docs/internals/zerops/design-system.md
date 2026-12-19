@@ -97,9 +97,13 @@ One word for each thing:
   addresses", at most five, then "N more in **Domains and addresses**", the place's page that owns them. A change's
   row holds the parts it changed; those it brings along unchanged wait behind +N under **Unchanged, runs beside
   it**. A tile's tooltip says how its part stands and its address, never what the press does. Draft, Preview, main
-  preview and Stage are never a tile's word.
-  **Next release** is everything merged and not live, previewed on Stage alone; with no Stage, **No Stage** stands
-  in its place with **Add stage**, and no row of the project page's places stands for a release nothing runs: the
+  preview and Stage are never a tile's word. No place's line or header spreads tiles, wherever it stands (the
+  overview card, the project page, the Places page, a place's own page): Production's and Stage's **Sites** and a
+  Mate's **Main preview** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
+  tiles and one row to its full home, **Domains and addresses**.
+  **Next release** is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
+  quiet line no taller than Production's stands in its place (a hollow dot, **Stage · Optional**, **Add stage**,
+  whose tooltip says what Stage is for), and no row of the project page's places stands for a release nothing runs: the
   app bar's **Release** carries it. A Mate's card counts none of its changes; its **Main preview** pop leads to its
   tasks. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it

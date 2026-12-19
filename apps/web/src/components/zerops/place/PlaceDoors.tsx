@@ -1,10 +1,10 @@
 /**
- * The doors at the end of a place's line, wherever it is named: **Vault** (the page's one vault
- * drawer), on Production's and a Stage's line on an overview card and the project page, and at the
- * foot of a Mate's card on its project's page (a Mate's workspace is a place too), where
- * **Main preview** stands before it: the Mate's own running copy of everything merged, explained
- * in its pop (`MateMainPreview`). A place's own addresses are its tiles (`PlaceTiles`), never
- * a door.
+ * The doors at the end of a place's line, wherever it is named, each the same quiet worded button
+ * with its pop under it. Production's and a Stage's: **Sites**, its parts' tiles in its pop
+ * (`PlaceSitesPop`), and **Vault** (the page's one vault drawer). A Mate's, on its card on its
+ * project's page (a Mate's workspace is a place too): **Main preview**, the Mate's own running copy
+ * of everything merged, explained in its pop (`MateMainPreview`), and its Vault. A row never
+ * spreads tiles itself: however many parts and addresses a place has, its door's pop holds them.
  *
  * On a line (`look="line"`) the Vault is quiet and says its word where the line has the room, its
  * icon alone where it has not: the line's box is named `@container/place` by whoever draws it. At
@@ -12,10 +12,13 @@
  * both words.
  */
 import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "../../ui/button";
+import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
+import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
+import { PlaceSitesPop, usePlaceSites } from "./PlaceSites";
 import { MateSites } from "./SitesPopovers";
 
 type Look = "line" | "card";
@@ -26,7 +29,15 @@ export interface MateSitesDoor {
   readonly mateProjectId: string;
 }
 
-export const PLACE_DOOR_WORDS = { main: "Main preview", vault: "Vault" } as const;
+/** Production or a Stage whose parts a door opens, by its HQ environment (its page's key). */
+export interface PlaceSitesDoor {
+  readonly groupId: string;
+  readonly environmentId: string;
+  /** It runs, so no tile means nobody reaches it: its door stays, and its pop adds an address. */
+  readonly addressable?: boolean;
+}
+
+export const PLACE_DOOR_WORDS = { main: "Main preview", sites: "Sites", vault: "Vault" } as const;
 
 /** A door's word: there where the line is wide enough, always at a card's foot. */
 const WORD: Record<Look, string> = {
@@ -42,17 +53,19 @@ const BOX: Record<Look, string> = {
 /**
  * Props: `name` (the place as it is named there: `Production`, or the Mate's name); `sites` (a
  * Mate's `{ groupId, mateProjectId }`: its main preview's door, none where it serves at no
- * address); `vault` (opens the page's drawer on this place; `open` where the caller knows it);
+ * address); `place` (Production's or a Stage's environment: its Sites door); `vault` (opens the page's drawer on this place; `open` where the caller knows it);
  * `look` (default `line`). Draws nothing where the place has neither.
  */
 export function PlaceDoors({
   name,
   sites,
+  place,
   vault,
   look = "line",
 }: {
   readonly name: string;
   readonly sites?: MateSitesDoor | undefined;
+  readonly place?: PlaceSitesDoor | undefined;
   readonly vault?: { readonly onOpen: () => void; readonly open?: boolean } | undefined;
   readonly look?: Look;
 }) {
@@ -95,20 +108,78 @@ export function PlaceDoors({
         <TooltipPopup side="top">{`${PLACE_DOOR_WORDS.vault} · ${name}`}</TooltipPopup>
       </Tooltip>
     );
-  if (mainDoor === null && vaultDoor === null) return null;
+  if (mainDoor === null && place === undefined && vaultDoor === null) return null;
   return (
     <span className={BOX[look]} data-zerops-place-doors="">
       {mainDoor}
+      {place === undefined ? null : <SitesDoor look={look} name={name} place={place} />}
       {vaultDoor}
     </span>
   );
 }
 
+/**
+ * A place's Sites door: drawn once its parts are read and one opens, or it runs and could; its
+ * pop holds them all.
+ */
+function SitesDoor({
+  name,
+  place,
+  look,
+}: {
+  readonly name: string;
+  readonly place: PlaceSitesDoor;
+  readonly look: Look;
+}) {
+  const sites = usePlaceSites(place.groupId, place.environmentId);
+  const [open, setOpen] = useState(false);
+  const leave = () => {
+    setOpen(false);
+  };
+  if ((sites === undefined || sites.changed.length === 0) && place.addressable !== true)
+    return null;
+  const label = `${PLACE_DOOR_WORDS.sites} · ${name}`;
+  return (
+    <Door door="sites" label={label}>
+      {(button) => (
+        <Popover onOpenChange={setOpen} open={open}>
+          <PopoverTrigger render={button}>
+            <GlobeIcon aria-hidden="true" />
+            <span className={WORD[look]}>{PLACE_DOOR_WORDS.sites}</span>
+            <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-70" />
+          </PopoverTrigger>
+          <PopoverPopup
+            align="end"
+            aria-label={label}
+            collisionPadding={8}
+            padding="compact"
+            side="bottom"
+            sideOffset={6}
+          >
+            {/* A site opened beside the chat from its tiles closes it, so the panel shows. */}
+            <LeaveDialogContext value={leave}>
+              <PlaceSitesPop
+                environmentId={place.environmentId}
+                groupId={place.groupId}
+                name={name}
+                onLeave={leave}
+                sites={sites}
+              />
+            </LeaveDialogContext>
+          </PopoverPopup>
+        </Popover>
+      )}
+    </Door>
+  );
+}
+
 /** A door that opens a popover under it, named in a tooltip: the button is both things' trigger. */
 function Door({
+  door = "main",
   label,
   children,
 }: {
+  readonly door?: "main" | "sites";
   readonly label: string;
   readonly children: (button: React.ReactElement) => ReactNode;
 }) {
@@ -117,7 +188,7 @@ function Door({
       {children(
         <TooltipTrigger
           render={
-            <Button aria-label={label} data-zerops-place-door="main" size="sm" variant="ghost" />
+            <Button aria-label={label} data-zerops-place-door={door} size="sm" variant="ghost" />
           }
         />,
       )}

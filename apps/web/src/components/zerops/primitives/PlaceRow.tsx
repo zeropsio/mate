@@ -19,8 +19,8 @@ import { PlatformLink } from "./PlatformLink";
 
 /**
  * One place (Production, a Stage, Dev) in one grammar, the same on Overview and on Places: its
- * name, then "state · version · when · why", its cause in red, its tiles (or, outside
- * Mate, its first address and `+N more` to its page). Its name and the whole row open its page (`door`); its one action stands
+ * name, then "state · version · when · why", its cause in red, its Sites door at its end (or,
+ * outside Mate, its first address and `+N more` to its page). Its name and the whole row open its page (`door`); its one action stands
  * on the row, pressable only where HQ offers it. It draws its answer (`placeRows`) and decides
  * nothing.
  */
@@ -32,7 +32,7 @@ export function PlaceRow({
   mateProjectId,
   onAction,
   line,
-  tiles,
+  sites,
   when,
   children,
 }: {
@@ -49,10 +49,10 @@ export function PlaceRow({
   /** Dev's line, which its own answer says. */
   readonly line?: ReactNode;
   /**
-   * Its tiles (`PlaceTiles`), where its project is read: they stand for its addresses, which are
-   * listed by host only where no project is (a Production outside Mate).
+   * Its Sites door (`PlaceDoors`), where its project is read: its pop holds its addresses, which
+   * are listed by host only where no project is (a Production outside Mate).
    */
-  readonly tiles?: ReactNode;
+  readonly sites?: ReactNode;
   /** The row's moment on the person's clock. */
   readonly when: (at: string | undefined) => string | undefined;
   readonly children?: ReactNode;
@@ -92,16 +92,20 @@ export function PlaceRow({
     <div className="relative min-w-0" data-place-row={row.kind}>
       <Row
         control={
-          action === undefined || onAction === undefined ? undefined : (
-            <Button
-              className="relative z-10"
-              disabled={!action.offered}
-              onClick={() => onAction(action)}
-              size="sm"
-              variant="secondary"
-            >
-              {action.label}
-            </Button>
+          sites === undefined && (action === undefined || onAction === undefined) ? undefined : (
+            <span className="relative z-10 flex items-center gap-2">
+              {sites}
+              {action === undefined || onAction === undefined ? null : (
+                <Button
+                  disabled={!action.offered}
+                  onClick={() => onAction(action)}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {action.label}
+                </Button>
+              )}
+            </span>
           )
         }
         controlStays
@@ -137,9 +141,7 @@ export function PlaceRow({
               </Text>
             )}
             {row.git === undefined ? null : <span className="min-w-0">{row.git.line}</span>}
-            {tiles !== undefined ? (
-              <span className="relative z-10 flex min-w-0">{tiles}</span>
-            ) : row.addresses.length === 0 ? null : (
+            {sites !== undefined || row.addresses.length === 0 ? null : (
               <span className="relative z-10 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 {row.addresses.map((address) => (
                   <AddressLink

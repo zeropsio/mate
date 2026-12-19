@@ -12,7 +12,7 @@ import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork";
 import { DevLine } from "~/components/zerops/primitives/DevLine";
-import { PlaceTiles } from "~/components/zerops/place/PlaceTiles";
+import { PlaceDoors } from "~/components/zerops/place/PlaceDoors";
 import { StageMissing } from "~/components/zerops/place/StageMissing";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useFrontDoorAsk } from "~/zerops/frontDoorAsk";
@@ -148,9 +148,9 @@ function PlacesCards({
       onAction={onAction}
       rows={rows}
       soleMate={undefined}
-      tiles={(row) =>
+      sites={(row) =>
         row.kind === "dev" || row.projectId === undefined ? undefined : (
-          <PlaceTiles environmentId={row.id} groupId={groupId} />
+          <PlaceDoors name={row.name} place={{ groupId, environmentId: row.id }} />
         )
       }
       when={when}

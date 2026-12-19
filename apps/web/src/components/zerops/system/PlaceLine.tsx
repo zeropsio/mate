@@ -27,11 +27,12 @@ type PlaceLineDensity = "compact" | "row" | "header";
 /**
  * Props: `line` (one of `placeLines(…)` / `useApplicationPlaces(groupId).places`); `groupId` (its
  * project: with it, and the line's `projectId`, its name opens `/group/$groupId/$projectId`);
- * `density` (default `compact`); `tiles` (`row` and `compact`: its tiles (`PlaceTiles`), on a row
- * led by a fix where it is not well, on a card its front door alone: the line then prints no
- * address, which its tiles open — an address is said once; a row's take the line under its words
- * on a phone); `trailing` (`row` only: something at the line's
- * end before its chevron — its Vault (`PlaceDoors`) — which then stands outside the line's press);
+ * `density` (default `compact`); `tiles` (`row`: a fix where it is not well, or a release's
+ * progress, taking the line under its words on a phone; the line then prints no address); `sited`
+ * (its doors' **Sites** opens its addresses, so the line prints none: an address is said once);
+ * `trailing` (`row` only:
+ * something at the line's end before its chevron — its doors (`PlaceDoors`) — which then stands
+ * outside the line's press);
  * `says` (`row` only: what a calm place holds, in the project page's words — Live and its version
  * on Production, the next release on Stage — in place of its version and facts).
  */
@@ -40,6 +41,7 @@ export function PlaceLine({
   groupId,
   density = "compact",
   tiles,
+  sited = false,
   trailing,
   says,
 }: {
@@ -47,6 +49,7 @@ export function PlaceLine({
   readonly groupId?: string | undefined;
   readonly density?: PlaceLineDensity;
   readonly tiles?: ReactNode;
+  readonly sited?: boolean;
   readonly trailing?: ReactNode;
   readonly says?: ReactNode;
 }) {
@@ -56,7 +59,9 @@ export function PlaceLine({
   // reads whole, where the address would cut both. The place's page still carries it.
   const drawsTiles = tiles !== undefined && tiles !== null;
   const address =
-    drawsTiles || (density === "compact" && view.pill !== undefined) ? undefined : view.address;
+    drawsTiles || sited || (density === "compact" && view.pill !== undefined)
+      ? undefined
+      : view.address;
   // The address press says where it leads, its host cut or folded away as it may be.
   const opensAt = (host: string) => `Open ${view.title} at ${host}`;
   const projectId = line.projectId;

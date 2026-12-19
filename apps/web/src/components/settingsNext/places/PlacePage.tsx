@@ -29,7 +29,6 @@ import { Version } from "~/components/ui/version";
 import { AddressLink } from "~/components/zerops/addresses/AddressLink";
 import { DnsRecords } from "~/components/zerops/addresses/DnsRecords";
 import { domainFaceWords } from "~/components/zerops/addresses/addresses.logic";
-import { PlaceTiles } from "~/components/zerops/place/PlaceTiles";
 import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
@@ -128,11 +127,6 @@ function PlaceFacts({
       platformHref={projectId === undefined ? undefined : zeropsProjectUrl(projectId)}
       read={read}
       row={row}
-      tiles={
-        projectId === undefined || row === undefined || row.kind === "dev" ? undefined : (
-          <PlaceTiles environmentId={row.id} groupId={groupId} />
-        )
-      }
       services={
         resources === undefined
           ? undefined
@@ -189,7 +183,6 @@ export function PlacePageView({
   addressesLink,
   services,
   vault,
-  tiles,
   when,
   work,
 }: {
@@ -198,8 +191,6 @@ export function PlacePageView({
   readonly row: PlaceRowRead | undefined;
   /** Its project on Zerops; none on a Git Stage or a place outside Mate. */
   readonly platformHref: string | undefined;
-  /** Its tiles (`PlaceTiles`), beside its name: the parts people open there. */
-  readonly tiles?: ReactNode;
   readonly addresses: PlaceAddresses | undefined;
   /** Opens the Addresses sub-page, where the reader's role reads the project. */
   readonly addressesLink: ReactElement | undefined;
@@ -240,11 +231,6 @@ export function PlacePageView({
             {row.name}
           </Text>
           {row.state === undefined ? null : <StatePill state={row.state} />}
-          {tiles === undefined ? null : (
-            <span className="flex min-w-0" data-place-tiles="">
-              {tiles}
-            </span>
-          )}
           {platformHref === undefined ? null : (
             <span className="ms-auto flex shrink-0 items-center">
               <PlatformLink href={platformHref} />

@@ -49,7 +49,6 @@ import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCa
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { PlaceTiles } from "../place/PlaceTiles";
 import type { NextReleaseSummed } from "../place/useNextReleaseSummary";
 import { StageMissing } from "../place/StageMissing";
 import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
@@ -275,13 +274,13 @@ export function ProjectPageBody<T>({
 /**
  * One card, Production and stage, the same for a project not live yet and a live one, so the page
  * keeps its shape from the first press to live: one row per place, production first, its line
- * (which opens it) saying how it stands and what it runs, its tiles, then its Vault; on a place
- * that is not well the person's Mate to ask before its tiles; under production a release on its
+ * (which opens it) saying how it stands and what it runs, then its doors, Sites and Vault; on a
+ * place that is not well the person's Mate to ask before its doors; under production a release on its
  * way or refused, whoever started it. No change's title stands here: a release says how many
  * changes and who made them, and its sheet lists them. Production not live yet, or under a Put it
  * live, is its one row with its one slot (`ProductionRow`); said to run outside Mate, its quiet
- * line with *Change* in that slot. Every row is a place: with no Stage, the missing Stage is its
- * card (`StageMissing`) and no row stands for a release nothing runs; a half-made place offers
+ * line with *Change* in that slot. Every row is a place: with no Stage, the missing Stage is one
+ * quiet line (`StageMissing`) and no row stands for a release nothing runs; a half-made place offers
  * *Finish setup*. Until HQ has told which environments exist, the places are the group's own lines, their
  * room held while none is read, so Mates and Changes never move down.
  */
@@ -369,37 +368,34 @@ function ProjectPlaces<T>({
         {view.verb}
       </Button>
     );
+  /** A place row's verb before its doors: its fix where it is not well, or the release's progress. */
+  const placeVerb = (line: PlaceLineData) => fixVerb(line) ?? progressVerb(line);
+  /** A place HQ has told, that is no Git place and has something deployed, has Sites. */
+  const sited = (line: PlaceLineData, environmentId: string | undefined) =>
+    environmentId !== undefined && line.git === undefined && line.nothingDeployed !== true;
   /**
-   * A place row's tiles (`PlaceTiles`), led by its fix where it is not well or the release on its
-   * way's progress: by its HQ environment (`environmentId`). A place HQ has not told, a Git
-   * place, and one nothing is deployed to, has none.
+   * A place row's doors at its end: its Sites, by its HQ environment (`environmentId`), where it
+   * has them (`sited`), and its Vault.
    */
-  const placeTiles = (line: PlaceLineData, environmentId: string | undefined) => {
-    const fix = fixVerb(line) ?? progressVerb(line);
-    const tiles =
-      environmentId === undefined ||
-      line.git !== undefined ||
-      line.nothingDeployed === true ? null : (
-        <PlaceTiles
-          addressable={line.dot === "running" && line.addresses.length === 0}
-          environmentId={environmentId}
-          groupId={groupId}
-        />
-      );
-    if (fix === undefined && tiles === null) return undefined;
-    return (
-      <>
-        {fix}
-        {tiles}
-      </>
-    );
-  };
-  /** A place row's door at its end: its Vault. */
-  const placeVault = (line: PlaceLineData) => {
+  const placeDoors = (line: PlaceLineData, environmentId: string | undefined) => {
     const open = props.openPlaceVault;
     const vault = open === undefined ? undefined : placeVaultOf(line);
-    return vault === undefined || open === undefined ? undefined : (
-      <PlaceDoors name={placeLabel(line)} vault={{ onOpen: () => open(vault) }} />
+    const place =
+      environmentId === undefined || !sited(line, environmentId)
+        ? undefined
+        : {
+            groupId,
+            environmentId,
+            addressable: line.dot === "running" && line.addresses.length === 0,
+          };
+    return vault === undefined && place === undefined ? undefined : (
+      <PlaceDoors
+        name={placeLabel(line)}
+        place={place}
+        vault={
+          vault === undefined || open === undefined ? undefined : { onOpen: () => open(vault) }
+        }
+      />
     );
   };
   const productionLine = lines.find(({ kind }) => kind === "production");
@@ -570,8 +566,9 @@ function ProjectPlaces<T>({
             groupId={groupId}
             line={{ ...line, projectId: environment.id }}
             says={placeSays(line, projectId)}
-            tiles={placeTiles(line, environment.id)}
-            trailing={placeVault(line)}
+            sited={sited(line, environment.id)}
+            tiles={placeVerb(line)}
+            trailing={placeDoors(line, environment.id)}
           />
         )}
         {notice !== null ? null : environment.tier === "production" ? (
@@ -606,9 +603,9 @@ function ProjectPlaces<T>({
                   groupId={groupId}
                   line={line}
                   says={placeSays(line, line.projectId)}
-                  // HQ has not told its environments yet: no tile until it does.
-                  tiles={placeTiles(line, undefined)}
-                  trailing={placeVault(line)}
+                  // HQ has not told its environments yet: no Sites until it does.
+                  tiles={placeVerb(line)}
+                  trailing={placeDoors(line, undefined)}
                 />
                 {line.kind === "production" ? productionTail(line, undefined) : null}
               </PlaceCard>

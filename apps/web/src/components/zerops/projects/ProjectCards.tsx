@@ -59,7 +59,6 @@ import { ComingMateRow } from "../system/MateRow";
 import { PlaceLine } from "../system/PlaceLine";
 import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { PlaceTiles } from "../place/PlaceTiles";
 import { SectionAction } from "../system/SectionAction";
 import { useProductionSlot } from "~/zerops/putLive";
 import { productionRowsOf } from "~/zerops/putLive.logic";
@@ -953,8 +952,9 @@ function ProjectCard<T>({
 }
 
 /**
- * A place's line on its card, ending in its front door's tile (`PlaceTiles`) where its project
- * answers, then its Vault door where it has one (`placeVaultOf`).
+ * A place's line on its card, then its doors (`PlaceDoors`): its **Sites**, whose pop holds every
+ * part's tile, where its project answers, and its Vault where it has one (`placeVaultOf`). The
+ * line prints no address where its Sites door opens them.
  */
 function CardPlace({
   line,
@@ -965,25 +965,32 @@ function CardPlace({
   readonly groupId: string;
   readonly onVault: ((place: PlaceVault) => void) | undefined;
 }) {
-  const tiles =
-    line.projectId === undefined ||
-    line.git !== undefined ||
-    line.nothingDeployed === true ? undefined : (
-      // A card's line is keyed by HQ's environment (`stagePlaceLine`), as its tiles are.
-      <PlaceTiles environmentId={line.projectId} front groupId={groupId} />
-    );
+  const sited =
+    line.projectId !== undefined && line.git === undefined && line.nothingDeployed !== true;
+  // A card's line is keyed by HQ's environment (`stagePlaceLine`), as its sites are.
+  const place =
+    !sited || line.projectId === undefined
+      ? undefined
+      : {
+          groupId,
+          environmentId: line.projectId,
+          addressable: line.dot === "running" && line.addresses.length === 0,
+        };
   const vault = onVault === undefined ? undefined : placeVaultOf(line);
-  if (vault === undefined)
-    return <PlaceLine density="compact" groupId={groupId} line={line} tiles={tiles} />;
   return (
     // The line's box is the measure of its doors' words: a card's is too narrow for them.
     <div className="@container/place flex min-w-0 items-center gap-1">
       <div className="min-w-0 flex-1">
-        <PlaceLine density="compact" groupId={groupId} line={line} tiles={tiles} />
+        <PlaceLine density="compact" groupId={groupId} line={line} sited={sited} />
       </div>
       <PlaceDoors
         name={placeLabel(line)}
-        vault={onVault === undefined ? undefined : { onOpen: () => onVault(vault) }}
+        place={place}
+        vault={
+          vault === undefined || onVault === undefined
+            ? undefined
+            : { onOpen: () => onVault(vault) }
+        }
       />
     </div>
   );
