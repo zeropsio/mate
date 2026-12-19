@@ -1249,6 +1249,35 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | for (const waiting of pendingOffers.values()) Deferred.doneUnsafe(waiting, closed); → for (const waiting of []) Deferred.doneUnsafe(waiting, closed);
+it.effect(
+  "AD-ASKEND: A comparison asked on a socket HQ then ends as planned is answered with the socket's end, never left waiting for an answer the next socket cannot carry",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("v9");
+      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
+      yield* settle;
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+
+      let answered: string | undefined;
+      const asking = yield* Effect.forkChild(
+        Effect.exit(
+          link.compare({ appId: "app", repo: "repo", base: "a".repeat(40), head: "b".repeat(40) }),
+        ).pipe(Effect.tap((exit) => Effect.sync(() => (answered = exit._tag)))),
+      );
+      yield* settle;
+      expect(fixture.sent.some(({ request }) => request.type === "compare")).toBe(true);
+      yield* fixture.endSegment;
+      yield* settle;
+      expect(answered).toBe("Failure");
+      yield* Fiber.interrupt(asking);
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 /** A random source whose every draw is `draw`, so a case picks the supervisor's retry jitter. */
 const drawing = (draw: number): Random.Random => ({
   nextDoubleUnsafe: () => draw,

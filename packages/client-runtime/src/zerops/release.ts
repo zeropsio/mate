@@ -268,6 +268,8 @@ export type ReleaseGate =
       readonly reason: string;
       /** Set where HQ's own rule said no — not where it could not be asked. */
       readonly refusedBy?: "hq";
+      /** Under {@link RELEASE_CHECKING}: the input the release is still read from, in words. */
+      readonly waitingOn?: string;
     };
 
 /** Nothing is on `main` to release — a group whose Mates have landed nothing. */

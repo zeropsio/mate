@@ -127,6 +127,19 @@ export function useReleaseServicePlan(
     required,
     /** Whether HQ is asked at all: no version to review under asks nothing. */
     asked: owner !== null,
+    /** What a review not asked waits on, in words: the input its request still lacks. */
+    waitingOn:
+      !required || owner !== null
+        ? undefined
+        : offer.groupHead === undefined
+          ? "the head of main HQ offers"
+          : candidate == null
+            ? "HQ's release candidate"
+            : tag === undefined
+              ? "a version to release under"
+              : offer.entries.length === 0
+                ? "the parts production deploys"
+                : undefined,
     /** The review asked, by its owner (its whole request); `null` where nothing is asked. */
     owner,
     view: shown,

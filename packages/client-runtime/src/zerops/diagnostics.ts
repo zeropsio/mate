@@ -168,6 +168,8 @@ export type MateDiagnosticEvent =
   | { readonly kind: "thread-content"; readonly environmentId: string; readonly threadId: string }
   /** The first open pull request a group's flow showed. */
   | { readonly kind: "flow-pr-row"; readonly groupId: string }
+  /** A release sheet waiting, and on what (`useReleaseSheet`). */
+  | { readonly kind: "release-waiting"; readonly groupId: string; readonly waitingOn: string }
   /** A row the platform sent malformed, dropped alone; the rest of its read stands. */
   | { readonly kind: "dropped-row"; readonly message: string };
 

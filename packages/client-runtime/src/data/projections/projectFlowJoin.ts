@@ -27,6 +27,8 @@ import {
   type GroupEnvironmentRowInput,
   type MovedCommits,
   type ProductionRun,
+  WAITING_ON_COMPARISON,
+  WAITING_ON_PRODUCTION,
   type ReleaseGate,
   type ReleaseComparison,
   type ReleaseEntry,
@@ -260,7 +262,14 @@ export interface ReleasePlan extends CompareReads {
 }
 
 /** What goes live while nothing has been asked of HQ: what production runs is not known yet. */
-export const NOT_COMPARED: MovedCommits = { state: "reading" };
+export const NOT_COMPARED: MovedCommits = { state: "reading", waitingOn: WAITING_ON_COMPARISON };
+/** What goes live while what production runs is not read: nothing can be asked of HQ yet. */
+export const PRODUCTION_UNREAD: MovedCommits = {
+  state: "reading",
+  waitingOn: WAITING_ON_PRODUCTION,
+};
+/** What a release waits on while HQ has not said what it offers. */
+const WAITING_ON_OFFER = "HQ's offer of this release";
 const NOT_ASKED: ReleaseLive = { moved: undefined, untold: [], runs: undefined };
 
 /** What a flow's key says of what goes live: the commits each comparison moves, or its state. */
@@ -571,12 +580,25 @@ function projectFlow(
     navigation === undefined
       ? { allowed: false, reason: "Release offer is unknown." }
       : navigation === null
-        ? { allowed: false, reason: "Checking what can be released…" }
+        ? { allowed: false, reason: "Checking what can be released…", waitingOn: WAITING_ON_OFFER }
         : permission?.allowed === false
           ? permission
           : navigation.gate.allow
             ? { allowed: true }
             : { allowed: false, reason: releaseOfferWords(navigation) ?? "" };
+  // What a release still read waits on, named on the sheet instead of a bare wait.
+  const waitingOn =
+    records === undefined
+      ? "the merged changes' records"
+      : repos === undefined
+        ? "the application's repositories"
+        : read === undefined
+          ? "production's setup in the recipe"
+          : live.moved?.state === "reading"
+            ? (live.moved.waitingOn ?? WAITING_ON_COMPARISON)
+            : gitTarget && delivery === undefined
+              ? "the Git target's standing"
+              : WAITING_ON_OFFER;
   const gate: ReleaseGate =
     gitTarget && !ownerGate.allowed
       ? ownerGate
@@ -587,7 +609,7 @@ function projectFlow(
               live.moved?.state === "reading" ||
               (gitTarget &&
                 (delivery === undefined || navigation == null || navigation.head === null)))
-          ? { allowed: false, reason: "Checking what can be released…" }
+          ? { allowed: false, reason: "Checking what can be released…", waitingOn }
           : offered.review && live.moved?.state === "failed"
             ? {
                 allowed: false,

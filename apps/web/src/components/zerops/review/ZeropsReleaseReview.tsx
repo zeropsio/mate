@@ -36,6 +36,7 @@ import {
   RELEASE_READING,
   RELEASE_READING_LATE,
   RELEASE_READING_WORKING,
+  releaseReadingWords,
   type ReleaseGate,
   type ReleaseOutcome,
   type ReleaseReplaces,
@@ -388,6 +389,8 @@ export interface ReleaseReviewViewProps {
   readonly servicePlanPending?: boolean | undefined;
   /** How long that read has been waited for, as the person saw it wait; just begun where unsaid. */
   readonly servicePlanWait?: ReleaseSheetPlanWait | undefined;
+  /** The input the release still waits on, in words; named while its wait has just begun. */
+  readonly waitingOn?: string | undefined;
   readonly servicePlanFailure?: string | undefined;
   readonly servicePlanProblems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
   readonly onRetryServicePlan?: () => void;
@@ -816,20 +819,23 @@ const REVIEW_AGAIN = "Review again";
 function PlanWait({
   wait,
   onAgain,
+  waitingOn,
 }: {
   readonly wait: ReleaseSheetPlanWait;
   readonly onAgain: (() => void) | undefined;
+  readonly waitingOn?: string | undefined;
 }) {
   return (
     <Text
       aria-live="polite"
       className="inline-flex min-w-0 items-center gap-1.5"
       data-release-plan-state={wait}
+      data-release-waiting-on={waitingOn}
       render={<span />}
       variant="remark"
     >
       <Spinner aria-hidden="true" size="xs" tone="muted" />
-      {WAIT_WORDS[wait]}
+      {wait === "started" ? releaseReadingWords(waitingOn) : WAIT_WORDS[wait]}
       {wait === "late" && onAgain !== undefined ? (
         <InlineButton data-release-plan-again="" onClick={onAgain}>
           {TRY_AGAIN}
@@ -1681,7 +1687,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       }
       beside={
         planWait !== undefined ? (
-          <PlanWait onAgain={props.onRetryServicePlan} wait={planWait} />
+          <PlanWait
+            onAgain={props.onRetryServicePlan}
+            wait={planWait}
+            waitingOn={props.waitingOn}
+          />
         ) : lacking.length > 0 ? (
           // What the held press waits on, beside it: the rows over it are where it is done.
           <Text render={<span />} variant="remark">

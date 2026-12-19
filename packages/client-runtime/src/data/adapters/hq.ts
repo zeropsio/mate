@@ -1086,12 +1086,6 @@ export function hqNavigationLink(options: {
         Effect.sync(() => {
           stopListening();
           if (wakeAttempt === wake) wakeAttempt = null;
-          for (const waiting of pendingOffers.values())
-            Deferred.doneUnsafe(
-              waiting,
-              Effect.fail({ outcome: "transient", message: "HQ's stream closed." }),
-            );
-          pendingOffers.clear();
         }),
       );
 
@@ -1122,6 +1116,14 @@ export function hqNavigationLink(options: {
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
                 open = null;
+                // An ask's answer comes on the socket that carried it: once it ends, as planned
+                // or not, none will, and the asker reads its fault and may ask on the next.
+                const closed = Effect.fail<StreamFault>({
+                  outcome: "transient",
+                  message: "HQ's stream closed.",
+                });
+                for (const waiting of pendingOffers.values()) Deferred.doneUnsafe(waiting, closed);
+                pendingOffers.clear();
               }),
             );
             if (first) yield* signal(key, ON_THE_SOCKET);

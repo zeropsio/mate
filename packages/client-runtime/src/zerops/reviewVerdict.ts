@@ -272,6 +272,12 @@ export const RELEASE_READING = "Reading what production needs…";
 export const RELEASE_READING_WORKING = "Reading each repository and production's services…";
 /** Past the read's own deadline, while it is asked again: beside the way to ask now. */
 export const RELEASE_READING_LATE = "This is taking longer than usual.";
+/** {@link RELEASE_READING} naming the input it waits on, where one is known. */
+export function releaseReadingWords(waitingOn: string | undefined): string {
+  return waitingOn === undefined
+    ? RELEASE_READING
+    : `${RELEASE_READING.replace(/…$/u, "")}: waiting on ${waitingOn}…`;
+}
 /** Past this, a release on its way says it takes longer than usual (`releaseOutcomeOf`). */
 export const RELEASE_ESTIMATE_MS = 2 * 60_000;
 
@@ -551,7 +557,7 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
         state: "release-blocked",
         tone: "busy",
         title,
-        why: RELEASE_READING,
+        why: releaseReadingWords(input.gate.waitingOn),
         fix: undefined,
       },
       consequence: RELEASE_TAKES,

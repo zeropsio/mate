@@ -845,6 +845,10 @@ const RELEASE_SHEETS = [
     props: { over: { servicePlanPending: true } },
   },
   {
+    id: "release-reading-waiting-on",
+    props: { over: { servicePlanPending: true, waitingOn: "HQ's release candidate" } },
+  },
+  {
     id: "release-reading-working",
     props: { over: { servicePlanPending: true, servicePlanWait: "working" } },
   },

@@ -75,6 +75,7 @@ import type { WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle
 import { boardCount } from "@t3tools/client-runtime/zerops/mateBar";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -809,6 +810,9 @@ export function useReleaseSheetData({
             planPending && reviewedRequest.refused === UNREVIEWED_CANDIDATE
               ? RELEASE_CHECKING
               : reviewedRequest.refused,
+          ...(planPending && reviewedRequest.refused === UNREVIEWED_CANDIDATE
+            ? { waitingOn: plan.waitingOn ?? "HQ's review of the release" }
+            : {}),
         }
       : planFailure !== undefined
         ? { allowed: false as const, reason: planFailure }
@@ -893,6 +897,22 @@ export function useReleaseSheetData({
 
   // Whether it may release now: the one answer its slide is drawn by and `release` acts on. What
   // goes out still read (the candidate's review, HQ's plan, the vault) is a wait, never a refusal.
+  // What the release still waits on, said on the sheet and kept in the tab's diagnostics, so a
+  // wait that never ends names its input.
+  const waitingOn =
+    outcome.kind !== "offered"
+      ? undefined
+      : !releaseGate.allowed
+        ? releaseGate.reason === RELEASE_CHECKING
+          ? releaseGate.waitingOn
+          : undefined
+        : planPending || (plan.required && reviewedPlan === undefined && planFailure === undefined)
+          ? plan.waitingOn
+          : undefined;
+  useEffect(() => {
+    if (waitingOn !== undefined)
+      mateDiagnostics.record({ kind: "release-waiting", groupId: flow.groupId, waitingOn });
+  }, [flow.groupId, waitingOn]);
   const releasePress = releasePressState({
     running: press.kind === "running",
     reading:
@@ -1047,6 +1067,7 @@ export function useReleaseSheetData({
     servicePlan: shownPlan,
     servicePlanPending: planPending,
     servicePlanWait: planWait === "expired" ? undefined : planWait,
+    waitingOn,
     problems: flow.release.problems,
     servicePlanFailure: planFailure,
     servicePlanProblems:

@@ -301,7 +301,16 @@ export interface Moved {
 export type MovedCommits =
   | { readonly state: "known"; readonly moved: ReadonlyArray<Moved> }
   | { readonly state: "failed"; readonly reason: string }
-  | { readonly state: "reading" };
+  | {
+      readonly state: "reading";
+      /** What it waits on, in words the release sheet says (`releaseReadingWords`). */
+      readonly waitingOn?: string;
+    };
+
+/** What a comparison not answered yet waits on. */
+export const WAITING_ON_COMPARISON = "HQ's comparison of production with main";
+/** What a release waits on while what production runs is not read. */
+export const WAITING_ON_PRODUCTION = "the versions production runs";
 
 /** `answer` where it compares the read's own pair of commits; HQ names both in every answer. */
 function answerTo(
@@ -351,7 +360,9 @@ export function movedCommits(input: {
       truncated: answer.truncated,
     });
   }
-  return reading ? { state: "reading" } : { state: "known", moved };
+  return reading
+    ? { state: "reading", waitingOn: WAITING_ON_COMPARISON }
+    : { state: "known", moved };
 }
 
 /**

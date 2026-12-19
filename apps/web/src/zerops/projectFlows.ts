@@ -60,6 +60,7 @@ import {
   groupChangesOf,
   HQ_CHANGES_UNANSWERED,
   NOT_COMPARED,
+  PRODUCTION_UNREAD,
   NOT_READ_INVENTORY,
   type GroupChanges,
   type ReleaseLive,
@@ -654,7 +655,8 @@ export function useProjectFlows(
               {
                 live: {
                   ...(live.get(id) ?? {
-                    moved: compare ? NOT_COMPARED : undefined,
+                    // No plan of its release: what production runs is not read yet.
+                    moved: compare ? PRODUCTION_UNREAD : undefined,
                     untold: [],
                     runs: undefined,
                   }),
