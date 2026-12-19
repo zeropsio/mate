@@ -15,7 +15,6 @@ import {
   type FlowPullRequest,
   type GroupFlowComing,
   type GroupFlowInput,
-  type GroupFlowPreview,
   type GroupFlowStop,
   type GroupFlowStopState,
   type GroupRowTone,
@@ -498,14 +497,13 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
 }
 
 /**
- * A Mate row's parts (`mateParts`, the reader the Sites lists and the Browser page share) and its
- * stage addresses among them, one per part with a public stage, by its real hostname. Its leases are
- * not read here: a pool part's stage is what the row offers.
+ * A Mate row's parts (`mateParts`, the reader the Sites lists and the Browser page share). Its
+ * leases are not read here: a pool part's stage is what the row offers.
  */
 function mateRowParts(
   member: GroupMemberFacts,
   tier: string | undefined,
-): { readonly parts: ReadonlyArray<MatePart>; readonly previews: ReadonlyArray<GroupFlowPreview> } {
+): { readonly parts: ReadonlyArray<MatePart> } {
   const { parts } = mateParts({
     services: member.hostnames.map((hostname) => ({ hostname })),
     routes: member.routes,
@@ -513,14 +511,7 @@ function mateRowParts(
     pools: member.pools,
     tier,
   });
-  return {
-    parts,
-    previews: parts.flatMap((part) =>
-      part.preview?.url === undefined
-        ? []
-        : [{ service: part.preview.service, url: part.preview.url }],
-    ),
-  };
+  return { parts };
 }
 
 /**

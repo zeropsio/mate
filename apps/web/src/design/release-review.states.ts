@@ -117,6 +117,19 @@ export default {
     },
     { id: "release-many", label: "Release · more than six changes" },
     { id: "release-first", label: "The first release" },
+    { id: "release-no-stage", label: "Next release · no Stage: nowhere to look at it, Add stage" },
+    {
+      id: "release-stage-failed",
+      label: "Next release · Stage didn't deploy it: its words and Ask Juno to fix it",
+    },
+    {
+      id: "release-many-mates",
+      label: "Next release · 15 changes from 10 Mates, long titles, 12 parts on Stage",
+    },
+    {
+      id: "release-zerops-address",
+      label: "Next release · production has no own domain: it opens at its Zerops address",
+    },
     { id: "release-version", label: "The person's version, with the code's declaration" },
     { id: "release-version-invalid", label: "A version that already exists" },
     { id: "release-pressed", label: "Release · pressed, HQ has not answered" },

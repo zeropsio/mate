@@ -27,37 +27,36 @@ type PlaceLineDensity = "compact" | "row" | "header";
 /**
  * Props: `line` (one of `placeLines(…)` / `useApplicationPlaces(groupId).places`); `groupId` (its
  * project: with it, and the line's `projectId`, its name opens `/group/$groupId/$projectId`);
- * `density` (default `compact`); `trailing` (`row` only: something at the line's end before its
- * chevron — *Add stage* on a missing stage, a place's Sites and Vault (`PlaceDoors`) — which then
- * stands outside the line's press); `sites` (its Sites door stands at its end, the caller's: the
- * line then prints no address, which is the door's to open — an address is said once); `says`
- * (`row` only: what a calm place holds, in the project page's words — Live and its version on
- * Production, the next release on Stage — in place of its version and facts); `onName` (its name
- * is a press of its own, where the line opens no page: the next release's door to its sheet).
+ * `density` (default `compact`); `tiles` (`row` and `compact`: its tiles (`PlaceTiles`), on a row
+ * led by a fix where it is not well, on a card its front door alone: the line then prints no
+ * address, which its tiles open — an address is said once; a row's take the line under its words
+ * on a phone); `trailing` (`row` only: something at the line's
+ * end before its chevron — its Vault (`PlaceDoors`) — which then stands outside the line's press);
+ * `says` (`row` only: what a calm place holds, in the project page's words — Live and its version
+ * on Production, the next release on Stage — in place of its version and facts).
  */
 export function PlaceLine({
   line,
   groupId,
   density = "compact",
+  tiles,
   trailing,
-  sites = false,
   says,
-  onName,
 }: {
   readonly line: PlaceLineData;
   readonly groupId?: string | undefined;
   readonly density?: PlaceLineDensity;
+  readonly tiles?: ReactNode;
   readonly trailing?: ReactNode;
-  readonly sites?: boolean;
   readonly says?: ReactNode;
-  readonly onName?: ((from: HTMLElement) => void) | undefined;
 }) {
   const view = placeLineView(line);
   const { facts } = view;
   // A compact line that is not calm gives its address's room to why: "Down · app and db failed"
   // reads whole, where the address would cut both. The place's page still carries it.
+  const drawsTiles = tiles !== undefined && tiles !== null;
   const address =
-    sites || (density === "compact" && view.pill !== undefined) ? undefined : view.address;
+    drawsTiles || (density === "compact" && view.pill !== undefined) ? undefined : view.address;
   // The address press says where it leads, its host cut or folded away as it may be.
   const opensAt = (host: string) => `Open ${view.title} at ${host}`;
   const projectId = line.projectId;
@@ -81,16 +80,6 @@ export function PlaceLine({
     >
       {view.title}
     </Link>
-  ) : onName !== undefined ? (
-    <InlineButton
-      data-zerops-place-name=""
-      onClick={(event) => {
-        onName(event.currentTarget);
-      }}
-      tone="plain"
-    >
-      {view.title}
-    </InlineButton>
   ) : (
     <span className="shrink-0 font-medium text-foreground" data-zerops-place-name="">
       {view.title}
@@ -209,19 +198,18 @@ export function PlaceLine({
         {dot}
         {name}
         <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">{words}</span>
-        {trailing === undefined || trailing === null ? null : (
+        {drawsTiles ? (
+          // Where the line is narrow its tiles (and a fix before them) take a line of their own
+          // under its words, indented past the dot: how it stands and what it runs read whole.
           <span
-            className={cn(
-              "relative z-10 flex shrink-0 items-center",
-              // A place that is not well ends in a verb (*Ask Juno to fix it*) beside its doors: where
-              // the line is narrow they take a line of their own under its words, indented past the
-              // dot, so the pill is cut at the edge instead of running under them.
-              line.trouble &&
-                "@max-md/place:order-last @max-md/place:basis-full @max-md/place:ps-4",
-            )}
+            className="relative z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 @max-md/place:order-last @max-md/place:basis-full @max-md/place:justify-start @max-md/place:ps-4"
+            data-zerops-place-tiles=""
           >
-            {trailing}
+            {tiles}
           </span>
+        ) : null}
+        {trailing === undefined || trailing === null ? null : (
+          <span className="relative z-10 flex shrink-0 items-center">{trailing}</span>
         )}
         {opens ? (
           <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -242,6 +230,12 @@ export function PlaceLine({
       {dot}
       {name}
       {words}
+      {drawsTiles && !header ? (
+        // Its slot is the line's end, as the address's was: what runs reads first.
+        <span className="relative z-10 ms-auto flex min-w-0 shrink ps-2" data-zerops-place-tiles="">
+          {tiles}
+        </span>
+      ) : null}
     </div>
   );
 }

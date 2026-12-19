@@ -28,12 +28,12 @@ import {
 import type {
   ReleasePressState,
   ReleaseProgress,
+  ReleaseSeatView,
   ReleaseValueWrite,
 } from "~/zerops/releaseSheet.logic";
 import { ReleaseLookContext } from "~/components/zerops/review/ReleaseCard";
 import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
-import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
-import { Text } from "~/components/ui/text";
+import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
 import type { EvidenceFixture } from "./mount";
@@ -108,7 +108,6 @@ const RELEASE_ROWS = [
     mateProjectId: "p-juno",
     mergedAt: minutesAgo(60 * 26),
     stage: "on-stage" as const,
-    parts: ["app", "api"],
     face: { tint: "sky" as const },
     mate: "Juno",
     sub: "Juno · merged 1 day ago",
@@ -120,7 +119,6 @@ const RELEASE_ROWS = [
     mateProjectId: "p-cleo",
     mergedAt: minutesAgo(90),
     stage: "on-stage" as const,
-    parts: ["app"],
     face: { tint: "sand" as const },
     mate: "Cleo",
     sub: "Cleo · merged 1 hour ago",
@@ -139,11 +137,56 @@ const HEAD_MOVED_ROW = {
   mateProjectId: "p-juno",
   mergedAt: minutesAgo(1),
   stage: "on-stage" as const,
-  parts: ["worker"],
   face: { tint: "sky" as const },
   mate: "Juno",
   sub: "Juno · merged 1 minute ago",
 };
+
+/** Ten Mates and their faces, as the hardest project has them. */
+const TEN_MATES = [
+  ["Willa", "violet"],
+  ["Axel", "slate"],
+  ["Juno", "sky"],
+  ["Odin", "olive"],
+  ["Cleo", "sand"],
+  ["Lark", "coral"],
+  ["Moss", "rose"],
+  ["Nova", "amber"],
+  ["Wren", "sky"],
+  ["Fen", "olive"],
+] as const;
+/** Fifteen changes from ten Mates, their titles as long as people write them. */
+const MANY_TITLES = [
+  "Invite a friend to move up the list, with a personal link, a counter and a reminder",
+  "Pricing table with a yearly toggle that remembers the choice and shows the saving",
+  "Show your place in the queue with an estimate that updates as the people ahead confirm",
+  "Remember the email after a failed submit",
+  "Search the waitlist in admin",
+  "Weekly digest from the worker",
+  "Cookie notice that stays out of the way on small screens and remembers the answer",
+  "Faster api cold start",
+  "Start a trial from the waitlist",
+  "Status of each part, in the docs",
+  "Cache the waitlist count",
+  "Prune unconfirmed sign-ups after thirty days, with a last reminder a week before",
+  "Sign in with a magic link",
+  "Resend a bounced confirmation from the admin with the reason it bounced",
+  "Index the docs for search",
+];
+const MANY_ROWS = MANY_TITLES.map((title, index) => {
+  const [mate, tint] = TEN_MATES[index % TEN_MATES.length]!;
+  return {
+    key: `many-${String(index)}`,
+    title,
+    change: { repository: "appdev", number: 31 - index },
+    mateProjectId: `p-${mate.toLowerCase()}`,
+    mergedAt: minutesAgo(30 + index * 50),
+    stage: "on-stage" as const,
+    face: { tint },
+    mate,
+    sub: `${mate} · merged today`,
+  };
+});
 
 /** What a roll back to v0.1.55 takes off production: the two changes v0.1.57 put live. */
 const LEAVING: RollbackList = { state: "known", rows: RELEASE_ROWS, count: 2, atLeast: false };
@@ -179,6 +222,7 @@ function Rollback({
       steps={steps}
       nextTag="v0.1.58"
       project={FERNWOOD}
+      seat={FERNWOOD_LIVE}
       reader={RELEASE_READER}
       now={NOW}
       onClose={noop}
@@ -302,8 +346,8 @@ const KEY_RELEASE = {
     at: undefined,
     frontDoor: {
       service: "shop",
-      url: "https://shop.acme.example",
       host: "shop.acme.example",
+      ownDomain: true,
       open: true,
     },
     parts: [
@@ -337,7 +381,6 @@ const PLANT_ROWS = [
     mateProjectId: "p-lark",
     mergedAt: minutesAgo(40),
     stage: "on-stage" as const,
-    parts: ["web", "api"],
     face: { tint: "violet" as const, shape: "squircle" as const },
     mate: "Lark",
     sub: "Lark · merged 40 minutes ago",
@@ -349,7 +392,6 @@ const PLANT_ROWS = [
     mateProjectId: "p-moss",
     mergedAt: minutesAgo(90),
     stage: "on-stage" as const,
-    parts: ["web"],
     face: { tint: "rose" as const, shape: "flower" as const },
     mate: "Moss",
     sub: "Moss · merged 1 hour ago",
@@ -361,7 +403,6 @@ const PLANT_ROWS = [
     mateProjectId: undefined,
     mergedAt: minutesAgo(120),
     stage: "on-stage" as const,
-    parts: ["web"],
     sub: "Merged on GitHub by Rhea",
   },
 ];
@@ -370,7 +411,7 @@ const PLANT = {
   tag: "v0.4.2",
   fixer: "Lark",
   reader: PLANT_READER,
-  sites: releaseSites("stage", [
+  seat: releaseSeat("stage", [
     ["web", "stage.plantshop.example"],
     ["api", "api.stage.plantshop.example"],
   ]),
@@ -389,8 +430,8 @@ const PLANT = {
     at: minutesAgo(60 * 24 * 3),
     frontDoor: {
       service: "web",
-      url: "https://plantshop.example",
       host: "plantshop.example",
+      ownDomain: true,
       open: true,
     },
     parts: [
@@ -475,39 +516,72 @@ const job57 = (service: string, state: HqJob["state"], over: Partial<HqJob> = {}
   ...over,
 });
 
-/** A release's service links as its sheet's title row draws them, led by their place (`ReleaseSites`). */
-function releaseSites(
+/** A place's parts as tiles, each serving at its host. */
+function sitesOf(
   place: "stage" | "production",
   parts: ReadonlyArray<readonly [name: string, host: string]>,
-) {
-  return (
-    <ChangeSiteTiles
-      lead={<Text variant="label">{place === "stage" ? "Stage" : "Production"}</Text>}
-      parts={parts.map(([name, host]) => ({
-        key: name,
-        name,
-        mark: "running",
-        words: "Running",
-        address: { url: `https://${host}`, host, groupId: "fernwood" },
-      }))}
-      place={place}
-    />
-  );
+): ChangeSites {
+  return {
+    place,
+    changed: parts.map(([name, host]) => ({
+      key: name,
+      name,
+      mark: "running",
+      words: "Running",
+      address: { url: `https://${host}`, host, groupId: "fernwood" },
+    })),
+    unchanged: [],
+  };
+}
+/** Where a release can be looked at, under its sheet's title (`ReleaseSeat`). */
+function releaseSeat(
+  place: "stage" | "production",
+  parts: ReadonlyArray<readonly [name: string, host: string]>,
+): ReleaseSeatView {
+  return place === "stage"
+    ? { kind: "stage", sites: sitesOf(place, parts) }
+    : { kind: "production", sites: sitesOf(place, parts) };
 }
 /** Production's tiles: from the press on, the release's tiles are Production's alone. */
-const PLANT_LIVE = releaseSites("production", [
+const PLANT_LIVE = releaseSeat("production", [
   ["web", "plantshop.example"],
   ["api", "api.plantshop.example"],
 ]);
-const FERNWOOD_NEXT = releaseSites("stage", [
+const FERNWOOD_STAGE: ReadonlyArray<readonly [name: string, host: string]> = [
   ["app", "app-616b-3000.prg1.zerops.app"],
   ["api", "api-616b-8080.prg1.zerops.app"],
-]);
-const FERNWOOD_LIVE = releaseSites("production", [
+];
+const FERNWOOD_NEXT = releaseSeat("stage", FERNWOOD_STAGE);
+const FERNWOOD_LIVE = releaseSeat("production", [
   ["app", "fernwood.example.com"],
   ["api", "api.fernwood.example.com"],
 ]);
-
+/** No Stage: the release can be looked at nowhere before it goes out, and says so. */
+const NO_STAGE: ReleaseSeatView = { kind: "missing", onAdd: noop, adding: false, blocked: false };
+/** Stage didn't deploy what goes out: its row's words, and Juno asked to fix it. */
+const FERNWOOD_STAGE_FAILED: ReleaseSeatView = {
+  kind: "stage",
+  sites: sitesOf("stage", FERNWOOD_STAGE),
+  trouble: { words: "Deploy failed", fix: { name: "Juno", onAsk: noop } },
+};
+/** Twelve parts on Stage, as the hardest project runs them. */
+const STAGE_TWELVE = releaseSeat(
+  "stage",
+  [
+    "app",
+    "admin",
+    "docs",
+    "api",
+    "auth",
+    "search",
+    "mail",
+    "billing",
+    "worker",
+    "cron",
+    "cache",
+    "status",
+  ].map((part) => [part, `${part}-616b-3000.prg1.zerops.app`] as const),
+);
 function Release({
   outcome = OFFERED,
   press = IDLE,
@@ -533,7 +607,7 @@ function Release({
   return (
     <ReleaseReviewView
       releasePress={releasePress}
-      sites={outcome.kind === "offered" ? FERNWOOD_NEXT : FERNWOOD_LIVE}
+      seat={outcome.kind === "offered" ? FERNWOOD_NEXT : FERNWOOD_LIVE}
       onOpenChange={onOpenChange}
       fixer="Juno"
       project={FERNWOOD}
@@ -546,8 +620,8 @@ function Release({
         // The front door answers once the release is live: before, its step says where it opens.
         frontDoor: {
           service: "app",
-          url: "https://fernwood.example.com",
           host: "fernwood.example.com",
+          ownDomain: true,
           open: outcome.kind === "released" || outcome.kind === "superseded",
         },
         parts: [
@@ -588,7 +662,10 @@ export type PlantRelease =
   | "failed"
   | "released"
   | "notYours"
-  | "value";
+  | "value"
+  | "noStage"
+  | "stageFailed"
+  | "many";
 
 const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = {
   offered: () => ({ over: PLANT }),
@@ -600,13 +677,16 @@ const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = 
     press: { kind: "done" },
     over: {
       ...PLANT,
-      sites: PLANT_LIVE,
+      seat: PLANT_LIVE,
       started: { at: secondsAgo(188), by: "you" },
       steps: hqSteps(["done", "done", "done", "done"], secondsAgo(8)),
     },
   }),
   notYours: () => ({ over: { ...PLANT, ...NOT_RELEASER, ask: releaseAsk({ kind: "ask" }) } }),
   value: () => ({ over: { ...PLANT, values: lackingValue({ kind: "none" }) } }),
+  noStage: () => ({ over: { ...PLANT, seat: NO_STAGE } }),
+  stageFailed: () => ({ over: { ...PLANT, seat: FERNWOOD_STAGE_FAILED } }),
+  many: () => ({ over: { ...PLANT, rows: MANY_ROWS, seat: STAGE_TWELVE } }),
 };
 
 export function PlantReleaseCard({
@@ -785,7 +865,7 @@ const PLANT_RELEASING: ReleaseSheet["props"] = {
   press: { kind: "done" },
   over: {
     ...PLANT,
-    sites: PLANT_LIVE,
+    seat: PLANT_LIVE,
     started: { at: secondsAgo(152), by: "you" },
     steps: hqSteps(["done", "now", "next", "next"]),
     progress: {
@@ -802,7 +882,7 @@ const PLANT_FAILED: ReleaseSheet["props"] = {
   press: { kind: "done" },
   over: {
     ...PLANT,
-    sites: PLANT_LIVE,
+    seat: PLANT_LIVE,
     started: { at: secondsAgo(240), by: "you" },
     steps: hqSteps(["done", "failed", "next", "next"], secondsAgo(60)),
     progress: {
@@ -1086,6 +1166,32 @@ const RELEASE_SHEETS = [
   {
     id: "release-first",
     props: { over: { replaces: { kind: "first" } } },
+  },
+  { id: "release-no-stage", props: { over: { seat: NO_STAGE } } },
+  { id: "release-stage-failed", props: { over: { seat: FERNWOOD_STAGE_FAILED } } },
+  {
+    id: "release-many-mates",
+    props: { onOpenChange: noop, over: { rows: MANY_ROWS, seat: STAGE_TWELVE } },
+  },
+  {
+    id: "release-zerops-address",
+    props: {
+      over: {
+        production: {
+          at: minutesAgo(60 * 24 * 4),
+          frontDoor: {
+            service: "app",
+            host: "app-3dae-3000.prg1.zerops.app",
+            ownDomain: false,
+            open: false,
+          },
+          parts: [
+            { hostname: "app", version: "v0.1.56" },
+            { hostname: "api", version: "v0.1.56" },
+          ],
+        },
+      },
+    },
   },
   {
     id: "release-version",

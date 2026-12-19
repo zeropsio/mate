@@ -60,7 +60,6 @@ import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/u
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAppWork } from "~/zerops/useAppWork";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { releaseOfferRows, reviewRowsOf, useReleaseSheetReader } from "~/zerops/useReleaseSheet";
@@ -137,7 +136,6 @@ export function usePutLiveSheet(groupId: string) {
   const [shape, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
   const project = entry?.group.name ?? "The project";
   const work = useAppWork(groupId);
-  const detail = useHqAppDetail(groupId);
   const mates = useZeropsReviewMates(groupId);
   const mateNames = useMateNames();
   const now = useNowMs();
@@ -145,11 +143,11 @@ export function usePutLiveSheet(groupId: string) {
   const reader = readerAt(now);
   const release = flow?.release;
   const changes = useMemo(() => {
-    const rows = releaseOfferRows(work, detail.changes, release);
+    const rows = releaseOfferRows(work);
     return rows === undefined
       ? undefined
       : reviewRowsOf(rows, { mates, mateNames, now, ages: false });
-  }, [detail.changes, mateNames, mates, now, release, work]);
+  }, [mateNames, mates, now, work]);
   const creates = useMemo(
     () => (recipe.tier === undefined ? undefined : putLiveServices(recipe.tier.yaml)),
     [recipe.tier],

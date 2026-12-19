@@ -38,7 +38,6 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { newProjectView } from "~/zerops/newProjectBirth";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useOpenMate } from "~/zerops/useOpenMate";
-import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
@@ -47,7 +46,7 @@ import { HAND_OVER_AGAIN } from "~/zerops/mateHandOver.logic";
 import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { usePlaceFacts } from "../places/PlacePage";
 import { bandServiceRows } from "../places/places.logic";
-import { MateNextReleaseList } from "~/components/zerops/place/NextReleaseLinks";
+import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
@@ -84,7 +83,7 @@ const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
 
 /**
  * A Mate's page in the project's Mates tab, or one of its pages below it: it finds the Mate a saved
- * link names, and draws `MatePageView` over its answers (`mateCards`, `devWork`, `readerReach`,
+ * link names, and draws `MatePageView` over its answers (`mateCards`, `mateMainPreviewOf`, `readerReach`,
  * `MateState` through its menu, the agent answers, its configuration, its reach and version).
  */
 export function MateSettingsPage({
@@ -92,15 +91,12 @@ export function MateSettingsPage({
   mateKey,
   sub,
   addresses,
-  application,
 }: {
   readonly groupId: string;
   readonly mateKey: string;
   /** One of the Mate's pages below its own, drawn in the column with a trail back. */
   readonly sub: MateSubPage | undefined;
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
-  /** The application's places, whose addresses its Drafts and Previews answer on. */
-  readonly application: Parameters<typeof useProjectDevWork>[1];
 }) {
   const tree = useAtomValue(menuTreeAtom);
   const target = mateSettingsTarget(tree, groupId, mateKey);
@@ -144,13 +140,12 @@ export function MateSettingsPage({
       );
     case "coming":
       if (member === undefined) return <MatePageLoading />;
-      return <ComingMatePage groupId={groupId} member={member} />;
+      return <ComingMatePage member={member} />;
     case "mate":
       if (member === undefined) return <MatePageLoading />;
       return (
         <ExistingMatePage
           addresses={addresses}
-          application={application}
           groupId={groupId}
           mateKey={mateKey}
           member={member}
@@ -163,13 +158,7 @@ export function MateSettingsPage({
 }
 
 /** A Mate still being made: its state, its birth's own presses and Delete. */
-function ComingMatePage({
-  groupId,
-  member,
-}: {
-  readonly groupId: string;
-  readonly member: ProjectMate;
-}) {
+function ComingMatePage({ member }: { readonly member: ProjectMate }) {
   const navigate = useNavigate();
   const openMate = useOpenMate();
   const { name, face, chip, line, birthId } = useComingMateReading(member);
@@ -184,7 +173,6 @@ function ComingMatePage({
       face={face}
       fix={undefined}
       fixedBy={undefined}
-      groupId={groupId}
       menu={matePageMenu(offers)}
       name={name}
       operation={
@@ -211,7 +199,6 @@ function ComingMatePage({
         primary: false,
       }}
       whose={undefined}
-      work={undefined}
     />
   );
 }
@@ -224,7 +211,6 @@ function ExistingMatePage({
   mateKey,
   sub,
   addresses,
-  application,
 }: {
   readonly member: ProjectMate;
   readonly projectId: string;
@@ -233,7 +219,6 @@ function ExistingMatePage({
   readonly mateKey: string;
   readonly sub: MateSubPage | undefined;
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
-  readonly application: Parameters<typeof useProjectDevWork>[1];
 }) {
   const candidate = useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
   const { linkTarget } = useEnvironmentLinks();
@@ -283,7 +268,6 @@ function ExistingMatePage({
   const { press, fixedBy } = matePageFix(state);
   const fixAction =
     press?.verb === "start" ? offers.start : press?.verb === "restart" ? offers.restart : undefined;
-  const work = useProjectDevWork(groupId, application, projectId);
   const facts = usePlaceFacts(reach.live ? projectId : undefined);
   const { version } = useProjection(
     matePage,
@@ -430,7 +414,6 @@ function ExistingMatePage({
           : { label: press.label, disabled: fixAction.disabled, onSelect: fixAction.onSelect }
       }
       fixedBy={fixedBy}
-      groupId={groupId}
       howItWorks={
         controlsEnvironment === undefined ? (
           // Not reached: the section keeps its place and says why its pages do not open.
@@ -483,8 +466,7 @@ function ExistingMatePage({
         onStopHeld: lead.onStopHeld,
       }}
       whose={card?.whose}
-      addresses={<MateNextReleaseList groupId={groupId} mateProjectId={projectId} />}
-      work={reach.live ? work : undefined}
+      mainPreview={<MateMainPreview form="page" groupId={groupId} mateProjectId={projectId} />}
     />
   );
 }

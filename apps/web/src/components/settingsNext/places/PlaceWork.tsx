@@ -2,12 +2,12 @@
  * What a Stage or the Production does, on its settings page: the verbs and the history the place
  * page carries beside its own facts. Its menu; its failure with the verb that fixes it (*Ask <Mate>
  * to fix it*, *Renew the key*, *Run again*); what runs on it now; what waits for its next release or
- * merges to the Stage; Production's releases with the way back to each and what each carried, a
- * Stage's deploys; the services that need a person and the ports nobody reaches from outside.
+ * merges to the Stage; Production's releases with the way back to each, how many changes each
+ * held and who made them, each opening its own sheet; a Stage's deploys; the services that need a
+ * person and the ports nobody reaches from outside.
  *
- * Read from the application's flow (`projectFlows`) and HQ's records, while the page shows;
- * commit comparisons only once a release is unfolded. What a row says is `projectFlow.ts`'s and
- * `groupHistory.ts`'s (rule R5).
+ * Read from the application's flow (`projectFlows`) and HQ's records, while the page shows. What a
+ * row says is `projectFlow.ts`'s and `groupHistory.ts`'s (rule R5).
  */
 import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
@@ -17,21 +17,13 @@ import {
   type FlowPullRequest,
   flowVerbKey,
   flowVerbLabel,
-  carriedReads,
-  compareReadKey,
-  movedCommits,
   movedCount,
   releaseTagsByCommit,
-  type MovedCommits,
   type CanonicalEnvironmentRow as EnvironmentRow,
-  type CompareRead,
   type FlowReleaseRow,
-  type GroupEnvironmentRowInput,
   mergedChangesHere,
   sameCommit,
 } from "@t3tools/client-runtime/zerops";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
-import { UNTOLD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   DEPLOYS_ASIDE,
   earlierReleasesLabel,
@@ -52,16 +44,13 @@ import {
   type StopFailedDeploy,
   type StopServiceRow,
 } from "@t3tools/client-runtime/zerops/flow";
-import {
-  PRODUCTION_RELEASING,
-  environmentTitle,
-} from "@t3tools/client-runtime/zerops/work/placeLine";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { deployAnswerSaid, unverifiedStops } from "@t3tools/client-runtime/zerops/hq";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -88,9 +77,12 @@ import { DeployLogDetails } from "~/components/zerops/ZeropsDeployLog";
 import { MateFace } from "~/components/zerops/primitives";
 import { HqProblems } from "~/components/zerops/review/HqProblems";
 import { PlaceNextCard, PlaceNextRelease } from "~/components/zerops/place/PlaceNext";
+import { makersOf } from "~/components/zerops/place/releaseSummary.logic";
+import { useReleaseMoment } from "~/hooks/useHourClock";
+import { StageSeat } from "~/components/zerops/place/StageSeat";
+import { useNextReleaseSummary } from "~/components/zerops/place/useNextReleaseSummary";
 import { placeServiceTable } from "~/components/zerops/place/place.logic";
 import {
-  changesFrom,
   changesOfRelease,
   changesWaitingForRelease,
   changesWaitingForStage,
@@ -124,7 +116,6 @@ import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryCon
 import { useMateNames, useProjectFlows, useStopDeploymentsShown } from "~/zerops/projectFlows";
 import { keyRenewPress } from "~/zerops/renewDeployKey.logic";
 import { useOpenReview } from "~/zerops/review";
-import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
 import {
   useEnvironmentDeployHeld,
   useEnvironmentDeployOffer,
@@ -134,8 +125,8 @@ import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
+import { useMakerFaces, useReleaseAsker } from "~/zerops/releaseMakers";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
-import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import {
   PlaceRouteOffers,
@@ -169,9 +160,6 @@ const NO_CHANGES: ReadonlyArray<FlowPullRequest> = [];
 const NO_SERVICE_ROWS: ReadonlyArray<StopServiceRow> = [];
 /** What a stage lists in a production's place: it has no releases. */
 const NO_RELEASES: ReadonlyArray<FlowReleaseRow> = [];
-/** What a release carried while HQ is asked: nothing is known yet. */
-const CARRIED_READING: MovedCommits = { state: "reading" };
-const NO_ASKS: ReadonlyMap<string, ReadonlyArray<CompareRead>> = new Map();
 /** A stage, whose verdict never speaks of what production runs. */
 const NO_UNTOLD: ReadonlyArray<string> = [];
 
@@ -228,89 +216,6 @@ function useOpenChange(
   );
 }
 
-/** Opens the review of the change that landed a commit a release carried, in its repository. */
-function useOpenCarriedChange(
-  groupId: string,
-): (repository: string, change: HistoryChange, from: HTMLElement) => void {
-  const openReview = useOpenReview();
-  return useCallback(
-    (repository, change, from) => {
-      openReview({ kind: "change", groupId, number: change.number }, { from });
-    },
-    [groupId, openReview],
-  );
-}
-
-/**
- * What each of a production's releases carried, by its tag, as HQ compares it (`carriedReads`):
- * only expanded rows ask for commit content. Recorded exact ranges outrank legacy tag comparisons.
- * `undefined` without the services — a stage, or a withheld stop.
- */
-function useStopCarried(
-  groupId: string,
-  releases: ReadonlyArray<FlowReleaseRow> | undefined,
-  services: GroupEnvironmentRowInput["services"] | undefined,
-  expanded: ReadonlySet<string>,
-): ReadonlyMap<string, ComparedCommits> | undefined {
-  const reads = useMemo(() => {
-    if (services === undefined || releases === undefined) return undefined;
-    const repositoryOf = new Map(
-      services.flatMap((entry) =>
-        entry.repository === undefined ? [] : [[entry.hostname, entry.repository] as const],
-      ),
-    );
-    const legacy = carriedReads({ releases, repositoryOf });
-    return new Map(
-      releases.map((release) => {
-        const ranges = release.history?.ranges;
-        if (ranges === undefined) return [release.tag, legacy.get(release.tag) ?? []];
-
-        // HQ records a range per service. Services built from the same commits share one read.
-        const comparisons = new Map<string, CompareRead>();
-        for (const { repo, base, head } of ranges) {
-          const read: CompareRead = {
-            repository: repo,
-            query: base === null ? { head } : { base, head },
-            services: [...repositoryOf]
-              .filter(([, repository]) => repository === repo)
-              .map(([service]) => service),
-          };
-          comparisons.set(compareReadKey(read), read);
-        }
-        return [release.tag, [...comparisons.values()]];
-      }),
-    );
-  }, [releases, services]);
-  const asks = useMemo(
-    () =>
-      reads === undefined
-        ? NO_ASKS
-        : new Map([
-            [
-              groupId,
-              [...reads].filter(([tag]) => expanded.has(tag)).flatMap(([, entries]) => entries),
-            ],
-          ]),
-    [groupId, reads, expanded],
-  );
-  const compares = useReleaseComparisons(asks);
-  return useMemo(() => {
-    if (reads === undefined) return undefined;
-    const answered = compares.get(groupId);
-    return new Map(
-      [...reads].map(([tag, tagReads]) => [
-        tag,
-        answered === undefined
-          ? CARRIED_READING
-          : {
-              ...movedCommits({ reads: tagReads, ...answered }),
-              again: () => answered.again(tagReads),
-            },
-      ]),
-    );
-  }, [compares, groupId, reads]);
-}
-
 /**
  * How many releases a production lists before the rest wait behind a quiet verb: what a page
  * 1000 px tall holds under its next release, so the column does not end well short of its aside.
@@ -321,17 +226,14 @@ const RELEASES_SHOWN = 7;
 export function PlaceWork({
   groupId,
   projectId,
-  when,
   children,
 }: {
   readonly groupId: string;
   /** The place's key: its Zerops project. */
   readonly projectId: string;
-  /** Moments on the reader's clock: the page's one form for when. */
-  readonly when: (at: string | undefined) => string | undefined;
   readonly children: (work: PlaceWorkParts | undefined) => ReactNode;
 }) {
-  return children(usePlaceWork({ groupId, projectId: projectId as ProjectId, when }));
+  return children(usePlaceWork({ groupId, projectId: projectId as ProjectId }));
 }
 
 /**
@@ -341,11 +243,9 @@ export function PlaceWork({
 function usePlaceWork({
   groupId,
   projectId,
-  when,
 }: {
   readonly groupId: string;
   readonly projectId: ProjectId;
-  readonly when: (at: string | undefined) => string | undefined;
 }): PlaceWorkParts | undefined {
   // Reading HQ's failure holds the application's detail (its recipe, its releases).
   const recipeFailure = useHqAppFailure(groupId);
@@ -373,30 +273,16 @@ function usePlaceWork({
   const deployed = useMemo(() => deployedShas(shown), [shown]);
   const stage = stop?.tier === "stage";
   const production = stop?.tier === "production";
-  const [expandedReleases, setExpandedReleases] = useState<ReadonlySet<string>>(() => new Set());
-  const onReleaseExpanded = (tag: string, open: boolean) =>
-    setExpandedReleases((current) => {
-      const next = new Set(current);
-      if (open) next.add(tag);
-      else next.delete(tag);
-      return next;
-    });
   const mainHead =
     repo === undefined
       ? undefined
       : (flow?.repos?.find(({ name }) => name === repo)?.mainHead ?? undefined);
   const tags = useReleaseTags(flow?.releases);
   const openChange = useOpenChange(groupId, repo);
-  // Whose press each open change waits for where the application limits who merges.
-  const openCarried = useOpenCarriedChange(groupId);
-  const carried = useStopCarried(
-    groupId,
-    flow?.releases,
-    production && withheld === null ? declared?.services : undefined,
-    expandedReleases,
-  );
   const openReview = useOpenReview();
   const names = useHistoryNames();
+  // When each release went out, as every release says it.
+  const moment = useReleaseMoment();
   // The place's line as the overview and the menu say it, and the application's next release.
   const application = useApplicationPlaces(groupId);
   const release = application.release;
@@ -407,7 +293,11 @@ function usePlaceWork({
       : application.places.find((entry) => entry.projectId === stop.id);
   // Who the next changes are from: each Mate's name and face, as the left menu draws them.
   const mates = useZeropsReviewMates(groupId);
-  const personName = usePersonNames(orgId ?? undefined);
+  const makerFaces = useMakerFaces(groupId);
+  // The next release as every place sums it up: how many changes, who made them, where it runs.
+  const summed = useNextReleaseSummary(groupId);
+  // Who asked for a roll back, as the organization's members are named.
+  const personName = useReleaseAsker();
   // Who a failure here is offered to: the person's own Mate in the project, used last first.
   const [fixer] = useFixMates({ projectId, groupId });
   const askMateToFix = useAskMateToFix();
@@ -792,48 +682,37 @@ function usePlaceWork({
       />
     );
   });
-  // Where HQ listed only the subjects (commits outside a Mate's change), they stand as rows.
-  const subjectRows =
-    changeRows.length === 0
-      ? waitingCommits?.map((commit, index) => (
-          <ChangeRow key={index} title={changeTitle(commit.subject)} />
-        ))
-      : undefined;
+  // A stage's changes to approve, each with its own *Review*. Production's next release lists
+  // none: its sheet is their one list.
   const nextRows =
-    changeRows.length === 0 && !subjectRows?.length && untold.length === 0 ? undefined : (
-      <>
-        <ChangeList label={production ? "Changes in the next release" : "Changes to approve"} page>
-          {changeRows}
-          {subjectRows}
-        </ChangeList>
-        {untold.length === 0 ? null : (
-          <Text className="pt-1 pb-2" render={<p />} variant="description">
-            {UNTOLD_WORDS.release(untold, "the next")}.
-          </Text>
-        )}
-      </>
+    production || changeRows.length === 0 ? undefined : (
+      <ChangeList label="Changes to approve" page>
+        {changeRows}
+      </ChangeList>
     );
   const nextShown = production
-    ? release.offered || release.releasing || nextRows !== undefined
+    ? release.offered ||
+      release.releasing ||
+      nextChanges.length > 0 ||
+      (waitingCommits?.length ?? 0) > 0
     : nextChanges.length > 0;
-  const from = changesFrom(nextChanges.map((pull) => mates.get(pull.mateProjectId)?.name));
 
   const next = !nextShown ? null : production ? (
-    <Section title={releasingNow ? `${PRODUCTION_RELEASING} now` : "Next release"}>
+    <div className="grid min-w-0 gap-2">
       <PlaceNextRelease
+        count={summed.summary.kind === "waits" ? summed.summary.count : undefined}
         creates={releasingNow ? undefined : createsFirstLine(missing)}
-        from={from}
+        faces={summed.faces}
         ready={readyOfFlow(flow)}
         release={nextRelease}
-      >
-        {nextRows}
-      </PlaceNextRelease>
+        seat={<StageSeat groupId={groupId} where={summed.where} />}
+      />
       {laterLine === undefined ? null : (
         <Text render={<p />} variant="description">
           {laterLine}
         </Text>
       )}
-    </Section>
+    </div>
   ) : (
     // The card's own title names the place: no section head says it again.
     <PlaceNextCard state="stage" title={stageNextTitle(nextChanges, placeName)}>
@@ -843,18 +722,8 @@ function usePlaceWork({
 
   const releaseSection = !production ? null : releases.length > 0 ? (
     <PlaceReleaseHistory
-      {...(carried === undefined
-        ? {}
-        : {
-            carried: {
-              carried,
-              names,
-              onOpenChange: openCarried,
-              onExpandedChange: onReleaseExpanded,
-            },
-          })}
       groupId={groupId}
-      liveBy={live?.by === undefined ? undefined : personName(live.by)}
+      nameOf={personName}
       notDeployed={
         declared === undefined
           ? undefined
@@ -865,11 +734,29 @@ function usePlaceWork({
               stalled: flow.release.stalled,
             })
       }
+      onOpen={(tag, from) => {
+        openReview({ kind: "release", groupId, tag }, { from });
+      }}
       onRollBack={onRollBack}
       pending={pending}
       releases={releases}
       releasing={releasing}
-      when={when}
+      summaryOf={(entry) => {
+        // Who made each change it recorded: its Mate, from the merged changes the flow holds.
+        const recorded = entry.history?.changes;
+        return {
+          count: recorded?.length,
+          faces: makerFaces(
+            makersOf(
+              (recorded ?? []).map(({ number }) => ({
+                mateProjectId: flow.merged.find((change) => change.number === number)
+                  ?.mateProjectId,
+              })),
+            ),
+          ),
+        };
+      }}
+      when={moment}
     />
   ) : flow.releasesRead === "unread" ? (
     // Not answered yet: a place that runs something has some, so the slot holds their shape.
@@ -1072,8 +959,8 @@ function usePlaceWork({
 }
 
 /**
- * Production's releases, newest first, each with the way back to it and, unfolded, the commits it
- * carried; past the first ones, the rest behind *N earlier releases*.
+ * Production's releases, newest first, each with the way back to it and how many changes it held
+ * and who made them, opening its sheet; past the first ones, the rest behind *N earlier releases*.
  */
 export function PlaceReleaseHistory({
   releases,

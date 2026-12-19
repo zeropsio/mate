@@ -1,6 +1,5 @@
 import { expect, it } from "vite-plus/test";
 
-import { missingStageRow } from "./project/projectPage.logic";
 import { projectPagePill } from "./projectPagePill.logic";
 import { pageTrail } from "./system/Crumbs.logic";
 
@@ -35,49 +34,4 @@ it("MN508: A place's or a change's page with no current Mate stands the project'
     expect(barOf(projectPagePill<typeof dag>(page, undefined))).toEqual({ bar: "project" });
     expect(barOf(projectPagePill(page, dag))).toEqual({ bar: "mate", current: dag });
   }
-});
-
-const site = (mark: "running" | "failed") => ({
-  place: "main" as const,
-  changed: [{ key: "appstage", name: "app", mark }],
-  unchanged: [],
-});
-const mate = (mark: "running" | "failed") => ({
-  mateProjectId: "lark",
-  name: "Lark",
-  runs: true,
-  sites: site(mark),
-  failure: mark === "failed" ? { parts: ["app"] } : undefined,
-});
-const nextRelease = (
-  mates: ReadonlyArray<ReturnType<typeof mate>>,
-  reading = false,
-): Parameters<typeof missingStageRow>[0]["nextRelease"] => ({
-  standing: undefined,
-  where: { kind: "mates", reading, mates },
-});
-const words = { name: "stage", adding: false, settingUp: "setting up", isFor: "for" };
-
-// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |       add: true, →       add: false,
-it("MN-STAGE-MAIN: A project with no Stage whose Mates' main's previews run the next release names that row Next release, with their tiles and Add stage beside them; with none, or none read yet, it offers Add stage, and one that did not build is said as trouble; breaks: the project has no way to make its Stage while its Mates' previews run", () => {
-  expect(missingStageRow({ ...words, nextRelease: nextRelease([mate("running")]) })).toMatchObject({
-    add: true,
-    mates: [{ name: "Lark" }],
-    line: { name: "Next release", dot: "running", trouble: false },
-  });
-  expect(missingStageRow({ ...words, nextRelease: nextRelease([]) })).toMatchObject({
-    add: true,
-    mates: [],
-  });
-  expect(missingStageRow({ ...words, nextRelease: nextRelease([], true) })).toMatchObject({
-    add: true,
-    mates: [],
-  });
-  expect(missingStageRow({ ...words, nextRelease: nextRelease([mate("failed")]) })).toMatchObject({
-    add: true,
-    line: { dot: "failed", trouble: true, words: ["app didn't build"] },
-  });
-  expect(missingStageRow({ ...words, adding: true, nextRelease: nextRelease([]) })).toMatchObject({
-    add: false,
-  });
 });

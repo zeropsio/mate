@@ -13,7 +13,6 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { appWorkActiveRows, appWorkIsReading } from "@t3tools/client-runtime/data";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
@@ -29,12 +28,7 @@ import {
   type MateBarRow,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import {
-  draftMark,
-  draftMarks,
-  unreadChanges,
-  type DraftMark,
-} from "@t3tools/client-runtime/data/projections/work";
+import { draftMark } from "@t3tools/client-runtime/data/projections/work";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -71,11 +65,9 @@ import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { useOpenCrewSeat } from "~/zerops/crew/useOpenCrewSeat";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
-import { useAppWork } from "~/zerops/useAppWork";
 import { useChangeAskPress } from "~/zerops/useChangeSheet";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
-import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
@@ -87,12 +79,13 @@ import { useOpenPutLive } from "~/zerops/placeSheet";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import { PRODUCTION_SLOT_WORDS } from "~/zerops/putLive.logic";
 import { useOpenMate } from "~/zerops/useOpenMate";
-import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
+import { useMateTasksAsked } from "~/zerops/mateTasksAsk";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { TaskPress } from "./TasksPanel";
+import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
   CrewPopover,
   CrewRunSaid,
@@ -151,10 +144,6 @@ export interface AppBarSidePanel {
   readonly open: ReadonlySet<string>;
 }
 
-/** Every change HQ sent was read, until a held detail says otherwise. */
-const ALL_READ = Atom.make(0);
-const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
-
 /** A crew run that works now, or is getting ready to: its faces stand on the pill. */
 const AT_WORK = new Set([
   "starting",
@@ -172,14 +161,6 @@ const PUT_LIVE_RUNS: MateBarRelease = {
   said: PRODUCTION_SLOT_WORDS.releasing,
   opens: { kind: "put-live" },
 };
-/** No application: no Release is drawn (`releaseCard`), and the bar counts it read. */
-const NOTHING_TO_RELEASE: MateBarRelease = {
-  look: "rest",
-  said: "",
-  opens: { kind: "card" },
-};
-
-const NO_TASKS: never[] = [];
 const NO_DRAFTS: never[] = [];
 
 /** The Mate's face, where a conversation's opening hands its own face over. */
@@ -305,17 +286,7 @@ function MateCrewPopover({
  */
 function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
-  const tasksRead = useAppTaskSource("hqAppTasks", groupId).read.setting;
-  // No application, nothing to read: its stops count nothing.
-  const tasks = groupId === null ? NO_TASKS : tasksRead.state === "known" ? tasksRead.held : null;
-  const work = useAppWork(groupId);
-  // HQ's open Work of the application, once read: In progress and In review.
-  const openWork = useMemo(() => {
-    if (groupId === null) return NO_TASKS;
-    if (appWorkIsReading(work)) return null;
-    const { making, checked } = appWorkActiveRows(work);
-    return [...making, ...checked];
-  }, [groupId, work]);
+  const { tasks, openWork, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
   const nowMs = useNowMs(false);
@@ -329,21 +300,6 @@ function useProjectParts(groupId: string | null) {
   // A roll back on its way opens its own sheet: the place door names where it goes back to. What
   // production runs is the same door's chip, as the menu and the project's places say it.
   const { rollsBackTo, production: productionChip } = useAtomValue(placeLineAtom(groupId ?? ""));
-  const orgId = useAccountOrgId();
-  // Where each open Draft's card stands: whether its row failed or waits on the reader.
-  const marks = useProjection(
-    draftMarks,
-    orgId === null || groupId === null ? null : { orgId, appId: groupId },
-    NO_MARKS,
-  );
-  // HQ sent changes this build could not read: the stops' counts are not whole.
-  const unread = unreadChangesWords(
-    useProjection(
-      unreadChanges,
-      orgId === null || groupId === null ? null : { orgId, appId: groupId },
-      ALL_READ,
-    ),
-  );
   return {
     tasks,
     openWork,
@@ -548,6 +504,7 @@ export function MateAppBar({
   );
 
   const threadRef = threadId === null ? null : scopeThreadRef(environmentId, threadId);
+  const tasksAsk = useMateTasksAsked(threadRef);
   const reach = useMateReach(environmentId);
   const opensCrewTab = panelDraws({ kind: "crew" }, reach);
   const run = useCrewRunNow({ environmentId });
@@ -709,6 +666,8 @@ export function MateAppBar({
     <>
       <AppBarView
         bar={bar}
+        onTasksAskTaken={tasksAsk.take}
+        tasksAsked={tasksAsk.asked}
         crewPopover={
           bar.crew === null ? null : (
             <MateCrewPopover

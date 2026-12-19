@@ -22,7 +22,7 @@ import { appProductionOf } from "../project/projectProduction.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { mirrorDivergedSince } from "../../../zerops/repoState.ts";
-import { changeByline, mergedByOf } from "../../../zerops/work/changeByline.ts";
+import { changeByline } from "../../../zerops/work/changeByline.ts";
 import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
 import {
   changeSheetVerdict,
@@ -35,6 +35,7 @@ import {
   processSteps,
   type ProcessCrew,
   type ProcessMate,
+  type ProcessPerson,
   type ProcessReader,
 } from "../../../zerops/work/processSteps.ts";
 import { sheetFootPresses } from "../../../zerops/work/sheetPresses.ts";
@@ -285,11 +286,12 @@ export function changeSheetOf(
     line,
     unmapped,
     footReconnect,
-    /** Who it is by, and who else accepted or merged it, as its Board row says it. */
-    byline: changeByline(
-      { ...change, mergedBy: mergedByOf(change.merge) },
-      { userId: ask.viewerId, person: nameOf, mateName },
-    ),
+    asker: changeAsker(change, {
+      userId: ask.viewerId,
+      person: nameOf,
+      picture: pictureOf,
+      mateName,
+    }),
     // A sheet that moved says only that: the notes are of the standing it no longer names.
     notes: ask.moved ? [] : words.notes,
     stage: ask.moved ? undefined : words.stage,
@@ -350,6 +352,37 @@ export function changeSheetOf(
         titleOf: (number) => relatedChange(number)?.title,
         ...to,
       }),
+  };
+}
+
+/**
+ * Who asked for a change, as its sheet's title row says it: "You" or their name, with the face its
+ * steps draw for the same person (`changeWorkPeople`: their name and picture from the sheet's own
+ * read), or its Mate where no person asked.
+ */
+type ChangeAsker =
+  | { readonly kind: "person"; readonly words: string; readonly face: ProcessPerson }
+  | { readonly kind: "mate"; readonly words: string };
+
+function changeAsker(
+  change: { readonly authorUserId?: string | null | undefined },
+  reader: {
+    readonly userId?: string | undefined;
+    readonly person: (userId: string) => string | undefined;
+    readonly picture: (userId: string) => string | undefined;
+    readonly mateName: string;
+  },
+): ChangeAsker {
+  const { by } = changeByline(change, reader);
+  if (by.kind === "mate") return { kind: "mate", words: by.name };
+  return {
+    kind: "person",
+    words: by.name,
+    face: {
+      id: by.userId,
+      name: reader.person(by.userId) ?? by.name,
+      picture: reader.picture(by.userId),
+    },
   };
 }
 

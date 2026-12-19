@@ -59,18 +59,10 @@ import type { MatePart } from "./mateParts.ts";
 import { firstDeploy, stopImport, type FirstDeploy, type PlatformService } from "./stopComing.ts";
 import type { GitDelivery } from "./gitDelivery.ts";
 
-/** A public address of a Mate's stage, by its service's hostname. */
-export interface GroupFlowPreview {
-  readonly service: string;
-  readonly url: string;
-}
-
 /** One Mate of the project, as the flow's first column shows it. */
 export interface GroupFlowMate {
   readonly projectId: string;
   readonly name: string;
-  /** Its stage addresses, one per part with a public address, by its service's hostname. */
-  readonly previews: ReadonlyArray<GroupFlowPreview>;
   /** Its parts (`mateParts`), each with its preview where it has one; absent where unread. */
   readonly parts?: ReadonlyArray<MatePart>;
   /** It has stopped and asks something — its face reads `needs`. */
@@ -558,7 +550,6 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
     .map((entry): GroupFlowMate => ({
       projectId: entry.projectId,
       name: entry.name,
-      previews: [],
       waiting: false,
       talked: false,
       coming: {

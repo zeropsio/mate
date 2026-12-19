@@ -6,9 +6,9 @@
  * where it did not build, with Ask <Mate> to fix it; its presses, each saying in a
  * tooltip what it does while hovering (or, on a phone, long-pressing) Accept or Merge draws an arrow
  * from where the card stands to where the press takes it, the stops it moves through in one tinted
- * band; its check running in the card at the line's size; and under its path, where it runs, a
- * tile for every part of its copy with an address, its entry part first, or the one part its
- * preview builds or did not build (`changeCardLinks`, `ChangeSiteTiles`). No picture: one rarely
+ * band; its check running in the card at the line's size; and under its path, where it runs: its
+ * tiles, its front door first, then the parts it changed, what it runs beside behind +N, or the
+ * parts its preview builds or did not build (`changeCardLinks`, `ChangeTiles`). No picture: one rarely
  * stands for the work. A hover only
  * paints: nothing on the card moves or changes size.
  * Minimised, it is one row. What a press does is the caller's.
@@ -91,8 +91,8 @@ import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/s
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
-import { cardLinksLead } from "@t3tools/client-runtime/zerops/changeSites";
-import { ChangePartRows, ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
+import { cardLinksVersion, type ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
+import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -849,6 +849,33 @@ function RelationNote({
   );
 }
 
+/**
+ * Where a change runs, as its card and its sheet both draw it (`changeCardLinks`): its tiles, its
+ * front door first, then the parts it changed, what it runs beside folded behind +N; where an
+ * earlier version was accepted, which version they run, once, after them (`cardLinksVersion`).
+ */
+function ChangeTiles({
+  links,
+}: {
+  readonly links: Exclude<ChangeCardLinks, { readonly kind: "none" }>;
+}) {
+  const version = cardLinksVersion(links);
+  return (
+    <ChangeSiteTiles
+      after={
+        version === undefined ? undefined : (
+          <Text render={<span />} variant="meta">
+            {version}
+          </Text>
+        )
+      }
+      parts={links.parts}
+      place={links.place}
+      said={links.kind !== "copy"}
+    />
+  );
+}
+
 function OpenCard({
   model,
   mate,
@@ -1003,24 +1030,14 @@ function OpenCard({
         {crew === undefined || crew.lineUp === null ? null : <CrewProposed crew={crew} />}
         {/* With no line of the crew's to stand under, the reader's part follows who would do it. */}
         {turn && !lined ? yours : null}
-        {/* Where it runs, a group of its own: which copy, then a tile for each of its parts. */}
+        {/* Where it runs, a group of its own: its tiles, its front door first. */}
         {/* At its merge the group folds away, the card's one change of height; its gap folds with it. */}
         <div className={cn("min-w-0", hasNext && "-mb-5")}>
           <Collapsible open={model.links !== undefined}>
             {place === undefined ? null : (
               <CollapsiblePanel>
-                <div
-                  className={cn("grid min-w-0 gap-2", hasNext && "pb-5")}
-                  data-change-place={place.kind}
-                >
-                  <Text render={<span />} variant="meta">
-                    {cardLinksLead(place, mate.name)}
-                  </Text>
-                  <ChangeSiteTiles
-                    parts={place.parts}
-                    place={place.place}
-                    said={place.kind !== "copy"}
-                  />
+                <div className={cn("min-w-0", hasNext && "pb-5")} data-change-place={place.kind}>
+                  <ChangeTiles links={place} />
                 </div>
               </CollapsiblePanel>
             )}
@@ -1738,14 +1755,13 @@ function PhaseTipBody({ tip, mark }: { readonly tip: PhaseTip; readonly mark: St
  * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
  * scale, `note` under it, its Mate's main's preview where it did not build, then its line grown
  * into `steps`, handed the check the card runs and the card's own presses (`null`: none), so the
- * reader's step offers what the card does. Where its card says it runs (`links`), the card's tiles
- * as rows under the path, led by whose copy it is (`mate`), the same in every sheet.
+ * reader's step offers what the card does. Where its card says it runs (`links`), the card's own
+ * tiles under the path (`ChangeTiles`), the same in every sheet.
  */
 export function ChangeCardExpanded({
   process,
   reader,
   facts,
-  mate,
   number,
   waits,
   pressing = false,
@@ -1758,8 +1774,6 @@ export function ChangeCardExpanded({
   readonly process: WorkProcess;
   readonly reader: ProcessReader;
   readonly facts: ChangeCardFacts;
-  /** Its Mate's name, which leads its rows as it leads its card's tiles. */
-  readonly mate: string;
   /** Its Draft's number; none before its Mate saves it (a Board task's sheet). */
   readonly number: number | undefined;
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
@@ -1801,14 +1815,7 @@ export function ChangeCardExpanded({
         toward={pressing ? undefined : hovered?.toward}
         waits={waits && mayWait(model)}
       />
-      {model.links === undefined ? null : (
-        <ChangePartRows
-          lead={cardLinksLead(model.links, mate)}
-          parts={model.links.parts}
-          place={model.links.place}
-          said={model.links.kind !== "copy"}
-        />
-      )}
+      {model.links === undefined ? null : <ChangeTiles links={model.links} />}
       {note}
       {model.mainFailed === undefined ? null : (
         <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />

@@ -71,7 +71,6 @@ export function DraftlessWorkSheet({
         ) : (
           <ChangeCardExpanded
             facts={facts}
-            mate={mate.name}
             number={undefined}
             onPress={NO_PRESS}
             process={process}

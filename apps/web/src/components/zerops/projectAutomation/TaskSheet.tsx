@@ -294,7 +294,6 @@ export function TaskSheet({
     process !== undefined ? (
       <ChangeCardExpanded
         facts={facts}
-        mate={work.mate.name}
         note={note}
         number={undefined}
         onPress={work.onPress ?? NO_PRESS}

@@ -11,6 +11,9 @@ export default {
     { id: "release-no-production", label: "Release: no production yet" },
     { id: "release-not-yours", label: "Release: the reader may not release" },
     { id: "release-value", label: "Release: production lacks a value" },
+    { id: "release-no-stage", label: "Release: no Stage, with Add stage" },
+    { id: "release-stage-failed", label: "Release: Stage didn't deploy it, Ask Juno to fix it" },
+    { id: "release-many", label: "Release: 15 changes from 10 Mates, scrolling inside" },
     { id: "p136-board-here", label: "On the Board: the project raised" },
     { id: "p80-parts", label: "The header, part by part" },
     {

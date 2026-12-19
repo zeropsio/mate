@@ -17,7 +17,6 @@ const row = (
 ): PlaceRowRead => ({
   state: undefined,
   version: undefined,
-  change: undefined,
   when: undefined,
   why: undefined,
   cause: undefined,
@@ -44,7 +43,7 @@ const NO_STAGE = row({
   name: "Stage",
   state: { word: "No Stage", tone: "neutral", moving: false },
   why: "A copy of Production to try changes on before they go live",
-  action: { kind: "addStage", label: "Add a Stage…", offered: true },
+  noStage: true,
 });
 
 const NOT_LIVE = row({
@@ -98,7 +97,6 @@ export const placeRowsFixtures = {
       name: "Production",
       state: LIVE,
       version: "v0.1.0",
-      change: { titles: ["Build a simple Bun Kanban board"], more: 0 },
       when: "2026-12-02T10:12:00Z",
       addresses: [site("kanboard-84d8-4001.prg1.zerops.app")],
       addressCount: 1,
@@ -109,7 +107,6 @@ export const placeRowsFixtures = {
       kind: "stage",
       name: "Stage",
       state: RUNNING,
-      change: { titles: ["Build a simple Bun Kanban board"], more: 0 },
       when: "2026-12-02T09:40:00Z",
       addresses: [site("kanboard-7f49-4001.prg1.zerops.app")],
       addressCount: 1,
@@ -146,7 +143,6 @@ export const placeRowsFixtures = {
       kind: "stage",
       name: "Stage",
       state: RUNNING,
-      change: { titles: ["add sitemap.xml"], more: 0 },
       when: "2026-11-25T08:05:00Z",
       addresses: [site("app-4c20-3000.prg1.zerops.app")],
       addressCount: 1,
@@ -160,14 +156,6 @@ export const placeRowsFixtures = {
       name: "Production",
       state: LIVE,
       version: "v0.1.4",
-      change: {
-        titles: [
-          "List the plant care tips under each product, with a picture of the grown plant",
-          "Let shoppers save a basket for later and find it again from the menu",
-          "Show opening hours on the shop page",
-        ],
-        more: 7,
-      },
       when: "2025-10-19T16:00:00Z",
       addresses: [site("shop.example")],
       addressCount: 2,
@@ -178,7 +166,6 @@ export const placeRowsFixtures = {
       kind: "stage",
       name: "Stage",
       state: RUNNING,
-      change: { titles: ["Show the current year in the footer's copyright line"], more: 0 },
       when: "2025-10-20T09:00:00Z",
       addresses: [site("app-616b-3000.prg1.zerops.app")],
       addressCount: 1,
@@ -240,10 +227,6 @@ export const placeRowsFixtures = {
       name: "Production",
       state: LIVE,
       version: "v0.1.1",
-      change: {
-        titles: ["Add the Contact page", "Add the Pricing page", "Add the Team page"],
-        more: 0,
-      },
       when: "2026-12-04T11:30:00Z",
       addresses: [site("p2-team.example.com")],
       addressCount: 3,

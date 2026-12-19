@@ -929,16 +929,20 @@ function workStage(work: WorkChangeRecord["work"]): ProcessStage | undefined {
 
 /**
  * The release a merged change goes out in: the application's next release, where HQ says it carries
- * the change — running once it is in flight, failed where the change's release failed.
+ * the change — running once it is in flight, failed where the change's release failed. Its version
+ * only once it is in flight (`inFlight`): HQ's `tag` while it is offered is a suggestion the person
+ * may change as they release it.
  */
 function carryingRelease(
   work: WorkChangeRecord["work"],
   { release, meter }: WorkNextRelease = {},
 ): Extract<WorkProcess, { at: "merged" }>["release"] {
-  const tag = release?.inFlight ?? release?.tag;
-  if (tag == null || work?.stands?.release !== "carried") return undefined;
-  if (workBuildFailed(work, "release")) return { tag, state: "failed" };
-  if (release?.inFlight == null) return { tag, state: "ready" };
+  if (release == null || (release.tag == null && release.inFlight == null)) return undefined;
+  if (work?.stands?.release !== "carried") return undefined;
+  const tag = release.inFlight;
+  if (workBuildFailed(work, "release"))
+    return tag == null ? { state: "failed" } : { tag, state: "failed" };
+  if (tag == null) return { state: "ready" };
   return meter == null ? { tag, state: "running" } : { tag, state: "running", ...meter };
 }
 

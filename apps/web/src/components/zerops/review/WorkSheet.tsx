@@ -437,11 +437,8 @@ export interface WorkCardSheetProps {
   readonly titleField?: ReactNode;
   /** Where it sits, over its title: on its own page its trail, in a sheet its project's press. */
   readonly trail?: ReactNode;
-  /**
-   * Under its title, on the sheet's edge: who it is by (`ChangeBylineMark`), one line close under
-   * the title.
-   */
-  readonly meta?: ReactNode;
+  /** In its title row, at its right before its ··· and ×: who asked for it, their face and name. */
+  readonly by?: ReactNode;
   /** Under its title, the running app it is of: a release's service links, a tile each. */
   readonly sites?: ReactNode;
   /** Stepped into from another review (a release's change): the way back to it. */
@@ -493,7 +490,7 @@ export function WorkCardSheet({
   headingRef,
   titleField,
   trail,
-  meta,
+  by,
   sites,
   back,
   card,
@@ -551,6 +548,9 @@ export function WorkCardSheet({
                 {titleWords ?? title}
               </Title>
             </span>
+            {by === undefined ? null : (
+              <span className="flex h-7 max-w-[40%] min-w-0 shrink-0 items-center">{by}</span>
+            )}
             {page ? (
               // A change's own page has no close or walk, yet its ··· holds what ends the work (Drop).
               items.length === 0 ? null : (
@@ -574,7 +574,6 @@ export function WorkCardSheet({
               </span>
             )}
           </div>
-          {meta}
         </div>
         {sites}
         {card}

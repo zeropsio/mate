@@ -48,56 +48,33 @@ import { NextRelease, nextReleaseView, PlaceLine } from "../system";
 import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
-import type {
-  NextReleaseLinks,
-  NextReleaseStanding,
-} from "@t3tools/client-runtime/data/projections/work";
-import type { ReleaseSheetChangeRow } from "~/zerops/useReleaseSheet";
-import {
-  LiveLabel,
-  NextReleaseCarries,
-  NextReleaseLabel,
-  NextReleaseStandingWords,
-  NextReleaseTiles,
-} from "../place/NextReleaseLinks";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { placeLineView } from "../system/PlaceLine.logic";
-import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { placeSitesOf } from "../place/placeDoors.logic";
-import {
-  automatedMatesLine,
-  BROUGHT_SHOWN,
-  linesProductionFirst,
-  productionFirst,
-  missingStageRow,
-} from "./projectPage.logic";
+import { PlaceTiles } from "../place/PlaceTiles";
+import type { NextReleaseSummed } from "../place/useNextReleaseSummary";
+import { StageMissing } from "../place/StageMissing";
+import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
+import { LiveSays, NextReleaseRow, NextReleaseSays, type LiveRelease } from "./PlaceSays";
 import { SetupCard } from "./SetupCard";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useOpenLiveElsewhere } from "~/zerops/placeSheet";
-import { useOpenNextRelease, useProductionSlot } from "~/zerops/putLive";
+import { useProductionSlot } from "~/zerops/putLive";
 import { ProductionRow } from "../ProductionRow";
 import { MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { flowProjectIds } from "../projects/ProjectCards";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
-import { RealName } from "~/components/ui/real-name";
 import { PAGE, PAGE_COLS, PAGE_GROUP, PAGE_MAIN, PAGE_SIDE, PAGE_WORDS } from "./pageLayout";
 import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
 
 /** What the page reads beyond the overview's group: the project's environments and its release. */
 export interface ProjectPageFacts {
-  /** What production's live release brought (`liveBrought`). */
-  readonly brought: ReadonlyArray<string>;
-  /** What the next release carries, each change once, as its sheet lists it (`releaseOfferRows`). */
-  readonly carries: ReadonlyArray<ReleaseSheetChangeRow>;
+  /** What production runs: its release, when it went out, a roll back's target and who made it. */
+  readonly live: LiveRelease | undefined;
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;
-  /**
-   * Its next release (`nextReleaseLinksOf`): what its Stage row holds, and in a project with no
-   * Stage its Mates' main's previews, in the stage's place.
-   */
-  readonly nextRelease: NextReleaseLinks;
+  /** Its next release summed up (`useNextReleaseSummary`): where it runs, what it says, who made it. */
+  readonly next: NextReleaseSummed;
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   readonly release: ReleaseOffer;
@@ -298,13 +275,15 @@ export function ProjectPageBody<T>({
 /**
  * One card, Production and stage, the same for a project not live yet and a live one, so the page
  * keeps its shape from the first press to live: one row per place, production first, its line
- * (which opens it) ending in its Sites and its Vault, and on a place that is not well the person's
- * Mate to ask; on production what its live release brought, then what goes to it next — the page's
- * one *Review release*, ready, on its way or refused, whoever started it. Production not live yet,
- * or under a Put it live, is its one row with its one slot (`ProductionRow`); said to run outside
- * Mate, its quiet line with *Change* in that slot. A missing stage is its optional row; a half-made
- * place offers *Finish setup*. Until HQ has told which environments exist, the places are the
- * group's own lines, their room held while none is read, so Mates and Changes never move down.
+ * (which opens it) saying how it stands and what it runs, its tiles, then its Vault; on a place
+ * that is not well the person's Mate to ask before its tiles; under production a release on its
+ * way or refused, whoever started it. No change's title stands here: a release says how many
+ * changes and who made them, and its sheet lists them. Production not live yet, or under a Put it
+ * live, is its one row with its one slot (`ProductionRow`); said to run outside Mate, its quiet
+ * line with *Change* in that slot. With no Stage, the next release is a row of its own that opens
+ * its sheet, and the missing Stage is its card (`StageMissing`); a half-made place offers *Finish
+ * setup*. Until HQ has told which environments exist, the places are the group's own lines, their
+ * room held while none is read, so Mates and Changes never move down.
  */
 function ProjectPlaces<T>({
   entry,
@@ -323,41 +302,20 @@ function ProjectPlaces<T>({
   const openLiveElsewhere = useOpenLiveElsewhere();
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
-  const openNextRelease = useOpenNextRelease(groupId);
+  const { where, summary, faces: summaryFaces } = facts.next;
   /**
-   * Beside the next release's label, what it holds: against Live, how many merged since; before
-   * the first release, the changes that go out (`NextReleaseCarries`).
-   */
-  const nextReleaseHolds = (standing: NextReleaseStanding | undefined) =>
-    standing?.kind === "first" ? (
-      <NextReleaseCarries rows={facts.carries} />
-    ) : (
-      <NextReleaseStandingWords counted inLine standing={standing} />
-    );
-  /**
-   * What a calm place holds, in the words every link uses: Production, Live and its version, the
-   * door to that release's sheet; the Stage that follows main, the next release, the door to its
-   * sheet, and what it holds against Live.
+   * What a calm place holds, in the words every release surface uses: Production, Live and its
+   * version (or the roll back it runs) and when; the Stage that follows main, the next release,
+   * how many changes and who made them.
    */
   const placeSays = (line: PlaceLineData, projectId: string | undefined) => {
     if (line.dot !== "running" || projectId === undefined) return undefined;
-    const { standing, where } = facts.nextRelease;
-    if (line.kind === "production") {
-      // When it went live, as the line's own version words say it.
-      const [, , moment] = placeLineView(line).addressLine;
-      return standing === undefined || standing.kind === "first" ? undefined : (
-        <LiveLabel
-          groupId={groupId}
-          since={moment === undefined ? undefined : LINK_WORDS.since(moment)}
-          tag={standing.live}
-        />
+    if (line.kind === "production")
+      return facts.live === undefined ? undefined : (
+        <LiveSays groupId={groupId} live={facts.live} />
       );
-    }
     return where.kind !== "stage" || where.projectId !== projectId ? undefined : (
-      <>
-        <NextReleaseLabel groupId={groupId} inLine />
-        {nextReleaseHolds(standing)}
-      </>
+      <NextReleaseSays faces={summaryFaces} groupId={groupId} summary={summary} />
     );
   };
   const nextInput = {
@@ -379,22 +337,16 @@ function ProjectPlaces<T>({
   // that sentence again, so its one press stands at the line's end instead.
   const progressOnLine = (line: PlaceLineData | undefined) =>
     view.kind === "releasing" && line?.kind === "production" && line.dot === "releasing";
-  /** Production's own lines below its place line: what it brought, then what goes next. */
-  const productionTail = (line: PlaceLineData | undefined, note: string | undefined) => (
-    <>
-      {line === undefined || line.trouble ? null : (
-        <Brought brought={facts.brought} version={liveVersion(entry)} />
-      )}
-      {progressOnLine(line) ? null : next === null ? (
-        note === undefined ? null : (
-          <p className={PAGE_WORDS}>{note}</p>
-        )
-      ) : view.kind === "ready" ? null : (
-        // What is ready is the next release's to say, on its own row, its sheet one press away.
-        <NextRelease {...next} failureSaid={line?.trouble === true} />
-      )}
-    </>
-  );
+  /** Production's own line below its place line: a release on its way, or one that did not go. */
+  const productionTail = (line: PlaceLineData | undefined, note: string | undefined) =>
+    progressOnLine(line) ? null : next === null ? (
+      note === undefined ? null : (
+        <p className={PAGE_WORDS}>{note}</p>
+      )
+    ) : view.kind === "ready" ? null : (
+      // What is ready is the next release's to say, on its own row, its sheet one press away.
+      <NextRelease {...next} failureSaid={line?.trouble === true} />
+    );
   const fixVerb = (line: PlaceLineData) => {
     const fix = line.trouble ? facts.fixOf?.(line) : undefined;
     return fix === undefined ? undefined : (
@@ -417,27 +369,36 @@ function ProjectPlaces<T>({
       </Button>
     );
   /**
-   * A place line's end: its fix where it is not well, or the release on its way's progress, then
-   * its doors, Sites and Vault.
+   * A place row's tiles (`PlaceTiles`), led by its fix where it is not well or the release on its
+   * way's progress: by its HQ environment (`environmentId`). A place HQ has not told, a Git
+   * place, and one nothing is deployed to, has none.
    */
-  const placeEnd = (line: PlaceLineData) => {
+  const placeTiles = (line: PlaceLineData, environmentId: string | undefined) => {
     const fix = fixVerb(line) ?? progressVerb(line);
+    const tiles =
+      environmentId === undefined ||
+      line.git !== undefined ||
+      line.nothingDeployed === true ? null : (
+        <PlaceTiles
+          addressable={line.dot === "running" && line.addresses.length === 0}
+          environmentId={environmentId}
+          groupId={groupId}
+        />
+      );
+    if (fix === undefined && tiles === null) return undefined;
+    return (
+      <>
+        {fix}
+        {tiles}
+      </>
+    );
+  };
+  /** A place row's door at its end: its Vault. */
+  const placeVault = (line: PlaceLineData) => {
     const open = props.openPlaceVault;
     const vault = open === undefined ? undefined : placeVaultOf(line);
-    const sites = placeSitesOf(line, groupId);
-    if (vault === undefined && sites === undefined) return fix;
-    return (
-      <span className="flex items-center gap-2">
-        {fix}
-        <PlaceDoors
-          look={fix === undefined ? "line" : "beside-verb"}
-          name={placeLabel(line)}
-          sites={sites}
-          vault={
-            vault === undefined || open === undefined ? undefined : { onOpen: () => open(vault) }
-          }
-        />
-      </span>
+    return vault === undefined || open === undefined ? undefined : (
+      <PlaceDoors name={placeLabel(line)} vault={{ onOpen: () => open(vault) }} />
     );
   };
   const productionLine = lines.find(({ kind }) => kind === "production");
@@ -511,41 +472,39 @@ function ProjectPlaces<T>({
     const tier = slot.kind === "devstage" ? "stage" : slot.tier;
     if (slot.kind === "slot") {
       // Its press went: the slot says it is being set up from then on, never Add again.
-      const row = missingStageRow({
-        name: slot.name,
-        adding: facts.addingStage === true,
-        nextRelease: facts.nextRelease,
-        settingUp: STAGE_SETTING_UP,
-        isFor: STAGE_IS_FOR,
-      });
-      const runs = row.mates.length > 0;
+      if (facts.addingStage === true)
+        return (
+          <PlaceCard data-zerops-place="stage" key="stage">
+            <PlaceLine
+              density="row"
+              line={{
+                projectId: undefined,
+                kind: "stage",
+                name: slot.name,
+                dot: "releasing",
+                words: [STAGE_SETTING_UP],
+                trouble: false,
+                addresses: [],
+              }}
+            />
+          </PlaceCard>
+        );
+      // No Stage runs the next release: its row says what waits and opens its sheet, and the
+      // missing Stage is its own card under it, with what a Stage gives and the way to add one.
       return (
-        <PlaceCard data-zerops-place={runs ? "next" : "stage"} key="stage">
-          <PlaceLine
-            density="row"
-            line={row.line}
-            onName={runs ? (from) => openNextRelease(from) : undefined}
-            says={runs ? nextReleaseHolds(facts.nextRelease.standing) : undefined}
-            trailing={
-              runs || (slot.add && row.add) ? (
-                <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                  {runs ? fixVerb(row.line) : null}
-                  {runs ? <NextReleaseTiles links={facts.nextRelease} /> : null}
-                  {slot.add && row.add ? (
-                    <Button
-                      disabled={facts.addingBlocked}
-                      onClick={facts.onAddStage}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      Add {slot.name.toLocaleLowerCase()}
-                    </Button>
-                  ) : null}
-                </span>
-              ) : undefined
-            }
-          />
-        </PlaceCard>
+        <Fragment key="stage">
+          {summary.kind === "reading" ? null : (
+            <PlaceCard data-zerops-place="next">
+              <NextReleaseRow faces={summaryFaces} groupId={groupId} summary={summary} />
+            </PlaceCard>
+          )}
+          <PlaceCard data-zerops-place="stage">
+            <StageMissing
+              blocked={facts.addingBlocked}
+              onAdd={slot.add ? facts.onAddStage : undefined}
+            />
+          </PlaceCard>
+        </Fragment>
       );
     }
     if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {
@@ -616,9 +575,8 @@ function ProjectPlaces<T>({
             groupId={groupId}
             line={{ ...line, projectId: environment.id }}
             says={placeSays(line, projectId)}
-            // A line whose Sites door is drawn prints no address: the door opens every one of them.
-            sites={placeSitesOf(line, groupId) !== undefined}
-            trailing={placeEnd(line)}
+            tiles={placeTiles(line, environment.id)}
+            trailing={placeVault(line)}
           />
         )}
         {notice !== null ? null : environment.tier === "production" ? (
@@ -653,8 +611,9 @@ function ProjectPlaces<T>({
                   groupId={groupId}
                   line={line}
                   says={placeSays(line, line.projectId)}
-                  sites={placeSitesOf(line, groupId) !== undefined}
-                  trailing={placeEnd(line)}
+                  // HQ has not told its environments yet: no tile until it does.
+                  tiles={placeTiles(line, undefined)}
+                  trailing={placeVault(line)}
                 />
                 {line.kind === "production" ? productionTail(line, undefined) : null}
               </PlaceCard>
@@ -685,49 +644,6 @@ function PlaceHeld() {
     <div aria-hidden="true" className="flex min-h-8 items-center gap-2">
       <Skeleton className="h-4 w-48" />
     </div>
-  );
-}
-
-/** What a stage is for, where the project has none yet. */
-const STAGE_IS_FOR = "A place to try a change before production";
-
-/** What production runs, as its version names it. */
-function liveVersion<T>(entry: ProjectsFlowGroup<T>): string | undefined {
-  const { production } = entry.flow;
-  return "stop" in production ? production.stop.version?.label : undefined;
-}
-
-/**
- * "v0.1.3 brought: … · … · + 3" — what production's live release brought, on one wrapped line; "+ N"
- * names the rest.
- */
-function Brought({
-  brought,
-  version,
-}: {
-  readonly brought: ReadonlyArray<string>;
-  readonly version: string | undefined;
-}) {
-  const [all, setAll] = useState(false);
-  if (brought.length === 0 || version === undefined) return null;
-  const shown = all ? brought : brought.slice(0, BROUGHT_SHOWN);
-  const more = brought.length - shown.length;
-  return (
-    <Text render={<p />} variant="remark" data-zerops-surface="project-brought">
-      <RealName>{version}</RealName> brought: {shown.join(" · ")}
-      {more > 0 ? (
-        <>
-          {" · "}
-          <InlineButton
-            onClick={() => {
-              setAll(true);
-            }}
-          >
-            + {more}
-          </InlineButton>
-        </>
-      ) : null}
-    </Text>
   );
 }
 

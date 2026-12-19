@@ -1,20 +1,24 @@
 /**
- * Whether a Mate's main's previews stand broken: the parts whose main's preview did not build, as
- * its runs report says (zcp `docs/spec-mate.md` §2.8e, *The runs value*: a `main` run is `failed`
- * while its newest deploy failed). Every open change of the Mate's application is checked and
- * tried against those previews, so each surface that shows such a change reads this one answer.
+ * A Mate's main preview: its own running copy of everything merged into main, which it builds each
+ * change on top of. HQ calls it the Mate's stage; the platform runs it as the Mate's stage services
+ * (`appstage`). It is never the next release: a release is previewed on the application's Stage
+ * alone. Its card's pop and its page say how it stands from one verdict (`mainPreviewStanding`),
+ * and every open change of the Mate reads whether it stands broken (`mainPreviewFailure`, zcp
+ * `docs/spec-mate.md` §2.8e, *The runs value*: a `main` run is `failed` while its newest deploy
+ * failed), as each is checked and tried against it.
  */
 import type { HqRun } from "@t3tools/shared/hqChanges";
 
+import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
 import { LINK_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 
-/** The parts whose main's preview did not build, each by the name people read it by. */
+/** The parts whose main preview did not build, each by the name people read it by. */
 export interface MainPreviewFailure {
   readonly parts: ReadonlyArray<string>;
 }
 
-/** Its runs report's failed main's previews; none while every one built or none is reported. */
+/** Its runs report's failed main previews; none while every one built or none is reported. */
 export function mainPreviewFailure(
   runs: ReadonlyArray<Pick<HqRun, "slot" | "part" | "state">> | undefined,
 ): MainPreviewFailure | undefined {
@@ -25,10 +29,92 @@ export function mainPreviewFailure(
   return parts.size === 0 ? undefined : { parts: [...parts] };
 }
 
-/** Said in the next release's words: a person knows the main's previews as the next release. */
+/**
+ * How a Mate's main preview stands: its runs report still on its way (`reading`); nothing merged,
+ * so nothing of it runs (`none`); held on an older main than main's head (`behind`, HQ's stage
+ * `behind`), which Update moves on; a part that did not build (`failed`) or one building main
+ * (`building`), each said on its tile; else it runs main (`current`).
+ */
+export type MainPreviewStanding = "reading" | "none" | "behind" | "failed" | "building" | "current";
+
+/** What the verdict reads, each from its one owner. */
+export interface MainPreviewFacts {
+  readonly reading: boolean;
+  /** Its runs report names a main run. */
+  readonly runs: boolean;
+  /** HQ holds one of its repositories behind main's head (`stageBehindRepos`). */
+  readonly behind: boolean;
+  readonly failure: MainPreviewFailure | undefined;
+  /** One of its parts builds main now (`mainPreviewBuilds`). */
+  readonly builds: boolean;
+}
+
+/**
+ * The one verdict of how a Mate's main preview stands. Behind main leads a failure and a build: an
+ * Update is what moves a held copy on, whatever its parts do on the main it holds.
+ */
+export function mainPreviewStanding(facts: MainPreviewFacts): MainPreviewStanding {
+  if (facts.reading) return "reading";
+  if (!facts.runs) return "none";
+  if (facts.behind) return "behind";
+  if (facts.failure !== undefined) return "failed";
+  if (facts.builds) return "building";
+  return "current";
+}
+
+/** A Mate's main preview in words, wherever it stands: its card's pop, its page, its changes. */
 export const MAIN_PREVIEW_WORDS = {
-  failed: ({ parts }: MainPreviewFailure) => `${LINK_WORDS.next}: ${LINK_WORDS.didntBuild(parts)}`,
+  /** The pop's title. */
+  title: (mate: string) => `${mate}'s main preview`,
+  /** The section's title on the Mate's own page, where the page names the Mate. */
+  section: "Main preview",
+  /** What it is, said where it appears. */
+  is: (mate: string) =>
+    `${mate}'s own running copy of everything merged. ${mate} builds each change on top of it.`,
+  /** What it is not. */
+  not: "Not the next release. Only Stage runs that.",
+  current: "Up to date",
+  behind: "Behind main",
+  update: "Update",
+  updating: "Updating",
+  /** Nothing merged yet, so nothing of it runs. */
+  none: LINK_WORDS.nothing,
+  /** It runs main, but no part of it has a public address to open (`MainPreviewReport.runs`). */
+  noAddress: "It runs, with no address to open.",
+  failed: ({ parts }: MainPreviewFailure) => `Main preview: ${LINK_WORDS.didntBuild(parts)}`,
   /** What "Ask <Mate> to fix it" leaves in its Mate's composer. */
   ask: (failure: MainPreviewFailure) =>
     `${MAIN_PREVIEW_WORDS.failed(failure)}. Find out why and fix it.`,
 } as const;
+
+/** A Mate's main preview as its runs report says: its tiles, what did not build, whether it runs. */
+export interface MainPreviewReport {
+  /** Its tiles (`mateMainSites`); none where no part has an address or is on its way to one. */
+  readonly sites: ChangeSites | undefined;
+  /** The parts whose main's preview did not build (`mainPreviewFailure`). */
+  readonly failure: MainPreviewFailure | undefined;
+  /**
+   * Its runs report names a main's preview, with or without a public address (zcp reports a main
+   * run without one when its service has none, as R3's and R9's did on 2026-12-12): merged work
+   * runs there even where no tile opens it.
+   */
+  readonly runs: boolean;
+}
+
+/** A Mate's main preview from its runs report, judged against main's heads. */
+export function mainPreviewReport(
+  runs: ReadonlyArray<HqRun> | undefined,
+  /** Each repository's `main` head as HQ records it, by the repository's name. */
+  mainHeads: ReadonlyMap<string, string>,
+  place: { readonly groupId: string; readonly mateProjectId: string },
+  /** The parts another part calls (`calledParts`): each tile stands after its callers. */
+  called: ReadonlySet<string>,
+  /** Its stage, where HQ names it (`mateMainSites`). */
+  stage?: StageHold | undefined,
+): MainPreviewReport {
+  return {
+    sites: mateMainSites(runs, mainHeads, place, called, stage),
+    failure: mainPreviewFailure(runs),
+    runs: runs?.some(({ slot }) => slot === "main") === true,
+  };
+}

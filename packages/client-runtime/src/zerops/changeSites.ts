@@ -2,9 +2,9 @@
  * Where a change runs right now, part by part. HQ's `open` names the copy that runs its code now:
  * its Draft's dev copies before Accept and after newer work, its preview after a passing Accept,
  * none once it is merged or closed (main's previews are the Mate's, `mateMainSites`), with every
- * affected part of it in order, the change's entry part first. Its card shows every one with an
- * address (`changeCardLinks`), its sheet the same parts as rows, else, while its
- * Accept builds, the build, and where that failed, the part that did not build. A part opens only
+ * affected part of it in order, the change's entry part first. Its card and its sheet show every
+ * one with an address as the same tiles (`changeCardLinks`), else, while its Accept builds, the
+ * build, and where that failed, the part that did not build. A part opens only
  * where it runs the change's code now: one that builds or did not build offers nothing to open, so
  * no tile points at something not built yet. The runs come from its Mate's runs report (zcp
  * `docs/spec-mate.md` §2.8e): those the change changed, and its callers that run as on main beside
@@ -70,6 +70,20 @@ export interface ChangePart {
    * change's copy starts its stopped processes and wakes its pool (zcp `docs/spec-mate.md` §2.8f).
    */
   readonly start?: { readonly appId: string; readonly number: number };
+  /**
+   * A Stage's or Production's part: every address its service answers at over the web there, the
+   * one it opens first (a part may have several domains), and the place's project, whose Addresses
+   * page lists them all.
+   */
+  readonly addresses?: PartAddresses;
+}
+
+/** Where a place's part answers, and the page that lists it (`ChangePart.addresses`). */
+export interface PartAddresses {
+  /** Its addresses, the one its tile opens first. */
+  readonly all: ReadonlyArray<{ readonly url: string; readonly host: string }>;
+  /** The Zerops project of its place, whose Addresses page lists them all. */
+  readonly projectId: string;
 }
 
 /**
@@ -136,6 +150,12 @@ export const CHANGE_SITES_WORDS = {
   behindMain: "Behind main",
   /** A change's copy part stopped with nothing to open that would wake it. */
   stopped: "Stopped",
+  /** Over the parts a change changed that its row of tiles had no room for, behind its `+N`. */
+  alsoChanged: "Also changed",
+  /** Over the parts a change brings along unchanged, behind its row's `+N`. */
+  beside: "Unchanged, runs beside it",
+  /** A place's page that lists every address it answers at, where a pop of tiles leads. */
+  addressesHome: "Domains and addresses",
 } as const;
 
 const MARK: Readonly<
@@ -148,6 +168,9 @@ const MARK: Readonly<
   building: { mark: "busy", words: CHANGE_SITES_WORDS.building },
   failed: { mark: "failed", words: "Didn't build" },
 };
+
+/** An address a browser opens: a web page, never a database's or another service's port. */
+const opensInBrowser = (url: string): boolean => /^https?:\/\//iu.test(url);
 
 const hostOf = (url: string): string | undefined => {
   try {
@@ -335,8 +358,9 @@ export interface CardPart extends ChangePart {
 }
 
 /**
- * What a change's card shows of where it runs (HQ's protocol, Change standing: `open`), as tiles,
- * one per affected part in HQ's order (the change's entry part first), each changed or a caller:
+ * What a change's card and its sheet show of where it runs (HQ's protocol, Change standing:
+ * `open`), as tiles, one per affected part in HQ's order (the change's entry part first), each
+ * changed or a caller:
  * every part of the copy HQ's `open` offers that has an address, or where none has one, each part
  * of the copy that runs, in its state; while its Accept or a Rebuild builds (HQ stands its Draft
  * accepting, or its build is queued or building), each part of the build in its build's state,
@@ -487,7 +511,7 @@ export function changeCardLinks(
       changed,
     };
   };
-  // The copy that runs now (HQ's `open`), every service a person opens of it (Karel's decision 1):
+  // The copy that runs now (HQ's `open`), every service a person opens of it:
   // a Draft's beside the main's previews of the parts it did not change.
   const copy = (() => {
     const matched = change.open == null ? [] : openCopyRuns(change.open, runs);
@@ -579,55 +603,24 @@ export function changeCardLinks(
 }
 
 /**
- * The words above a card's tiles: which copy they open and whose work it is, by its version where
- * an earlier one was accepted (a Draft's dev copy, "Draft · Lark's work"), or which version its
- * preview builds or runs ("Preview · version 1").
+ * What a change's tiles say of the change beside them, once (never on one tile): the version its
+ * copy runs or builds, from version 2 on, where an earlier version was accepted. A first version
+ * says nothing: whose copy it is and where it stands are the card's own path and head.
  */
-export function cardLinksLead(
+export function cardLinksVersion(
   links: Exclude<ChangeCardLinks, { readonly kind: "none" }>,
-  mate: string,
-): string {
-  if (links.place === "draft") {
-    const draft = `${PLACE_WORDS.draft} · ${mate}’s work`;
-    return links.version === undefined || links.version < 2
-      ? draft
-      : `${draft} · version ${String(links.version)}`;
-  }
-  return links.version === undefined
-    ? PLACE_WORDS.preview
-    : `${PLACE_WORDS.preview} · version ${String(links.version)}`;
+): string | undefined {
+  return links.version === undefined || links.version < 2
+    ? undefined
+    : `version ${String(links.version)}`;
 }
 
 /**
- * What a change's Preview card says of where it runs (`ChangeCardLinks`): the first offer its copy
- * opens, by the name its tile reads, the changed ones standing first (`linkOffers`) (`opens`); a copy that runs with no public
- * address, as a worker or an internal API does (`runs`); its build on its way (`building`) or
- * failed (`failed`); and, for a reader on a version older than the newest (`older`), that the copy
- * runs newer code (`newer`), opening nothing. None where nothing of it runs (a merged or Live change).
- */
-export type CardPreview =
-  | { readonly kind: "opens"; readonly url: string; readonly host: string; readonly name: string }
-  | { readonly kind: "runs" | "building" | "failed" | "newer" };
-
-export function cardPreview(
-  links: ChangeCardLinks | undefined,
-  older: boolean,
-): CardPreview | undefined {
-  if (links === undefined || links.kind === "none") return undefined;
-  if (links.kind !== "copy") return { kind: links.kind };
-  if (older) return { kind: "newer" };
-  const part = links.parts.find((each) => each.address !== undefined);
-  return part?.address === undefined
-    ? { kind: "runs" }
-    : { kind: "opens", url: part.address.url, host: part.address.host, name: part.name };
-}
-
-/**
- * A Mate's main's previews, where the next release runs in a project with no Stage: one tile per
- * part, each judged against main's head as a change's part is against its copy, so it opens only
- * while it runs main, the entry part before the parts it calls (`calledParts`), as a place's doors
- * stand. Its Drafts' dev copies, its crewmates' copies and its changes' previews are work in
- * progress, each its change's card's to open. None where its runs report names no main's preview.
+ * A Mate's main preview's tiles: one per part, each judged against main's head as a change's part
+ * is against its copy, so it opens only while it runs main, the entry part before the parts it
+ * calls (`calledParts`), as a place's doors stand. Its Drafts' dev copies, its crewmates' copies
+ * and its changes' previews are work in progress, each its change's card's to open. None where its
+ * runs report names no main's preview.
  */
 export function mateMainSites(
   runs: ReadonlyArray<HqRun> | undefined,
@@ -653,8 +646,8 @@ export function mateMainSites(
       place,
       AWAITS_NONE,
     );
-    // The next release's links are what it opens: one that runs with no address opens nothing, but
-    // one held behind main keeps its tile to say so.
+    // Its tiles are what it opens: one that runs with no address opens nothing, but one held
+    // behind main keeps its tile to say so.
     const held = part.words === CHANGE_SITES_WORDS.behindMain;
     if (part.address !== undefined || part.mark !== "running" || held) parts.push(part);
   }
@@ -715,7 +708,8 @@ export function withBuilds(
  * for, where there is one. Each stands as the platform answers for its service: running where it
  * serves, quiet where the platform cannot tell (a service starting, one running a process of its
  * own). The front door leads, then the entry part before the parts it calls, as a change's build
- * tiles stand: never the order of the services' names.
+ * tiles stand: never the order of the services' names. Each part carries every address its service
+ * answers at (`every`), its door's first.
  */
 export function placeSites(
   place: "stage" | "production",
@@ -730,6 +724,18 @@ export function placeSites(
   at: PartPlace,
   /** The parts another part calls (`calledParts`): each stands after its callers. */
   called: ReadonlySet<string>,
+  /**
+   * Every address the place answers at (`placePage`'s open ones), and its project: each part
+   * carries its own (`ChangePart.addresses`).
+   */
+  every?: {
+    readonly projectId: string;
+    readonly addresses: ReadonlyArray<{
+      readonly serviceId: string;
+      readonly url: string;
+      readonly host: string;
+    }>;
+  },
 ): ChangeSites | undefined {
   if (doors.length === 0) return undefined;
   const ordered = callersFirst(doors, called, ({ service }) => service);
@@ -737,12 +743,29 @@ export function placeSites(
     ...ordered.filter(({ frontDoor }) => frontDoor === true),
     ...ordered.filter(({ frontDoor }) => frontDoor !== true),
   ];
-  const parts = led.map(({ serviceId, service, url, host, answers }): ChangePart => ({
-    key: serviceId,
-    name: service,
-    ...(answers === "serves" ? MARK.running : MARK.unknown),
-    address: { url, host, ...at },
-  }));
+  const parts = led.map(({ serviceId, service, url, host, answers }): ChangePart => {
+    // Only what a browser opens: a door's address first, then its service's others.
+    const others = (every?.addresses ?? []).filter(
+      (other) => other.serviceId === serviceId && other.url !== url && opensInBrowser(other.url),
+    );
+    return {
+      key: serviceId,
+      name: service,
+      ...(answers === "serves" ? MARK.running : MARK.unknown),
+      address: { url, host, ...at },
+      ...(every === undefined
+        ? {}
+        : {
+            addresses: {
+              all: [
+                { url, host },
+                ...others.map((other) => ({ url: other.url, host: other.host })),
+              ],
+              projectId: every.projectId,
+            },
+          }),
+    };
+  });
   return { place, changed: parts, unchanged: [] };
 }
 

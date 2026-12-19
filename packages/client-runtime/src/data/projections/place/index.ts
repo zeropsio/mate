@@ -31,7 +31,6 @@ import { spendOfPlace, spendTotalsOfPlaces, type PlacesKey } from "./placeSpend.
 export type {
   PlaceRowRead,
   PlaceRowAction,
-  PlaceRowChange,
   PlaceRowAddress,
   PlaceRowsRead,
   PlaceRowsKey,
@@ -345,8 +344,8 @@ export const placeLine: Projection<ApplicationFlowKey, PlaceLineRead> = {
 };
 
 /**
- * `place.rows` · the application's flow, each place's line and addresses, HQ's places, offers,
- * hidden places, read requests, releases and Work, and the reader's own Mate in the project · each
+ * `place.rows` · the application's flow, each place's line and addresses, HQ's places, hidden
+ * places, read requests, releases and Work, and the reader's own Mate in the project · each
  * place as one row in one grammar (name, state word and tone, version, change, when, why, cause,
  * first addresses and their count, why it stands at no front door, Git delivery, page, its one
  * action and whether HQ offers it, the ask that picks a front door among them), Production first, then the Stages,

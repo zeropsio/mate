@@ -10,22 +10,22 @@ export default {
     },
     {
       id: "names-mate",
-      label: "Almanac · no Stage: the next release on its Mate's main's preview",
+      label: "Almanac · no Stage: the next release's row, then the missing Stage's card",
       shows: "overview",
     },
     {
       id: "names-mates",
-      label: "Almanac · no Stage, two Mates: a tile group each",
+      label: "Almanac · no Stage, two Mates: one next release row and no Mate's copy",
       shows: "overview",
     },
     {
       id: "names-first",
-      label: "Almanac · no Production yet: Stage's next release names the change that waits",
+      label: "Almanac · no Production yet: Stage's first release counts the change that waits",
       shows: "overview",
     },
     {
       id: "names-first-many",
-      label: "Almanac · no Production yet, fifteen changes wait: their chips wrap",
+      label: "Almanac · no Production yet, fifteen changes wait: a count and faces, no titles",
       shows: "overview",
     },
     { id: "overview-unpriced", label: "Kettle · Tokens HQ has no price for", shows: "overview" },

@@ -88,7 +88,6 @@ function ActorFace({ actor }: { readonly actor: ProcessActor }) {
 const PRESS_LOOK = {
   primary: { variant: "primary", size: "sm" },
   secondary: { variant: "secondary", size: "sm" },
-  site: { variant: "secondary", size: "sm" },
   quiet: { variant: "ghost", size: "md" },
   more: { variant: "ghost-aside", size: "xs" },
   danger: { variant: "destructive", size: "sm" },
@@ -107,12 +106,9 @@ function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPr
       size={look.size}
       variant={look.variant}
     >
-      {press.look === "site" ? <GlobeIcon /> : null}
       {press.act === "stop-check" ? <SquareIcon className="fill-current" /> : null}
       {press.label}
       {press.look === "more" ? <ChevronRightIcon className="size-3.5" /> : null}
-      {/* Production's site: a link out, never beside the chat (`framedPlace`). */}
-      {press.look === "site" ? <ArrowUpRightIcon aria-hidden="true" /> : null}
     </Button>
   );
   if (press.tip === undefined) return button;
@@ -295,9 +291,9 @@ function StepRemark({ remark }: { readonly remark: string | undefined }) {
   );
 }
 
-/** What a step's line shows of its presses: none that opens a site, which the sheet never offers. */
+/** What a step's line shows of its presses: none that leads on to more. */
 const linePresses = (list: ReadonlyArray<ProcessPress>) =>
-  list.filter(({ look }) => look !== "site" && look !== "more");
+  list.filter(({ look }) => look !== "more");
 
 /** The 24 px mark column, the words, and when at the end; a 2 px rail runs down to the next mark. */
 const LINE_STEP =
@@ -503,6 +499,7 @@ function LineStep({
     );
   // The check under way says itself once, in the card's own words, clock and bar.
   const running = item.mark === "running" && run !== undefined && item.key === "check";
+  const { tagPress } = item;
   return (
     <li
       aria-current={current ? "step" : undefined}
@@ -546,7 +543,10 @@ function LineStep({
             >
               {item.act}
             </span>
-            {item.tag === undefined ? null : item.tagUrl === undefined ? (
+            {item.tag === undefined ? null : tagPress !== undefined ? (
+              // A pointer in Mate: the sheet of what it names, the release a live change went out in.
+              <InlineButton onClick={() => onPress?.(tagPress)}>{item.tag}</InlineButton>
+            ) : item.tagUrl === undefined ? (
               <Chip form="change">{item.tag}</Chip>
             ) : (
               // Its page on GitHub, a link out: a new tab, marked as leaving Mate.

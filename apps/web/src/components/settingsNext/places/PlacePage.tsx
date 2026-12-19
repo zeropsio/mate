@@ -6,12 +6,16 @@ import {
   type PlaceSpendRead,
   type PlaceAddresses,
 } from "@t3tools/client-runtime/data/projections/place";
+import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { Navigate } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { CopyButton } from "~/components/ui/copy-button";
 import { EmptyState } from "~/components/ui/empty";
 import { CodeBlock } from "~/components/ui/code-block";
 import { Failure } from "~/components/ui/failure";
@@ -25,6 +29,7 @@ import { Version } from "~/components/ui/version";
 import { AddressLink } from "~/components/zerops/addresses/AddressLink";
 import { DnsRecords } from "~/components/zerops/addresses/DnsRecords";
 import { domainFaceWords } from "~/components/zerops/addresses/addresses.logic";
+import { PlaceTiles } from "~/components/zerops/place/PlaceTiles";
 import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
@@ -78,7 +83,7 @@ export function PlacePage({
   return projectId === undefined ? (
     <PlaceFacts groupId={groupId} projectId={undefined} read={read} row={row} when={when} />
   ) : (
-    <PlaceWork groupId={groupId} key={projectId} projectId={projectId} when={when}>
+    <PlaceWork groupId={groupId} key={projectId} projectId={projectId}>
       {(work) => (
         <PlaceFacts
           groupId={groupId}
@@ -123,6 +128,11 @@ function PlaceFacts({
       platformHref={projectId === undefined ? undefined : zeropsProjectUrl(projectId)}
       read={read}
       row={row}
+      tiles={
+        projectId === undefined || row === undefined || row.kind === "dev" ? undefined : (
+          <PlaceTiles environmentId={row.id} groupId={groupId} />
+        )
+      }
       services={
         resources === undefined
           ? undefined
@@ -179,6 +189,7 @@ export function PlacePageView({
   addressesLink,
   services,
   vault,
+  tiles,
   when,
   work,
 }: {
@@ -187,6 +198,8 @@ export function PlacePageView({
   readonly row: PlaceRowRead | undefined;
   /** Its project on Zerops; none on a Git Stage or a place outside Mate. */
   readonly platformHref: string | undefined;
+  /** Its tiles (`PlaceTiles`), beside its name: the parts people open there. */
+  readonly tiles?: ReactNode;
   readonly addresses: PlaceAddresses | undefined;
   /** Opens the Addresses sub-page, where the reader's role reads the project. */
   readonly addressesLink: ReactElement | undefined;
@@ -208,24 +221,30 @@ export function PlacePageView({
         This place is not here: it was deleted, or your Zerops role does not read it.
       </Text>
     );
-  // What runs and since when: short parts, each kept whole, so a wrapped line opens on a part.
-  const line = [
-    row.version === undefined ? undefined : <Version key="version">{row.version}</Version>,
-    when(row.when),
-  ].filter((part) => part !== undefined);
-  // What it brought, or why it stands where it does: sentences, on their own line.
-  const about =
-    row.change === undefined
-      ? (row.why ?? row.git?.line)
-      : `${row.change.titles.map((title) => `“${title}”`).join(", ")}${row.change.more === 0 ? "" : ` +${row.change.more} more`}`;
+  // Production's live release is said once, by its row in Releases; another place says what
+  // runs and since when, in short parts each kept whole, so a wrapped line opens on a part.
+  const production = row.kind === "production";
+  const line = production
+    ? []
+    : [
+        row.version === undefined ? undefined : <Version key="version">{row.version}</Version>,
+        when(row.when),
+      ].filter((part) => part !== undefined);
+  // Why it stands where it does: a sentence, on its own line.
+  const about = production ? undefined : (row.why ?? row.git?.line);
   return (
     <div className="@container/places grid min-w-0 gap-8" data-place-page={row.kind}>
       <header className="grid min-w-0 gap-1" data-place-head="">
-        <div className="flex min-w-0 items-center gap-x-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <Text className="min-w-0" render={<h2 />} truncate variant="title">
             {row.name}
           </Text>
           {row.state === undefined ? null : <StatePill state={row.state} />}
+          {tiles === undefined ? null : (
+            <span className="flex min-w-0" data-place-tiles="">
+              {tiles}
+            </span>
+          )}
           {platformHref === undefined ? null : (
             <span className="ms-auto flex shrink-0 items-center">
               <PlatformLink href={platformHref} />
@@ -310,9 +329,16 @@ export function PlacePageView({
   );
 }
 
+export const PLACE_ADDRESSES_WORDS = {
+  title: CHANGE_SITES_WORDS.addressesHome,
+  add: "Add a domain",
+} as const;
+
 /**
- * Every address of the place: each opens as every address does; one that does not work says its
- * state, and a domain waiting for its records lists them with when the platform last looked.
+ * Every address of the place, by the part it reaches: each opens as every address does, its host
+ * copies; one that does not work says its state, and a domain waiting for its records lists them
+ * with when the platform last looked. Its one door, *Add a domain*, opens the place's Addresses
+ * page; the tiles' *N more* lead here.
  */
 function PlaceAddressesSection({
   addresses,
@@ -339,7 +365,18 @@ function PlaceAddressesSection({
 }) {
   const waiting = addresses.domains.filter(({ face }) => face === "dns");
   return (
-    <Section count={addresses.addresses.length} open={open} title="Addresses">
+    <Section
+      action={
+        open === undefined ? undefined : (
+          <Button render={open} size="xs" variant="ghost-muted">
+            <PlusIcon aria-hidden="true" />
+            {PLACE_ADDRESSES_WORDS.add}
+          </Button>
+        )
+      }
+      count={addresses.addresses.length}
+      title={PLACE_ADDRESSES_WORDS.title}
+    >
       <Card size="rows">
         {addresses.state === "reading" && addresses.addresses.length === 0 ? (
           <Loading count={1} label="Reading addresses" shape="rows" />
@@ -367,22 +404,28 @@ function PlaceAddressesSection({
                   key={address.url}
                 >
                   <Row
-                    control={inside?.control}
+                    control={
+                      <span className="flex items-center gap-1">
+                        {inside?.control}
+                        <CopyButton label={address.host} size="icon-xs" value={address.host} />
+                      </span>
+                    }
                     line={
-                      words !== undefined
-                        ? words.word
-                        : address.open
-                          ? undefined
-                          : (inside?.line ?? "Not answering")
+                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                        <AddressLink
+                          address={{ url: address.url, place, groupId, mateProjectId: undefined }}
+                          host={address.host}
+                        />
+                        {words !== undefined
+                          ? words.word
+                          : address.open
+                            ? null
+                            : (inside?.line ?? "Not answering")}
+                      </span>
                     }
                     lineWraps
                     size="sm"
-                    title={
-                      <AddressLink
-                        address={{ url: address.url, place, groupId, mateProjectId: undefined }}
-                        host={address.host}
-                      />
-                    }
+                    title={address.service}
                   />
                   {domain === undefined ? null : (
                     <div className="grid min-w-0 gap-2 px-3 pb-3" data-place-dns="">

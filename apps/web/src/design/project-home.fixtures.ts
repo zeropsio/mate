@@ -1075,6 +1075,13 @@ const FIRST_MANY = [
   "Faster first load on phones",
 ];
 
+/** The changes merged since v0.1.4 that the next release carries (`c:23`, `c:26`, `c:27`). */
+const NEXT_CHANGES = [
+  { change: 23, title: "Hourly forecast on the home page" },
+  { change: 26, title: "Rain alerts by postcode" },
+  { change: 27, title: "Pollen count beside the forecast" },
+];
+
 function almanac(
   variant: "stage" | "mate" | "mates" | "first" | "first-many",
 ): EvidenceFixture<HomeProps> {
@@ -1166,6 +1173,8 @@ function almanac(
       roleCode: "OWNER",
       apps: [
         projectApp(id, name, {
+          // People open the app part: Production's own domain stands on it.
+          frontDoor: "app",
           projectIds: [...mates, ...(withProduction ? [prod] : []), ...(withStage ? [stage] : [])],
           environments: [
             ...(withProduction
@@ -1296,23 +1305,22 @@ function almanac(
             tag: "v0.1.0",
           },
         },
-    withProduction
-      ? []
-      : waiting.map(({ change, title }) => ({
-          task: null,
-          change,
-          title,
-          state: "merged",
-          standing: null,
-          ask: null,
-          mine: true,
-          holder: null,
-          mate: lark,
-          conversations: [],
-          busy: [],
-          failed: [],
-          stands: null,
-        })),
+    // What the next release carries, each change by the Mate that made it: its row's faces.
+    (withProduction ? NEXT_CHANGES : waiting).map(({ change, title }, index) => ({
+      task: null,
+      change,
+      title,
+      state: "merged",
+      standing: null,
+      ask: null,
+      mine: true,
+      holder: null,
+      mate: withProduction && variant === "mates" && index % 2 === 1 ? wren : lark,
+      conversations: [],
+      busy: [],
+      failed: [],
+      stands: null,
+    })),
   );
 }
 

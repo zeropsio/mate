@@ -69,63 +69,6 @@ export function carriedMoved(input: {
   }));
 }
 
-/** What a change's parts are named from: production's runtimes, as the recipe says. */
-export interface ProductionParts {
-  /** `hostname → repository` of the production runtimes. */
-  readonly repositories: ReadonlyMap<string, string> | undefined;
-  /** `hostname → setup` of the same runtimes. */
-  readonly setups: ReadonlyMap<string, string> | undefined;
-}
-
-/**
- * The production services a change moves, by name, from its build: each runtime built from a
- * repository where the build lists a part it `changed` with that runtime's setup. A part that only
- * calls a changed one (`caller`) is no change of its own, so it names none. `undefined` where the
- * change has no build record, or the runtimes' setups are not read: then only its repositories say.
- */
-export function builtServices(
-  change: Pick<HqChange, "previewBuild"> | undefined,
-  production: ProductionParts,
-): ReadonlyArray<string> | undefined {
-  const parts = change?.previewBuild?.parts;
-  const { repositories, setups } = production;
-  if (parts === undefined || parts.length === 0 || setups === undefined) return undefined;
-  const changed = parts.filter((part) => part.role === "changed");
-  return [...(repositories ?? [])].flatMap(([hostname, repository]) =>
-    changed.some((part) => part.repo === repository && part.setup === setups.get(hostname))
-      ? [hostname]
-      : [],
-  );
-}
-
-/**
- * The production services a change moves: those its build changed (`builtServices`), else, with no
- * build recorded, every one built from a repository it merged into.
- */
-export function changeServices(
-  change: Pick<HqChange, "repos" | "previewBuild">,
-  production: ProductionParts,
-): ReadonlyArray<string> {
-  const built = builtServices(change, production);
-  if (built !== undefined) return built;
-  const merged = new Set(change.repos.map(({ repo }) => repo));
-  return [...(production.repositories ?? [])].flatMap(([hostname, repository]) =>
-    merged.has(repository) ? [hostname] : [],
-  );
-}
-
-/** A change's services from its build (`builtServices`) by number, read from the change list. */
-export function builtServicesOf(
-  known: ReadonlyArray<Pick<HqChange, "number" | "previewBuild">> | undefined,
-  production: ProductionParts,
-): (number: number) => ReadonlyArray<string> | undefined {
-  return (number) =>
-    builtServices(
-      known?.find((change) => change.number === number),
-      production,
-    );
-}
-
 /** A commit a release carries that no change landed, as HQ stores it. */
 interface OutsideCommit {
   readonly repo: string;

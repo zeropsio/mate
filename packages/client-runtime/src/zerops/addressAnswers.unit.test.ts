@@ -17,7 +17,7 @@ import {
   type AddressVersion,
   type AppAddressesInput,
 } from "../data/projections/place/appAddresses.ts";
-import { draftAddress, reviewAddresses } from "./draftAddress.ts";
+import { draftAddress } from "./draftAddress.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 import { sitesDraftLiterals, standingLiterals } from "./standingLiterals.ts";
 
@@ -254,7 +254,6 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
     expect(addresses.map(({ host, answers }) => ({ host, answers }))).toEqual([
       { host: custom.host, answers: "serves" },
     ]);
-    expect(reviewAddresses(addresses, change, { draft: true }).draft?.url).toBe(custom.url);
     const page = `${custom.url}/guestbook`;
     expect(
       draftAddress({
@@ -305,7 +304,6 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
   });
   const addresses = appAddresses({ ...input, mates });
   expect(addresses).toEqual([]);
-  expect(reviewAddresses(addresses, change, { draft: true }).draft).toBeUndefined();
   expect(
     draftAddress({
       url,
@@ -317,7 +315,7 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const draftUrl = url ?? reported?.[0]?.url ?? asleep?.address; → const draftUrl = url ?? reported?.[0]?.url;
-it("ZV598: A Draft whose dev copy's pool sleeps, of a Mate that wakes dev copies, stays listed asleep or waking by its dev run at the address it last served, not open, and is what its review opens; a Mate that cannot wake dev copies lists no asleep Draft; breaks: a person cannot open an asleep Draft to wake it, or opens its address before it runs and meets an error page", () => {
+it("ZV598: A Draft whose dev copy's pool sleeps, of a Mate that wakes dev copies, stays listed asleep or waking by its dev run at the address it last served, not open; a Mate that cannot wake dev copies lists no asleep Draft; breaks: a person cannot open an asleep Draft to wake it, or opens its address before it runs and meets an error page", () => {
   const { value: held } = draft10Read;
   const { repo } = sitesDraftLiterals;
   const change = {
@@ -356,26 +354,21 @@ it("ZV598: A Draft whose dev copy's pool sleeps, of a Mate that wakes dev copies
         wakesDevCopies,
       }).sites,
     }));
-    const addresses = appAddresses({ ...input, mates });
-    return {
-      addresses: addresses.map(({ url, place, open, sleep }) => ({ url, place, open, sleep })),
-      opens: reviewAddresses(addresses, change, { draft: true }).draft?.url,
-    };
+    return appAddresses({ ...input, mates }).map(({ url, place, open, sleep }) => ({
+      url,
+      place,
+      open,
+      sleep,
+    }));
   };
   expect({
     asleep: listed("asleep", true),
     waking: listed("waking", true),
     cannotWake: listed("asleep", false),
   }).toStrictEqual({
-    asleep: {
-      addresses: [{ url, place: "draft", open: false, sleep: "asleep" }],
-      opens: url,
-    },
-    waking: {
-      addresses: [{ url, place: "draft", open: false, sleep: "waking" }],
-      opens: url,
-    },
-    cannotWake: { addresses: [], opens: undefined },
+    asleep: [{ url, place: "draft", open: false, sleep: "asleep" }],
+    waking: [{ url, place: "draft", open: false, sleep: "waking" }],
+    cannotWake: [],
   });
 });
 

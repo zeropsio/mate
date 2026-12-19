@@ -141,6 +141,8 @@ export type ChangeSheetKitState = {
   readonly mainFailed?: MainPreviewFailure;
   /** Where its card says it runs, as its sources hand it in. */
   readonly links?: ChangeCardLinks;
+  /** Its title, where the state is of a long one. */
+  readonly title?: string;
 };
 
 /** Where a kit change's open copy runs: the kit's runs stand where its open's slot says. */
@@ -166,6 +168,19 @@ const kitSite = (name: string, mark: "running" | "asleep" | "busy"): ChangePart 
         },
       }),
 });
+/**
+ * A Draft across twelve parts: three it changed, five it runs beside with an address, four with
+ * none (a worker, a cron, a database, a cache), which draw no tile.
+ */
+const TWELVE_PARTS_DRAFT = {
+  id: "B-try-draft-twelve",
+  answer: B.ready,
+  links: linksAt(
+    "draft",
+    ["app", "api", "billing"].map((name) => kitSite(name, "running")),
+    ["admin", "docs", "auth", "search", "mail"].map((name) => kitSite(name, "running")),
+  ),
+} satisfies ChangeSheetKitState;
 const DRAFT_WITH_PREVIEW = {
   id: "B-first",
   answer: { ...B.readyFirstVersion, may: B.readyAcceptFirst.may },
@@ -290,6 +305,18 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
       ),
       [],
     ),
+  },
+  {
+    id: "B-try-draft",
+    answer: B.ready,
+    links: linksAt("draft", [kitSite("app", "running"), kitSite("api", "running")], []),
+  },
+  TWELVE_PARTS_DRAFT,
+  {
+    ...TWELVE_PARTS_DRAFT,
+    id: "B-try-draft-long",
+    title:
+      "Star Wars theme for the landing page: yellow and lightsaber blue on a starfield, condensed headings, squarer cards",
   },
   {
     id: "B-mergeable-other",
@@ -647,7 +674,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
   const merged = answer.standing.change?.kind === "merged";
   const hasDraft = answer.standing.draft != null;
   const hasVersion = answer.standing.change != null;
-  const title = work?.title ?? answer.title ?? "Colours";
+  const title = work?.title ?? state.title ?? answer.title ?? "Colours";
   const body =
     work !== undefined
       ? work.body

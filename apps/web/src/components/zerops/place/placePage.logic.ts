@@ -1,7 +1,6 @@
 /**
  * What a place's page says beyond its header: the changes that go next — merged ones waiting for
- * production's next release, or a stage's open changes waiting to be approved for it — and whose
- * they are.
+ * production's next release, or a stage's open changes waiting to be approved for it.
  *
  * Pure: no React.
  */
@@ -19,15 +18,6 @@ import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/
 import type { FixProblem } from "~/zerops/fixRequest";
 import type { PlaceDot, PlaceLine } from "../projects/projectCard.logic";
 import { placeStateWord } from "../SidebarProductionChip.logic";
-
-/** Whose the next changes are, after their commits: "from Juno", "from Juno and Theo", "from 4 Mates". */
-export function changesFrom(names: ReadonlyArray<string | undefined>): string | undefined {
-  const unique = [...new Set(names.filter((name): name is string => name !== undefined))];
-  if (unique.length === 0) return undefined;
-  if (unique.length === 1) return `from ${unique[0] ?? ""}`;
-  if (unique.length === 2) return `from ${unique[0] ?? ""} and ${unique[1] ?? ""}`;
-  return `from ${String(unique.length)} Mates`;
-}
 
 const newestFirst = (left: string | undefined, right: string | undefined) =>
   (right ?? "").localeCompare(left ?? "");

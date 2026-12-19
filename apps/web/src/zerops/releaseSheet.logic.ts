@@ -16,6 +16,8 @@ import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import type { NextReleaseLinks } from "@t3tools/client-runtime/data/projections/work";
+import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import type {
   ProcessPerson,
   ProcessPress,
@@ -25,6 +27,7 @@ import type {
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
   creationSaid,
+  LINK_WORDS,
   notCarriedLines,
   owedSettingsSaid,
   settingsChangeSaid,
@@ -436,7 +439,8 @@ export function releaseProcessOf(input: {
   return {
     process: "release",
     tag: input.tag,
-    ...(input.replaces.kind === "release" ? { from: input.replaces.tag } : {}),
+    // Its deploy names the version it moves to only once pressed: before, that number is no fact.
+    ...(input.replaces.kind === "release" && at !== "ready" ? { from: input.replaces.tag } : {}),
     at,
     ...(at === "ready" || input.released === undefined ? {} : { released: input.released }),
     mayRelease: input.mayRelease,
@@ -466,14 +470,20 @@ export const untoldSaid = (outcome: ReleaseOutcome["kind"]): boolean =>
 /** The release sheet's own words: its title and its folds' names. */
 export const RELEASE_SHEET_WORDS = {
   /**
-   * The sheet's title: a release by its version, a roll back by the version production goes back
-   * to, said done once production runs it; while that is not read, what it is.
+   * The sheet's title: a release offered by what it is, Next release or the First release, as its
+   * version is no fact before the press (only the slide names the one it makes); once pressed, by
+   * its version. A roll back by the version production goes back to, said done once production
+   * runs it. While that is not read, what it is.
    */
-  title: (kind: "release" | "rollback", tag?: string, outcome?: ReleaseOutcome) =>
+  title: (kind: "release" | "rollback", tag?: string, outcome?: ReleaseOutcome, first = false) =>
     kind === "release"
-      ? tag === undefined
-        ? "Release"
-        : `Release ${tag}`
+      ? outcome?.kind === "offered"
+        ? first
+          ? "First release"
+          : LINK_WORDS.next
+        : tag === undefined
+          ? "Release"
+          : `Release ${tag}`
       : tag === undefined
         ? "Roll back"
         : outcome !== undefined && wentOut(outcome)
@@ -483,11 +493,6 @@ export const RELEASE_SHEET_WORDS = {
   whatGoesOut: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What went out" : "What goes out"),
   /** Its code: each repository's commit it takes, the commits a roll back goes back to. */
   where: "Code",
-  stage: "Stage",
-  onStage: (running: number, total: number) =>
-    running === total
-      ? `${total === 1 ? "It" : total === 2 ? "Both" : `All ${String(total)}`} ran on Stage`
-      : `${String(running)} of ${String(total)} ran on Stage`,
   /** Beside the press, the version it tags: the field that names another. */
   anotherVersion: "Change version number",
   /** On a live release: the sheet of the roll back to the release before it. */
@@ -772,4 +777,48 @@ export function releaseSheetOffers(input: {
     reviewAgain:
       input.kind === "release" && input.press === "refused" && movedSinceRead(input.refusal),
   };
+}
+
+/** Stage's state where it is not well, in its project row's words, with its one way out. */
+export interface StageTrouble {
+  readonly words: string;
+  /** "Ask <Mate> to fix it": the reader's own Mate in the project; none where they have none. */
+  readonly fix?: { readonly name: string; readonly onAsk: () => void } | undefined;
+}
+
+/** What stands in a release's seat (`releaseSeatOf`); nothing while that is not read yet. */
+export type ReleaseSeatView =
+  | { readonly kind: "production"; readonly sites: ChangeSites }
+  | {
+      readonly kind: "stage";
+      readonly sites: ChangeSites | undefined;
+      readonly trouble?: StageTrouble | undefined;
+    }
+  | {
+      readonly kind: "missing";
+      /** Add stage, where HQ offers it to the reader (`projectOffers`); none otherwise. */
+      readonly onAdd: (() => void) | undefined;
+      readonly adding: boolean;
+      readonly blocked: boolean;
+    };
+
+/**
+ * The seat's one answer: Production's tiles once the release is pressed, where they are read;
+ * before, Stage's, or the missing Stage once the application is known to have none. Nothing
+ * while either is read: never the missing Stage for one not read yet.
+ */
+export function releaseSeatOf(input: {
+  readonly inProduction: boolean;
+  readonly production: ChangeSites | undefined;
+  readonly next: NextReleaseLinks["where"];
+  readonly trouble: StageTrouble | undefined;
+  readonly missing: Omit<Extract<ReleaseSeatView, { kind: "missing" }>, "kind">;
+}): ReleaseSeatView | undefined {
+  if (input.inProduction)
+    return input.production === undefined
+      ? undefined
+      : { kind: "production", sites: input.production };
+  const { next } = input;
+  if (next.kind === "stage") return { kind: "stage", sites: next.sites, trouble: input.trouble };
+  return next.reading ? undefined : { kind: "missing", ...input.missing };
 }

@@ -2,25 +2,32 @@ import {
   CHANGE_SITES_WORDS,
   type ChangePart,
   type ChangePlace,
+  type PartAddresses,
 } from "@t3tools/client-runtime/zerops/changeSites";
 
-import { MoonIcon, PlayIcon, XIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ChevronDownIcon, ChevronRightIcon, MoonIcon, PlayIcon, XIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { useRef, useState, type ReactNode } from "react";
 
-import { Card } from "~/components/ui/card";
+import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
-import { List } from "~/components/ui/list";
 import { Meter } from "~/components/ui/meter";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { formatElapsed, progressFraction } from "~/components/ui/progress.logic";
 import { RealName } from "~/components/ui/real-name";
+import { Row } from "~/components/ui/row";
+import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useForwardOnly } from "~/components/ui/useForwardOnly";
+import { placeLocation } from "~/components/settingsNext/settingsNext.logic";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
-import { ADDRESS_LINK_WORDS, AddressRow, AddressTile } from "./AddressLink";
+import { ADDRESS_LINK_WORDS, AddressLine, AddressTile } from "./AddressLink";
 import { type CopyStartView, PART_MARK, partTileWords } from "./partMark.logic";
+import { ADDRESS_CAP, foldTiles, TILE_CAP } from "./tileRow.logic";
 import { useCopyStart } from "../mateBrowser/usePreviewWake";
 
 /**
@@ -139,24 +146,32 @@ function useSaying(part: ChangePart, words: string | undefined): Saying | undefi
 }
 
 /**
- * One part as a tile, the same button in every state: it opens the part beside the chat (waking it
- * where it sleeps), its ↗ in a new tab (`AddressTile`). It says how the part stands after its name
- * wherever that is known (`partTileWords`): "Running" or "Asleep" before its ↗ while it opens;
- * while it has nothing to open, its build in words with its meter and clock, that it did not
- * build, that it has no public address yet, or that it runs serving none. Where the surface says what it waits for
- * already (`said`), the disabled button keeps its mark and its tooltip. Its tooltip says how the
- * part stands and its host, never what a press does. When its address arrives the waiting words
- * leave, its state and ↗ take their room and the room folds away in one short ease.
+ * One part as a tile, the same button in every state: its mark, its name and its ↗. It opens the
+ * part beside the chat (waking it where it sleeps), its ↗ in a new tab (`AddressTile`). While it
+ * runs its mark says so and it says nothing more; otherwise it says how it stands after its name
+ * (`partTileWords`): Asleep before its ↗ while it opens; while it has nothing to open, its build in
+ * words with its meter and clock, that it did not build, or that it has no public address yet.
+ * Where the surface says what it waits for already (`said`), the disabled button keeps its mark
+ * and its tooltip. Its tooltip says how the part stands and its host, never what a press does.
+ * When its address arrives the waiting words leave, its ↗ takes their room and the room folds
+ * away in one short ease. A part with several addresses has its caret past the ↗ in a row of
+ * tiles (`caret`), never in a pop: a pop opens no second one.
  */
 function SiteTile({
   part,
   place,
   said = false,
+  caret = false,
+  open = false,
 }: {
   readonly part: TilePart;
   /** Where it runs: a Production part opens only in a new tab (`framedPlace`). */
   readonly place: ChangePlace;
   readonly said?: boolean | undefined;
+  /** It offers its other addresses behind a caret. */
+  readonly caret?: boolean;
+  /** Its caret's pop stands open as it draws. */
+  readonly open?: boolean;
 }) {
   const address = part.address === undefined ? undefined : { ...part.address, place };
   const saying = useSaying(part, partTileWords(part, said));
@@ -176,6 +191,17 @@ function SiteTile({
       data-change-site={part.name}
       data-mark={part.mark}
       held={address === undefined || room === undefined ? undefined : <TileWords saying={room} />}
+      more={
+        address === undefined || !caret || !hasSeveral(part) ? undefined : (
+          <AddressesCaret
+            addresses={part.addresses}
+            groupId={address.groupId}
+            name={part.name}
+            open={open}
+            place={place}
+          />
+        )
+      }
       name={part.name}
       opens={opens}
       tip={
@@ -213,6 +239,106 @@ function SiteTile({
   );
 }
 
+/** A part whose service answers at more than one address, each a browser opens. */
+const hasSeveral = (part: TilePart): part is TilePart & { readonly addresses: PartAddresses } =>
+  part.addresses !== undefined && part.addresses.all.length > 1;
+
+const addressCount = (count: number): string => `${String(count)} addresses`;
+
+/**
+ * The one home of a Stage's or Production's addresses, its Addresses page, where a pop of tiles or
+ * addresses leads: with how many more it lists than the pop had room for.
+ */
+function AddressesHome({
+  projectId,
+  groupId,
+  more,
+}: {
+  readonly projectId: string;
+  readonly groupId: string;
+  readonly more: number;
+}) {
+  return (
+    <Row
+      meta={<ChevronRightIcon aria-hidden="true" />}
+      pressable
+      render={<Link {...placeLocation(groupId, projectId, "addresses")} />}
+      size="xs"
+      title={
+        more === 0
+          ? CHANGE_SITES_WORDS.addressesHome
+          : `${String(more)} more in ${CHANGE_SITES_WORDS.addressesHome}`
+      }
+    />
+  );
+}
+
+/**
+ * A part's addresses, behind the caret at its tile's end: its name and how many it has, then each
+ * one's host in mono with its ↗ and copy (`AddressLine`), five at most, then the place's Addresses
+ * page with how many more it lists. A part has only what a browser opens among them
+ * (`placeSites`).
+ */
+function AddressesCaret({
+  addresses,
+  groupId,
+  name,
+  place,
+  open,
+}: {
+  readonly addresses: PartAddresses;
+  readonly groupId: string;
+  readonly name: string;
+  readonly place: ChangePlace;
+  readonly open: boolean;
+}) {
+  const shown = addresses.all.slice(0, ADDRESS_CAP);
+  const label = `${name}: ${addressCount(addresses.all.length)}`;
+  // It opens with focus on itself, not on its first address, whose tooltip would cover its head.
+  const popup = useRef<HTMLDivElement>(null);
+  return (
+    <Popover defaultOpen={open}>
+      <PopoverTrigger render={<Button aria-label={label} size="icon-xs" variant="ghost-muted" />}>
+        <ChevronDownIcon aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverPopup
+        align="start"
+        aria-label={label}
+        initialFocus={popup}
+        ref={popup}
+        collisionPadding={8}
+        padding="compact"
+        sideOffset={6}
+        width="md"
+      >
+        <div className="grid gap-1.5">
+          <div className="flex min-w-0 items-baseline justify-between gap-3">
+            <Text className="truncate" render={<span />} variant="heading">
+              {name}
+            </Text>
+            <Text className="shrink-0" render={<span />} variant="meta">
+              {addressCount(addresses.all.length)}
+            </Text>
+          </div>
+          <div className="-mx-1.5 grid">
+            {shown.map(({ url, host }) => (
+              <AddressLine address={{ url, place, groupId }} host={host} key={url} />
+            ))}
+          </div>
+          <Separator />
+          <div className="-mx-1.5 grid">
+            <AddressesHome
+              groupId={groupId}
+              more={addresses.all.length - shown.length}
+              projectId={addresses.projectId}
+            />
+          </div>
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
 /** A part as its tile draws it: a change's says whether the change changed it. */
 type TilePart = ChangePart & { readonly changed?: boolean };
 
@@ -220,8 +346,8 @@ type TilePart = ChangePart & { readonly changed?: boolean };
 export const CHANGED_HERE = "Changed here";
 
 /**
- * A tile of a part the change changed, with a small dot on its corner (Karel's decision 1 of
- * 2026-12-16): every service a person opens stands equal, the changed ones first, each so marked.
+ * A tile of a part the change changed, with a small dot on its corner: the front door leads a
+ * change's row whether the change changed it or not, so the dot is what says which tiles it did.
  */
 function Changed({ part, children }: { readonly part: TilePart; readonly children: ReactNode }) {
   if (part.changed !== true) return children;
@@ -233,15 +359,6 @@ function Changed({ part, children }: { readonly part: TilePart; readonly childre
       </span>
     </span>
   );
-}
-
-/** A changed part's row: the same small dot after its name. */
-function ChangedDot({ part }: { readonly part: TilePart }) {
-  return part.changed === true ? (
-    <span className="self-center">
-      <Dot aria-label={CHANGED_HERE} size="sm" tone="info" />
-    </span>
-  ) : null;
 }
 
 /** A stopped part's press, after its words: Start, in the press's ink, with its play mark. */
@@ -304,66 +421,132 @@ function StartTile({ part }: { readonly part: TilePart & Required<Pick<ChangePar
   );
 }
 
-/** A stopped part as a row of a change's sheet: its tile's words and press (`StartTile`). */
-function StartRow({ part }: { readonly part: TilePart & Required<Pick<ChangePart, "start">> }) {
-  const { view, press } = useCopyStart(part.start);
-  return (
-    <WithReason view={view}>
-      <AddressRow
-        address={undefined}
-        data-change-site={part.name}
-        data-mark={view.mark}
-        name={part.name}
-        onPress={press}
-        opens={view.action ?? view.words}
-      >
-        <PartMark part={{ ...part, mark: view.mark }} />
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className="truncate font-medium text-body">{part.name}</span>
-          <ChangedDot part={part} />
-        </span>
-        <TileWords saying={{ words: view.words, progress: undefined, clock: undefined }} />
-        <StartAction view={view} />
-      </AddressRow>
-    </WithReason>
-  );
-}
-
 /** A part that starts on a press: stopped, with nothing to open. */
 const startable = (part: TilePart): part is TilePart & Required<Pick<ChangePart, "start">> =>
   part.start !== undefined && part.address === undefined;
 
-/** Parts as a row of tiles, wrapping as they come: a change's, or what a turn left running. */
-export function PartTiles({
-  parts,
+/** A part's tile, a stopped one's its start (`StartTile`). */
+function AnyTile({
+  part,
   place,
   said,
+  caret = false,
+  open = false,
 }: {
-  readonly parts: ReadonlyArray<TilePart>;
+  readonly part: TilePart;
   readonly place: ChangePlace;
-  /** The surface itself says what they wait for: its check's row, or the line that it failed. */
-  readonly said?: boolean | undefined;
+  readonly said: boolean | undefined;
+  readonly caret?: boolean;
+  readonly open?: boolean;
 }) {
-  return parts.map((part) =>
-    startable(part) ? (
-      <StartTile key={part.key} part={part} />
-    ) : (
-      <SiteTile key={part.key} part={part} place={place} said={said} />
-    ),
+  return startable(part) ? (
+    <StartTile part={part} />
+  ) : (
+    <SiteTile caret={caret} open={open} part={part} place={place} said={said} />
   );
 }
 
 /**
- * Where something runs, a tile per service, every one in a row that wraps as they come; the surface
- * names the place (a change's card in its line, the next release in its label), and where several
- * Mates' tiles stand together each group is led by whose it is (`lead`). The long generated hosts
- * stay in the tooltips.
+ * The parts a row of tiles had no room for, behind its `+N`: the count of them, with the mark of
+ * one that did not build or builds, so the row hides no trouble. Its pop holds the same tiles, with
+ * no caret (a pop opens no second one): on a change's row, those it also changed, then those it
+ * brings along unchanged under their heading; then, at a Stage or Production, its Addresses page.
+ */
+function MoreTiles({
+  also,
+  beside,
+  change,
+  place,
+  said,
+  open,
+}: {
+  readonly also: ReadonlyArray<TilePart>;
+  readonly beside: ReadonlyArray<TilePart>;
+  /** The row is a change's: each group of its pop says which it is. */
+  readonly change: boolean;
+  readonly place: ChangePlace;
+  readonly said: boolean | undefined;
+  readonly open: boolean;
+}) {
+  const behind = [...also, ...beside];
+  const marked =
+    behind.find(({ mark }) => mark === "failed") ?? behind.find(({ mark }) => mark === "busy");
+  const home = behind.find((part) => part.addresses !== undefined);
+  const label = `${String(behind.length)} more parts`;
+  // It opens with focus on itself, not on its first tile, whose tooltip would cover its heading;
+  // Tab moves into the tiles, each saying its tooltip as it takes focus.
+  const popup = useRef<HTMLDivElement>(null);
+  const group = (parts: ReadonlyArray<TilePart>, heading: string | undefined) =>
+    parts.length === 0 ? null : (
+      <div className="grid gap-2">
+        {heading === undefined ? null : (
+          <Text render={<span />} variant="label">
+            {heading}
+          </Text>
+        )}
+        <div className="flex min-w-0 flex-wrap gap-2">
+          {parts.map((part) => (
+            <AnyTile key={part.key} part={part} place={place} said={said} />
+          ))}
+        </div>
+      </div>
+    );
+  return (
+    <Popover defaultOpen={open}>
+      <PopoverTrigger render={<Button aria-label={label} size="sm" variant="secondary" />}>
+        {marked === undefined ? null : <PartMark part={marked} />}
+        <span className="tabular-nums">+{behind.length}</span>
+        <ChevronDownIcon aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverPopup
+        align="start"
+        aria-label={label}
+        initialFocus={popup}
+        ref={popup}
+        collisionPadding={8}
+        padding="compact"
+        sideOffset={6}
+        width="lg"
+      >
+        <div className="grid gap-3 py-1">
+          {group(also, change ? CHANGE_SITES_WORDS.alsoChanged : undefined)}
+          {group(beside, CHANGE_SITES_WORDS.beside)}
+          {home?.addresses === undefined || home.address === undefined ? null : (
+            <div className="grid gap-1.5">
+              <Separator />
+              <div className="-mx-1.5 grid">
+                <AddressesHome
+                  groupId={home.address.groupId}
+                  more={0}
+                  projectId={home.addresses.projectId}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+/**
+ * A running copy's parts as one row of tiles, the one look of every set of them: a change's card
+ * and sheet, a place's row and page, a Mate's main preview, a release. Each tile is the part's
+ * mark, name and ↗ (`SiteTile`). The front door leads, then at most three tiles in all (two at a
+ * phone's width or in a pop), then `+N` for every other part (`foldTiles`, `MoreTiles`); on a change's row
+ * the tiles are the parts it changed, and what it brings along unchanged waits behind `+N`. A
+ * part's other addresses are behind its own caret, which carries no count. The surface names the
+ * place where it does not say it (`lead`), and may say one fact of the whole copy after the tiles
+ * (`after`: its version). The long generated hosts stay in the tooltips.
  */
 export function ChangeSiteTiles({
   place,
   parts,
   lead,
   said,
+  after,
+  open,
+  narrow = false,
 }: {
   readonly place: ChangePlace;
   readonly parts: ReadonlyArray<TilePart>;
@@ -371,80 +554,46 @@ export function ChangeSiteTiles({
   readonly lead?: ReactNode;
   /** The surface itself says what its parts wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
+  /** After the tiles: a fact of the whole copy, said once (the version a Draft's copy runs). */
+  readonly after?: ReactNode;
+  /**
+   * A pop that stands open as the row draws, for a surface that shows it open: the `+N`'s, or the
+   * caret of the first tile with several addresses.
+   */
+  readonly open?: "more" | "addresses" | undefined;
+  /** The row stands in a pop, as narrow as a phone's whatever the window: two tiles before `+N`. */
+  readonly narrow?: boolean;
 }) {
+  const phone = useIsMobile();
+  const { shown, also, beside } = foldTiles(
+    parts,
+    phone || narrow ? TILE_CAP.narrow : TILE_CAP.wide,
+  );
+  const opened = open === "addresses" ? shown.find(hasSeveral)?.key : undefined;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2" data-change-sites={parts.length}>
       {lead}
-      <PartTiles parts={parts} place={place} said={said} />
-    </div>
-  );
-}
-
-/**
- * One part as a row of a change's sheet: how it stands, its name (a small dot after it on a part
- * the change changed), its words with its build's meter and clock while it builds, its
- * ↗ (`AddressRow`). Its words say what its tile's would, a part brought along included.
- */
-function PartRow({
-  part,
-  place,
-  said,
-}: {
-  readonly part: TilePart;
-  readonly place: ChangePlace;
-  readonly said: boolean;
-}) {
-  const saying = useSaying(part, partTileWords(part, said));
-  return (
-    <AddressRow
-      address={part.address === undefined ? undefined : { ...part.address, place }}
-      data-change-site={part.name}
-      data-mark={part.mark}
-      name={part.name}
-      opens={part.mark === "asleep" ? CHANGE_SITES_WORDS.wakeAndOpen : ADDRESS_LINK_WORDS.beside}
-    >
-      <PartMark part={part} />
-      <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="truncate font-medium text-body">{part.name}</span>
-        <ChangedDot part={part} />
-      </span>
-      {saying === undefined ? null : <TileWords saying={saying} />}
-    </AddressRow>
-  );
-}
-
-/**
- * Where a change runs, as its sheet lists it under its path: the card's lead line (which copy),
- * then each part its card draws a tile for, one per row in the card's order (`PartRow`).
- */
-export function ChangePartRows({
-  lead,
-  parts,
-  place,
-  said,
-}: {
-  readonly lead: string;
-  readonly parts: ReadonlyArray<TilePart>;
-  readonly place: ChangePlace;
-  /** The sheet says what its parts wait for already: their build's step, or that it failed. */
-  readonly said: boolean;
-}) {
-  return (
-    <div className="grid min-w-0 gap-2" data-change-sites={parts.length}>
-      <Text render={<span />} variant="meta">
-        {lead}
-      </Text>
-      <Card>
-        <List>
-          {parts.map((part) =>
-            startable(part) ? (
-              <StartRow key={part.key} part={part} />
-            ) : (
-              <PartRow key={part.key} part={part} place={place} said={said} />
-            ),
-          )}
-        </List>
-      </Card>
+      {shown.map((part) => (
+        <AnyTile
+          caret
+          key={part.key}
+          open={part.key === opened}
+          part={part}
+          place={place}
+          said={said}
+        />
+      ))}
+      {also.length + beside.length === 0 ? null : (
+        <MoreTiles
+          also={also}
+          beside={beside}
+          change={parts.some(({ changed }) => changed !== undefined)}
+          open={open === "more"}
+          place={place}
+          said={said}
+        />
+      )}
+      {after}
     </div>
   );
 }

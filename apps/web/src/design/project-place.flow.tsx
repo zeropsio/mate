@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { PlacePageView } from "~/components/settingsNext/places/PlacePage";
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { Page } from "~/components/ui/page";
+import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
 
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
@@ -24,15 +25,42 @@ export function PlaceFlowView({
 }) {
   const answers = placePageRecords[place];
   const row = placeRowsFixtures[record].rows.find(({ page }) => page === place);
+  const addresses = work === "inside" ? insideAddresses : answers.addresses;
   return (
     <PlacePageView
-      addresses={work === "inside" ? insideAddresses : answers.addresses}
+      addresses={addresses}
       addressesLink={<PlacePageLink groupId={record} place={place} sub="addresses" />}
       groupId={record}
       platformHref="https://app.zerops.io"
       read="known"
       row={row}
       services={answers.services}
+      // Its tiles: a part per service that answers, its first open address, then its others.
+      tiles={
+        row === undefined || row.kind === "dev" || addresses === undefined ? undefined : (
+          <ChangeSiteTiles
+            parts={[...new Set(addresses.open.map(({ service }) => service))].flatMap((service) => {
+              const own = addresses.open.filter((address) => address.service === service);
+              const [first] = own;
+              return first === undefined
+                ? []
+                : [
+                    {
+                      key: service,
+                      name: service,
+                      mark: "running" as const,
+                      address: { url: first.url, host: first.host, groupId: record },
+                      addresses: {
+                        all: own.map(({ url, host }) => ({ url, host })),
+                        projectId: place,
+                      },
+                    },
+                  ];
+            })}
+            place={row.kind}
+          />
+        )
+      }
       vault={{
         line: answers.vault,
         empty: answers.vault === "No values yet",
@@ -58,6 +86,7 @@ export default defineFlow<(typeof states.states)[number], Props>(states, {
     "p2team-place-production": fixture("p2team", "p2team-production"),
     "xyz-place-production": fixture("xyz", "xyz-production"),
     "nursery-place-production": fixture("nursery", "nursery-production", "releases"),
+    "nursery-place-production-stage": fixture("nursery", "nursery-production", "releases-stage"),
     "nursery-place-stage": fixture("nursery", "nursery-stage", "stage-running"),
     "p2red-place-production": fixture("p2red", "p2red-production", "deploy-failed"),
     "teashop-place-no-key": fixture("teashop", "teashop-production", "no-key"),

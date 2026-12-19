@@ -5,8 +5,7 @@ import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
   calledParts,
-  cardLinksLead,
-  cardPreview,
+  cardLinksVersion,
   changeCardLinks,
   openCopyAt,
   mainPreviewBuilds,
@@ -178,9 +177,12 @@ it("ZV-CARDLINKS: A change's card offers every service a person opens of its ope
   expect(cardLinks({ state: "merged", open: null })).toBe("none");
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |     : `${PLACE_WORDS.preview} · version ${String(links.version)}`; →     : PLACE_WORDS.preview;
-it("ZV-CARDLEAD: A card's tiles are led by the copy they open: a Preview by the version it runs or builds, a Draft's dev copy by its Mate's work and, after an accepted version, the version it makes; breaks: a reader cannot tell which version a Preview link opens, or a Draft reads as the version already accepted", () => {
-  const lead = (record: Pick<HqChange, "state" | "open" | "previewBuild">, accepted?: number) => {
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   return links.version === undefined || links.version < 2 →   return links.version === undefined || links.version < 1
+it("ZV-CARDVERSION: A change's tiles say its version beside them only from version 2 on: the version its Preview runs or builds, or the one its Draft's dev copy makes after an accepted one; a first version says none; breaks: every first Draft reads version 1, or a reader cannot tell which version a Preview link opens", () => {
+  const version = (
+    record: Pick<HqChange, "state" | "open" | "previewBuild">,
+    accepted?: number,
+  ) => {
     const links = changeCardLinks(
       {
         ...change,
@@ -190,20 +192,16 @@ it("ZV-CARDLEAD: A card's tiles are led by the copy they open: a Preview by the 
       runs,
       NO_ADDRESS_COMING,
     );
-    return links.kind === "none" ? undefined : cardLinksLead(links, "Lark");
+    return links.kind === "none" ? "none" : cardLinksVersion(links);
   };
   const open = "open" as const;
   expect([
-    lead({ state: open, open: offering("preview") }, 1),
-    lead({ state: open, open: offering("preview"), previewBuild: acceptingPreviewBuild }, 1),
-    lead({ state: open, open: offering("dev") }, 1),
-    lead({ state: open, open: offering("dev") }),
-  ]).toEqual([
-    "Preview · version 1",
-    "Preview · version 2",
-    "Draft · Lark’s work · version 2",
-    "Draft · Lark’s work",
-  ]);
+    version({ state: open, open: offering("preview") }, 1),
+    version({ state: open, open: offering("preview") }, 2),
+    version({ state: open, open: offering("preview"), previewBuild: acceptingPreviewBuild }, 1),
+    version({ state: open, open: offering("dev") }, 1),
+    version({ state: open, open: offering("dev") }),
+  ]).toEqual([undefined, "version 2", "version 2", "version 2", undefined]);
 });
 
 /** A first Accept whose build failed at api, as HQ records its parts: web, its caller, built. */
@@ -239,7 +237,7 @@ it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the ca
     );
   const kept = links({ draft: { kind: "failed" }, change: null });
   if (kept.kind === "none") throw new Error("the card shows nothing");
-  expect([kept.kind, cardLinksLead(kept, "Lark")]).toEqual(["failed", "Preview · version 1"]);
+  expect([kept.kind, kept.version]).toEqual(["failed", 1]);
   expect(kept.parts.map((part) => [part.name, part.changed, part.mark, part.words])).toEqual([
     ["web", false, "unknown", undefined],
     ["api", true, "failed", "Didn't build"],
@@ -500,7 +498,7 @@ it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |   return { place: "main", changed: callersFirst(parts, called, ({ name }) => name), unchanged: [] }; →   return { place: "main", changed: parts, unchanged: [] };
-it("ZV-MAINENTRY: A Mate's main's previews stand with the entry part before the parts it calls, as a place's doors do; breaks: the next release's row lists the API before the page people open", () => {
+it("ZV-MAINENTRY: A Mate's main's previews stand with the entry part before the parts it calls, as a place's doors do; breaks: a Mate's main preview lists the API before the page people open", () => {
   const names = (called: ReadonlySet<string>) =>
     mateMainSites(runs, new Map(), mate, called)?.changed.map(({ name }) => name);
   expect([names(NONE_CALLED), names(new Set(["api"]))]).toEqual([
@@ -569,7 +567,7 @@ it("ZV-MAINBUILDS: A Mate's main's previews build main while one builds or still
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | (run) => run.slot === "main" && (declared === undefined || declared.has(run.host)), → (run) => run.slot === "main",
-it("ZV-MAINDECLARED: A Mate's main's previews are the stages the Mate tier on main declares, so a stage service of a part a merged change took out, still on the older main and waiting to be deleted, is no tile of its next release and never builds main, while every main run stands as long as that tier is unread; breaks: the next release row says a removed part is Building while no build of it runs", () => {
+it("ZV-MAINDECLARED: A Mate's main's previews are the stages the Mate tier on main declares, so a stage service of a part a merged change took out, still on the older main and waiting to be deleted, is no tile of its main preview and never builds main, while every main run stands as long as that tier is unread; breaks: a Mate's main preview says a removed part is Building while no build of it runs", () => {
   const heads = new Map([["app", later]]);
   const leftover = { ...mainRun(older, "running"), part: "workerstage", host: "workerstage" };
   const runs = [mainRun(later, "running"), leftover];
@@ -754,7 +752,7 @@ it("ZV-WITHEFFECTS: Production's tiles are its doors, then each part a release t
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     if (part.address !== undefined || part.mark !== "running" || held) parts.push(part); →     if (part.address !== undefined || part.mark !== "running") parts.push(part);
-it("ZV-STAGEHELDTILE: A Mate's main's preview held behind main keeps its next release tile saying Behind main where its part has no public address, while one running main's head with none still opens nothing; breaks: a held stage without an address leaves its Mate's next release row empty", () => {
+it("ZV-STAGEHELDTILE: A Mate's main's preview held behind main keeps its tile saying Behind main where its part has no public address, while one running main's head with none still opens nothing; breaks: a held stage without an address leaves its Mate's main preview with no tile", () => {
   const { address: _none, ...quiet } = mainRun(older, "running");
   const stage = { follows: false, repos: [{ repo: "app", target: null, behind: true }] };
   const heads = new Map([["app", older]]);
@@ -777,7 +775,7 @@ it("ZV-COPYAT: Where a change's open copy runs is its runs' own slot in its Mate
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     const tries = (at === "draft" ? change.revision?.try : change.acceptedVersion?.try) ?? []; →     const tries = change.acceptedVersion?.try ?? [];
-it("ZV-TRYBYREVISION: A change's card opens first the Try of the revision its copy runs: a Draft's working revision's, a Preview's accepted version's, and its Preview card opens that page by its name; breaks: a colleague's Draft press opens the page the accepted version named, or the chip lands on the service's front page instead of the page the result changed", () => {
+it("ZV-TRYBYREVISION: A change's card opens first the Try of the revision its copy runs: a Draft's working revision's, a Preview's accepted version's, its first tile that page by its name; breaks: a colleague's Draft tile opens the page the accepted version named, or the first tile is the service's front page instead of the page the result changed", () => {
   const record = {
     ...change,
     state: "open" as const,
@@ -797,74 +795,19 @@ it("ZV-TRYBYREVISION: A change's card opens first the Try of the revision its co
   const named = runs.map((run) => ({ ...run, setup: setups[run.part] ?? run.part }));
   const read = (open: "dev" | "preview") => {
     const links = changeCardLinks({ ...record, open: offering(open) }, named, NO_ADDRESS_COMING);
-    return [
-      links.kind === "none" ? [] : links.parts.map((part) => [part.name, part.address?.url]),
-      cardPreview(links, false),
-    ];
+    return links.kind === "none" ? [] : links.parts.map((part) => [part.name, part.address?.url]);
   };
   expect([read("dev"), read("preview")]).toEqual([
     [
-      [
-        ["web · Connections", "https://webpool-a001-4003.prg1.zerops.app/connections"],
-        ["web", "https://webpool-a001-4003.prg1.zerops.app/"],
-        ["api", "https://apistage-a001-3000.prg1.zerops.app/"],
-      ],
-      {
-        kind: "opens",
-        url: "https://webpool-a001-4003.prg1.zerops.app/connections",
-        host: "webpool-a001-4003.prg1.zerops.app",
-        name: "web · Connections",
-      },
+      ["web · Connections", "https://webpool-a001-4003.prg1.zerops.app/connections"],
+      ["web", "https://webpool-a001-4003.prg1.zerops.app/"],
+      ["api", "https://apistage-a001-3000.prg1.zerops.app/"],
     ],
     [
-      [
-        ["web · Before", "https://webc15-a001.prg1.zerops.app/before"],
-        ["api", "https://apic15-a001-3000.prg1.zerops.app/"],
-        ["web", "https://webc15-a001.prg1.zerops.app/"],
-      ],
-      {
-        kind: "opens",
-        url: "https://webc15-a001.prg1.zerops.app/before",
-        host: "webc15-a001.prg1.zerops.app",
-        name: "web · Before",
-      },
+      ["web · Before", "https://webc15-a001.prg1.zerops.app/before"],
+      ["api", "https://apic15-a001-3000.prg1.zerops.app/"],
+      ["web", "https://webc15-a001.prg1.zerops.app/"],
     ],
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/changeSites.ts |   if (older) return { kind: "newer" }; → if (!older) return { kind: "newer" };
-it("ZV-PREVIEWOPENS: A change's Preview card opens the first part its copy offers, by the name its tile reads, the changed ones standing first; a copy with no public address says it runs; a build on its way or failed says so; an older version opens no newer copy; a merged change draws no card; breaks: a worker-only change reads as stopped, an older version opens newer code, or a Live change opens Production", () => {
-  const at = (host: string) => ({ url: `https://${host}`, host, groupId: "g" });
-  const part = (name: string, changed: boolean, host?: string) => ({
-    key: name,
-    name,
-    mark: "running" as const,
-    changed,
-    ...(host === undefined ? {} : { address: at(host) }),
-  });
-  const parts = [
-    part("db", true),
-    part("web", true, "web.example"),
-    part("api", false, "api.example"),
-  ];
-  expect([
-    cardPreview({ kind: "copy", place: "preview", parts }, false),
-    cardPreview({ kind: "copy", place: "draft", parts: [parts[0]!, parts[2]!] }, false),
-    cardPreview({ kind: "copy", place: "preview", parts: [part("worker", true)] }, false),
-    cardPreview({ kind: "copy", place: "preview", parts }, true),
-    cardPreview({ kind: "building", place: "preview", parts }, false),
-    cardPreview({ kind: "failed", place: "preview", parts }, false),
-    cardPreview({ kind: "none" }, false),
-    cardPreview(undefined, false),
-  ]).toEqual([
-    { kind: "opens", url: "https://web.example", host: "web.example", name: "web" },
-    { kind: "opens", url: "https://api.example", host: "api.example", name: "api" },
-    { kind: "runs" },
-    { kind: "newer" },
-    { kind: "building" },
-    { kind: "failed" },
-    undefined,
-    undefined,
   ]);
 });
 

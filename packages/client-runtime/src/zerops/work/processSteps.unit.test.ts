@@ -106,7 +106,7 @@ it("WSA101: Merged work ends in a link to the release that will carry it, carryi
       },
       reader(dana),
     ).steps.at(-1);
-  expect(merged({ tag: "v0.4.2", state: "ready" })).toMatchObject({
+  expect(merged({ state: "ready" })).toMatchObject({
     kind: "link",
     meter: undefined,
     word: undefined,
@@ -123,8 +123,8 @@ it("WSA101: Merged work ends in a link to the release that will carry it, carryi
   expect(merged({ tag: "v0.4.2", state: "failed" })).not.toMatchObject({ word: undefined });
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | press: { act: "open-release", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" }, → press: { act: "open-site", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" },
-it("WSA-GOESOUT: Merged work's Goes out in ‹tag› is the press to its application's next release, the one the card and the sheet open through the next release's door; breaks: the underlined line looks pressable and does nothing, or opens the change again", () => {
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | press: { act: "open-release", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" }, → press: { act: "open-log", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" },
+it("WSA-GOESOUT: Merged work's line to the release that carries it (In the next release while that release is only offered) is the press to its application's next release, the one the card and the sheet open through the next release's door; breaks: the underlined line looks pressable and does nothing, or opens the change again", () => {
   const link = processSteps(
     {
       process: "work",
@@ -133,12 +133,12 @@ it("WSA-GOESOUT: Merged work's Goes out in ‹tag› is the press to its applica
       step: { state: "merged", word: "", tone: "quiet", waits: false },
       at: "merged",
       inMainAt: "2026-12-06T15:26:00Z",
-      release: { tag: "v0.1.1", state: "ready" },
+      release: { state: "ready" },
     },
     reader(dana),
   ).steps.at(-1);
   if (link?.kind !== "link") throw new Error("no release link");
-  expect(link.press.act).toBe("open-release");
+  expect([link.title, link.press.act]).toEqual(["In the next release", "open-release"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (release.failedYours === true) →       if (release.released !== undefined)
@@ -254,24 +254,6 @@ it("WSA120: A crew's set-up offers its creator, for a builder's copy that was ma
     ["ask-to-fix", "Ask Lark to fix it", "theo"],
     ["rebuild-copy", "Rebuild its copy", "pax"],
   ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | work.site === true → work.site !== false
-it("WSA168: A live change's step offers Open its site only where its host can open that site; breaks: the step shows Open its site and pressing it does nothing", () => {
-  const live: WorkProcess = {
-    process: "work",
-    mate: lark,
-    owner: dana,
-    step: { state: "live", word: "", tone: "quiet", waits: false },
-    at: "live",
-    live: { tag: "v1.2.0" },
-  };
-  const presses = (work: WorkProcess) =>
-    processSteps(work, reader(dana)).steps.flatMap((step) =>
-      step.kind === "step" && step.key === "live" ? step.presses.map(({ act }) => act) : [],
-    );
-  expect(presses({ ...live, site: true })).toEqual(["open-site"]);
-  expect(presses(live)).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (work.merger.kind === "role") → if (work.merger.kind === "mate")
@@ -545,7 +527,7 @@ it("WSA-CREWHISTORY: Once a crew's run in a Draft ended, its steps tell the crew
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | : release.frontDoor === undefined || release.frontDoor.open → : release.frontDoor === undefined || !release.frontDoor.open
-it("WSA-OPENSAT: A release's Live step names production's front door before it answers, as where it opens once its part is up, then as where it is live, and offers Open site only once it answers; breaks: the Live step names whichever part opened first, or opens a site that does not answer yet", () => {
+it("WSA-OPENSAT: A release's Live step names production's front door before it answers, as where it opens once its part is up, then as where it is live once it answers, with no press of its own; breaks: the Live step names whichever part opened first, or calls a site live that does not answer yet", () => {
   const live = (frontDoor: ReleaseProcess["frontDoor"], state: "now" | "done") =>
     processSteps(
       {
@@ -565,7 +547,7 @@ it("WSA-OPENSAT: A release's Live step names production's front door before it a
   expect(live({ ...shop, open: false }, "done")).toMatchObject({ act: opensAt, presses: [] });
   expect(live({ ...shop, open: true }, "done")).toMatchObject({
     act: PROCESS_STEP_WORDS.liveAt(shop.host),
-    presses: [{ act: "open-site" }],
+    presses: [],
   });
   expect(live(undefined, "done")).toMatchObject({
     act: PROCESS_STEP_WORDS.liveAt(undefined),

@@ -307,14 +307,10 @@ export {
   type ProductionRun,
 } from "./releaseCompare.ts";
 export {
-  builtServices,
-  builtServicesOf,
   carriedByRecords,
   carriedMoved,
-  changeServices,
   outsideMoved,
   rollbackFromHistories,
-  type ProductionParts,
 } from "./releaseRecorded.ts";
 export {
   groupFlow,
@@ -329,7 +325,6 @@ export {
   type GroupFlowInput,
   type GroupFlowMate,
   type GroupFlowAddress,
-  type GroupFlowPreview,
   type GroupFlowProduction,
   type GroupFlowStop,
   type GroupFlowStopState,
@@ -407,7 +402,6 @@ export {
   frontDoorOf,
   openFrontDoor,
 } from "./addressFirst.ts";
-export { reviewAddresses } from "./draftAddress.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
 export { framedPlace, type OpeningPlace } from "./addressFirst.ts";

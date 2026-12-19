@@ -23,6 +23,8 @@ import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components
 
 import { TaskReviewFixture } from "./change-review.fixtures";
 import { PlantReleaseCard, type PlantRelease } from "./release-review.fixtures";
+import { organizationEvidence } from "./add-mate.fixtures";
+import type { EvidenceFixture } from "./mount";
 
 /** Nothing new to release: the button stands at rest. */
 const NO_RELEASE: MateBarRelease = {
@@ -782,6 +784,12 @@ const AT_WORK_WORDS = { [DATE_ROW.key]: "Lark is changing it" };
 const card =
   (state: PlantRelease) =>
   ({ close }: { readonly close: () => void }) => <PlantReleaseCard onClose={close} state={state} />;
+/** A state whose Release card draws tiles: a tile opens for a signed-in viewer. */
+const signedIn = (props: AppBarStageProps): EvidenceFixture<AppBarStageProps> => ({
+  kind: "evidence",
+  props,
+  evidence: organizationEvidence,
+});
 const RELEASING_BAR: MateBar = { ...BAR, release: releasingRelease("v0.4.2") };
 const FAILED_BAR: MateBar = { ...BAR, release: failedRelease("v0.4.2") };
 
@@ -901,26 +909,43 @@ export const appBarFixtures = {
   "p100-1280": stage(AT_1280, BAR),
   "p101-tab": stage(WITH_TAB, BAR),
   "p102-360": stage(PHONE, BAR),
-  "p103-360-releasing": stage(PHONE, RELEASING_BAR, {
-    open: "release",
-    releaseCard: card("releasing"),
-  }),
+  "p103-360-releasing": signedIn(
+    stage(PHONE, RELEASING_BAR, {
+      open: "release",
+      releaseCard: card("releasing"),
+    }),
+  ),
   "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "mate",
     panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
   }),
-  "p104-360-failed": stage(PHONE, FAILED_BAR, { open: "release", releaseCard: card("failed") }),
-  "p66-releasing": stage(WIDE, RELEASING_BAR, { open: "release", releaseCard: card("releasing") }),
-  "p98-failed": stage(WIDE, FAILED_BAR, { open: "release", releaseCard: card("failed") }),
-  "release-offered": stage(WIDE, BAR, { open: "release", releaseCard: card("offered") }),
-  "release-offered-360": stage(PHONE, BAR, { open: "release", releaseCard: card("offered") }),
-  "release-live": stage(
-    WIDE,
-    { ...BAR, version: "v0.4.2", release: releasedRelease("v0.4.2") },
-    { open: "release", releaseCard: card("released") },
+  "p104-360-failed": signedIn(
+    stage(PHONE, FAILED_BAR, { open: "release", releaseCard: card("failed") }),
   ),
-  "release-not-yours": stage(WIDE, BAR, { open: "release", releaseCard: card("notYours") }),
-  "release-value": stage(WIDE, BAR, { open: "release", releaseCard: card("value") }),
+  "p66-releasing": signedIn(
+    stage(WIDE, RELEASING_BAR, { open: "release", releaseCard: card("releasing") }),
+  ),
+  "p98-failed": signedIn(stage(WIDE, FAILED_BAR, { open: "release", releaseCard: card("failed") })),
+  "release-offered": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("offered") })),
+  "release-offered-360": signedIn(
+    stage(PHONE, BAR, { open: "release", releaseCard: card("offered") }),
+  ),
+  "release-live": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, version: "v0.4.2", release: releasedRelease("v0.4.2") },
+      { open: "release", releaseCard: card("released") },
+    ),
+  ),
+  "release-not-yours": signedIn(
+    stage(WIDE, BAR, { open: "release", releaseCard: card("notYours") }),
+  ),
+  "release-value": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("value") })),
+  "release-no-stage": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("noStage") })),
+  "release-stage-failed": signedIn(
+    stage(WIDE, BAR, { open: "release", releaseCard: card("stageFailed") }),
+  ),
+  "release-many": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("many") })),
   "release-nothing": stage(
     WIDE,
     { ...BAR, release: NO_RELEASE },

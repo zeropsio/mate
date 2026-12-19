@@ -21,7 +21,7 @@ import {
   ReleaseLookContext,
 } from "~/components/zerops/review/ReleaseCard";
 import { ReleaseData } from "~/components/zerops/review/ZeropsReleaseReview";
-import { ReleaseSites } from "~/components/zerops/place/NextReleaseLinks";
+import { ReleaseSeatRead } from "~/components/zerops/review/ReleaseSeat";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
@@ -128,25 +128,29 @@ export function AppReleaseCard({
     (gate.g === "nothing" || gate.g === "reading") && gate.runs !== null ? gate.runs : null;
   if (view !== null && SAID_ALONE.has(gate.g))
     return (
-      <ReleaseSaidCard
-        detail={view.detail}
-        head={view.head}
-        onAll={runs === null ? undefined : look.onAll}
-        setUp={
-          setUp === undefined
-            ? undefined
-            : {
-                label: setUp.label,
-                onPress: () => {
-                  onClose();
-                  openPutLive(groupId);
-                },
-              }
-        }
-        sites={
-          runs === null ? undefined : <ReleaseSites groupId={groupId} inProduction tag={runs} />
-        }
-      />
+      <ReleaseLookContext value={look}>
+        <ReleaseSaidCard
+          detail={view.detail}
+          head={view.head}
+          onAll={runs === null ? undefined : look.onAll}
+          setUp={
+            setUp === undefined
+              ? undefined
+              : {
+                  label: setUp.label,
+                  onPress: () => {
+                    onClose();
+                    openPutLive(groupId);
+                  },
+                }
+          }
+          sites={
+            runs === null ? undefined : (
+              <ReleaseSeatRead groupId={groupId} inProduction onLeave={onClose} tag={runs} />
+            )
+          }
+        />
+      </ReleaseLookContext>
     );
   if (flow === undefined)
     return (

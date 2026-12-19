@@ -1813,12 +1813,6 @@ export function ZeropsProjectsContent({
    */
   const renderGroupMenu = (entry: ProjectsFlowGroup<ZeropsCandidatePresentation>) => {
     const { group, flow } = entry;
-    // Each Mate's stages, one per service and named by it: links out, so the menu's, not the
-    // row's. Its Mate is named where the project has more than one with a stage.
-    const previews = flow.mates.flatMap((mate) =>
-      mate.previews.map((preview) => ({ mate: mate.name, ...preview })),
-    );
-    const oneMate = new Set(previews.map((preview) => preview.mate)).size <= 1;
     const openVault = placeVault.open;
     const vaults = openVault === undefined ? [] : placeVaults(flow);
     const mateWhy = addMateWhy(group.groupId);
@@ -1827,16 +1821,6 @@ export function ZeropsProjectsContent({
       (entry) => entry.group.groupId === group.groupId,
     )?.group;
     const actions: ReadonlyArray<ZeropsMenuEntry> = [
-      ...previews.map((preview) => ({
-        id: `preview:${preview.mate}:${preview.service}`,
-        label: oneMate
-          ? `Open ${preview.service} stage`
-          : `Open ${preview.mate}’s ${preview.service} stage`,
-        onSelect: () => {
-          window.open(preview.url, "_blank", "noopener,noreferrer");
-        },
-      })),
-      ...(previews.length === 0 ? [] : [{ id: "previews-end", separator: true as const }]),
       // Each place's vault, as its line's Vault icon opens it: for the keyboard, and to be found.
       ...vaults.map((vault) => ({
         id: `vault:${vault.projectId}`,

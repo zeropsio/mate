@@ -45,6 +45,11 @@ export default {
     { id: "try-draft", label: "Ready, its Draft: the entry part unchanged, the api it changed" },
     { id: "try-draft-again", label: "Ready again after an ask: its Draft at version 2" },
     {
+      id: "try-draft-twelve",
+      label: "Ready, twelve parts: its front door, two more it changed, five beside it behind +5",
+    },
+    { id: "try-draft-long-title", label: "The same Draft, a title of two lines" },
+    {
       id: "try-changing",
       label: "Its Mate changing it: Accept dimmed in its seat, the reason beside",
     },
@@ -83,11 +88,11 @@ export default {
     },
     {
       id: "main-failed",
-      label: "Checked, its Mate's main's preview did not build: Ask it to fix it",
+      label: "Checked, its Mate's main preview did not build: Ask it to fix it",
     },
     {
       id: "main-failed-draft",
-      label: "A colleague's Mate's Draft, two main's previews did not build: no press",
+      label: "A colleague's Mate's Draft, two main previews did not build: no press",
     },
     { id: "built-on", label: "Checked, built on an unmerged Draft: it waits for it" },
     { id: "checked-any-merger", label: "Checked for who may not merge: a merger adds it" },

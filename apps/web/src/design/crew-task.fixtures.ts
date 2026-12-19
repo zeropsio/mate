@@ -277,7 +277,7 @@ export const CHANGES = {
     step: hqStep("merged", "merged"),
     at: "merged",
     inMainAt: at("09:50"),
-    release: { tag: "v1.5.0", state: "ready" },
+    release: { state: "ready" },
   },
   live: {
     ...work,

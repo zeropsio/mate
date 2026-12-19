@@ -1,17 +1,13 @@
 /**
  * A Mate's page's answers for the design flow: each state's Mate as `mateCards` and
- * `mateCardState` answer it, its menu as `matePageMenu` groups it, and its own Drafts and
- * Previews as `devWork` answers them for one Mate. From the production projects read on
- * 2026-12-09 (`project-mates.fixtures`, `project-work.fixtures`).
+ * `mateCardState` answer it, and its menu as `matePageMenu` groups it. From the production
+ * projects read on 2026-12-09 (`project-mates.fixtures`).
  */
-import type { DevWorkRead } from "@t3tools/client-runtime/data/devWork";
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import type { ObserveCredentialRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 import type { MateVersionRow } from "~/components/settingsNext/mates/mateLead.logic";
-
-import { devWorkFixtures } from "./project-work.fixtures";
 
 export type MenuVerb = "stop" | "rename" | "face" | "handOver" | "delete";
 
@@ -25,7 +21,6 @@ export interface MatePageRecord {
   /** The verbs its ⋯ offers this reader; held ones are drawn and not pressable. */
   readonly menu: ReadonlyArray<MenuVerb>;
   readonly held: ReadonlyArray<MenuVerb>;
-  readonly work: DevWorkRead;
   readonly costCents: number | undefined;
   readonly version: MateVersionRow;
   /** Its How it works rows open: a Reader's tab does not reach the Mate. */
@@ -66,24 +61,6 @@ const workStopped = (name: string, offered: boolean): MateCardState => ({
   },
 });
 
-const NO_WORK: DevWorkRead = {
-  line: "1 Mate · No Draft open",
-  drafts: [],
-  started: [],
-  previews: [],
-  together: { state: undefined, noAddress: false },
-};
-
-/** One Mate's own work out of its project's: its Drafts and Previews, nothing shared. */
-const workOf = (record: keyof typeof devWorkFixtures, name: string): DevWorkRead => {
-  const all = devWorkFixtures[record];
-  return {
-    ...NO_WORK,
-    drafts: all.drafts.filter(({ mate }) => mate.name === name),
-    previews: all.previews.filter(({ mate }) => mate.name === name),
-  };
-};
-
 const dax = {
   name: "Dax",
   face: { tint: "olive", shape: "clover" },
@@ -93,7 +70,6 @@ const dax = {
   readsConversation: false,
   menu: ADMIN,
   held: ["face"],
-  work: NO_WORK,
   costCents: 1153,
   version: { title: "Mate 0.16.111", line: "0.16.112 available", press: "update", tone: "update" },
   reached: true,
@@ -233,7 +209,6 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     readsConversation: true,
     menu: [],
     held: [],
-    work: workOf("xyz", "Toby"),
     costCents: 312,
     version: { title: "Mate 0.16.111", compact: true },
     reached: false,
@@ -247,7 +222,6 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     readsConversation: false,
     menu: ADMIN,
     held: [],
-    work: workOf("kanboard", "Tam"),
     costCents: 2140,
     version: UP_TO_DATE,
     reached: true,
@@ -261,7 +235,6 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     readsConversation: false,
     menu: ADMIN,
     held: [],
-    work: workOf("mosaic", "Lumi"),
     costCents: 864,
     version: UP_TO_DATE,
     reached: true,
@@ -275,7 +248,6 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     readsConversation: true,
     menu: ADMIN,
     held: [],
-    work: workOf("mateweb", "Fia"),
     costCents: 8068,
     version: UP_TO_DATE,
     reached: true,
@@ -289,7 +261,6 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     readsConversation: true,
     menu: ADMIN,
     held: [],
-    work: workOf("xyz", "Gael"),
     costCents: 1277,
     version: UP_TO_DATE,
     reached: true,
@@ -308,7 +279,6 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     readsConversation: false,
     menu: ["rename", "face", "handOver", "delete"],
     held: [],
-    work: NO_WORK,
     costCents: 0,
     version: {
       title: "Mate 0.16.444",

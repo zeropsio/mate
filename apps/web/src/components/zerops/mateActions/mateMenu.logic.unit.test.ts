@@ -258,7 +258,7 @@ it("MMO-AGAIN: A failed hand-over HQ offers again carries Hand over again beside
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts |   if (stage.may.includes("hold")) → if (false)
-it("MMO-STAGE: A Mate's menu offers the stage presses HQ's stage names for the reader: Hold on a stage that follows main, Update and Keep it on the latest main on a held one, Update saying behind main while a repository is, none where HQ names no stage; breaks: a person cannot hold or update a Mate's main's preview", () => {
+it("MMO-STAGE: A Mate's menu offers the stage presses HQ's stage names for the reader: Hold on a stage that follows main, Update and Keep it on the latest main on a held one, Update saying behind main while a repository is, none where HQ names no stage; breaks: a person cannot hold or update a Mate's main preview", () => {
   const offered = (stage: Parameters<typeof stageMenuOffers>[0]) =>
     stageMenuOffers(stage, "mate", "org-1", "p-1", false).map((entry) => entry.label);
   expect([
@@ -268,8 +268,8 @@ it("MMO-STAGE: A Mate's menu offers the stage presses HQ's stage names for the r
     offered({ follows: false, may: ["follow", "update"], behind: true }),
   ]).toEqual([
     [],
-    ["Hold main's preview"],
-    ["Update main's preview", "Keep main's preview on the latest main"],
-    ["Update main's preview (behind main)", "Keep main's preview on the latest main"],
+    ["Hold main preview"],
+    ["Update main preview", "Keep main preview on the latest main"],
+    ["Update main preview (behind main)", "Keep main preview on the latest main"],
   ]);
 });

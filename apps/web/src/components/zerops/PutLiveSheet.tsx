@@ -60,6 +60,7 @@ export function PutLiveSheet({
   shapes,
   shape,
   changes,
+  seat,
   foot,
   findings,
   onShape,
@@ -81,6 +82,11 @@ export function PutLiveSheet({
   readonly shape: PutLiveShapeChoice["shape"] | undefined;
   /** What goes out with its first release; `undefined` while HQ's offer is read. */
   readonly changes: ReadonlyArray<ReviewReleaseRow> | undefined;
+  /**
+   * Under its title, where its release can be looked at (`ReleaseSeat`): Stage, or the missing
+   * Stage, before it is live; Production once it is.
+   */
+  readonly seat?: ReactNode;
   /** Under the steps, past why the press waits: what a stop left, or its End. */
   readonly foot?: ReactNode;
   /** What HQ's review of the first release found, where it stops the release before set-up. */
@@ -221,6 +227,7 @@ export function PutLiveSheet({
       }
       headingRef={headingRef}
       onClose={onClose}
+      sites={seat}
       title={view.title}
       trail={<ProjectTrail name={project} onOpen={onProject} />}
     >

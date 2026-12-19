@@ -40,7 +40,7 @@ async function kettlePlaces(press: (container: HTMLElement) => Promise<void>) {
   }
 }
 
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | action: facts.offers.addStage → action: !facts.offers.addStage
+// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onAdd={offers.addStage ? () => openAddStage(groupId) : undefined} → onAdd={!offers.addStage ? () => openAddStage(groupId) : undefined}
 it("SNL2: Places offers Stage setup only to people who can change the project structure.", async () => {
   let offered = false;
   await kettlePlaces(async (container) => {
@@ -49,7 +49,7 @@ it("SNL2: Places offers Stage setup only to people who can change the project st
   expect(offered).toBe(true);
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onSelect={() => openAddStage(groupId)} → onSelect={() => openAddStage("")}
+// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onAdd={offers.addStage ? () => openAddStage(groupId) : undefined} → onAdd={offers.addStage ? () => openAddStage("") : undefined}
 it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens another project's sheet, or leaves Places", async () => {
   let asked: unknown;
   let stays = false;
@@ -213,7 +213,7 @@ it("SNL29: A billed service the topology meters nothing for, other than the core
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | rows.find(({ id, page }) => id === key && page !== undefined); → rows.find(({ id, page }) => id === key && page === undefined);
-it("SNL32: A link that knows only a place's HQ environment opens that place's page at the place's own key, and a key that names no place with a page opens none; breaks: the menu's place link lands on \"This place is not here\", or a Git Stage with no page opens one", () => {
+it("SNL32: A link that knows only a place's HQ environment opens that place's page, and its Addresses page on its Zerops project, at the place's own key, and a key that names no place with a page opens none; breaks: the menu's place link or a tile's \"Add an address\" lands on \"This place is not here\", or a Git Stage with no page opens one", () => {
   const rows = [
     { id: "env-production", page: "zerops-production" },
     { id: "env-git-stage", page: undefined },
@@ -221,4 +221,8 @@ it("SNL32: A link that knows only a place's HQ environment opens that place's pa
   expect(placeRowOf(rows, "env-production").page).toBe("zerops-production");
   expect(placeRowOf(rows, "zerops-production").page).toBe("zerops-production");
   expect(placeRowOf(rows, "env-git-stage").row).toBeUndefined();
+  expect(placeSubPage("known", rows, "env-production")).toMatchObject({
+    kind: "known",
+    projectId: "zerops-production",
+  });
 });

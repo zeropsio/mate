@@ -10,8 +10,8 @@ import { ArrowRightIcon, CheckIcon, SettingsIcon } from "lucide-react";
 import { createContext, use, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Dot } from "~/components/ui/dot";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
+import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
 import { SlideGo } from "~/components/ui/slide-go";
 import { Text } from "~/components/ui/text";
@@ -57,37 +57,6 @@ const LIVE_DOTS = {
   backgroundSize: "8px 8px",
   maskImage: "linear-gradient(to left, black, transparent)",
 } as const;
-
-/** Where production answers: its dot, and its address as a link. */
-export function ReleaseHost({
-  host,
-  url,
-}: {
-  readonly host: string;
-  readonly url: string | undefined;
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <Dot size="sm" tone="success" />
-      {url === undefined ? (
-        <Text className="min-w-0" render={<span />} truncate variant="description">
-          {host}
-        </Text>
-      ) : (
-        <Text
-          className="min-w-0 underline-offset-4 hover:underline"
-          render={
-            <a href={url} rel="noreferrer" target="_blank">
-              {host}
-            </a>
-          }
-          truncate
-          variant="description"
-        />
-      )}
-    </span>
-  );
-}
 
 /** The card's frame: its title with a line under it, then its parts, the last one its foot. */
 export function ReleaseCardFrame({
@@ -152,7 +121,10 @@ export function ReleaseCardAll({ onAll }: { readonly onAll: () => void }) {
   );
 }
 
-/** What goes out, under its one line of how much: no fold, as the card holds nothing else. */
+/**
+ * What goes out, under its one line of how much: every change, never a sample, scrolling inside
+ * the card past its room so the slide under it stays in reach. No fold: the card holds nothing else.
+ */
 export function ReleaseCardRows({
   words,
   children,
@@ -161,13 +133,15 @@ export function ReleaseCardRows({
   readonly children: ReactNode;
 }) {
   return (
-    <section className="grid min-w-0 gap-1.5">
+    <section className="flex min-h-0 min-w-0 flex-col gap-1.5">
       {words === undefined ? null : (
-        <Text render={<h4 />} variant="heading">
+        <Text className="shrink-0" render={<h4 />} variant="heading">
           {words}
         </Text>
       )}
-      {children}
+      <ScrollArea className="min-h-0" scrollFade>
+        {children}
+      </ScrollArea>
     </section>
   );
 }

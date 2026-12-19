@@ -20,9 +20,7 @@ import {
   UNREVIEWED_CANDIDATE,
 } from "@t3tools/client-runtime/data";
 import {
-  builtServicesOf,
   carriedMoved,
-  changeServices,
   type FlowRelease,
   deployedVersion,
   flowVerbKey,
@@ -50,7 +48,6 @@ import {
   shortCommit,
   type CompareRead,
   type Moved,
-  type ProductionParts,
   type ProductionRun,
   type ReleaseEntry,
   type ReleaseFacts,
@@ -76,6 +73,20 @@ import { boardCount } from "@t3tools/client-runtime/zerops/mateBar";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
+import {
+  nextReleaseLinksOf,
+  productionSitesOf,
+  releaseEffectPartsOf,
+  type NextReleaseLinks,
+} from "@t3tools/client-runtime/data/projections/work";
+import {
+  withEffectParts,
+  type ChangeSites,
+  type ReleaseEffectParts,
+} from "@t3tools/client-runtime/zerops/changeSites";
+import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -85,6 +96,10 @@ import {
   useHandedOverAnswer,
 } from "~/zerops/activity/useDeployAnswerFollowing";
 import { useAskMateToFix, type FixProblem } from "~/zerops/fixRequest";
+import { useProjection } from "~/zerops/accountData";
+import { placeRowsAtom } from "~/zerops/applicationFlow";
+import { useOpenAddStage } from "~/zerops/placeSheet";
+import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import { useFixMates } from "~/zerops/fixMates";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
@@ -94,7 +109,7 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
-import { useProjectName, useProjectRelease } from "~/zerops/projectDoor";
+import { useProjectName, useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useMateNames, useProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
@@ -106,14 +121,18 @@ import {
 import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
 import {
   pressedEffects,
   releasePressState,
+  releaseSeatOf,
   valuesLacking,
   type ReleaseProgress,
+  type ReleaseSeatView,
   type ReleaseSheetServicePlan,
+  type StageTrouble,
 } from "./releaseSheet.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -131,8 +150,6 @@ export type ReleaseSheetChangeRow = {
   readonly mateProjectId: string | undefined;
   readonly mergedAt: string | undefined;
   readonly stage: ReleaseStageMark;
-  /** The production services it moves, by name, where they are known (`changeServices`). */
-  readonly parts?: ReadonlyArray<string> | undefined;
 };
 
 type ReviewReleaseRow = ReleaseSheetChangeRow & {
@@ -165,16 +182,9 @@ type ReleasePlanValues = {
 
 type ReleaseVaultGap = ReleaseSheetServicePlan["vault"]["gaps"][number];
 
-/**
- * Rows for HQ's current offer, before the release has a recorded history: one per change, its
- * parts from the change's own record (`changeServices`).
- */
+/** Rows for HQ's current offer, before the release has a recorded history: one per change. */
 export function releaseOfferRows(
   work: Pick<ReturnType<typeof useAppWork>, "answer" | "rows">,
-  changes?:
-    | ReadonlyArray<Parameters<typeof changeServices>[0] & { readonly number: number }>
-    | undefined,
-  production?: ProductionParts | undefined,
 ): ReadonlyArray<ReleaseSheetChangeRow> | undefined {
   const carries = work.answer?.release.carries;
   if (carries == null) return undefined;
@@ -183,10 +193,6 @@ export function releaseOfferRows(
     const entry = row.change === null ? row.key : changeTitleKey(row.change);
     if (listed.has(entry)) return [];
     listed.add(entry);
-    const record =
-      row.change === null ? undefined : changes?.find((change) => change.number === row.change);
-    const parts =
-      record === undefined || production === undefined ? [] : changeServices(record, production);
     return [
       {
         key: row.key,
@@ -195,7 +201,6 @@ export function releaseOfferRows(
         mateProjectId: row.mate ?? undefined,
         mergedAt: row.updatedAt,
         stage: workStageMark(row),
-        ...(parts.length === 0 ? {} : { parts }),
       },
     ];
   });
@@ -209,13 +214,8 @@ export function releaseOfferRows(
 export function releaseSheetRows(input: {
   readonly tag: string;
   readonly releases: ReadonlyArray<Pick<FlowRelease, "tag" | "history">>;
-  readonly known:
-    | ReadonlyArray<
-        Parameters<typeof carriedMoved>[0]["known"][number] & Parameters<typeof changeServices>[0]
-      >
-    | undefined;
+  readonly known: Parameters<typeof carriedMoved>[0]["known"] | undefined;
   readonly repositories: ReadonlyMap<string, string> | undefined;
-  readonly setups: ReadonlyMap<string, string> | undefined;
   readonly submitted: ReadonlyArray<ReleaseSheetChangeRow> | undefined;
   readonly offer: ReadonlyArray<ReleaseSheetChangeRow> | undefined;
 }): ReadonlyArray<ReleaseSheetChangeRow> | undefined {
@@ -229,36 +229,25 @@ export function releaseSheetRows(input: {
       repositories: input.repositories,
     }),
     marks: NO_MARKS,
-    servicesOf: builtServicesOf(input.known, input),
   });
 }
 
 /** The key a change's Work title is kept under: its number alone names it in its application. */
 export const changeTitleKey = (number: number) => `#${String(number)}`;
 
-/**
- * Rows for the commits HQ compared, joining reviewed commits into their one change: its parts are
- * those its build changed (`servicesOf`), else the services built from each repository it moved.
- */
+/** Rows for the commits HQ compared, joining reviewed commits into their one change. */
 export function releaseChangeRows(input: {
   readonly moved: ReadonlyArray<Moved>;
   readonly marks: ReadonlyMap<string, ReleaseStageMark>;
   readonly titles?: ReadonlyMap<string, string> | undefined;
-  readonly servicesOf?: ((number: number) => ReadonlyArray<string> | undefined) | undefined;
 }): ReadonlyArray<ReleaseSheetChangeRow> {
   const rows = new Map<string, ReleaseSheetChangeRow>();
-  const parts = new Map<string, Set<string>>();
   const seen = new Set<string>();
-  for (const { repository, services, commits } of input.moved) {
+  for (const { repository, commits } of input.moved) {
     for (const commit of commits) {
       const key = commit.sha.toLowerCase();
       const { change } = commit;
       const entry = change === null ? key : changeTitleKey(change.number);
-      const its = parts.get(entry) ?? new Set<string>();
-      for (const service of (change === null ? undefined : input.servicesOf?.(change.number)) ??
-        services)
-        its.add(service);
-      parts.set(entry, its);
       if (seen.has(key) || rows.has(entry)) continue;
       seen.add(key);
       rows.set(entry, {
@@ -275,10 +264,7 @@ export function releaseChangeRows(input: {
       });
     }
   }
-  return [...rows].map(([entry, row]) => {
-    const its = [...(parts.get(entry) ?? [])];
-    return its.length === 0 ? row : { ...row, parts: its };
-  });
+  return [...rows.values()];
 }
 
 /** The Work titles on the changes' own records, by `changeTitleKey` (`releaseChangeRows`). */
@@ -581,10 +567,7 @@ export function useReleaseSheetData({
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
-  const currentRows = useMemo(
-    () => releaseOfferRows(work, detail.changes, flow.release),
-    [detail.changes, flow.release, work],
-  );
+  const currentRows = useMemo(() => releaseOfferRows(work), [work]);
   const [submittedRows, setSubmittedRows] = useState<ReadonlyArray<ReleaseSheetChangeRow>>();
 
   const mateNames = useMateNames();
@@ -697,7 +680,6 @@ export function useReleaseSheetData({
     releases: flow.releases,
     known: detail.changes,
     repositories: flow.release.repositories,
-    setups: flow.release.setups,
     submitted: submittedRows,
     offer: currentRows,
   });
@@ -1477,7 +1459,6 @@ export function useRollbackSheetData({
           releaseChangeRows({
             moved: carriedMoved({ changes: told.changes, known: detail.changes, repositories }),
             marks: NO_MARKS,
-            servicesOf: builtServicesOf(detail.changes, flow.release),
           }),
           { mates, mateNames, now, ages: true },
         ),
@@ -1499,7 +1480,6 @@ export function useRollbackSheetData({
               moved: moved.moved,
               marks: NO_MARKS,
               titles: changeTitles(detail.changes),
-              servicesOf: builtServicesOf(detail.changes, flow.release),
             }),
             {
               mates,
@@ -1573,4 +1553,98 @@ export function useRollbackSheetData({
       };
     }),
   };
+}
+
+const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
+const NO_EFFECT_PARTS = Atom.make<ReleaseEffectParts | undefined>(undefined);
+const READING_NEXT = Atom.make<NextReleaseLinks>({
+  standing: undefined,
+  where: { kind: "none", reading: true },
+});
+/** The seat reads where Stage's row is and offers none of its row's asks. */
+const NO_ASKER = { kind: "none" } as const;
+
+/**
+ * The seat of an application's release (`releaseSeatOf`), over its reads: Production's doors with
+ * what the release `tag` creates or changes there, the next release's Stage and how Stage's row
+ * stands, and how a Stage being added stands.
+ */
+export function useReleaseSeat(
+  groupId: string,
+  inProduction: boolean,
+  tag: string | undefined,
+  /** Before Add stage or Ask to fix opens elsewhere: a card closes itself first. */
+  onLeave?: () => void,
+): ReleaseSeatView | undefined {
+  const orgId = useAccountOrgId();
+  const viewer = useZeropsSession().activeOrganization ?? undefined;
+  const doors = useProjection(
+    productionSitesOf,
+    orgId === null || !inProduction ? null : { orgId, appId: groupId },
+    NO_SITES,
+  );
+  const effects = useProjection(
+    releaseEffectPartsOf,
+    orgId === null || !inProduction || tag === undefined ? null : { orgId, appId: groupId, tag },
+    NO_EFFECT_PARTS,
+  );
+  const next = useProjection(
+    nextReleaseLinksOf,
+    useMemo(
+      () => (orgId === null || inProduction ? null : { orgId, appId: groupId, viewer }),
+      [groupId, inProduction, orgId, viewer],
+    ),
+    READING_NEXT,
+  );
+  const stageRow = useAtomValue(placeRowsAtom(groupId, NO_ASKER)).rows.find(
+    ({ kind }) => kind === "stage",
+  );
+  const fixer = useFixMates({ projectId: groupId, groupId })[0];
+  const askToFix = useAskMateToFix();
+  const openAddStage = useOpenAddStage();
+  const offers = useProjectOffers(groupId);
+  const { blocked, adding } = useEnvironmentCreationActivity();
+  const production = useMemo(
+    () =>
+      effects === undefined
+        ? doors
+        : withEffectParts(doors, [...effects.created, ...effects.changed]),
+    [doors, effects],
+  );
+  const state = stageRow?.state;
+  const trouble: StageTrouble | undefined =
+    state === undefined || state.tone !== "danger"
+      ? undefined
+      : {
+          words: state.word,
+          fix:
+            fixer === undefined
+              ? undefined
+              : {
+                  name: fixer.name,
+                  onAsk: () => {
+                    onLeave?.();
+                    askToFix(fixer.mateProjectId, {
+                      what: `${PLACE_WORDS.stage}: ${state.word}${stageRow?.cause === undefined ? "" : `, ${stageRow.cause}`}`,
+                      ask: "Find out why and fix it.",
+                    });
+                  },
+                },
+        };
+  return releaseSeatOf({
+    inProduction,
+    production,
+    next: next.where,
+    trouble,
+    missing: {
+      onAdd: offers.addStage
+        ? () => {
+            onLeave?.();
+            openAddStage(groupId);
+          }
+        : undefined,
+      adding: adding.get(groupId) === "stage",
+      blocked: blocked.has(groupId),
+    },
+  });
 }

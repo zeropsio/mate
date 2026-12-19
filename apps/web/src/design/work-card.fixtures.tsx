@@ -190,7 +190,10 @@ export const workCardStates = {
   // #10 merged and live in an earlier turn folds to its chapter break; #15 below it is ready.
   "merged-live": {
     rows: [
-      { key: "live", element: <MergedLiveLine number={10} onOpen={nothing} /> },
+      {
+        key: "live",
+        element: <MergedLiveLine number={10} onOpen={nothing} onRelease={nothing} tag="v0.2.0" />,
+      },
       card("pot", {
         title: "Pot size on plant cards",
         draft: 15,
@@ -259,7 +262,7 @@ export const workCardStates = {
           onGithub: true,
           stage: "done",
           stageBuildMs: 84_000,
-          release: { tag: "v0.4.2", state: "ready" },
+          release: { state: "ready" },
         },
       }),
       chapter("Show care tips on each plant", "review", "checked"),

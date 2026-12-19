@@ -34,7 +34,7 @@ const projects = [
 ];
 
 /** A project's Board as HQ answered its tasks: what its card's In progress and Backlog draw. */
-function boardTasks(appId: string, tasks: ReadonlyArray<HqAppTask>): Commit {
+export function boardTasks(appId: string, tasks: ReadonlyArray<HqAppTask>): Commit {
   const id = JSON.stringify([projectFixtureOrg, appId]);
   return {
     kind: "rows",

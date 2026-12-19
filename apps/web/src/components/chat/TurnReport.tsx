@@ -39,7 +39,7 @@ import { useOpenReview } from "../../zerops/review";
 import { ServiceBrowserLink, useLinkDestination } from "../ServiceBrowserLink";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewTryIt } from "../zerops/crew/CrewTryIt";
-import { PartTiles } from "../zerops/addresses/ChangeSiteTiles";
+import { ChangeSiteTiles } from "../zerops/addresses/ChangeSiteTiles";
 import type { OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
@@ -725,8 +725,8 @@ function Report({
               <WrongLine key={row.key} mate={now.mate} row={row} />
             ))}
             {parts.length === 0 ? null : (
-              <div className="flex min-w-0 flex-wrap items-center gap-2" data-turn-parts="">
-                <PartTiles parts={parts} place="draft" />
+              <div className="min-w-0" data-turn-parts="">
+                <ChangeSiteTiles parts={parts} place="draft" />
               </div>
             )}
             {lines.map((row) => (

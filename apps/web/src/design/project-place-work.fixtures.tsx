@@ -13,10 +13,13 @@ import {
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
+import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
 import { PlaceNextCard } from "~/components/zerops/place/PlaceNext";
+import { ReleaseCount } from "~/components/zerops/place/ReleaseSummary";
+import { STAGE_SEAT_WORDS } from "~/components/zerops/place/StageSeat";
+import { StageMissing } from "~/components/zerops/place/StageMissing";
 import { RunningNow } from "~/components/zerops/system/RunningLine";
-
-import { placeRowsWhen } from "./project-places.fixtures";
+import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 
 /**
  * What slice 6b put on a place's page, as each state shows it: its next step, what runs now, its
@@ -24,7 +27,13 @@ import { placeRowsWhen } from "./project-places.fixtures";
  * and Zerops lacks, a port that answers only inside, and a production placed with no deploy key
  * (`stopVerdict`'s key gap), the reader's own to set up.
  */
-export type PlaceWorkKey = "releases" | "deploy-failed" | "stage-running" | "inside" | "no-key";
+export type PlaceWorkKey =
+  | "releases"
+  | "releases-stage"
+  | "deploy-failed"
+  | "stage-running"
+  | "inside"
+  | "no-key";
 
 const SHA = (digit: string) => digit.repeat(40);
 const NOTHING = new Set<string>();
@@ -51,9 +60,104 @@ const release = (n: number, over: Partial<FlowReleaseRow> = {}): FlowReleaseRow 
 /** Ten releases, v0.1.4 live: Roll back on the ones before it, the oldest behind *N earlier*. */
 const RELEASES: ReadonlyArray<FlowReleaseRow> = [
   release(4, { standing: "live", word: "Live", rollBack: false, by: "pavel" }),
-  ...[3, 2, 1, 0].map((n) => release(n)),
+  release(3, { rollbackOf: "v0.1.1", by: "dana" }),
+  ...[2, 1, 0].map((n) => release(n)),
   ...[9, 8, 7, 6, 5].map((n) => ({ ...release(n), tag: `v0.0.${String(n)}` })),
-];
+  // Newest first, one every other day back from Dec 19.
+].map((entry, index) => ({
+  ...entry,
+  taggedAt: `2026-12-${String(19 - 2 * index).padStart(2, "0")}T10:19:00Z`,
+}));
+
+const mate = (name: string, tint: ZeropsReviewMate["tint"]): ZeropsReviewMate => ({
+  mateProjectId: `nursery-${name.toLowerCase()}`,
+  name,
+  tint,
+  shape: "gem",
+});
+const axel = mate("Axel", "sky");
+const willa = mate("Willa", "violet");
+const juno = mate("Juno", "coral");
+const odin = mate("Odin", "amber");
+const mira = mate("Mira", "olive");
+/** The Mates who made the nursery's changes. */
+const MATES = [axel, willa, juno, odin, mira];
+/**
+ * What each release held, as `makersOf` says it: how many changes, and each Mate who made one
+ * once; no face where a change's maker is not known (v0.1.1, v0.0.8), never a sample.
+ */
+const SUMMARIES: Readonly<
+  Record<string, { count: number; faces: ReadonlyArray<ZeropsReviewMate> }>
+> = {
+  "v0.1.4": { count: 3, faces: [axel, willa] },
+  "v0.1.3": { count: 1, faces: [juno] },
+  "v0.1.2": { count: 1, faces: [juno] },
+  "v0.1.1": { count: 2, faces: [] },
+  "v0.1.0": { count: 4, faces: [willa, juno, odin, mira] },
+  "v0.0.9": { count: 1, faces: [odin] },
+  "v0.0.8": { count: 3, faces: [] },
+  "v0.0.7": { count: 2, faces: [axel, willa] },
+  "v0.0.6": { count: 2, faces: [juno] },
+  "v0.0.5": { count: 1, faces: [willa] },
+};
+const summaryOf = (entry: FlowReleaseRow) => SUMMARIES[entry.tag] ?? { count: 0, faces: [] };
+
+/** Production's next release: Stage's tiles under Stage's name, or the missing Stage. */
+const nextRelease = (stage: boolean) => (
+  <PlaceNextCard
+    seat={
+      stage ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <Text variant="label">{STAGE_SEAT_WORDS.stage}</Text>
+          <ChangeSiteTiles
+            parts={["app", "api", "admin", "docs", "worker"].map((name) => ({
+              key: `nursery-stage-${name}`,
+              name,
+              mark: "running",
+              address: {
+                url: `https://${name}-616b-3000.prg1.zerops.app`,
+                host: `${name}-616b-3000.prg1.zerops.app`,
+                groupId: "nursery",
+              },
+            }))}
+            place="stage"
+          />
+        </span>
+      ) : (
+        <StageMissing onAdd={none} />
+      )
+    }
+    state="ready"
+    summary={<ReleaseCount count={stage ? 15 : 3} faces={stage ? MATES : MATES.slice(0, 2)} />}
+    title="Next release"
+    verb={
+      <Button size="md" variant="primary">
+        Review release
+      </Button>
+    }
+  />
+);
+
+const history = (
+  <PlaceReleaseHistory
+    groupId="nursery"
+    // The organization's members, as HQ names them.
+    nameOf={(by) => ({ dana: "Dana", pavel: "Pavel" })[by]}
+    onOpen={none}
+    onRollBack={none}
+    pending={NOTHING}
+    releases={RELEASES}
+    summaryOf={summaryOf}
+    // As `formatReleaseMoment` says them on the day v0.1.4 went out.
+    when={(at) =>
+      at === undefined
+        ? undefined
+        : at.startsWith("2026-12-19")
+          ? "Today 10:19"
+          : `Dec ${String(Number(at.slice(8, 10)))}`
+    }
+  />
+);
 
 const running = (over: Partial<RunningLine>): RunningLine => ({
   id: "build-app",
@@ -92,24 +196,16 @@ const services = (slots: ReadonlyArray<string>) => (
 export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> = {
   releases: {
     verdict: null,
-    next: (
-      <PlaceNextCard
-        facts={["2 changes", "from Stage"]}
-        state="production"
-        title="v0.1.5 is ready to go live"
-        verb={<Button size="sm">Release v0.1.5</Button>}
-      />
-    ),
-    history: (
-      <PlaceReleaseHistory
-        groupId="nursery"
-        liveBy="Pavel"
-        onRollBack={() => undefined}
-        pending={NOTHING}
-        releases={RELEASES}
-        when={(at) => placeRowsWhen(at)}
-      />
-    ),
+    next: nextRelease(false),
+    history,
+    routeOf: none,
+    routes: noRoutes,
+    services: null,
+  },
+  "releases-stage": {
+    verdict: null,
+    next: nextRelease(true),
+    history,
     routeOf: none,
     routes: noRoutes,
     services: null,

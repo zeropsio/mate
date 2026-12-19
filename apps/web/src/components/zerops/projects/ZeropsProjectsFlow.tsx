@@ -178,7 +178,7 @@ export interface ZeropsProjectsFlowProps<T> {
    * the viewer (`releaseOffers`).
    */
   readonly renderReleaseVerb?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
-  /** The row's ··· menu: the project's quiet verbs, and its Mates' previews (`flow.mates`). */
+  /** The row's ··· menu: the project's quiet verbs. */
   readonly renderGroupMenu: (entry: ProjectsFlowGroup<T>) => ReactNode;
   /** Re-probes the containers not answering. */
   readonly onRetryContainers: (items: ReadonlyArray<T>) => void;

@@ -22,6 +22,7 @@ import {
   type ChangeSheetTarget,
 } from "~/zerops/useChangeSheet";
 import { useOpenNextRelease } from "~/zerops/putLive";
+import { useOpenReview } from "~/zerops/review";
 import {
   BASE_NOTE_WORDS,
   type BaseNote,
@@ -64,8 +65,7 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { TaskBrief } from "../TaskBrief";
-import { ChangeBylineMark } from "../board/ChangeBylineMark";
-import { ProcessSteps, type ProcessSubRow } from "../primitives";
+import { MateFace, PersonAvatar, ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
 import { ChangeCardExpanded, HeadSeat, type PressStanding, WorkPath } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
@@ -75,8 +75,6 @@ import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
-import { cardPreview } from "@t3tools/client-runtime/zerops/changeSites";
-import { firstPictureLink, TaskPreviewCard } from "./TaskPreviewCard";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
@@ -569,6 +567,7 @@ export function ChangeReviewView({
   const timeOf = useSheetClock();
   const navigate = useNavigate();
   const openNextRelease = useOpenNextRelease(detail?.change.appId ?? props.known?.appId ?? "");
+  const openReview = useOpenReview();
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
   // Send back's note field: open once its press is pressed, closed again by Cancel or the send. It
   // holds the offer as it stood when pressed, so a send names the revision the person read, and a
@@ -785,6 +784,12 @@ export function ChangeReviewView({
     // Its way to its users: Put it live while the application has no production, else its release.
     if (press.act === "open-release") {
       openNextRelease();
+      return;
+    }
+    // The release a live change went out in: that release's sheet, never this change's.
+    if (press.act === "open-live-release") {
+      if (press.target !== undefined)
+        openReview({ kind: "release", groupId: change.appId, tag: press.target });
       return;
     }
     // Telling the crew writes nothing to HQ: it opens the crew's own tell field.
@@ -1156,14 +1161,7 @@ export function ChangeReviewView({
     onExpand: frame === "page" ? undefined : sheetWide?.toggle,
     title: look.title,
     titleId: props.titleId,
-    meta: (
-      <ChangeBylineMark
-        byline={verdict.byline}
-        className="flex-wrap"
-        face={sources.mate}
-        names="always"
-      />
-    ),
+    by: <AskedBy asker={verdict.asker} mate={sources.mate} />,
     trail: props.trail,
     walk: props.queue,
   } satisfies WorkCardSheetProps;
@@ -1267,7 +1265,6 @@ export function ChangeReviewView({
     ) : (
       <ChangeCardExpanded
         facts={cardFacts}
-        mate={sources.mate.name}
         note={note}
         number={change.number}
         onFixMain={props.onFixMain}
@@ -1291,34 +1288,36 @@ export function ChangeReviewView({
         waits={verdict.step.waits}
       />
     );
-  // A task that runs leads with its Preview, so its work opens in one press from wherever it is
-  // read: the first part that opens, else why it opens nothing; an older version opens no newer copy.
-  const preview = cardPreview(
-    cardFacts.links,
-    selected !== undefined && selected !== look.versions.at(-1)?.number,
-  );
-  const previewCard =
-    preview === undefined ? null : (
-      <TaskPreviewCard
-        preview={preview}
-        at={look.version?.acceptedAt ?? look.versions.at(-1)?.acceptedAt}
-        by={`Built by ${mateName}`}
-        now={now}
-        picture={firstPictureLink(look.body)}
-      />
-    );
   return (
-    <WorkCardSheet
-      {...sheet}
-      card={
-        <>
-          {previewCard}
-          {cardBody}
-        </>
-      }
-    >
+    <WorkCardSheet {...sheet} card={cardBody}>
       {folds}
     </WorkCardSheet>
+  );
+}
+
+/**
+ * Who asked for the change, in its sheet's title row: the face its steps draw for that person (the
+ * same avatar where they asked and where the work waits on them), then "You" or their name; its
+ * Mate's face and name where no person asked.
+ */
+function AskedBy({
+  asker,
+  mate,
+}: {
+  readonly asker: ChangeSheetRead["asker"];
+  readonly mate: ChangeSheetSources["mate"];
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" data-change-asker={asker.words}>
+      {asker.kind === "person" ? (
+        <PersonAvatar name={asker.face.name} picture={asker.face.picture} size={16} />
+      ) : (
+        <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint ?? "slate"} />
+      )}
+      <Text className="truncate" render={<span />} variant="meta">
+        {asker.words}
+      </Text>
+    </span>
   );
 }
 

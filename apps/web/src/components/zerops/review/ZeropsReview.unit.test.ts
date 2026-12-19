@@ -717,7 +717,7 @@ it("RV50: A press of a change's steps runs HQ's pinned offer for its act, Merge 
   expect([
     stepPressWrite("merge", [stop, merge], undefined),
     stepPressWrite("accept-draft", [stop, acceptMerge], "accept-merge"),
-    stepPressWrite("open-site", [stop, merge], undefined),
+    stepPressWrite("what-changed", [stop, merge], undefined),
   ]).toEqual([merge, acceptMerge, undefined]);
 });
 
@@ -754,7 +754,6 @@ it("RV-RECORDED: A release HQ recorded lists the changes HQ recorded for it, nev
       releases,
       known: [],
       repositories: undefined,
-      setups: undefined,
       submitted,
       offer,
     })?.map(({ change }) => change?.number);

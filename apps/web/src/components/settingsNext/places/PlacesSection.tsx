@@ -11,11 +11,14 @@ import { AddCard } from "~/components/ui/add-card";
 import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork";
-import { DevLine } from "~/components/zerops/primitives/DraftRow";
+import { DevLine } from "~/components/zerops/primitives/DevLine";
+import { PlaceTiles } from "~/components/zerops/place/PlaceTiles";
+import { StageMissing } from "~/components/zerops/place/StageMissing";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useFrontDoorAsk } from "~/zerops/frontDoorAsk";
 import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useProjectOffers } from "~/zerops/projectDoor";
+import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 
 import { useProjectMateCards } from "../mates/MatesSection";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
@@ -27,8 +30,8 @@ import { PlaceFooterLine, PlacesView } from "./PlacesView";
 /**
  * The Places tab: every place as one card (`PlacesView`), a place's own page (`PlacePage`), or
  * one of its Addresses and Vault pages (`PlaceSubPage`). Each place's action runs where HQ offers
- * it: Add a Stage opens its sheet over Places. Put it live is production's own row's, on the
- * project's card and page.
+ * it; Add stage, on the card that says there is no Stage, opens its sheet over Places. Put it live
+ * is production's own row's, on the project's card and page.
  */
 export function PlacesSection({
   application,
@@ -106,16 +109,23 @@ function PlacesCards({
 }) {
   const openAddStage = useOpenAddStage();
   const offers = useProjectOffers(groupId);
+  const { blocked, adding } = useEnvironmentCreationActivity();
   const mates = useProjectMateCards(groupId, true);
   // Dev's cost is a sum only of two Mates or more: one Mate's card already says its own.
   const devSums = mates.read === "known" && mates.cards.length > 1;
   const onAction = (action: PlaceRowAction) => {
-    if (action.kind === "addStage") openAddStage(groupId);
-    else if (action.kind === "askFrontDoor") askFrontDoor(action);
+    if (action.kind === "askFrontDoor") askFrontDoor(action);
     else if (action.environmentId !== undefined) askRead(action.environmentId);
   };
   return (
     <PlacesView
+      stageMissing={
+        <StageMissing
+          adding={adding.get(groupId) === "stage"}
+          blocked={blocked.has(groupId)}
+          onAdd={offers.addStage ? () => openAddStage(groupId) : undefined}
+        />
+      }
       addStage={
         offers.addStage ? (
           <ul className="grid" data-settings-stage-slot="">
@@ -138,6 +148,11 @@ function PlacesCards({
       onAction={onAction}
       rows={rows}
       soleMate={undefined}
+      tiles={(row) =>
+        row.kind === "dev" || row.projectId === undefined ? undefined : (
+          <PlaceTiles environmentId={row.id} groupId={groupId} />
+        )
+      }
       when={when}
     />
   );

@@ -6,8 +6,7 @@
  * review; one none did — a person's, a recipe's — is a line. Every commit's id opens its page in
  * the Git browser.
  *
- * Mounted inside a Stage's opened History; an opened release lists what it carried in its own
- * rows (`ZeropsReleaseCarried`).
+ * Mounted inside a Stage's opened History; a release's own sheet lists what it carried.
  *
  * Same language as the left menu: one spine, a node per commit, and the stops that are running a
  * commit wear their name on it. The rows sit flush and the rail is opaque for the same reason they

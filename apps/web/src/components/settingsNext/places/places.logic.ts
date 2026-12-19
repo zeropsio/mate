@@ -8,17 +8,18 @@ import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology
 
 /**
  * What a place's Addresses or Vault page stands on: the place's row and its Zerops project, or why
- * there is none to show. A place that is not listed once the places are read (hidden, deleted, or a
- * Git Stage with no Zerops project) is not here; it never reads on.
+ * there is none to show. Its key is the place's page key or its HQ environment (`placeRowOf`). A
+ * place that is not listed once the places are read (hidden, deleted, or a Git Stage with no Zerops
+ * project) is not here; it never reads on.
  */
 export function placeSubPage(
   read: "reading" | "known",
   rows: ReadonlyArray<PlaceRowRead>,
   place: string,
 ) {
-  const row = rows.find(({ page }) => page === place);
-  if (row !== undefined && row.git === undefined)
-    return { kind: "known", row, projectId: place } as const;
+  const { row, page } = placeRowOf(rows, place);
+  if (row !== undefined && page !== undefined && row.git === undefined)
+    return { kind: "known", row, projectId: page } as const;
   if (read === "reading" && row === undefined) return { kind: "reading" } as const;
   return { kind: "missing" } as const;
 }

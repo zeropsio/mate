@@ -19,8 +19,8 @@ import { PlatformLink } from "./PlatformLink";
 
 /**
  * One place (Production, a Stage, Dev) in one grammar, the same on Overview and on Places: its
- * name, then "state · version · “change” · when · why", its cause in red, its first addresses and
- * `+N more` to its page. Its name and the whole row open its page (`door`); its one action stands
+ * name, then "state · version · when · why", its cause in red, its tiles (or, outside
+ * Mate, its first address and `+N more` to its page). Its name and the whole row open its page (`door`); its one action stands
  * on the row, pressable only where HQ offers it. It draws its answer (`placeRows`) and decides
  * nothing.
  */
@@ -32,6 +32,7 @@ export function PlaceRow({
   mateProjectId,
   onAction,
   line,
+  tiles,
   when,
   children,
 }: {
@@ -47,6 +48,11 @@ export function PlaceRow({
   readonly onAction?: ((action: PlaceRowAction) => void) | undefined;
   /** Dev's line, which its own answer says. */
   readonly line?: ReactNode;
+  /**
+   * Its tiles (`PlaceTiles`), where its project is read: they stand for its addresses, which are
+   * listed by host only where no project is (a Production outside Mate).
+   */
+  readonly tiles?: ReactNode;
   /** The row's moment on the person's clock. */
   readonly when: (at: string | undefined) => string | undefined;
   readonly children?: ReactNode;
@@ -61,17 +67,6 @@ export function PlaceRow({
     ...(row.version === undefined
       ? []
       : [["version", <Version key="version">{row.version}</Version>] as const]),
-    ...(row.change === undefined
-      ? []
-      : [
-          [
-            "change",
-            <span className="min-w-0" key="change">
-              {row.change.titles.map((title) => `“${title}”`).join(", ")}
-              {row.change.more === 0 ? null : ` +${row.change.more} more`}
-            </span>,
-          ] as const,
-        ]),
     ...(moment === undefined
       ? []
       : [
@@ -142,7 +137,9 @@ export function PlaceRow({
               </Text>
             )}
             {row.git === undefined ? null : <span className="min-w-0">{row.git.line}</span>}
-            {row.addresses.length === 0 ? null : (
+            {tiles !== undefined ? (
+              <span className="relative z-10 flex min-w-0">{tiles}</span>
+            ) : row.addresses.length === 0 ? null : (
               <span className="relative z-10 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 {row.addresses.map((address) => (
                   <AddressLink

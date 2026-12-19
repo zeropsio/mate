@@ -883,9 +883,7 @@ function ChangeItem({
   const ask = changeRowAsk(item);
   return (
     <BoardItemRow
-      after={
-        <ChangeBylineMark byline={change.byline} className="shrink-0" face={face} names="wide" />
-      }
+      after={<ChangeBylineMark byline={change.byline} className="shrink-0" face={face} />}
       end={
         ask === null || mate === undefined ? null : (
           <AskChangeMate appId={changes.appId} ask={ask} item={item} mateName={mate.name} />

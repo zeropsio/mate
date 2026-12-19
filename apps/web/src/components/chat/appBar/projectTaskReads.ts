@@ -1,0 +1,84 @@
+/**
+ * What a project's app bar lists its Mates' tasks from, as HQ holds them: the Board's tasks, the
+ * application's open Work, each open Draft's mark, and whether HQ sent changes this build could not
+ * read. The bar reads them (`MateAppBar`), and so does a Mate's tasks button off its conversation
+ * (`useMateOpenTaskCount`), so both count one list.
+ */
+import { appWorkActiveRows, appWorkIsReading } from "@t3tools/client-runtime/data";
+import {
+  draftMarks,
+  unreadChanges,
+  type DraftMark,
+} from "@t3tools/client-runtime/data/projections/work";
+import { mateBar, type MateBarRelease } from "@t3tools/client-runtime/zerops/mateBar";
+import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
+import { Atom } from "effect/reactivity";
+import { useMemo } from "react";
+
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useAppWork } from "~/zerops/useAppWork";
+import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
+
+import { tasksPanelView } from "./tasksPanel.logic";
+
+/** Every change HQ sent was read, until a held detail says otherwise. */
+const ALL_READ = Atom.make(0);
+const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
+const NO_TASKS: never[] = [];
+
+/** No application: no Release is drawn (`releaseCard`), and the bar counts it read. */
+export const NOTHING_TO_RELEASE: MateBarRelease = {
+  look: "rest",
+  said: "",
+  opens: { kind: "card" },
+};
+
+export function useProjectTaskReads(groupId: string | null) {
+  const tasksRead = useAppTaskSource("hqAppTasks", groupId).read.setting;
+  // No application, nothing to read: its stops count nothing.
+  const tasks = groupId === null ? NO_TASKS : tasksRead.state === "known" ? tasksRead.held : null;
+  const work = useAppWork(groupId);
+  // HQ's open Work of the application, once read: In progress and In review.
+  const openWork = useMemo(() => {
+    if (groupId === null) return NO_TASKS;
+    if (appWorkIsReading(work)) return null;
+    const { making, checked } = appWorkActiveRows(work);
+    return [...making, ...checked];
+  }, [groupId, work]);
+  const orgId = useAccountOrgId();
+  // Where each open Draft's card stands: whether its row failed or waits on the reader.
+  const marks = useProjection(
+    draftMarks,
+    orgId === null || groupId === null ? null : { orgId, appId: groupId },
+    NO_MARKS,
+  );
+  // HQ sent changes this build could not read: the stops' counts are not whole.
+  const unread = unreadChangesWords(
+    useProjection(
+      unreadChanges,
+      orgId === null || groupId === null ? null : { orgId, appId: groupId },
+      ALL_READ,
+    ),
+  );
+  return { tasks, openWork, marks, unread };
+}
+
+/**
+ * How many open tasks a Mate's tasks button counts off its conversation: the rows its app bar
+ * lists from what HQ holds (`mateBar`, `tasksPanelView`). Its crews' own runs and pieces are read
+ * from its conversation's server, so only its bar there adds those. The bar holds its rows until
+ * every read it joins has answered; the count reads no release, so it counts that one read.
+ */
+export function useMateOpenTaskCount(groupId: string, mateProjectId: string): number {
+  const reads = useProjectTaskReads(groupId);
+  return tasksPanelView(
+    mateBar({
+      mateProjectId,
+      ...reads,
+      builderWork: [],
+      crews: [],
+      live: null,
+      release: NOTHING_TO_RELEASE,
+    }),
+  ).open;
+}

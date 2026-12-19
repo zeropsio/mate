@@ -31,7 +31,7 @@ import {
   TriangleAlertIcon,
   GripIcon,
 } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -115,6 +115,12 @@ export interface AppBarViewProps {
   /** Goes to the Mate's own conversation. */
   readonly onMate?: (() => void) | undefined;
   readonly open?: AppBarOpen | undefined;
+  /**
+   * The Mate's tasks were asked for from off its conversation (`useOpenMateTasks`): the panel
+   * opens, and `onTasksAskTaken` clears the ask, once, where the bar draws its tasks.
+   */
+  readonly tasksAsked?: boolean | undefined;
+  readonly onTasksAskTaken?: (() => void) | undefined;
   /**
    * Holds the Mate's own face where a conversation's opening hands its face over
    * (`ConversationOpeningAvatar`); without it, the face stands as it is.
@@ -335,6 +341,8 @@ export function AppBarView({
   onReleaseSheet,
   onMate,
   open,
+  tasksAsked = false,
+  onTasksAskTaken,
   mateFaceSlot,
 }: AppBarViewProps) {
   const opensTask = typeof open === "object" ? open.task : undefined;
@@ -342,6 +350,17 @@ export function AppBarView({
   const [tasksFrom, setTasksFrom] = useState<HTMLElement | null>(null);
   const crews = bar.crew;
   const onProjectPlace = here === "project" || here === "board";
+  // Only a bar that draws the Mate's tasks takes the ask: off its conversation it waits for that bar.
+  // The ask opens the panel as it comes, and is cleared once taken.
+  const takesTasksAsk = tasksAsked && mate !== null && !onProjectPlace;
+  const [askTaken, setAskTaken] = useState(false);
+  if (takesTasksAsk !== askTaken) {
+    setAskTaken(takesTasksAsk);
+    if (takesTasksAsk) setTasksOpen(true);
+  }
+  useEffect(() => {
+    if (takesTasksAsk) onTasksAskTaken?.();
+  }, [onTasksAskTaken, takesTasksAsk]);
   const tasksView = tasksPanelView(bar);
   const { open: openTasks, waits } = tasksView;
 

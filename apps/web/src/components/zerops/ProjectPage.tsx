@@ -15,7 +15,7 @@ import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 import { useProjection } from "~/zerops/accountData";
-import { useNextReleaseLinks } from "./place/NextReleaseLinks";
+import { useNextReleaseSummary } from "./place/useNextReleaseSummary";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
@@ -41,7 +41,6 @@ import { projectRepositories } from "@t3tools/client-runtime/data/projections/pr
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { AccessSection } from "../settingsNext/access/AccessSection";
-import { useApplicationPlaces } from "./system/useApplicationPlaces";
 import { Text } from "../ui/text";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
@@ -63,8 +62,9 @@ import {
   type ProjectPageSetup,
 } from "./project/ProjectPageBody";
 import { SetupRow } from "./project/SetupCard";
-import { liveBrought, mateSpent } from "./project/projectPage.logic";
-import { releaseOfferRows } from "~/zerops/useReleaseSheet";
+import { mateSpent } from "./project/projectPage.logic";
+import { useReleaseMoment } from "~/hooks/useHourClock";
+import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -285,8 +285,10 @@ function useProjectPageFacts(
 ): ProjectPageFacts {
   const deployments = useStopDeploymentsShown();
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
-  const nextRelease = useNextReleaseLinks(groupId, null);
-  const { workAnswer, workRows } = useApplicationPlaces(groupId);
+  const next = useNextReleaseSummary(groupId);
+  const moment = useReleaseMoment();
+  const personName = usePersonNames(useAccountOrgId() ?? undefined);
+  const live = flow?.releases.find((entry) => entry.standing === "live");
   const release = useReleaseOffer(groupId, flow?.productionRelease);
   const { withheldNotice } = useWithheldStops(environments);
   const firstDeployOf = useStageFirstDeploys(flow);
@@ -338,18 +340,18 @@ function useProjectPageFacts(
           releasing: release.inFlight,
         });
   return {
-    brought: liveBrought(
-      { answer: workAnswer, rows: workRows },
-      flow?.releases.find((entry) => entry.standing === "live")?.tag,
-    ),
-    carries:
-      releaseOfferRows({
-        rows: workRows,
-        ...(workAnswer === undefined ? {} : { answer: workAnswer }),
-      }) ?? [],
+    live:
+      live === undefined
+        ? undefined
+        : {
+            tag: live.tag,
+            when: moment(live.taggedAt),
+            backTo: live.rollbackOf,
+            by: live.by === undefined ? undefined : personName(live.by),
+          },
     repos: flow?.repos,
     environments,
-    nextRelease,
+    next,
     slots,
     release,
     addingBlocked: creationsBlocked.has(groupId),

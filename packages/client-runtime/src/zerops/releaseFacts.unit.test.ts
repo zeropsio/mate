@@ -1,8 +1,4 @@
-import { HqChange } from "@t3tools/shared/hqChanges";
-import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
-
-import { recordedValue } from "../data/__fixtures__/recorded.ts";
 
 import type { FlowReleaseRow } from "./release.ts";
 import {
@@ -12,7 +8,7 @@ import {
   releaseOutcomeOf,
   releaseStarted,
 } from "./releaseFacts.ts";
-import { builtServices, rollbackFromHistories } from "./releaseRecorded.ts";
+import { rollbackFromHistories } from "./releaseRecorded.ts";
 
 const TAGGED = "2026-11-01T08:00:00Z";
 
@@ -329,36 +325,6 @@ it("ZV-PRESS-GAP: A pressed release reads on its way from the press itself until
     press: { kind: "refused", reason: "Production is busy." },
   });
   expect([refused.tag, refused.releasing, refused.ticking]).toEqual(["v0.1.2", false, false]);
-});
-
-// witness: packages/client-runtime/src/zerops/releaseRecorded.ts | changed.some((part) => part.repo === repository && part.setup === setups.get(hostname)) → changed.some((part) => part.repo === repository)
-it("ZV-BUILT-PARTS: A release names a change by the production runtimes its build changed, matched by repository and setup, never one that only calls a changed part or every runtime its repository builds; with no build recorded it says nothing from the build; breaks: a change to one part of a repository four runtimes build from is tagged with all four", () => {
-  const { change } = Schema.decodeUnknownSync(Schema.Struct({ change: HqChange }))(
-    recordedValue("GET /api/apps/:appId/changes/:n/metadata 200", "mate-hq/change.merged"),
-  );
-  const build = change.previewBuild;
-  const [changed] = build?.parts ?? [];
-  if (build === undefined || changed === undefined)
-    throw new Error("the recorded merge has no build parts");
-  // Four production runtimes built from the change's one repository; one builds the changed part.
-  const repositories = new Map(
-    ["app", "api", "worker", "status"].map((hostname) => [hostname, changed.repo] as const),
-  );
-  const setups = new Map([
-    ["app", changed.setup],
-    ["api", "api"],
-    ["worker", "worker"],
-    ["status", "status"],
-  ]);
-  const caller = { ...changed, part: "apistage", setup: "api", role: "caller" as const };
-  const withCaller: Pick<HqChange, "previewBuild"> = {
-    previewBuild: { ...build, parts: [changed, caller] },
-  };
-  expect([
-    builtServices(withCaller, { repositories, setups }),
-    builtServices({}, { repositories, setups }),
-    builtServices(withCaller, { repositories, setups: undefined }),
-  ]).toEqual([["app"], undefined, undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | tagged?.standing === "live" || (input.landed === true && tagged?.standing === undefined); → tagged?.standing === "live";

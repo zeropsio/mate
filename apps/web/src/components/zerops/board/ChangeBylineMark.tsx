@@ -10,13 +10,11 @@ import { BoardPersonMark } from "./TaskLine";
 /**
  * Who a change is by (`changeByline`): its author's avatar and name, or its Mate's face and name
  * where no person asked for it, then each other person who accepted or merged it. A Board row puts
- * it after its title and keeps the faces alone on a phone, the line their accessible name
- * (`names="wide"`); a change's sheet and page say the names at every width.
+ * it after its title and keeps the faces alone on a phone, the line their accessible name.
  */
 export function ChangeBylineMark({
   byline,
   face,
-  names,
   className,
 }: {
   readonly byline: ChangeByline;
@@ -24,11 +22,10 @@ export function ChangeBylineMark({
   readonly face:
     | { readonly tint?: MateTintId | undefined; readonly shape?: MateShapeId | undefined }
     | undefined;
-  readonly names: "wide" | "always";
   readonly className?: string | undefined;
 }) {
   const { by, others } = byline;
-  const hidden = names === "wide" && "max-sm:hidden";
+  const hidden = "max-sm:hidden";
   const name = cn("truncate", hidden);
   return (
     <span

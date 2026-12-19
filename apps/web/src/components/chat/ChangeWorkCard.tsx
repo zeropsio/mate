@@ -23,14 +23,17 @@ import {
   changeCardLinksOf,
   previewCheckUsual,
 } from "@t3tools/client-runtime/data/projections/work";
-import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
+import { changeReviewActions } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
   MAIN_PREVIEW_WORDS,
   type MainPreviewFailure,
 } from "@t3tools/client-runtime/zerops/mainPreview";
 import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
-import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import {
+  CHANGE_CARD_WORDS,
+  type ChangeCardFacts,
+} from "@t3tools/client-runtime/zerops/work/changeCard";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
   ProcessPart,
@@ -80,8 +83,6 @@ import {
 } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import { useProjectName } from "../../zerops/projectDoor";
-import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
@@ -199,7 +200,14 @@ export function ChangeWorkCard({
   if (card.process.at === "live")
     return (
       <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
-        <MergedLiveLine number={link.number} onOpen={() => openReview(targetOf(change))} />
+        <MergedLiveLine
+          number={link.number}
+          onOpen={() => openReview(targetOf(change))}
+          onRelease={(tag, from) =>
+            openReview({ kind: "release", groupId: link.appId, tag }, { from })
+          }
+          tag={card.process.live?.tag}
+        />
       </SightedCard>
     );
   const props = { card, change, mateProjectId, reader };
@@ -260,29 +268,22 @@ function useChangePresses({
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
-  const places = useApplicationPlaces(link.appId);
-  const { addresses } = useApplicationAddresses(link.appId, places);
   const detail = review.read.kind === "read" ? review.read.detail.change : undefined;
-  const reviewed = useMemo(() => {
+  const actions = useMemo(() => {
     if (detail === undefined) return undefined;
     const current = work === undefined ? detail : { ...detail, work };
-    const look = changeReviewLook(current, undefined);
-    return {
-      actions: changeReviewActions(current, look),
-      sites: reviewAddresses(addresses, current, look),
-    };
-  }, [addresses, detail, work]);
+    return changeReviewActions(current, changeReviewLook(current, undefined));
+  }, [detail, work]);
   // Its presses are drawn from the change's Work: they go once HQ's record offers them.
   const operation = useChangeReviewPress(review.read, {
-    offers: reviewed?.actions,
+    offers: actions,
     readAfresh: review.readAfresh,
   });
   const pressing = operation.pressing;
-  const live = reviewed?.sites.live;
   // The write HQ's record of the change offers for one of the card's HQ acts.
   const writeOf = (act: ProcessPress["act"]) => {
     const offered = CARD_PRESSES[act];
-    const action = reviewed?.actions.find(
+    const action = actions?.find(
       (candidate) => "write" in candidate && offered?.includes(candidate.press) === true,
     );
     return action !== undefined && "write" in action ? action : undefined;
@@ -297,12 +298,6 @@ function useChangePresses({
     const state = operation.stateOfAct(presses);
     return state.kind === "held" ? "held" : state.kind === "on-its-way" ? "waits" : "free";
   };
-  // The live site is Production: it opens at its own address in a new tab, never beside the chat
-  // (`framedPlace`); its review while it is not known.
-  const openLiveSite =
-    live === undefined
-      ? undefined
-      : () => void window.open(live.url, "_blank", "noopener,noreferrer");
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
   // failed check's request to fix it; what its send does besides (`onSent`).
   const askAbout = (failedCheck?: { readonly reason: string | undefined }, onSent?: () => void) =>
@@ -344,8 +339,6 @@ function useChangePresses({
         return openReview(target, { confirmDrop: true });
       case "ask-to-fix":
         return askAbout({ reason: hold?.reason });
-      case "open-site":
-        return openLiveSite === undefined ? openReview(target) : openLiveSite();
       case "what-changed":
         return openReview(target, { openFold: "what-changed" });
       case "reconnect-github":
@@ -375,7 +368,7 @@ function useChangePresses({
     standingOf,
     said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
     // HQ offers the reader Drop.
-    mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
+    mayDrop: actions?.some((action) => action.press === "drop") === true,
     onAct,
     fixMain,
   };
@@ -456,20 +449,39 @@ function ChatChangeCard({
 }
 
 /**
- * A merged and live change: one labelled rule, "Merged #N · Live", a chapter break; pressed, the
- * change's sheet.
+ * A merged and live change: one labelled rule, a chapter break. "Merged #N · Live in vX", its
+ * version the press, which opens that release's sheet: the release is where it went, and
+ * Production has its own home. Where HQ names no release that carried it, "Merged #N · Live",
+ * pressed, the change's sheet.
  */
 export function MergedLiveLine({
   number,
+  tag,
   onOpen,
+  onRelease,
 }: {
   readonly number: number;
+  /** The release it went live in; none where HQ names none. */
+  readonly tag: string | undefined;
   readonly onOpen: () => void;
+  readonly onRelease: (tag: string, from: HTMLElement) => void;
 }) {
+  const merged = `Merged #${String(number)}`;
   return (
     <div data-merged-live={number}>
       <Separator>
-        <InlineButton onClick={onOpen}>{`Merged #${String(number)} · Live`}</InlineButton>
+        {tag === undefined ? (
+          <InlineButton
+            onClick={onOpen}
+          >{`${merged} · ${CHANGE_CARD_WORDS.live.untagged.line}`}</InlineButton>
+        ) : (
+          <span>
+            {`${merged} · ${CHANGE_CARD_WORDS.live.line} `}
+            <InlineButton onClick={(event) => onRelease(tag, event.currentTarget)}>
+              {tag}
+            </InlineButton>
+          </span>
+        )}
       </Separator>
     </div>
   );

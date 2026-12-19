@@ -139,6 +139,7 @@ import { useRestartMate } from "~/zerops/mateRestart";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/ZeropsAccountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
+import { mateStageWrite } from "~/zerops/useMainPreviewUpdate";
 import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
@@ -1022,15 +1023,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           return;
         case "stage": {
           const { key, orgId, projectId, press } = intent;
-          void write(key, async () => {
-            const { progress, evidence } = await operations.submit(
-              press === "update"
-                ? { kind: "update-mate-stage", orgId, projectId }
-                : { kind: "set-mate-stage-follows", orgId, projectId, follows: press === "follow" },
-            );
-            const trouble = writeTrouble(progress, evidence);
-            if (trouble !== null) throw new Error(trouble);
-          });
+          void write(key, () =>
+            submitZeropsWrite(operations, orgId, mateStageWrite(press, projectId)),
+          );
           return;
         }
         case "access":

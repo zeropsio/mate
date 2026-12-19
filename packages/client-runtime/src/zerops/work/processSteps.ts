@@ -20,6 +20,7 @@ import { SIGN_IN_WORDS } from "../signInWords.ts";
 import type { ClashTurn } from "./workStep.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
+  LINK_WORDS,
   PLACE_WORDS,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
@@ -321,7 +322,11 @@ type WorkMoment =
       readonly others?: number | undefined;
       /** The release that carries it next, where the application's releases say it. */
       readonly release?: {
-        readonly tag: string;
+        /**
+         * Its version once a release carrying it is in flight; none while it is only offered: the
+         * person names the version as they release it, so no number stands before it is real.
+         */
+        readonly tag?: string | undefined;
         readonly state: "ready" | "running" | "failed";
         readonly done?: number | undefined;
         readonly total?: number | undefined;
@@ -337,8 +342,6 @@ type WorkMoment =
       readonly stageBuildMs?: number | undefined;
       /** The release that carried it there; absent where HQ names none (`liveIn` null). */
       readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
-      /** Its host can open its live site: the live step offers Open its site. */
-      readonly site?: true | undefined;
     };
 
 /** One Accept HQ offers on a Draft: a plain Accept, or one that merges once its check passes. */
@@ -411,11 +414,12 @@ export interface ReleaseProcess {
   /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
   /**
-   * Where production is opened (`frontDoorOf`): its front door's address, without its
-   * scheme, whether it is open yet, and the part it is; none where no part stands for it.
+   * Where production is opened (`frontDoorOf`): its front door's own domain, without its scheme
+   * (none where it answers only at its Zerops address, which is never printed), whether it is
+   * open yet, and the part it is; none where no part stands for it.
    */
   readonly frontDoor?:
-    | { readonly host: string; readonly part: string; readonly open: boolean }
+    | { readonly host: string | undefined; readonly part: string; readonly open: boolean }
     | undefined;
   /** Why its failed step failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
@@ -603,7 +607,6 @@ export type ProcessAct =
   | "try-again"
   | "accept-piece"
   | "merge"
-  | "open-site"
   | "stop-check"
   | "what-changed"
   | "release"
@@ -611,6 +614,7 @@ export type ProcessAct =
   | "run-again"
   | "open-log"
   | "open-release"
+  | "open-live-release"
   | "reconnect-github"
   | "disconnect-github"
   | "unarchive-github"
@@ -632,7 +636,7 @@ export interface ProcessPress {
   readonly act: ProcessAct;
   readonly label: string;
   readonly tip?: string | undefined;
-  readonly look: "primary" | "secondary" | "site" | "quiet" | "more" | "danger";
+  readonly look: "primary" | "secondary" | "quiet" | "more" | "danger";
   readonly target?: string | undefined;
   readonly choice?: string | undefined;
   /** The page on GitHub an open press opens in a new tab: the review that asked for changes. */
@@ -654,6 +658,8 @@ export type ProcessStepView =
       readonly tag?: string | undefined;
       /** The page on GitHub its tag opens in a new tab: the pull request. */
       readonly tagUrl?: string | undefined;
+      /** The press its tag is in Mate: the release a live change went out in opens its sheet. */
+      readonly tagPress?: ProcessPress | undefined;
       readonly figure?: string | undefined;
       readonly time?: string | undefined;
       /** What went wrong at a failed step, after who does it. */
@@ -1239,13 +1245,22 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       if (work.at === "live")
         return [
           ...head,
-          step("live", "done", PROCESS_STEP.liveIn(work.live?.tag), {
+          // Production's door is Production's own: a live change's step names the release it went
+          // out in, which opens that release's sheet, as its rule in the chat does.
+          step("live", "done", work.live === undefined ? PROCESS_STEP.live : PROCESS_STEP.liveIn, {
             actor: place(PLACE_WORDS.production),
             time: work.live?.at === undefined ? undefined : reader.clock(work.live.at),
-            presses:
-              work.site === true
-                ? [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }]
-                : [],
+            ...(work.live === undefined
+              ? {}
+              : {
+                  tag: work.live.tag,
+                  tagPress: {
+                    act: "open-live-release",
+                    label: work.live.tag,
+                    look: "quiet",
+                    target: work.live.tag,
+                  },
+                }),
           }),
         ];
       const { release } = work;
@@ -1256,7 +1271,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         {
           kind: "link",
           key: "goes-out",
-          title: PROCESS_STEP.goesOut(release.tag),
+          title:
+            release.tag === undefined
+              ? LINK_WORDS.inNext(work.others)
+              : PROCESS_STEP.goesOut(release.tag),
           meter:
             release.state === "running" && release.total !== undefined
               ? { done: release.done ?? 0, total: release.total }
@@ -1454,16 +1472,10 @@ function releaseStepViews(
       // Its act names what failed, so no state word beside it: why, in HQ's words.
       return step(fact.name, "failed", act, { cause: release.cause, time });
     }
+    // Its Live step only says where: the sheet's head draws production's tiles, the way in.
     if (fact.name === "live")
       return fact.state === "done"
-        ? step(fact.name, "done", act, {
-            time,
-            // Open site opens the front door once it answers, never another part in its place.
-            presses:
-              release.frontDoor?.open === true
-                ? [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }]
-                : [],
-          })
+        ? step(fact.name, "done", act, { time })
         : step(fact.name, "waiting", act);
     return step(
       fact.name,
@@ -1509,7 +1521,7 @@ function rolloutStepAct(
  * A first Put it live's steps as its sheet draws them: the reader's press (theirs while it is not
  * pressed, or once it stopped) or who started it, or where it went live once it did; production
  * set up; then its first release's steps in production (`releaseStepViews`' words), its deploy
- * naming the version. A step that stopped says why on its line.
+ * naming the version once it is pressed. A step that stopped says why on its line.
  */
 function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray<ProcessStepView> {
   const failed = run.setup.state === "failed" || run.steps.some((fact) => fact.state === "failed");
@@ -1562,7 +1574,14 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
       fact.name,
       fact.state === "done" ? "done" : fact.state === "now" ? "running" : "waiting",
       act,
-      { figure: fact.name === "deploy" && fact.state !== "now" ? run.tag : undefined, time },
+      // The version is the press's to say until it is pressed, as a release's steps hold it back.
+      {
+        figure:
+          fact.name === "deploy" && fact.state !== "now" && run.started !== undefined
+            ? run.tag
+            : undefined,
+        time,
+      },
     );
   });
   const steps = [...first, setupStep, ...rest];

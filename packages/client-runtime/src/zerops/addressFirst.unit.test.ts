@@ -1,7 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
 import { firstAddress } from "./addressFirst.ts";
-import { reviewAddresses } from "./draftAddress.ts";
 import { isOpen } from "../data/projections/place/addressAnswers.ts";
 import type { AddressPlace, Answers, AppAddress } from "./placeAddresses.ts";
 
@@ -119,15 +118,4 @@ it("ZV-FRONTDOOR: An application opens at a Stage's or Production's address mark
   expect(firstAddress([api, shop], from)?.host).toBe(shop.host);
   expect(firstAddress([api, building], from)).toBeUndefined();
   expect(firstAddress([api], from)).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/draftAddress.ts | live: openFrontDoor(addresses.filter(({ place }) => place === "production")), → live: addresses.find(({ open, place }) => open && place === "production"),
-it("ZV-REVIEWLIVE: A change's review, once its work is live, opens Production at the address marked as where people open it, once it answers, and never at another part's; breaks: the change card's Open site opens the API server while the shop restarts", () => {
-  const change = { mateProjectId: "shop-mate", number: 54 };
-  const look = { draft: false };
-  const shop = address("shop.example", "production");
-  const { frontDoor: _unmarked, ...api } = address("api.shop.example", "production");
-  const restarting = { ...shop, answers: "stopped" as const, open: false, listed: false };
-  expect(reviewAddresses([api, shop], change, look).live?.host).toBe(shop.host);
-  expect(reviewAddresses([api, restarting], change, look).live).toBeUndefined();
 });

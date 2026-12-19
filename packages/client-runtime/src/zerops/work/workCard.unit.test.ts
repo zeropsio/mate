@@ -1875,6 +1875,33 @@ it("WSA-NEXTRELEASE: A merged change's card says it goes out in the next release
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const tag = release.inFlight; →   const tag = release.inFlight ?? release.tag;
+it("WSA-NEXTNONUMBER: A merged change's way out names the next release by no version while that release is only offered, since the person names its version as they release it, and by its version once it is in flight; breaks: the change's sheet promises Goes out in v0.1.5 and Open the release v0.1.5 while the release sheet still lets the person pick another version", () => {
+  const goesOut = (inFlight: string | null) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("merged"),
+        mergedAt: "2026-12-06T15:19:00Z",
+        record: { work: { stands: { stage: true, release: "carried" } } },
+        check: [],
+        merger: { kind: "person", person: dana },
+        nextRelease: {
+          release: { tag: "v0.1.5", inFlight, reason: null, carries: ["c:23", "c:26"] },
+        },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const link = processSteps(process, reader(dana)).steps.at(-1);
+    return link?.kind === "link" ? [link.title, link.press.label] : undefined;
+  };
+  expect([goesOut(null), goesOut("v0.1.5")]).toEqual([
+    ["In the next release with 1 other", "Open the next release"],
+    ["Goes out in v0.1.5", "Open the release v0.1.5"],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | return [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)].map( → return [hold.press!].map(
 it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask that would wake its Mate where that Mate needs the reader's sign-in, as its steps do; breaks: the change's sheet asks a signed-out Mate to fix it over its own Sign in", () => {
   const record = brokenOnMain("fix");

@@ -1,3 +1,4 @@
+import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
 import { useNavigate } from "@tanstack/react-router";
 
 import { Loading } from "~/components/ui/loading";
@@ -12,7 +13,11 @@ import { useValues } from "../values/useValues";
 import { valuesPageLine, ValuesVault } from "../values/ValuesVault";
 import type { placeSubPage } from "./places.logic";
 
-const TITLES = { addresses: "Addresses", vault: "Vault" } satisfies Record<PlaceSubPageId, string>;
+// Addresses is named as a tile's *N more* names where it leads.
+const TITLES = {
+  addresses: CHANGE_SITES_WORDS.addressesHome,
+  vault: "Vault",
+} satisfies Record<PlaceSubPageId, string>;
 
 /** A place's Addresses or Vault as a page under Places, its trail leading back to the place. */
 export function PlaceSubPage({

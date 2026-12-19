@@ -1,22 +1,20 @@
 /**
- * `dev.work`: what each Mate of an application works on in Dev, as one answer the Overview's Dev
- * row and a Mate's Work read: every open Draft once, under its own Mate, with where its work card
- * stands it and the pool address it runs on, or that it runs on none; each Mate's Previews with
- * their part and what they run; and what every Draft of the list shares, said once in its head.
+ * `dev.work`: what the Mates of an application work on in Dev, as one line the Overview's Dev row
+ * reads: how many Mates and open Drafts, then what every Draft shares (where their work cards stand
+ * them, or that none runs on an address), said once.
  *
  * Two stages, because the addresses are composed outside the store (`appAddresses` over each
  * Mate's routes, leases and copies): the projection (`devWork`) reads HQ's Mates, open Drafts and
- * started tasks and whether the reader reads each Mate's project; `devWorkOf` joins the application's addresses
- * to them. No surface words a Draft's standing, host or the list's shared line itself.
+ * whether the reader reads each Mate's project; `devWorkOf` joins the application's addresses to
+ * them. No surface words the line or what the Drafts share itself.
  *
  * @module data/projections/work/devWork
  */
 import { countWords } from "@t3tools/shared/listWords";
-import { PHASE_WORDS, PLACE_WORDS } from "../../../zerops/phaseWords.ts";
+import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import type { AppAddress } from "../../../zerops/placeAddresses.ts";
 import { GITHUB_DISCONNECTED } from "../../../zerops/standingTable.ts";
 import type { WorkStanding } from "../../../zerops/work/workCard.ts";
-import type { MateRowFacts } from "../mate/index.ts";
 
 /** A state as a row says it (`StatusMark`): its word, its tone, whether work on it is under way. */
 export interface DevState {
@@ -25,66 +23,19 @@ export interface DevState {
   readonly moving: boolean;
 }
 
-/** The Mate whose work a row is: its project, its name and its face. */
-export interface DevWorkMate {
-  readonly projectId: string;
-  readonly name: string;
-  readonly face: MateRowFacts["face"];
-}
-
 /**
- * Where a Draft runs: its first open pool address; `none` once the addresses are read, the reader
- * reads its Mate's project and none of its Mate's addresses is still being asked; else `unknown`.
+ * An open Draft as Dev's line weighs it: where its work card stands it, and whether it is known to
+ * run on no address (no open pool address of its own change, once the addresses are read, the
+ * reader reads its Mate's project and none of its Mate's addresses is still being asked).
  */
-export type DevHost =
-  | { readonly kind: "open"; readonly host: string; readonly url: string }
-  | { readonly kind: "none" }
-  | { readonly kind: "unknown" };
-
-export interface DevDraft {
-  readonly key: string;
-  readonly mate: DevWorkMate;
-  readonly number: number;
-  readonly title: string;
-  /** Where its work card stands it; none where HQ has not stood it. */
+interface DevDraft {
   readonly state: DevState | undefined;
-  readonly host: DevHost;
-}
-
-/**
- * A task its Mate started that HQ holds as its open Work with no Draft yet: a row of its app bar's
- * work list and of its menu row's count (`mate.open`), so its page lists it too.
- */
-export interface DevStarted {
-  readonly key: string;
-  readonly mate: DevWorkMate;
-  readonly title: string;
-}
-
-export interface DevPreview {
-  readonly key: string;
-  readonly mate: DevWorkMate;
-  /** The part of a many-part application it previews. */
-  readonly part: string | undefined;
-  /** What it runs, past its phase word; none where its address says nothing more. */
-  readonly runs: string | undefined;
-  readonly host: string;
-  readonly url: string;
+  readonly noAddress: boolean;
 }
 
 export interface DevWorkRead {
   /** `N Mates · M Drafts open`; the Drafts' count only once HQ's Drafts are read. */
   readonly line: string;
-  /** Every open Draft once, in the Mates' order, then HQ's. */
-  readonly drafts: ReadonlyArray<DevDraft>;
-  /** Every started task with no Draft yet, in the Mates' order. */
-  readonly started: ReadonlyArray<DevStarted>;
-  /**
-   * Present while HQ's Drafts or started tasks are unread: `drafts` and `started` are then empty
-   * for want of an answer, not of work.
-   */
-  readonly draftsUnread?: true;
-  readonly previews: ReadonlyArray<DevPreview>;
   /** What every Draft shares, said once in the list's head and left out of the rows. */
   readonly together: {
     /** The standing every Draft of several shares, in its list words. */
@@ -94,30 +45,16 @@ export interface DevWorkRead {
   };
 }
 
-const UNREAD_DRAFTS = { draftsUnread: true } as const;
-
 /** The store's half (`devWork`): HQ's Mates in their order, and its open Drafts once read. */
 export interface DevWorkFacts {
-  readonly mates: ReadonlyArray<DevWorkMate & { readonly readable: boolean }>;
+  /** HQ's Mates of the application, each by its project, and whether the reader reads it. */
+  readonly mates: ReadonlyArray<{ readonly projectId: string; readonly readable: boolean }>;
   /** Unread (undefined) until HQ's detail lists the application's open changes. */
   readonly drafts:
     | ReadonlyArray<{
         readonly mateProjectId: string;
         readonly number: number;
-        readonly title: string;
         readonly standing: WorkStanding | undefined;
-      }>
-    | undefined;
-  /**
-   * Each Mate's started tasks with no Draft yet: the task keys of the open Work HQ holds for it In
-   * progress and In review (`mate.open`), titled by HQ's Work rows. Unread (undefined) until HQ has
-   * answered for every Mate and listed the application's Work.
-   */
-  readonly started:
-    | ReadonlyArray<{
-        readonly mateProjectId: string;
-        readonly key: string;
-        readonly title: string;
       }>
     | undefined;
 }
@@ -137,9 +74,7 @@ export interface DevWorkKey {
 export const DEV_WORK_WORDS = {
   noMates: "No Mates yet",
   noDraft: `No ${PLACE_WORDS.draft} open`,
-  draftNotRunning: "Not running on an address now",
   noneOnAddress: "none on an address now",
-  tryIt: "Try it",
 } as const;
 
 const TONE: Readonly<Record<WorkStanding["tone"], DevState["tone"]>> = {
@@ -162,81 +97,30 @@ function togetherWord(word: string) {
 
 const sameChange = (address: AppAddress, number: number) => address.change?.number === number;
 
-/** What a Preview runs, past the phase word, its place's word, its number and "temporary". */
-function previewRuns(address: AppAddress) {
-  const number = address.change?.number;
-  const badge = number === undefined ? undefined : `#${String(number)}`;
-  const runs = address.line
-    .filter(
-      (word, index) =>
-        !(index === 0 && (word === PHASE_WORDS.draft || word === PHASE_WORDS.preview)) &&
-        word !== PLACE_WORDS.preview &&
-        word !== badge &&
-        word !== "temporary",
-    )
-    .join(" · ");
-  return runs === "" ? undefined : runs;
-}
-
 /**
- * Dev's work: each Mate's open Drafts as HQ lists them, each with its first open pool address of
- * its own change (an address routed but not answering is never offered), then its started tasks
- * with no Draft yet, then each Mate's open Previews; the line; what every Draft of several shares. Unread while HQ's Mates are. With
- * `onlyMate` (a Mate's project) it is that one Mate's work alone, as its page lists it.
+ * Dev's work: its line, from each Mate's open Drafts as HQ lists them, and what every Draft of
+ * several shares, each weighed with its first open pool address of its own change (an address
+ * routed but not answering is never offered). Unread while HQ's Mates are.
  */
 export function devWorkOf(
   facts: DevWorkFacts | undefined,
   addresses: DevAddresses,
-  onlyMate?: string,
 ): DevWorkRead | undefined {
   if (facts === undefined) return undefined;
   const drafts: Array<DevDraft> = [];
-  const started: Array<DevStarted> = [];
-  const previews: Array<DevPreview> = [];
-  const listed =
-    onlyMate === undefined
-      ? facts.mates
-      : facts.mates.filter(({ projectId }) => projectId === onlyMate);
-  for (const { readable, ...mate } of listed) {
-    const own = addresses.list.filter((address) => address.mate?.projectId === mate.projectId);
+  for (const { readable, projectId } of facts.mates) {
+    const own = addresses.list.filter((address) => address.mate?.projectId === projectId);
     const asked = own.some(({ state, answers }) => state === "live" && answers === "unknown");
     const absentKnown = addresses.read === "ready" && readable && !asked;
     for (const draft of facts.drafts ?? []) {
-      if (draft.mateProjectId !== mate.projectId) continue;
+      if (draft.mateProjectId !== projectId) continue;
       const open = own.find(
         (address) => address.place === "draft" && address.open && sameChange(address, draft.number),
       );
-      drafts.push({
-        key: `#${String(draft.number)}`,
-        mate,
-        number: draft.number,
-        title: draft.title,
-        state: stateOf(draft.standing),
-        host:
-          open !== undefined
-            ? { kind: "open", host: open.host, url: open.url }
-            : absentKnown
-              ? { kind: "none" }
-              : { kind: "unknown" },
-      });
-    }
-    for (const task of facts.started ?? []) {
-      if (task.mateProjectId === mate.projectId)
-        started.push({ key: task.key, mate, title: task.title });
-    }
-    for (const address of own) {
-      if (address.place !== "preview" || !address.open) continue;
-      previews.push({
-        key: address.key,
-        mate,
-        part: address.part,
-        runs: previewRuns(address),
-        host: address.host,
-        url: address.url,
-      });
+      drafts.push({ state: stateOf(draft.standing), noAddress: open === undefined && absentKnown });
     }
   }
-  const mates = listed.length;
+  const mates = facts.mates.length;
   const line =
     mates === 0
       ? DEV_WORK_WORDS.noMates
@@ -260,13 +144,9 @@ export function devWorkOf(
       : undefined;
   return {
     line,
-    drafts,
-    started,
-    ...(facts.drafts !== undefined && facts.started !== undefined ? {} : UNREAD_DRAFTS),
-    previews,
     together: {
       state: shared === undefined ? undefined : { ...shared, word: togetherWord(shared.word) },
-      noAddress: several && drafts.every(({ host }) => host.kind === "none"),
+      noAddress: several && drafts.every(({ noAddress }) => noAddress),
     },
   };
 }

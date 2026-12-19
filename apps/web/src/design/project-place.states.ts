@@ -15,7 +15,12 @@ export default {
     {
       id: "nursery-place-production",
       label:
-        "Nursery Demo Production: v0.1.5 waits to be released; releases with Roll back and earlier ones",
+        "Nursery Demo Production: no Stage yet, so its next release offers to add one; releases with Roll back and earlier ones",
+    },
+    {
+      id: "nursery-place-production-stage",
+      label:
+        "Nursery Demo Production: its next release on Stage's tiles; releases with makers, a rollback and earlier ones",
     },
     {
       id: "nursery-place-stage",

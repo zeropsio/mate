@@ -65,18 +65,19 @@ export const PLACE_WORDS = {
   dev: "Dev",
   draft: "Draft",
   preview: "Preview",
-  main: "Main's preview",
+  main: "Main preview",
   stage: "Stage",
   production: "Production",
 } as const;
 
-/** One Mate's main's previews, where several Mates' stand side by side: "Juno's preview". */
-export const matePreviewWords = (mate: string): string => `${mate}'s preview`;
-
-/** A release's state, where Production's line and the work card say one. */
+/**
+ * A release's state, where Production's line and the work card say one; `notLive` before anything
+ * is live, where a place's row and the next release's summary say so.
+ */
 export const PLACE_STATE_WORDS = {
   "release-failed": "Release failed",
   releasing: "Releasing",
+  notLive: "Not live yet",
 } as const;
 
 export type WorkState = HqWorkState;
@@ -164,18 +165,6 @@ export const UNTOLD_WORDS = {
  */
 export const LINK_WORDS = {
   next: "Next release",
-  live: "Live",
-  /** Nothing merged since the live version, which follows as a chip. */
-  same: "Same as live",
-  /** When the live version went live, after its chip. */
-  since: (moment: string) => `since ${moment}`,
-  /** How many merged changes it holds beyond the live version, which follows as a chip. */
-  ahead: (count: number) => `${String(count)} merged since`,
-  /** How many merged changes wait while the newest release went out partly, which follows as a chip. */
-  waiting: (count: number) => `${String(count)} not live yet`,
-  /** The newest release, live on some of the parts it deploys (`releasePartly`). */
-  partly: (tag: string, live: number, of: number) =>
-    `${tag} · ${String(live)} of ${String(of)} parts`,
   /** A merged change's card: it goes out with the next release, beside the others it holds. */
   inNext: (others: number | undefined) =>
     others === undefined || others === 0
@@ -183,9 +172,12 @@ export const LINK_WORDS = {
       : `In the next release with ${String(others)} ${oneOrMany(others, "other", "others")}`,
   /** A merged change's card where something else deploys Production: Mate releases nothing. */
   outside: "Goes live with your own deploy",
-  /** The parts of the next release that did not build. */
+  /** The parts that did not build: of the next release on Stage, or of a Mate's main preview. */
   didntBuild: (parts: ReadonlyArray<string>) => `${listWords(parts)} didn't build`,
-  /** A Mate whose runs report names no part of the next release yet. */
+  /**
+   * A Mate's main preview before anything is merged: nothing of it runs yet. A main preview is never
+   * part of the next release, which only Stage runs.
+   */
   nothing: "Nothing merged yet",
 } as const;
 
@@ -351,13 +343,21 @@ export const PROCESS_STEP_WORDS = {
   releaser: (git: boolean) => (git ? "a merger" : "someone with Full access to production"),
   releaseFailed: "Release failed",
   goesOut: (tag: string) => `Goes out in ${tag}`,
-  liveIn: (tag: string | undefined) => (tag === undefined ? "Live" : `Live in ${tag}`),
+  /** A live change, before the release that carried it (its step's tag); `live` where HQ names none. */
+  liveIn: "Live in",
+  live: "Live",
   /** A release HQ ended without production running it, no step of it failed. */
   notLive: "Not live",
   liveAt: (host: string | undefined) =>
     host === undefined ? "Live in production" : `Live at ${host}`,
-  /** Production's front door, named before it answers: where the release will be opened. */
-  opensAt: (host: string, part: string) => `Opens at ${host} once ${part} is up`,
+  /**
+   * Production's front door, named before it answers: where the release will be opened, by the
+   * person's own domain; a generated Zerops hostname is never printed.
+   */
+  opensAt: (host: string | undefined, part: string) =>
+    host === undefined
+      ? `Opens at its Zerops address once ${part} is up`
+      : `Opens at ${host} once ${part} is up`,
   /**
    * Under a release's first step: the values added to production's vault for it, by key, past
    * three their count. A value itself is never said.
@@ -385,7 +385,6 @@ const ROLLOUT_STEP_WORDS = {
 
 /** The steps' own presses, each with what happens on click. */
 export const PROCESS_PRESS_WORDS = {
-  openSite: { label: "Open its site", tip: "Opens its site at its own address, in a new tab." },
   whatChanged: {
     label: "Description",
     tip: "Opens its sheet at its description and its files.",
@@ -405,7 +404,11 @@ export const PROCESS_PRESS_WORDS = {
     tip: "Opens the review of what goes out now.",
   }),
   openLog: { label: "Open the log", tip: "Opens the deploy's log." },
-  openRelease: (tag: string) => ({ label: `Open the release ${tag}`, tip: undefined }),
+  /** A release by its version once it has one; the next release while it is only offered. */
+  openRelease: (tag: string | undefined) => ({
+    label: tag === undefined ? "Open the next release" : `Open the release ${tag}`,
+    tip: undefined,
+  }),
   /** The crew's run works in the Draft: the reader's note goes to its lead, as the crew's tell. */
   tellCrew: (lead: string | undefined) => ({
     label: "Tell the crew…",

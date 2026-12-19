@@ -1,24 +1,15 @@
 import type { FlowStates } from "./mount";
 
 export default {
-  title: "Mate links",
+  title: "A Mate's main preview",
   area: "Projects",
   states: [
-    { id: "main-running", label: "Next release, one service: its tile opens it" },
-    { id: "three-parts", label: "Next release, three services: one builds main again" },
-    { id: "main-building", label: "Next release builds main again: a tile with nothing to open" },
-    { id: "main-failed", label: "Next release did not build: a crossed tile with nothing to open" },
-    { id: "same", label: "Nothing merged since the last release: the same as live" },
-    {
-      id: "partly",
-      label:
-        "The newest release went out to three of four parts: what waits beside it and its parts",
-    },
-    { id: "first", label: "Never released, four services: the label and a tile per service" },
-    { id: "stage", label: "The project has a Stage: the next release opens it" },
-    {
-      id: "no-main",
-      label: "Nothing merged yet: only a Draft's dev copy runs, which stays its task's",
-    },
+    { id: "current", label: "Up to date: its tiles, and its tasks" },
+    { id: "behind", label: "Behind main: Update moves it to main's head" },
+    { id: "building", label: "Building main: its tile says so" },
+    { id: "failed", label: "A part didn't build: its tile says so" },
+    { id: "none", label: "Nothing merged yet: one line, and its tasks" },
+    { id: "no-address", label: "Up to date with no address: one line says it runs" },
+    { id: "eight-parts", label: "Eight parts: the front door, three more, then +N" },
   ],
 } as const satisfies FlowStates;

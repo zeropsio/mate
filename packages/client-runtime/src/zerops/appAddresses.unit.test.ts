@@ -18,7 +18,6 @@ import {
   type AppPlaceAddressRead,
 } from "../data/projections/place/appAddresses.ts";
 import { addressAt, addressAtUrl } from "./addressFirst.ts";
-import { reviewAddresses } from "./draftAddress.ts";
 import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
 import { PHASE_WORDS, PLACE_STOP } from "./phaseWords.ts";
@@ -301,66 +300,6 @@ const wren: AppAddressesInput["mates"][number] = {
   copies: knownCopies({ leases: [lease] }),
   deployments: new Map([[part, appVersionId!]]),
 };
-
-// witness: packages/client-runtime/src/zerops/draftAddress.ts | served.preview.number === look.version?.number → served.preview.number !== look.version?.number
-it("ZV433: An accepted version's change card opens only the Preview serving that version of its change on its Mate, never its Draft copy.", () => {
-  const variant = (
-    label: string,
-    placement: { readonly number?: number; readonly version?: number },
-  ) => ({
-    ...preview,
-    url: `https://${label}.sprig.example`,
-    change: placement.number ?? preview.change,
-    has: { ...preview.has, version: placement.version ?? preview.has.version },
-  });
-  const addresses = appAddresses({
-    places: [],
-    mates: [
-      {
-        ...wren,
-        sites: [
-          preview,
-          { ...draft, change: 12 },
-          variant("newer", { version: 4 }),
-          variant("other-change", { number: 13 }),
-        ],
-      },
-      {
-        ...wren,
-        projectId: "sprig-finch",
-        sites: [variant("finch", {})],
-      },
-    ],
-    ...unreadServices,
-  });
-  const change = { mateProjectId: wren.projectId, number: 12 };
-  const review = reviewAddresses(addresses, change, { draft: false, version: { number: 3 } });
-  expect(review.preview?.host).toBe(previewRoute.host);
-  expect(review.draft).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/draftAddress.ts | address.listed && → !address.listed &&
-it("ZV434: A first version offers its Draft site only while it is offered.", () => {
-  const change = { mateProjectId: wren.projectId, number: 8 };
-  const addresses = appAddresses({ places: [], mates: [wren], ...unreadServices });
-  expect(reviewAddresses(addresses, change, { draft: true })).toEqual({
-    draft: expect.objectContaining({ host: draftHost }),
-    preview: undefined,
-    live: undefined,
-  });
-
-  const refused = addresses.map((address) => ({
-    ...address,
-    answers: address.kind === "draft" ? ("stopped" as const) : ("empty" as const),
-    open: false,
-    listed: false,
-  }));
-  expect(reviewAddresses(refused, change, { draft: true })).toEqual({
-    draft: undefined,
-    preview: undefined,
-    live: undefined,
-  });
-});
 
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | return addressAt(list, new URL(url).hostname); → return addressAt(list, new URL(url).host);
 it("ZV41: A web link resolves to the listed application address with its host, whatever its path, port or scheme", () => {

@@ -4,7 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { makeAccountStore } from "../store.ts";
-import { nextReleaseLinksOf } from "./work/index.ts";
+import { mateMainPreviewOf, nextReleaseLinksOf } from "./work/index.ts";
 
 const orgId = "org";
 const main = {
@@ -22,63 +22,60 @@ const lark = {
   mate: { face: "", runs: { at: "", runs: [main] } },
 };
 
-/** What the next release's links say for a Mate (`mateProjectId`) or the project page (`null`). */
-const shown = (
-  store: ReturnType<typeof makeAccountStore>,
-  registry: AtomRegistry.AtomRegistry,
-  mateProjectId: string | null,
-) => {
+/** Where the next release runs, as the project page and the release's sheet read it. */
+const shown = (store: ReturnType<typeof makeAccountStore>, registry: AtomRegistry.AtomRegistry) => {
   const { where } = registry.get(
-    store.data.project(nextReleaseLinksOf, {
-      orgId,
-      appId: "shop",
-      mateProjectId,
-      viewer: undefined,
-    }),
+    store.data.project(nextReleaseLinksOf, { orgId, appId: "shop", viewer: undefined }),
   );
-  return where.kind === "stage"
-    ? ["stage", where.projectId]
-    : [
-        "mates",
-        where.reading,
-        where.mates.map(({ name, sites }) => [name, sites?.changed.map((part) => part.name)]),
-      ];
+  return where.kind === "stage" ? ["stage", where.projectId] : ["none", where.reading];
 };
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts | if (!(read.fact("mateParts", projectId).kind === "unknown" && whole)) reading = true; → reading = true;
-it("PJ-MATEMAINREAD: A Mate's part of the next release is reading only while HQ's runs reports may still come; once its list is whole, a Mate it names no main's preview for has none yet; breaks: a Mate's Sites stay loading for good, or say nothing is merged before HQ's list came", () => {
+/** A Mate's main preview: whether it is still reading, and the parts its tiles open. */
+const mainPreview = (
+  store: ReturnType<typeof makeAccountStore>,
+  registry: AtomRegistry.AtomRegistry,
+  mateProjectId: string,
+) => {
+  const { standing, sites } = registry.get(
+    store.data.project(mateMainPreviewOf, { orgId, appId: "shop", mateProjectId }),
+  );
+  return [standing === "reading", sites?.changed.map((part) => part.name) ?? []];
+};
+
+// witness: packages/client-runtime/src/data/projections/work/index.ts |         read.coverage(matePartsScope(orgId)) === "complete" →         false
+it("PJ-MATEMAINREAD: A Mate's main preview is reading only while HQ's runs reports may still come; once its list is whole, a Mate it names no main's preview for has none yet; breaks: a Mate's main preview stays loading for good, or says nothing is merged before HQ's list came", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
-  expect(shown(store, registry, "lark")).toEqual(["mates", true, []]);
+  expect(mainPreview(store, registry, "lark")).toEqual([true, []]);
   seedHqNavigation(store, orgId, { structure: { apps: [], ungrouped: [lark] } });
-  expect([shown(store, registry, "lark"), shown(store, registry, "wren")]).toEqual([
-    ["mates", false, [["", ["app"]]]],
-    ["mates", false, []],
+  expect([mainPreview(store, registry, "lark"), mainPreview(store, registry, "wren")]).toEqual([
+    [false, ["app"]],
+    [false, []],
   ]);
 });
 
 // witness: packages/client-runtime/src/data/families/hqMateDetail.ts |   return { known: false }; → return { known: true, runs: undefined };
-it("PJ-MATERUNSDETAIL: A Mate navigation lists without its runs (wire 8 leaves them to its mate-detail) is reading until its detail answers, never a Mate that runs nothing; breaks: its Sites say nothing is merged while its runs are not read yet", () => {
+it("PJ-MATERUNSDETAIL: A Mate navigation lists without its runs (wire 8 leaves them to its mate-detail) has a main preview still reading until its detail answers, never one that runs nothing; breaks: its main preview says nothing merged yet before its runs are read", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const withoutRuns = { ...lark, mate: { face: "" } };
   seedHqNavigation(store, orgId, { structure: { apps: [], ungrouped: [withoutRuns] } });
-  expect(shown(store, registry, "lark")).toEqual(["mates", true, []]);
+  expect(mainPreview(store, registry, "lark")).toEqual([true, []]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts | if (stage !== undefined) { → if (stage === undefined) {
-it("PJ-NEXTWHERE: The next release opens on the project's Stage that follows main wherever it has one, for each of its Mates and its page alike, and on each Mate's main's previews only where it has none, every such Mate by its name on the project page; breaks: a Mate's links open its own main's preview while the project's Stage runs what goes out next, or a project without a Stage hides whose copy a link opens", () => {
-  const seeded = (stage: boolean) => {
+// witness: packages/client-runtime/src/data/projections/work/index.ts | where: { kind: "none", reading: environments.environments === undefined }, → where: { kind: "none", reading: false },
+it("PJ-NEXTWHERE: The next release runs on the project's Stage that follows main wherever it has one, and nowhere where it has none, which is said only once HQ told its places; breaks: a project with a Stage offers to add one, or one whose places are not read yet offers Add stage", () => {
+  const seeded = (stage: boolean | undefined) => {
     const registry = AtomRegistry.make();
     const store = makeAccountStore(registry);
-    const wren = { ...lark, projectId: "wren", name: "Wren" };
+    if (stage === undefined) return shown(store, registry);
     seedHqNavigation(store, orgId, {
       structure: {
         apps: [
           {
             id: "shop",
             name: "Shop",
-            projects: [lark, wren].map((mate) => ({ ...mate, kind: "mate" as const })),
+            projects: [{ ...lark, kind: "mate" as const }],
             environments: stage
               ? [
                   {
@@ -101,21 +98,11 @@ it("PJ-NEXTWHERE: The next release opens on the project's Stage that follows mai
         ungrouped: [],
       },
     });
-    return [shown(store, registry, "lark"), shown(store, registry, null)];
+    return shown(store, registry);
   };
-  expect(seeded(true)).toEqual([
+  expect([seeded(true), seeded(false), seeded(undefined)]).toEqual([
     ["stage", "shop-stage"],
-    ["stage", "shop-stage"],
-  ]);
-  expect(seeded(false)).toEqual([
-    ["mates", false, [["Lark", ["app"]]]],
-    [
-      "mates",
-      false,
-      [
-        ["Lark", ["app"]],
-        ["Wren", ["app"]],
-      ],
-    ],
+    ["none", false],
+    ["none", true],
   ]);
 });

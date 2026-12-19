@@ -113,6 +113,23 @@ export function formatDayAwareTimestamp(
 }
 
 /**
+ * When a release went out, the one way every place and release says it: today `Today 10:19`, an
+ * earlier day `Dec 17`, with the year once the calendar year differs (`Dec 17, 2025`).
+ */
+export function formatReleaseMoment(
+  isoDate: string,
+  timestampFormat: TimestampFormat,
+  nowMs: number = Date.now(),
+): string {
+  const date = parseTimestampDate(isoDate);
+  if (!date) return "";
+  const now = new Date(nowMs);
+  return date.toDateString() === now.toDateString()
+    ? `Today ${formatShortTimestamp(isoDate, timestampFormat)}`
+    : shortDay(date, now);
+}
+
+/**
  * The forward-looking counterpart of {@link formatDayAwareTimestamp} for an
  * instant that has not happened yet (a usage-limit reset): today `12:34 PM`,
  * tomorrow `tomorrow at 12:34 PM`, later `8/13 12:34 PM`.

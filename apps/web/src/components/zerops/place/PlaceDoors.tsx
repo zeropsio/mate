@@ -1,63 +1,49 @@
 /**
- * A place's two doors, the same two wherever a place is named — at the end of its line on an
- * overview card and the project page, in its own page's header, and at the foot of a Mate's card
- * on its project's page (a Mate's workspace is a place too): **Sites** (the menu's Sites panel
- * narrowed to this place, or a Mate's main's previews) and **Vault** (the page's one vault drawer).
+ * The doors at the end of a place's line, wherever it is named: **Vault** (the page's one vault
+ * drawer), on Production's and a Stage's line on an overview card and the project page, and at the
+ * foot of a Mate's card on its project's page (a Mate's workspace is a place too), where
+ * **Main preview** stands before it: the Mate's own running copy of everything merged, explained
+ * in its pop (`MateMainPreview`). A place's own addresses are its tiles (`PlaceTiles`), never
+ * a door.
  *
- * On a line (`look="line"`) they are quiet and say their word where the line has the room, their
- * icon alone where it has not: the line's box is named `@container/place` by whoever draws it, and
- * a line 576 px wide holds its name, version, since-when and address beside both words. Beside
- * another verb at the line's end (`look="beside-verb"`: *Ask Juno to fix it*) the words need a line
- * 768 px wide; under 448 px the verb and the doors take a line of their own under the place's words
- * (`PlaceLine` `row`), where both words have the room again. In a
- * page's header (`look="page"`) they are the header's own buttons, always worded. At a card's foot
- * (`look="card"`) they are quiet and always worded: the narrowest card holds both words.
+ * On a line (`look="line"`) the Vault is quiet and says its word where the line has the room, its
+ * icon alone where it has not: the line's box is named `@container/place` by whoever draws it. At
+ * a card's foot (`look="card"`) the doors are quiet and always worded: the narrowest card holds
+ * both words.
  */
 import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { MateSites, PlaceSites } from "./SitesPopovers";
-import type { MateSitesDoor, PlaceSitesDoor } from "./placeDoors.logic";
+import { MateSites } from "./SitesPopovers";
 
-type Look = "line" | "beside-verb" | "page" | "card";
+type Look = "line" | "card";
 
-/** A door's word: there where the line is wide enough for both, always on a page's header. */
+/** A Mate whose main preview a door opens, by its Zerops project. */
+export interface MateSitesDoor {
+  readonly groupId: string;
+  readonly mateProjectId: string;
+}
+
+export const PLACE_DOOR_WORDS = { main: "Main preview", vault: "Vault" } as const;
+
+/** A door's word: there where the line is wide enough, always at a card's foot. */
 const WORD: Record<Look, string> = {
   line: "hidden text-line @xl/place:inline",
-  "beside-verb": "hidden text-line @max-md/place:inline @3xl/place:inline",
-  page: "",
   card: "text-line",
 };
-/** What only a worded door carries: the mark that it opens a list under it. */
-const MARK: Record<Look, string> = {
-  line: "hidden size-3 shrink-0 opacity-70 @xl/place:inline",
-  "beside-verb": "hidden size-3 shrink-0 opacity-70 @max-md/place:inline @3xl/place:inline",
-  page: "size-3 shrink-0 opacity-70",
-  card: "size-3 shrink-0 opacity-70",
-};
-const VARIANT = {
-  line: "ghost",
-  "beside-verb": "ghost",
-  page: "secondary",
-  card: "ghost",
-} as const;
 /** On a line its row's height is the line's: the buttons' extra height overhangs it. */
 const BOX: Record<Look, string> = {
   line: "-my-1 flex shrink-0 items-center",
-  "beside-verb": "-my-1 flex shrink-0 items-center",
-  page: "flex items-center gap-2",
   card: "flex items-center justify-center gap-1",
 };
 
 /**
- * Props: `name` (the place as it is named there: `Production`, or the Mate's name); `sites`
- * (`placeSitesOf(line, groupId)`, or a Mate's `{ groupId, mateProjectId }`: none where it serves
- * at no address); `vault` (opens the page's drawer on this
- * place; `open` where the caller knows it, for the page's own toggle); `look` (default `line`;
- * `beside-verb` where another verb stands at the line's end). Draws nothing where the place has
- * neither.
+ * Props: `name` (the place as it is named there: `Production`, or the Mate's name); `sites` (a
+ * Mate's `{ groupId, mateProjectId }`: its main preview's door, none where it serves at no
+ * address); `vault` (opens the page's drawer on this place; `open` where the caller knows it);
+ * `look` (default `line`). Draws nothing where the place has neither.
  */
 export function PlaceDoors({
   name,
@@ -66,41 +52,25 @@ export function PlaceDoors({
   look = "line",
 }: {
   readonly name: string;
-  readonly sites?: PlaceSitesDoor | MateSitesDoor | undefined;
+  readonly sites?: MateSitesDoor | undefined;
   readonly vault?: { readonly onOpen: () => void; readonly open?: boolean } | undefined;
   readonly look?: Look;
 }) {
-  const sitesDoor =
+  const mainDoor =
     sites === undefined ? null : (
-      <Door label={`Sites · ${name}`} look={look}>
-        {(button) => {
-          const said = (
-            <>
-              <GlobeIcon aria-hidden="true" />
-              <span className={WORD[look]}>Sites</span>
-              <ChevronDownIcon aria-hidden="true" className={MARK[look]} />
-            </>
-          );
-          return "mateProjectId" in sites ? (
-            <MateSites
-              groupId={sites.groupId}
-              mateProjectId={sites.mateProjectId}
-              name={name}
-              trigger={button}
-            >
-              {said}
-            </MateSites>
-          ) : (
-            <PlaceSites
-              groupId={sites.groupId}
-              name={name}
-              projectId={sites.projectId}
-              trigger={button}
-            >
-              {said}
-            </PlaceSites>
-          );
-        }}
+      <Door label={`${PLACE_DOOR_WORDS.main} · ${name}`}>
+        {(button) => (
+          <MateSites
+            groupId={sites.groupId}
+            mateProjectId={sites.mateProjectId}
+            name={name}
+            trigger={button}
+          >
+            <GlobeIcon aria-hidden="true" />
+            <span className={WORD[look]}>{PLACE_DOOR_WORDS.main}</span>
+            <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-70" />
+          </MateSites>
+        )}
       </Door>
     );
   const vaultDoor =
@@ -111,24 +81,24 @@ export function PlaceDoors({
             <Button
               aria-expanded={vault.open}
               aria-haspopup="dialog"
-              aria-label={`Vault · ${name}`}
+              aria-label={`${PLACE_DOOR_WORDS.vault} · ${name}`}
               data-zerops-place-door="vault"
               onClick={vault.onOpen}
               size="sm"
-              variant={VARIANT[look]}
+              variant="ghost"
             />
           }
         >
           <KeyRound aria-hidden="true" />
-          <span className={WORD[look]}>Vault</span>
+          <span className={WORD[look]}>{PLACE_DOOR_WORDS.vault}</span>
         </TooltipTrigger>
-        <TooltipPopup side="top">{`Vault · ${name}`}</TooltipPopup>
+        <TooltipPopup side="top">{`${PLACE_DOOR_WORDS.vault} · ${name}`}</TooltipPopup>
       </Tooltip>
     );
-  if (sitesDoor === null && vaultDoor === null) return null;
+  if (mainDoor === null && vaultDoor === null) return null;
   return (
     <span className={BOX[look]} data-zerops-place-doors="">
-      {sitesDoor}
+      {mainDoor}
       {vaultDoor}
     </span>
   );
@@ -137,11 +107,9 @@ export function PlaceDoors({
 /** A door that opens a popover under it, named in a tooltip: the button is both things' trigger. */
 function Door({
   label,
-  look,
   children,
 }: {
   readonly label: string;
-  readonly look: Look;
   readonly children: (button: React.ReactElement) => ReactNode;
 }) {
   return (
@@ -149,12 +117,7 @@ function Door({
       {children(
         <TooltipTrigger
           render={
-            <Button
-              aria-label={label}
-              data-zerops-place-door="sites"
-              size="sm"
-              variant={VARIANT[look]}
-            />
+            <Button aria-label={label} data-zerops-place-door="main" size="sm" variant="ghost" />
           }
         />,
       )}

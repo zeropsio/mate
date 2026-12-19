@@ -38,10 +38,10 @@ export default {
       label: "Release loader: the Zerops Control Plane part of an update failed",
     },
     { id: "xyz-reader-mate-toby", label: "xyz as a Reader: no fix, no menu, who fixes it" },
-    { id: "kanboard-mate-tam", label: "Kanboard: Tam running with a Draft and a Preview" },
+    { id: "kanboard-mate-tam", label: "Kanboard: Tam running" },
     { id: "mateweb-mate-fia", label: "Mate Web · Fia: its disk is nearly full, Alex's" },
     { id: "xyz-mate-gael", label: "xyz · Gael: an automated Mate running" },
     { id: "p2many-mate-bea", label: "p2-many · Bea: stopped on an old version, an update ready" },
-    { id: "mosaic-mate-lumi", label: "Mosaic: Lumi with four Previews of a many-part app" },
+    { id: "mosaic-mate-lumi", label: "Mosaic: Lumi running" },
   ],
 } as const satisfies FlowStates;

@@ -37,6 +37,8 @@ interface CardState {
   readonly picked?: boolean;
   /** Its presses cannot be sent yet: HQ's record of it is still read. */
   readonly held?: boolean;
+  /** Its title, where it is not the usual one. */
+  readonly title?: string;
 }
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
@@ -95,6 +97,32 @@ const placedSites = (
     ...changed.map((one) => ({ ...one, changed: true })),
   ],
 });
+/**
+ * A Draft across twelve parts, in the report's order: its front door and two more it changed, five
+ * it runs beside, and four with no address (a worker, a cron, a database, a cache), which draw no
+ * tile.
+ */
+const TWELVE_PARTS: ChangeCardLinks = {
+  kind: "copy",
+  place: "draft",
+  parts: (
+    [
+      ["app", true],
+      ["admin", false],
+      ["api", true],
+      ["docs", false],
+      ["auth", false],
+      ["billing", true],
+      ["search", false],
+      ["mail", false],
+    ] as const
+  ).map(([name, changed]) => ({
+    ...part(name, `${name}dev-a001-3000.prg1.zerops.app`),
+    changed,
+  })),
+};
+const LONG_TITLE =
+  "Star Wars theme for the landing page: yellow and lightsaber blue on a starfield, condensed headings, squarer cards";
 /** Parts a change changed in one place, with none running as on main beside them. */
 const changedIn =
   (place: "draft" | "preview") =>
@@ -178,6 +206,7 @@ function cardProps({
   making,
   picked = false,
   held = false,
+  title = TITLE,
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
     standingOf: held ? () => "held" as const : undefined,
@@ -198,7 +227,7 @@ function cardProps({
     // HQ asks Dana for the step where its Work step is hers.
     waits: "step" in process && process.step.waits,
     picked,
-    title: making?.words ?? TITLE,
+    title: making?.words ?? title,
   };
 }
 
@@ -401,6 +430,12 @@ export default defineFlow(states, {
       facts: facts({
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)], 2),
       }),
+    }),
+    "try-draft-twelve": signedIn({ process: ready, facts: facts({ links: TWELVE_PARTS }) }),
+    "try-draft-long-title": signedIn({
+      process: ready,
+      facts: facts({ links: TWELVE_PARTS }),
+      title: LONG_TITLE,
     }),
     // Lark works on it: Accept keeps its seat, dimmed, the reason beside it.
     "try-changing": signedIn({

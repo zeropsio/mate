@@ -1,8 +1,6 @@
 /**
  * What a change's copy offers a person to open of the services it runs: the one answer its card's
- * tiles draw (the service-links design, docs at `notes/designs/2026-12-16-service-links`, §2 What
- * a page is, §7 What gets the press; Karel's decisions 1 and 4 of 2026-12-16). A surface renders
- * these offers and chooses nothing.
+ * tiles draw. A surface renders these offers and chooses nothing.
  *
  * A service's pages come from its repository's file at the tree the run serves (`ServicePages`,
  * zcp `docs/spec-mate.md` §2.8g); a service with no entry, or one not read, keeps its plain
@@ -113,7 +111,7 @@ function serviceOffers(service: PlacedService): ReadonlyArray<Candidate> {
   }));
 }
 
-/** What a service is called: its file's name, else its part's (Karel's decision 4). */
+/** What a service is called: its file's name, else its part's. */
 const serviceName = (service: PlacedService): string =>
   service.pages !== undefined && "pages" in service.pages && service.pages.name !== undefined
     ? service.pages.name

@@ -25,6 +25,7 @@ import { StageSheet } from "./StageSheet";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
+import { ReleaseSeatRead } from "./review/ReleaseSeat";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { creationRecipe, proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { noticeDoor } from "~/lib/notices";
@@ -165,6 +166,9 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
       ) : (
         <PutLiveSheet
           changes={sheet.changes}
+          seat={
+            <ReleaseSeatRead groupId={groupId} inProduction={view.at === "live"} tag={undefined} />
+          }
           foot={
             standing.kind === "failed" && standing.unplacedProjectId !== undefined ? (
               <ZeropsUnplacedProject projectId={standing.unplacedProjectId} />

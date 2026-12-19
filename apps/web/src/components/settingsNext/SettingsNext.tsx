@@ -136,7 +136,6 @@ function ProjectSettings({
         // A Mate is a page of the Mates tab under the project's head (r5 §2).
         <MateSettingsPage
           addresses={{ domain: search.domain, intent: search.intent }}
-          application={application}
           groupId={groupId}
           key={search.mate}
           mateKey={search.mate}

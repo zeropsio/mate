@@ -1,12 +1,12 @@
 /**
  * *Add a Stage*: a project's Stage in one press, from any door to it, over the page the door stands
- * on — a work card's *Try it on a Stage…*, Places' *Add a Stage…*, the overview's *Add stage*. Its
- * sheet is *Put it live*'s anatomy (`WorkCardSheet`, `ProcessLine`, the `add-stage` process): the
- * reader's step with its one press, then the Stage set up with the parts it makes, what it costs,
- * and the run under way in the same steps. It asks nothing it already knows: the
- * Stage's name follows the project, it gets the project's people at their level there, no agent,
- * on the free Lightweight package, from the project's setup files. What the sheet decides for the
- * person, its *Set up yourself…* leaves to the project's own form.
+ * on — *No Stage*'s *Add stage* where a release is previewed (`StageMissing`), Places' *Add a
+ * Stage…*, a failed setup's *Start again*. Its sheet is *Put it live*'s anatomy (`WorkCardSheet`,
+ * `ProcessLine`, the `add-stage` process): the reader's step with its one press, then the Stage set
+ * up with the parts it makes, what it costs, and the run under way in the same steps. It asks
+ * nothing it already knows: the Stage's name follows the project, it gets the project's people at
+ * their level there, no agent, on the free Lightweight package, from the project's setup files.
+ * What the sheet decides for the person, its *Set up yourself…* leaves to the project's own form.
  *
  * Pure: what the sheet says, and how it stands as HQ's answers do. The one start is the host's
  * (`PlaceSheetHost`); HQ makes the Stage as its `environment` operation.

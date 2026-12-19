@@ -80,25 +80,31 @@ One word for each thing:
   author writes in its conversation and accepts it. A successful Accept ends the Draft for that revision.
 - **Preview** — a change's own: it runs the change's latest accepted version and stands at In review; newer work stops
   it until the next Accept. A change's **Open** is its Draft before Accept and its preview after, never both.
-- **main's preview** — a part's stage half (`appstage`), which runs only main and stands at Merged. One whose newest
-  deploy failed **didn't build**, said on each Draft and accepted change of its Mate short of its merge, with
-  **Ask {Mate} to fix it** for whoever's Mate it is. Every surface reads one verdict, `mainPreviewFailure` in
-  client-runtime's `zerops/mainPreview.ts`.
+- **main preview** — a Mate's own running copy of everything merged, which it builds each change on top of: its parts'
+  stage halves (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never the next release, which only Stage
+  runs. Where it appears (its card's door, its page) it says what it is and is not, **Up to date** or **Behind main**
+  with **Update**, its tiles, and one press to its Mate's tasks. A part whose newest deploy failed **didn't build**,
+  said on each Draft and accepted change of its Mate short of its merge, with **Ask {Mate} to fix it** for whoever's
+  Mate it is. Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
+  `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
-- **Next release**, **Live** — what a link to the running app opens, named by what it holds. A change's tiles
-  carry its services' names, each one tile in every state: one with nothing to open yet is the same tile, quiet,
-  its state in words on it and its build filling its ground, and turns into its press in place. Before merge its
-  card's lit stop says where they run; once merged they follow **Next release**, once released **Live on**, and
-  its sheet's line under the title says the same words, "Changes web, api (asleep)" before merge, each state in
-  words, never a bare mark.
-  **Next release** is everything
-  merged and not live: the label, a press to the release's sheet, then a tile per service; beside it only
-  **Same as live**, and on the project page "N merged since" the live version; before the first release, on the
-  project page, the changes it carries, each by its #N with its title where the line has room. **Live** is
-  Production by its version, a press to that release's sheet. Draft, Preview, main's preview and Stage are
-  never a link's word: they name places only where places are managed. A merged change's card says **In the
-  next release with N others**. A tile's tooltip says how its service stands and its address, never what the
-  press does. One owner: `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`.
+- **Next release**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
+  running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its part's
+  mark, name and ↗, with words only where it does not simply run (Building with its meter and clock, Asleep,
+  Stopped, Didn't build). The front door leads, then at most three tiles (two at a phone's width or in a pop), then
+  **+N** counting parts, never **+1** (`foldTiles`). A part with several addresses has a caret: its name and "N
+  addresses", at most five, then "N more in **Domains and addresses**", the place's page that owns them. A change's
+  row holds the parts it changed; those it brings along unchanged wait behind +N under **Unchanged, runs beside
+  it**. A tile's tooltip says how its part stands and its address, never what the press does. Draft, Preview, main
+  preview and Stage are never a tile's word.
+  **Next release** is everything merged and not live, previewed on Stage alone; with no Stage, **No Stage** stands
+  in its place with **Add stage**. A release is said by its count of changes, its makers' faces (all of them or
+  none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
+  is released, its sheet and the app bar's **Release**.
+  It has no version until the slide names one. Production's page says its live release once, on its Releases row;
+  a roll back says **Rolled back to** the version, and who. A merged change's card says **In the next release with
+  N others**; once live, its rule **Merged #N · Live in** the version opens that release. One owner of the words:
+  `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`, the tiles' `CHANGE_SITES_WORDS` in `zerops/changeSites.ts`.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
   A change that reached main is **merged**. Its merge says **Adds this change to main**. Squash and commit counts
@@ -134,8 +140,8 @@ One word for each thing:
   the app bar groups its work by step (Drafts to accept, then PRs to merge); a row that waits on a change's
   press carries the press HQ offers it (Accept, Merge, Update Preview), held with HQ's reason, and any other
   row's mark says that it waits and its press opens what it asks.
-- A change's sheet opens on its **Preview card**: its description's first picture HQ keeps, its maker and time,
-  and Open where the change's card links say (none while it builds, failed, or once merged or Live).
+- A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,
+  hostname or row per part of its own. Who asked stands in its title row, in the face its steps draw.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
@@ -196,7 +202,7 @@ Source words and the product words that replace them:
   **{Mate}'s vault**, "only {Mate} can read", a name never said of Shared or of an app's vault
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
-- stage half of a dev/stage pair, appstage → **main's preview**; as a link's word → **Next release**
+- stage half of a dev/stage pair, appstage → a Mate's **main preview**, never **Next release**
 - Draft, Preview, Stage, Production as a link's word → the service's name on a change's tile; **Next release**;
   **Live**
 - deploying a crewmate's work → **Deploy to {host}**

@@ -54,7 +54,7 @@ export function useOpenLiveElsewhere(): (groupId: string) => void {
   return useCallback((groupId) => ask({ groupId, place: "production", elsewhere: true }), [ask]);
 }
 
-/** Opens *Add a Stage* from any door to it: a work card's offer, Places, the overview. */
+/** Opens *Add a Stage* from any door to it: *No Stage*'s card, Places, a failed setup. */
 export function useOpenAddStage(): (groupId: string) => void {
   const ask = usePlaceSheet((state) => state.ask);
   return useCallback((groupId) => ask({ groupId, place: "stage" }), [ask]);

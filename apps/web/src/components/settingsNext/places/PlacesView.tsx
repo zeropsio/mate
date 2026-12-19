@@ -29,8 +29,9 @@ export interface PlaceFooterFacts {
 /**
  * Places: one card per place in the one place grammar (`placeRows`), Production first, then each
  * Stage, then Dev with its line and its Mates as cards. Each card ends with its services, Vault and
- * cost; Add a Stage stands after the last Stage where HQ offers it, and stands in for the row that
- * says there is none, so adding has one look. Pure: the design flows draw it with fixtures.
+ * cost. An application with no Stage has the one card that says so everywhere (`StageMissing`) in
+ * Stage's seat; Add a Stage stands after the last Stage where HQ offers another. Pure: the design
+ * flows draw it with fixtures.
  */
 export function PlacesView({
   groupId,
@@ -40,8 +41,10 @@ export function PlacesView({
   soleMate,
   devLine,
   devMates,
+  stageMissing,
   addStage,
   footer,
+  tiles,
   held = false,
 }: {
   readonly groupId: string;
@@ -59,28 +62,31 @@ export function PlacesView({
   readonly devLine: ReactNode;
   /** Dev's Mates as cards with their cost; none while they are read or where there are none. */
   readonly devMates: ReactNode;
-  /** `Add a Stage` where HQ offers it (`projectOffers.addStage`); null elsewhere. */
+  /** The card that says there is no Stage (`StageMissing`), in the seat of the row that says so. */
+  readonly stageMissing: ReactNode;
+  /** `Add a Stage` after the last Stage, where HQ offers another (`projectOffers.addStage`). */
   readonly addStage: ReactNode;
   /** A place's footer: its services, Vault and cost (`PlaceFooterLine`). */
   readonly footer: (row: PlaceRowRead) => ReactNode;
+  /** A place's tiles (`PlaceTiles`) where its project is read; none: its row lists its hosts. */
+  readonly tiles?: ((row: PlaceRowRead) => ReactNode) | undefined;
 }) {
   if (rows.read === "reading" || held)
     return <Loading count={3} label="Reading places" shape="rows" />;
-  // The offer of another Stage stands after the last Stage that is one; the row that says there
-  // is none offers it itself.
+  // The offer of another Stage stands after the last Stage that is one.
   const lastStage = [...rows.rows]
     .reverse()
-    .find((row) => row.kind === "stage" && row.action?.kind !== "addStage")?.id;
+    .find((row) => row.kind === "stage" && row.noStage !== true)?.id;
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" data-settings-places="">
       {rows.rows.map((row) =>
-        row.action?.kind === "addStage" && addStage !== null && addStage !== undefined ? (
+        row.noStage === true ? (
           <div
             className="grid min-w-0 grid-cols-[minmax(0,1fr)]"
             data-place-row={row.id}
             key={row.id}
           >
-            {addStage}
+            {stageMissing}
           </div>
         ) : (
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" key={row.id}>
@@ -109,6 +115,7 @@ export function PlacesView({
                 mateProjectId={soleMate}
                 onAction={onAction}
                 row={row}
+                tiles={tiles?.(row)}
                 when={when}
               />
               {row.kind === "dev" && devMates !== null && devMates !== undefined ? (

@@ -18,7 +18,8 @@
  *   the release itself: the press held with its words), `again` (a read HQ could not make, its
  *   next step HQ's operator's: Check again beside it); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
  *   repository's token; `stage` the Stage sheet, with `&recipe=loading`
- *   and `&stage=running|done|blocked|stopped|waiting|waiting-other`.
+ *   and `&stage=running|done|blocked|stopped|waiting|waiting-other`. Under the sheet's title the
+ *   missing Stage, or with `&seat=stage` Stage's tiles; once live, Production's.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
@@ -31,6 +32,7 @@ import type {
   PutLiveProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { DEPLOY_NOT_BUILT, failedDeployWayOut } from "@t3tools/client-runtime/zerops/flow";
 import * as Schema from "effect/Schema";
@@ -44,6 +46,8 @@ import { GitEnvironmentForm } from "~/components/zerops/GitEnvironmentForm";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
 import { PutLiveElsewhere, PutLiveSheet } from "~/components/zerops/PutLiveSheet";
+import { ReleaseSeat } from "~/components/zerops/review/ReleaseSeat";
+import type { ReleaseSeatView } from "~/zerops/releaseSheet.logic";
 import { StageSheet } from "~/components/zerops/StageSheet";
 import { ZeropsUnplacedProject } from "~/components/zerops/ZeropsUnplacedProject";
 import { OutsideProductionForm } from "~/components/zerops/project/OutsideProduction";
@@ -75,6 +79,40 @@ const SHEET = params.get("sheet");
 const RECIPE_READING = params.get("recipe") === "loading";
 /** The Stage sheet's state: `ready`, `running`, `done`, `blocked` or `stopped`. */
 const STAGE = params.get("stage") ?? "ready";
+/** Under the sheet's title: the missing Stage, or with `&seat=stage` Stage's tiles; once live, Production's. */
+const SEAT_STAGE = params.get("seat") === "stage";
+
+/** Tea shop's parts as tiles at a place, each serving at its host. */
+const seatSites = (place: "stage" | "production", hosts: ReadonlyArray<string>): ChangeSites => ({
+  place,
+  changed: ["app", "api"].map((name, index) => ({
+    key: name,
+    name,
+    mark: "running",
+    words: "Running",
+    address: {
+      url: `https://${hosts[index] ?? ""}`,
+      host: hosts[index] ?? "",
+      groupId: "tea-shop",
+    },
+  })),
+  unchanged: [],
+});
+const seatOf = (live: boolean): ReleaseSeatView =>
+  live
+    ? {
+        kind: "production",
+        sites: seatSites("production", ["teashop.example", "api.teashop.example"]),
+      }
+    : SEAT_STAGE
+      ? {
+          kind: "stage",
+          sites: seatSites("stage", [
+            "app-1c2d-3000.prg1.zerops.app",
+            "api-1c2d-8080.prg1.zerops.app",
+          ]),
+        }
+      : { kind: "missing", onAdd: noop, adding: false, blocked: false };
 
 /** An invented production tier, highly available as recipes write it, with a part of each kind. */
 const TIER = [
@@ -908,6 +946,7 @@ function Sheet() {
       ) : (
         <PutLiveSheet
           changes={CHANGES}
+          seat={<ReleaseSeat seat={seatOf(view.at === "live")} />}
           findings={FINDINGS}
           headingRef={heading}
           foot={

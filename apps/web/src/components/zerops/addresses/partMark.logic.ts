@@ -28,17 +28,17 @@ export const PART_MARK: Readonly<Record<ChangePartMark, PartMarkLook>> = {
 };
 
 /**
- * What a part's tile says after its name: how it stands, in words, open or not, so an open tile is
- * no bare name.
- * It says nothing where its state is not known (`unknown`, which carries no words), and while it
- * has nothing to open where its surface says what it waits for already (`said`: its build's line),
- * unless it did not build: only its tile says that.
+ * What a part's tile says after its name: nothing while it opens and runs (its dot says so); how it
+ * stands while it opens and does not run (Asleep, Waking); while it has nothing to open, what it
+ * waits for or why (Building, Didn't build, Stopped), unless its surface says so already (`said`:
+ * its build's line), save that it did not build: only its tile says that.
  */
 export function partTileWords(
   part: Pick<ChangePart, "words" | "address" | "mark">,
   said: boolean,
 ): string | undefined {
-  if (part.address === undefined && said && part.mark !== "failed") return undefined;
+  if (part.address !== undefined) return part.mark === "running" ? undefined : part.words;
+  if (said && part.mark !== "failed") return undefined;
   return part.words;
 }
 

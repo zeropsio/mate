@@ -1,7 +1,7 @@
 /**
  * `place.rows`: each place of an application as one row in one grammar, the same on the project's
- * Overview and on Places: its name, its state as a word with its tone, what it runs (its version
- * and the change it brought), since when, why it stands where it does, its cause in red, its first
+ * Overview and on Places: its name, its state as a word with its tone, what it runs (its
+ * release), since when, why it stands where it does, its cause in red, its first
  * addresses with how many it has, its Git delivery, whether it has a page, and its one action with
  * whether HQ offers it. A calm place and a troubled one, a place outside Mate and one the reader
  * cannot reach, are all drawn from this one answer; no surface words a place's state itself.
@@ -15,12 +15,11 @@ import type { GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.
 import type { UnmarkedDoor } from "../../../zerops/placeAddresses.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
 import { rolledBackDescription } from "../../../zerops/releaseCarried.ts";
+import { PLACE_STATE_WORDS } from "../../../zerops/phaseWords.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
 import type { ProjectionReads } from "../../store.ts";
 import type { ApplicationFlowKey } from "../applicationFlow.ts";
-import { appWork } from "../appWork.ts";
 import { hqNavigation } from "../hqNavigation.ts";
-import { offersOfProject } from "../project/projectOffers.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { platformCapabilities } from "../platformCapabilities.ts";
@@ -28,7 +27,6 @@ import { orgReadAccessRequests } from "../readAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 import { applicationPlaceRead, unknownWords, type ProductionChip } from "./placeLine.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
-import { placeVersion } from "./placeVersion.ts";
 
 /** A state's tone: its mark and its word always stand together. */
 export type StateTone = "success" | "info" | "danger" | "warning" | "neutral";
@@ -48,14 +46,8 @@ export interface PlaceRowAddress {
 }
 
 /** The one action a place's row offers, and whether the reader may press it. */
-/** Changes by title, the first few, and how many more stand behind them. */
-export interface PlaceRowChange {
-  readonly titles: ReadonlyArray<string>;
-  readonly more: number;
-}
-
 export interface PlaceRowAction {
-  readonly kind: "addStage" | "askRead" | "askFrontDoor";
+  readonly kind: "askRead" | "askFrontDoor";
   readonly label: string;
   /**
    * The reader may press it now. An action HQ does not offer is absent; one the reader asked
@@ -77,11 +69,6 @@ export interface PlaceRowRead {
   readonly state: PlaceStateWord | undefined;
   /** What it runs: a release's tag. A Stage's commit is never a word for a person. */
   readonly version: string | undefined;
-  /**
-   * The change it runs: a Stage's merged change, the changes Production's release brought, the
-   * first of them by title and how many more.
-   */
-  readonly change: PlaceRowChange | undefined;
   /** When it took what it runs, as the platform or HQ recorded it (an ISO time). */
   readonly when: string | undefined;
   /** Why it stands where it does, where its state alone does not say. */
@@ -109,6 +96,11 @@ export interface PlaceRowRead {
   /** Its project on Zerops, where the reader reads it there: the row's way to Platform. */
   readonly projectId: string | undefined;
   readonly action: PlaceRowAction | undefined;
+  /**
+   * The Stage row that says the application has none: every surface draws that as the one card
+   * that says so (`StageMissing`), never as a place's row.
+   */
+  readonly noStage?: true | undefined;
 }
 
 export interface PlaceRowsRead {
@@ -135,7 +127,7 @@ const PLACE_ROW_WORDS = {
   checking: "Checking what runs",
   notDeployed: "Not deployed yet",
   notReleased: "Not released yet",
-  notLive: "Not live yet",
+  notLive: PLACE_STATE_WORDS.notLive,
   noStage: "No Stage",
   noStageWhy: "A copy of Production to try changes on before they go live",
   outside: "Outside Mate",
@@ -145,7 +137,6 @@ const PLACE_ROW_WORDS = {
   runsMerged: "Runs what is merged",
   noAddress: "No public address yet",
   notReachable: "Address not reachable from outside yet",
-  addStage: "Add a Stage…",
   askRead: "Ask for read access",
   readAsked: "Read access asked",
   pushing: "Pushing",
@@ -213,8 +204,6 @@ export interface PlaceRowFacts {
   readonly down: ReadonlyArray<string>;
   /** What it serves: a release's tag, a Stage's commit. */
   readonly served: string | undefined;
-  /** A Stage: its merged change's title (`placeVersion`); Production: what its release brought. */
-  readonly change: PlaceRowChange | undefined;
   /**
    * Production: the release a roll back went back to, where what it serves is one (`rolledBackTo`),
    * as its history's row says it.
@@ -235,8 +224,6 @@ export interface PlaceRowFacts {
 export interface PlaceRowsFacts {
   /** HQ told the application's places (`projectPlaces`). */
   readonly told: boolean;
-  /** Production serves a release whose Work is not read yet, so what it brought is unknown. */
-  readonly broughtUnread?: true;
   /** Production as the application's flow says it. */
   readonly production:
     | { readonly kind: "place"; readonly place: PlaceRowFacts }
@@ -248,8 +235,6 @@ export interface PlaceRowsFacts {
   readonly hidden: ReadonlyArray<{ readonly id: string; readonly tier: "stage" | "production" }>;
   /** The places the reader asked to read, by HQ's id (`readAccess`). */
   readonly asked: ReadonlySet<string>;
-  /** HQ's offers on the application (`projectOffers`). */
-  readonly offers: { readonly addStage: boolean };
   /** The reader's own Mate in the project, which an ask writes to. */
   readonly asker: PlaceAsker;
 }
@@ -328,8 +313,6 @@ function placeRow(
   const version = production ? facts.served : undefined;
   // A roll back brought nothing: it says what it went back to, as its row in the history does.
   const back = production ? facts.release?.rolledBackTo : undefined;
-  const change =
-    back === undefined && (calm || state?.tone === "danger") ? facts.change : undefined;
   const open = facts.open;
   const runs = state !== undefined && (calm || state.tone === "danger");
   return {
@@ -338,7 +321,6 @@ function placeRow(
     name: environmentTitle(kind, facts.name),
     state,
     version,
-    change,
     // Since when it runs, as every surface that names what runs times it: when the platform put it
     // there (`placeLine`'s `since`), which is not when its release was made where a later deploy
     // put the release live.
@@ -346,7 +328,7 @@ function placeRow(
     why:
       back !== undefined
         ? rolledBackDescription(back)
-        : !production && calm && change === undefined && facts.chip?.git === undefined
+        : !production && calm && facts.chip?.git === undefined
           ? PLACE_ROW_WORDS.runsMerged
           : undefined,
     cause,
@@ -451,7 +433,6 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
     name: kind === "dev" ? "Dev" : environmentTitle(kind),
     state: undefined,
     version: undefined,
-    change: undefined,
     when: undefined,
     why: undefined,
     cause: undefined,
@@ -469,14 +450,13 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
 
 /**
  * Every place of an application as one row: Production (live, failed, not live yet, outside Mate,
- * or out of the reader's reach with Ask for read access), each Stage (or none, with Add a Stage),
- * then Dev. Each action is offered only where HQ offers it. Put it live is production's own row's
- * on the project's card and page, never offered here.
+ * or out of the reader's reach with Ask for read access), each Stage (or the row that says there
+ * is none, `noStage`), then Dev. Each action is offered only where HQ offers it. Put it live is
+ * production's own row's on the project's card and page, never offered here.
  */
 export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   // Production's line waits for what its release brought, so the row does not grow when it lands.
-  if (!facts.told || facts.broughtUnread === true)
-    return { read: "reading", rows: [], failed: false };
+  if (!facts.told) return { read: "reading", rows: [], failed: false };
   // An action HQ does not offer is not drawn; one asked already is drawn as asked.
   const hiddenProduction = facts.hidden.find(({ tier }) => tier === "production");
   const production: ReadonlyArray<PlaceRowRead> =
@@ -519,11 +499,9 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
       : [
           {
             ...emptyRow("stage", "stage"),
+            noStage: true,
             state: word(PLACE_ROW_WORDS.noStage, "neutral"),
             why: PLACE_ROW_WORDS.noStageWhy,
-            action: facts.offers.addStage
-              ? { kind: "addStage", label: PLACE_ROW_WORDS.addStage, offered: true }
-              : undefined,
           } satisfies PlaceRowRead,
         ]),
     emptyRow("dev", "dev"),
@@ -552,12 +530,9 @@ export function openAddresses(
   });
 }
 
-/** How many titles of what a release brought are named before `+N more`. */
-const BROUGHT_SHOWN = 3;
-
 /**
  * `place.rows` · the application's flow and each place's line (`placeLine`), HQ's places, offers,
- * hidden places, read requests, releases and Work, and each place's addresses (`placePage`) ·
+ * hidden places, read requests and releases, and each place's addresses (`placePage`) ·
  * each place's row (`placeRowsOf`).
  */
 export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey): PlaceRowsRead {
@@ -566,9 +541,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   const app = { orgId, appId };
   const { flow, projectOf, line } = applicationPlaceRead(read, key);
   const releases = read.derived(projectFlow, { orgId, appId, hqAddress, viewer });
-  const work = read.derived(appWork, app);
   const answers = placeAnswersOf(read, app);
-  const offers = read.derived(offersOfProject, app);
   const requests = read.derived(orgReadAccessRequests, { orgId });
   const hidden =
     read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId)
@@ -602,19 +575,6 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
     if (page?.state === "ready") return page.addresses.length > 0 && page.open.length === 0;
     return stop.addresses.length > 0 && stop.addresses.every(({ open }) => !open);
   };
-  const brought = (tag: string | undefined) => {
-    const answer = work.answer;
-    if (tag === undefined || answer?.live?.tag !== tag) return undefined;
-    const titles = (answer.phases.live ?? []).flatMap((workKey) => {
-      const row = work.rows.get(workKey);
-      return row === undefined ? [] : [row.title];
-    });
-    if (titles.length === 0) return undefined;
-    return {
-      titles: titles.slice(0, BROUGHT_SHOWN),
-      more: Math.max(0, titles.length - BROUGHT_SHOWN),
-    };
-  };
   const servedRelease = (tag: string | undefined) => {
     const every = releases?.releases ?? [];
     const release = every.find((each) => each.tag === tag);
@@ -623,9 +583,6 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   const factsOf = (stop: GroupFlowStop, production: boolean): PlaceRowFacts => {
     const facts = line.places[stop.id];
     const served = stop.served?.label;
-    const version = production
-      ? undefined
-      : placeVersion(stop, { role: "stage", merged: releases?.merged });
     return {
       environmentId: stop.id,
       key: production ? answers.production?.key : answers.stages[stop.id]?.key,
@@ -635,13 +592,6 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
       since: facts?.since,
       down: facts?.down ?? [],
       served,
-      change: production
-        ? brought(served)
-        : version?.role === "stage"
-          ? version.title === undefined
-            ? undefined
-            : { titles: [version.title], more: 0 }
-          : undefined,
       failure: production ? releases?.releaseFailure : undefined,
       release: production ? servedRelease(served) : undefined,
       open: openOf(stop),
@@ -653,12 +603,6 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   const production = flow.production;
   return placeRowsOf({
     told: projectPlacesOf(read, app).read === "answered",
-    ...("stop" in production &&
-    production.stop.served !== undefined &&
-    work.answer === undefined &&
-    !work.unavailable
-      ? { broughtUnread: true as const }
-      : {}),
     production:
       "stop" in production
         ? { kind: "place", place: factsOf(production.stop, true) }
@@ -672,7 +616,6 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
     asked: new Set(
       requests.state === "known" ? requests.requests.map(({ projectId }) => projectId) : [],
     ),
-    offers: { addStage: offers.addStage },
     asker: key.asker,
   });
 }

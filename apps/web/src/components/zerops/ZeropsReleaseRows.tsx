@@ -1,69 +1,56 @@
-import { countWords } from "@t3tools/shared/listWords";
 import {
   flowVerbKey,
   flowVerbLabel,
-  releaseCarriedToggleLabel,
-  releaseDescription,
-  rolledBackDescription,
+  releaseFailureIsOver,
   type FlowReleaseRow,
-  type Moved,
 } from "@t3tools/client-runtime/zerops";
 import { RELEASE_DIDNT_GO_LIVE } from "@t3tools/client-runtime/zerops/flow";
 import {
   PRODUCTION_RELEASING,
   productionStanding,
 } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { ChevronRightIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
-
-import type { ComparedCommits } from "~/zerops/useReleaseComparisons";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
-import { cn } from "~/lib/utils";
-import { useNowMs } from "~/zerops/useNowMs";
+import type { ReactNode } from "react";
 
-import { STATUS_BADGE_TONE } from "./primitives";
-import type { HistoryChange, HistoryNames } from "./ZeropsHistoryView";
-import { releaseRowTone } from "./ZeropsProjectRow.logic";
-import { ZeropsReleaseCarried } from "./ZeropsReleaseCarried";
-import { releaseFailureIsOver, releaseTitle, reposCarried } from "@t3tools/client-runtime/zerops";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Badge } from "~/components/ui/badge";
+import { Button, InlineButton } from "~/components/ui/button";
+import { Chip } from "~/components/ui/chip";
 import { stopInk } from "~/components/ui/stops";
-import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { Version } from "~/components/ui/version";
+import { cn } from "~/lib/utils";
+import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 
-/** What the rows need to say what each release carried — HQ's comparisons, folded. */
-interface ZeropsReleasesCarried {
-  /** `tag → what it carried`, as HQ compared it (`movedCommits` over `carriedReads`). */
-  readonly carried: ReadonlyMap<string, ComparedCommits>;
-  readonly names: HistoryNames;
-  /** The owning surface starts a compare only after this explicit row expansion. */
-  readonly onExpandedChange?: ((tag: string, open: boolean) => void) | undefined;
-  /** Opens the review of the change that landed a carried commit, in its repository. */
-  readonly onOpenChange?:
-    | ((repository: string, change: HistoryChange, from: HTMLElement) => void)
-    | undefined;
+import { ReleaseCount } from "./place/ReleaseSummary";
+import { STATUS_BADGE_TONE } from "./primitives";
+import { releaseRowTone } from "./ZeropsProjectRow.logic";
+
+/** What a release's row says it held: how many changes, and the Mates who made them. */
+export interface ReleaseRowSummary {
+  /** None where its changes were not recorded. */
+  readonly count: number | undefined;
+  readonly faces: ReadonlyArray<ZeropsReviewMate>;
 }
 
 interface ReleaseRowsProps {
-  readonly groupId: string;
   readonly releases: ReadonlyArray<FlowReleaseRow>;
   /**
    * Every release of the production, newest first, where `releases` lists only the first few: a
-   * row reads beside the ones before it (`releaseTitle`, `releaseFailureIsOver`). `releases` where
-   * absent.
+   * row reads beside the ones before it (`releaseFailureIsOver`). `releases` where absent.
    */
   readonly every?: ReadonlyArray<FlowReleaseRow> | undefined;
   /** The verbs under way (`flowVerbKey`): a release rolling back holds its verb. */
   readonly pending: ReadonlySet<string>;
+  readonly groupId: string;
   /**
    * Opens the roll back's review from the verb pressed, naming the version it goes back to:
    * nothing rolls back from a row (pass 16, R1).
    */
   readonly onRollBack: (tag: string, from: HTMLElement) => void;
-  /** Who made the live release, by name: its row says so. */
-  readonly liveBy?: string | undefined;
+  /** Opens a release's own sheet, the one list of what it carried: the row's press. */
+  readonly onOpen: (tag: string, from: HTMLElement) => void;
+  /** What each release held (`ReleaseRowSummary`). */
+  readonly summaryOf: (release: FlowReleaseRow) => ReleaseRowSummary;
   /** The release on its way to production, by its tag: its row says so, as the page's header does. */
   readonly releasing?: string | undefined;
   /**
@@ -71,13 +58,21 @@ interface ReleaseRowsProps {
    * say they didn't go live, where one whose build failed says its deploy failed.
    */
   readonly notDeployed?: ReadonlySet<string> | undefined;
-  /** When a release was made, on the reader's clock: the one form its page says moments in. */
+  /** When a release was made: the one form every release says its moment in. */
   readonly when: (at: string | undefined) => string | undefined;
+  /** Who asked for a release, by their Zerops user id (`FlowReleaseRow.by`); none: unnamed. */
+  readonly nameOf?: ((by: string) => string | undefined) | undefined;
 }
+
+export const RELEASE_ROW_WORDS = {
+  rolledBack: "Rolled back to",
+  /** Who asked for a roll back, after the version it went back to. */
+  by: (name: string) => `by ${name}`,
+} as const;
 
 /**
  * The list the rows stand in: one grid they all share, so the version column is exactly as wide
- * as the longest version and every title starts on one edge down the list, with the ages in a
+ * as the longest version and what each held starts on one edge down the list, with the ages in a
  * column of their own at the end. Its container (`@container/releases`) is the caller's card.
  */
 export function ReleaseList({ children }: { readonly children: ReactNode }) {
@@ -91,40 +86,25 @@ export function ReleaseListFoot({ children }: { readonly children: ReactNode }) 
   return (
     <li className="col-span-full grid min-w-0 grid-cols-subgrid px-3.5 pb-0.5">
       {/* A ghost button's own inset is taken back, so its words keep the column's edge. */}
-      <span className="col-span-3 col-start-2 -ms-2.5 flex min-w-0">{children}</span>
+      <span className="col-span-full -ms-2.5 flex min-w-0">{children}</span>
     </li>
   );
 }
 
 /**
  * A production's releases, newest first, as its page lists them: one row each — its version, the
- * live one's pill, the first change it brought that the last live release had not, with how many in
- * all, and when; one that carries a failed release's changes again says that instead. A calm
- * release says no word; one that is not calm says its own (Deploy failed, Refused), as a pill while
- * nothing live came after it and quietly once one did. The way back to an earlier one shows on the
- * row's hover or focus, and its review asks before anything moves. The rows only: the card around
- * them is the caller's.
- *
- * Given `carried`, a row also opens onto the commits its release carried (`ZeropsReleaseCarried`)
- * — the whole row is the press, its chevron at its start as on everything that opens in place.
- * Without it, or before the commits are read, a row is its tag and its shas.
+ * live one's pill, how many changes it held and who made them (never a title: its sheet lists
+ * them), and when; a roll back says what it went back to. A calm release says no word; one that
+ * is not calm says its own (Deploy failed, Refused), as a pill while nothing live came after it
+ * and quietly once one did. The whole row opens the release's own sheet; the way back to an
+ * earlier one shows on the row's hover or focus, and its review asks before anything moves. The
+ * rows only: the card around them is the caller's.
  */
-export function ZeropsReleaseRows({
-  carried,
-  ...props
-}: ReleaseRowsProps & { readonly carried?: ZeropsReleasesCarried }) {
-  // One clock for every row, so they age together.
-  const now = useNowMs();
+export function ZeropsReleaseRows(props: ReleaseRowsProps) {
   return (
     <>
       {props.releases.map((release) => (
-        <ReleaseRow
-          {...props}
-          carried={carried}
-          key={`release-${props.groupId}-${release.tag}`}
-          now={now}
-          release={release}
-        />
+        <ReleaseRow {...props} key={`release-${props.groupId}-${release.tag}`} release={release} />
       ))}
     </>
   );
@@ -137,68 +117,38 @@ function ReleaseRow({
   groupId,
   pending,
   onRollBack,
-  carried,
-  liveBy,
+  onOpen,
+  summaryOf,
   releasing,
   notDeployed,
-  now,
   when,
-}: ReleaseRowsProps & {
-  readonly release: FlowReleaseRow;
-  readonly carried: ZeropsReleasesCarried | undefined;
-  readonly now: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const what = carried?.carried.get(release.tag);
-  // A repository the release moved nothing in is none of what it carried.
-  const moved: ReadonlyArray<Moved> = what?.state === "known" ? reposCarried(what.moved) : [];
+  nameOf,
+}: ReleaseRowsProps & { readonly release: FlowReleaseRow }) {
   const live = release.standing === "live";
-  const by = live && liveBy !== undefined ? `released by ${liveBy}` : undefined;
-  // A refused release's line is HQ's reason, and the reason stays. A roll back carried nothing
-  // new: it says what it went back to.
-  const back = release.rollbackOf;
-  const titled = releaseTitle(release, every);
-  // A release says what it carried in words: its services' commits are no words for a person,
-  // and a release whose changes were not recorded says nothing of them — opened, it lists its
-  // commits.
-  const description: {
-    readonly primary: string | undefined;
-    readonly secondary: string | undefined;
-  } =
-    release.verdict === "refused" && release.detail !== undefined
-      ? { primary: release.detail, secondary: by }
-      : back !== undefined
-        ? { primary: rolledBackDescription(back), secondary: by }
-        : release.history !== undefined
-          ? {
-              // A release of commits that belong to no change is titled by what it carried, never
-              // "No changes" over a count of commits.
-              primary:
-                titled?.text ??
-                (release.history.commitCount > 0
-                  ? countWords(release.history.commitCount, "commit", "commits")
-                  : "No changes"),
-              secondary: [
-                release.history.changes.length === 0 ||
-                (titled?.kind === "change" && release.history.changes.length > 1)
-                  ? undefined
-                  : countWords(release.history.changes.length, "change", "changes"),
-                by,
-              ]
-                .filter((part) => part !== undefined)
-                .join(" · "),
-            }
-          : carried?.onExpandedChange === undefined
-            ? (described(releaseDescription(moved, now, carried?.names)) ?? {
-                primary: undefined,
-                secondary: by,
-              })
-            : { primary: undefined, secondary: by };
   const tone = releaseRowTone(release);
   const rollingBack = pending.has(flowVerbKey({ kind: "roll-back", groupId, tag: release.tag }));
-  // Only a state that is not calm says its word, after the title: Live, Releasing, Didn't go
-  // live, Deploy failed, Refused. A failure with a live release after it is history: no pill, its
-  // words quiet.
+  const rolledBackBy =
+    release.rollbackOf === undefined || release.by === undefined ? undefined : nameOf?.(release.by);
+  // What it held: a refused release's reason, a roll back's target and who asked, else how many
+  // and who made them.
+  const held: ReactNode =
+    release.verdict === "refused" && release.detail !== undefined ? (
+      <span className="min-w-0 truncate text-body text-foreground">{release.detail}</span>
+    ) : release.rollbackOf !== undefined ? (
+      <Text className="flex min-w-0 items-center gap-1.5" variant="description">
+        {RELEASE_ROW_WORDS.rolledBack}
+        <Chip>{release.rollbackOf}</Chip>
+        {rolledBackBy === undefined ? null : (
+          <span className="truncate">{RELEASE_ROW_WORDS.by(rolledBackBy)}</span>
+        )}
+      </Text>
+    ) : (
+      <span className="flex min-w-0 text-body">
+        <ReleaseCount {...summaryOf(release)} />
+      </span>
+    );
+  // Only a state that is not calm says its word: Live, Releasing, Didn't go live, Deploy failed,
+  // Refused. A failure with a live release after it is history: no pill, its words quiet.
   const pill = live ? (
     <Badge>
       <span className={stopInk(PLACE_STOP.production)}>{release.word}</span>
@@ -217,87 +167,27 @@ function ReleaseRow({
       {notDeployed?.has(release.tag) === true ? RELEASE_DIDNT_GO_LIVE : release.word}
     </Badge>
   );
-  const expandable =
-    carried !== undefined &&
-    (carried.onExpandedChange !== undefined || moved.length > 0 || what?.state === "failed");
-  const expansion =
-    !open || carried === undefined ? undefined : (
-      <ZeropsReleaseCarried
-        appId={groupId}
-        changed={moved}
-        recorded={release.history}
-        names={carried.names}
-        onOpenChange={carried.onOpenChange}
-        what={what}
-      />
-    );
-  const toggle = () => {
-    carried?.onExpandedChange?.(release.tag, !open);
-    setOpen(!open);
-  };
   return (
     <li
-      // What is live is found without reading a pill: its version stands in Live's ink. An opened
-      // row stays lit.
-      className="group/release col-span-full grid min-w-0 grid-cols-subgrid rounded-control data-release-open:bg-item-hover"
-      data-release-open={open ? "" : undefined}
+      className="group/release col-span-full grid min-w-0 grid-cols-subgrid rounded-control"
       data-zerops-environment-row="true"
       data-zerops-release={release.tag}
     >
-      <div
-        className={cn(
-          RELEASE_ROW_CLASS,
-          // Only a row with something to press answers the pointer.
-          !live && (expandable || release.rollBack) && "group-hover/release:bg-item-hover",
-        )}
-      >
-        {expandable ? (
-          // The whole row opens it in place (`after`); its way back stands over the row's end.
-          <Button
-            aria-expanded={open}
-            aria-label={releaseCarriedToggleLabel(release.tag, open)}
-            className="after:absolute after:inset-0"
-            onClick={toggle}
-            size="icon-2xs"
-            variant="ghost-muted"
-          >
-            <ChevronRightIcon
-              aria-hidden="true"
-              className={cn(
-                "size-3.5 transition-transform duration-150 motion-reduce:transition-none",
-                open && "rotate-90",
-              )}
-            />
-          </Button>
-        ) : (
-          <span aria-hidden="true" className="size-5 shrink-0" />
-        )}
-        <span className="pe-1 text-body whitespace-nowrap" data-zerops-surface="environment-name">
+      <div className={cn(RELEASE_ROW_CLASS, "group-hover/release:bg-item-hover")}>
+        {/* The whole row opens its release's sheet (`after`); its way back stands over its end. */}
+        <InlineButton
+          className="after:absolute after:inset-0"
+          data-zerops-surface="environment-name"
+          onClick={(event) => {
+            onOpen(release.tag, event.currentTarget);
+          }}
+          tone="plain"
+        >
           <Version>{release.tag}</Version>
-        </span>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          {/* The title, then its state on the same line; too narrow for both, the state under it. */}
-          <span className="flex min-w-0 flex-col items-start gap-1 @lg/releases:flex-row @lg/releases:items-center @lg/releases:gap-3.5">
-            {description.primary === undefined ? null : (
-              <span
-                className={cn(
-                  // A phone reads it whole, on two lines where one cuts it.
-                  "max-w-full min-w-0 truncate text-body max-sm:line-clamp-2 max-sm:whitespace-normal",
-                  // The same changes again are no news: said, and quiet.
-                  titled?.kind === "again" ? "text-muted-foreground" : "text-foreground",
-                )}
-                data-zerops-surface="release-description"
-              >
-                {description.primary}
-              </span>
-            )}
-            {pill}
-          </span>
-          {description.secondary === undefined || description.secondary === "" ? null : (
-            <Text className="min-w-0" data-zerops-surface="release-byline" truncate variant="note">
-              {description.secondary}
-            </Text>
-          )}
+        </InlineButton>
+        <span className="flex min-w-0 items-center gap-2.5">
+          {pill}
+          {held}
         </span>
         <span
           className={cn(
@@ -311,11 +201,11 @@ function ReleaseRow({
         </span>
         {release.rollBack ? (
           // The way back takes the age's place where the row is pointed at or focused, and stays
-          // while it runs. It stands over the row's end on the row's own ground, so a long title
-          // ends before it; reached by Tab like any button.
+          // while it runs. It stands over the row's end on the row's own ground; reached by Tab
+          // like any button.
           <span
             className={cn(
-              "absolute inset-y-0 end-0 flex items-center rounded-e-control bg-card transition-opacity duration-150 motion-reduce:transition-none",
+              "absolute inset-y-0 end-0 z-10 flex items-center rounded-e-control bg-card transition-opacity duration-150 motion-reduce:transition-none",
               !rollingBack &&
                 // A touch screen points at nothing and an iPhone's tap focuses no row: there it
                 // always stands.
@@ -338,29 +228,17 @@ function ReleaseRow({
           </span>
         ) : null}
       </div>
-      {expansion}
     </li>
   );
 }
 
 /**
- * The rows' shared grid: the chevron, the version in a column as wide as the longest of them, what
- * it brought with its state after it and its count under it, then when.
+ * The rows' shared grid: the version in a column as wide as the longest of them, its state and
+ * what it held, then when.
  */
 const RELEASE_LIST_CLASS =
-  "m-0 grid min-w-0 list-none grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-0";
+  "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-0";
 
 /** A release row on the list's columns; its way back stands over its end (`relative`). */
 const RELEASE_ROW_CLASS =
   "relative col-span-full grid min-w-0 grid-cols-subgrid items-center rounded-control px-3.5 py-2";
-
-/**
- * A release's description with its title as every change row says it: no trailing `(#n)`, before
- * the count of the rest (`releaseDescription`'s ", +2 more") where there is one.
- */
-function described<D extends { readonly primary: string }>(description: D | undefined) {
-  if (description === undefined) return undefined;
-  const more = /, \+\d+\+? more$/u.exec(description.primary)?.[0] ?? "";
-  const title = description.primary.slice(0, description.primary.length - more.length);
-  return { ...description, primary: `${changeTitle(title)}${more}` };
-}

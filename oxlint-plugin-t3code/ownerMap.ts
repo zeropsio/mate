@@ -368,7 +368,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "PlaceRowRead",
       "PlaceRowAction",
       "PlaceRowAddress",
-      "PlaceRowChange",
       "PlaceStateWord",
       "StateTone",
       "placeRowsAtom",
@@ -421,10 +420,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "useProjectDevWork",
       "DevWorkRead",
-      "DevDraft",
-      "DevPreview",
-      "DevHost",
-      "DevWorkMate",
       "DevWorkFacts",
       "DevState",
       "DEV_WORK_WORDS",
@@ -495,6 +490,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "RELEASE_SHEET_WORDS",
       "ReleaseAskView",
       "ReleaseProgress",
+      "ReleaseSeatView",
       "ReleaseSheetFix",
       "ReleaseSheetGit",
       "ReleaseSheetProblem",
@@ -518,11 +514,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "releaseOfferRows",
       "releasePlanned",
       "releaseProcessOf",
+      "releaseSeatOf",
       "releaseSheetFix",
       "releaseStopReason",
       "releaseSupportDetails",
       "servicePlanUnanswered",
       "useReleaseDeployAnswer",
+      "useReleaseSeat",
       "useReleaseSheetData",
       "useReleaseSheetProject",
       "useReleaseSheetRead",
@@ -561,11 +559,34 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     // The conversation's head: the button's count and the panel's groups come from one view of the
     // bar's answer, and a row's act is sent as the Draft's own card and its Needs you row send it.
+    // Off the conversation (a Mate's main preview) the count is that view of the bar over the same
+    // task reads, and its press opens the conversation with the panel asked open.
     concept: "a Mate's tasks panel",
-    owner: [`${WEB}/components/chat/appBar/tasksPanel.logic.ts`],
-    answer: ["TasksPanelView", "tasksPanelView"],
+    owner: [
+      `${WEB}/components/chat/appBar/tasksPanel.logic.ts`,
+      `${WEB}/components/chat/appBar/projectTaskReads.ts`,
+      `${WEB}/zerops/mateTasksAsk.ts`,
+    ],
+    answer: [
+      "TasksPanelView",
+      "tasksPanelView",
+      "useProjectTaskReads",
+      "useMateOpenTaskCount",
+      "NOTHING_TO_RELEASE",
+      "useOpenMateTasks",
+      "useMateTasksAsked",
+    ],
     derive: [],
-    read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer; a listed Draft's one act (`MateBarAct`, from `workAskPress`) is pressed through `useChangeAskPress`",
+    read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer over `useProjectTaskReads`; off the conversation the count is `useMateOpenTaskCount` and the press `useOpenMateTasks`, which the head takes through `useMateTasksAsked`; a listed Draft's one act (`MateBarAct`, from `workAskPress`) is pressed through `useChangeAskPress`",
+  },
+  {
+    // Hold, Keep on the latest main and Update are one operation each, whichever surface sends it:
+    // the Mate's ⋯ menu and its main preview's Update.
+    concept: "a Mate's stage presses",
+    owner: [`${WEB}/zerops/useMainPreviewUpdate.ts`],
+    answer: ["StagePress", "mateStageWrite", "useMainPreviewUpdate", "MainPreviewUpdate"],
+    derive: [],
+    read: "the menu sends `mateStageWrite(press, projectId)`; the main preview's Update is `useMainPreviewUpdate`",
   },
   {
     // Add a Stage's sheet and the project's own Stage form read the project, HQ's `environment`
@@ -1024,12 +1045,39 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "formatTimestamp",
       "formatChatTimestampTooltip",
       "formatShortTimestamp",
+      "formatReleaseMoment",
+      "useReleaseMoment",
       "formatDayAwareTimestamp",
       "formatUpcomingTimestamp",
       "spokenUpcomingTimestamp",
       "formatTimeRange",
       "getRelativeTimeState",
     ],
+    derive: [],
+  },
+  {
+    concept: "who made the changes a release carries, as their faces, and who asked for it",
+    owner: [
+      `${WEB}/components/zerops/place/releaseSummary.logic.ts`,
+      `${WEB}/zerops/releaseMakers.ts`,
+    ],
+    answer: ["makersOf", "faceFold", "useMakerFaces", "useReleaseAsker"],
+    derive: [],
+  },
+  {
+    concept:
+      "the next release as every place sums it up: where it runs, what it says and who made its changes",
+    owner: [
+      `${WEB}/components/zerops/place/useNextReleaseSummary.ts`,
+      `${WEB}/components/zerops/place/releaseSummary.logic.ts`,
+    ],
+    answer: ["useNextReleaseSummary", "nextReleaseSummary"],
+    derive: [],
+  },
+  {
+    concept: "which places of an application are being created, and whose creations are held",
+    owner: [`${WEB}/zerops/useEnvironmentCreation.ts`],
+    answer: ["useEnvironmentCreationActivity"],
     derive: [],
   },
   {

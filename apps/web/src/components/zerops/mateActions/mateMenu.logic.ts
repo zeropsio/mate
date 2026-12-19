@@ -15,6 +15,7 @@ import type {
 } from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsMembership } from "@t3tools/client-runtime/zerops";
 
+import type { StagePress } from "~/zerops/useMainPreviewUpdate";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { HAND_OVER_AGAIN, HAND_OVER_VERB } from "~/zerops/mateHandOver.logic";
 import { CHANGE_FACE_VERB } from "../ZeropsChangeFaceDialog.logic";
@@ -82,15 +83,13 @@ export type MateMenuIntent =
     }
   | { readonly kind: "none" };
 
-type StagePress = "hold" | "follow" | "update";
-
 /** The stage presses' labels (spec vocabulary: Main's preview, Behind main, Update). */
 const STAGE_MENU_WORDS = {
-  hold: "Hold main's preview",
-  follow: "Keep main's preview on the latest main",
-  update: "Update main's preview",
-  updateBehind: "Update main's preview (behind main)",
-  why: "Main's preview stays on the main it runs until you update it.",
+  hold: "Hold main preview",
+  follow: "Keep main preview on the latest main",
+  update: "Update main preview",
+  updateBehind: "Update main preview (behind main)",
+  why: "Main preview stays on the main it runs until you update it.",
 } as const;
 
 /**

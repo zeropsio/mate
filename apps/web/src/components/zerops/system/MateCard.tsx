@@ -1,8 +1,8 @@
 /**
  * A Mate on its project's own page: a compact card in a grid, 64 px tall whatever the Mate says.
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
- * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
- * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut where
+ * it last moved) and, at the line's end, its two doors (`PlaceDoors`, `look="card"`): its main
+ * preview (`MateMainPreview`) and its Vault. Its second line is what it says, cut where
  * it meets a change of its that waits for review: a state's label at the line's end, under the
  * doors, never a button; an automated Mate's, after them, what it spent this month. The whole card opens its
  * conversation: what the Mate asks is answered there and on the Board, so the card carries no
@@ -150,7 +150,7 @@ function changesWaitLine(count: number): string {
 }
 
 /**
- * Props: `MateRowProps` less its previews (they are behind its Sites door); `doors` (its
+ * Props: `MateRowProps` less its parts (its main preview is behind its door); `doors` (its
  * `PlaceDoors`, `look="card"`); `changes` (its changes that wait for review, where its reading
  * does not already say so); `spent` (an automated Mate's spend this month, held whole at its line's
  * end); `actions` (a verb its container needs, never an answer).

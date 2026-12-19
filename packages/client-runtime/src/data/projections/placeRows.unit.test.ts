@@ -23,7 +23,6 @@ const place = (fields: Partial<PlaceRowFacts>): PlaceRowFacts => ({
   since: "2026-12-02T10:12:00Z",
   down: [],
   served: undefined,
-  change: undefined,
   failure: undefined,
   open: [],
   shut: false,
@@ -36,7 +35,6 @@ const facts = (fields: Partial<PlaceRowsFacts>): PlaceRowsFacts => ({
   stages: [],
   hidden: [],
   asked: new Set(),
-  offers: { addStage: false },
   asker: { kind: "none" },
   ...fields,
 });
@@ -57,7 +55,7 @@ it("PJ358: A Stage's or Production's row names its project on Zerops where the r
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | const version = production ? facts.served : undefined; → const version = facts.served;
-it("PJ309: A running Stage's row names the merged change it runs, never its commit; breaks: a Stage reads as its commit hash", () => {
+it("PJ309: A running Stage's row never names its commit; breaks: a Stage reads as its commit hash", () => {
   const stage = rowOf(
     placeRowsOf(
       facts({
@@ -66,7 +64,6 @@ it("PJ309: A running Stage's row names the merged change it runs, never its comm
             name: "stage",
             chip: { label: "stage", state: "ok" },
             served: "a2870c8",
-            change: { titles: ["Build a simple Bun Kanban board"], more: 0 },
           }),
         ],
       }),
@@ -75,35 +72,27 @@ it("PJ309: A running Stage's row names the merged change it runs, never its comm
   );
   expect(stage?.state?.word).toBe("Running");
   expect(stage?.version).toBeUndefined();
-  expect(stage?.change).toEqual({ titles: ["Build a simple Bun Kanban board"], more: 0 });
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | when: facts.served === undefined ? undefined : facts.since, → when: facts.served === undefined ? facts.since : undefined,
-it("PJ310: A live Production's row says its release, what that release brought and since when it runs there, as every surface naming what runs times it; breaks: Production reads live with no release or date", () => {
+it("PJ310: A live Production's row says its release and since when it runs there, as every surface naming what runs times it; breaks: Production reads live with no release or date", () => {
   const production = rowOf(
     placeRowsOf(
       facts({
         production: {
           kind: "place",
-          place: place({
-            served: "v0.1.0",
-            change: { titles: ["Build a simple Bun Kanban board"], more: 0 },
-          }),
+          place: place({ served: "v0.1.0" }),
         },
       }),
     ),
     "production",
   );
   expect(production?.state).toEqual({ word: "Live", tone: "success", moving: false });
-  expect([production?.version, production?.change, production?.when]).toEqual([
-    "v0.1.0",
-    { titles: ["Build a simple Bun Kanban board"], more: 0 },
-    "2026-12-02T10:12:00Z",
-  ]);
+  expect([production?.version, production?.when]).toEqual(["v0.1.0", "2026-12-02T10:12:00Z"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts |   const back = production ? facts.release?.rolledBackTo : undefined; →   const back = undefined as string | undefined;
-it("PJ-ROLLEDBACK-HEAD: A Production serving a roll back says the release it went back to, never the changes that release runs as if it brought them; breaks: the header lists an older release's changes while the history beneath it says it rolled back", () => {
+it("PJ-ROLLEDBACK-HEAD: A Production serving a roll back says the release it went back to; breaks: the row reads as if the release it went back to went out anew while the history beneath it says it rolled back", () => {
   const production = rowOf(
     placeRowsOf(
       facts({
@@ -111,7 +100,6 @@ it("PJ-ROLLEDBACK-HEAD: A Production serving a roll back says the release it wen
           kind: "place",
           place: place({
             served: "v0.1.15",
-            change: { titles: ["Show opening hours on the shop page"], more: 7 },
             release: { rolledBackTo: "v0.1.13" },
           }),
         },
@@ -119,18 +107,7 @@ it("PJ-ROLLEDBACK-HEAD: A Production serving a roll back says the release it wen
     ),
     "production",
   );
-  expect([production?.version, production?.change, production?.why]).toEqual([
-    "v0.1.15",
-    undefined,
-    "Rolled back to v0.1.13",
-  ]);
-});
-
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | !facts.told || facts.broughtUnread === true → !facts.told
-it("PJ368: Places waits for what Production's release brought before it draws Production's row, so the row does not grow by its titles when they land; breaks: Production's card grows by a line of titles a moment after Places opens and pushes every place below it down", () => {
-  const served = facts({ production: { kind: "place", place: place({ served: "v0.1.0" }) } });
-  expect(placeRowsOf({ ...served, broughtUnread: true }).read).toBe("reading");
-  expect(placeRowsOf(served).read).toBe("known");
+  expect([production?.version, production?.why]).toEqual(["v0.1.15", "Rolled back to v0.1.13"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | failed: rows.some(({ state }) => state?.tone === "danger") → failed: rows.some(({ state }) => state?.tone === "warning")

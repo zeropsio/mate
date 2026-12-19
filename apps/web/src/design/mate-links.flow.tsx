@@ -1,15 +1,8 @@
 import type { ReactNode } from "react";
 
 import { Card } from "~/components/ui/card";
-import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
-import {
-  MateNextReleaseBody,
-  MateNextReleaseList,
-  NextReleaseLabel,
-  NextReleaseStandingWords,
-  useNextReleaseLinks,
-} from "~/components/zerops/place/NextReleaseLinks";
+import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import { PlaceDoors } from "~/components/zerops/place/PlaceDoors";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { OverviewMateCard } from "~/components/zerops/system/MateCard";
@@ -32,15 +25,13 @@ function Surface({ title, children }: { readonly title: string; readonly childre
 }
 
 /**
- * A Mate's one link, the next release, where each surface shows it, from one answer
- * (`nextReleaseLinksOf`): its card's Sites and the Next release row on the project page, its page's
- * Addresses.
+ * A Mate's main preview where it appears, from one answer (`mateMainPreviewOf`): its card's door
+ * on the project page and the pop it opens, and the section of its own page.
  */
 function MateLinks() {
-  const links = useNextReleaseLinks(groupId, mateProjectId);
   return (
     <div className="grid grid-cols-2 items-start gap-10 p-8">
-      <Surface title="Project page · its card's Sites">
+      <Surface title="Project page · its card and its door's pop">
         <ul className="grid w-96">
           <OverviewMateCard
             doors={<PlaceDoors look="card" name={name} sites={{ groupId, mateProjectId }} />}
@@ -51,22 +42,13 @@ function MateLinks() {
             time={null}
           />
         </ul>
-        {/* Its Sites as they open: what the popover over the card shows. */}
+        {/* What the door's pop shows, open. */}
         <Card size="sm">
-          <MateNextReleaseBody groupId={groupId} links={links} />
+          <MateMainPreview form="pop" groupId={groupId} mateProjectId={mateProjectId} />
         </Card>
-        {/* The project page's Next release row: what it holds, counted. */}
-        <span className="flex min-w-0 items-center gap-2" data-mate-links-row="">
-          <NextReleaseLabel groupId={groupId} inLine />
-          <NextReleaseStandingWords counted inLine standing={links.standing} />
-        </span>
       </Surface>
       <Surface title="Its page">
-        <Section title="Addresses">
-          <Card size="sm">
-            <MateNextReleaseList groupId={groupId} mateProjectId={mateProjectId} />
-          </Card>
-        </Section>
+        <MateMainPreview form="page" groupId={groupId} mateProjectId={mateProjectId} />
       </Surface>
     </div>
   );

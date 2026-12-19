@@ -122,7 +122,6 @@ export function CrewChangeSheet({
         ) : (
           <ChangeCardExpanded
             facts={change.facts}
-            mate={mate.name}
             note={who}
             number={change.number}
             onPress={(press) => change.onPress(press.act)}

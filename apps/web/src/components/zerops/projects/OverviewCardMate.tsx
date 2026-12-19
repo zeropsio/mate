@@ -101,7 +101,7 @@ export function OverviewCardMate({
   readonly signInAsked?: boolean | undefined;
   /**
    * On its project's own page: the same reading as a card in the Mates grid (`OverviewMateCard`) — its
-   * face at 64 px, its Sites and Vault doors at the card's foot.
+   * face at 64 px, its main preview's and its Vault's doors at the card's foot.
    */
   readonly card?: boolean;
   /** Opens the page's vault drawer on this Mate's own values: its card's Vault door. */
@@ -223,10 +223,11 @@ export function OverviewCardMate({
     </MateRowTime>
   );
   if (card) {
-    // On its project's page (`OverviewMateCard`): its main's previews are behind its Sites door,
-    // its vault is beside it, and a change of its that waits is words of state — the Board has the
-    // change and its Review. What it asks is answered in its conversation and on the Board, so the
-    // card lifts nothing; only a verb its container needs (Start) stands on it.
+    // On its project's page (`OverviewMateCard`): its main preview is behind its door, with nothing
+    // merged yet too (its pop says so and leads to its tasks), its vault is beside it, and a change
+    // of its that waits is words of state — the Board has the change and its Review. What it asks
+    // is answered in its conversation and on the Board, so the card lifts nothing; only a verb its
+    // container needs (Start) stands on it.
     const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
       <OverviewMateCard
@@ -237,11 +238,7 @@ export function OverviewCardMate({
             <PlaceDoors
               look="card"
               name={name}
-              sites={
-                groupId === undefined || parts === undefined || parts.length === 0
-                  ? undefined
-                  : { groupId, mateProjectId: projectId }
-              }
+              sites={groupId === undefined ? undefined : { groupId, mateProjectId: projectId }}
               vault={onVault === undefined ? undefined : { onOpen: onVault }}
             />
           ) : undefined

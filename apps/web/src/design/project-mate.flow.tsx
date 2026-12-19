@@ -64,7 +64,6 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
         face={{ ...record.face, state: "idle" }}
         fix={fix === undefined ? undefined : { label: fix.label, onSelect: noop }}
         fixedBy={state.fix?.offered === false ? state.fix.who : undefined}
-        groupId={GROUP}
         howItWorks={
           <MateHowItWorks
             connected={record.reached}
@@ -130,7 +129,6 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
           onStopHeld: noop,
         }}
         whose={record.whose}
-        work={record.work}
       />
     </Page>
   );
