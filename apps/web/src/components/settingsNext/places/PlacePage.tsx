@@ -294,10 +294,10 @@ export function PlacePageView({
       </header>
 
       {/*
-        Its head stands 32 px over what follows; the sections stand 40 px apart, and one that
-        holds nothing takes no room.
+        Its head stands 32 px over what follows; the sections stand 48 px apart, the page's rhythm
+        (`PageBody`), and one that holds nothing takes no room.
       */}
-      <div className="grid min-w-0 gap-10 *:empty:hidden">
+      <div className="grid min-w-0 gap-12 *:empty:hidden">
         {work?.verdict ??
           (row.cause === undefined ? null : (
             <Failure
