@@ -1,7 +1,8 @@
 /**
  * The notice that a newer build than the page's is live: what `newVersion.logic.ts` answers, as a
  * toast that stays until the person presses Reload or closes it. The page never reloads for it by
- * itself; it does when HQ serves its wire no more (`reloadForWire`).
+ * itself; it does when HQ serves its wire no more (`reloadForWire`), once no words a person typed
+ * would be lost by it.
  */
 import { newVersionNotice, wireReload } from "./newVersion.logic";
 import { noticeDoor } from "~/lib/notices";
@@ -33,9 +34,24 @@ interface WireReloadHost {
   readonly storage: () => Pick<Storage, "getItem" | "setItem">;
   readonly reload: () => void;
   readonly notice: () => void;
+  /** Whether the page holds words a person typed that a reload would lose. */
+  readonly unsent: () => boolean;
+  /** Calls `then` once `unsent` answers no. */
+  readonly whenSent: (then: () => void) => void;
 }
 
 function makeWireReload(host: WireReloadHost) {
+  let holding = false;
+  const reloadOnce = (): boolean => {
+    try {
+      host.storage().setItem(RELOADED_FROM_KEY, host.page);
+      host.reload();
+      return true;
+    } catch {
+      // Not kept, so a reload could not tell its own loop: the person reloads.
+      return false;
+    }
+  };
   return (): void => {
     let reloadedFrom: string | null | "unkept";
     try {
@@ -43,28 +59,69 @@ function makeWireReload(host: WireReloadHost) {
     } catch {
       reloadedFrom = "unkept";
     }
-    if (wireReload({ page: host.page, reloadedFrom }) === "reload") {
-      try {
-        host.storage().setItem(RELOADED_FROM_KEY, host.page);
-        host.reload();
-        return;
-      } catch {
-        // Not kept, so a reload could not tell its own loop: the person reloads.
-      }
-    }
+    const does = wireReload({ page: host.page, reloadedFrom, unsent: host.unsent() });
+    if (does === "reload" && reloadOnce()) return;
     host.notice();
+    if (does !== "hold" || holding) return;
+    holding = true;
+    host.whenSent(reloadOnce);
   };
+}
+
+/**
+ * The fields a person types into. The chat composer's own editor is not among the unsent: its
+ * draft store keeps the words across a reload (`composerDraftStore`, flushed on `beforeunload`).
+ */
+const TYPED_FIELDS =
+  'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="password"], input[type="number"], [contenteditable="true"]';
+
+function unsentOnPage(): boolean {
+  for (const field of document.querySelectorAll<HTMLElement>(TYPED_FIELDS)) {
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      if (!field.readOnly && !field.disabled && field.value.trim() !== "") return true;
+    } else if (
+      field.closest("[data-chat-composer-form]") === null &&
+      (field.textContent ?? "").trim() !== ""
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Looks again whenever the page changes or a person types (a field emptied, a form sent or
+ * closed), at most once a frame, until nothing typed is left unsent.
+ */
+function whenSentOnPage(then: () => void): void {
+  let frame: number | null = null;
+  const look = (): void => {
+    frame = null;
+    if (unsentOnPage()) return;
+    observer.disconnect();
+    document.removeEventListener("input", lookSoon, true);
+    then();
+  };
+  const lookSoon = (): void => {
+    frame ??= window.requestAnimationFrame(look);
+  };
+  const observer = new MutationObserver(lookSoon);
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  document.addEventListener("input", lookSoon, true);
 }
 
 /**
  * HQ closed the stream `reload required`: the page reloads to the build HQ serves, once per build
  * (`wireReload`); a reload that brought the same build back raises the new-version notice instead.
+ * A page holding typed words raises the notice and reloads once they are sent or emptied.
  */
 export const reloadForWire = makeWireReload({
   page: import.meta.env.APP_BUILD,
   storage: () => window.sessionStorage,
   reload: () => window.location.reload(),
   notice: raiseNotice,
+  unsent: unsentOnPage,
+  whenSent: whenSentOnPage,
 });
 
 /** Raises the notice for a page of build `page` as it hears which build its worker names. */

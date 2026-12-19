@@ -13,16 +13,21 @@ interface BuildsHeard {
  * the build such a reload already came from in this tab, which a reload would load again: then it
  * says a new version is out and waits for the person. `reloadedFrom`: the build this tab last
  * reloaded from for it, `null` for none or when the tab cannot keep it; a tab that cannot keep it
- * cannot tell a loop, so it reloads never.
+ * cannot tell a loop, so it reloads never. `unsent`: the page holds words a person typed that a
+ * reload would lose; then it says a new version is out and reloads once they are sent or emptied
+ * (`hold`), or when the person presses Reload.
  */
 export function wireReload({
   page,
   reloadedFrom,
+  unsent,
 }: {
   readonly page: string;
   readonly reloadedFrom: string | null | "unkept";
-}): "reload" | "notice" {
-  return reloadedFrom === page || reloadedFrom === "unkept" ? "notice" : "reload";
+  readonly unsent: boolean;
+}): "reload" | "hold" | "notice" {
+  if (reloadedFrom === page || reloadedFrom === "unkept") return "notice";
+  return unsent ? "hold" : "reload";
 }
 
 /** Whether the page says a newer build is live: once for each build that is not its own. */

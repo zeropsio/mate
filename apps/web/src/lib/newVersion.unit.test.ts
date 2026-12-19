@@ -21,10 +21,21 @@ it("WL16: A tab whose build a newer one replaced says so once per newer build an
 // witness: apps/web/src/lib/newVersion.logic.ts | reloadedFrom === page || reloadedFrom === "unkept" → reloadedFrom === "unkept"
 it("WL-RELOADONCE: A tab HQ asks to reload reloads once per build: one a reload brought back on the same build, or one that cannot keep what it reloaded from, says a new version is out instead; breaks: a tab whose reload lands on the same build reloads forever", () => {
   const rows = [
-    [{ page: PAGE, reloadedFrom: null }, "reload"],
-    [{ page: NEWER, reloadedFrom: PAGE }, "reload"],
-    [{ page: PAGE, reloadedFrom: PAGE }, "notice"],
-    [{ page: PAGE, reloadedFrom: "unkept" }, "notice"],
+    [{ page: PAGE, reloadedFrom: null, unsent: false }, "reload"],
+    [{ page: NEWER, reloadedFrom: PAGE, unsent: false }, "reload"],
+    [{ page: PAGE, reloadedFrom: PAGE, unsent: false }, "notice"],
+    [{ page: PAGE, reloadedFrom: "unkept", unsent: false }, "notice"],
+  ] as const;
+  expect(rows.map(([heard]) => wireReload(heard))).toEqual(rows.map(([, does]) => does));
+});
+
+// witness: apps/web/src/lib/newVersion.logic.ts | return unsent ? "hold" : "reload"; → return "reload";
+it("WL-RELOADUNSENT: A tab HQ asks to reload while it holds words a person typed and has not sent says a new version is out and holds its reload until they are sent or emptied; breaks: raising HQ's wire reloads an open form and its words are lost", () => {
+  const rows = [
+    [{ page: PAGE, reloadedFrom: null, unsent: true }, "hold"],
+    [{ page: NEWER, reloadedFrom: PAGE, unsent: true }, "hold"],
+    [{ page: PAGE, reloadedFrom: PAGE, unsent: true }, "notice"],
+    [{ page: PAGE, reloadedFrom: "unkept", unsent: true }, "notice"],
   ] as const;
   expect(rows.map(([heard]) => wireReload(heard))).toEqual(rows.map(([, does]) => does));
 });
