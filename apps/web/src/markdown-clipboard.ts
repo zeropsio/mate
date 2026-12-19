@@ -376,6 +376,25 @@ function sanitizedHtmlFrom(container: Element): string {
 
 const TABLE_CONTAINERS = new Set(["TABLE", "THEAD", "TBODY", "TFOOT", "TR"]);
 
+/** Blocks that start a line of their own: a heading, a paragraph, a quote, a fence's frame. */
+const LINE_START_TAGS = new Set([
+  "ARTICLE",
+  "BLOCKQUOTE",
+  "DD",
+  "DIV",
+  "DL",
+  "DT",
+  "HR",
+  "OL",
+  "P",
+  "PRE",
+  "SECTION",
+  "UL",
+]);
+
+const startsLine = (element: Element): boolean =>
+  LINE_START_TAGS.has(element.tagName) || /^H[1-6]$/.test(element.tagName);
+
 function isList(node: Node): node is HTMLOListElement | HTMLUListElement {
   return node instanceof Element && (node.tagName === "OL" || node.tagName === "UL");
 }
@@ -398,11 +417,12 @@ const hasTableContent = (element: Element): boolean =>
   element.querySelector("img, [data-markdown-copy], input") !== null;
 
 /**
- * The list item (or list), or the table cell (or row), an endpoint sits at the very edge of: the
- * range clones it as an empty wrapper at any nesting depth, so the copy would start or end with a
- * bare marker or an empty row.
+ * The list item (or list), the table cell (or row), or the block an endpoint sits at the very edge
+ * of: the range clones it as an empty wrapper at any nesting depth, so the copy would start or end
+ * with a bare marker, an empty row, or the empty shell of the next block (a triple-click ends at
+ * the start of the next block: `##`, an empty fence, a callout's marker).
  */
-function emptyListBoundary(
+function emptyEdgeBoundary(
   ancestor: Node,
   node: Node,
   offset: number,
@@ -437,6 +457,8 @@ function emptyListBoundary(
         : TABLE_CONTAINERS.has(node.tagName) && (boundary !== null || hasTableContent(node)))
     ) {
       boundary = node;
+    } else if (node instanceof Element && startsLine(node) && !node.closest("table")) {
+      boundary = node;
     }
     remaining = next(node);
     node = node.parentNode;
@@ -450,13 +472,13 @@ function emptyListBoundary(
  * their list or table, and a list cloned from a later item would renumber from its start.
  */
 function cloneWithListMarkers(range: Range, container: Element): void {
-  const start = emptyListBoundary(
+  const start = emptyEdgeBoundary(
     range.commonAncestorContainer,
     range.startContainer,
     range.startOffset,
     "start",
   );
-  const end = emptyListBoundary(
+  const end = emptyEdgeBoundary(
     range.commonAncestorContainer,
     range.endContainer,
     range.endOffset,
