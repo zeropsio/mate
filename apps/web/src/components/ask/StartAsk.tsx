@@ -138,6 +138,7 @@ function placeSituation({ rows, gone, why }: Places): string {
 function placeWords(
   row: Places["rows"][number],
   why: Places["why"],
+  gone: Places["gone"],
 ): { readonly title: string; readonly line: string } {
   switch (row.kind) {
     case "into":
@@ -162,9 +163,11 @@ function placeWords(
       return {
         title: why === "set-to-merge" ? "Its own Draft" : "From main",
         line:
-          row.without === undefined
+          row.without === undefined || gone.some((left) => left.number === row.without)
             ? "A Draft of its own from main"
-            : `From main · it will not show #${row.without}'s work`,
+            : why === "set-to-merge"
+              ? `From main · it will not show #${row.without}'s work`
+              : `It will not show #${row.without}'s work`,
       };
   }
 }
@@ -275,7 +278,7 @@ export function StartAsk({
         <>
           <ul className="grid min-w-0 gap-1.5">
             {places.rows.map((row) => {
-              const { title, line } = placeWords(row, places.why);
+              const { title, line } = placeWords(row, places.why, places.gone);
               return (
                 <Choice
                   answer={row.kind === "waiting" ? undefined : row.answer}

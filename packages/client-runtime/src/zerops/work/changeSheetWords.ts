@@ -526,7 +526,7 @@ export function changeSheetVerdict(
             return owner === undefined ? label : `${owner}'s ${label}`;
           });
           return sheet({
-            body: `It contains ${names.length > 0 ? names.join(", ") : "other work"}. ${mateName} can declare a base or remove the held work.`,
+            body: `It contains ${names.length > 0 ? names.join(", ") : "other work"}, not started from it. ${mateName} can keep it as one Draft or rebuild it without that work.`,
           });
         }
         default:

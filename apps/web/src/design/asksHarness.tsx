@@ -1316,7 +1316,10 @@ function Harness() {
   if (start !== undefined) {
     return (
       <div className="flex h-screen bg-background text-foreground" data-kit-state={`asks/${state}`}>
-        <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+        <div
+          className="hidden shrink-0 border-e border-border bg-sidebar md:block"
+          style={{ width: MENU }}
+        />
         <div className="min-w-0 flex-1 px-5 py-8">
           <div className="mx-auto w-full max-w-3xl">
             <StartAsk
