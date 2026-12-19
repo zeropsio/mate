@@ -32,6 +32,10 @@ export interface TerminalSessionState {
   readonly updatedAt: string | null;
   readonly version: number;
   readonly lifecycleVersion: number;
+  /** Counts the shells this attachment has held: another number is another shell. */
+  readonly shell: number;
+  /** This attachment holds another shell than the one before it: that one ended unseen. */
+  readonly newShell: boolean;
 }
 
 export interface TerminalBufferState {
@@ -41,6 +45,10 @@ export interface TerminalBufferState {
   readonly updatedAt: string | null;
   readonly version: number;
   readonly lifecycleVersion: number;
+  /** The shell this buffer was last attached to while it ran; none once it was seen to end. */
+  readonly pid: number | null;
+  readonly shell: number;
+  readonly newShell: boolean;
 }
 
 export interface KnownTerminalSessionTarget {
@@ -69,6 +77,9 @@ export const EMPTY_TERMINAL_BUFFER_STATE = Object.freeze<TerminalBufferState>({
   updatedAt: null,
   version: 0,
   lifecycleVersion: 0,
+  pid: null,
+  shell: 0,
+  newShell: false,
 });
 
 export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze<TerminalSessionState>({
@@ -80,6 +91,8 @@ export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze<TerminalSessionState>(
   updatedAt: null,
   version: 0,
   lifecycleVersion: 0,
+  shell: 0,
+  newShell: false,
 });
 
 let terminalAttachGeneration = 0;
@@ -107,6 +120,13 @@ function terminalBufferStateFromSnapshot(
     updatedAt: snapshot.updatedAt,
     version: current.version + 1,
     lifecycleVersion: current.lifecycleVersion,
+    pid: snapshot.pid,
+    // The one place that tells shells apart: a running shell other than the one held before.
+    shell:
+      current.version > 0 && snapshot.pid !== null && snapshot.pid !== current.pid
+        ? current.shell + 1
+        : current.shell,
+    newShell: false,
   };
 }
 
@@ -129,6 +149,8 @@ export function combineTerminalSessionState(
     updatedAt: latestTimestamp(summary?.updatedAt ?? null, buffer.updatedAt),
     version: buffer.version,
     lifecycleVersion: buffer.lifecycleVersion,
+    shell: buffer.shell,
+    newShell: buffer.newShell,
   };
 }
 
@@ -148,9 +170,13 @@ export function applyTerminalAttachStreamEvent(
         ...current,
         output: { ...current.output, generation: ++terminalAttachGeneration },
       };
+      const next = terminalBufferStateFromSnapshot(event.snapshot, maxBufferBytes, reattached);
       return {
-        ...terminalBufferStateFromSnapshot(event.snapshot, maxBufferBytes, reattached),
+        ...next,
         lifecycleVersion: current.lifecycleVersion + 1,
+        // The shell it held ended while nobody here saw it (its connection went, the Mate
+        // restarted) and the attach opened another, which runs nothing the old one ran.
+        newShell: current.pid !== null && next.shell !== current.shell,
       };
     }
     case "restarted":
@@ -179,6 +205,7 @@ export function applyTerminalAttachStreamEvent(
         status: "exited",
         error: null,
         version: current.version + 1,
+        pid: null,
       };
     case "closed":
       return {
@@ -186,6 +213,7 @@ export function applyTerminalAttachStreamEvent(
         status: "closed",
         error: null,
         version: current.version + 1,
+        pid: null,
       };
     case "error":
       return {

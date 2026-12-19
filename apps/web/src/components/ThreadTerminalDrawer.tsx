@@ -169,14 +169,17 @@ function writeTerminalOutputUpdate(
 // Avoid formatting unbounded scrollback selections on every output update.
 const MAX_COMPARED_SELECTION_CELLS = 3_000;
 
-/** Writes what changed between two session notifications: new output, then the error, again after a reset. */
+/**
+ * Writes what changed between two session notifications: new output, then the error, again after a
+ * reset, and once per attachment that holds a new shell, that it is one.
+ */
 function synchronizeTerminalSession(
   terminal: Pick<
     GhosttyTerminalSurface,
     "resetAndWrite" | "write" | "getSelection" | "getSelectionCellCount" | "clearSelection"
   >,
   previous: Pick<TerminalSessionState, "output" | "version" | "error">,
-  session: Pick<TerminalSessionState, "output" | "version" | "error">,
+  session: Pick<TerminalSessionState, "output" | "version" | "error" | "newShell">,
   cursor: TerminalOutputCursor,
 ): TerminalOutputCursor {
   let nextCursor = cursor;
@@ -203,6 +206,9 @@ function synchronizeTerminalSession(
       nextCursor.resetVersion !== cursor.resetVersion)
   ) {
     writeSystemMessage(terminal, session.error);
+  }
+  if (session.newShell && nextCursor.generation !== cursor.generation) {
+    writeSystemMessage(terminal, "The previous shell ended; this is a new one.");
   }
   return nextCursor;
 }
@@ -720,8 +726,7 @@ export function TerminalViewport({
         () => inputQueue.dispose(),
       );
       const sendTerminalInput = (data: string, fallbackError: string, reply = false) => {
-        const { lifecycleVersion } = inputSession;
-        const pid = inputSession.summary?.pid ?? null;
+        const { lifecycleVersion, shell } = inputSession;
         let reported = false;
         const report = (message: string) => {
           if (reported || terminalRef.current !== terminal) return;
@@ -745,13 +750,11 @@ export function TerminalViewport({
             }
             return "failed";
           },
-          // Only the process that saw the paste open gets its end; a new shell has nothing open.
+          // Only the shell that saw the paste open gets its end; another shell has nothing open.
           closePaste: async () => {
             const current = inputSession;
-            const currentPid = current.summary?.pid ?? null;
-            if (pid !== null && currentPid !== null && currentPid !== pid) return true;
+            if (current.shell !== shell) return true;
             if (current.status !== "running") return false;
-            if (currentPid === null && current.lifecycleVersion !== lifecycleVersion) return false;
             const result = await writeTerminal(inputTarget, "\x1b[201~", false);
             return result._tag === "Success";
           },
