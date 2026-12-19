@@ -960,6 +960,15 @@ export function codexMcpControl(sessions: {
 // ── OpenCode ─────────────────────────────────────────────────────────────
 
 /** `mcp.list`'s servers: each one's name and status. */
+/** OpenCode 2's MCP server statuses (`mcp.list`). */
+const OPENCODE_STATES: Readonly<Record<string, McpServerState>> = {
+  connected: "connected",
+  pending: "connecting",
+  needs_auth: "needs-auth",
+  failed: "failed",
+  disabled: "disabled",
+};
+
 export function openCodeMcpLiveServers(servers: unknown): McpLiveServer[] {
   if (!Array.isArray(servers)) return [];
   return servers.flatMap((server: unknown) => {
@@ -967,16 +976,7 @@ export function openCodeMcpLiveServers(servers: unknown): McpLiveServer[] {
     if (name === undefined || !isRecord(server)) return [];
     const status = isRecord(server["status"]) ? server["status"] : {};
     const error = optionalString(status["error"]);
-    const state: McpServerState =
-      status["status"] === "connected"
-        ? "connected"
-        : status["status"] === "disabled"
-          ? "disabled"
-          : status["status"] === "failed"
-            ? "failed"
-            : status["status"] === "needs_auth"
-              ? "needs-auth"
-              : "configured";
+    const state = OPENCODE_STATES[String(status["status"])] ?? "configured";
     return [{ name, state, ...(error !== undefined ? { error } : {}) }];
   });
 }

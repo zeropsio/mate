@@ -54,6 +54,15 @@ it("RH-SIGNINVERDICT: A login needs a sign-in to a server that signs in while an
   }
 });
 
+// witness: apps/server/src/spi/mcpControl.ts | const state = OPENCODE_STATES[String(status["status"])] ?? "configured"; → const state = status["status"] === "pending" ? "configured" : (OPENCODE_STATES[String(status["status"])] ?? "configured");
+it("RH-OPENCODESTATES: Each OpenCode server status reads as its Mate state, a server still connecting as connecting; breaks: a server OpenCode is still connecting reads merely configured, and a conversation's tools are swapped before it is up", () => {
+  expect(
+    ["connected", "pending", "needs_auth", "failed", "disabled"].map(
+      (status) => openCode(status)[0]?.state,
+    ),
+  ).toEqual(["connected", "connecting", "needs-auth", "failed", "disabled"]);
+});
+
 // witness: apps/server/src/zerops/mcp/mcpSignIn.ts | server.auth?.kind === "oauth" || → server.auth?.kind !== "none" ||
 it("RH-NOSIGNIN: A server signs in only where its config says it does or a running session reports it asking for or holding a sign-in: a public address, one sent with a key, one told not to and a command read no sign-in, so they never offer Sign in or Sign out; breaks: a public server reads Signed in with a Sign out", () => {
   const rows: ReadonlyArray<
