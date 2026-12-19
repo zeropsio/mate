@@ -6,7 +6,7 @@
  */
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { CpuIcon, PlugZapIcon } from "lucide-react";
+import { CpuIcon, EllipsisIcon, PlugZapIcon } from "lucide-react";
 import { RegistryContext } from "@effect/atom-react";
 import {
   createMemoryHistory,
@@ -25,7 +25,10 @@ import {
   ComposerBannerStack,
   type ComposerBannerStackItem,
 } from "~/components/chat/ComposerBannerStack";
+import { PreviewPanelShell } from "~/components/RightPanelShell";
 import { Button } from "~/components/ui/button";
+import { PageBody } from "~/components/ui/page";
+import { PageHeader } from "~/components/ui/page-header";
 import { ToastProvider } from "~/components/ui/toast";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { MateMessageRow } from "~/components/zerops/MateMessageRow";
@@ -122,15 +125,40 @@ function conversationNotices() {
 
 const hearLiveBuild = makeNewVersionNotice("0.15.101+2352cd8");
 
+/** `N-new-version-panel`: a side panel stands inline at the right edge, a page's head in it. */
+const WITH_PANEL = state === "N-new-version-panel";
+
 function NewVersion() {
   // Runs after the provider's own effects, which hear the toast.
   useEffect(() => hearLiveBuild("0.15.101+f2a4852"), []);
   return (
     <ToastProvider>
       <div
-        className="min-h-screen bg-background text-foreground"
-        data-kit-state="notice-stack/N-new-version"
-      />
+        className="flex h-screen bg-background text-foreground"
+        data-kit-state={`notice-stack/${state ?? ""}`}
+      >
+        <div className="min-w-0 flex-1" />
+        {WITH_PANEL ? (
+          <PreviewPanelShell mode="inline" widthStorageKey="mate:design-notice:panel-width">
+            <PageBody>
+              <PageHeader
+                actions={
+                  <>
+                    <Button size="sm" variant="secondary">
+                      Open conversation
+                    </Button>
+                    <Button aria-label="Lark's menu" size="icon-sm" variant="ghost">
+                      <EllipsisIcon aria-hidden="true" />
+                    </Button>
+                  </>
+                }
+                size="panel"
+                title="Lark"
+              />
+            </PageBody>
+          </PreviewPanelShell>
+        ) : null}
+      </div>
     </ToastProvider>
   );
 }
@@ -146,6 +174,7 @@ function shown(name: string | null) {
     case "N-mate":
       return conversationNotices();
     case "N-new-version":
+    case "N-new-version-panel":
       return <RouterProvider router={newVersionRouter} />;
     default:
       return undefined;
