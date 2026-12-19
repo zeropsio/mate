@@ -1,9 +1,8 @@
 /**
  * How changes move (`follow.logic`): one titled block, the same at the organization, a project and a
- * Mate, saying where its rules act in the flow. Each rule shows every choice in place with its
- * effect, the built-in one tagged, the one in force chosen; under its question where that value
- * comes from and one press between this level and the one above. A choice saves in place, its
- * refusal beside it.
+ * Mate. Each rule shows every choice in place with its effect, the built-in one tagged, the one in
+ * force chosen; under its question where that value comes from and one press between this level
+ * and the one above. A choice saves in place, its refusal beside it.
  */
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -15,7 +14,6 @@ import { Section, SectionHeader } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { useRef } from "react";
 import {
-  FOLLOW_BLOCK_LINES,
   FOLLOW_BLOCK_TITLE,
   followAdvancedTitle,
   type FollowLevel,
@@ -118,9 +116,11 @@ function FollowSettingCard({
           />
         ))}
       </RadioGroup>
-      <Text className="block px-3 pb-3" render={<p />} variant="note">
-        {row.after}
-      </Text>
+      {row.after === null ? null : (
+        <Text className="block px-3 pb-3" render={<p />} variant="note">
+          {row.after}
+        </Text>
+      )}
     </Card>
   );
 }
@@ -164,12 +164,7 @@ function FollowBlock({
   readonly heading?: 3;
 } & ReturnType<typeof useFollowSettings>) {
   return (
-    <Section
-      data-follow-block=""
-      level={heading}
-      line={FOLLOW_BLOCK_LINES[level.level]}
-      title={FOLLOW_BLOCK_TITLE}
-    >
+    <Section data-follow-block="" level={heading} title={FOLLOW_BLOCK_TITLE}>
       {rows.kind !== "shown" ? (
         <Card size="rows">
           <List>

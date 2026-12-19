@@ -681,7 +681,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "followRows",
       "followFromWords",
       "followAdvancedTitle",
-      "FOLLOW_BLOCK_LINES",
       "FOLLOW_BLOCK_TITLE",
     ],
     derive: [],

@@ -3,7 +3,6 @@
  * and its places in their order. Pure: no React.
  */
 import type { EnvironmentSlotRow, GroupFlow } from "@t3tools/client-runtime/zerops";
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -49,13 +48,9 @@ export function linesProductionFirst(lines: ReadonlyArray<PlaceLine>): ReadonlyA
   ];
 }
 
-/** The page's line over its Mates where some take tasks by themselves. */
-export function automatedMatesLine(names: ReadonlyArray<string>): string {
-  return oneOrMany(
-    names.length,
-    `${names[0] ?? ""} takes tasks from the Board by itself`,
-    `${listWords(names)} take tasks from the Board by themselves`,
-  );
+/** The page's line over its Mates where some take tasks by themselves: how many, never their names. */
+export function automatedMatesLine(count: number): string {
+  return `${String(count)} automated`;
 }
 
 /** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */

@@ -73,9 +73,6 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
     ["Every push", true],
     ["Only manually", false],
   ]);
-  expect(org.kind === "shown" && org.rows[1]?.after).toBe(
-    "A Stage takes every push; a rule per Stage comes next.",
-  );
 });
 
 // witness: apps/web/src/zerops/follow.logic.ts |   if (held.set === null) return { label: `Keep ${words} for ${HERE[level]}`, value: held.value }; →   if (held.set === null) return null;

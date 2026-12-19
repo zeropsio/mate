@@ -33,8 +33,7 @@ import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useProjectName, useProjectOffers } from "~/zerops/projectDoor";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
-import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
-import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
+import { projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqNavigationRead, AppEnvironmentsRead } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
@@ -226,14 +225,14 @@ function ProjectPage<T>({
 const AUTOMATION_SETTINGS = "/settings/automation" as const;
 
 /**
- * The project's automated Mates, as its Mates' section says them: what they do, what the
+ * The project's automated Mates, as its Mates' section says them: how many, what the
  * organization's automated Mates spent this month against what they may, the way to Settings ›
  * Automation for an Owner or Admin, and what each spent this month. With none, the section says
  * nothing of them; *Add a Mate* adds one.
  */
 function useProjectAutomated(groupId: string): ProjectPageAutomated | undefined {
-  const pool = useAutomatedMateNames(groupId);
-  const shown = pool.length > 0;
+  const count = useAutomatedMateCount(groupId);
+  const shown = count > 0;
   const limits = useOrgTaskSource("hqTaskLimits", shown);
   const spent = useAutomatedSpend(groupId, shown);
   const { automation } = viewerOffers(useZeropsSession());
@@ -241,7 +240,7 @@ function useProjectAutomated(groupId: string): ProjectPageAutomated | undefined 
   return {
     line: (
       <AutomatedMatesLine
-        names={pool}
+        count={count}
         settings={automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
         spend={limits.read.setting.state === "known" ? spendLine(limits.read.setting.held) : null}
       />
@@ -462,22 +461,11 @@ function UndrawnGroupDetail({ groupId }: { readonly groupId: string }) {
   );
 }
 
-/** The organization's automated Mates on this project, by name: HQ's list, each named by its row. */
-function useAutomatedMateNames(groupId: string): ReadonlyArray<string> {
+/** How many of the project's Mates are the organization's automated ones (HQ's list). */
+function useAutomatedMateCount(groupId: string): number {
   const orgId = useAccountOrgId();
   const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
-  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
-  return useMemo(
-    () =>
-      (members ?? [])
-        .flatMap((member) =>
-          member.automated && member.projectId !== null
-            ? [rowName(mateRows, member.projectId)]
-            : [],
-        )
-        .sort((a, b) => a.localeCompare(b)),
-    [members, mateRows],
-  );
+  return (members ?? []).filter((member) => member.automated && member.projectId !== null).length;
 }
 
 const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);

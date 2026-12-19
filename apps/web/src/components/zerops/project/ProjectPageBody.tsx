@@ -134,25 +134,24 @@ export interface ProjectPageAutomated {
 }
 
 /**
- * The automated Mates' line under the Mates' heading: what they do, by name, then what the
- * organization's automated Mates spent this month against what they may (`spend`, `spendLine`;
- * `null` while unread), the press that adds another (`onAdd`, where the reader may), then for an
- * Owner or Admin the way to Settings › Automation (`settings`, the link it renders as), where what
- * they may spend, their model and its key are set. With none yet, the line is the press that adds
- * the first, saying what one does.
+ * The automated Mates' line under the Mates' heading: how many of the project's Mates are
+ * automated (each card is marked), then what the organization's automated Mates spent this month
+ * against what they may (`spend`, `spendLine`; `null` while unread), then for an Owner or Admin
+ * the way to Settings › Automation (`settings`, the link it renders as), where what they may
+ * spend, their model and its key are set.
  */
 export function AutomatedMatesLine({
-  names,
+  count,
   spend,
   settings,
 }: {
-  readonly names: ReadonlyArray<string>;
+  readonly count: number;
   readonly spend: string | null;
   readonly settings?: ReactElement | undefined;
 }) {
   return (
     <span data-zerops-surface="project-automated-line">
-      {automatedMatesLine(names)}
+      {automatedMatesLine(count)}
       {/* Each dot goes with what follows it: a wrapped line never ends on one. */}
       {spend === null ? null : (
         <>
@@ -745,7 +744,7 @@ function ProjectMates<T>({
         {addMateHidden ? null : (
           <OverviewAddMateCard
             alone={mates.length === 0}
-            line={mates.length === 0 ? NO_MATES_YET : ADD_MATE_GIVES}
+            line={ADD_MATE_GIVES}
             onAdd={onAddMate}
             onAddAutomated={onAddAutomated}
             why={addMateWhy}
@@ -758,7 +757,6 @@ function ProjectMates<T>({
 
 /** What the add card says of a Mate, under its words. */
 const ADD_MATE_GIVES = "Its own workspace and preview";
-const NO_MATES_YET = "No Mates yet. Add one to start work here.";
 
 /** A Mate being created: waking, named, how far its birth has got; its card opens the birth's page. */
 function ComingMate<T>({

@@ -31,16 +31,8 @@ export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
   manual: "Only manually",
 };
 
-/** The block the two settings stand in, the same at every level: its title and what it decides there. */
+/** The block the two settings stand in, the same at every level: its title. */
 export const FOLLOW_BLOCK_TITLE = "How changes move";
-
-const FLOW = "A change goes Draft › Accept › Preview › Merge › main › Stage › Production.";
-
-export const FOLLOW_BLOCK_LINES: { readonly [L in FollowLevelName]: string } = {
-  organisation: `${FLOW} These rules say what happens by itself on the way, in every project. A project or a Mate can set its own.`,
-  application: `${FLOW} These rules say what happens by itself on the way in this project. A Mate can set its own.`,
-  mate: "This Mate's changes go Draft › Accept › Preview › Merge › main. These rules are for this Mate only: its Previews and its main's preview.",
-};
 
 /** What each setting asks, said at the level it is read at. */
 const QUESTIONS: {
@@ -100,22 +92,11 @@ function effectOf(level: FollowLevelName, value: HqFollowValue): string {
   }
 }
 
-/** The line under a setting's choices: what a change of it does now, and what it leaves alone. */
-const AFTER: {
-  readonly [L in FollowLevelName]: { readonly [S in HqFollowSettingName]: string };
-} = {
-  organisation: {
-    afterAccept: "Changing this rechecks every accepted change open now.",
-    afterMerge: "A Stage takes every push; a rule per Stage comes next.",
-  },
-  application: {
-    afterAccept: "Changing this rechecks every accepted change open now.",
-    afterMerge: "A Stage takes every push; a rule per Stage comes next.",
-  },
-  mate: {
-    afterAccept: "Changing this rechecks every accepted change of this Mate open now.",
-    afterMerge: "The project's Stage takes every push whatever this says.",
-  },
+/** The line under After Accept's choices: what a change of it does to the work open now. */
+const RECHECKS: { readonly [L in FollowLevelName]: string } = {
+  organisation: "Changing this rechecks every accepted change open now.",
+  application: "Changing this rechecks every accepted change open now.",
+  mate: "Changing this rechecks every accepted change of this Mate open now.",
 };
 
 /** The level above, as the source line names it. */
@@ -184,7 +165,8 @@ export interface FollowRow {
   readonly value: HqFollowValue;
   /** Every choice, shown in place; a reader who may not set this level sees them unpressable. */
   readonly choices: ReadonlyArray<FollowChoice>;
-  readonly after: string;
+  /** What changing it does to the work open now; `null` where it does nothing to it. */
+  readonly after: string | null;
 }
 
 export type FollowRows =
@@ -238,7 +220,7 @@ export function followRows(
         builtIn: value === FOLLOW_DEFAULTS[setting],
         checked: held.value === value,
       })),
-      after: AFTER[level][setting],
+      after: setting === "afterAccept" ? RECHECKS[level] : null,
     };
   };
   return {
