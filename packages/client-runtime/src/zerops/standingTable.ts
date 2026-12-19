@@ -131,7 +131,7 @@ export type ChangeBaseRepair =
       readonly kind:
         | "keep-base-work"
         | "take-out-base-work"
-        | "build-on-held-work"
+        | "keep-held-work"
         | "take-out-held-work"
         | "bring-base-in";
       readonly number: number | undefined;
@@ -178,7 +178,7 @@ function basePresses(
       return held === undefined
         ? []
         : [
-            { kind: "build-on-held-work", number: held },
+            { kind: "keep-held-work", number: held },
             { kind: "take-out-held-work", number: held },
           ];
     }

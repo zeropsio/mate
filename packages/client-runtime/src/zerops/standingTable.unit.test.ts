@@ -231,7 +231,7 @@ it("ZV311: A blocked draft holding other work offers a choice about the unadmitt
     tone: "asks",
     presses: ["drop"],
     basePresses: [
-      { kind: "build-on-held-work", number: B.layout.number },
+      { kind: "keep-held-work", number: B.layout.number },
       { kind: "take-out-held-work", number: B.layout.number },
     ],
   });
@@ -243,7 +243,7 @@ it("ZV311: A blocked draft holding other work offers a choice about the unadmitt
   });
 });
 
-// witness: packages/client-runtime/src/zerops/standingTable.ts | { kind: "bring-base-in", number } → { kind: "build-on-held-work", number }
+// witness: packages/client-runtime/src/zerops/standingTable.ts | { kind: "bring-base-in", number } → { kind: "keep-held-work", number }
 it("ZV312: A newer accepted base version offers to bring it in alongside HQ's ordinary draft presses; breaks: the Mate is asked to choose a new base", () => {
   expect(standingFacts(B.baseNewer, true)).toEqual({
     draft: true,

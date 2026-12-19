@@ -31,13 +31,16 @@ function Choice({
   suggested,
   sending,
   onAnswer,
+  waiting = false,
 }: {
-  readonly answer: StartAnswer;
+  /** None for a place that waits: it reads as a choice and takes no press yet. */
+  readonly answer: StartAnswer | undefined;
   readonly title: string;
   readonly line: string | undefined;
   readonly suggested: boolean;
   readonly sending: StartAnswer | undefined;
   readonly onAnswer: ((answer: StartAnswer) => void) | undefined;
+  readonly waiting?: boolean;
 }) {
   const words = (
     <span className="grid min-w-0 gap-0.5">
@@ -46,7 +49,8 @@ function Choice({
           {title}
         </Text>
         {suggested ? <Badge tone="info">Suggested</Badge> : null}
-        {sending === answer ? (
+        {waiting ? <Badge>Waits</Badge> : null}
+        {sending !== undefined && sending === answer ? (
           <span className="ms-auto flex shrink-0">
             <Spinner size="xs" />
           </span>
@@ -62,7 +66,7 @@ function Choice({
   const variant = suggested ? "wash" : "well";
   return (
     <li className="grid min-w-0">
-      {onAnswer === undefined ? (
+      {onAnswer === undefined || answer === undefined ? (
         <Card size="sm" variant={variant}>
           {words}
         </Card>
@@ -103,6 +107,78 @@ function situation({ rows, gone }: Choices): string {
     : `"${left.title}" is no longer open, so only main is left.`;
 }
 
+type Places = NonNullable<Choices["places"]>;
+
+/** What stands under a placement card's title: why the Mate asks, by the Draft it is about. */
+function placeSituation({ rows, gone, why }: Places): string {
+  const about = rows.find((row) => row.kind !== "main");
+  if (about === undefined) {
+    const [left] = gone;
+    if (left === undefined) return "Only main is left.";
+    return left.merged
+      ? `#${left.number} has merged, so main has it.`
+      : `#${left.number} is no longer open.`;
+  }
+  const draft = `#${about.number}`;
+  switch (why) {
+    case "needs":
+      return rows.some((row) => row.kind === "waiting")
+        ? `It needs work from ${draft}, which is not accepted yet.`
+        : `It needs work from ${draft}.`;
+    case "same-files":
+      return `It touches the same files as ${draft}.`;
+    case "set-to-merge":
+      return `${draft} is set to merge.`;
+    default:
+      return `${draft} is open.`;
+  }
+}
+
+/** One place's words: its title and what choosing it means. */
+function placeWords(
+  row: Places["rows"][number],
+  why: Places["why"],
+): { readonly title: string; readonly line: string } {
+  switch (row.kind) {
+    case "into":
+      return {
+        title: `Add to #${row.number}`,
+        line:
+          why === "set-to-merge"
+            ? "Add to it and accept again · it merges only after your Accept"
+            : "One Draft · you review and accept them together",
+      };
+    case "waiting":
+      return {
+        title: `Its own Draft on top of #${row.number}`,
+        line: `Accept #${row.number} first · it can start once you do`,
+      };
+    case "on":
+      return {
+        title: `Its own Draft on top of #${row.number}`,
+        line: `Built on #${row.number}'s accepted version · each is accepted on its own`,
+      };
+    case "main":
+      return {
+        title: why === "set-to-merge" ? "Its own Draft" : "From main",
+        line:
+          row.without === undefined
+            ? "A Draft of its own from main"
+            : `From main · it will not show #${row.without}'s work`,
+      };
+  }
+}
+
+/** A Draft a place stood on that left while other places stay: one quiet line under them. */
+function placeLeftWords({ rows, gone }: Places): string | undefined {
+  if (rows.every((row) => row.kind === "main") || gone.length === 0) return undefined;
+  return gone
+    .map(({ number, merged }) =>
+      merged ? `#${number} has merged, so main has it.` : `#${number} is no longer open.`,
+    )
+    .join(" ");
+}
+
 /** An offered change that left while other choices stay: one quiet line under them. */
 function leftWords({ rows, gone }: Choices): string | undefined {
   if (rows.length === 0 || gone.length === 0) return undefined;
@@ -140,7 +216,7 @@ export function StartAsk({
   readonly failure?: string | undefined;
   readonly onAnswer?: ((answer: StartAnswer) => void) | undefined;
 }) {
-  const { rows, reason, mainSuggested, work } = choices;
+  const { rows, reason, mainSuggested, work, places } = choices;
   const single = rows.length === 1;
   const answered =
     standing.kind === "answered" ? startAskAnswered(ask, standing.answer) : undefined;
@@ -152,7 +228,14 @@ export function StartAsk({
         : {
             kind: "done",
             told: null,
-            words: answered.kind === "main" ? "Start from main" : `Build on "${answered.title}"`,
+            words:
+              answered.kind === "main"
+                ? "Start from main"
+                : answered.kind === "into"
+                  ? `Added to #${answered.number}`
+                  : answered.kind === "on"
+                    ? `Its own Draft on top of #${answered.number}`
+                    : `Build on "${answered.title}"`,
           }
       : standing.kind === "closed"
         ? { kind: "replaced", words: "The question closed without an answer" }
@@ -174,17 +257,46 @@ export function StartAsk({
       footer={state.kind === "waiting" ? null : <AskFooter state={state} />}
       kind="start"
       label="Starting point"
-      line={situation(choices)}
-      note={leftWords(choices)}
+      line={places === undefined ? situation(choices) : placeSituation(places)}
+      note={places === undefined ? leftWords(choices) : placeLeftWords(places)}
       state={state.kind}
       title={
-        work === undefined
-          ? `Where should ${mateName} start the new work?`
-          : `Where should "${work}" start?`
+        places === undefined
+          ? work === undefined
+            ? `Where should ${mateName} start the new work?`
+            : `Where should "${work}" start?`
+          : work === undefined
+            ? `Where should ${mateName} put the new work?`
+            : `Where should "${work}" go?`
       }
       where={null}
     >
-      {standing.kind !== "open" ? null : (
+      {standing.kind !== "open" ? null : places !== undefined ? (
+        <>
+          <ul className="grid min-w-0 gap-1.5">
+            {places.rows.map((row) => {
+              const { title, line } = placeWords(row, places.why);
+              return (
+                <Choice
+                  answer={row.kind === "waiting" ? undefined : row.answer}
+                  key={`${row.kind}:${row.kind === "main" ? 0 : row.number}`}
+                  line={line}
+                  onAnswer={onAnswer}
+                  sending={sending}
+                  suggested={false}
+                  title={title}
+                  waiting={row.kind === "waiting"}
+                />
+              );
+            })}
+          </ul>
+          {failure === undefined ? null : (
+            <Text role="status" render={<p />} variant="note">
+              {failure}
+            </Text>
+          )}
+        </>
+      ) : (
         <>
           <ul className="grid min-w-0 gap-1.5">
             {rows.map((row) => (

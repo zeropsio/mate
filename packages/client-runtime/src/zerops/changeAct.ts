@@ -194,16 +194,20 @@ export function baseRepairWords(
         label: `Ask ${mate} to keep its work`,
         prompt: `Start ${change} from main and keep the work it contains from ${related}.`,
       };
-    case "take-out-base-work":
     case "take-out-held-work":
+      return {
+        label: `Rebuild without ${related}`,
+        prompt: `Start ${change} again from main without the work from ${related}.`,
+      };
+    case "take-out-base-work":
       return {
         label: `Ask ${mate} to take it out`,
         prompt: `Take the work from ${related} out of ${change}.`,
       };
-    case "build-on-held-work":
+    case "keep-held-work":
       return {
-        label: `Ask ${mate} to build on ${related}`,
-        prompt: `Build ${change} on the accepted version of ${related} as its base.`,
+        label: "Keep it as one Draft",
+        prompt: `Keep ${change} as one Draft with ${related}: declare that it combines ${related} (describe-change combine), so the two are reviewed and accepted together.`,
       };
     case "bring-base-in":
       return {

@@ -38,7 +38,8 @@ const unnamed = {
   reason: "nothing-in-common",
 } as const satisfies StartAskValue;
 
-type Current = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion">;
+type Current = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion"> &
+  Partial<Pick<HqNavigationChange, "title" | "startPlace">>;
 const current = (candidate: typeof layout): Current => ({
   number: candidate.number,
   state: "open",
@@ -61,7 +62,52 @@ const newer: Current = {
 };
 const merged: Current = { number: layout.number, state: "merged" };
 
+/** zcp with capability "place": the places HQ admits for new work, in zcp's order. */
+const needs = {
+  ...one,
+  why: "needs",
+  places: [
+    { place: "into", change: 42 },
+    { place: "on", change: 42, version: 3 },
+    { place: "main", without: 42 },
+  ],
+} as const satisfies StartAskValue;
+/** #42 has unaccepted work on top of version 3: a Draft on it waits for the Accept. */
+const needsFirst = {
+  ...needs,
+  places: [
+    { place: "into", change: 42 },
+    { place: "on", change: 42 },
+    { place: "main", without: 42 },
+  ],
+} as const satisfies StartAskValue;
+const setToMerge = {
+  ...one,
+  why: "set-to-merge",
+  places: [
+    { place: "into", change: 42 },
+    { place: "main", without: 42 },
+  ],
+} as const satisfies StartAskValue;
+const sameFiles = {
+  ...one,
+  why: "same-files",
+  places: [
+    { place: "into", change: 42 },
+    { place: "on", change: 42, version: 3 },
+    { place: "main" },
+  ],
+} as const satisfies StartAskValue;
+const firstOpen: Current = { ...current(layout), title: "Layout", startPlace: "accept_first" };
+const nowAccepted: Current = { ...newer, title: "Layout and spacing", startPlace: "accepted" };
+
 export const startAskFixtures = {
+  "P-needs": { ask: needs, changes: [{ ...current(layout), startPlace: "accepted" } as Current] },
+  "P-accept-first": { ask: needsFirst, changes: [firstOpen] },
+  "P-accepted-since": { ask: needsFirst, changes: [nowAccepted] },
+  "P-set-to-merge": { ask: setToMerge, changes: [current(layout)] },
+  "P-same-files": { ask: sameFiles, changes: [current(layout)] },
+  "P-merged": { ask: needs, changes: [merged] },
   "Q-one": { ask: one, changes: [current(layout)] },
   "Q-several": { ask: several, changes: [current(reports), current(layout)] },
   "Q-unnamed": { ask: unnamed, changes: [current(layout)] },

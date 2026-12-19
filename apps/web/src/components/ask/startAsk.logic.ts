@@ -2,7 +2,12 @@ import {
   START_ASK_ACTIVITY_KIND,
   type StartAskActivityPayload,
 } from "@t3tools/client-runtime/data";
-import { startCandidateStanding } from "@t3tools/client-runtime/zerops";
+import {
+  startCandidateStanding,
+  startPlaceAnswered,
+  startPlaceRows,
+  type StartPlaceChange,
+} from "@t3tools/client-runtime/zerops";
 import {
   startAnswerChange,
   startChangeAnswer,
@@ -11,9 +16,8 @@ import {
   type StartAskValue,
   type TurnId,
 } from "@t3tools/contracts";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
-type CurrentChange = Pick<HqNavigationChange, "number" | "state" | "acceptedVersion">;
+type CurrentChange = StartPlaceChange;
 type Reason = NonNullable<StartAskValue["reason"]>;
 
 /** A change the Mate may build on: one zcp offered, at the accepted version HQ shows now. */
@@ -79,15 +83,33 @@ export function startAskRows(
   // The reason was the Mate's for its pick: it says nothing once that pick is no choice.
   const reason: Reason | undefined =
     mainSuggested || rows.some((row) => row.suggested) ? ask.reason : undefined;
-  const answers: ReadonlyArray<StartAnswer> = [...rows.map((row) => row.answer), "main"];
-  return { rows, gone, mainSuggested, reason, answers, work: ask.work };
+  const placed = ask.places === undefined ? undefined : startPlaceRows(ask.places, changes);
+  const answers: ReadonlyArray<StartAnswer> = placed?.answers ?? [
+    ...rows.map((row) => row.answer),
+    "main",
+  ];
+  return {
+    rows,
+    gone,
+    mainSuggested,
+    reason,
+    answers,
+    work: ask.work,
+    places: placed === undefined ? undefined : { ...placed, why: ask.why },
+  };
 }
 
 /** What a settled start question was answered with, by the choices zcp offered. */
 export function startAskAnswered(
   ask: StartAskValue,
   answer: string,
-): { readonly kind: "main" } | { readonly kind: "change"; readonly title: string } | undefined {
+):
+  | { readonly kind: "main" }
+  | { readonly kind: "change"; readonly title: string }
+  | { readonly kind: "into"; readonly number: number }
+  | { readonly kind: "on"; readonly number: number }
+  | undefined {
+  if (ask.places !== undefined) return startPlaceAnswered(ask.places, answer);
   if (answer === "main") return { kind: "main" };
   const change = startAnswerChange(answer);
   const candidate =

@@ -228,6 +228,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Where zcp may put new work (its start ask's places) as HQ's changes stand now: the start
+    // card draws these rows and the settled card's words, and decides no place of its own.
+    concept: "start places",
+    owner: [`${RUNTIME}/startPlaces.ts`],
+    answer: [
+      "startPlaceRows",
+      "startPlaceAnswered",
+      "StartPlaceRow",
+      "StartPlaceGone",
+      "StartPlaceChange",
+    ],
+    derive: [],
+  },
+  {
     // Whether a person's MCP proposal card is finished for one agent: the card's sign-in step and
     // the Mate's note to the conversation that proposed it read this one answer.
     concept: "a finished MCP card",

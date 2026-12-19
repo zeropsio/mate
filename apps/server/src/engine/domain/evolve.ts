@@ -610,7 +610,15 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               : {}),
             ...(event.ask.kind === "mirror" ? { mirror: { repo: event.ask.repo } } : {}),
             ...(event.ask.kind === "start"
-              ? { start: { id: event.ask.start.id, candidates: event.ask.start.candidates } }
+              ? {
+                  start: {
+                    id: event.ask.start.id,
+                    candidates: event.ask.start.candidates,
+                    ...(event.ask.start.places === undefined
+                      ? {}
+                      : { places: event.ask.start.places }),
+                  },
+                }
               : {}),
             ...(event.ask.kind === "board" ? { board: { title: event.ask.title } } : {}),
             ...(event.ask.kind === "board-plan"

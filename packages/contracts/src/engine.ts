@@ -1050,9 +1050,40 @@ export const StartAskValue = Schema.Struct({
   ),
   likely: Schema.optionalKey(Schema.Union([Schema.Literal("main"), PositiveInt])),
   reason: Schema.optionalKey(Schema.Literals(["same-files", "nothing-in-common"])),
+  /**
+   * Why zcp asks where the work goes (zcp spec-mate, placement): it needs an open Draft's code, it
+   * touches an open Draft's files, or it would grow a Draft set to merge. Absent from a zcp
+   * without the `place` capability, which offers only `candidates`.
+   */
+  why: Schema.optionalKey(Schema.Literals(["needs", "same-files", "set-to-merge"])),
+  /**
+   * The places zcp admits, in its order, which the card offers instead of `candidates`: into Draft
+   * `change`, a Draft of its own on `change`'s Accepted `version` (without one: once a person
+   * Accepts its current revision), or from main, `without` naming the Draft it will not show.
+   */
+  places: Schema.optionalKey(
+    Schema.Array(
+      Schema.Union([
+        Schema.Struct({ place: Schema.Literal("into"), change: PositiveInt }),
+        Schema.Struct({
+          place: Schema.Literal("on"),
+          change: PositiveInt,
+          version: Schema.optionalKey(PositiveInt),
+        }),
+        Schema.Struct({ place: Schema.Literal("main"), without: Schema.optionalKey(PositiveInt) }),
+      ]),
+    ),
+  ),
 });
 export type StartAskValue = typeof StartAskValue.Type;
-export type StartAnswer = "main" | `change:${number}@${number}`;
+export type StartPlace = NonNullable<StartAskValue["places"]>[number];
+export type StartAnswer = "main" | `change:${number}@${number}` | `into:${number}`;
+
+/** The Draft an "Add to" answer names; none for any other words. */
+export const startAnswerInto = (answer: string): number | undefined => {
+  const match = /^into:([1-9]\d*)$/u.exec(answer);
+  return match === null ? undefined : Number(match[1]);
+};
 
 export const startChangeAnswer = ({
   number,

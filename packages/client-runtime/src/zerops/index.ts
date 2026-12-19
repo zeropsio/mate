@@ -207,6 +207,13 @@ export {
   type MateStartQuestion,
 } from "./mateNextStep.ts";
 export {
+  startPlaceAnswered,
+  startPlaceRows,
+  type StartPlaceChange,
+  type StartPlaceGone,
+  type StartPlaceRow,
+} from "./startPlaces.ts";
+export {
   chatDraftlessWork,
   draftOfCopy,
   type MateWorkCopy,

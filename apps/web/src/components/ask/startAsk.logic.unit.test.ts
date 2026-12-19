@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { startAskFixtures } from "~/design/startAsk.fixtures";
-import { startAskResponse, startAskRows } from "./startAsk.logic";
+import { startAskAnswered, startAskResponse, startAskRows } from "./startAsk.logic";
 
 const one = startAskFixtures["Q-one"];
 const several = startAskFixtures["Q-several"];
@@ -94,4 +94,43 @@ it("AK11: A start choice answers its existing request with the single value of t
     { [one.ask.id]: "change:42@4" },
     { [one.ask.id]: "main" },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/startPlaces.ts | : now.startPlace === "accepted"; → : now.startPlace !== "accept_first";
+it("AK-PLACES: A placement card offers zcp's places in zcp's order, a Draft of its own on a change at the Accepted version HQ shows now, and waits on that change while HQ says it must be Accepted first or holds several repositories; breaks: a person presses a Draft on work nobody accepted, or a Draft accepted since zcp asked is offered at the old version", () => {
+  const kinds = (key: keyof typeof startAskFixtures) => {
+    const { ask, changes } = startAskFixtures[key];
+    const places = startAskRows(ask, changes).places;
+    return places?.rows.map((row) => (row.kind === "waiting" ? `waits:${row.number}` : row.answer));
+  };
+  expect(kinds("P-needs")).toEqual(["into:42", "change:42@3", "main"]);
+  expect(kinds("P-accept-first")).toEqual(["into:42", "waits:42", "main"]);
+  expect(kinds("P-accepted-since")).toEqual(["into:42", "change:42@4", "main"]);
+  expect(kinds("P-set-to-merge")).toEqual(["into:42", "main"]);
+  const several = startAskFixtures["P-accept-first"];
+  const multi = startAskRows(several.ask, [
+    { ...several.changes[0]!, startPlace: "multi_repository" },
+  ]);
+  expect(multi.places?.answers).toEqual(["into:42", "main"]);
+  expect(kinds("Q-one")).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/startPlaces.ts | if (current !== undefined && (now === undefined || !isActiveChange(now.state))) { → if (current !== undefined && now === undefined) {
+it("AK-PLACE-GONE: A placement on a Draft that merged or closed since zcp asked is no choice, and the card says it left; before HQ is read the places stand as zcp named them; breaks: a person adds new work to a Draft that already merged", () => {
+  const { ask, changes } = startAskFixtures["P-merged"];
+  const merged = startAskRows(ask, changes).places;
+  expect(merged?.answers).toEqual(["main"]);
+  expect(merged?.gone).toEqual([{ number: 42, merged: true }]);
+  const unread = startAskRows(ask, undefined).places;
+  expect(unread?.answers).toEqual(["into:42", "change:42@3", "main"]);
+  expect(unread?.gone).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/startPlaces.ts | ? { kind: "into", number: into } → ? { kind: "on", number: into }
+it("AK-PLACE-DONE: A settled placement card names the place its answer took, by the places zcp offered; breaks: a card added to #42 reads as a Draft of its own", () => {
+  const { ask } = startAskFixtures["P-needs"];
+  expect(startAskAnswered(ask, "into:42")).toEqual({ kind: "into", number: 42 });
+  expect(startAskAnswered(ask, "change:42@4")).toEqual({ kind: "on", number: 42 });
+  expect(startAskAnswered(ask, "main")).toEqual({ kind: "main" });
+  expect(startAskAnswered(ask, "into:39")).toBeUndefined();
 });

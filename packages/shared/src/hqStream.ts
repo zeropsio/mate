@@ -757,6 +757,12 @@ export const HqNavigationJobsSummary = Schema.Struct({
 const NavigationChangeRecord = Schema.Struct({
   ...HqChangeLifecycleFields,
   acceptedVersion: Schema.optionalKey(HqVersionSummary),
+  /**
+   * What new work may stand on, on an open change (spec/mate-link.md, startPlace): its latest
+   * Accepted version (`accepted`), nothing until a person Accepts its current revision
+   * (`accept_first`), or nothing as it holds several repositories. Absent from an HQ before it.
+   */
+  startPlace: Schema.optionalKey(Schema.Literals(["accepted", "accept_first", "multi_repository"])),
   number: HqChange.from.fields.number,
   /**
    * Each repository the change touches, in its merge order: whether the selected visible revision

@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import {
   ProviderUserInputAnswers,
   startAnswerChange,
+  startAnswerInto,
   wakeId as deriveWakeId,
 } from "@t3tools/contracts";
 import { HqRemoteUrl } from "@t3tools/shared/hqChanges";
@@ -362,6 +363,32 @@ const answerOnCard = (
 
 const isUserInputAnswers = Schema.is(ProviderUserInputAnswers);
 
+/**
+ * Whether an answer names a place zcp offered: with places, one of them (a Draft of its own on a
+ * change at any version, HQ may have accepted a newer one, and zcp checks the version on the
+ * acquire that follows); without them, main or a listed change.
+ */
+const startChoiceOffered = (start: NonNullable<OpenRequest["start"]>, choice: string): boolean => {
+  const change = startAnswerChange(choice);
+  const into = startAnswerInto(choice);
+  if (start.places === undefined)
+    return (
+      choice === "main" ||
+      (change !== undefined &&
+        start.candidates.some((candidate) => candidate.number === change.number))
+    );
+  return start.places.some((place) => {
+    switch (place.place) {
+      case "main":
+        return choice === "main";
+      case "into":
+        return into === place.change;
+      case "on":
+        return change?.number === place.change;
+    }
+  });
+};
+
 export const answerStart = (
   b: StepBuilder,
   request: OpenRequest,
@@ -376,17 +403,8 @@ export const answerStart = (
   if (start === undefined || !isUserInputAnswers(answers) || Object.keys(answers).length !== 1)
     throw new Rejected("not-answerable");
   const choice = answers[start.id];
-  // An offered change at the accepted version the person saw when pressing: HQ may have accepted a
-  // newer one since zcp listed it, and zcp checks the version on the acquire that follows.
-  const change = typeof choice === "string" ? startAnswerChange(choice) : undefined;
-  if (
-    typeof choice !== "string" ||
-    (choice !== "main" &&
-      (change === undefined ||
-        !start.candidates.some((candidate) => candidate.number === change.number)))
-  ) {
+  if (typeof choice !== "string" || !startChoiceOffered(start, choice))
     throw new Rejected("not-answerable");
-  }
   answerOnCard(b, request, {
     declined: false,
     summary: choice,

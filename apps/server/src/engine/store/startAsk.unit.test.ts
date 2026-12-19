@@ -158,7 +158,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | !start.candidates.some((candidate) => candidate.number === change.number))) → !start.candidates.some((candidate) => candidate.version === change.version)))
+// witness: apps/server/src/engine/domain/decide.asks.ts | start.candidates.some((candidate) => candidate.number === change.number) → start.candidates.some((candidate) => candidate.version === change.version)
 it.effect(
   "ES15: A starting choice takes main or an offered change at whichever accepted version the answer names, and refuses any other change or words. Breaks: a person cannot build on a change accepted again since zcp listed it, or the Mate starts from a change it was never offered.",
   () =>
@@ -182,6 +182,45 @@ it.effect(
       expect(taken.last?.result._tag).toBe("Accepted");
       expect(yield* readRequests).toMatchObject([
         { id, state: "answered", answer: { summary: choice } },
+      ]);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | return into === place.change; → return into !== undefined;
+it.effect(
+  "ES-PLACE: A placement ask takes only a place zcp offered: adding to the Draft it names, a Draft of its own on the change it names at any accepted version, and main only where offered; breaks: the Mate adds new work to a Draft nobody chose, or starts it from main where zcp said main would leave out the work it needs",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const placed = {
+        requested: {
+          start: {
+            ...start,
+            why: "set-to-merge",
+            places: [
+              { place: "into", change: 12 },
+              { place: "on", change: 12 },
+            ],
+          },
+        },
+      };
+      let state = (yield* drive(store, initialState(conversation), [
+        ...starting,
+        ...leaseCalls(placed),
+        ended(),
+      ])).state;
+      for (const refused of ["into:13", "main", "change:13@3", "into:12x"]) {
+        const step = yield* drive(store, state, [answer(refused, `device-${refused}`)]);
+        expect(step.last?.result, refused).toMatchObject({
+          _tag: "Rejected",
+          rejection: { reason: "not-answerable" },
+        });
+        state = step.state;
+      }
+      const taken = yield* drive(store, state, [answer("into:12", "device-into")]);
+      expect(taken.last?.result._tag).toBe("Accepted");
+      expect(yield* readRequests).toMatchObject([
+        { id, state: "answered", answer: { summary: "into:12" } },
       ]);
     }).pipe(Effect.provide(engine)),
 );

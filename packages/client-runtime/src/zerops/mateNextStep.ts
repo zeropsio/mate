@@ -567,7 +567,7 @@ function standingSheetWords(
           const heldBy = heldAuthor == null ? undefined : reader.person(heldAuthor);
           return {
             title,
-            detail: `${label} contains ${heldBy === undefined ? held : `${heldBy}'s ${held}`} · It was not started from it`,
+            detail: `${label} contains ${heldBy === undefined ? held : `${heldBy}'s ${held}`}, not started from it`,
           };
         }
         default:
