@@ -13,7 +13,7 @@ const offer = (subjects?: ReadonlyArray<string>) => ({
 });
 
 // witness: packages/client-runtime/src/data/projections/projectFlow.ts |   return { ...offer, summary: { ...offer.summary, subjects: titles.subjects, more: titles.more } }; → return offer;
-it("PF-TITLES: The titles a release offer carries are navigation's own before wire 10 and the application's detail's from it, none while the detail is unread; breaks: the place page's Work lists no titles once HQ moves them off the first frame", () => {
+it("PJ-FLOWTITLES: The titles a release offer carries are navigation's own before wire 10 and the application's detail's from it, none while the detail is unread; breaks: the place page's Work lists no titles once HQ moves them off the first frame", () => {
   const titles = { subjects: ["Add a map", "Fix the footer"], more: 0 };
   expect([
     withDetailTitles(offer(), titles)?.summary.subjects,
