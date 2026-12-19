@@ -246,9 +246,12 @@ export class MateEpochPersistenceError extends Schema.TaggedError<MateEpochPersi
 }
 
 /**
- * This start's epoch: the one saved at `path` plus one (1 when none is), saved atomically before it
- * is used. A saved value that is no positive whole number is refused, never counted from 0 again: a
- * count that went back would let an older run's values order after this one's.
+ * This start's epoch: the one saved at `path` plus one, saved atomically before it is used. With none
+ * saved (a first start, or a disk lost and started fresh or restored from a backup, which carries no
+ * epoch) it counts on from the clock's milliseconds, so it orders after every start the lost disk
+ * counted: HQ keeps the highest epoch it saw and drops a lower one's attention and health. A saved
+ * value that is no positive whole number is refused, never counted from 0 again: a count that went
+ * back would let an older run's values order after this one's.
  */
 export const nextMateEpoch = (path: string) =>
   Effect.gen(function* () {
@@ -256,7 +259,7 @@ export const nextMateEpoch = (path: string) =>
     const saved = (yield* fs.exists(path)) ? (yield* fs.readFileString(path)).trim() : null;
     if (saved !== null && !/^[1-9][0-9]*$/u.test(saved))
       return yield* Effect.fail(`no epoch in "${saved}"`);
-    const epoch = saved === null ? 1 : Number(saved) + 1;
+    const epoch = saved === null ? Math.max(1, yield* Clock.currentTimeMillis) : Number(saved) + 1;
     if (!Number.isSafeInteger(epoch)) return yield* Effect.fail(`no epoch after ${saved}`);
     yield* writeFileStringAtomically({ filePath: path, contents: `${epoch}\n` });
     return epoch;

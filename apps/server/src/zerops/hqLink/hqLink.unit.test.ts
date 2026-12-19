@@ -1668,6 +1668,29 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/zerops/ZeropsMateAttention.ts | saved === null ? Math.max(1, yield* Clock.currentTimeMillis) : Number(saved) + 1; → saved === null ? 1 : Number(saved) + 1;
+it.effect(
+  "HL-EPOCHCLOCK: A start with no epoch saved, a lost disk's started fresh or restored from a backup, counts on from the clock, past every start the lost disk counted, so HQ takes its attention again; breaks: after a lost disk HQ keeps the old run's attention, a Mate shown working that is idle",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const path = `${dir}/mate-epoch`;
+        yield* fs.writeFileString(path, "41\n");
+        const before = yield* nextMateEpoch(path);
+        yield* fs.remove(path);
+        yield* TestClock.adjust(Duration.millis(1_797_638_000_000));
+        const fresh = yield* nextMateEpoch(path);
+        const next = yield* nextMateEpoch(path);
+        assert.deepStrictEqual(
+          { before, fresh, next },
+          { before: 42, fresh: 1_797_638_000_000, next: 1_797_638_000_001 },
+        );
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | operator === undefined ? undefined : offered("operator", encodeOperator(operator)); → operator === undefined ? undefined : offered("operator", "{}");
 it.effect(
   "HL17: What only HQ's operator reads goes up beside the overview as the operator value, whole at a new version when it changed, a stand-up no longer failed included, and in no frame when it did not; breaks: HQ keeps showing a stand-up failure that was run again and stood, or each look sends the same value again",
