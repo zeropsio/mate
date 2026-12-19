@@ -82,8 +82,9 @@ function TryAgainButton({
         setTrying(true);
         void onRetry().finally(() => setTrying(false));
       }}
+      className="w-full"
       size="sm"
-      variant="ghost"
+      variant="secondary"
     >
       {trying ? "Trying…" : "Try again"}
     </Button>
@@ -121,8 +122,14 @@ export function OpenCodeAgentKeys({
           (unreached !== null ? (
             <TryAgainButton disabled={disabled} onRetry={() => retryModelList(unreached)} />
           ) : (
-            <Button disabled={disabled} onClick={() => setManaging(true)} size="sm" variant="ghost">
-              Add a key…
+            <Button
+              className="w-full"
+              disabled={disabled}
+              onClick={() => setManaging(true)}
+              size="sm"
+              variant="secondary"
+            >
+              Add a key
             </Button>
           ))
         }

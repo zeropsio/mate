@@ -179,6 +179,8 @@ export function ZeropsAgentAuthCard({
             ))}
           </Fragment>
         ))}
+      {children}
+      {/* The door to the agents not signed in goes last, after every agent row. */}
       {folded.length === 0 ? null : (
         <Row
           meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
@@ -189,7 +191,6 @@ export function ZeropsAgentAuthCard({
           title={`Sign in another agent (${String(folded.length)})`}
         />
       )}
-      {children}
       {addingLogin !== null && actions?.addLogin !== undefined && (
         <AddLoginDialog
           agentId={addingLogin}
