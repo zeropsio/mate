@@ -161,6 +161,7 @@ import { useConversationToolsStore } from "../conversationToolsStore";
 import { conversationPanel, panelAvailability, panelDraws } from "./zerops/panelDoors.logic";
 import { ConversationReachContext } from "./chat/conversationWatch";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
+import { PICTURE_NOT_READY } from "../lib/composerFiles";
 import { RightPanelBoundary } from "./RightPanelBoundary";
 import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
@@ -5618,6 +5619,7 @@ function ConversationView(props: ChatViewProps) {
         description: "Drop the files themselves instead.",
       });
     },
+    pictureNotReady: () => setThreadError(activeThreadId, PICTURE_NOT_READY),
   });
   const externalComposerDrawerAttached =
     composerBannerItems.length > 0 ||

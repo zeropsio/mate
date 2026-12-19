@@ -166,6 +166,13 @@ export function restoreFilePlaces<A extends { readonly id: string }>(
 const MAX_FILE_MEGABYTES = PROVIDER_SEND_TURN_MAX_FILE_BYTES / (1024 * 1024);
 
 /**
+ * A Mac's Universal Clipboard offers a photo from the phone before its bytes arrive: the browser
+ * hands a paste an image with no file yet or an empty one, and a drop an image with no file yet. A
+ * moment later the same paste or drop brings the photo.
+ */
+export const PICTURE_NOT_READY = "A picture hasn't finished copying. Try again in a moment.";
+
+/**
  * Where something pasted or dropped goes: a picture Claude can look at goes
  * to the pictures, anything else that can be sent as a file to the files.
  */

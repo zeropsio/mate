@@ -133,7 +133,11 @@ import {
   type ComposerTaskStep,
   type ComposerTasksProgress,
 } from "./ComposerTasksBadge";
-import { type ComposerFileAttachment, composerAttachmentRoute } from "../../lib/composerFiles";
+import {
+  type ComposerFileAttachment,
+  composerAttachmentRoute,
+  PICTURE_NOT_READY,
+} from "../../lib/composerFiles";
 import {
   attachmentUploadKeys,
   retryFailedAttachmentUploads,
@@ -149,7 +153,7 @@ import type { ComposerFileView } from "./ComposerFile";
 import { useComposerFiles } from "./useComposerFiles";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isComposerStashKey } from "./composerStashKey";
-import { composerPaste } from "./composerPaste";
+import { composerPaste, pastedPictureNotReady } from "./composerPaste";
 import { getTerminalFocusOwner } from "../../lib/terminalFocus";
 import { resolveShortcutCommand } from "../../keybindings";
 import {
@@ -2862,6 +2866,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   };
 
   const onComposerPaste = (event: React.ClipboardEvent<HTMLElement>) => {
+    if (pastedPictureNotReady(event.clipboardData)) {
+      event.preventDefault();
+      setThreadError(activeThreadId, PICTURE_NOT_READY);
+      return;
+    }
     const files = Array.from(event.clipboardData.files);
     if (files.length === 0) return;
     const paste = composerPaste({

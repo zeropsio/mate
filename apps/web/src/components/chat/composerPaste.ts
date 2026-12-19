@@ -1,3 +1,21 @@
+import { hasPictureNotReady } from "./workspaceFileDrop";
+
+/**
+ * Whether a paste holds only a picture that has not arrived yet (`PICTURE_NOT_READY`): nothing but
+ * files, each an empty image, or an image with no file at all. Text or a link beside it pastes as
+ * usual.
+ */
+export function pastedPictureNotReady(clipboard: {
+  readonly types: ReadonlyArray<string>;
+  readonly files: Iterable<Pick<File, "size" | "type">>;
+  readonly items?: Parameters<typeof hasPictureNotReady>[0];
+}): boolean {
+  if (clipboard.types.some((type) => type !== "Files")) return false;
+  const files = Array.from(clipboard.files);
+  if (files.length === 0) return hasPictureNotReady(clipboard.items);
+  return files.every((file) => file.size === 0 && file.type.startsWith("image/"));
+}
+
 /**
  * What a paste that carries files brings into the composer: the files it attaches, and whether
  * its text pastes as text.

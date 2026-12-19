@@ -2,11 +2,11 @@ export interface WorkspaceFileDragEvent {
   readonly dataTransfer: {
     readonly types: ReadonlyArray<string>;
     readonly files: Iterable<File>;
-    readonly items?: Iterable<{
-      readonly kind: string;
-      getAsFile(): File | null;
-      webkitGetAsEntry(): { readonly isDirectory: boolean } | null;
-    }>;
+    readonly items?: Iterable<
+      TransferredItem & {
+        webkitGetAsEntry(): { readonly isDirectory: boolean } | null;
+      }
+    >;
     dropEffect: string;
   };
   readonly relatedTarget: EventTarget | null;
@@ -16,10 +16,29 @@ export interface WorkspaceFileDragEvent {
   preventDefault(): void;
 }
 
+interface TransferredItem {
+  readonly kind: string;
+  readonly type: string;
+  getAsFile(): File | null;
+}
+
 export interface WorkspaceFileDropHost {
   setDragActive(active: boolean): void;
   addFiles(files: File[]): void;
   addFolders(folders: File[]): void;
+  /** A picture came with no file yet (`PICTURE_NOT_READY`). */
+  pictureNotReady(): void;
+}
+
+/** Whether a pasted or dropped picture has no file yet (`PICTURE_NOT_READY`). */
+export function hasPictureNotReady(items: Iterable<TransferredItem> | undefined): boolean {
+  if (items === undefined) return false;
+  for (const item of items) {
+    if (item.kind === "file" && item.type.startsWith("image/") && item.getAsFile() === null) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function isFileDrag(event: WorkspaceFileDragEvent): boolean {
@@ -76,6 +95,7 @@ export function makeWorkspaceFileDropHandlers(host: WorkspaceFileDropHost) {
       if (!isFileDrag(event)) return;
       event.preventDefault();
       host.setDragActive(false);
+      if (hasPictureNotReady(event.dataTransfer.items)) host.pictureNotReady();
       const { files, folders } = splitDroppedItems(event.dataTransfer);
       if (files.length > 0) host.addFiles(files);
       if (folders.length > 0) host.addFolders(folders);
