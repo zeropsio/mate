@@ -3,6 +3,7 @@ import { ConversationId, RunId, SessionId } from "@t3tools/contracts";
 
 import { initialState, type ConversationState } from "./domain/state.ts";
 import { engineStateBlockers, restartClosesSession } from "./updateIdle.ts";
+import { fired, play, r, running, send, signal, T0 } from "./testing/scene.ts";
 
 const thread = "crew-main-mira-1/s/1";
 /** A crewmate conversation of a crew removed long ago, as a Mate's drain found it: archived, on a
@@ -42,4 +43,18 @@ it("BOOT-RESUMEHELD: Only a native session open now, the engine's or the provide
     runs: { r1: { end: null, state: "running", admittedAt: 1, startedAt: 2, waitingOn: null } },
   } as const;
   expect(engineStateBlockers(running)).toContain("active run");
+});
+
+// witness: apps/server/src/engine/updateIdle.ts |       state.archived || →       false ||
+it("BOOT-ARCHIVEHELD: A message held in an archived conversation holds no update of its Mate, since a restore admits it after the restart as before; breaks: one archived chat keeps its Mate from every release", () => {
+  const reset = T0 + 60 * 60_000;
+  const held = play([
+    ...running,
+    signal({ kind: "usage-limit", resetsAt: reset }),
+    send("still there?"),
+    { _tag: "Archive" },
+    fired("usage-resume", r(1), reset),
+  ]).state;
+  expect(held.queue).toEqual([r(2)]);
+  expect(engineStateBlockers(held)).toEqual([]);
 });

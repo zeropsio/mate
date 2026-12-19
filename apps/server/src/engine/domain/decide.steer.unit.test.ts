@@ -109,8 +109,15 @@ it("ED101: Steer is refused where the driver cannot steer, with pictures where t
   refused(
     play([
       ...runningWithSteer,
+      turnEnded,
       { _tag: "Archive" },
-      { _tag: "Steer", runId: r(1), text: "faster" },
+      signal({
+        kind: "turn-started",
+        turn: "own-1" as TurnHandle,
+        origin: "self",
+        providerTurnId: "p9",
+      }),
+      { _tag: "Steer", runId: r(2), text: "faster" },
     ]),
     "archived",
   );

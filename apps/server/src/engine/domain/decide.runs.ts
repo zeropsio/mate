@@ -140,6 +140,15 @@ export const queueRun = (
 export const isAutoCompaction = (run: RunRecord): boolean =>
   run.trigger.kind === "wake" && run.trigger.cause === "compaction";
 
+/**
+ * A run is at work for the person: the active run, unless it is the engine's own compaction after
+ * a turn that the agent has not taken up, which no card draws and which ends on its own.
+ */
+export const runAtWork = (state: ConversationState): boolean => {
+  const run = activeRun(state);
+  return run !== undefined && !(run.maintenance && isAutoCompaction(run));
+};
+
 /** What the agent, or a helper of its, does in a turn: words, thoughts, calls, work, asks. */
 const AGENT_WORK: ReadonlySet<ItemBody["kind"]> = new Set([
   "note",
@@ -167,13 +176,15 @@ export const takeUpCompaction = (
 };
 
 /**
- * Admits the oldest queued run when nothing is active and no usage limit holds the queue; with
- * nothing to admit, an open session starts its idle time, and the agent's own turn on finished
- * work still due is waited for (a wait already armed keeps its time).
+ * Admits the oldest queued run when nothing is active, the conversation is not archived and no
+ * usage limit or crew holds the queue; with nothing to admit, an open session starts its idle
+ * time, and the agent's own turn on finished work still due is waited for (a wait already armed
+ * keeps its time).
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
-  const head = paused(b) || b.state.heldBy !== null ? undefined : b.state.queue[0];
+  const held = paused(b) || b.state.heldBy !== null || b.state.archived;
+  const head = held ? undefined : b.state.queue[0];
   if (head === undefined) {
     releaseLostWork(b);
     endStaleTools(b);

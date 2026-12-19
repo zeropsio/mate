@@ -58,13 +58,22 @@ it("ED46: A restart does not continue a run when a newer person message waits, a
       ],
       reason: "a maintenance turn",
     },
-    { given: [...running, { _tag: "Archive" as const }], reason: "archived" },
   ];
   for (const { given, reason } of rows) {
     const scene = play([...given, recovered()]);
     expect(scene.state.runs[r(1)]?.end).toMatchObject({ notContinued: reason });
     expect(scene.events.some((e) => e._tag === "WakeArmed")).toBe(false);
   }
+  // Archived at rest, the agent's own turn is the run a restart cuts there.
+  const archivedOwnTurn = play([
+    ...running,
+    turnEnded,
+    { _tag: "Archive" },
+    signal({ kind: "turn-started", turn: "own-1" as never, origin: "self", providerTurnId: "p9" }),
+    recovered(),
+  ]);
+  expect(archivedOwnTurn.state.runs[r(2)]?.end).toMatchObject({ notContinued: "archived" });
+  expect(archivedOwnTurn.events.some((e) => e._tag === "WakeArmed")).toBe(false);
   expect(
     play([...running, recovered(), send("I'm back"), fired("restart-continuation", r(1), T0)]).state
       .runs[r(1)]?.end,

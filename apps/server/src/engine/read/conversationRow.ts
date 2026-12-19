@@ -205,7 +205,8 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
   if (view.pausedUntil !== null) {
     return { kind: "paused", ...aboutOf(view) };
   }
-  const waiting = active ?? view.queued[0];
+  // A message an archive holds waits for a restore, not for the agent.
+  const waiting = active ?? (view.archived ? undefined : view.queued[0]);
   if (waiting !== undefined) return { kind: "queued", since: waiting.queuedAt, ...aboutOf(view) };
   // A run due at once (an answered value's word to the agent, a crash's note): the commit that
   // ended what came before armed it, so the row goes on working into it, never through idle

@@ -1443,13 +1443,14 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   const latest =
     latestRun !== null && hidden(latestRun) ? (byId.get(latestRun.joins ?? "") ?? null) : latestRun;
   const status = header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped");
-  // Its latest run queued with nothing at work and no usage limit holding the queue: the engine
-  // is taking the person's message up, so the session is starting, not ready.
+  // Its latest run queued with nothing at work and no usage limit or archive holding the queue:
+  // the engine is taking the person's message up, so the session is starting, not ready.
   const starting =
     status === "ready" &&
     active === null &&
     latest?.state === "queued" &&
-    header?.pausedUntil === null;
+    header?.pausedUntil === null &&
+    header.archived !== true;
   const turn: HeldTurn = {
     latestTurn: latest === null ? null : latestTurnOf(latest, rootOf(latest)),
     latestRunId: latest?.id ?? null,

@@ -103,7 +103,6 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
 import { useDiffPanelStore } from "../diffPanelStore";
@@ -284,7 +283,7 @@ import {
 } from "../hooks/useSettings";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
-import { ThreadArchiveBlockedError, useThreadActions } from "../hooks/useThreadActions";
+import { useThreadActions } from "../hooks/useThreadActions";
 import { confirmTerminalClose, isTerminalCloseConfirmPending } from "../lib/terminalCloseConfirm";
 import { getTerminalFocusOwner } from "../lib/terminalFocus";
 import {
@@ -557,8 +556,6 @@ type ChatViewProps =
       optimisticMessages: ChatMessage[];
       setOptimisticMessages: Dispatch<SetStateAction<ChatMessage[]>>;
     };
-
-const isThreadArchiveBlockedError = Schema.is(ThreadArchiveBlockedError);
 
 // Errors surface through two maps (draft-keyed and thread-keyed) whose entries
 // can race around promotion, so each write carries its time to let the latest
@@ -4802,21 +4799,19 @@ function ConversationView(props: ChatViewProps) {
   // Starting over in one of a Mate's chats: the chat is archived — it leaves
   // the strip and stays readable under Archived — and a fresh thread in the
   // same project takes its place (archived threads never rank as primary);
-  // in place of the main chat it takes the pin at its first send. Blocked
-  // while a turn is running, the same as archiving from the sidebar.
+  // in place of the main chat it takes the pin at its first send. The Mate
+  // refuses it while the agent works, as it refuses any archive then.
   const startFreshConversation = async () => {
     if (!activeThreadRef) return;
     const result = await archiveThread(activeThreadRef, {
       toast: { title: "Started fresh", description: "The last conversation is under Archived." },
     });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      const blocked = isThreadArchiveBlockedError(error);
       noticeDoor.add(
         noticeDoor.stacked({
           type: "warning",
-          title: blocked ? "Stop the agent before starting fresh" : "Couldn't start fresh",
-          description: blocked ? undefined : String(error),
+          title: "Couldn't start fresh",
+          description: failureWords(squashAtomCommandFailure(result), "An error occurred."),
         }),
       );
     }

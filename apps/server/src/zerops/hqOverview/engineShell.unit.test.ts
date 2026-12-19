@@ -426,7 +426,7 @@ it("HO24: A crewmate's conversation is never one of the person's chats in HQ's o
   );
 });
 
-// witness: apps/server/src/zerops/engineOverview.ts | (view.pausedUntil !== null ? view.lastEnded : (view.queued[0] ?? view.lastEnded)); → (view.queued[0] ?? view.lastEnded);
+// witness: apps/server/src/zerops/engineOverview.ts | const held = view.pausedUntil !== null || view.archived; → const held = view.archived;
 it("HO25: While a usage limit holds a waiting message, HQ shows the pause with its reset and the number of messages it holds, never working, also when the reset is unknown", () => {
   const known = engineChatOf(
     view({

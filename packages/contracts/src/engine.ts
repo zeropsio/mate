@@ -2111,6 +2111,8 @@ const rejectionReasons = [
   "not-a-conversation",
   /** The agent's background work lives in the session a change would replace. */
   "background-work",
+  /** A run is at work: archiving waits for a Stop to end it. */
+  "working",
   "task-brief-unavailable",
   /** A press that goes on with a run that broke off, made after a run already went on with it. */
   "run-continued",

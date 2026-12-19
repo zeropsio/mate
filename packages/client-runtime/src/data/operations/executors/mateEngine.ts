@@ -339,6 +339,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
     "Nothing to pick up again: newer work came after it, or it didn't break off.",
   "background-work":
     "The agent is still running background work, and this change needs a new session that would end it.",
+  working: "The agent is still working: stop it first.",
 };
 
 export function makeMateEngineOperations(options: {

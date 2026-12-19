@@ -5,7 +5,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { sessionRunsTurn } from "@t3tools/shared/threadStatus";
 import { useCallback } from "react";
 
 import {
@@ -84,7 +83,6 @@ export function useThreadActionMenu(input: {
           // menu, so the "Filter by project" affordance is sidebar-only.
           projectFilter: null,
           automatedMate,
-          isRunning: sessionRunsTurn(thread.session),
         });
         const clicked = await settlePromise(() => api.contextMenu.show(items, position));
         if (clicked._tag === "Failure" || clicked.value === null) return;

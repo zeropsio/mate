@@ -173,7 +173,15 @@ const TABLE: ReadonlyArray<readonly [input: string, ...outcomes: ReadonlyArray<s
     "refused unknown-request",
   ],
   ["Continue", "stays", "stays", "stays", "stays", "stays", "stays"],
-  ["Archive", "stays", "stays", "stays", "stays", "stays", "stays"],
+  [
+    "Archive",
+    "refused working",
+    "refused working",
+    "refused working",
+    "refused working",
+    "refused working",
+    "stays",
+  ],
   ["CloseSession", "stays", "stays", "stays", "stays", "stays", "stays"],
   [
     "Recovered",

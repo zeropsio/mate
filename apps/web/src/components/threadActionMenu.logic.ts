@@ -25,8 +25,6 @@ export interface ThreadActionMenuState {
   } | null;
   /** The thread is an automated Mate's: tasks start its turns, so no new thread is offered. */
   readonly automatedMate?: boolean | undefined;
-  /** Archive rejects a thread with an active turn, so disable it here rather than let the action fail. */
-  readonly isRunning: boolean;
 }
 
 /**
@@ -79,7 +77,6 @@ export function buildThreadActionMenuItems(
       id: "archive",
       label: "Archive thread",
       icon: "archive",
-      disabled: state.isRunning,
       separatorBefore: true,
     },
   ];

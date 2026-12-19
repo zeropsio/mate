@@ -27,7 +27,7 @@ import type { Command, Decision, Envelope } from "./command.ts";
 import type { ConversationState } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
 import { closeSession, replaceTools } from "./decide.sessions.ts";
-import { admitNext, recordLoose } from "./decide.runs.ts";
+import { admitNext, recordLoose, runAtWork } from "./decide.runs.ts";
 import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decide.settings.ts";
 import { requeue, steer, takeBack } from "./decide.steer.ts";
 import { armWake, wakeFired } from "./decide.wakes.ts";
@@ -159,11 +159,15 @@ const handle = (b: StepBuilder, command: Command): void => {
       });
     case "Archive":
       if (b.state.archived) return;
+      // Work at hand ends by a Stop first: an archive never leaves a run working out of sight.
+      if (runAtWork(b.state)) throw new Rejected("working");
       b.emit({ _tag: "ConversationArchived", by: b.envelope.principal });
       return askLeaseRelease(b);
     case "Unarchive":
-      if (b.state.archived) b.emit({ _tag: "ConversationUnarchived", by: b.envelope.principal });
-      return;
+      if (!b.state.archived) return;
+      b.emit({ _tag: "ConversationUnarchived", by: b.envelope.principal });
+      // The messages the archive held go on, as a usage limit's do when it lifts.
+      return admitNext(b);
     case "HoldForCrew": {
       const by = command.held ? "crew" : null;
       if (b.state.heldBy === by) return;

@@ -144,12 +144,13 @@ const saidTitleOf = (said: ConversationView["latestAsk"]): string | null => {
 };
 
 /**
- * The run a shell's latest turn is: the one on; while a usage limit holds the queue, the run it
- * ended (a held message is not working); else the next queued, else the last that ended.
+ * The run a shell's latest turn is: the one on; while a usage limit or an archive holds the queue,
+ * the run it ended (a held message is not working); else the next queued, else the last that ended.
  */
-const latestRunOf = (view: ConversationView): ViewRun | null =>
-  view.activeRun ??
-  (view.pausedUntil !== null ? view.lastEnded : (view.queued[0] ?? view.lastEnded));
+const latestRunOf = (view: ConversationView): ViewRun | null => {
+  const held = view.pausedUntil !== null || view.archived;
+  return view.activeRun ?? (held ? view.lastEnded : (view.queued[0] ?? view.lastEnded));
+};
 
 /** A run's turn in V1's literals: on (`running`), or how it ended. */
 const turnOf = (run: ViewRun): OrchestrationLatestTurn => {

@@ -221,6 +221,15 @@ it("RS6: While its run is on the row reads working since the run started, and qu
   }
 });
 
+// witness: apps/server/src/engine/read/conversationRow.ts | const waiting = active ?? (view.archived ? undefined : view.queued[0]); → const waiting = active ?? view.queued[0];
+it("RS-ARCHIVEHELD: A message an archive holds is no work: the archived conversation's row reads as it rested before, never queued; breaks: an archived chat reads as taking its message up until someone restores it", () => {
+  const held = { queued: [run(2, { state: "queued", queuedAt: 150 })] };
+  expect(stateOf({ ...held, archived: true, lastEnded: ended(1, { kind: "completed" }) })).toEqual({
+    kind: "idle",
+  });
+  expect(stateOf(held)).toEqual({ kind: "queued", since: 150 });
+});
+
 /** Draft `number` of the Mate's application. */
 const d = (number: number) => ({ appId: "app-a", number });
 

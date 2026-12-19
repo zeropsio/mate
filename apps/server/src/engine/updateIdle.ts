@@ -14,7 +14,7 @@ type IdleRequest = Pick<OpenRequest, "runId" | "dismissible" | "kind" | "asked" 
 /** Ready sessions and durable armed wakes are safe; accepted work and unsettled writes are not. */
 type IdleState = Pick<
   ConversationState,
-  "activeRunId" | "queue" | "closing" | "pausedUntil" | "wakes" | "reportsDue"
+  "activeRunId" | "queue" | "closing" | "pausedUntil" | "wakes" | "reportsDue" | "archived"
 > & {
   readonly runs: Readonly<Record<string, IdleRun>>;
   readonly requests: Readonly<Record<string, IdleRequest>>;
@@ -54,14 +54,16 @@ export const restartClosesSession = (
 const hasAcceptedRun = (state: IdleState): boolean => {
   const { queue, runs, pausedUntil, wakes } = state;
   if (queue.length > 0) {
-    // The armed wake survives the admission fence, even if its reset comes due during the update.
+    // An archive holds the queue until a restore admits it, and the armed wake survives the
+    // admission fence, even if its reset comes due during the update.
     const parked =
-      pausedUntil !== null &&
-      Object.values(wakes).some((wake) =>
-        pausedUntil === "unknown"
-          ? wake.kind === "usage-probe"
-          : wake.kind === "usage-resume" && wake.dueAt === pausedUntil,
-      );
+      state.archived ||
+      (pausedUntil !== null &&
+        Object.values(wakes).some((wake) =>
+          pausedUntil === "unknown"
+            ? wake.kind === "usage-probe"
+            : wake.kind === "usage-resume" && wake.dueAt === pausedUntil,
+        ));
     if (!parked) return true;
     for (const id of queue) {
       const run = runs[id];
