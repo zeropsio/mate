@@ -45,7 +45,7 @@ import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import { jobsByService } from "../../zerops/hq/environments.ts";
 import { committedReached, hqDeliveryKey } from "./committed.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
-import { knownAppChanges } from "../families/hqNavigation.ts";
+import { knownAppChanges, knownAppReleases } from "../families/hqNavigation.ts";
 import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
@@ -339,10 +339,8 @@ const addServiceWrite: OperationKind<"add-service"> = {
 };
 
 /** Whether HQ's navigation carries an ask to release the application's offered candidate. */
-const releaseAsked = (read: ProjectionReads, appId: string) => {
-  const app = read.fact("hqApp", appId);
-  return app.kind === "known" && app.value.releaseOffer?.asked != null;
-};
+const releaseAsked = (read: ProjectionReads, appId: string) =>
+  knownAppReleases(read, appId)?.releaseOffer?.asked != null;
 
 const askReleaseWrite: OperationKind<"ask-release"> = {
   kind: "ask-release",
@@ -354,10 +352,8 @@ const askReleaseWrite: OperationKind<"ask-release"> = {
 };
 
 /** Whether HQ's navigation carries an ask to roll the application back to `tag`. */
-const rollbackAsked = (read: ProjectionReads, appId: string, tag: string) => {
-  const app = read.fact("hqApp", appId);
-  return app.kind === "known" && app.value.releaseOffer?.rollbackAsked?.tag === tag;
-};
+const rollbackAsked = (read: ProjectionReads, appId: string, tag: string) =>
+  knownAppReleases(read, appId)?.releaseOffer?.rollbackAsked?.tag === tag;
 
 const askRollbackWrite: OperationKind<"ask-rollback"> = {
   kind: "ask-rollback",

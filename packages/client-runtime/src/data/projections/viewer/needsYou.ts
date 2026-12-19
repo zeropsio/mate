@@ -25,6 +25,8 @@ import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
 import {
   hqAppChangesScope,
+  hqAppReleasesScope,
+  knownAppReleases,
   hqAppsScope,
   knownAppChanges,
   placementsScope,
@@ -218,6 +220,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       answered(placementsScope(orgId)) &&
       answered(hqAppsScope(orgId)) &&
       answered(hqAppChangesScope(orgId)) &&
+      answered(hqAppReleasesScope(orgId)) &&
       answered(hqMatesScope(orgId));
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const placement = read.fact("placement", projectId);
@@ -306,10 +309,12 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         },
       };
     };
-    // An application's asks are read from its changes:<appId>, its release offer from its app:<appId>.
+    // An application's asks are read from its changes:<appId>, its release offer from its
+    // releases:<appId>.
     const appIds = new Set([
       ...read.members(hqAppsScope(orgId)).ids,
       ...read.members(hqAppChangesScope(orgId)).ids,
+      ...read.members(hqAppReleasesScope(orgId)).ids,
     ]);
     for (const appId of appIds) {
       const listed = knownAppChanges(read, appId);
@@ -345,12 +350,12 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         });
       }
 
-      // An application's release offer and releases are read once its app:<appId> is.
+      // An application's release asks are read once its app:<appId> is.
       const fact = read.fact("hqApp", appId);
       if (fact.kind !== "known") continue;
       const app = fact.value;
       // An ask to roll back waits on everyone HQ lets roll back, never on whoever may not.
-      const offer = app.releaseOffer;
+      const offer = knownAppReleases(read, appId)?.releaseOffer;
       if (offer?.rollbackAsked !== undefined && offer.releaser?.allow === true) {
         const { tag, by, at } = offer.rollbackAsked;
         const byName = zeropsPeople(read, orgId).get(by)?.called;

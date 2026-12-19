@@ -10,7 +10,7 @@ import {
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { Release } from "@t3tools/shared/hqRelease";
 import type {
-  HqNavigationApp,
+  HqNavigationAppReleases,
   HqNavigationChange,
   HqPushNavigationJob,
 } from "@t3tools/shared/hqStream";
@@ -51,7 +51,7 @@ const GROUPS = [
 
 function join(input: {
   readonly navigationOffers?:
-    | Readonly<Record<string, HqNavigationApp["releaseOffer"] | undefined>>
+    | Readonly<Record<string, HqNavigationAppReleases["releaseOffer"] | undefined>>
     | undefined;
   readonly review?: boolean;
   readonly stops?: ReadonlyMap<string, CanonicalGroupStops>;

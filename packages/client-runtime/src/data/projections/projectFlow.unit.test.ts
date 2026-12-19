@@ -7,7 +7,7 @@ import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import type { CanonicalHqEnvironment, HqJob } from "../../zerops/hq/environments.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
-import { hqAppFamily, hqAppsScope } from "../families/hqNavigation.ts";
+import { hqAppReleasesFamily, hqAppReleasesScope, hqAppsScope } from "../families/hqNavigation.ts";
 import type { OperationReceipt } from "../model.ts";
 import { readsOfState } from "../store.ts";
 import { environmentById } from "./appEnvironments.ts";
@@ -209,21 +209,20 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
     f.store.dispatch({
       kind: "delivery",
       via: "hq-stream",
-      scopes: [
-        {
-          scope: hqAppsScope("org"),
-          generation: f.store.state().streams.get(hqAppsScope("org"))!.generation,
-        },
-      ],
+      scopes: [hqAppsScope("org"), hqAppReleasesScope("org")].map((scope) => ({
+        scope,
+        generation: f.store.state().streams.get(scope)!.generation,
+      })),
       reset: false,
       removals: [],
       rows: [
         {
-          family: "hqApp",
+          family: "hqAppReleases",
           id: "shop",
           revision: { kind: "hq", incarnation: "seed", revision: ended ? 102 : 101 },
           value: {
-            ...app.value,
+            id: "shop",
+            problems: [],
             releaseOffer: {
               head: "a".repeat(40),
               suggestion: "v1.2.5",
@@ -231,6 +230,14 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
               gate: ended ? { allow: true } : { allow: false, reason: "Releasing v1.2.4…" },
               inFlight: ended ? null : "v1.2.4",
             },
+          },
+        },
+        {
+          family: "hqApp",
+          id: "shop",
+          revision: { kind: "hq", incarnation: "seed", revision: ended ? 102 : 101 },
+          value: {
+            ...app.value,
             environments: environments.map((environment) => ({
               ...environment,
               release: {
@@ -302,21 +309,20 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
   f.store.dispatch({
     kind: "delivery",
     via: "hq-stream",
-    scopes: [
-      {
-        scope: hqAppsScope("org"),
-        generation: f.store.state().streams.get(hqAppsScope("org"))!.generation,
-      },
-    ],
+    scopes: [hqAppsScope("org"), hqAppReleasesScope("org")].map((scope) => ({
+      scope,
+      generation: f.store.state().streams.get(scope)!.generation,
+    })),
     reset: false,
     removals: [],
     rows: [
       {
-        family: "hqApp",
+        family: "hqAppReleases",
         id: "shop",
         revision: { kind: "hq", incarnation: "seed", revision: 101 },
         value: {
-          ...app.value,
+          id: "shop",
+          problems: [],
           releaseOffer: {
             head: "a".repeat(40),
             suggestion: "v1.2.5",
@@ -324,6 +330,14 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
             gate: { allow: true },
             inFlight: null,
           },
+        },
+      },
+      {
+        family: "hqApp",
+        id: "shop",
+        revision: { kind: "hq", incarnation: "seed", revision: 101 },
+        value: {
+          ...app.value,
           environments: environments.map((environment) => ({
             ...environment,
             release: {
@@ -360,15 +374,15 @@ it("PJ173: A flow read without planning a release carries HQ's answer to whether
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | row.releaseOffer === undefined → row.releaseOffer === null
-it("PJ374: An application read that leaves its release offer unsaid keeps the release offered until HQ withdraws it", () => {
+it("PJ374: An application's releases read that leaves its release offer unsaid keeps the release offered until HQ withdraws it", () => {
   const { registry, store } = fixture("v0.1.0");
   const atom = store.data.project(projectFlow, key);
   const read = () => registry.get(atom)!;
   const change = changeNoticeLiterals.merged;
-  const scope = hqAppsScope(key.orgId);
-  const deliverApp = (raw: unknown, revision: number) => {
-    const value = hqAppFamily.hq!.decode(raw, "app:shop");
-    if (value === null) throw new Error("Unreadable app fixture");
+  const scope = hqAppReleasesScope(key.orgId);
+  const deliverReleases = (raw: unknown, revision: number) => {
+    const value = hqAppReleasesFamily.hq!.decode(raw, "releases:shop");
+    if (value === null) throw new Error("Unreadable releases fixture");
     store.dispatch({
       kind: "delivery",
       via: "hq-stream",
@@ -377,7 +391,7 @@ it("PJ374: An application read that leaves its release offer unsaid keeps the re
       removals: [],
       rows: [
         {
-          family: "hqApp",
+          family: "hqAppReleases",
           id: "shop",
           revision: { kind: "hq", incarnation: "seed", revision },
           value,
@@ -393,7 +407,7 @@ it("PJ374: An application read that leaves its release offer unsaid keeps the re
     summary: { subjects: [change.title], total: 1, changeCount: 1, more: 0, atLeast: false },
     inFlight: null,
   };
-  deliverApp({ id: "shop", name: "Shop", changes: [], releaseOffer: offer }, 2);
+  deliverReleases({ id: "shop", problems: [], releaseOffer: offer }, 2);
   const expected = {
     gate: { allowed: true },
     permission: { allowed: true },
@@ -421,14 +435,14 @@ it("PJ374: An application read that leaves its release offer unsaid keeps the re
   expect(read().merged).toHaveLength(1);
   expect(read().release).toMatchObject(expected);
 
-  deliverApp({ id: "shop", name: "Shop renamed", changes: [] }, 3);
-  expect(readsOfState(store.state()).fact("hqApp", "shop")).toMatchObject({
-    value: { name: "Shop renamed" },
+  deliverReleases({ id: "shop", problems: [] }, 3);
+  expect(readsOfState(store.state()).fact("hqAppReleases", "shop")).toMatchObject({
+    value: { problems: [] },
   });
   expect(read().merged).toHaveLength(1);
   expect(read().release).toMatchObject(expected);
 
-  deliverApp({ id: "shop", name: "Shop renamed", changes: [], releaseOffer: null }, 4);
+  deliverReleases({ id: "shop", problems: [], releaseOffer: null }, 4);
   expect(read().release.gate.allowed).toBe(false);
   registry.dispose();
 });

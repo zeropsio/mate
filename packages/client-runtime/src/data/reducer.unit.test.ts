@@ -324,7 +324,6 @@ const shop: Row = {
     id: "shop",
     name: "Shop",
     environments: [],
-    releaseOffer: null,
   },
   revision: { kind: "hq", incarnation: "a", revision: 1 },
 };

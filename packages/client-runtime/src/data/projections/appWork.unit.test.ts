@@ -1,4 +1,3 @@
-import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import * as Deferred from "effect/Deferred";
@@ -14,10 +13,15 @@ import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { changeMetadataScope } from "../families/hqChangeMetadata.ts";
 import { changeReadId, changeReadOwner } from "../families/hqChangeRead.ts";
-import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import {
+  hqAppReleasesScope,
+  hqAppsScope,
+  type HqAppReleasesValue,
+} from "../families/hqNavigation.ts";
 import { membersScope } from "../families/organizationMembers.ts";
 import { releaseReviewOwner, releaseReviewScope } from "../families/hqReleaseReview.ts";
 import type { ScopeKey } from "../model.ts";
+import type { Row } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { appWork, appWorkRows, namedWork } from "./appWork.ts";
@@ -411,7 +415,7 @@ const releaseOffer = {
   inFlight: null,
 } as const;
 
-/** A store reading navigation's applications, the one application's offer set by `app`. */
+/** A store reading navigation's application and its releases, its offer set by `app`. */
 function navigationStore() {
   const store = makeAccountStore(AtomRegistry.make());
   for (const input of [
@@ -419,8 +423,7 @@ function navigationStore() {
     ...membershipInputs("OWNER"),
   ])
     store.dispatch(input);
-  const scope = hqAppsScope(ORG);
-  const app = (releaseOffer: HqAppValue["releaseOffer"], revision: number) => {
+  const commit = (scope: ScopeKey, row: Row) => {
     store.dispatch({ kind: "baseline-begin", scope, generation: 1 });
     store.dispatch({
       kind: "baseline-commit",
@@ -428,37 +431,27 @@ function navigationStore() {
       generation: 1,
       via: "hq-stream",
       members: [appId],
-      rows: [
-        {
-          family: "hqApp",
-          id: appId,
-          revision: { kind: "hq", incarnation: "test", revision },
-          value: {
-            id: appId,
-            name: "Shop",
-            environments: [
-              {
-                id: HqEnvironmentId.make("prod"),
-                name: "Production",
-                tier: "production",
-                target: { kind: "zerops", projectId: ProjectId.make("prod") },
-                jobs: [],
-                sources: ["main"],
-                order: 1,
-                keyHeld: true,
-                keyInvalid: false,
-                birth: null,
-                release: null,
-              },
-            ],
-            releaseOffer,
-          },
-        },
-      ],
+      rows: [row],
     });
     event(store, scope, { kind: "baseline-committed" });
   };
-  start(store, scope);
+  const app = (releaseOffer: HqAppReleasesValue["releaseOffer"], revision: number) => {
+    const at = { kind: "hq", incarnation: "test", revision } as const;
+    commit(hqAppsScope(ORG), {
+      family: "hqApp",
+      id: appId,
+      revision: at,
+      value: { id: appId, name: "Shop", environments: [] },
+    });
+    commit(hqAppReleasesScope(ORG), {
+      family: "hqAppReleases",
+      id: appId,
+      revision: at,
+      value: { id: appId, releaseOffer, problems: [] },
+    });
+  };
+  start(store, hqAppsScope(ORG));
+  start(store, hqAppReleasesScope(ORG));
   return { store, app };
 }
 
@@ -483,7 +476,7 @@ it("PJ306: The release offer says its gate in the web's words from HQ's codes: a
     offered: true,
     says: "Mate can't tell which of these Production already has · a release takes all of main",
   });
-  const says: ReadonlyArray<[HqAppValue["releaseOffer"], string]> = [
+  const says: ReadonlyArray<[HqAppReleasesValue["releaseOffer"], string]> = [
     [
       { ...releaseOffer, gate: closed("nothing-new"), runs: ["dakar"], elsewhere: ["firma"] },
       "Production runs only dakar · the merged changes are in firma, which it does not run.",

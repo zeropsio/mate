@@ -7,7 +7,11 @@
  * @module data/projections/project/projectRelease
  */
 import type { HqReleaseAsk } from "@t3tools/shared/hqRelease";
-import { hqAppsScope, knownStructure } from "../../families/hqNavigation.ts";
+import {
+  hqAppReleasesScope,
+  knownAppReleases,
+  knownStructure,
+} from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
@@ -82,8 +86,10 @@ const UNREAD: ProjectReleaseRead = {
 
 function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   const app = read.fact("hqApp", appId);
-  // Until HQ said of the application, or while it offers no release, nothing is offered: `known` says which.
+  // Until HQ said of the application and its releases, or while it offers no release, nothing is
+  // offered: `known` says which.
   if (app.kind !== "known") return UNREAD;
+  const releases = knownAppReleases(read, appId);
   const rollout = read.derived(productionRollout, appId);
   const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
   const rolledOut = rollout !== undefined;
@@ -99,7 +105,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   const hidden =
     structure?.hiddenEnvironments?.some((environment) => environment.tier === "production") ??
     false;
-  const offer = app.value.releaseOffer;
+  const offer = releases?.releaseOffer;
   if (offer == null)
     return failed === null && !rolledOut && putLiveBy === null && !hidden
       ? UNREAD
@@ -109,7 +115,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     offered: offer.gate.allow && offer.inFlight === null,
     refused: !offer.gate.allow,
     firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",
-    putLive: app.value.putLive?.allow === true,
+    putLive: releases?.putLive?.allow === true,
     count: offer.summary.changeCount,
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
@@ -149,7 +155,7 @@ export const offeredReleases: Projection<string, ReadonlyArray<readonly [string,
   name: "releaseOffers",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) =>
-    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
+    read.members(hqAppReleasesScope(orgId)).ids.flatMap((appId) => {
       const release = releaseOf(read, appId);
       return release.offered ? [[appId, release.count] as const] : [];
     }),
@@ -188,7 +194,7 @@ export const waitingReleases: Projection<string, ReadonlyArray<readonly [string,
   name: "waitingReleases",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) =>
-    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
+    read.members(hqAppReleasesScope(orgId)).ids.flatMap((appId) => {
       const waits = releaseWaitsOf(releaseOf(read, appId));
       return waits === undefined ? [] : [[appId, waits] as const];
     }),
@@ -204,7 +210,7 @@ export const failedReleases: Projection<string, ReadonlyArray<readonly [string, 
   name: "failedReleases",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) =>
-    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
+    read.members(hqAppReleasesScope(orgId)).ids.flatMap((appId) => {
       const { failed } = releaseOf(read, appId);
       return failed === null ? [] : [[appId, failed] as const];
     }),

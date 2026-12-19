@@ -5,6 +5,8 @@ import {
   hqAppChangesFamily,
   hqAppChangesScope,
   hqAppFamily,
+  hqAppReleasesFamily,
+  hqAppReleasesScope,
   hqAppsScope,
   hqStructureFamily,
   hqStructuresScope,
@@ -37,6 +39,7 @@ const NAV: ReadonlyArray<ScopeKey> = [
   hqAppsScope(ORG),
   hqStructuresScope(ORG),
   hqAppChangesScope(ORG),
+  hqAppReleasesScope(ORG),
   placementsScope(ORG),
   scopeOf(mateInventoryFamily, ORG),
 ];
@@ -82,13 +85,19 @@ const rows: ReadonlyArray<Row> = [
     family: "hqApp",
     id: "shop",
     revision,
-    value: { id: "shop", name: "Shop", environments: [], releaseOffer: null },
+    value: { id: "shop", name: "Shop", environments: [] },
   },
   {
     family: "hqAppChanges",
     id: "shop",
     revision,
     value: { id: "shop", changes: [CHANGE] },
+  },
+  {
+    family: "hqAppReleases",
+    id: "shop",
+    revision,
+    value: { id: "shop", releaseOffer: null, problems: [] },
   },
   {
     family: "hqStructure",
@@ -760,12 +769,10 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
     changeCount: number,
     putLive: { allow: boolean; reason?: string; code?: string },
   ) => {
-    const app = hqAppFamily.hq!.decode(
+    const releases = hqAppReleasesFamily.hq!.decode(
       {
         id: "shop",
-        name: "Shop",
-        asks: {},
-        environments: [],
+        problems: [],
         releaseOffer: {
           head: "1234567890123456789012345678901234567890",
           suggestion: "v0.1.0",
@@ -779,7 +786,7 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
         },
         putLive,
       },
-      "app:shop",
+      "releases:shop",
     )!;
     const state = apply(read, [
       ...membershipInputs("BASIC_USER"),
@@ -788,7 +795,14 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
         via: "hq-stream",
         scopes: generations,
         reset: false,
-        rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
+        rows: [
+          {
+            family: "hqAppReleases",
+            id: "shop",
+            value: releases,
+            revision: { ...revision, revision: 2 },
+          },
+        ],
         removals: [],
       },
     ]);

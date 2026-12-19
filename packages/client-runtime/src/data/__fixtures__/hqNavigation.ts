@@ -14,6 +14,7 @@ import { mateAttentionFamily } from "../families/mateAttention.ts";
 import { scopeOf } from "../families/spec.ts";
 import {
   hqAppChangesScope,
+  hqAppReleasesScope,
   hqAppsScope,
   hqStructuresScope,
   hqOrganizationScope,
@@ -21,7 +22,7 @@ import {
   matePartsFamily,
   placementsScope,
   type HqAppChangesValue,
-  type HqAppValue,
+  type HqAppReleasesValue,
   type HqStructureValue,
   type HqPersonFacts,
 } from "../families/hqNavigation.ts";
@@ -56,7 +57,7 @@ export interface SeededHq {
   /** HQ answers now; `false` leaves it as it was read, its link down. */
   readonly live?: boolean;
   readonly person?: HqPersonFacts;
-  readonly releaseOffers?: Readonly<Record<string, HqAppValue["releaseOffer"]>>;
+  readonly releaseOffers?: Readonly<Record<string, HqAppReleasesValue["releaseOffer"]>>;
   /** Each application's open changes as the menu draws them, by its id. */
   readonly changes?: Readonly<Record<string, HqAppChangesValue["changes"]>>;
 }
@@ -126,6 +127,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     hqAppsScope(orgId),
     hqStructuresScope(orgId),
     hqAppChangesScope(orgId),
+    hqAppReleasesScope(orgId),
     placementsScope(orgId),
     hqMatesScope(orgId),
     scopeOf(matePartsFamily, orgId),
@@ -227,7 +229,16 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
               ? environment
               : ({ ...environment, operation } as typeof environment);
           }),
+        },
+      },
+      {
+        family: "hqAppReleases",
+        id: app.id,
+        revision,
+        value: {
+          id: app.id,
           releaseOffer: seed.releaseOffers?.[app.id] ?? null,
+          problems: app.problems ?? [],
         },
       },
       {

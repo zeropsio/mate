@@ -98,8 +98,8 @@ import {
   type HqHiddenEnvironment,
   type HqMateOpenWork,
   type HqMateStage,
-  type HqNavigationApp,
   type HqNavigationAppChanges,
+  type HqNavigationAppReleases,
   type HqNavigationIntake,
   type HqNavigationMateTask,
 } from "@t3tools/shared/hqStream";
@@ -280,7 +280,7 @@ export interface HqStructure {
     } & HqOffered
   >;
   readonly apps: ReadonlyArray<{
-    readonly problems?: ReadonlyArray<HqProblem> | undefined;
+    readonly problems?: HqNavigationAppReleases["problems"] | undefined;
     readonly id: string;
     readonly name: string;
     /**
@@ -322,7 +322,7 @@ export interface HqStructure {
      */
     readonly intake?: HqNavigationIntake | null;
     readonly asks?: HqNavigationAppChanges["asks"];
-    readonly releaseOffer?: HqNavigationApp["releaseOffer"];
+    readonly releaseOffer?: HqNavigationAppReleases["releaseOffer"];
     /**
      * Who merges its changes, where it limits that: the organization's Owner and Admins, and the
      * people it names. Absent: whoever may push merges.

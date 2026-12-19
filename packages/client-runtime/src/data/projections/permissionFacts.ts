@@ -11,7 +11,7 @@ import { organizationOffers, type ApplicationFacts } from "@t3tools/shared/zerop
 import { operateMatePermission, type PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 
 import { viewerProjectGrant } from "../../zerops/mateAccess.ts";
-import type { HqAppValue, HqStructureValue } from "../families/hqNavigation.ts";
+import type { HqAppReleasesValue, HqAppValue, HqStructureValue } from "../families/hqNavigation.ts";
 import { detailScopeOf } from "../demand.ts";
 import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -135,12 +135,13 @@ export function decided<T>(
 /**
  * An application as the offers read it (`ApplicationFacts`): the projects HQ holds in it, each by
  * its kind there, where it releases to — its production's project, a Git production, or none — and
- * who merges its changes where it limits that.
+ * who merges its changes where it limits that, and the reader's Put it live verdict from its releases.
  */
 export function applicationFacts(
-  app: Pick<HqAppValue, "environments" | "putLive">,
+  app: Pick<HqAppValue, "environments">,
   structure: Pick<HqStructureValue, "mergers"> | undefined,
   placements: ReadonlyArray<{ readonly projectId: string; readonly kind: string }>,
+  releases: Pick<HqAppReleasesValue, "putLive"> | undefined,
 ): ApplicationFacts {
   // An outside production is released to by nothing HQ runs: no offer reads it.
   const production = app.environments?.find(
@@ -150,7 +151,7 @@ export function applicationFacts(
     projectIds: placements.map((row) => row.projectId),
     placements,
     ...(structure?.mergers == null ? {} : { mergers: structure.mergers }),
-    ...(app.putLive === undefined ? {} : { putLive: app.putLive }),
+    ...(releases?.putLive === undefined ? {} : { putLive: releases.putLive }),
     production:
       production === undefined
         ? null

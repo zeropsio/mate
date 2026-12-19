@@ -9,6 +9,7 @@ import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 
 import { environmentOffersOf } from "../../../zerops/addEnvironment.ts";
 import {
+  knownAppReleases,
   knownStructure,
   placementsScope,
   type PlacementValue,
@@ -91,7 +92,11 @@ export const offersOfProject = {
       );
       const structure = knownStructure(read, appId);
       const projects = applicationPlacements(appId, structure, placements);
-      can = applicationCan(facts, structure, applicationFacts(app.value, structure, projects));
+      can = applicationCan(
+        facts,
+        structure,
+        applicationFacts(app.value, structure, projects, knownAppReleases(read, appId)),
+      );
     }
     const release = read.derived(releaseOfProject, { orgId, appId });
     return {

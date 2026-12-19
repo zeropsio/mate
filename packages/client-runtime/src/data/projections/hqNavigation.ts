@@ -26,6 +26,7 @@ import {
   placementsScope,
   hqAppChangesScope,
   knownAppChanges,
+  knownAppReleases,
   knownStructure,
   type HqAppChangesValue,
   type HqAppValue,
@@ -317,8 +318,9 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
       const known = knownStructure(read, id);
       const structure = known ?? {};
       const told = knownAppChanges(read, id);
+      const releases = knownAppReleases(read, id);
       const projects = applicationPlacements(id, structure, placements);
-      const appFacts: ApplicationFacts = applicationFacts(app, structure, projects);
+      const appFacts: ApplicationFacts = applicationFacts(app, structure, projects, releases);
       // HQ's offer takes the place of Add only where no other Mate of the application needs it.
       const setUpOffered =
         projects.some((row) => offersSetUp(row.placement)) &&
@@ -328,7 +330,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
         name: app.name ?? "Unknown",
         ...(setUpOffered ? { setUpOffered: true as const } : {}),
         ...offered(applicationCan(facts, known, appFacts)),
-        ...(app.problems === undefined ? {} : { problems: app.problems }),
+        ...(releases?.problems === undefined ? {} : { problems: releases.problems }),
         ...(structure.operation === undefined ? {} : { operation: structure.operation }),
         // Deleting: as HQ lists it, then each project the person's own Zerops list shows deleting.
         ...(structure.contents === undefined
@@ -351,7 +353,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
             }),
         ...(structure.births === undefined ? {} : { births: structure.births }),
         ...(told?.asks === undefined ? {} : { asks: told.asks }),
-        ...(app.releaseOffer === undefined ? {} : { releaseOffer: app.releaseOffer }),
+        ...(releases?.releaseOffer === undefined ? {} : { releaseOffer: releases.releaseOffer }),
         ...(app.intake === undefined ? {} : { intake: app.intake }),
         ...(structure.mergers == null ? {} : { mergers: structure.mergers }),
         ...(structure.newWorkStart === undefined ? {} : { newWorkStart: structure.newWorkStart }),

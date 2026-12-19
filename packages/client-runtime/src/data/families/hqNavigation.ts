@@ -1,6 +1,6 @@
 /**
  * What HQ's one `navigation` scope holds of the organization, as fact families: the organization's
- * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), each one's structure (`hqStructure`) and its open changes with the reader's asks (`hqAppChanges`), where HQ places each project and what
+ * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), each one's structure (`hqStructure`), its open changes with the reader's asks (`hqAppChanges`) and its release offer, Put it live verdict and problems (`hqAppReleases`), where HQ places each project and what
  * it computed of the reader for it (`placement`), a Mate's work inventory (`mateInventory`: it moves
  * while the Mate works) and its other parts the reader may see (`mateParts`: who signs it in, what
  * runs for it), both on its `mate:<projectId>` apart from its placement, and its open births in
@@ -13,6 +13,7 @@
 import {
   HqNavigationApp,
   HqNavigationAppChanges,
+  HqNavigationAppReleases,
   HqNavigationChange,
   HqNavigationStructure,
   HqNavigationProject,
@@ -102,6 +103,8 @@ const AppChanges = navigationRecord({
   ...HqNavigationAppChanges.fields,
   changes: Schema.Array(Schema.Unknown),
 });
+/** An application's release offer, Put it live verdict and problems (`releases:<appId>`). */
+const AppReleases = navigationRecord(HqNavigationAppReleases.fields);
 /** An application's structure (`structure:<appId>`), each field read on its own as the application's. */
 const Structure = navigationRecord({
   ...HqNavigationStructure.fields,
@@ -148,6 +151,11 @@ export type HqAppChangesValue = Omit<typeof AppChanges.Type, "changes"> & {
    */
   readonly unreadChanges?: ReadonlyArray<string>;
 };
+/**
+ * An application's release offer, the reader's Put it live verdict and its problems, as its
+ * `releases:<appId>` carries them; each absent where HQ leaves it unsaid.
+ */
+export type HqAppReleasesValue = typeof AppReleases.Type;
 export type PlacementValue = typeof Project.Type;
 /**
  * A Mate's work inventory as its `mate:<projectId>` carries it (`HqMateParts.inventoryWork`), held
@@ -176,6 +184,7 @@ declare module "../model.ts" {
     readonly hqApp: HqAppValue;
     readonly hqStructure: HqStructureValue;
     readonly hqAppChanges: HqAppChangesValue;
+    readonly hqAppReleases: HqAppReleasesValue;
     readonly placement: PlacementValue;
     readonly mateInventory: MateInventoryValue;
     readonly mateParts: MatePartsValue;
@@ -219,6 +228,7 @@ const decodeAppChanges = (raw: unknown): Option.Option<HqAppChangesValue> =>
           ...(read.unreadParts.length === 0 ? {} : { unreadChanges: read.unreadParts }),
         };
   });
+const decodeAppReleases = Schema.decodeUnknownOption(AppReleases);
 const decodeStructure = Schema.decodeUnknownOption(Structure);
 const decodeProject = Schema.decodeUnknownOption(Project);
 const decodeInventory = Schema.decodeUnknownOption(Inventory);
@@ -269,7 +279,7 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
   family: "hqApp",
   authority: "hq",
   scope: navigation("hq-apps"),
-  // HQ leaves unread fields unsaid. An explicit null withdraws its release offer.
+  // HQ leaves unread fields unsaid.
   keepUnsaid: (held, row) => ({
     ...row,
     ...(row.environments === undefined && held?.environments !== undefined
@@ -279,9 +289,6 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
             ? {}
             : { unreadEnvironments: held.unreadEnvironments }),
         }
-      : {}),
-    ...(row.releaseOffer === undefined && held?.releaseOffer !== undefined
-      ? { releaseOffer: held.releaseOffer }
       : {}),
   }),
   hq: {
@@ -319,6 +326,22 @@ export const hqAppChangesFamily: FamilySpec<"hqAppChanges"> = {
     ...prefixed("changes"),
     decode: (raw) => Option.getOrNull(decodeAppChanges(raw)),
     unread: (value) => value?.unreadChanges ?? [],
+  },
+};
+
+export const hqAppReleasesFamily: FamilySpec<"hqAppReleases"> = {
+  family: "hqAppReleases",
+  authority: "hq",
+  scope: navigation("hq-app-releases"),
+  // A release offer this build cannot read keeps the one last read; an explicit null withdraws it.
+  keepUnsaid: (held, row) =>
+    row.releaseOffer === undefined && held?.releaseOffer !== undefined
+      ? { ...row, releaseOffer: held.releaseOffer }
+      : row,
+  hq: {
+    scope: "navigation",
+    ...prefixed("releases"),
+    decode: (raw) => Option.getOrNull(decodeAppReleases(raw)),
   },
 };
 
@@ -403,12 +426,27 @@ export function knownAppChanges(
   return changes.value;
 }
 
+/**
+ * An application's release offer, the reader's Put it live verdict and its problems
+ * (`releases:<appId>`) once read; `undefined` while awaited (not read yet, withheld or withdrawn),
+ * never drawn as none.
+ */
+export function knownAppReleases(
+  read: ProjectionReads,
+  appId: string,
+): HqAppReleasesValue | undefined {
+  const releases = read.fact("hqAppReleases", appId);
+  if (releases.kind !== "known") return undefined;
+  return releases.value;
+}
+
 export const hqOrganizationScope = (orgId: string): ScopeKey =>
   scopeOf(hqOrganizationFamily, orgId);
 export const hqStatusScope = (orgId: string): ScopeKey => scopeOf(hqStatusFamily, orgId);
 export const hqAppsScope = (orgId: string): ScopeKey => scopeOf(hqAppFamily, orgId);
 export const hqStructuresScope = (orgId: string): ScopeKey => scopeOf(hqStructureFamily, orgId);
 export const hqAppChangesScope = (orgId: string): ScopeKey => scopeOf(hqAppChangesFamily, orgId);
+export const hqAppReleasesScope = (orgId: string): ScopeKey => scopeOf(hqAppReleasesFamily, orgId);
 export const placementsScope = (orgId: string): ScopeKey => scopeOf(placementFamily, orgId);
 export const hqBirthsScope = (orgId: string): ScopeKey => scopeOf(hqBirthFamily, orgId);
 export const matePartsScope = (orgId: string): ScopeKey => scopeOf(matePartsFamily, orgId);

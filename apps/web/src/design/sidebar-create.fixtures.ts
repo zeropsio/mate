@@ -38,9 +38,14 @@ const listed = (value: typeof platform): Row => ({
 /** An organization with nothing in it. */
 const nothing: ReadonlyArray<Commit> = [
   baseline(`zerops:${orgId}:projects`, []),
-  ...["hq-apps", "hq-structures", "hq-app-changes", "hq-placements", "hq-births"].map((scope) =>
-    baseline(`hq:${orgId}:${scope}`, []),
-  ),
+  ...[
+    "hq-apps",
+    "hq-structures",
+    "hq-app-changes",
+    "hq-app-releases",
+    "hq-placements",
+    "hq-births",
+  ].map((scope) => baseline(`hq:${orgId}:${scope}`, [])),
 ];
 
 /**
@@ -52,6 +57,7 @@ const noMate: ReadonlyArray<Commit> = [
   baseline(`hq:${orgId}:hq-apps`, []),
   baseline(`hq:${orgId}:hq-structures`, []),
   baseline(`hq:${orgId}:hq-app-changes`, []),
+  baseline(`hq:${orgId}:hq-app-releases`, []),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",

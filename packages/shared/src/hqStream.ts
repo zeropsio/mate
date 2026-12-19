@@ -910,11 +910,9 @@ export const HqNavigationStructure = Schema.Struct({
 export type HqNavigationStructure = typeof HqNavigationStructure.Type;
 
 export const HqNavigationApp = Schema.Struct({
-  problems: Schema.optionalKey(Schema.Array(HqProblem)),
   id: Schema.String,
   name: Schema.String,
   environments: HqNavigationEnvironments,
-  releaseOffer: HqNavigationRelease,
   /**
    * Where the application's automated Mates take tasks from (`HqIntake`), and how many wait for
    * one of them to be free; null: nowhere.
@@ -926,13 +924,6 @@ export const HqNavigationApp = Schema.Struct({
    * task rows read again when it moves, never on a timer. Absent before the first task move.
    */
   boardRevision: Schema.optionalKey(Schema.Int),
-  /**
-   * Whether this reader may start Put it live, by the verdict its start is decided by: a closed
-   * one's `reason` is the sentence a person reads (who can put it live, or that nothing is merged
-   * yet) and its `code` the verdict's reason (`not_app_merger`, `nothing_merged`, …). Sent only
-   * while the application has a release offer and no production; absent once a production stands.
-   */
-  putLive: Schema.optionalKey(HqDecision),
   /**
    * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not
    * known, never planned.
@@ -952,6 +943,26 @@ export const HqNavigationAppChanges = Schema.Struct({
   asks: Schema.optionalKey(HqNavigationAsks),
 });
 export type HqNavigationAppChanges = typeof HqNavigationAppChanges.Type;
+/**
+ * An application's release offer, the reader's Put it live verdict and the application's problems,
+ * as navigation's `releases:<appId>` carries them (spec/live.md), apart from its `app:<appId>`:
+ * served with it and withdrawn `no-access` with it.
+ */
+export const HqNavigationAppReleases = Schema.Struct({
+  id: Schema.String,
+  /** The reader's release offer; null where the reader reaches none of its projects. */
+  releaseOffer: HqNavigationRelease,
+  /**
+   * Whether this reader may start Put it live, by the verdict its start is decided by: a closed
+   * one's `reason` is the sentence a person reads (who can put it live, or that nothing is merged
+   * yet) and its `code` the verdict's reason (`not_app_merger`, `nothing_merged`, …). Sent only
+   * while the application has a release offer and no production; absent once a production stands.
+   */
+  putLive: Schema.optionalKey(HqDecision),
+  /** The application's problems; empty when none. */
+  problems: Schema.Array(HqProblem),
+});
+export type HqNavigationAppReleases = typeof HqNavigationAppReleases.Type;
 export const HqNavigationProject = Schema.Struct({
   projectId: Schema.String,
   appId: Schema.NullOr(Schema.String),

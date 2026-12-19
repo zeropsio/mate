@@ -6,12 +6,16 @@ type Row = Baseline["rows"][number];
 type AppRecord = Extract<Row, { family: "hqApp" }>["value"];
 type StructureRecord = Extract<Row, { family: "hqStructure" }>["value"];
 type ChangesRecord = Extract<Row, { family: "hqAppChanges" }>["value"];
+type ReleasesRecord = Extract<Row, { family: "hqAppReleases" }>["value"];
 
 /**
- * An application as HQ holds it: the fields of its `app:` record, its `structure:` record and its
- * `changes:` record.
+ * An application as HQ holds it: the fields of its `app:` record, its `structure:` record, its
+ * `changes:` record and its `releases:` record.
  */
-export type NavigationApp = AppRecord & StructureRecord & ChangesRecord & { readonly id: string };
+export type NavigationApp = AppRecord &
+  StructureRecord &
+  ChangesRecord &
+  ReleasesRecord & { readonly id: string };
 
 // Every field of the `structure:` record, checked against it: a field it gains or loses fails here.
 const structureRecordFields: Record<keyof StructureRecord, true> = {
@@ -37,32 +41,49 @@ const changesRecordFields: Record<keyof ChangesRecord, true> = {
   asks: true,
 };
 const changesFields: ReadonlySet<string> = new Set(Object.keys(changesRecordFields));
+// Every field of the `releases:` record, checked against it the same way.
+const releasesRecordFields: Record<keyof ReleasesRecord, true> = {
+  id: true,
+  releaseOffer: true,
+  putLive: true,
+  problems: true,
+};
+const releasesFields: ReadonlySet<string> = new Set(Object.keys(releasesRecordFields));
 
 /**
- * The application's three navigation records as HQ sends them, `app:<id>`, `structure:<id>` and
- * `changes:<id>`.
+ * The application's four navigation records as HQ sends them, `app:<id>`, `structure:<id>`,
+ * `changes:<id>` and `releases:<id>`.
  */
 export function navigationAppRows(
   app: NavigationApp,
   revision: Row["revision"],
-): readonly [Row, Row, Row] {
+): readonly [Row, Row, Row, Row] {
   const own: Record<string, unknown> = { id: app.id };
   const structure: Record<string, unknown> = { id: app.id };
   const changes: Record<string, unknown> = { id: app.id };
+  const releases: Record<string, unknown> = { id: app.id, problems: [] };
   for (const [field, value] of Object.entries(app)) {
     if (field === "id") continue;
-    (structureFields.has(field) ? structure : changesFields.has(field) ? changes : own)[field] =
-      value;
+    const record = structureFields.has(field)
+      ? structure
+      : changesFields.has(field)
+        ? changes
+        : releasesFields.has(field)
+          ? releases
+          : own;
+    record[field] = value;
   }
   return [
     { family: "hqApp", id: app.id, value: own as AppRecord, revision },
     { family: "hqStructure", id: app.id, value: structure as StructureRecord, revision },
     { family: "hqAppChanges", id: app.id, value: changes as ChangesRecord, revision },
+    { family: "hqAppReleases", id: app.id, value: releases as ReleasesRecord, revision },
   ];
 }
 
 /**
- * Navigation's application scopes, `hq-apps`, `hq-structures` and `hq-app-changes`, baselined
+ * Navigation's application scopes, `hq-apps`, `hq-structures`, `hq-app-changes` and
+ * `hq-app-releases`, baselined
  * with these applications.
  */
 export function navigationApps(
@@ -91,6 +112,10 @@ export function navigationApps(
     baseline(
       `hq:${orgId}:hq-app-changes`,
       rows.map(([, , changes]) => changes),
+    ),
+    baseline(
+      `hq:${orgId}:hq-app-releases`,
+      rows.map(([, , , releases]) => releases),
     ),
   ];
 }

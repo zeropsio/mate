@@ -20,6 +20,7 @@ import {
   hqAppsScope,
   hqStructuresScope,
   knownAppChanges,
+  knownAppReleases,
   knownStructure,
 } from "../families/hqNavigation.ts";
 import { linkKeys } from "../model.ts";
@@ -238,10 +239,11 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       mergers: structure?.mergers ?? undefined,
       nameOf: (userId: string) => people.get(userId)?.called,
     };
-    const permission = releaserOf(app, mergers);
+    const releases = knownAppReleases(read, appId);
+    const permission = releaserOf(releases, mergers);
     const flow = joinProjectFlows({
       groups: [{ groupId: appId }],
-      navigationOffers: { [appId]: app.releaseOffer },
+      navigationOffers: { [appId]: releases?.releaseOffer },
       stops: new Map(stops === undefined ? [] : [[appId, stops]]),
       rolloutNotes: new Map(rollouts === undefined ? [] : [[appId, rollouts]]),
       releases: new Map(detail.releases === undefined ? [] : [[appId, detail.releases]]),
@@ -249,7 +251,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       recipes: new Map(recipe === undefined ? [] : [[appId, recipe]]),
       review: key.review !== undefined,
       permissions: new Map([[appId, permission]]),
-      rollbackPermissions: new Map([[appId, releaserOf(app, mergers, "roll back")]]),
+      rollbackPermissions: new Map([[appId, releaserOf(releases, mergers, "roll back")]]),
       live: new Map(key.review === undefined ? [] : [[appId, key.review.live]]),
       changes: changes ?? null,
       changesFailure: unavailable ? HQ_CHANGES_UNANSWERED : undefined,

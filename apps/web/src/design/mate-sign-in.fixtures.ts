@@ -82,6 +82,7 @@ function fixture(
           baseline(`hq:${orgId}:hq-apps`, []),
           baseline(`hq:${orgId}:hq-structures`, []),
           baseline(`hq:${orgId}:hq-app-changes`, []),
+          baseline(`hq:${orgId}:hq-app-releases`, []),
           baseline(`hq:${orgId}:hq-births`, []),
           baseline(`hq:${orgId}:hq-placements`, [
             {

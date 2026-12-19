@@ -38,7 +38,7 @@ import type { UnreadEnvironment } from "../../zerops/hq/index.ts";
 import { productionRolloutOf, rolloutOpen } from "../../zerops/productionRollout.ts";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type {
-  HqNavigationApp,
+  HqNavigationAppReleases,
   HqNavigationChange,
   HqNavigationReleaseOffer,
   HqNavigationRollout,
@@ -67,7 +67,7 @@ type ComparedCommits = MovedCommits & { readonly again?: (() => void) | undefine
 
 /** What *Release* offers on a project, when it is offered at all. */
 export interface ZeropsReleaseOffer {
-  readonly problems?: HqNavigationApp["problems"] | undefined;
+  readonly problems?: HqNavigationAppReleases["problems"] | undefined;
   readonly releaseTarget?: HqReleaseTarget | undefined;
   readonly git?: GitReleaseReviewFacts | undefined;
   readonly comparisonFailure?:
@@ -294,7 +294,7 @@ export function joinProjectFlows(input: {
   readonly groups: ReadonlyArray<{ readonly groupId: string }>;
   readonly review?: boolean | undefined;
   readonly navigationOffers?:
-    | Readonly<Record<string, HqNavigationApp["releaseOffer"] | undefined>>
+    | Readonly<Record<string, HqNavigationAppReleases["releaseOffer"] | undefined>>
     | undefined;
   /** Each group's stops, by its id, while HQ has told its environments. */
   readonly stops: ReadonlyMap<string, CanonicalGroupStops>;
@@ -495,7 +495,7 @@ function projectFlow(
     readonly rollbackPermission: ReleaseGate | undefined;
     readonly live: ReleaseLive;
     readonly review?: boolean | undefined;
-    readonly navigationOffer?: HqNavigationApp["releaseOffer"] | undefined;
+    readonly navigationOffer?: HqNavigationAppReleases["releaseOffer"] | undefined;
   },
   /** The newest release on its way to production, or stalled there (`productionRolloutOf`, `releaseStalled`). */
   deploy: { readonly inFlight: string | undefined; readonly stalled: ReleaseStall | undefined },

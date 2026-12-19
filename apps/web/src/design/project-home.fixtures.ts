@@ -937,6 +937,7 @@ function readOf(commit: Commit): PageRead | "session" {
       "hq-apps",
       "hq-structures",
       "hq-app-changes",
+      "hq-app-releases",
       "hq-placements",
       "hq-births",
       "hq-organization",
