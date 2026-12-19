@@ -178,3 +178,42 @@ export function applyGitStatusStreamEvent(
       return mergeGitStatusParts(toLocalStatusPart(current), event.remote);
   }
 }
+
+const GIT_PATH_ESCAPES: Readonly<Record<string, string>> = {
+  a: "\x07",
+  b: "\b",
+  t: "\t",
+  n: "\n",
+  v: "\v",
+  f: "\f",
+  r: "\r",
+  '"': '"',
+  "\\": "\\",
+};
+
+/**
+ * A path as it is on disk, from the way a patch writes it. Git puts a path in double quotes
+ * with C escapes when it holds a quote, a backslash or a control character, and writes each
+ * non-ASCII byte as an octal escape unless `core.quotePath` is false. A patch parser may hand
+ * over the quoted path with or without its quotes; a path git left as it is never holds a
+ * backslash or starts with a quote, so it comes back unchanged.
+ */
+export function unquoteGitPath(written: string): string {
+  const body =
+    written.length >= 2 && written.startsWith('"') && written.endsWith('"')
+      ? written.slice(1, -1)
+      : written;
+  // A run of octal escapes is one UTF-8 sequence; any other escape is one character.
+  return body.replace(/(?:\\[0-7]{3})+|\\(.)/gu, (run, escaped: string | undefined) =>
+    escaped === undefined
+      ? new TextDecoder().decode(
+          Uint8Array.from(
+            run
+              .slice(1)
+              .split("\\")
+              .map((octal) => Number.parseInt(octal, 8)),
+          ),
+        )
+      : (GIT_PATH_ESCAPES[escaped] ?? escaped),
+  );
+}

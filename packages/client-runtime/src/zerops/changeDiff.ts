@@ -17,6 +17,8 @@
  * @module changeDiff
  */
 
+import { unquoteGitPath } from "@t3tools/shared/git";
+
 interface ChangeDiffLine {
   readonly kind: "context" | "add" | "del";
   /** Its number before the change; `null` for an added line. */
@@ -45,34 +47,9 @@ export interface ChangeDiffFile {
 const FILE_HEADER = /^diff --git (.+)$/u;
 const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u;
 
-/** A path as git wrote it: quoted and octal-escaped when it holds anything unusual. */
-function unquote(raw: string): string {
-  if (!raw.startsWith('"') || !raw.endsWith('"')) return raw;
-  const bytes: Array<number> = [];
-  const body = raw.slice(1, -1);
-  for (let index = 0; index < body.length; index += 1) {
-    const character = body[index] ?? "";
-    if (character !== "\\") {
-      for (const byte of new TextEncoder().encode(character)) bytes.push(byte);
-      continue;
-    }
-    const next = body[index + 1] ?? "";
-    const octal = /^[0-7]{3}/u.exec(body.slice(index + 1));
-    if (octal !== null) {
-      bytes.push(Number.parseInt(octal[0], 8));
-      index += 3;
-      continue;
-    }
-    const escaped: Record<string, string> = { n: "\n", t: "\t", '"': '"', "\\": "\\" };
-    for (const byte of new TextEncoder().encode(escaped[next] ?? next)) bytes.push(byte);
-    index += 1;
-  }
-  return new TextDecoder().decode(Uint8Array.from(bytes));
-}
-
 /** `a/src/x.ts` → `src/x.ts`; `/dev/null` stays what it is. */
 function stripSide(path: string): string {
-  const plain = unquote(path.trim());
+  const plain = unquoteGitPath(path.trim());
   return plain.startsWith("a/") || plain.startsWith("b/") ? plain.slice(2) : plain;
 }
 
@@ -147,8 +124,8 @@ export function parseChangeDiff(text: string): ReadonlyMap<string, ChangeDiffFil
         continue;
       }
       if (line.startsWith("deleted file mode")) file.deleted = true;
-      else if (line.startsWith("rename from ")) file.renamedFrom = unquote(line.slice(12));
-      else if (line.startsWith("rename to ")) file.to = unquote(line.slice(10));
+      else if (line.startsWith("rename from ")) file.renamedFrom = unquoteGitPath(line.slice(12));
+      else if (line.startsWith("rename to ")) file.to = unquoteGitPath(line.slice(10));
       else if (line.startsWith("Binary files ") || line === "GIT binary patch") file.binary = true;
       else if (line.startsWith("--- ")) {
         const from = stripSide(line.slice(4));

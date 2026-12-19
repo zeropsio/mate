@@ -1,5 +1,6 @@
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import type { FileDiffMetadata } from "@pierre/diffs/types";
+import { unquoteGitPath } from "@t3tools/shared/git";
 
 import { fnv1a32 } from "./diffPresentation";
 
@@ -84,6 +85,17 @@ function compactPartialHunkOffsets(file: FileDiffMetadata): FileDiffMetadata {
   };
 }
 
+/**
+ * Pierre keeps a name git quoted (one holding a quote, a backslash or a control character, or
+ * any non-ASCII byte from a git without core.quotePath=false) as git wrote it.
+ */
+function unquoteFileNames(file: FileDiffMetadata): FileDiffMetadata {
+  const name = unquoteGitPath(file.name);
+  const prevName = file.prevName === undefined ? undefined : unquoteGitPath(file.prevName);
+  if (name === file.name && prevName === file.prevName) return file;
+  return { ...file, name, ...(prevName === undefined ? {} : { prevName }) };
+}
+
 export function getRenderablePatch(
   patch: string | undefined,
   cacheScope = "diff-panel",
@@ -99,9 +111,10 @@ export function getRenderablePatch(
       buildPatchCacheKey(normalizedPatch, cacheScope),
     );
     const files = parsedPatches.flatMap((parsedPatch) =>
-      options.compactPartialHunkOffsets
-        ? parsedPatch.files.map(compactPartialHunkOffsets)
-        : parsedPatch.files,
+      parsedPatch.files.map((file) => {
+        const named = unquoteFileNames(file);
+        return options.compactPartialHunkOffsets ? compactPartialHunkOffsets(named) : named;
+      }),
     );
     if (files.length > 0) {
       return { kind: "files", files };
