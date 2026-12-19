@@ -2291,3 +2291,38 @@ it.effect(
       }
     }),
 );
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (registered.wire.kind === "mate-detail") return mateDetailServed ? [registered] : []; → void 0;
+it.effect(
+  "AD-MATE-DETAIL-SERVED: A Mate's mate-detail is asked only of an HQ whose Core says it serves it, with the application it is placed in; breaks: an HQ before it refuses the whole request as malformed, and every scope asked with it stays reading",
+  () =>
+    Effect.gen(function* () {
+      for (const [core, asked] of [
+        [{}, 0],
+        [{ mateDetail: 1 }, 1],
+      ] as const) {
+        const { fixture, link, fiber } = yield* opened("org");
+        const release = link.demandDetail({
+          family: "hqMateDetail",
+          ownerId: "mate-project/app-1",
+        });
+        yield* settle;
+        const ready = scopeReady(NAVIGATION);
+        yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1, ...core } });
+        yield* settle;
+        const mates = fixture.sent
+          .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
+          .filter(({ scope }) => scope.kind === "mate-detail");
+        expect(mates).toHaveLength(asked);
+        if (asked === 1)
+          expect(mates[0]!.scope).toEqual({
+            kind: "mate-detail",
+            projectId: "mate-project",
+            appId: "app-1",
+          });
+        release();
+        link.stop();
+        yield* Fiber.interrupt(fiber);
+      }
+    }),
+);

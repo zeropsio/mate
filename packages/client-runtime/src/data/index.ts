@@ -13,6 +13,7 @@ export {
 export { makeHqWire } from "./adapters/hqWire.ts";
 export {
   hqAppMateWork,
+  appMateDetailOwners,
   hqEnvironmentOffers,
   hqNavigation,
   hqNavigationAnswered,
@@ -109,6 +110,7 @@ export {
 export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export { appDeliveriesDemand } from "./families/hqAppDeliveries.ts";
+export { mateDetailDemand, mateDetailOwner } from "./families/hqMateDetail.ts";
 export {
   appDeliveries,
   appEnvironments,

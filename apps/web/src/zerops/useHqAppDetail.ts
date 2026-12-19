@@ -8,6 +8,8 @@
  */
 import {
   appDeliveriesDemand,
+  appMateDetailOwners,
+  mateDetailDemand,
   hqAppDetail,
   hqAppDetails,
   type DetailDemand,
@@ -47,6 +49,24 @@ const NONE_ATOM = Atom.make(NONE);
 export function useHqAppDetailHold(appIds: ReadonlyArray<string>): void {
   useDetailHolds(appIds, appDetailDemand);
   useDetailHolds(appIds, appDeliveriesDemand);
+  useMateDetailHolds(appIds);
+}
+
+const NO_OWNERS: ReadonlyArray<string> = [];
+const NO_OWNERS_ATOM = Atom.make(NO_OWNERS);
+
+/**
+ * Holds the `mate-detail` of each Mate placed in these applications: what runs for it, which their
+ * change cards and previews draw, is read only on that demand.
+ */
+function useMateDetailHolds(appIds: ReadonlyArray<string>): void {
+  const orgId = useAccountOrgId();
+  const key = useMemo(
+    () => (orgId === null || appIds.length === 0 ? null : { orgId, appIds }),
+    [orgId, appIds],
+  );
+  const owners = useProjection(appMateDetailOwners, key, NO_OWNERS_ATOM);
+  useDetailHolds(owners, mateDetailDemand);
 }
 
 const appDetailDemand = (ownerId: string): DetailDemand => ({ family: "hqAppDetail", ownerId });

@@ -5,6 +5,7 @@
  *
  * @module data/projections/work
  */
+import { mateRunsRead } from "../../families/hqMateDetail.ts";
 import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
@@ -223,10 +224,8 @@ function changeCopyAt(
   const change = read
     .derived(hqAppDetail, { orgId, appId })
     .changes?.find((candidate) => candidate.number === number);
-  const parts = read.fact("mateParts", mateProjectId);
-  return change === undefined || parts.kind !== "known"
-    ? undefined
-    : openCopyAt(change.open, parts.value.runs?.runs);
+  const runs = mateRunsRead(read, mateProjectId);
+  return change === undefined || !runs.known ? undefined : openCopyAt(change.open, runs.runs?.runs);
 }
 
 /**
@@ -301,13 +300,9 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
   derive: (read, { orgId, appId, mateProjectId, number }) => {
     const detail = read.derived(hqAppDetail, { orgId, appId });
     const change = detail.changes?.find((candidate) => candidate.number === number);
-    const parts = read.fact("mateParts", mateProjectId);
-    if (change === undefined || parts.kind !== "known") return undefined;
-    return changeCardLinks(
-      change,
-      parts.value.runs?.runs,
-      mateAwaitsAddress(read, orgId, mateProjectId),
-    );
+    const runs = mateRunsRead(read, mateProjectId);
+    if (change === undefined || !runs.known) return undefined;
+    return changeCardLinks(change, runs.runs?.runs, mateAwaitsAddress(read, orgId, mateProjectId));
   },
   equals: sameValue,
   demand: (read, key) => {
@@ -359,14 +354,14 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
     if (projectId === undefined)
       return { parts: turnParts(services, undefined, undefined, NOTHING_DRAWN), read: true };
     const place = groupId === undefined ? undefined : { groupId, mateProjectId: projectId };
-    const report = read.fact("mateParts", projectId);
+    const report = mateRunsRead(read, projectId);
     // Unread, its runs say nothing yet: each service stands as the turn saw it.
-    if (report.kind !== "known")
+    if (!report.known)
       return {
         parts: turnParts(services, undefined, place, NOTHING_DRAWN),
-        read: report.kind !== "unknown",
+        read: read.fact("mateParts", projectId).kind !== "unknown",
       };
-    const runs = report.value.runs?.runs;
+    const runs = report.runs?.runs;
     if (orgId === undefined || groupId === undefined)
       return { parts: turnParts(services, runs, place, NOTHING_DRAWN), read: true };
     const detail = read.derived(hqAppDetail, { orgId, appId: groupId });
@@ -512,12 +507,12 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
     let reading = false;
     const mates: Array<NextReleaseMate> = [];
     for (const { projectId, name } of candidates) {
-      const parts = read.fact("mateParts", projectId);
-      if (parts.kind !== "known") {
-        if (parts.kind === "unknown" && !whole) reading = true;
+      const parts = mateRunsRead(read, projectId);
+      if (!parts.known) {
+        if (read.fact("mateParts", projectId).kind === "unknown" && !whole) reading = true;
         continue;
       }
-      const runs = parts.value.runs?.runs;
+      const runs = parts.runs?.runs;
       const part = mateNextRelease(
         mainPreviewRuns(runs, declared),
         heads,

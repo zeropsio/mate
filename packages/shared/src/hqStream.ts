@@ -92,6 +92,17 @@ const AppDeploysScope = Schema.Struct({
   appId: Schema.String,
 });
 
+/**
+ * One Mate's `mate:<projectId>` whole: its runs, inventory, sign-ins and conversations. `appId`
+ * names the application it is placed in, whose change writes move its runs; absent for a Mate
+ * placed in none.
+ */
+const MateDetailScope = Schema.Struct({
+  kind: Schema.Literal("mate-detail"),
+  projectId: Schema.String,
+  appId: Schema.optionalKey(Schema.String),
+});
+
 const DiscussionScope = Schema.Struct({
   kind: Schema.Literal("discussion"),
   appId: Schema.String,
@@ -116,6 +127,7 @@ export const HqScope = Schema.Union([
   AppDetailScope,
   AppWorkScope,
   AppDeploysScope,
+  MateDetailScope,
   DiscussionScope,
   AttentionScope,
 ]);
@@ -128,6 +140,7 @@ const HqCommitScope = Schema.Union([
   AppDetailScope,
   AppWorkScope,
   AppDeploysScope,
+  MateDetailScope,
 ]);
 export type HqCommitScope = typeof HqCommitScope.Type;
 /** The scopes HQ records commit positions for: a subscription of one follows scope positions. */
@@ -135,7 +148,8 @@ export const hasScopePosition = (scope: HqScope): scope is HqCommitScope =>
   scope.kind === "navigation" ||
   scope.kind === "app-detail" ||
   scope.kind === "app-work" ||
-  scope.kind === "app-deploys";
+  scope.kind === "app-deploys" ||
+  scope.kind === "mate-detail";
 
 /**
  * A subscription's scope position (`zeropsio/mate-hq:spec/protocol.md` "Scope positions"): the
@@ -268,6 +282,8 @@ export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const APP_WORK_PROTOCOL = 1;
 /** HQ serves the `app-deploys` scope; an HQ that does not refuses a request naming it whole. */
 export const APP_DEPLOYS_PROTOCOL = 1;
+/** HQ serves the `mate-detail` scope; an HQ that does not refuses a request naming it whole. */
+export const MATE_DETAIL_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   build: Schema.optionalKey(Schema.String),
@@ -275,6 +291,7 @@ export const HqCoreProtocol = Schema.Struct({
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
   appWork: Schema.Literal(APP_WORK_PROTOCOL),
   appDeploys: Schema.optionalKey(Schema.Literal(APP_DEPLOYS_PROTOCOL)),
+  mateDetail: Schema.optionalKey(Schema.Literal(MATE_DETAIL_PROTOCOL)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 
@@ -346,6 +363,12 @@ export const hqScopeKey = (scope: HqScope): string => {
     case "app-work":
     case "app-deploys":
       return JSON.stringify([scope.kind, scope.appId]);
+    case "mate-detail":
+      return JSON.stringify([
+        scope.kind,
+        scope.projectId,
+        ...(scope.appId === undefined ? [] : [scope.appId]),
+      ]);
     case "discussion":
       return JSON.stringify([
         scope.kind,

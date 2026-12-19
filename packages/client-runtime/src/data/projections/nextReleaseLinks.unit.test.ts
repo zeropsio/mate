@@ -45,7 +45,7 @@ const shown = (
       ];
 };
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts | if (parts.kind === "unknown" && !whole) reading = true; → if (parts.kind === "unknown") reading = true;
+// witness: packages/client-runtime/src/data/projections/work/index.ts | if (read.fact("mateParts", projectId).kind === "unknown" && !whole) reading = true; → if (read.fact("mateParts", projectId).kind === "unknown") reading = true;
 it("PJ-MATEMAINREAD: A Mate's part of the next release is reading only while HQ's runs reports may still come; once its list is whole, a Mate it names no main's preview for has none yet; breaks: a Mate's Sites stay loading for good, or say nothing is merged before HQ's list came", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

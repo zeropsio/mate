@@ -190,7 +190,7 @@ export type PlacementValue = typeof Project.Type;
  * apart from its other parts: its lines move on every save while the Mate works, and nothing that
  * reads who signs it in or what runs for it draws anew for that. `null`: the record carries none.
  */
-interface MateInventoryValue {
+export interface MateInventoryValue {
   readonly work: NonNullable<HqMateParts["inventoryWork"]> | null;
 }
 /**
@@ -286,6 +286,14 @@ const decodeStructure = Schema.decodeUnknownOption(Structure);
 const decodeProject = Schema.decodeUnknownOption(Project);
 const decodeInventory = Schema.decodeUnknownOption(Inventory);
 const decodeParts = Schema.decodeUnknownOption(Parts);
+/** A `mate:<projectId>` as its `mate-detail` scope carries it: its parts and its inventory. */
+export const decodeMateDetail = (raw: unknown) =>
+  Option.all({
+    parts: decodeParts(raw),
+    inventory: Option.map(decodeInventory(raw), ({ inventoryWork }) => ({
+      work: inventoryWork ?? null,
+    })),
+  });
 const decodeBirth = Schema.decodeUnknownOption(NavigationBirth);
 
 /** The id a `<prefix>:<id>` key names; `null` for another prefix. */

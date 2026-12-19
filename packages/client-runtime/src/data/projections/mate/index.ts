@@ -5,6 +5,7 @@
  *
  * @module data/projections/mate
  */
+import { mateRunsRead } from "../../families/hqMateDetail.ts";
 import type { MessageAbout, PersonAttachment } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ZeropsMateFace } from "@t3tools/shared/mateFaces";
@@ -634,9 +635,9 @@ export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefine
   name: "mainPreviewFailed",
   keyOf: (projectId) => projectId,
   derive: (read, projectId) => {
-    const parts = read.fact("mateParts", projectId);
-    if (parts.kind !== "known") return undefined;
-    return mainPreviewFailure(parts.value.runs?.runs);
+    const parts = mateRunsRead(read, projectId);
+    if (!parts.known) return undefined;
+    return mainPreviewFailure(parts.runs?.runs);
   },
   equals: sameValue,
 };
@@ -668,12 +669,12 @@ export const mainPreviewBuilding: Projection<
   name: "mainPreviewBuilding",
   keyOf: ({ orgId, appId, mateProjectId }) => `${orgId}/${appId}/${mateProjectId}`,
   derive: (read, { orgId, appId, mateProjectId }) => {
-    const parts = read.fact("mateParts", mateProjectId);
+    const parts = mateRunsRead(read, mateProjectId);
     const detail = read.derived(hqAppDetail, { orgId, appId });
     return (
-      parts.kind === "known" &&
+      parts.known &&
       mainPreviewBuilds(
-        mainPreviewRuns(parts.value.runs?.runs, mateTierHosts(detail)),
+        mainPreviewRuns(parts.runs?.runs, mateTierHosts(detail)),
         mainHeadsOf(detail),
         read.derived(mateStageOf, { projectId: mateProjectId }),
       )

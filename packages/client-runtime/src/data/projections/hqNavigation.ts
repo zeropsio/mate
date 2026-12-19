@@ -8,6 +8,7 @@
  *
  * @module data/projections/hqNavigation
  */
+import { mateDetailOwner, mateInventoryRead, mateRunsRead } from "../families/hqMateDetail.ts";
 import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
 import type { HqMateWork, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import {
@@ -123,9 +124,8 @@ export const hqAppMateWork: Projection<
     return Object.fromEntries(
       listed(read, "placement", placementsScope(orgId)).flatMap(({ id, value }) => {
         if (projectIds === undefined ? value.appId !== appId : !projects.has(id)) return [];
-        const inventory = read.fact("mateInventory", id);
-        if (inventory.kind !== "known" || inventory.value.work === null) return [];
-        const { work } = inventory.value;
+        const work = mateInventoryRead(read, id)?.work;
+        if (work == null) return [];
         const linked = read.derived(hqMateLink, { orgId, projectId: id }) === "live";
         return [[id, { work, linked }]];
       }),
@@ -182,7 +182,7 @@ function mateOf(
   mate: NonNullable<PlacementValue["mate"]>,
 ): HqMate {
   const { work, open } = mate;
-  const parts = read.fact("mateParts", projectId);
+  const parts = mateRunsRead(read, projectId);
   return {
     ...(mate.face === undefined ? {} : { face: mate.face }),
     madeBy: mate.madeBy,
@@ -191,7 +191,7 @@ function mateOf(
     ...(mate.importProcessId === undefined ? {} : { importProcessId: mate.importProcessId }),
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
     // Its parts unread or saying none, its record says nothing of what runs for it.
-    ...(parts.kind === "known" && parts.value.runs !== undefined ? { runs: parts.value.runs } : {}),
+    ...(parts.known && parts.runs !== undefined ? { runs: parts.runs } : {}),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(work === undefined ? {} : { work }),
     ...(open === undefined ? {} : { open }),
@@ -529,5 +529,26 @@ export const hqAppChanges: Projection<
         value.changes === undefined ? [] : [[id, value.changes]],
       ),
     ),
+  equals: sameValue,
+};
+
+/**
+ * The `mate-detail` owners of each Mate HQ places in these applications (`mateDetailOwner`): what a
+ * surface drawing the applications' change cards and previews holds while drawn.
+ */
+export const appMateDetailOwners: Projection<
+  { readonly orgId: string; readonly appIds: ReadonlyArray<string> },
+  ReadonlyArray<string>
+> = {
+  name: "appMateDetailOwners",
+  keyOf: ({ orgId, appIds }) => `${orgId}/${appIds.join(",")}`,
+  derive: (read, { orgId, appIds }) => {
+    const apps = new Set(appIds);
+    return listed(read, "placement", placementsScope(orgId)).flatMap(({ id, value }) =>
+      value.mate == null || value.appId == null || !apps.has(value.appId)
+        ? []
+        : [mateDetailOwner(id, value.appId)],
+    );
+  },
   equals: sameValue,
 };
