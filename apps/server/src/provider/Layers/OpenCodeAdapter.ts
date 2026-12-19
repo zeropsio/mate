@@ -206,6 +206,11 @@ interface OpenCodeSessionContext {
    * once OpenCode says its models changed.
    */
   readonly models: Map<string, ModelInfo>;
+  /**
+   * Settles once OpenCode has loaded the session's directory, or gave up on it: until then it lists
+   * none of the directory's models, agents or MCP servers, and an empty list says nothing.
+   */
+  readonly catalogReady: Promise<void>;
   /** The plan agent's own allowed edit paths, kept allowed under plan mode's edit deny. */
   planPaths: ReadonlyArray<PermissionRule> | undefined;
   /** What the session runs with as Mate last set it: each is set again only when it changes. */
@@ -470,12 +475,16 @@ const OPENCODE_SIGN_IN_CHANGES = [
 ] as const;
 
 /** The MCP calls of a session's OpenCode server, in its directory, for the MCP tab. */
-const openCodeMcpClient = (client: OpenCodeClient, directory: string): OpenCodeMcpClient => {
+const openCodeMcpClient = (
+  client: OpenCodeClient,
+  directory: string,
+  catalogReady: Promise<void>,
+): OpenCodeMcpClient => {
   const location = openCodeLocation(directory);
   const integrationOf = async (name: string) =>
     (await client.mcp.list(location)).data.find((server) => server.name === name)?.integrationID;
   return {
-    status: () => client.mcp.list(location).then((result) => result.data),
+    status: () => catalogReady.then(() => client.mcp.list(location)).then((result) => result.data),
     connect: (name) => client.mcp.connect({ server: name, ...location }),
     disconnect: (name) => client.mcp.disconnect({ server: name, ...location }),
     add: (name, config) =>
@@ -1717,6 +1726,10 @@ export function makeOpenCodeAdapter(
       };
       const sessionModel = started.openCodeSession.model;
 
+      let catalogSettled = () => {};
+      const catalogReady = new Promise<void>((resolve) => {
+        catalogSettled = resolve;
+      });
       const context: OpenCodeSessionContext = {
         session,
         threadSetup: started.threadSetup,
@@ -1726,6 +1739,7 @@ export function makeOpenCodeAdapter(
         openCodeSessionId: started.openCodeSession.id,
         relatedSessionIds: new Set([started.openCodeSession.id]),
         models: new Map(),
+        catalogReady,
         planPaths: undefined,
         applied: {
           model:
@@ -1787,6 +1801,14 @@ export function makeOpenCodeAdapter(
       }
       yield* awaitOpenCodeContextReady(context);
       context.session = { ...context.session, status: "ready" };
+      // Its directory's catalog loads from the session's first touch; reading the models waits for
+      // it, and readies the first turn's.
+      yield* loadOpenCodeModels(context.client, context.directory).pipe(
+        Effect.timeout("10 seconds"),
+        Effect.ignore,
+        Effect.ensuring(Effect.sync(catalogSettled)),
+        Effect.forkIn(context.sessionScope),
+      );
 
       yield* emit({
         ...(yield* buildEventBase({ threadId: input.threadId })),
@@ -1812,7 +1834,7 @@ export function makeOpenCodeAdapter(
      */
     const openCodeMcpSession = (threadId: string, context: OpenCodeSessionContext) => ({
       id: mcpSessionId(threadId, context),
-      runtime: openCodeMcpClient(context.client, context.directory),
+      runtime: openCodeMcpClient(context.client, context.directory, context.catalogReady),
       profiled: context.threadSetup !== undefined,
       shareKey: context.server,
     });
