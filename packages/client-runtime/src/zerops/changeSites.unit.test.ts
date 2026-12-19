@@ -545,10 +545,16 @@ it("ZV-STAGEHELD: A Mate's held main's preview is judged against the commit HQ n
       ?.changed[0];
     return [part?.mark, part?.words, part?.address !== undefined];
   };
-  expect([tile(undefined), tile(held(older, true)), tile(held(null, true))]).toEqual([
+  expect([
+    tile(undefined),
+    tile(held(older, true)),
+    tile(held(null, true)),
+    tile(held(null, false)),
+  ]).toEqual([
     ["running", "Behind main", true],
     ["running", "Behind main", true],
     ["running", "Behind main", true],
+    ["running", "Running", true],
   ]);
 });
 
