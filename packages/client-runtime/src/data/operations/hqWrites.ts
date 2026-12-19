@@ -115,6 +115,16 @@ declare module "../model.ts" {
      * An application's deletion, which HQ runs as its operation `id` on the person's token: the
      * named Mate and project parts go, and the named repositories stay when no project part remains.
      */
+    /**
+     * A Zerops Stage's removal by its environment's name, which HQ runs as its operation `id` on
+     * the person's token (`stage_removal` on the application): its project goes with its services
+     * and data where `deleteProject`, and `environmentId` binds it to the Stage the person read.
+     */
+    readonly "start-stage-removal": StageTarget & {
+      readonly id: string;
+      readonly deleteProject: boolean;
+      readonly environmentId: string;
+    };
     readonly "start-app-deletion": {
       readonly orgId: string;
       readonly appId: string;
@@ -383,6 +393,25 @@ const startProductionRemoval = shown(
 );
 
 /**
+ * HQ's answer is its end. Navigation showing this removal's id on the application, or the Stage no
+ * longer among its application's environments, adopts a lost answer.
+ */
+const startStageRemoval = shown(
+  "start-stage-removal",
+  (intent) => intent.appId,
+  (read, intent) => {
+    const app = read.fact("hqApp", intent.appId);
+    if (removedForViewer(app)) return true;
+    if (structureOf(read, intent.appId)?.operation?.id === intent.id) return true;
+    const environments = knownAppDeploys(read, intent.appId)?.environments;
+    return (
+      environments !== undefined &&
+      !environments.some((environment) => environment.name === intent.name)
+    );
+  },
+);
+
+/**
  * HQ's answer is its end. Navigation showing this operation's id on the application, whatever its state, or the
  * application gone, adopts a lost answer.
  */
@@ -573,6 +602,7 @@ export const HQ_WRITE_KINDS = [
   startMateStart,
   startMateRename,
   startProductionRemoval,
+  startStageRemoval,
   startAppDeletion,
   startEnvironment,
   startDeployKey,

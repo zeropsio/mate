@@ -190,3 +190,40 @@ export function stageStartOf(draft: StageDraft): {
     afterMerge: draft.rule,
   };
 }
+
+/** A Stage's removal as its own page says it: the section, its press, and the confirmation's stays. */
+export const STAGE_REMOVAL_WORDS = {
+  title: "Remove this Stage",
+  open: "Remove…",
+  sending: "Removing…",
+  cancel: "Cancel",
+  stays: "main, every change and Production stay as they are.",
+} as const;
+
+/**
+ * What removing one Stage does, in its confirmation's words: what goes with it (its Zerops project
+ * with its services and data where HQ created that project, else only Mate's hold on it), its
+ * press, and its row while HQ removes it.
+ */
+export function stageRemovalSaid(stage: {
+  readonly name: string;
+  /** Its Zerops project's name, where the reader's list holds it. */
+  readonly project: string | undefined;
+  readonly deleteProject: boolean;
+}): {
+  readonly line: string;
+  readonly goes: string;
+  readonly press: string;
+  readonly going: string;
+} {
+  const project =
+    stage.project === undefined ? "Its Zerops project" : `Its Zerops project ${stage.project}`;
+  return {
+    line: `Removes ${stage.name} from this project.`,
+    goes: stage.deleteProject
+      ? `${project} is deleted with its services and data.`
+      : `${project} stays in Zerops as it is; Mate stops deploying to it.`,
+    press: `Remove ${stage.name}`,
+    going: `Removing ${stage.name}…`,
+  };
+}

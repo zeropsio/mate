@@ -94,6 +94,7 @@ export type HqWrites = Pick<
   | "startMatePower"
   | "startMateRename"
   | "startProductionRemoval"
+  | "startStageRemoval"
   | "startAppDeletion"
   | "startEnvironment"
   | "startDeployKey"
@@ -844,6 +845,19 @@ export function makeHqExecutor(ports: {
             catch: (cause) => faultOf(cause, true),
           }),
           answered(requestId, intent.projectId),
+        );
+      case "start-stage-removal":
+        return Effect.as(
+          Effect.tryPromise({
+            try: () =>
+              api.startStageRemoval(intent.appId, intent.name, {
+                id: intent.id,
+                deleteProject: intent.deleteProject,
+                environmentId: intent.environmentId,
+              }),
+            catch: (cause) => faultOf(cause, true),
+          }),
+          answered(requestId, intent.appId),
         );
       case "start-app-deletion":
         return Effect.map(

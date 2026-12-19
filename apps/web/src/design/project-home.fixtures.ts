@@ -1233,6 +1233,8 @@ function almanac(
               ...projectFixtureEnvironment(projectId, "stage", stageName, at + 1),
               sources: [source],
               stage: fixtureStage(source, head),
+              environmentId: `env-${projectId}`,
+              deleteProjectOnRemoval: true,
             })),
           ],
         }),

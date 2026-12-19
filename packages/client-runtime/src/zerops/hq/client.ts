@@ -587,6 +587,12 @@ export interface HqPutLiveStart {
 
 /** What a start on an application says while another of its operations runs there. */
 const ENVIRONMENT_IN_FLIGHT = "Another setup on this application is running.";
+/** A Stage's removal refused by what its Stage is doing now (S17c), by HQ's reason. */
+const STAGE_REMOVAL_REFUSED = {
+  stage_rollout_running: "A deploy to this Stage is under way. Remove it once that ends.",
+  stage_apply_in_flight: "This Stage is still taking its last change. Remove it once that ends.",
+  stage_removal_running: "This Stage is already being removed.",
+} as const;
 
 /**
  * A birth's start (`POST /api/births`), which HQ runs as its operation: a new project in a new
@@ -926,6 +932,22 @@ export interface HqApi {
     appId: string,
     projectId: string,
     start: { readonly id: string; readonly deleteProject: boolean },
+  ) => Promise<void>;
+  /**
+   * Starts a Zerops Stage's removal with the person's access token (`POST
+   * /api/apps/{appId}/environments/{name}/removal`, S17c): HQ deletes its project with its
+   * services and data where `deleteProject` (HQ created it), else lets it go untouched, then forgets
+   * the Stage; `environmentId` is the Stage's HQ row the person reviewed. `id` as
+   * `startMateDeletion`'s.
+   */
+  readonly startStageRemoval: (
+    appId: string,
+    name: string,
+    start: {
+      readonly id: string;
+      readonly deleteProject: boolean;
+      readonly environmentId: string;
+    },
   ) => Promise<void>;
   /**
    * Starts an application's deletion with the person's access token (`POST
@@ -2506,6 +2528,18 @@ export function makeHqApi(input: {
         {
           signIn: "Sign in with your Zerops account to remove this production.",
           inFlight: "This production is already being removed.",
+        },
+      ),
+    startStageRemoval: (appId, name, start) =>
+      startOperation(
+        `/api/apps/${encodeURIComponent(appId)}/environments/${encodeURIComponent(name)}/removal`,
+        start,
+        {
+          signIn: "Sign in with your Zerops account to remove this Stage.",
+          inFlight: "Another change on this project is running. Remove the Stage once it ends.",
+          heldChanged:
+            "This Stage changed since you opened it. Read what goes again, then remove it.",
+          refused: STAGE_REMOVAL_REFUSED,
         },
       ),
     startAppDeletion: (appId, start) =>

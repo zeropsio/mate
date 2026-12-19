@@ -36,6 +36,7 @@ import { usePlaceResources } from "~/zerops/usePlaceResources";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useStageRecord } from "~/zerops/useStageSettings";
 import { StageBuildSettings } from "~/components/zerops/stage/StageBuildSettings";
+import { StageRemoval } from "~/components/zerops/stage/StageRemoval";
 
 import { PlacePageLink } from "../SettingsSubPage";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
@@ -144,6 +145,11 @@ function PlaceFacts({
         ) : undefined
       }
       groupId={groupId}
+      removal={
+        row?.kind === "stage" && projectId !== undefined ? (
+          <StageRemoval appId={groupId} projectId={projectId} />
+        ) : undefined
+      }
       onReadAddressesAgain={projectId === undefined ? undefined : addresses.again}
       platformHref={projectId === undefined ? undefined : zeropsProjectUrl(projectId)}
       read={read}
@@ -209,11 +215,14 @@ export function PlacePageView({
   when,
   work,
   building,
+  removal,
 }: {
   readonly groupId: string;
   readonly read: "reading" | "known";
   /** A Stage's *How it builds* (`StageBuildSettings`): its source and rule. */
   readonly building?: ReactNode;
+  /** A Stage's *Remove this Stage* (`StageRemoval`), last on its page. */
+  readonly removal?: ReactNode;
   readonly row: PlaceRowRead | undefined;
   /** Its project on Zerops; none on a Git Stage or a place outside Mate. */
   readonly platformHref: string | undefined;
@@ -349,6 +358,8 @@ export function PlacePageView({
             </Card>
           </Section>
         )}
+
+        {removal}
       </div>
     </div>
   );

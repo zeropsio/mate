@@ -695,6 +695,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/stage.logic.ts`,
       `${WEB}/zerops/useStageSettings.ts`,
       `${WEB}/zerops/useStageUpdate.ts`,
+      `${WEB}/zerops/useStageRemoval.ts`,
     ],
     answer: [
       "StageDraft",
@@ -719,9 +720,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "StageSettingsWrites",
       "useStageUpdate",
       "StageUpdates",
+      "useStageRemoval",
+      "StageRemovalFacts",
+      "STAGE_REMOVAL_WORDS",
+      "stageRemovalSaid",
     ],
     derive: [],
-    read: "a Stage's record comes from `useStageRecord`, its row's words from `stageRowOf`, its writes from `useStageSettings` and `useStageUpdate`",
+    read: "a Stage's record comes from `useStageRecord`, its row's words from `stageRowOf`, its writes from `useStageSettings` and `useStageUpdate`, its Remove… from `useStageRemoval`",
   },
   {
     // A Mate reads Stage and Production with its owner's access, which HQ keeps and renews (HQ

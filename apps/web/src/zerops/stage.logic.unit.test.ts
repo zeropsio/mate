@@ -11,6 +11,7 @@ import {
   stageRuleChoices,
   stageDraftWords,
   newStageName,
+  stageRemovalSaid,
   stageStartOf,
 } from "./stage.logic";
 
@@ -151,4 +152,17 @@ it("CDS-STAGE-CARRIED: Set up the Stage yourself says the sheet's source and rul
   expect(
     stageDraftWords({ name: "Demo", source: "branch", branch: " release ", rule: "manual" }),
   ).toBe("release · manually");
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts | goes: stage.deleteProject → goes: !stage.deleteProject
+it("CDS-STAGE-REMOVAL: a Stage's removal says what goes with it: its project with its services and data only where HQ created it", () => {
+  expect(stageRemovalSaid({ name: "Demo", project: "almanac-demo", deleteProject: true })).toEqual({
+    line: "Removes Demo from this project.",
+    goes: "Its Zerops project almanac-demo is deleted with its services and data.",
+    press: "Remove Demo",
+    going: "Removing Demo…",
+  });
+  expect(stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: false }).goes).toBe(
+    "Its Zerops project stays in Zerops as it is; Mate stops deploying to it.",
+  );
 });

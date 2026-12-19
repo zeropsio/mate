@@ -707,8 +707,16 @@ export const HqNavigationEnvironment = Schema.Struct({
   keyHeld: Schema.Boolean,
   /** Whether the token held no longer answers, or reaches more than its project. */
   keyInvalid: Schema.Boolean,
-  /** True only when HQ proves it created this production target; absent: no claim. */
+  /**
+   * A production's or a Zerops Stage's removal also deletes its project: HQ created it; `false`
+   * or absent: removal lets the project go untouched.
+   */
   deleteProjectOnRemoval: Schema.optionalKey(Schema.Boolean),
+  /**
+   * A Zerops environment's own HQ row (`hq_environment`), which a Stage's removal names so HQ
+   * removes the Stage the person reviewed; its `id` stays its project's. Absent from an older HQ.
+   */
+  environmentId: Schema.optionalKey(Schema.String),
   /** Its newest jobs, newest first, and each service's newest live one where it is older. */
   jobs: Schema.Array(HqNavigationJob),
   /** A production's: where its application's newest release stands there; none before one, and for a stage. */

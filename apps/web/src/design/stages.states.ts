@@ -18,6 +18,10 @@ export default {
       label: "Set up the Stage yourself: the sheet's name, source and rule carried",
     },
     { id: "places", label: "Settings, Places: each Stage and Add a Stage" },
-    { id: "settings", label: "One Stage's place page: Demo, How it builds" },
+    { id: "settings", label: "One Stage's place page: Demo, How it builds, Remove this Stage" },
+    { id: "remove", label: "Remove… pressed: what goes with Demo and what stays" },
+    { id: "remove-keeps", label: "Remove… on a Stage HQ adopted: its project stays in Zerops" },
+    { id: "removing", label: "Demo being removed" },
+    { id: "remove-refused", label: "Remove refused: a deploy to the Stage is under way" },
   ],
 } as const;

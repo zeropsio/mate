@@ -15,6 +15,7 @@ import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 import { StageDraftForm } from "~/components/zerops/stage/StageForm";
+import { StageRemovalView } from "~/components/zerops/stage/StageRemoval";
 import { ZeropsEnvironmentCreationDialog } from "~/components/zerops/ZeropsEnvironmentCreationDialog";
 import type { StageDraft } from "~/zerops/stage.logic";
 
@@ -111,7 +112,37 @@ function StageSeatAt({ at }: { readonly at: "sending" | "setting-up" | "refused"
   );
 }
 
+/** *Remove this Stage* at each moment: confirming what goes, HQ removing it, or refused. */
+function StageRemovalAt({
+  at,
+}: {
+  readonly at: "remove" | "remove-keeps" | "removing" | "remove-refused";
+}) {
+  return (
+    <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
+      <StageRemovalView
+        confirming={at !== "removing"}
+        going={at === "removing"}
+        onCancel={noop}
+        onOpen={noop}
+        remove={noop}
+        stage={{ name: "Demo", project: "Demo", deleteProject: at !== "remove-keeps" }}
+        sending={false}
+        trouble={
+          at === "remove-refused"
+            ? "A deploy to this Stage is under way. Remove it once that ends."
+            : undefined
+        }
+      />
+    </div>
+  );
+}
+
 type View =
+  | "remove"
+  | "remove-keeps"
+  | "removing"
+  | "remove-refused"
   | "first-sending"
   | "first-setting-up"
   | "first-refused"
@@ -128,6 +159,13 @@ type StagesProps = ProjectHomeProps & { readonly view: View };
 
 /** The app as it runs: its menu at the left, the project page or a Stage's place page beside it. */
 function StagesInApp({ view, ...home }: StagesProps) {
+  if (
+    view === "remove" ||
+    view === "remove-keeps" ||
+    view === "removing" ||
+    view === "remove-refused"
+  )
+    return <StageRemovalAt at={view} />;
   if (view === "first-sending" || view === "first-setting-up" || view === "first-refused")
     return (
       <StageSeatAt
@@ -177,5 +215,9 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     yourself: at("yourself", projectHomeStages),
     settings: at("settings", projectHomeStages, { tab: "places", place: "almanac-demo" }),
     places: at("places", projectHomeStages, { tab: "places" }),
+    remove: at("remove", projectHomeStages),
+    "remove-keeps": at("remove-keeps", projectHomeStages),
+    removing: at("removing", projectHomeStages),
+    "remove-refused": at("remove-refused", projectHomeStages),
   },
 });
