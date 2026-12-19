@@ -124,6 +124,15 @@
   color: var(--contrast-muted-foreground);
 }
 
+/* A description's headings stand under its sheet's section titles (Description, Files: 14 px):
+   h1 to h3 at its own 13 px line, bold, so "## What could hurt production" never outranks the
+   section that holds it. */
+.chat-markdown[data-variant="remark"] :is(h1, h2, h3) {
+  margin: calc(20em / 15) 0 calc(6em / 15);
+  font-size: 1em;
+  line-height: inherit;
+}
+
 /* A card drawn in an answer keeps its own headings' look (the kit's `Text`), not the answer's
    heading scale: this sheet is unlayered, so the kit's layered utilities come back by name. */
 .chat-markdown .chat-markdown-island :is(h1, h2, h3, h4, h5, h6) {
