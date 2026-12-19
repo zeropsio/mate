@@ -29,14 +29,49 @@ interface WrappedTerminalLinkLine {
 // Typographic quotes delimit links, except for ’ between letters or digits.
 const LINK_CHAR = /(?:[^\s"'`<>“”‘’«»„‟‹›]|(?<=[\p{L}\p{N}])’(?=[\p{L}\p{N}]))/u.source;
 const URL_PATTERN = new RegExp(String.raw`https?://${LINK_CHAR}+`, "giu");
-// A TypeScript `file(3,10): error TS…` location counts only before its diagnostic.
-// A bare `name.ext` needs `:line:col` or a TypeScript location after it, so prose and `host:port`
-// stay text; it starts only at a word boundary so hover detection never rescans a run's suffixes.
+// A bare path keeps the characters of package managers and route folders: `node_modules/@types/x`,
+// pnpm's `.pnpm/@scope+pkg@1.2.3`, TanStack's `$postId.tsx` and Unicode names such as `src/文档/a.ts`.
+// A `+` only joins names, as in `@scope+pkg`; one in front is a diff's mark.
+const BARE_CHAR = String.raw`[\p{L}\p{M}\p{N}._$@+-]`;
+const BARE_FIRST_CHAR = String.raw`[\p{L}\p{M}\p{N}._$@-]`;
+// Next.js names a folder `[slug]`, `[...slug]` or `[[...slug]]`, a route group `(marketing)` and an
+// intercepting route `(..)photo`. A group must be a whole folder so a call such as `a/fn(x)` is not.
+const BARE_SEGMENT = String.raw`\/(?:\(\.{1,3}\))*(?:${BARE_CHAR}|\[{1,2}[\p{L}\p{M}\p{N}._-]+\]{1,2}|\([\p{L}\p{M}\p{N}._,-]+\)(?=\/))+`;
+// A rooted path starts where a path can, never inside a word or after `)` or `}`: in
+// `node_modules/@types/x` or `app/(marketing)/x` the `/` is no root, and opening it as one names
+// another file. A diff's `+` and a log's `[ERROR]` may stand right before one.
+const ROOT_BOUNDARY = String.raw`(?<![\p{L}\p{M}\p{N}._$@~)}\\/-])`;
+// A bare path starts at a segment boundary so hover detection never rescans a run's suffixes; a
+// `+` there, as a diff's mark, stands before it.
+const IN_WORD = String.raw`[\p{L}\p{M}\p{N}._$@+~)\]}\\/-]`;
+const BARE_BOUNDARY = String.raw`(?:(?<!${IN_WORD})|(?<=(?<!${IN_WORD})\+))`;
+// A bare `name.ext` needs `:line:col` or a `(line,col)` location before `: error TS…`, so prose and
+// `host:port` stay text.
 const FILE_PATH_PATTERN = new RegExp(
-  String.raw`(?:~\/|\.{1,2}\/|\/|(?<![\w.-])[A-Za-z]:[\\/]|\\\\)${LINK_CHAR}+|(?<![A-Za-z0-9._-])[A-Za-z0-9._-]+(?:(?:\/[A-Za-z0-9._-]+)+|\.[A-Za-z][A-Za-z0-9_-]*(?=:\d+:\d|\(\d+,\d+\):\s+(?:error|warning) TS\d+:))(?:(?::\d+){1,2}|\(\d+,\d+\)(?=:\s+(?:error|warning) TS\d+:))?`,
+  String.raw`${ROOT_BOUNDARY}(?:~\/|\.{1,2}\/|\/)${LINK_CHAR}+|(?<![\w.-])[A-Za-z]:[\\/]${LINK_CHAR}+|\\\\${LINK_CHAR}+|${BARE_BOUNDARY}${BARE_FIRST_CHAR}${BARE_CHAR}*(?:(?:${BARE_SEGMENT})+|\.\p{L}[\p{L}\p{M}\p{N}_-]*(?=:\d+:\d|\(\d+,\d+\):\s+(?:error|warning) TS\d+:))(?:(?::\d+){1,2}|\(\d+,\d+\)(?=:\s+(?:error|warning) TS\d+:))?`,
   "gu",
 );
-const TYPESCRIPT_DIAGNOSTIC_AFTER_PATH = /:\s+(?:error|warning) TS\d+:/uy;
+// The `(line)` or `(line,col)` that PHP frames (`#0 /app/Kernel.php(12): …`), MSBuild and tsc put
+// after a file name, read as a position when a colon follows it.
+const PARENTHESIZED_POSITION_PATTERN = /(?<=\.[\p{L}\p{N}_-]+)\((\d+)(?:,(\d+))?\)$/u;
+// The text that grep, ripgrep and Ruby frames put after `path:line:`, as in `./a.js:12:function`.
+const POSITION_BEFORE_TEXT_PATTERN = /^.+?(?::\d+){1,2}(?=:\D)/u;
+// The line that PHP (`in /a.php on line 3`) and Python (`File "/a.py", line 12`) name after a path.
+const LINE_AFTER_PATH_PATTERN = /(?: on line |", line )(\d+)\b/uy;
+// The ` 5:0-30` that webpack and Rspack put after the module in `ERROR in ./src/a.js 5:0-30`; its
+// columns count from 0, so only the line is read.
+const WEBPACK_POSITION_AFTER_PATH_PATTERN = / (\d+):\d+(?:-\d+(?::\d+)?)?\s*$/uy;
+const WEBPACK_MODULE_PREFIX_PATTERN = /^(?:ERROR|WARNING) in $/u;
+// An HTTP request's target, as in `GET /api/users?id=1 200`, names a route, not a file.
+const REQUEST_ROUTE_PATTERN =
+  /(?<![^\s"'`])(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE)\s+["'`]?\/\S*/gu;
+// The tail of `redis://host:6379/0` is not a path; a `file://` URL is one link to its file. A
+// one-letter scheme stays a drive, a diff's `+` or `-` may lead, and the lookbehind keeps runs
+// from being rescanned at every suffix.
+const SCHEME_URL_PATTERN = new RegExp(
+  String.raw`(?<![A-Za-z\d_+.\\/-])[+-]?[A-Za-z][A-Za-z\d+.-]+:\/\/${LINK_CHAR}+`,
+  "gu",
+);
 // The tail of an SCP-style Git remote such as `git@github.com:acme/widgets.git` is not a path.
 // Only a path wholly inside the tail is dropped, so `src/contact@support.vue:12:3` keeps its link.
 const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
@@ -192,22 +227,45 @@ function collectMatches(
     if (trimmed.length === 0) continue;
     if (kind === "path" && isTerminalUrl(trimmed)) continue;
 
-    const end = start + trimmed.length;
-    TYPESCRIPT_DIAGNOSTIC_AFTER_PATH.lastIndex = end;
-    const text =
-      kind === "path" && TYPESCRIPT_DIAGNOSTIC_AFTER_PATH.test(line)
-        ? trimmed.replace(/\((\d+),(\d+)\)$/, ":$1:$2")
-        : trimmed;
+    const located =
+      kind === "path"
+        ? locatePath(line, start, trimmed)
+        : { text: trimmed, length: trimmed.length };
+    const end = start + located.length;
     while (nextSpan < spans.length && spans[nextSpan]!.start < end) {
       takenEnd = Math.max(takenEnd, spans[nextSpan]!.end);
       nextSpan += 1;
     }
     if (takenEnd > start) continue;
 
-    matches.push({ kind, text, start, end });
+    matches.push({ kind, text: located.text, start, end });
   }
 
   return matches;
+}
+
+// The position a tool prints around a path, read into the `path:line[:col]` the Files tab opens.
+// The link spans the path and its own position, never the text after it.
+function locatePath(line: string, start: number, path: string): { text: string; length: number } {
+  const cut = POSITION_BEFORE_TEXT_PATTERN.exec(path)?.[0];
+  if (cut !== undefined) return { text: cut, length: cut.length };
+  const end = start + path.length;
+  if (line.charAt(end) === ":") {
+    const text = path.replace(PARENTHESIZED_POSITION_PATTERN, (_, row: string, column?: string) =>
+      column === undefined ? `:${row}` : `:${row}:${column}`,
+    );
+    if (text !== path) return { text, length: path.length };
+  }
+  // A path with its own position takes no other.
+  if (/:\d+$/u.test(path)) return { text: path, length: path.length };
+  LINE_AFTER_PATH_PATTERN.lastIndex = end;
+  WEBPACK_POSITION_AFTER_PATH_PATTERN.lastIndex = end;
+  const row =
+    LINE_AFTER_PATH_PATTERN.exec(line)?.[1] ??
+    (start <= "WARNING in ".length && WEBPACK_MODULE_PREFIX_PATTERN.test(line.slice(0, start))
+      ? WEBPACK_POSITION_AFTER_PATH_PATTERN.exec(line)?.[1]
+      : undefined);
+  return { text: row === undefined ? path : `${path}:${row}`, length: path.length };
 }
 
 function isWindowsAbsolutePath(value: string): boolean {
@@ -293,11 +351,22 @@ export function splitPathAndPosition(value: string): {
 }
 
 export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
-  const urlMatches = collectMatches(
+  const separatedLine = separateMarkdownLinkDestinations(line);
+  const urlMatches = collectMatches(line, "url", separatedLine.matchAll(URL_PATTERN), []);
+  const schemes = Array.from(separatedLine.matchAll(SCHEME_URL_PATTERN), (match) => {
+    const mark = /^[+-]/u.test(match[0]) ? 1 : 0;
+    return { 0: match[0].slice(mark), index: match.index + mark };
+  });
+  // A `file://` URL keeps its host, so `resolveTerminalLinkTarget` opens only this Mate's files.
+  const fileUrlMatches = collectMatches(
     line,
-    "url",
-    separateMarkdownLinkDestinations(line).matchAll(URL_PATTERN),
-    [],
+    "path",
+    schemes.filter((scheme) => /^file:\/\//iu.test(scheme[0])),
+    urlMatches,
+  );
+  const nonPathSpans = Array.from(
+    [...line.matchAll(REQUEST_ROUTE_PATTERN), ...schemes],
+    (match): TextSpan => ({ start: match.index, end: match.index + match[0].length }),
   );
   const remoteTails = Array.from(line.matchAll(SCP_REMOTE_PATTERN), (match): TextSpan => ({
     start: match.index + match[0].indexOf(":") + 1,
@@ -306,19 +375,17 @@ export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
   // Both ascend by start, so one pass finds the tail a path sits wholly inside.
   let nextTail = 0;
   let tailEnd = -1;
-  const pathMatches = collectMatches(
-    line,
-    "path",
-    line.matchAll(FILE_PATH_PATTERN),
-    urlMatches,
-  ).filter((match) => {
+  const pathMatches = collectMatches(line, "path", line.matchAll(FILE_PATH_PATTERN), [
+    ...urlMatches,
+    ...nonPathSpans,
+  ]).filter((match) => {
     while (nextTail < remoteTails.length && remoteTails[nextTail]!.start <= match.start) {
       tailEnd = Math.max(tailEnd, remoteTails[nextTail]!.end);
       nextTail += 1;
     }
     return tailEnd < match.end;
   });
-  return [...urlMatches, ...pathMatches].toSorted((a, b) => a.start - b.start);
+  return [...urlMatches, ...fileUrlMatches, ...pathMatches].toSorted((a, b) => a.start - b.start);
 }
 
 export function isTerminalUrl(value: string): boolean {
