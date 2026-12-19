@@ -850,16 +850,19 @@ export const make = (
     );
 
     const authMethodId = options.authMethodId;
+    // Built only once `initialize` has answered: the client names the call v1's `authenticate` or
+    // v2's `auth/login` by the version `initialize` agreed, at the moment the call is built.
     const authenticate =
       authMethodId === undefined
         ? undefined
-        : runLoggedRequest(
-            "authenticate",
-            { methodId: authMethodId } satisfies EffectAcpSchema.AuthenticateRequest,
-            acp.agent
-              .authenticate({ methodId: authMethodId })
-              .pipe(answeredWithin("authenticate", authenticateTimeout)),
-          );
+        : () =>
+            runLoggedRequest(
+              "authenticate",
+              { methodId: authMethodId } satisfies EffectAcpSchema.AuthenticateRequest,
+              acp.agent
+                .authenticate({ methodId: authMethodId })
+                .pipe(answeredWithin("authenticate", authenticateTimeout)),
+            );
 
     const sessionMetaField = options.sessionMeta == null ? {} : { _meta: options.sessionMeta };
     const setupSession = (initializeResult: EffectAcpSchema.InitializeResponse) =>
@@ -995,7 +998,7 @@ export const make = (
 
     const startOnce = Effect.gen(function* () {
       const initializeResult = yield* sendInitialize;
-      if (authenticate !== undefined) yield* authenticate;
+      if (authenticate !== undefined) yield* authenticate();
       const { sessionId, sessionSetupResult } = yield* setupSession(initializeResult);
 
       yield* Ref.set(modeStateRef, parseSessionModeState(sessionSetupResult));

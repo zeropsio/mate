@@ -8,13 +8,20 @@ import {
   TurnId,
   type UserInputQuestion,
 } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpErrors from "effect-acp/errors";
 import * as AcpWireSchema from "effect-acp/schema-v1";
 
 import askWire from "../testFixtures/antigravityAskQuestionWire.json" with { type: "json" };
+import startWire from "../testFixtures/antigravityStartWire.json" with { type: "json" };
 import grokBuildWire from "../testFixtures/grokBuildSignedOutWire.json" with { type: "json" };
 
 import {
@@ -31,7 +38,7 @@ import {
 } from "./AcpRuntimeModel.ts";
 import { grokSignedInFromInitialize } from "../Layers/GrokProvider.ts";
 import { mapAcpToAdapterError } from "./AcpAdapterSupport.ts";
-import { requestEndStatus } from "./AcpSessionRuntime.ts";
+import { make as makeAcpSessionRuntime, requestEndStatus } from "./AcpSessionRuntime.ts";
 import { sanitizeAcpStderrExcerpt } from "./AcpStderr.ts";
 import {
   antigravityApprovalOptions,
@@ -1099,3 +1106,95 @@ it("AP-SEARCH-KIND: An ACP call of kind search counts as a code search and one o
     fetch: "web",
   });
 });
+
+/**
+ * A spawner whose one child answers each request with the recording's answer to the same method,
+ * and the methods it was asked, in order.
+ */
+const recordedAgentSpawner = (
+  messages: ReadonlyArray<{ readonly from: string; readonly message: Record<string, unknown> }>,
+) =>
+  Effect.gen(function* () {
+    const methodOf = new Map(
+      messages.flatMap(({ from, message }) =>
+        from === "client" && typeof message.method === "string"
+          ? [[message.id, message.method]]
+          : [],
+      ),
+    );
+    const answerTo = new Map(
+      messages.flatMap(({ from, message }) => {
+        const method = from === "agent" ? methodOf.get(message.id) : undefined;
+        if (method === undefined) return [];
+        const { jsonrpc: _jsonrpc, id: _id, ...answer } = message;
+        return [[method, answer]];
+      }),
+    );
+    const asked: Array<string> = [];
+    const stdout = yield* Queue.unbounded<Uint8Array, Cause.Done>();
+    const decoder = new TextDecoder();
+    const encoder = new TextEncoder();
+    let pending = "";
+    const stdin = Sink.forEach((chunk: Uint8Array) => {
+      pending += decoder.decode(chunk, { stream: true });
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      return Effect.forEach(lines, (line) => {
+        if (line.trim() === "") return Effect.void;
+        const request = JSON.parse(line) as { readonly id?: unknown; readonly method?: unknown };
+        if (typeof request.method !== "string" || request.id === undefined) return Effect.void;
+        asked.push(request.method);
+        const answer = answerTo.get(request.method) ?? {
+          error: { code: -32601, message: `Method not found: ${request.method}` },
+        };
+        const reply = JSON.stringify({ jsonrpc: "2.0", id: request.id, ...answer });
+        return Queue.offer(stdout, encoder.encode(`${reply}\n`));
+      });
+    });
+    const exited = Effect.succeed(ChildProcessSpawner.ExitCode(0));
+    const spawner = ChildProcessSpawner.make(() =>
+      Effect.succeed(
+        ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(1),
+          exitCode: exited,
+          exitStatus: Effect.map(exited, (code) => ({ _tag: "Exited" as const, code })),
+          isRunning: Effect.succeed(true),
+          kill: () => Queue.end(stdout).pipe(Effect.asVoid),
+          unref: Effect.succeed(Effect.void),
+          stdin,
+          stdout: Stream.fromQueue(stdout),
+          stderr: Stream.empty,
+          all: Stream.empty,
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        }),
+      ),
+    );
+    return { spawner, asked } as const;
+  });
+
+// witness: apps/server/src/provider/acp/AcpSessionRuntime.ts | const initializeResult = yield* sendInitialize; → const initializeResult = yield* (authenticate === undefined ? sendInitialize : Effect.andThen(authenticate(), sendInitialize));
+it.effect(
+  'AP-V1SIGNIN: An agent that agrees ACP v1 at initialize, as Antigravity does, is signed in with v1\'s authenticate after initialize answers, and its session starts; breaks: every Antigravity conversation and model refresh fails with "Method not found: auth/login"',
+  () =>
+    Effect.gen(function* () {
+      const { spawner, asked } = yield* recordedAgentSpawner(startWire.recordings.start.messages);
+      const started = yield* Effect.gen(function* () {
+        const runtime = yield* makeAcpSessionRuntime({
+          spawn: { command: "agy", args: ["acp"] },
+          cwd: "/var/www",
+          clientInfo: { name: "mate", version: "0.0.0" },
+          authMethodId: "oauth-personal",
+        });
+        return yield* runtime.start().pipe(Effect.exit);
+      }).pipe(
+        Effect.scoped,
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provide(SecureRandom.layerWebCrypto),
+      );
+      expect({ started: started._tag, asked }).toEqual({
+        started: "Success",
+        asked: ["initialize", "authenticate", "session/new"],
+      });
+    }),
+);
