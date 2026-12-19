@@ -776,6 +776,59 @@ it("ZV-COPYAT: Where a change's open copy runs is its runs' own slot in its Mate
   ]).toEqual(["preview", "preview", "draft", undefined, undefined]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     const tries = (at === "draft" ? change.revision?.try : change.acceptedVersion?.try) ?? []; →     const tries = change.acceptedVersion?.try ?? [];
+it("ZV-TRYBYREVISION: A change's card opens first the Try of the revision its copy runs: a Draft's working revision's, a Preview's accepted version's, and its Preview card opens that page by its name; breaks: a colleague's Draft press opens the page the accepted version named, or the chip lands on the service's front page instead of the page the result changed", () => {
+  const record = {
+    ...change,
+    state: "open" as const,
+    revision: {
+      try: [{ repo: "app", setup: "webstage", path: "/connections", caption: "Connections" }],
+    },
+    acceptedVersion: {
+      number: 1,
+      try: [
+        { repo: "app", setup: "webstage", path: "/before", caption: "Before" },
+        { repo: "api", setup: "apistage", port: 9999, path: "/x" },
+      ],
+    },
+  };
+  const read = (open: "dev" | "preview") => {
+    const links = changeCardLinks({ ...record, open: offering(open) }, runs, NO_ADDRESS_COMING);
+    return [
+      links.kind === "none" ? [] : links.parts.map((part) => [part.name, part.address?.url]),
+      cardPreview(links, false),
+    ];
+  };
+  expect([read("dev"), read("preview")]).toEqual([
+    [
+      [
+        ["web · Connections", "https://webpool-a001-4003.prg1.zerops.app/connections"],
+        ["web", "https://webpool-a001-4003.prg1.zerops.app/"],
+        ["api", "https://apistage-a001-3000.prg1.zerops.app/"],
+      ],
+      {
+        kind: "opens",
+        url: "https://webpool-a001-4003.prg1.zerops.app/connections",
+        host: "webpool-a001-4003.prg1.zerops.app",
+        name: "web · Connections",
+      },
+    ],
+    [
+      [
+        ["web · Before", "https://webc15-a001.prg1.zerops.app/before"],
+        ["api", "https://apic15-a001-3000.prg1.zerops.app/"],
+        ["web", "https://webc15-a001.prg1.zerops.app/"],
+      ],
+      {
+        kind: "opens",
+        url: "https://webc15-a001.prg1.zerops.app/before",
+        host: "webc15-a001.prg1.zerops.app",
+        name: "web · Before",
+      },
+    ],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts |   if (older) return { kind: "newer" }; → if (!older) return { kind: "newer" };
 it("ZV-PREVIEWOPENS: A change's Preview card opens the first part its copy offers, by the name its tile reads, the changed ones standing first; a copy with no public address says it runs; a build on its way or failed says so; an older version opens no newer copy; a merged change draws no card; breaks: a worker-only change reads as stopped, an older version opens newer code, or a Live change opens Production", () => {
   const at = (host: string) => ({ url: `https://${host}`, host, groupId: "g" });

@@ -12,8 +12,12 @@
  * a main's preview runs it only beside. A press reads the service's name; a page other than its usual one,
  * "name · label"; with no name, the part's logical name (`partName`). Two offers that would read
  * the same gain the smallest distinction: the path, else the part, else the run.
+ *
+ * The opened revision's Try (design §5) leads: each item a page of its service, or a literal path
+ * on it, read "name · caption" (else the page's label, else the name), before every service's own
+ * offers; an item whose service or page the copy does not run is left out, never guessed.
  */
-import { isPagePath, type ServicePages } from "@t3tools/shared/hqChanges";
+import { type HqTryItem, isPagePath, type ServicePages } from "@t3tools/shared/hqChanges";
 
 import { partName } from "./recipeTier.ts";
 
@@ -23,6 +27,10 @@ export interface PlacedService {
   readonly key: string;
   /** Its part, by its setup's hostname (`medusastage`): the fallback name is `partName` of it. */
   readonly part: string;
+  /** Its repository: a Try item names its service by repository and setup (the part). */
+  readonly repo?: string | undefined;
+  /** Its listeners' ports, where known: a Try item's port picks among a setup's services. */
+  readonly ports?: ReadonlyArray<number> | undefined;
   /** The change touched it, or it runs beside as on main. */
   readonly changed: boolean;
   /** It is no run of the change's copy, only a main's preview beside it: with no page, nothing. */
@@ -42,8 +50,8 @@ export interface LinkOffer {
   readonly service: string;
   /** What a person reads. */
   readonly name: string;
-  /** A declared page, an undescribed address, or a state-only tile with no press. */
-  readonly kind: "page" | "undescribed" | "state";
+  /** The opened revision's Try, a declared page, an undescribed address, or a state-only tile. */
+  readonly kind: "try" | "page" | "undescribed" | "state";
   /** The change touched its service: the small dot. */
   readonly changed: boolean;
   /** The relative path it opens; none on a state tile. */
@@ -103,6 +111,52 @@ function serviceOffers(service: PlacedService): ReadonlyArray<Candidate> {
   }));
 }
 
+/** What a service is called: its file's name, else its part's (Karel's decision 4). */
+const serviceName = (service: PlacedService): string =>
+  service.pages !== undefined && "pages" in service.pages && service.pages.name !== undefined
+    ? service.pages.name
+    : partName(service.part);
+
+/** The opened revision's Try, in its order: each item on the service it names, where that runs. */
+function tryOffers(
+  tries: ReadonlyArray<HqTryItem>,
+  services: ReadonlyArray<PlacedService>,
+): ReadonlyArray<Candidate> {
+  return tries.flatMap((item, index): ReadonlyArray<Candidate> => {
+    const service = services.find(
+      (each) =>
+        each.repo === item.repo &&
+        each.part === item.setup &&
+        (item.port === undefined || each.ports === undefined || each.ports.includes(item.port)),
+    );
+    if (service === undefined) return [];
+    const pages =
+      service.pages !== undefined && "pages" in service.pages ? service.pages : undefined;
+    const page =
+      item.page === undefined ? undefined : pages?.pages.find(({ key }) => key === item.page);
+    if (item.page !== undefined && page === undefined) return [];
+    const path = page?.path ?? item.path;
+    if (path === undefined || !isPagePath(path)) return [];
+    const label =
+      item.caption ??
+      (page === undefined || page.key === (pages?.state === "described" ? pages.usual : undefined)
+        ? undefined
+        : page.label);
+    const name = serviceName(service);
+    return [
+      {
+        service: service.key,
+        changed: service.changed,
+        origin: service.origin,
+        key: `${service.key}:try:${String(index)}`,
+        name: label === undefined ? name : `${name} · ${label}`,
+        kind: "try",
+        path,
+      },
+    ];
+  });
+}
+
 /** Names that would read the same gain the smallest distinction: the path, the part, the run. */
 function distinguished(
   candidates: ReadonlyArray<Candidate>,
@@ -125,20 +179,27 @@ function distinguished(
 }
 
 /**
- * What a change's copy offers: every service a person opens, those the change touched first, each
- * in the order given. A page opens where its service has an origin and its path stays on it.
+ * What a change's copy offers: the opened revision's Try first, then every service a person opens,
+ * those the change touched first, each in the order given, less a page the Try already offers. A
+ * page opens where its service has an origin and its path stays on it.
  */
-export function linkOffers(services: ReadonlyArray<PlacedService>): ReadonlyArray<LinkOffer> {
+export function linkOffers(
+  services: ReadonlyArray<PlacedService>,
+  tries: ReadonlyArray<HqTryItem> = [],
+): ReadonlyArray<LinkOffer> {
   const ordered = [
     ...services.filter(({ changed }) => changed),
     ...services.filter(({ changed }) => !changed),
   ];
   const byKey = new Map(services.map((service) => [service.key, service]));
-  return distinguished(ordered.flatMap(serviceOffers), byKey).map(
-    ({ origin, ...offer }): LinkOffer => {
-      const url =
-        origin === undefined || offer.path === undefined ? undefined : composed(origin, offer.path);
-      return url === undefined ? offer : { ...offer, url };
-    },
-  );
+  const tried = tryOffers(tries, services);
+  const offered = new Set(tried.map(({ service, path }) => `${service} ${path ?? ""}`));
+  const own = ordered
+    .flatMap(serviceOffers)
+    .filter(({ service, path }) => path === undefined || !offered.has(`${service} ${path}`));
+  return distinguished([...tried, ...own], byKey).map(({ origin, ...offer }): LinkOffer => {
+    const url =
+      origin === undefined || offer.path === undefined ? undefined : composed(origin, offer.path);
+    return url === undefined ? offer : { ...offer, url };
+  });
 }

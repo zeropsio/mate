@@ -220,10 +220,29 @@ export const HqAcceptedVersionNumber = Schema.Int.check(Schema.isGreaterThan(0))
 export const ChangeHeads = Schema.Record(RepoName, Sha);
 export type ChangeHeads = typeof ChangeHeads.Type;
 
+/**
+ * One page a result suggests opening (the description's Try, service-links design §5): a page of
+ * its service's file by its key, or a literal relative path for this result only, on the service
+ * its repository's setup runs (`port`: the listener where it has several), with a caption where two
+ * would read alike. It belongs to the revision whose description it came with (mate-hq H2). A path
+ * is checked where it opens (`isPagePath`): one bad item never voids the change's record.
+ */
+export const HqTryItem = Schema.Struct({
+  repo: RepoName,
+  setup: Schema.String,
+  page: Schema.optionalKey(Schema.String),
+  path: Schema.optionalKey(Schema.String),
+  port: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+  caption: Schema.optionalKey(Schema.String),
+});
+export type HqTryItem = typeof HqTryItem.Type;
+
 const HqRevision = Schema.Struct({
   heads: ChangeHeads,
   text: Schema.String,
   state: Schema.Literals(["working", "ready"]),
+  /** The pages its description suggests opening (`HqTryItem`); absent: none. */
+  try: Schema.optionalKey(Schema.Array(HqTryItem)),
 });
 
 export const HqVersionSummary = Schema.Struct({
@@ -268,6 +287,8 @@ const HqAcceptedVersion = Schema.Struct({
   repos: Schema.Array(HqAcceptedVersionRepo),
   text: Schema.String,
   body: ChangeBody,
+  /** The pages its frozen description suggests opening (`HqTryItem`); absent: none. */
+  try: Schema.optionalKey(Schema.Array(HqTryItem)),
   buildId: Schema.String,
   latestBuildId: Schema.String,
   snapshot: Schema.NullOr(

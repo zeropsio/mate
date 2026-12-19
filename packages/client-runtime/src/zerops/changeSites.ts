@@ -17,6 +17,7 @@ import {
   type HqOpen,
   type HqOpenRun,
   type HqRun,
+  type HqTryItem,
   runsMainSince,
 } from "@t3tools/shared/hqChanges";
 
@@ -447,8 +448,12 @@ export function changeCardLinks(
     HqChange,
     "appId" | "mateProjectId" | "number" | "state" | "open" | "previewBuild"
   > & {
-    readonly acceptedVersion?: { readonly number: number } | undefined;
+    readonly acceptedVersion?:
+      | { readonly number: number; readonly try?: ReadonlyArray<HqTryItem> | undefined }
+      | undefined;
     readonly standing?: HqChange["standing"] | undefined;
+    /** The Draft's revision, where HQ admits the reader to it: its Try leads a Draft's offers. */
+    readonly revision?: { readonly try?: ReadonlyArray<HqTryItem> | undefined } | undefined;
   },
   /** Its Mate's runs report. */
   runs: ReadonlyArray<HqRun> | undefined,
@@ -502,16 +507,22 @@ export function changeCardLinks(
         : [];
     const services = [...own, ...beside];
     const byKey = new Map(services.map((service) => [service.run.host, service]));
+    // A press selects by the revision it opens (design §5): a Draft's its working revision's Try,
+    // a Preview's the accepted version's.
+    const tries = (at === "draft" ? change.revision?.try : change.acceptedVersion?.try) ?? [];
     const offers = linkOffers(
       services.map(({ run, changed, beside }) => ({
         key: run.host,
         part: run.part,
+        repo: run.repo,
+        ports: run.listeners?.map(({ port }) => port),
         changed,
         beside,
         pages: run.pages,
         http: run.address !== undefined || (run.listeners?.length ?? 0) > 0,
         origin: run.address,
       })),
+      tries,
     );
     return {
       place: at,
