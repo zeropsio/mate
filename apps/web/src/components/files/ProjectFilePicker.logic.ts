@@ -44,11 +44,16 @@ export function normalizeFileQuery(rawQuery: string): string {
 /** A path as a picker row, with where a normalized query falls in its name and path. */
 export function filePickerMatch(path: string, query: string): ProjectFilePickerMatch {
   const name = fileName(path);
+  const nameMatchIndices = findMatchIndices(name, query);
   return {
     name,
-    nameMatchIndices: findMatchIndices(name, query) ?? [],
+    nameMatchIndices: nameMatchIndices ?? [],
     path,
-    pathMatchIndices: findMatchIndices(path, query) ?? [],
+    // The path bolds the name's match, not the first letters it finds across folder names.
+    pathMatchIndices:
+      nameMatchIndices?.map((index) => index + path.length - name.length) ??
+      findMatchIndices(path, query) ??
+      [],
   };
 }
 
