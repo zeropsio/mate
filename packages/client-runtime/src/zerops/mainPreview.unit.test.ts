@@ -12,6 +12,8 @@ import {
 
 const run = (slot: HqRun["slot"], part: string, state: HqRun["state"]) => ({ slot, part, state });
 
+const decodeRun = Schema.decodeUnknownSync(HqRun);
+
 // witness: packages/client-runtime/src/zerops/mainPreview.ts |     if (run.slot === "main" && run.state === "failed") parts.add(partName(run.part)); →     if (run.slot !== "dev" && run.state === "failed") parts.add(partName(run.part));
 it("ZV602: A Mate's main's preview stands failed for exactly the parts whose main run its runs report says failed, each by the part's name; a change's own failed preview, and a main's preview building, asleep or unread, name none; breaks: one change's failed check reads on every open change as main not building", () => {
   expect([
@@ -86,7 +88,7 @@ it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview sta
   const after = "d".repeat(40);
   const merges = new Map([["app", merge]]);
   const at = (commit: string | null, state: HqRun["state"], failedCommit?: string): HqRun =>
-    Schema.decodeUnknownSync(HqRun)({
+    decodeRun({
       slot: "main",
       repo: "app",
       part: "appstage",

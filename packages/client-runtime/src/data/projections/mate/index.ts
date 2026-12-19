@@ -21,7 +21,7 @@ import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { hqAppDetail, mainHeadsOf, mateTierHosts } from "../hqAppDetail.ts";
+import { hqAppDetail, mateTierHosts } from "../hqAppDetail.ts";
 import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink } from "../mateLinks.ts";
