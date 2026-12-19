@@ -449,8 +449,8 @@ export const RELEASE_SHEET_WORDS = {
           : `Roll back to ${tag}`,
   /** Its changes' list: what goes out, said past once it went out. */
   whatGoesOut: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What went out" : "What goes out"),
-  /** Where its code comes from: the repositories, the commits a roll back goes back to. */
-  where: "Where",
+  /** Its code: each repository's commit it takes, the commits a roll back goes back to. */
+  where: "Code",
   stage: "Stage",
   onStage: (running: number, total: number) =>
     running === total
