@@ -647,6 +647,8 @@ export class GhosttyTerminalSurface {
   private copyShortcutToken = 0;
   private clearSelectionAfterCopy = false;
   private primedCopySelection = "";
+  // Firefox pastes PRIMARY after a middle click the terminal already pasted or reported.
+  private middleClickHandled = false;
   private wheelRemainder = 0;
   private touchScroll: {
     pointerId: number;
@@ -1019,12 +1021,13 @@ export class GhosttyTerminalSurface {
    * pasteFromClipboard so it joins the same paste race as every other path.
    * With nothing selected here there is no buffer to paste, and CLIPBOARD is
    * deliberately not substituted: middle-click must never emit text the user
-   * only ever copied.
+   * only ever copied. Says whether it pasted.
    */
-  private pasteTerminalSelection(): void {
+  private pasteTerminalSelection(): boolean {
     const selection = this.getSelection();
-    if (selection.length === 0) return;
+    if (selection.length === 0) return false;
     void this.pasteFromClipboard(() => Promise.resolve(selection));
+    return true;
   }
 
   hasSelection(): boolean {
@@ -1452,13 +1455,14 @@ export class GhosttyTerminalSurface {
       this.mouseReportingPointerId = event.pointerId;
       this.mouseReportingButton = button;
       this.sendMouse("press", button, event);
+      this.middleClickHandled = event.button === 1;
       this.canvas.setPointerCapture(event.pointerId);
       return;
     }
     if (event.button === 1 && isMiddleClickPastePlatform()) {
       // Left uncancelled on purpose: cancelling pointerdown drops the
       // compatibility mousedown, whose handler stops autoscroll.
-      this.pasteTerminalSelection();
+      this.middleClickHandled = this.pasteTerminalSelection();
       return;
     }
     if (!isTerminalPrimaryPress(event)) return;
@@ -1814,6 +1818,13 @@ export class GhosttyTerminalSurface {
     if (event.button === 1 && isMiddleClickPastePlatform()) event.preventDefault();
   };
 
+  // Cancelling auxclick is what stops Firefox's PRIMARY paste event.
+  private readonly onAuxClick = (event: MouseEvent) => {
+    if (event.button !== 1) return;
+    if (this.middleClickHandled) event.preventDefault();
+    this.middleClickHandled = false;
+  };
+
   private readonly onContextMenu = (event: MouseEvent) => {
     // A long press opens the menu; the touch's release must not also tap.
     this.touchScroll = null;
@@ -1908,6 +1919,7 @@ export class GhosttyTerminalSurface {
     this.scrollbar.addEventListener("wheel", this.onWheel, { passive: false });
     this.canvas.addEventListener("mousedown", this.onMouseDown);
     this.canvas.addEventListener("mouseup", this.onMouseUp);
+    this.canvas.addEventListener("auxclick", this.onAuxClick);
     this.canvas.addEventListener("contextmenu", this.onContextMenu);
     this.scrollbar.addEventListener("pointerdown", this.onScrollbarPointerDown);
     this.scrollbar.addEventListener("pointermove", this.onScrollbarPointerMove);
@@ -1937,6 +1949,7 @@ export class GhosttyTerminalSurface {
     this.scrollbar.removeEventListener("wheel", this.onWheel);
     this.canvas.removeEventListener("mousedown", this.onMouseDown);
     this.canvas.removeEventListener("mouseup", this.onMouseUp);
+    this.canvas.removeEventListener("auxclick", this.onAuxClick);
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
     this.scrollbar.removeEventListener("pointerdown", this.onScrollbarPointerDown);
     this.scrollbar.removeEventListener("pointermove", this.onScrollbarPointerMove);
