@@ -351,7 +351,7 @@ it.effect("CM56: crew_report hands the report to the crew as the crewmate that c
 
 // witness: apps/server/src/zerops/crew/CrewThreadPolicy.ts | Option.isNone(member) ? crewMateTools(mateHost, thread.threadId) : [], → Option.isSome(member) ? crewMateTools(mateHost, thread.threadId) : [],
 it.effect(
-  "CM67: A person's thread in a Mate with a crew gets the Mate's verbs on its crew (tell the lead, stop the run, finish it, read its plan) and a crewmate's thread none of them; each verb reaches the crew with the thread that called it",
+  "CM67: A person's thread in a Mate with a crew gets the Mate's verbs on its crew (tell the lead, stop the run, finish it, read its plan, answer a crewmate that asked it) and a crewmate's thread none of them; each verb reaches the crew with the thread that called it",
   () =>
     withPolicy(new Map([[CREW_THREAD, backend]]), ({ calls }) =>
       Effect.gen(function* () {
@@ -366,6 +366,7 @@ it.effect(
           "crew_stop_run",
           "crew_finish_run",
           "crew_read_plan",
+          "crew_answer",
         ]);
         expect(yield* policy.toolsFor({ threadId: CREW_THREAD, instanceId: INSTANCE })).toEqual([]);
         const [tell, stop, finish] = personTools;

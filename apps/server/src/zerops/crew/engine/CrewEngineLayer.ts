@@ -154,6 +154,7 @@ import {
   crewOfConversation,
   DEFAULT_CREW_TIMING,
   isAtWork,
+  mateAsksOf,
   membersInOrder,
   seatOf,
   diffSourceOf,
@@ -1642,6 +1643,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               verb,
               run === null ? null : turnPrincipalOf(run.principal, run.trigger),
               current.starting?.run.id ?? current.run?.id ?? null,
+              mateAsksOf(current),
             );
             if (decided.kind === "refused") return { text: decided.text, isError: true };
             if (decided.kind === "read") {

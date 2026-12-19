@@ -33,12 +33,12 @@ it("CM68: A Mate's verb on its crew acts only for the person whose own message r
       { verb: "stop" } as const,
       { verb: "finish" } as const,
     ]) {
-      expect(crewMatePress(verb, asker, "run-1").kind, `${asker?.kind} ${verb.verb}`).toBe(
+      expect(crewMatePress(verb, asker, "run-1", []).kind, `${asker?.kind} ${verb.verb}`).toBe(
         "refused",
       );
     }
   }
-  expect(crewMatePress({ verb: "stop" }, person, "run-1")).toMatchObject({
+  expect(crewMatePress({ verb: "stop" }, person, "run-1", [])).toMatchObject({
     kind: "press",
     as: person,
   });
@@ -46,19 +46,51 @@ it("CM68: A Mate's verb on its crew acts only for the person whose own message r
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | press: { _tag: verb.verb, runId: crewRun }, → press: { _tag: "stop", runId: crewRun },
 it("CM69: A Mate's verb is the asking person's own press: telling the lead is Tell the crew with no mentions carrying the person's words, and stop and finish name the run the crew is on and are refused while it has none", () => {
-  const tell = crewMatePress({ verb: "tell", words: "Keep going with the plan." }, person, null);
+  const tell = crewMatePress(
+    { verb: "tell", words: "Keep going with the plan." },
+    person,
+    null,
+    [],
+  );
   expect(tell).toMatchObject({ kind: "press", as: person, press: { _tag: "tell", mentions: [] } });
   expect(tell.kind === "press" && tell.press._tag === "tell" ? tell.press.text : "").toContain(
     "Keep going with the plan.",
   );
-  expect(crewMatePress({ verb: "stop" }, person, "run-7")).toMatchObject({
+  expect(crewMatePress({ verb: "stop" }, person, "run-7", [])).toMatchObject({
     press: { _tag: "stop", runId: "run-7" },
   });
-  expect(crewMatePress({ verb: "finish" }, person, "run-7")).toMatchObject({
+  expect(crewMatePress({ verb: "finish" }, person, "run-7", [])).toMatchObject({
     press: { _tag: "finish", runId: "run-7" },
   });
-  expect(crewMatePress({ verb: "stop" }, person, null).kind).toBe("refused");
-  expect(crewMatePress({ verb: "finish" }, person, null).kind).toBe("refused");
+  expect(crewMatePress({ verb: "stop" }, person, null, []).kind).toBe("refused");
+  expect(crewMatePress({ verb: "finish" }, person, null, []).kind).toBe("refused");
+});
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts | const asked = asks.find((ask) => ask.number === verb.piece); → const asked = asks.find((ask) => ask.number !== verb.piece);
+it("CM-MATEANSWER: The Mate answers a piece that asked it for its copy in the crew's own turn, as the answer press on that piece for whom the turn runs; a piece that asks it nothing is refused; breaks: the Mate's fix never reaches the builder, or it answers a question only the person may answer", () => {
+  const crewTurn: TurnPrincipal = { kind: "crew", startedBy: ada };
+  const asks = [{ number: 2, handle: "backend", taskId: "t-2" }];
+  const answered = crewMatePress(
+    { verb: "answer", piece: 2, words: "Your copy has DATABASE_URL now." },
+    crewTurn,
+    "run-1",
+    asks,
+  );
+  expect([
+    answered.kind === "press" ? [answered.as, answered.press] : answered,
+    crewMatePress({ verb: "answer", piece: 3, words: "Done." }, crewTurn, "run-1", asks).kind,
+  ]).toEqual([
+    [
+      crewTurn,
+      {
+        _tag: "answer",
+        handle: "backend",
+        taskId: "t-2",
+        text: expect.stringContaining("Your copy has DATABASE_URL now."),
+      },
+    ],
+    "refused",
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |         .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state)) →         .filter((dependency) => CREW_FINISHED_TASK_STATES.has(dependency.state))

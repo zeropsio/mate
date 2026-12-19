@@ -22,7 +22,7 @@ import {
 } from "@t3tools/contracts";
 import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import { crewRunReport } from "../crewCards.ts";
+import { crewMateAsk, crewRunReport } from "../crewCards.ts";
 import {
   decideDraft,
   draftTitle,
@@ -53,6 +53,7 @@ import type {
   MateChangesRead,
 } from "./command.ts";
 import {
+  handsOver,
   isAtWork,
   isFree,
   isWorking,
@@ -209,6 +210,8 @@ const nextWake = (
       task.state === "blocked" &&
       state.members[task.owner]?.kind !== "lead" &&
       question != null &&
+      // Asked of the Mate: neither the lead nor the person answers it.
+      task.report?.needs !== "mate" &&
       state.lead.woken[key] === undefined &&
       state.lead.escalated[key] === undefined
     ) {
@@ -318,7 +321,8 @@ export const settleLead = (
   const note = lead.lastNote;
   const task = b.state.tasks[wake.taskId];
   if (note === null || note.runId !== runId || note.text.trim() === "") return;
-  if (task === undefined || task.state !== "blocked") return;
+  // The lead passed it to the Mate: the Mate's answer is the one that lets it go on.
+  if (task === undefined || task.state !== "blocked" || task.report?.needs === "mate") return;
   continueTask(
     b,
     task,
@@ -1973,11 +1977,17 @@ const landedPlace = (
   return { kind: "tree", host: piece.host, branch };
 };
 
-/** A pending effect that is a run's report: the one turn the crew sends to no crewmate. */
+/**
+ * A pending effect that is a run's report, its `run-end` card: the other turns the crew sends to
+ * no crewmate (a builder's Draft, a copy's ask of the Mate) carry no run's hand-over.
+ */
 export const isRunReport = (pending: PendingEffect): boolean => {
   const payload = pending.payload as CrewEffectPayload;
   return (
-    payload.kind === "crew.deliver" && payload.handle === null && payload.command._tag === "Send"
+    payload.kind === "crew.deliver" &&
+    payload.handle === null &&
+    payload.command._tag === "Send" &&
+    payload.command.card?.kind === "run-end"
   );
 };
 
@@ -2034,6 +2044,58 @@ const reportsTo = (state: CrewState, run: RunRecord): ConversationId | undefined
     membersInOrder(state).some((member) => member.conversationId === to)
     ? undefined
     : to;
+};
+
+/**
+ * The Mate's conversation a crewmate's ask of the Mate goes to: the one its run reports to while a
+ * run is on, else the one a builder's own piece hands to. None (a run no card's conversation
+ * started): its question goes the lead's and the person's way.
+ */
+const mateConversationOf = (state: CrewState, task: TaskRecord): ConversationId | undefined => {
+  const run = runOn(state);
+  if (run !== undefined) return reportsTo(state, run);
+  return handsOver(state, task) ? task.handTo : undefined;
+};
+
+/** The crew knows the Mate's conversation a question about this piece's copy goes to. */
+export const mateAskable = (state: CrewState, task: TaskRecord): boolean =>
+  mateConversationOf(state, task) !== undefined;
+
+/**
+ * A crewmate's question only the Mate's platform tools answer (what its copy's environment lacks:
+ * a variable, a service, a lease, a deploy) is told once to the Mate's conversation as a turn there,
+ * for whom the crewmate works: the Mate gives it and answers with `crew_answer`; neither the lead
+ * nor the person is asked. Nothing goes where no conversation of the Mate's is known
+ * (`mateAskable`).
+ */
+export const askMate = (
+  b: Builder,
+  task: TaskRecord,
+  member: MemberRecord,
+  question: string,
+): void => {
+  const to = mateConversationOf(b.state, task);
+  if (to === undefined) return;
+  const principal = dispatchPrincipal(b.state, task);
+  const { text, card } = crewMateAsk({
+    taskId: task.id,
+    number: task.number,
+    title: task.title,
+    handle: member.handle,
+    builder: member.displayName,
+    host: member.host,
+    question,
+  });
+  b.effect(
+    {
+      kind: "crew.deliver",
+      conversationId: to,
+      handle: null,
+      command: { _tag: "Send", text, card, principal },
+      principal,
+    },
+    to,
+  );
 };
 
 /** The pool of each reported host that is a lease of one, by host; a dev service is absent. */

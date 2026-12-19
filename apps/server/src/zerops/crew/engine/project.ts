@@ -170,6 +170,9 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
         ? (task.wait?.reason ?? null)
         : null,
     question: task.state === "blocked" ? (task.report?.question ?? null) : null,
+    ...(task.state === "blocked" && task.report?.needs === "mate"
+      ? { waitsFor: "mate" as const }
+      : {}),
     waitingOn: task.state === "waiting-on-you" ? (task.wait?.paths ?? []) : [],
     diffStat:
       isOpenTask(task.state) && stats !== null && stats.ahead > 0
@@ -260,6 +263,8 @@ const taskAttention = (
   const wait = task.wait;
   switch (task.state) {
     case "blocked":
+      // Asked of the Mate, it waits on nobody here: the Mate gives its copy what it needs.
+      if (task.report?.needs === "mate") return undefined;
       // The lead takes the question first; the person sees it once the lead passes it on, or after 15 minutes.
       return leadAnswers(state) &&
         state.lead.escalated[questionKey(task)] === undefined &&

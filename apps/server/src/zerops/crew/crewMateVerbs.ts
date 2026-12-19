@@ -9,6 +9,10 @@
  * never steers the crew, and neither does the crew's own work: a crewmate's thread has no verb.
  * Reading the crew's plan presses nothing, so any turn may read it (`crewPlanWords`).
  *
+ * One verb is the Mate's own: answering a piece that asked it for its copy's environment
+ * (`asks`), which the crew's own turn in the Mate's conversation carries. It answers as the
+ * person's answer press does, for whom that turn runs, and only a piece that asks the Mate.
+ *
  * @module crewMateVerbs
  */
 import {
@@ -25,7 +29,7 @@ export type CrewMatePress =
   | {
       readonly kind: "press";
       readonly press: CrewCommand;
-      readonly as: Extract<TurnPrincipal, { readonly kind: "session" }>;
+      readonly as: Extract<TurnPrincipal, { readonly kind: "session" | "crew" }>;
       /** What the model reads back once the crew took the press. */
       readonly done: string;
     }
@@ -37,20 +41,33 @@ const NOBODY_ASKED =
   "Only the person's own message in this conversation can ask this of the crew, and this turn " +
   "is not one. Tell the person; they can do it on the crew's card.";
 
+/** A piece that waits for its Mate (`CrewTask.waitsFor`), by its number and crewmate. */
+export interface CrewMateAsk {
+  readonly number: number;
+  readonly handle: string;
+  readonly taskId: string;
+}
+
+/** The Mate's answer as its crewmate reads it: what the Mate did for its copy. */
+const mateAnswered = (words: string): string => `From your Mate, about your copy:\n\n${words}`;
+
 /** The person's words as the lead reads them: from the Mate, on the person's behalf. */
 const relayed = (words: string): string =>
   `From your Mate, passing on what the person asked in its conversation:\n\n${words}`;
 
 /**
  * The press `verb` is when `asker` runs the calling turn (`turnPrincipalOf` of its run, `null`
- * when nothing runs there) and `crewRun` is the run the crew is on or starting, if any.
+ * when nothing runs there), `crewRun` is the run the crew is on or starting, if any, and `asks`
+ * the pieces that wait for the Mate.
  */
 export const crewMatePress = (
   verb: CrewMateVerb,
   asker: TurnPrincipal | null,
   crewRun: string | null,
+  asks: ReadonlyArray<CrewMateAsk>,
 ): CrewMatePress => {
   if (verb.verb === "read") return { kind: "read" };
+  if (verb.verb === "answer") return mateAnswer(verb, asker, asks);
   if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED };
   switch (verb.verb) {
     case "tell":
@@ -78,6 +95,38 @@ export const crewMatePress = (
             : "The crew's run is finishing. Its report, with what landed, comes to the conversation that started it.",
       };
   }
+};
+
+/** The Mate's own answer to a piece that asked it, in the crew's turn or the person's. */
+const mateAnswer = (
+  verb: Extract<CrewMateVerb, { readonly verb: "answer" }>,
+  asker: TurnPrincipal | null,
+  asks: ReadonlyArray<CrewMateAsk>,
+): CrewMatePress => {
+  const asked = asks.find((ask) => ask.number === verb.piece);
+  if (asked === undefined) {
+    return {
+      kind: "refused",
+      text:
+        asks.length === 0
+          ? "No piece of the crew waits for you."
+          : `#${verb.piece} doesn't wait for you; ${asks.map((ask) => `#${ask.number}`).join(", ")} does.`,
+    };
+  }
+  if (asker === null || (asker.kind !== "session" && asker.kind !== "crew")) {
+    return { kind: "refused", text: NOBODY_ASKED };
+  }
+  return {
+    kind: "press",
+    press: {
+      _tag: "answer",
+      handle: asked.handle,
+      taskId: asked.taskId,
+      text: mateAnswered(verb.words),
+    },
+    as: asker,
+    done: `@${asked.handle} has your answer and goes on with #${asked.number}.`,
+  };
 };
 
 const LANDS: Readonly<Record<CrewLandingMode, string>> = {

@@ -57,6 +57,17 @@ export interface CrewPromptInput {
   readonly crewTools?: boolean;
 }
 
+/**
+ * A writer's copy's environment is its Mate's duty (it alone holds the platform tools), never the
+ * person's: what the copy lacks goes to the Mate, which answers the writer itself.
+ */
+const MATE_GIVES_COPY =
+  "- What your copy lacks that only the Mate's platform tools give (a variable such as a database URL, a service, a lease, a deploy, a dev server's setup) is the Mate's to give: report blocked with crew_report and needs \"mate\", and it answers you. Never ask the person for it; only when the Mate answers that it cannot, ask the person what to do instead.";
+
+/** What reaches the person is theirs to decide, in their words: never the plumbing behind it. */
+const PERSON_DECIDES =
+  "- A question for the person is a decision in their words, never plumbing: no lease, no variable reference such as ${…}, no internal guard or tool name. Never offer them an answer that is an action someone must take on a copy.";
+
 const WRITER_NO_CREW_TOOLS =
   "- You have no crew tools: your piece is done when the person lands your work; say in your answer when it is ready.";
 const READER_NO_CREW_TOOLS =
@@ -101,6 +112,7 @@ const writerRules = (
       ? [
           "- Your copy starts from the code your run works on. What other pieces land meanwhile is merged into your copy when you report done, before its check runs, and a turn the check or the review sends back starts from there. If code you expect is missing, say so with crew_report.",
           "- Your piece arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
+          MATE_GIVES_COPY,
         ]
       : ["- Your piece arrives as a card in this conversation.", WRITER_NO_CREW_TOOLS]),
   ];
@@ -130,6 +142,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   "- crew_withdraw takes out your pieces that have not landed, crew_edit changes one that has not started, and crew_message reaches a crewmate on its open piece.",
   "- Only the engine moves copies and trees: a crewmate can't fetch, merge or move a branch, so never ask one to.",
   '- A crewmate\'s question only the person can answer goes to the person with crew_report blocked each time, even one you already asked for another crewmate; never answer it with words such as "stay on hold".',
+  "- A crewmate's question about what its copy lacks that only the Mate's platform tools give (a variable, a service, a lease, a deploy, a dev server's setup) goes to the Mate with crew_report blocked and needs \"mate\", never to the person: the Mate answers that crewmate itself.",
   "- Who is on the crew and what they work on is in the crew's plan (crew_plan). Read a crewmate's changes with crew_diff, open the app a writer runs from its copy with crew_open_app, and review them with crew_review.",
   "- Every reader's piece names what it reviews. For a reader to review a writer's piece, its reviews names that piece: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's piece that reviews no piece says reviews \"none\".",
   "- Your own todo list (TodoWrite and the Task tools) is private and never the crew's plan, which changes only through your crew tools. Speak of the crew's work as its plan, never as a board: the Board is the organization's task list, and the crew puts nothing on it.",
@@ -143,6 +156,7 @@ const commonRules = (
   handoffs: boolean,
 ): ReadonlyArray<string> => [
   "- Your context is compacted automatically; do not stop early. Files are the truth: re-read a file before you edit or judge it.",
+  ...(crewTools ? [PERSON_DECIDES] : []),
   ...(answeredByLead && crewTools
     ? [
         "- When the lead's answer still leaves you waiting, report blocked again with crew_report: your question then goes to the person. Never end a turn silently while you are blocked.",

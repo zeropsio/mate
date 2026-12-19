@@ -18,7 +18,7 @@
  *
  * The Mate's own verbs on its crew (`crewMateTools`) are served the same way
  * to a person's thread: tell the lead the person's words, stop the run, finish
- * it, read the crew's plan. Each hands its verb to `CrewMateHost` with the thread that called it.
+ * it, read the crew's plan, answer a crewmate that asked the Mate for its copy. Each hands its verb to `CrewMateHost` with the thread that called it.
  *
  * @module CrewTools
  */
@@ -85,7 +85,12 @@ interface CrewToolDefinition<A> {
 }
 
 /** The Mate's own verbs on its crew, which a person's thread gets. */
-type CrewMateToolName = "crew_tell_lead" | "crew_stop_run" | "crew_finish_run" | "crew_read_plan";
+type CrewMateToolName =
+  | "crew_tell_lead"
+  | "crew_stop_run"
+  | "crew_finish_run"
+  | "crew_read_plan"
+  | "crew_answer";
 
 const refusal = (
   tool: CrewToolName | CrewMateToolName,
@@ -110,7 +115,13 @@ const reportFields = {
   question: Schema.optionalKey(
     Schema.String.annotate({
       description:
-        'Required with "blocked": the one question you need answered. It reaches the lead, or the person when the lead cannot answer.',
+        'Required with "blocked": the one question you need answered. It reaches the lead, or the person when the lead cannot answer; with needs "mate", your Mate.',
+    }),
+  ),
+  needs: Schema.optionalKey(
+    Schema.Literals(["person", "mate"]).annotate({
+      description:
+        'With "blocked", who can give what you need. "mate": your copy\'s environment, which only the Mate\'s platform tools give (a variable, a service, a lease, a deploy, a dev server\'s platform setup); the Mate gives it and answers you, and the person is never asked. "person" (the default): a decision only the person can make.',
     }),
   ),
   choices: Schema.optionalKey(
@@ -564,6 +575,23 @@ const readPlan: CrewMateToolDefinition<object> = {
   verb: () => ({ verb: "read" }),
 };
 
+const AnswerInput = Schema.Struct({
+  piece: Schema.Int.annotate({
+    description: "The number of the piece that asked you, as its question names it (#N).",
+  }),
+  words: TrimmedNonEmptyString.annotate({
+    description:
+      "What you did for its copy, or why you could not: the crewmate reads it as your answer and goes on.",
+  }),
+});
+const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
+  name: "crew_answer",
+  description:
+    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer, and nobody else is asked.",
+  input: AnswerInput,
+  verb: (input) => ({ verb: "answer", piece: input.piece, words: input.words }),
+};
+
 /** A Mate's tool bound to its host and the thread that calls it. */
 type CrewMateToolBinding = (host: CrewMateHost["Service"], threadId: ThreadId) => ThreadTool;
 
@@ -589,6 +617,7 @@ const MATE_TOOLS: ReadonlyArray<CrewMateToolBinding> = [
   prepareMate(stopRun),
   prepareMate(finishRun),
   prepareMate(readPlan),
+  prepareMate(answer),
 ];
 
 /** The Mate's own verbs on its crew, for a person's thread. */

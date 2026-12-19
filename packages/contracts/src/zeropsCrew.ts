@@ -377,6 +377,11 @@ export const CrewTask = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
   /** The crewmate's question while `blocked`. */
   question: Schema.NullOr(Schema.String),
+  /**
+   * `blocked`, its question went to its Mate, whose platform tools alone give what its copy lacks:
+   * it waits for the Mate, never on the person. Absent otherwise, and from a Mate older than it.
+   */
+  waitsFor: Schema.optionalKey(Schema.Literal("mate")),
   /** Paths edited in your tree that its landing waits on (`waiting-on-you`). */
   waitingOn: Schema.Array(Schema.String),
   /** Its change against your tree; `null` before the first commit. */

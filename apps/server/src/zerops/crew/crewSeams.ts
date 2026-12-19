@@ -65,6 +65,8 @@ export interface CrewReportInput {
   readonly question?: string;
   /** With a question: the answers it offers to pick from, 2 to 4; the person may still write one. */
   readonly choices?: ReadonlyArray<string>;
+  /** With a question: `mate` when only the Mate's platform tools can give it (its copy's environment). */
+  readonly needs?: "person" | "mate";
   /** Lessons for memory (phase C); ignored without memory. */
   readonly lessons?: ReadonlyArray<string>;
 }
@@ -191,10 +193,11 @@ export class CrewToolHost extends Context.Service<
 
 /**
  * A verb of the Mate's on its own crew (`crewMateTools`): the person's words for the lead, Stop or
- * Finish, or reading the crew's plan.
+ * Finish, reading the crew's plan, or its own answer to what a crewmate asked of it.
  */
 export type CrewMateVerb =
   | { readonly verb: "tell"; readonly words: string }
+  | { readonly verb: "answer"; readonly piece: number; readonly words: string }
   | { readonly verb: "stop" }
   | { readonly verb: "finish" }
   | { readonly verb: "read" };

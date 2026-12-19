@@ -212,6 +212,12 @@ interface TaskReport {
   readonly question: string | null;
   /** The answers its question offers to pick from; absent where it offers none. */
   readonly choices?: ReadonlyArray<string>;
+  /**
+   * Its question went to the Mate, whose platform tools alone give what it needs (its copy's
+   * environment): nobody else is asked, and its piece waits for the Mate. Absent: the lead's, then
+   * the person's.
+   */
+  readonly needs?: "mate";
 }
 
 /** The last question asked on a piece, as the person answered it, and when. */
@@ -1175,6 +1181,16 @@ export const leadAnswered = (state: CrewState, task: TaskRecord): boolean =>
   task.report?.status === "blocked" &&
   state.lead.woken[questionKey(task)] !== undefined &&
   state.lead.escalated[questionKey(task)] === undefined;
+
+/** The pieces that wait for the Mate: their question about their copy went to it (`askMate`). */
+export const mateAsksOf = (
+  state: CrewState,
+): ReadonlyArray<{ readonly number: number; readonly handle: string; readonly taskId: string }> =>
+  tasksInOrder(state).flatMap((task) =>
+    task.state === "blocked" && task.report?.needs === "mate"
+      ? [{ number: task.number, handle: task.owner, taskId: task.id }]
+      : [],
+  );
 
 /** A review's key, once per attempt. */
 export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>

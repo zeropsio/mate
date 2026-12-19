@@ -38,13 +38,23 @@ import {
   requireApplied,
 } from "./decide.step.ts";
 import { reviewTask } from "./decide.land.ts";
-import { FINISH_UNVERIFIABLE, finishRun, finishUnverifiable } from "./decide.run.ts";
+import {
+  FINISH_UNVERIFIABLE,
+  askMate,
+  finishRun,
+  finishUnverifiable,
+  mateAskable,
+} from "./decide.run.ts";
 import { requestClaim, releaseClaim } from "./decide.claims.ts";
 import { discard, editTask } from "./decide.presses.ts";
 import { continueTask, sendTurn } from "./decide.turns.ts";
 
 /** How long a crewmate's question waits on the lead before the person sees it too. */
 export const QUESTION_TO_PERSON_MS = 15 * 60_000;
+
+/** A question asked of the Mate (`askMate`). */
+const MATE_HAS_IT =
+  "Your Mate has the question and gives your copy what it needs with its platform tools. Stop here; its answer arrives as a message.";
 
 const replyText = (b: Builder, text: string): void => {
   b.reply = { text, isError: false };
@@ -181,6 +191,27 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
   if (member.kind === "lead") {
     if (input.status !== "blocked") return replyText(b, "Noted.");
     const wake = b.state.lead.serving;
+    // A crewmate's question about its copy's environment, passed on: the Mate's, never the person's.
+    const asked = wake?.kind === "question" ? b.state.tasks[wake.taskId] : undefined;
+    const asker = asked === undefined ? undefined : b.state.members[asked.owner];
+    if (
+      input.needs === "mate" &&
+      asked?.state === "blocked" &&
+      asked.report !== null &&
+      asker !== undefined &&
+      mateAskable(b.state, asked)
+    ) {
+      b.emit({
+        _tag: "TaskUpdated",
+        taskId: asked.id,
+        set: { report: { ...asked.report, needs: "mate" } },
+      });
+      askMate(b, asked, asker, input.question ?? asked.report.question ?? input.summary);
+      return replyText(
+        b,
+        `Your Mate has @${asker.handle}'s question and gives its copy what it needs with its platform tools; its answer goes to @${asker.handle}. Stop here.`,
+      );
+    }
     if (wake?.kind === "question") {
       b.emit({
         _tag: "LeadUpdated",
@@ -237,6 +268,23 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       b.emit({ _tag: "TaskUpdated", taskId: open.id, set: { report: reported } });
       return replyText(b, "Noted.");
     case "blocked": {
+      // What its copy's environment lacks is the Mate's to give: asked of it alone, where the
+      // crew knows the Mate's conversation; otherwise the lead's and the person's way.
+      if (input.needs === "mate" && mateAskable(b.state, open)) {
+        const blocked = step(
+          b,
+          open,
+          { type: "report-blocked" },
+          {
+            report: { ...reported, question: input.question ?? input.summary, needs: "mate" },
+            askedAt: b.now,
+          },
+        );
+        if (blocked !== undefined) {
+          askMate(b, blocked, member, input.question ?? input.summary);
+          return replyText(b, MATE_HAS_IT);
+        }
+      }
       // Asked again after the lead's answer, it is the person's: the lead is not woken for it,
       // and its crewmate gets no turn until an answer comes or someone moves the piece.
       const answered = leadAnswered(b.state, open);

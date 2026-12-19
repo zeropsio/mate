@@ -38,6 +38,7 @@ import {
   type CrewEffectPayload,
   type CrewPieceHead,
 } from "./command.ts";
+import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import {
   LEAD_WAKE_SPACING_MS,
   RUN_START_WAIT_MS,
@@ -788,6 +789,80 @@ it("CD152: The person's answer to a crewmate's question during a run reaches the
   goOn(w, "lead");
   const words = leadTurnWords(w).map((text) => text.includes("Give your verdict now."));
   expect(words).toEqual([false, true, false]);
+});
+
+/** A builder of a run its card's conversation started, blocked on what its copy lacks. */
+const asksMateFor = (w: CrewWorld, needs: "mate" | undefined) => {
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Signups export");
+  w.start("backend");
+  w.tool("backend", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "The api needs its database.",
+      question: "Give my copy a DATABASE_URL so I can start the api.",
+      ...(needs === undefined ? {} : { needs }),
+    },
+  });
+  w.end("backend");
+};
+
+/** What the crew sent the Mate's conversation, by its card's kind. */
+const toMateCards = (w: CrewWorld) =>
+  w.effects.flatMap((effect) =>
+    effect.payload.kind === "crew.deliver" &&
+    effect.payload.conversationId === "mate-thread" &&
+    effect.payload.command._tag === "Send"
+      ? [effect.payload.command.card?.kind ?? "message"]
+      : [],
+  );
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (input.needs === "mate" && mateAskable(b.state, open)) { → if (input.needs !== "mate" && mateAskable(b.state, open)) {
+it("CD-MATEASK: A builder's question about what its copy lacks of the platform goes to the Mate's conversation as a turn there, never to the lead or onto Needs you, even after the person's fifteen minutes, and its piece says it waits for the Mate; breaks: the person is asked to give a builder's copy a variable, and their answer reaches a builder that cannot set one", () => {
+  const w = new CrewWorld();
+  asksMateFor(w, "mate");
+  w.advance(QUESTION_TO_PERSON_MS + LEAD_WAKE_SPACING_MS);
+  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([
+    toMateCards(w),
+    w.turns("lead").includes("question"),
+    snapshot.attention.map((row) => row.kind),
+    snapshot.board.tasks.map((task) => [task.state, task.waitsFor]),
+  ]).toEqual([["question"], false, [], [["blocked", "mate"]]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | asked?.state === "blocked" && → asked?.state === "working" &&
+it("CD-MATEFORWARD: The lead passes a builder's question about its copy to the Mate with needs mate: the Mate's conversation gets it, the person is not asked, and the lead's own reply does not answer it; breaks: a lead that knows only the Mate can set a variable still puts the question to the person", () => {
+  const w = new CrewWorld();
+  asksMateFor(w, undefined);
+  // Its first wake is its plan's; the question's comes after the wakes' spacing.
+  w.run("lead");
+  w.end("lead");
+  w.advance(LEAD_WAKE_SPACING_MS + 1);
+  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+  w.run("lead");
+  w.tool("lead", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "Only the Mate can give the copy its database.",
+      question: "Give the backend's copy a DATABASE_URL.",
+      needs: "mate",
+    },
+  });
+  w.says("lead", "Passed to the Mate.");
+  w.end("lead");
+  const snapshot = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([
+    toMateCards(w),
+    snapshot.attention.map((row) => row.kind),
+    w.task(1).state,
+    w.turns("backend"),
+  ]).toEqual([["question"], [], "blocked", ["task"]]);
 });
 
 /** The lead plans pieces for its writer, as the live check's crew did; the person accepts them. */

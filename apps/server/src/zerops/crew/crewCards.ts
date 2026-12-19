@@ -5,6 +5,8 @@
  *
  * - the **run report**, the one card a run sends the conversation that started it, with the run's
  *   typed receipt for the client and the words the Mate reads under `CREW_REPORT_OPENER`;
+ * - the turns that ask the Mate for its own part: a builder's own piece's Draft
+ *   (`builderDraftAsk`), and what a crewmate's copy needs of its platform tools (`crewMateAsk`);
  * - a stint's seam line, why its conversation is new (`stintReasonWords`), which the chat shows
  *   verbatim above the stint's first card;
  * - the seam lines no card carries (a landing, a save that reaches the conversation later, a boot
@@ -319,6 +321,41 @@ export const builderDraftAsk = (piece: {
 };
 
 /**
+ * The turn that asks the Mate for what only its platform tools give a crewmate's copy (a variable,
+ * a service, a lease, a deploy): its copy's environment is the Mate's duty, never the person's. The
+ * Mate gives it, then answers the crewmate with `crew_answer`, which lets its piece go on.
+ */
+export const crewMateAsk = (piece: {
+  readonly taskId: string;
+  readonly number: number;
+  readonly title: string;
+  readonly handle: string;
+  readonly builder: string;
+  /** The service its copy is on (a lease's alias, or a dev service); `null` while it has none. */
+  readonly host: string | null;
+  readonly question: string;
+}): { readonly text: string; readonly card: CrewCard } => {
+  const why = piece.question.trim();
+  const on = piece.host === null ? "its copy" : `its copy on ${piece.host}`;
+  return {
+    text:
+      `${CREW_REPORT_OPENER}\n${piece.builder} waits on you for ${on}, building “${piece.title}” (#${piece.number}): ${why}\n` +
+      `Give it what it asks with your platform tools: a variable, a service, a lease, a deploy or a dev server's setup. ` +
+      `Then tell ${piece.builder} what you did with crew_answer piece=${piece.number}; if you cannot give it, say why there. ` +
+      `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`,
+    card: {
+      kind: "question",
+      taskId: piece.taskId,
+      number: piece.number,
+      title: piece.title,
+      why,
+      doneWhen: null,
+      links: [{ kind: "crewmate", handle: piece.handle }],
+    },
+  };
+};
+
+/**
  * A delivery that never reached its conversation, for the person's *Needs you* row: what did
  * not arrive where, and what they can do. The row names the crewmate it was for, or the lead for
  * one the crew sent to no crewmate, so a crewmate's line says only what happened. Why it failed
@@ -341,7 +378,9 @@ export const crewDeliveryFailed = (delivery: {
       if (delivery.handle === null) {
         return command.card?.kind === "draft"
           ? "A builder's work didn't reach the conversation that opens its Draft."
-          : "The run's report didn't reach the conversation that started it.";
+          : command.card?.kind === "question"
+            ? "What it asked its Mate for didn't reach the Mate's conversation."
+            : "The run's report didn't reach the conversation that started it.";
       }
       return command.principal.kind === "person"
         ? "Your message didn't reach it. Write it again in its chat."
