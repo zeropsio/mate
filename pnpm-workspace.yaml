@@ -107,6 +107,9 @@ overrides:
   "undici@^8": "catalog:"
   effect: "catalog:"
   expo-router: 57.0.17
+  # Keep fresh resolution on the versions the two micromark patches below are written for.
+  micromark-core-commonmark: 2.0.3
+  micromark-extension-gfm-footnote: 2.1.0
   "expo-sharing>@expo/config-plugins": 57.0.9
   "expo-sharing>@expo/config-types": 57.0.2
   vite: "catalog:"

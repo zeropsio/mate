@@ -46,6 +46,8 @@ overrides:
   undici@^8: 8.12.4
   effect: 4.2.1
   expo-router: 57.0.17
+  micromark-core-commonmark: 2.0.3
+  micromark-extension-gfm-footnote: 2.1.0
   expo-sharing>@expo/config-plugins: 57.0.9
   expo-sharing>@expo/config-types: 57.0.2
   vite: npm:@voidzero-dev/vite-plus-core@1.4.0
