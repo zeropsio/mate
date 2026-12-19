@@ -12,9 +12,11 @@
 interface MarkdownAstNode {
   type?: string;
   value?: unknown;
-  data?: {
-    hProperties?: Record<string, unknown>;
-  };
+  data?:
+    | {
+        hProperties?: Record<string, unknown> | undefined;
+      }
+    | undefined;
   children?: MarkdownAstNode[];
 }
 
@@ -35,14 +37,18 @@ function readGithubAlert(node: MarkdownAstNode): void {
   // is ambiguous: `[!NOTE]\n**bold**` parses as [text "[!NOTE]\n", strong] — next-line content
   // in a sibling — while `[!NOTE]*aside*` parses the same way minus the newline.
   const markerEndsItsLine = match[0].endsWith("\n");
+  // A marker line ending in a hard break (`[!NOTE]  ` or `[!NOTE]\\`) parses as
+  // [text "[!NOTE]", break, …]: the break ends the marker's line too, and goes with it.
+  const followedByBreak = !markerEndsItsLine && paragraph.children?.[1]?.type === "break";
   if (remainder.length > 0) {
     // The quote continues on the next line inside the same text node: keep the paragraph,
     // shed the marker line.
     text.value = remainder;
-  } else if (markerEndsItsLine || paragraph.children?.length === 1) {
+  } else if (markerEndsItsLine || followedByBreak || paragraph.children?.length === 1) {
     // The marker was the whole text node — a marker-only paragraph, or a marker line whose
-    // next line starts as a sibling inline. Drop the node, and the paragraph if it empties.
-    paragraph.children?.shift();
+    // next line starts as a sibling inline. Drop the node (with its hard break), and the
+    // paragraph if it empties.
+    paragraph.children?.splice(0, followedByBreak ? 2 : 1);
     if (paragraph.children?.length === 0) {
       node.children?.shift();
     }
