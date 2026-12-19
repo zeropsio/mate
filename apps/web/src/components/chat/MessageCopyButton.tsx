@@ -51,8 +51,7 @@ export const MessageCopyButton = memo(function MessageCopyButton({ text }: { tex
       <TooltipTrigger
         render={
           <Button
-            aria-label="Copy message"
-            disabled={isCopied}
+            aria-label={isCopied ? "Copied" : "Copy message"}
             onClick={() => copyToClipboard(text)}
             ref={ref}
             type="button"
