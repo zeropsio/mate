@@ -219,6 +219,15 @@ export const copyAcquired = (
   return begun;
 };
 
+/**
+ * A crewmate leaves the crew only between turns: its chat is archived as it goes, and its Mate
+ * refuses to archive a chat at work.
+ */
+const requireBetweenTurns = (b: Builder, member: MemberRecord): void => {
+  if (isWorking(b.state, member.handle))
+    throw wrongState(`${member.displayName}'s turn is running`);
+};
+
 export const requireRemovable = (
   b: Builder,
   member: MemberRecord,
@@ -229,8 +238,7 @@ export const requireRemovable = (
   if ((member.lane?.stats?.ahead ?? 0) > 0 && !discardUnlanded && !gone) {
     throw new Rejected("unlanded-commits", `${member.displayName}'s copy has work not landed yet`);
   }
-  if (isWorking(b.state, member.handle))
-    throw wrongState(`${member.displayName}'s turn is running`);
+  requireBetweenTurns(b, member);
   requireFreeCopy(b, member.handle);
 };
 
@@ -371,7 +379,9 @@ export const applyHome = (
   const before = { ...b.state.members };
   for (const handle of removed) {
     const old = before[handle]!;
+    // A save takes only a pool's copy with the crewmate; every crewmate's chat is archived.
     if (old.pool != null) requireRemovable(b, old, false);
+    else requireBetweenTurns(b, old);
   }
   b.emit({
     _tag: "CrewApplied",

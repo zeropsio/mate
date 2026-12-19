@@ -1095,6 +1095,18 @@ it("CD20: Apply that drops a writer whose copy is on a pool's lease removes the 
   expect(w.state.hosts["tinypool-1"]).toBeUndefined();
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts |     else requireBetweenTurns(b, old); →     else void old;
+it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refused whole, on a dev service as on a pool, and nothing changes; breaks: the save applies and the crewmate's chat, still at work, is not archived", () => {
+  const w = new CrewWorld().apply(home(writer("ada"), writer("bob")));
+  newTask(w, "bob", "Edit the board");
+  w.start("bob");
+  const working = w.state;
+  w.press({ _tag: "apply" }, PERSON, home(writer("ada")));
+  expect(w.rejection()).toBe("wrong-state");
+  expect(w.state).toBe(working);
+  expect(w.controls("bob")).not.toContain("Archive");
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | its lease ${pending.host} stays → its lease ${pending.handle} stays
 it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is still removed", () => {
   const w = new CrewWorld();
