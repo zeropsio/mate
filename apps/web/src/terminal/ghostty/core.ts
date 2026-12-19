@@ -965,13 +965,16 @@ export class GhosttyTerminalCore {
     const cursorX = cursorInViewport ? this.getU16(RENDER_DATA.cursorX) : -1;
     const cursorY = cursorInViewport ? this.getU16(RENDER_DATA.cursorY) : -1;
 
-    if (this.rows.length !== rowCount || this.rows.some((row) => row.cells.length !== cols)) {
-      this.rows = Array.from({ length: rowCount }, () => ({
-        cells: Array.from({ length: cols }, () => this.emptyCell(foreground, background)),
-        text: "",
-        isWrapContinuation: false,
-        wrapsToNext: false,
-      }));
+    if (dirty === 2 && (this.rows.length !== rowCount || this.rows[0]?.cells.length !== cols)) {
+      // Every row is read again below, so a first paint or a resize builds no empty grid first.
+      this.rows = [];
+    } else if (
+      this.rows.length !== rowCount ||
+      this.rows.some((row) => row.cells.length !== cols)
+    ) {
+      this.rows = Array.from({ length: rowCount }, () =>
+        this.emptyRow(cols, foreground, background),
+      );
     }
 
     const dirtyRows = new Set<number>();
@@ -1004,6 +1007,9 @@ export class GhosttyTerminalCore {
           );
         }
         rowIndex += 1;
+      }
+      while (this.rows.length < rowCount) {
+        this.rows.push(this.emptyRow(cols, foreground, background));
       }
       this.runtime.memoryDataView().setUint32(this.scratch, 0, true);
       this.runtime.call(
@@ -1454,6 +1460,15 @@ export class GhosttyTerminalCore {
   private readColor(pointer: number): GhosttyColor {
     const bytes = this.runtime.memoryBytes();
     return { r: bytes[pointer] ?? 0, g: bytes[pointer + 1] ?? 0, b: bytes[pointer + 2] ?? 0 };
+  }
+
+  private emptyRow(cols: number, foreground: GhosttyColor, background: GhosttyColor): GhosttyRow {
+    return {
+      cells: Array.from({ length: cols }, () => this.emptyCell(foreground, background)),
+      text: "",
+      isWrapContinuation: false,
+      wrapsToNext: false,
+    };
   }
 
   private emptyCell(foreground: GhosttyColor, background: GhosttyColor): GhosttyCell {
