@@ -68,11 +68,8 @@ export const MAIN_PREVIEW_WORDS = {
   title: (mate: string) => `${mate}'s main preview`,
   /** The section's title on the Mate's own page, where the page names the Mate. */
   section: "Main preview",
-  /** What it is, said where it appears. */
-  is: (mate: string) =>
-    `${mate}'s own running copy of everything merged. ${mate} builds each change on top of it.`,
-  /** What it is not. */
-  not: "Not the next release. Only Stage runs that.",
+  /** What it is, in one line, said where it appears. */
+  is: (mate: string) => `${mate}'s copy of the app, with everything merged so far.`,
   current: "Up to date",
   behind: "Behind main",
   update: "Update",

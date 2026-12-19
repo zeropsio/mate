@@ -82,7 +82,8 @@ One word for each thing:
   it until the next Accept. A change's **Open** is its Draft before Accept and its preview after, never both.
 - **main preview** — a Mate's own running copy of everything merged, which it builds each change on top of: its parts'
   stage halves (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never the next release, which only Stage
-  runs. Where it appears (its card's door, its page) it says what it is and is not, **Up to date** or **Behind main**
+  runs. Where it appears (its card's door, its page) it says in one plain line what it is (never what it is not, nor
+  how the Mate uses it), **Up to date** or **Behind main**
   with **Update**, its tiles, and one press to its Mate's tasks. A part whose newest deploy failed **didn't build**,
   said on each Draft and accepted change of its Mate short of its merge, with **Ask {Mate} to fix it** for whoever's
   Mate it is. Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
