@@ -19,6 +19,11 @@ export const PROVIDER_STATUS_TONE = {
 
 export type ProviderStatusKey = keyof typeof PROVIDER_STATUS_TONE;
 
+const CHECKING = {
+  headline: "Checking",
+  detail: "Finding out whether it is installed and signed in.",
+};
+
 /**
  * Derive the headline + detail copy shown under a provider's name in the
  * settings page. Prefers `provider.message` for server-supplied detail and
@@ -27,12 +32,7 @@ export type ProviderStatusKey = keyof typeof PROVIDER_STATUS_TONE;
  * driver this build does not ship.
  */
 export function getProviderSummary(provider: ServerProvider | undefined) {
-  if (!provider) {
-    return {
-      headline: "Checking provider status",
-      detail: "Waiting for the server to report installation and authentication details.",
-    };
-  }
+  if (!provider) return CHECKING;
   if (!provider.enabled) {
     return {
       headline: "Disabled",
@@ -41,6 +41,8 @@ export function getProviderSummary(provider: ServerProvider | undefined) {
         "This provider is installed but disabled for new sessions in Zerops Mate.",
     };
   }
+  // Until its first check answers, an enabled provider's snapshot says "not installed": no answer yet.
+  if (provider.inventory === "pending") return CHECKING;
   if (!provider.installed) {
     return {
       headline: "Not found",
