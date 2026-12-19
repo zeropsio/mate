@@ -945,8 +945,15 @@ export function OpenCommandPaletteDialog(props: {
       return;
     }
 
-    if (event.key === "Backspace" && query === "" && isSubmenu) {
+    // An IME's Escape or Backspace edits its candidate, never the palette's view.
+    if (
+      isSubmenu &&
+      !(event.nativeEvent.isComposing || event.keyCode === 229) &&
+      (event.key === "Escape" || (event.key === "Backspace" && query === ""))
+    ) {
       event.preventDefault();
+      // Escape would reach the dialog's own handler, which closes the whole palette.
+      event.stopPropagation();
       popView();
     }
   }
@@ -981,6 +988,7 @@ export function OpenCommandPaletteDialog(props: {
       key={viewStack.length}
       aria-label="Command palette"
       autoHighlight="always"
+      escapeLabel={isSubmenu ? "Back" : "Close"}
       footerActionLabel="Select"
       inputProps={{
         placeholder: getCommandPaletteInputPlaceholder(paletteMode),
@@ -1000,7 +1008,6 @@ export function OpenCommandPaletteDialog(props: {
         setHighlightedItemValue(typeof value === "string" ? value : null);
       }}
       onValueChange={handleQueryChange}
-      showBackHint={isSubmenu}
       value={query}
     >
       <CommandPaletteResults

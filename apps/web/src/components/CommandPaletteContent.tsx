@@ -21,7 +21,6 @@ type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children
    * dialog body (for modes that lay out their own status and empty states).
    */
   readonly panelSize?: "list" | "tall-list" | "fill";
-  readonly showBackHint?: boolean;
   readonly testId?: string;
 };
 
@@ -40,7 +39,6 @@ export function CommandPaletteContent({
   inputAccessory,
   inputProps,
   panelSize = "list",
-  showBackHint,
   testId,
   ...commandProps
 }: CommandPaletteContentProps) {
@@ -98,12 +96,6 @@ export function CommandPaletteContent({
                 <KbdGroup>
                   <Kbd>Enter</Kbd>
                   <span>{footerActionLabel}</span>
-                </KbdGroup>
-              ) : null}
-              {showBackHint ? (
-                <KbdGroup>
-                  <Kbd>Backspace</Kbd>
-                  <span>Back</span>
                 </KbdGroup>
               ) : null}
               <KbdGroup>
