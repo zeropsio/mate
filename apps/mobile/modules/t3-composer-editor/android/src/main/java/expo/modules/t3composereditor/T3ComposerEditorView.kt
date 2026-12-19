@@ -88,6 +88,7 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
           count: Int,
           after: Int
         ) = Unit
+
         override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
 
         override fun afterTextChanged(editable: Editable?) {
