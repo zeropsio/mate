@@ -123,10 +123,6 @@ function useSettingsProjectGroups(): SidebarProjectSnapshot[] {
   );
 }
 
-function memberKey(member: { environmentId: string; id: string }): string {
-  return `${member.environmentId}:${member.id}`;
-}
-
 export function ProjectSettingsPage({ projectKey }: { projectKey: string }) {
   const navigateToMainApp = useNavigateToMainApp();
 
@@ -279,7 +275,6 @@ function ProjectSettingsPanel({ projectKey }: { projectKey: string }) {
 function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
   const updateClientSettings = useUpdateClientSettings();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
-  const threads = useThreadShells();
   const updateServerSettings = useAtomCommand(serverEnvironment.updateSettings, {
     reportFailure: false,
   });
@@ -295,14 +290,6 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
       (member) => member.environmentId === group.environmentId && member.id === group.id,
     ) ?? group.memberProjects[0]!;
 
-  const threadCountByMember = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const thread of threads) {
-      const key = `${thread.environmentId}:${thread.projectId}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return counts;
-  }, [threads]);
   const reportFailure = useCallback((title: string, result: AtomCommandResult<void, unknown>) => {
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
@@ -512,7 +499,15 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
     [projectGroupingSettings.sidebarProjectGroupingOverrides, updateClientSettings],
   );
 
-  const selectedCheckoutThreadCount = threadCountByMember.get(memberKey(selectedCheckout)) ?? 0;
+  // A count, so a thread's own changes never render this page again.
+  const selectedCheckoutThreadCount = useThreadShells(
+    (threads) =>
+      threads.filter(
+        (thread) =>
+          thread.environmentId === selectedCheckout.environmentId &&
+          thread.projectId === selectedCheckout.id,
+      ).length,
+  );
   const selectedCheckoutGrouping =
     projectGroupingSettings.sidebarProjectGroupingOverrides?.[
       deriveProjectGroupingOverrideKey(selectedCheckout)

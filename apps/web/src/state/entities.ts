@@ -82,8 +82,16 @@ export function useServerConfigs(): ReadonlyMap<EnvironmentId, ServerConfig> {
   return useAtomValue(environmentServerConfigsAtom);
 }
 
-export function useThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
-  return useAtomValue(environmentThreadShells.threadShellsAtom);
+export function useThreadShells(): ReadonlyArray<EnvironmentThreadShell>;
+/** A view of every thread shell that renders again only when what it selects changes. */
+export function useThreadShells<A>(select: (shells: ReadonlyArray<EnvironmentThreadShell>) => A): A;
+export function useThreadShells<A>(
+  select?: (shells: ReadonlyArray<EnvironmentThreadShell>) => A,
+): A | ReadonlyArray<EnvironmentThreadShell> {
+  return useAtomValue<
+    ReadonlyArray<EnvironmentThreadShell>,
+    A | ReadonlyArray<EnvironmentThreadShell>
+  >(environmentThreadShells.threadShellsAtom, select ?? identity);
 }
 
 export function useAllEnvironmentShellsBootstrapped(): boolean {
