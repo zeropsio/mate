@@ -94,6 +94,11 @@ export function makeFileWrites(options: {
               },
             },
           });
+        const { cwd, relativePath } = target.input;
+        options.reads.wroteFile(
+          target.environmentId,
+          `${cwd.replace(/\/+$/u, "")}/${relativePath.trim()}`,
+        );
         return AsyncResult.success(result);
       }
       if (options.current())

@@ -168,6 +168,53 @@ it("AD-FILEGONE: A file the Mate says is gone or now a folder no longer shows it
   }
 });
 
+// witness: packages/client-runtime/src/data/adapters/mateWorkspace.ts | entry.pinned === true || → false ||
+it("AD-WRITEDIFF: A file saved from the Files tab reads the working-tree diff of every folder above it again, never a diff pinned to a commit or another folder's; breaks: the Changes tab keeps showing the diff from before the save", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const diffReads = new Map<string, number>();
+  const reads = makeWorkspaceReads(store, {
+    read: (kind, target) => {
+      if (kind !== "reviewPreview") return Effect.succeed(value("new"));
+      const key = JSON.stringify(target.input);
+      diffReads.set(key, (diffReads.get(key) ?? 0) + 1);
+      return Effect.succeed({});
+    },
+  } as WorkspaceWire);
+  const diff = (input: { cwd: string; commit?: string }) => ({
+    environmentId: file.environmentId,
+    input,
+  });
+  const tree = { cwd: "/repo" };
+  const pinned = { cwd: "/repo", commit: "abc1234" };
+  const other = { cwd: "/repository" };
+  const count = (input: { cwd: string; commit?: string }) =>
+    diffReads.get(JSON.stringify(input)) ?? 0;
+  // The diff that is read again is demanded last: a wrong wake of the others is read before it.
+  const releases = [pinned, other, tree].map((input) => reads.demand("reviewPreview", diff(input)));
+  const write = makeFileWrites({
+    store,
+    reads,
+    write: () => Effect.succeed({ relativePath: "src/a" }),
+    current: () => true,
+    makeId: () => "save",
+  });
+  try {
+    await waitFor(store, () => [tree, pinned, other].every((input) => count(input) === 1));
+    const saved = await write({
+      environmentId: file.environmentId,
+      input: { cwd: "/repo/", relativePath: "src/a", contents: "new" },
+    });
+    expect(saved._tag).toBe("Success");
+    await waitFor(store, () => count(tree) === 2);
+    expect([count(pinned), count(other)]).toEqual([1, 1]);
+  } finally {
+    for (const release of releases) release();
+    reads.close();
+    registry.dispose();
+  }
+});
+
 // witness: packages/client-runtime/src/data/adapters/mateFiles.ts | ["uncertain", "uncertain-unasked"].includes(record.submission) → ["uncertain"].includes(record.submission)
 it("AD53: A save whose answer was lost is never sent again: pressing Save again writes nothing until the file is read again", async () => {
   const registry = AtomRegistry.make();

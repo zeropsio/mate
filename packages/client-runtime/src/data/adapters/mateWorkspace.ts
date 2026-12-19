@@ -91,6 +91,8 @@ interface Entry {
   kind: WorkspaceRead;
   environmentId: string;
   cwd?: string;
+  /** A diff pinned to a commit: nothing written to the working tree changes it. */
+  pinned?: true;
   wake?: () => void;
   /** Asked to read again before `wake` was there: woken as it arrives. */
   wakeAsked?: boolean;
@@ -160,6 +162,9 @@ export function makeWorkspaceReads(store: AccountStore, wire: WorkspaceWire) {
         environmentId: target.environmentId,
         ...("cwd" in target.input && typeof target.input.cwd === "string"
           ? { cwd: target.input.cwd }
+          : {}),
+        ...("commit" in target.input && target.input.commit !== undefined
+          ? { pinned: true as const }
           : {}),
       };
       active.set(scope, made);
@@ -394,6 +399,26 @@ export function makeWorkspaceReads(store: AccountStore, wire: WorkspaceWire) {
     demand,
     refresh,
     sample,
+    /**
+     * Our own write of the file at absolute `path` changed the working tree of every folder above
+     * it: each working-tree diff demanded there is read again, by a read begun after the write.
+     */
+    wroteFile: (environmentId: string, path: string) => {
+      if (closed) return;
+      for (const entry of active.values()) {
+        const folder = entry.cwd?.replace(/\/+$/u, "");
+        if (
+          entry.kind !== "reviewPreview" ||
+          entry.pinned === true ||
+          entry.environmentId !== environmentId ||
+          folder === undefined ||
+          !path.startsWith(`${folder}/`)
+        )
+          continue;
+        if (entry.wake === undefined) entry.wakeAsked = true;
+        else entry.wake();
+      }
+    },
     invalidateRefs: (environmentId: string, cwd: string) => {
       for (const entry of active.values())
         if (entry.kind === "refs" && entry.environmentId === environmentId && entry.cwd === cwd)
