@@ -433,6 +433,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         ...(fastMode ? { fastMode: true } : {}),
         ...(ultracode ? { ultracode: true } : {}),
         autoCompactWindow: runWindows.autoCompactWindow,
+        // A change's commits and description are the Mate's: no "Generated with Claude Code"
+        // line or co-author trailer (an empty string hides each).
+        attribution: { commit: "", pr: "" },
       };
       if (requestThinkingSummaries && extraArgs["thinking-display"] === undefined) {
         extraArgs["thinking-display"] = "summarized";
