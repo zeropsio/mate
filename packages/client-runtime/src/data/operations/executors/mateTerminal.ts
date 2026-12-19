@@ -2,15 +2,25 @@
 import { WS_METHODS } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import type { EnvironmentRegistry } from "../../../connection/registry.ts";
-import { createAtomCommandScheduler, createEnvironmentRpcCommand } from "../../../state/runtime.ts";
+import type { EnvironmentRpcInput } from "../../../rpc/client.ts";
+import {
+  createAtomCommandScheduler,
+  createEnvironmentCommand,
+  createEnvironmentRpcCommand,
+} from "../../../state/runtime.ts";
+import { writeTerminal } from "../../../state/terminal.ts";
 export function makeTerminalInputCommands<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
   const resizeScheduler = createAtomCommandScheduler();
   return {
-    write: createEnvironmentRpcCommand(runtime, {
+    write: createEnvironmentCommand(runtime, {
       label: "mate:terminal:write",
-      tag: WS_METHODS.terminalWrite,
+      execute: (
+        input: EnvironmentRpcInput<typeof WS_METHODS.terminalWrite>,
+        _registry,
+        environmentId,
+      ) => writeTerminal(environmentId, input),
     }),
     resize: createEnvironmentRpcCommand(runtime, {
       label: "mate:terminal:resize",

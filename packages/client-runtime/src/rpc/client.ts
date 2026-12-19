@@ -153,6 +153,11 @@ interface SubscriptionOptions<TTag extends EnvironmentSubscriptionRpcTag> {
    * not retried; they wait for the next session or `resubscribe` signal.
    */
   readonly retryExpectedFailureAfter?: Duration.Input;
+  /**
+   * The Mate ended the stream with only an interrupt, as when it stops for an update: it waits for
+   * the next session or `resubscribe` signal instead of failing for good.
+   */
+  readonly onInterrupted?: Effect.Effect<void, never, never>;
   readonly resubscribe?: Stream.Stream<unknown, never, never>;
   /**
    * A defect drops the session it arrived on: the supervisor reconnects on its
@@ -318,6 +323,9 @@ export function subscribeDynamic<TTag extends EnvironmentSubscriptionRpcTag>(
                             ),
                           ),
                         );
+                      }
+                      if (options?.onInterrupted !== undefined && Cause.hasInterruptsOnly(cause)) {
+                        return Stream.fromEffect(options.onInterrupted).pipe(Stream.drain);
                       }
                       return Stream.failCause(cause);
                     }),

@@ -95,6 +95,23 @@ export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze<TerminalSessionState>(
   newShell: false,
 });
 
+/**
+ * What wakes a terminal's attachments: `gone`, its shell is gone (a write found none); `wrote`, a write reached its shell.
+ */
+export type TerminalWake = "gone" | "wrote";
+
+/**
+ * Whether a wake asks an attachment to attach again: a gone shell asks any attachment, a write
+ * that reached the shell only one that is not live (its last answer a refusal, or the Mate ended
+ * it), and an attachment already asked waits for its answer first.
+ */
+export function wakesAttachment(
+  attachment: { readonly asked: boolean; readonly live: boolean },
+  wake: TerminalWake,
+): boolean {
+  return !attachment.asked && (wake === "gone" || !attachment.live);
+}
+
 let terminalAttachGeneration = 0;
 
 /** A reinstalled attach stream must not reuse an old renderer's output cursor. */
