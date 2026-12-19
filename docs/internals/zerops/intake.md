@@ -559,3 +559,76 @@ table keeps the decisions.
       row instead of a Done card.
   - _Open security candidates:_
     - Row 7's two still stand.
+- `898f531da35d6beb11027a853cb470a0b2cacf1b` (`upstream/main`, 2026-12-19)
+  - _Date:_ 2026-12-19
+  - _Decisions:_ 2,389 upstream commits since row 9; 1,009 touch files the fork still has. The owner:
+    "do it all, pick your picks, but we need to do everything clean and safely, not blindly port".
+    Seven scouts triaged against fork code; nine lanes re-confirmed each defect before porting; an
+    independent reviewer read every lane before it landed.
+    - **Wire packages.** Both re-imported byte for byte at this SHA; no consumer change. Their
+      schema modules load lazily.
+    - **Claude.** A message steered into a run is read while a long Bash or helper call runs: the
+      call moves to the background when the task registers and an unread steer of this turn waits
+      (41 s → 3.5 s measured), and Stop still ends it. After a safety fallback the conversation
+      shows the model actually running for the rest of that turn; the person's pick stays as
+      chosen. Editing only an agent's custom models keeps its running sessions.
+    - **Engine.** Archive is the engine's rule: refused with "The agent is still working: stop it
+      first." while a run works, and an archived conversation holds its queue until restored, as
+      every reader of the queue agrees. A crew save that drops a working crewmate is refused whole.
+      The dead conversation rollback chain and the V1 command receipts table are deleted.
+    - **Antigravity and usage.** agy ≥ 1.5.26 loads the thread's own MCP tools up front; messages
+      over 30 MiB of pictures send the rest by path; the first prompt's MCP wait polls early.
+      OpenCode Go usage failures say why. A run's end reads a usage hub at most every 5 minutes.
+      Skill names compare and search composed or decomposed alike. Antigravity's settings hold no
+      custom models: agy refuses any id its account does not list.
+    - **Server.** Workspace search spends less CPU; whole-word search finds `user.id`; content
+      search finds accented text in either case. Git discovery and remote reads wait for an SSH
+      slot instead of failing at 5 s, and two reads save an SSH round trip each. The Git tab reads
+      `-z`: non-ASCII names, renames and spaces are named as written. A file vanishing mid-read no
+      longer fails the diff preview. SvelteKit favicons. The unused folder listing is deleted.
+      Download names keep literal `%XX`; terminals open in folders with edge spaces;
+      `keybindings.json` keeps hand-written fields; event-loop stalls across a sample boundary are
+      recorded; Claude WebSocket MCP servers stay WebSocket; adding, removing or turning off an MCP
+      server never touches one Mate can't show.
+    - **Terminal.** The fork's own link recognizer, fixed instead of re-synced: scoped and pnpm
+      folders, `[slug]` and `(group)` segments, Unicode names, `file://`, PHP, Python, Ruby, grep
+      and webpack positions; routes, other schemes and globs link nothing; one linear pass per line
+      (a 60,000-character line went from seconds to milliseconds). Mouse side buttons, local
+      Shift-drags, wrap gaps, Windows Ctrl+V, Ctrl+Alt+C, Firefox middle-click, one wheel write; a
+      pending paste cancels on interrupt, blur or hide and no longer opens the browser's Paste
+      prompt. Rendering: CRLF paste, non-BMP keys, synchronized frames, box and block characters
+      meet across cells, fewer allocations, fewer re-renders.
+    - **Web chat.** micromark's label-end and footnote patches (40,000 `]` took 10 s on the main
+      thread). Alerts, minimap keyboard and wheel, question focus, picker and copy names, a picture
+      not yet copied, triple-click, CSV alt text, script digits, favicons, title graphemes, a raw
+      checkbox no longer ticks a task, a copied message keeps its pictures.
+    - **Web.** Clipboard fallback, truncated copies without line breaks, file-name highlights, a
+      file the Mate says is gone or binary drops its old contents and a draft never writes over it,
+      Markdown tabs stay rendered, search shows it is running, Escape steps back in palette
+      submenus, an agent being checked reads as being checked everywhere, two tabs keep each other's
+      read marks, the slow-request toast is deleted, long error toasts expand, phone-width context
+      menus, dialogs return focus to their opener (a menu's trigger for one opened from a menu),
+      the Changes diff follows a Files-tab save, AltGr letters fire no bare shortcut, durations
+      round into the next unit.
+  - _Declined:_
+    - **Upstream's terminal link recognizer re-sync** (89 commits): the fork's recognizer, fixed,
+      keeps Mate's routing and is linear.
+    - **Document-to-text attachments**: a worker and three dependencies for documents an agent
+      reads in its container itself.
+    - **Mac Usage shortcuts** (`df7d04718b`): every Mate already wrote `keybindings.json`, so the
+      default reaches none, and Reset to default on a Mac would drop them.
+    - **Antigravity child tool ids** (`6e0367dc04`): no evidence agy 1.5.30 sends them.
+    - **The provider drain on a custom-model edit** and `5e97878ab4`: V1 routing would resume
+      sessions twice; the edit now keeps the instance instead.
+    - **Terminal allocation perf** (`58f5876e4a`, `8bdd7edba0`, `c210c26b0f`, `6df99f5224`): no
+      measurable gain on the fork's renderer.
+    - **Git hooks path** (`2640f12349`): `ZeropsGitSpawner` does not remap `hooksPath`.
+  - _Open for the owner:_
+    - A Files-tab save refused before it left is recorded as uncertain, so the duplicate guard
+      blocks its retry when the Mate returns; the fix is a data-layer `operation-unsent` outcome.
+    - Ideas to take in Mate's own shape once their logic is agreed: a pasted key offered to the
+      vault instead of the agent, find in a conversation, masking while screen sharing, `BROWSER`
+      in Mate terminals so `gh auth login --web` opens in the person's browser, next-prompt
+      suggestions for every agent.
+  - _Open security candidates:_
+    - Row 7's two still stand.
