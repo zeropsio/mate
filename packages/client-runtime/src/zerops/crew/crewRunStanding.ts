@@ -2,6 +2,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   CREW_NO_CODE_TASK_STATES,
+  crewNeedKind,
   type CrewAttention,
   type CrewLandingMode,
   type CrewRun,
@@ -1121,7 +1122,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     } else if (leftUnfinished?.unverified === true) {
       say = CREW_PROCESS_WORDS.codeMoved(mateName);
     } else if (failure !== undefined && snapshot !== null) {
-      say = failedPieceWords(failure, snapshot, mateName, clock);
+      say = failedPieceWords(failure, snapshot, mateName, nameOf, clock);
     } else if (waitsForMate !== undefined) {
       say = `${nameOf(waitsForMate.task.owner)} ${lowered(CREW_PROCESS_WORDS.pieceWaits(mateName))}`;
     } else if (brokenCopy !== undefined) {
@@ -1468,15 +1469,27 @@ export function crewRunPieceWords(
 
 const lowered = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 
+/**
+ * Why a piece of the run broke, led by its title, or by its builder where the words are its own
+ * agent's (a refusal reads as an error of whatever the title names: "API: free usage limit").
+ */
 function failedPieceWords(
   piece: PlacedPiece,
   snapshot: NonNullable<CrewRunDetail["snapshot"]>,
   mateName: string,
+  nameOf: (handle: string) => string,
   clock: HourClock,
 ): string {
   const title = crewTaskName(piece.task.title);
   const need = piece.need;
   if (need === undefined) return `${title} stopped`;
+  if (crewNeedKind(need) === "agent-refused" && need.text !== null)
+    return `${nameOf(piece.task.owner)} can't go on: ${lowered(need.text.trim())}`;
+  // Stopped: its reason, once, without a second "stopped:" after the title.
+  if (need.kind === "parked")
+    return need.text === null
+      ? `${title} stopped`
+      : `${title} stopped: ${lowered(need.text.trim())}`;
   if (need.kind === "check-failed" || need.kind === "stalled" || need.kind === "cant-start") {
     const words =
       need.kind === "check-failed"

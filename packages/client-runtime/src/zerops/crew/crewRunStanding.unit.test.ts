@@ -283,6 +283,21 @@ it("CA29: A parked piece needs help even when there is no separate attention row
   });
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (crewNeedKind(need) === "agent-refused" && need.text !== null) → if (crewNeedKind(need) === "parked" && need.text !== null)
+it("CA-REFUSEDNAMES: A piece its builder's agent refused is said under the builder's name with the agent's reason, never led by the piece's title alone; breaks: the card reads 'API: free usage limit reached', which looks like the app's API failing", () => {
+  const piece = task(12, "parked", { title: "API" });
+  const refused = need("parked", {
+    taskId: piece.id,
+    text: "Free usage limit reached. Switch models.",
+    agentRefused: true,
+  });
+  const say = crewRunStanding(detail(crew([piece], [refused])), run()).say ?? "";
+  expect([
+    say.startsWith(builder.displayName),
+    say.toLowerCase().includes("free usage limit"),
+  ]).toEqual([true, true]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | (piece) => piece.task.state === "blocked" && piece.task.waitsFor === "mate", → (piece) => piece.task.state === "blocked" && piece.task.waitsFor !== "mate",
 it("CA-WAITSMATE: A builder whose copy waits for its Mate is said quietly under its name and the Mate's, with nothing waiting on the reader; breaks: the crew's card says nothing while a builder is blocked, or puts the Mate's work to the person", () => {
   const piece = task(12, "blocked", { waitsFor: "mate", question: "Give my copy a DATABASE_URL." });
