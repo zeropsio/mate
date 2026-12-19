@@ -1,4 +1,5 @@
 import type { ProjectContentMatch } from "@t3tools/contracts";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useActiveProjectTarget, type ActiveProjectTarget } from "~/hooks/useActiveProjectTarget";
@@ -242,7 +243,7 @@ function OpenContentSearchDialog(props: {
           ) : search.invalidRegex ? (
             <Text variant="error">Invalid regular expression</Text>
           ) : (
-            `${matches.length.toLocaleString()}${search.truncated ? "+" : ""} results in ${fileCount.toLocaleString()} files`
+            `${matches.length.toLocaleString()}${search.truncated ? "+" : ""} ${oneOrMany(matches.length, "result", "results")} in ${fileCount.toLocaleString()} ${oneOrMany(fileCount, "file", "files")}`
           )}
         </div>
       ) : null}
