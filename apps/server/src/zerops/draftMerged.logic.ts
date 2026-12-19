@@ -109,7 +109,13 @@ export const mainPreviewVerdict = (
   };
 };
 
-const IF_PROMISED = "if you told the person you would do something once it merged, do it now";
+/** Its echo ("I promised nothing") is noise to the person, so a note asks to mention only what was done. */
+const IF_PROMISED =
+  "do now whatever you told the person you would do once it merged, and mention it only if there was something";
+
+/** The person knows these services as main's preview; Stage is the project's shared environment. */
+const mainPreview = (hosts: string) =>
+  `main's preview (${hosts}; call it main's preview to the person, never Stage or a hostname)`;
 
 const named = (draft: MergedDraft) => `#${String(draft.number)} "${draft.title}"`;
 
@@ -124,12 +130,12 @@ export const settledNote = (
   switch (verdict.kind) {
     case "runs": {
       const hosts = hostsLine(verdict.hosts);
-      return `${named(draft)} merged, and ${hosts} now ${verdict.hosts.length === 1 ? "runs" : "run"} it. Request the change's main routes on ${hosts}, one of each kind of page, and ${IF_PROMISED}; then tell the person in one short line which routes you requested and how they answered.`;
+      return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Request the change's main routes there, one of each kind of page, and ${IF_PROMISED}; then tell the person in one short line how they answered, saying only what you saw.`;
     }
     case "failed":
-      return `${named(draft)} merged, but ${hostsLine(verdict.hosts)} failed to build it. Find out why and tell the person in one short line what failed and what you will do.`;
+      return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and tell the person in one short line what failed and what you will do.`;
     case "none":
-      return `${named(draft)} merged; no service runs its repository's main. If you told the person you would do something once it merged, do it now; otherwise tell them in one short line.`;
+      return `${named(draft)} merged; no service runs its repository's main. Do now whatever you told the person you would do once it merged, and tell them in one short line that it merged and anything you did.`;
     case "waiting":
       return undefined;
   }
