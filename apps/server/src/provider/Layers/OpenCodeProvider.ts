@@ -21,13 +21,14 @@ import {
   type ServerProviderDraft,
 } from "../providerSnapshot.ts";
 import {
+  loadOpenCodeInventory,
   MINIMUM_OPENCODE_VERSION,
   OpenCodeRuntime,
   openCodeModelReadsImages,
   openCodeRuntimeErrorDetail,
   type OpenCodeInventory,
 } from "../opencodeRuntime.ts";
-import type { Agent, ProviderListResponse } from "@opencode-ai/sdk/v2";
+import type { AgentInfo, ModelInfo } from "@opencode/client";
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
 
 const OPENCODE_PRESENTATION = {
@@ -175,24 +176,14 @@ function inferDefaultVariant(
   return undefined;
 }
 
-function inferDefaultAgent(agents: ReadonlyArray<Agent>): string | undefined {
-  return agents.find((agent) => agent.name === "build")?.name ?? agents[0]?.name ?? undefined;
+function inferDefaultAgent(agents: ReadonlyArray<AgentInfo>): string | undefined {
+  return agents.find((agent) => agent.id === "build")?.id ?? agents[0]?.id ?? undefined;
 }
 
+// A model OpenCode has not listed yet offers no reasoning levels: it fails a run on a variant
+// the model does not have.
 const DEFAULT_OPENCODE_MODEL_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [
-    {
-      id: "variant",
-      label: "Reasoning",
-      type: "select",
-      options: [
-        { id: "low", label: "Low" },
-        { id: "medium", label: "Medium", isDefault: true },
-        { id: "high", label: "High" },
-        { id: "xhigh", label: "Extra High" },
-      ],
-      currentValue: "medium",
-    },
     {
       id: "agent",
       label: "Agent",
@@ -207,19 +198,16 @@ const DEFAULT_OPENCODE_MODEL_CAPABILITIES: ModelCapabilities = createModelCapabi
 });
 
 function openCodeCapabilitiesForModel(input: {
-  readonly providerID: string;
-  readonly model: ProviderListResponse["all"][number]["models"][string];
-  readonly agents: ReadonlyArray<Agent>;
+  readonly model: ModelInfo;
+  readonly agents: ReadonlyArray<AgentInfo>;
 }): ModelCapabilities {
-  const rawVariantValues = Object.keys(input.model.variants ?? {});
-  // When a model advertises no variants, synthesize the standard reasoning
-  // levels so the composer still offers a Reasoning selector (mirrors the
-  // Codex/Grok experience where reasoning is always configurable). The set
-  // covers the common OpenCode variant spectrum; `inferDefaultVariant`
-  // picks the provider-appropriate default (e.g. medium for openai/opencode).
-  const variantValues =
-    rawVariantValues.length > 0 ? rawVariantValues : ["low", "medium", "high", "xhigh"];
-  const defaultVariant = inferDefaultVariant(input.providerID, variantValues);
+  // Only the variants the model lists: OpenCode fails a run on any other.
+  const variantValues = input.model.variants.map((variant) => variant.id);
+  const advertised = input.model.experimental?.defaultVariant;
+  const defaultVariant =
+    advertised !== undefined && variantValues.includes(advertised)
+      ? advertised
+      : inferDefaultVariant(input.model.providerID, variantValues);
   const variantOptions = variantValues.map((value) =>
     defaultVariant === value
       ? { id: value, label: reasoningVariantLabel(value), isDefault: true as const }
@@ -229,11 +217,12 @@ function openCodeCapabilitiesForModel(input: {
     (agent) => !agent.hidden && (agent.mode === "primary" || agent.mode === "all"),
   );
   const defaultAgent = inferDefaultAgent(primaryAgents);
-  const agentOptions = primaryAgents.map((agent) =>
-    defaultAgent === agent.name
-      ? { id: agent.name, label: titleCaseSlug(agent.name), isDefault: true as const }
-      : { id: agent.name, label: titleCaseSlug(agent.name) },
-  );
+  const agentOptions = primaryAgents.map((agent) => {
+    const label = nonEmptyTrimmed(agent.name) ?? titleCaseSlug(agent.id);
+    return defaultAgent === agent.id
+      ? { id: agent.id, label, isDefault: true as const }
+      : { id: agent.id, label };
+  });
   return createModelCapabilities({
     optionDescriptors: [
       ...(variantOptions.length > 0
@@ -263,35 +252,26 @@ function openCodeCapabilitiesForModel(input: {
 }
 
 function flattenOpenCodeModels(input: OpenCodeInventory): ReadonlyArray<ServerProviderModel> {
-  const connected = new Set(input.providerList.connected);
+  const providerNames = new Map(input.providers.map((provider) => [provider.id, provider.name]));
   const models: Array<ServerProviderModel> = [];
 
-  for (const provider of input.providerList.all) {
-    if (!connected.has(provider.id)) {
+  // OpenCode lists the models of its active providers only.
+  for (const model of input.models) {
+    const name = nonEmptyTrimmed(model.name);
+    // A model that cannot call tools cannot do an agent's work (an embedding model, say).
+    if (!name || !model.enabled || !model.capabilities.tools) {
       continue;
     }
 
-    for (const model of Object.values(provider.models)) {
-      const name = nonEmptyTrimmed(model.name);
-      // A model that cannot call tools cannot do an agent's work (an embedding model, say).
-      if (!name || model.capabilities?.toolcall === false) {
-        continue;
-      }
-
-      const subProvider = nonEmptyTrimmed(provider.name);
-      models.push({
-        slug: `${provider.id}/${model.id}`,
-        name,
-        ...(subProvider ? { subProvider } : {}),
-        isCustom: false,
-        ...(openCodeModelReadsImages(model) ? {} : { textOnly: true }),
-        capabilities: openCodeCapabilitiesForModel({
-          providerID: provider.id,
-          model,
-          agents: input.agents,
-        }),
-      });
-    }
+    const subProvider = nonEmptyTrimmed(providerNames.get(model.providerID));
+    models.push({
+      slug: `${model.providerID}/${model.id}`,
+      name,
+      ...(subProvider ? { subProvider } : {}),
+      isCustom: false,
+      ...(openCodeModelReadsImages(model) ? {} : { textOnly: true }),
+      capabilities: openCodeCapabilitiesForModel({ model, agents: input.agents }),
+    });
   }
 
   // One provider's models stay together, by name: the picker keeps this order.
@@ -313,7 +293,7 @@ export function openCodeSkillsToServerProviderSkills(
   const skills: ServerProviderSkill[] = [];
   for (const skill of input ?? []) {
     const name = trimOptional(skill.name);
-    const path = trimOptional(skill.location);
+    const path = trimOptional(skill.path);
     if (!name || !path) {
       continue;
     }
@@ -337,15 +317,10 @@ export function openCodeCommandsToServerProviderSlashCommands(
   const names = new Set([COMPACT_SLASH_COMMAND.name]);
   for (const command of input ?? []) {
     const name = trimOptional(command.name);
-    if (!name || names.has(name) || command.source === "skill") continue;
+    if (!name || names.has(name)) continue;
     names.add(name);
     const description = trimOptional(command.description);
-    const hint = trimOptional(command.hints.join(" "));
-    commands.push({
-      name,
-      ...(description ? { description } : {}),
-      ...(hint ? { input: { hint } } : {}),
-    });
+    commands.push({ name, ...(description ? { description } : {}) });
   }
   return commands;
 }
@@ -515,20 +490,17 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
     readonly serverPassword?: string;
     readonly version: string;
   }) =>
-    openCodeRuntime
-      .loadOpenCodeInventory(
-        openCodeRuntime.createOpenCodeSdkClient({
-          baseUrl: server.url,
-          directory: cwd,
-          ...(server.serverPassword !== undefined ? { serverPassword: server.serverPassword } : {}),
-        }),
-      )
-      .pipe(Effect.map((inventory) => ({ inventory, version: server.version })));
+    loadOpenCodeInventory(
+      openCodeRuntime.createOpenCodeClient({
+        baseUrl: server.url,
+        ...(server.serverPassword !== undefined ? { serverPassword: server.serverPassword } : {}),
+      }),
+      cwd,
+    ).pipe(Effect.map((inventory) => ({ inventory, version: server.version })));
   const inventoryEffect = isExternalServer
     ? openCodeRuntime
         .connectToOpenCodeServer({
           binaryPath: openCodeSettings.binaryPath,
-          directory: cwd,
           serverUrl: openCodeSettings.serverUrl,
           ...(openCodeSettings.serverPassword
             ? { serverPassword: openCodeSettings.serverPassword }
@@ -564,7 +536,9 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
     DEFAULT_OPENCODE_MODEL_CAPABILITIES,
   );
   const skills = openCodeSkillsToServerProviderSkills(inventoryExit.value.inventory.skills);
-  const connectedCount = inventoryExit.value.inventory.providerList.connected.length;
+  const connectedCount = new Set(
+    inventoryExit.value.inventory.models.map((model) => model.providerID),
+  ).size;
   return buildServerProvider({
     presentation: OPENCODE_PRESENTATION,
     enabled: true,

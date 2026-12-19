@@ -332,24 +332,20 @@ it.effect(
             );
             return {
               url: `http://127.0.0.1:${index}`,
-              version: "1.14.19",
+              version: "2.6.4",
+              serverPassword: "server-password",
               isRunning: Effect.succeed(true),
               exitCode: Deferred.await(exitCode),
             };
           }),
         connectToOpenCodeServer: unusedRuntimeMethod,
         runOpenCodeCommand: unusedRuntimeMethod,
-        createOpenCodeSdkClient: () => ({}) as never,
-        loadOpenCodeInventory: unusedRuntimeMethod,
-        loadOpenCodeSkills: unusedRuntimeMethod,
-        loadInventoryFromCli: unusedRuntimeMethod,
-        loadSkillsFromCli: unusedRuntimeMethod,
+        createOpenCodeClient: () => ({}) as never,
       };
       yield* Effect.scoped(
         Effect.gen(function* () {
           const owner = yield* OpenCodeServerOwner.make({
             binaryPath: "opencode",
-            directory: "/project",
           });
           expect(yield* owner.withServer((server) => Effect.succeed(server.url))).toBe(
             "http://127.0.0.1:1",
@@ -376,24 +372,20 @@ it.effect(
             yield* Effect.addFinalizer(() => Ref.update(closes, (count) => count + 1));
             return {
               url: `http://127.0.0.1:${index}`,
-              version: "1.14.19",
+              version: "2.6.4",
+              serverPassword: "server-password",
               isRunning: Ref.get(isRunning),
               exitCode: Effect.never,
             };
           }),
         connectToOpenCodeServer: unusedRuntimeMethod,
         runOpenCodeCommand: unusedRuntimeMethod,
-        createOpenCodeSdkClient: () => ({}) as never,
-        loadOpenCodeInventory: unusedRuntimeMethod,
-        loadOpenCodeSkills: unusedRuntimeMethod,
-        loadInventoryFromCli: unusedRuntimeMethod,
-        loadSkillsFromCli: unusedRuntimeMethod,
+        createOpenCodeClient: () => ({}) as never,
       };
       yield* Effect.scoped(
         Effect.gen(function* () {
           const owner = yield* OpenCodeServerOwner.make({
             binaryPath: "opencode",
-            directory: "/project",
           });
           expect(yield* owner.withServer((server) => Effect.succeed(server.url))).toBe(
             "http://127.0.0.1:1",
@@ -421,24 +413,20 @@ it.effect(
             environments.push(input.environment);
             return {
               url: "http://127.0.0.1:1",
-              version: "1.14.19",
+              version: "2.6.4",
+              serverPassword: "server-password",
               isRunning: Effect.succeed(true),
               exitCode: Effect.never,
             };
           }),
         connectToOpenCodeServer: unusedRuntimeMethod,
         runOpenCodeCommand: unusedRuntimeMethod,
-        createOpenCodeSdkClient: () => ({}) as never,
-        loadOpenCodeInventory: unusedRuntimeMethod,
-        loadOpenCodeSkills: unusedRuntimeMethod,
-        loadInventoryFromCli: unusedRuntimeMethod,
-        loadSkillsFromCli: unusedRuntimeMethod,
+        createOpenCodeClient: () => ({}) as never,
       };
       yield* Effect.scoped(
         Effect.gen(function* () {
           const owner = yield* OpenCodeServerOwner.make({
             binaryPath: "opencode",
-            directory: "/project",
             environment: mergeProviderInstanceEnvironment(
               [{ name: "NEBIUS_API_KEY", value: "nb-acme-key", sensitive: true }],
               { PATH: "/usr/bin" },
@@ -478,24 +466,25 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/provider/opencodeRuntime.ts | zerops: { ...zerops, enabled: false } → zerops: { ...zerops, enabled: true }
+// witness: apps/server/src/provider/opencodeRuntime.ts | servers: { ...servers, zerops: { type: "local", command: ["true"], disabled: true } }, → servers: { ...servers, zerops: { type: "local", command: ["true"], disabled: false } },
 it("PL10: OpenCode's status, title and skills server starts with zcp's MCP server turned off, over whatever config content its environment already gives", () => {
   const configOf = (environment: NodeJS.ProcessEnv): unknown =>
     JSON.parse(withZeropsMcpServerOff(environment).OPENCODE_CONFIG_CONTENT ?? "");
+  const zeropsOff = { type: "local", command: ["true"], disabled: true };
 
   expect(configOf({ PATH: "/usr/bin", OPENCODE_CONFIG_CONTENT: "{}" })).toEqual({
-    mcp: { zerops: { enabled: false } },
+    mcp: { servers: { zerops: zeropsOff } },
   });
   expect(
     configOf({
       OPENCODE_CONFIG_CONTENT:
-        '{"model":"a/b","mcp":{"other":{"type":"remote","url":"https://example.com"}}}',
+        '{"model":"a/b","mcp":{"other":{"type":"remote","url":"https://example.com"},"servers":{"own":{"type":"local","command":["own"]}}}}',
     }),
   ).toEqual({
     model: "a/b",
     mcp: {
       other: { type: "remote", url: "https://example.com" },
-      zerops: { enabled: false },
+      servers: { own: { type: "local", command: ["own"] }, zerops: zeropsOff },
     },
   });
 });

@@ -104,7 +104,7 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     steer: "native",
     // It never says when its model took a steer: one may sit in its session already.
     steerTaken: false,
-    // session.abort, acknowledged by a MessageAbortedError.
+    // session.interrupt, acknowledged by the execution's `session.execution.interrupted`.
     interrupt: { confirmedByAgent: true, closesSession: false },
     // A server exit gives runtime.error(process_exit) and session.exited, no turn end.
     crashTerminal: "bridge",

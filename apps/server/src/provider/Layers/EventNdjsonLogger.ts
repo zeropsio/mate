@@ -60,6 +60,16 @@ const transientNativeMethods = new Set([
   "turn/diff/updated",
 ]);
 const transientAcpUpdates = new Set(["agent_message_chunk", "agent_thought_chunk"]);
+// OpenCode's streaming events: their ends carry the whole text, input and result.
+const transientOpenCodeEvents = new Set([
+  "session.text.delta",
+  "session.reasoning.delta",
+  "session.tool.input.delta",
+  "session.tool.progress",
+  "session.compaction.delta",
+  "session.step.first-token",
+  "session.step.streamed",
+]);
 
 export type EventNdjsonStream = "native" | "canonical" | "orchestration";
 
@@ -225,7 +235,7 @@ function shouldPersistProviderEvent(stream: EventNdjsonStream, event: unknown): 
     }
 
     const nativeType = Reflect.get(nativeEvent, "type");
-    if (nativeType === "message.part.delta") return false;
+    if (typeof nativeType === "string" && transientOpenCodeEvents.has(nativeType)) return false;
     if (nativeType === "stream_event") {
       const streamEvent = Reflect.get(nativeEvent, "event");
       if (
@@ -245,23 +255,6 @@ function shouldPersistProviderEvent(stream: EventNdjsonStream, event: unknown): 
       if (typeof update !== "object" || update === null) return true;
       const updateType = Reflect.get(update, "sessionUpdate");
       return typeof updateType !== "string" || !transientAcpUpdates.has(updateType);
-    }
-
-    if (nativeType === "message.part.updated") {
-      const properties = Reflect.get(payload, "properties");
-      if (typeof properties !== "object" || properties === null) return true;
-      const part = Reflect.get(properties, "part");
-      if (typeof part !== "object" || part === null) return true;
-      const partType = Reflect.get(part, "type");
-      if (partType === "text" || partType === "reasoning") return false;
-      if (partType === "tool") {
-        // Running snapshots repeat growing output. Pending and terminal states stay in the log.
-        const state = Reflect.get(part, "state");
-        if (typeof state === "object" && state !== null) {
-          return Reflect.get(state, "status") !== "running";
-        }
-      }
-      return true;
     }
 
     return true;

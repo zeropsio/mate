@@ -359,14 +359,21 @@ function openCodeComponents(tokens: Record<string, unknown> | undefined): UsageC
   const cache = record(tokens?.cache);
   const output = quantity(tokens?.output),
     reasoning = quantity(tokens?.reasoning);
-  return normalizeComponents({
+  const parts = {
     uncachedInput: quantity(tokens?.input),
     cachedInput: quantity(cache?.read),
     cacheCreation: quantity(cache?.write),
     output:
       output !== null && reasoning !== null ? String(BigInt(output) + BigInt(reasoning)) : null,
+  };
+  const split = Object.values(parts);
+  // OpenCode's meter names no total: it is its parts'.
+  return normalizeComponents({
+    ...parts,
     reasoning,
-    inclusiveTotal: quantity(tokens?.total),
+    inclusiveTotal: split.every((part) => part !== null)
+      ? String(split.reduce((sum, part) => sum + BigInt(part!), 0n))
+      : null,
   });
 }
 /**
@@ -387,7 +394,7 @@ export function openCodeContextUsage(
     cacheWrite = count(cache?.write),
     output = count(meter?.output),
     reasoning = count(meter?.reasoning);
-  const usedTokens = count(meter?.total) || input + cachedInput + cacheWrite + output + reasoning;
+  const usedTokens = input + cachedInput + cacheWrite + output + reasoning;
   if (usedTokens === 0) return undefined;
   return {
     usedTokens,
@@ -409,9 +416,10 @@ interface OpenCodeStep {
   readonly nativeCost: UsageNativeCost | null;
 }
 /**
- * Each step-finish part is one model call's exact meter; an assistant message's own `tokens`
- * hold only its last step. Steps of the session and its subagents count once, at the turn's end;
- * their cost so far is read on the way (`running`), the same sum the end's fact carries.
+ * Each `session.step.ended` (or `.failed`) is one model call's exact meter, its assistant message's own; the
+ * step's `session.step.started` names its model. Steps of the session and its subagents count
+ * once, at the turn's end; their cost so far is read on the way (`running`), the same sum the
+ * end's fact carries.
  */
 export function makeOpenCodeTurnUsage() {
   const modelByMessage = new Map<string, string>();
@@ -423,26 +431,25 @@ export function makeOpenCodeTurnUsage() {
   return {
     observe: (event: unknown): void => {
       const envelope = record(event);
-      const properties = record(envelope?.properties);
-      if (envelope?.type === "message.updated") {
-        const info = record(properties?.info);
-        const id = text(info?.id),
-          provider = text(info?.providerID),
-          model = text(info?.modelID);
-        if (info?.role === "assistant" && id && provider && model)
-          modelByMessage.set(id, `${provider}/${model}`);
+      const data = record(envelope?.data);
+      const messageId = text(data?.assistantMessageID);
+      if (!messageId) return;
+      if (envelope?.type === "session.step.started") {
+        const model = record(data?.model);
+        const provider = text(model?.providerID),
+          id = text(model?.id);
+        if (provider && id) modelByMessage.set(messageId, `${provider}/${id}`);
         return;
       }
-      if (envelope?.type !== "message.part.updated") return;
-      const part = record(properties?.part);
-      const id = text(part?.id),
-        messageId = text(part?.messageID);
-      if (part?.type !== "step-finish" || !id || !messageId || counted.has(id)) return;
-      const charge = cost(part.cost, "provider-reported-estimate");
+      // A failed step (an interrupted one among them) bills what it spent before it failed.
+      const ended =
+        envelope?.type === "session.step.ended" || envelope?.type === "session.step.failed";
+      if (!ended || counted.has(messageId)) return;
+      const charge = cost(data?.cost, "provider-reported-estimate");
       stepped = true;
-      pending.set(id, {
+      pending.set(messageId, {
         messageId,
-        components: openCodeComponents(record(part.tokens)),
+        components: openCodeComponents(record(data?.tokens)),
         // OpenCode reports 0 for a model it has no price for: unknown, never free.
         nativeCost: charge === null || charge.amount === "0" ? null : charge,
       });

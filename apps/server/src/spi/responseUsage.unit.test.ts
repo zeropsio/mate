@@ -99,60 +99,66 @@ it("SP5: Claude turn usage counts its own and its child models' tokens and cost 
   expect(read(result)).toEqual([]);
 });
 
-// One OpenCode step-finish part: one model call's meter.
+// One OpenCode step: one model call, its assistant message's own, and its meter.
 const openCodeStep = (
-  messageID: string,
-  id: string,
+  assistantMessageID: string,
+  model: string,
   tokens: { input: number; output: number; reasoning: number; read: number; write: number },
   cost: number,
-) => ({
-  type: "message.part.updated",
-  properties: {
-    part: {
-      id,
-      messageID,
-      type: "step-finish",
-      cost,
-      tokens: {
-        input: tokens.input,
-        output: tokens.output,
-        reasoning: tokens.reasoning,
-        cache: { read: tokens.read, write: tokens.write },
-        total: tokens.input + tokens.output + tokens.reasoning + tokens.read + tokens.write,
+) => {
+  const [providerID, id] = model.split("/");
+  return [
+    {
+      type: "session.step.started",
+      data: { sessionID: "ses-main", assistantMessageID, model: { id, providerID } },
+    },
+    {
+      type: "session.step.ended",
+      data: {
+        sessionID: "ses-main",
+        assistantMessageID,
+        finish: "stop",
+        cost,
+        tokens: {
+          input: tokens.input,
+          output: tokens.output,
+          reasoning: tokens.reasoning,
+          cache: { read: tokens.read, write: tokens.write },
+        },
       },
     },
-  },
-});
-const openCodeAssistant = (id: string, providerID: string, modelID: string) => ({
-  type: "message.updated",
-  properties: { info: { id, role: "assistant", providerID, modelID } },
-});
+  ] as const;
+};
 
 // witness: apps/server/src/spi/responseUsage.ts | nativeCost: charge === null || charge.amount === "0" ? null : charge, → nativeCost: charge,
 it("SP6: An OpenCode turn counts each step once under the model that ran it, subagents included; a step without a cost leaves its model's cost unknown, never free", () => {
   const usage = makeOpenCodeTurnUsage();
-  usage.observe(openCodeAssistant("msg-main", "anthropic", "claude-sonnet"));
-  const first = openCodeStep(
-    "msg-main",
-    "step-1",
+  const [started, ended] = openCodeStep(
+    "msg-1",
+    "anthropic/claude-sonnet",
     { input: 100, output: 20, reasoning: 5, read: 50, write: 10 },
     0.01,
   );
-  usage.observe(first);
-  usage.observe(first);
-  usage.observe(
-    openCodeStep(
-      "msg-main",
-      "step-2",
-      { input: 10, output: 2, reasoning: 0, read: 0, write: 0 },
-      0.002,
-    ),
-  );
-  // A subagent's message, on a model OpenCode has no price for.
-  usage.observe(openCodeAssistant("msg-sub", "openai", "gpt-mini"));
-  usage.observe(
-    openCodeStep("msg-sub", "step-3", { input: 40, output: 8, reasoning: 0, read: 0, write: 0 }, 0),
-  );
+  usage.observe(started);
+  usage.observe(ended);
+  usage.observe(ended);
+  for (const event of openCodeStep(
+    "msg-2",
+    "anthropic/claude-sonnet",
+    { input: 10, output: 2, reasoning: 0, read: 0, write: 0 },
+    0.002,
+  )) {
+    usage.observe(event);
+  }
+  // A subagent's step, on a model OpenCode has no price for.
+  for (const event of openCodeStep(
+    "msg-sub",
+    "openai/gpt-mini",
+    { input: 40, output: 8, reasoning: 0, read: 0, write: 0 },
+    0,
+  )) {
+    usage.observe(event);
+  }
 
   const facts = usage.complete("ses-main", "turn-1");
   expect(facts.map((fact) => [fact.nativeThreadId, fact.nativeTurnId])).toEqual([
@@ -186,7 +192,7 @@ it("SP6: An OpenCode turn counts each step once under the model that ran it, sub
     },
   ]);
   // A step already counted, told again in the next turn, counts nothing.
-  usage.observe(first);
+  usage.observe(ended);
   expect(usage.complete("ses-main", "turn-2")).toEqual([]);
 });
 

@@ -61,7 +61,6 @@ patchedDependencies:
   '@expo/metro-config@57.0.12': 96f1a75347e6ea02dc4b7034ace815d8ee39e18b8166ebfb573d9e58328f0dc2
   '@ff-labs/fff-node@0.9.4': ab9ff544009e1891cfe3930105862d3699007f38922a79f3c98d90018deca368
   '@legendapp/list@3.3.5': 090779a76502615aa20b17b4bb96d159102640a7de9e95b70086f833068a7d3f
-  '@opencode-ai/sdk@1.15.13': 8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4
   '@pierre/diffs@1.3.0-beta.10': 0ccee155b93b63d810e2c1a40c1fd676fb6fbcfa72cf6430dcedf1a3ae475ab4
   '@react-native-ai/apple@0.12.0': 2d09870c2848d185cb05b53ed823a46e12dba519324d8dd8e584e28731990f9d
   '@react-native-menu/menu@2.0.0': f63d256bf6a97a873b5e628eb595bd6ef0075ddd5bdd890fc920f7a6024290dd
@@ -402,9 +401,9 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 1.8.0
-      '@opencode-ai/sdk':
-        specifier: 1.15.13
-        version: 1.15.13(patch_hash=8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4)
+      '@opencode/client':
+        specifier: 2.6.4
+        version: 2.6.4(effect@4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868))
       effect:
         specifier: 4.2.1
         version: 4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868)
@@ -2343,8 +2342,22 @@ packages:
   '@open-draft/until@2.1.0':
     resolution: {integrity: sha512-U69T3ItWHvLwGg5eJ0n3I62nWuE6ilHlmz7zM0npLBRvPRd7e6NYmg54vvRtP5mZG7kZqZCFVdsTWo7BPtBujg==}
 
-  '@opencode-ai/sdk@1.15.13':
-    resolution: {integrity: sha512-4TwojIoQ8EG6/mVBuUVYZXiFcwNmiiytEnjnvyuvSJjGwFIlw2YIBFxtSVC3FbwwbwHT63teh1RHiQUUC4U5xw==}
+  '@opencode/client@2.6.4':
+    resolution: {integrity: sha512-egvDiccmpt426b8Z0+b+yS2a8TOIZbDhCu/sW7BjuvvP+VJQBMUlAABFLkcSZjBd2XHLcpnexJ7QhHIppTNmXw==}
+    peerDependencies:
+      effect: 4.2.1
+      solid-js: '>=1.9.0'
+    peerDependenciesMeta:
+      effect:
+        optional: true
+      solid-js:
+        optional: true
+
+  '@opencode/protocol@2.6.4':
+    resolution: {integrity: sha512-5GwiYD7cUbywN2RDA7d1MOy4MjkWod2vBRjJsKtIjZt52c42SgObhAacHp1N0Wla9oEwnuxxz2XU9H6JywhCuA==}
+
+  '@opencode/schema@2.6.4':
+    resolution: {integrity: sha512-CErHpzGX+l9RPKaCktQJADAu+Y8mgqW1vDb4uMFubTYIH6jURuq1flMrugaI6DfeG89dkuAYtHljZFXfk3ffvA==}
 
   '@oxc-parser/binding-android-arm-eabi@0.148.0':
     resolution: {integrity: sha512-pHASv9g5pASxb7akHERZNSkrEqPhFaUix98o7d9hbTpolnnFWl7UiRrcMhCsV1+iVO4/cJwKsbKRJTFNs2tdBQ==}
@@ -6009,6 +6022,7 @@ packages:
 
   fontfaceobserver@2.3.0:
     resolution: {integrity: sha512-6FPvD/IVyT4ZlNe7Wcn5Fb/4ChigpucKYSvD6a+0iMoLn2inpo711eyIcKjmDtE5XNcgAkSH9uN/nfAeZzHEfg==}
+    deprecated: No longer maintained. All modern browsers support the CSS Font Loading API (document.fonts and FontFace); use that instead.
 
   form-data@4.0.6:
     resolution: {integrity: sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==}
@@ -10977,9 +10991,22 @@ snapshots:
   '@open-draft/until@2.1.0':
     optional: true
 
-  '@opencode-ai/sdk@1.15.13(patch_hash=8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4)':
+  '@opencode/client@2.6.4(effect@4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868))':
     dependencies:
-      cross-spawn: 7.0.6
+      '@opencode/protocol': 2.6.4
+      '@opencode/schema': 2.6.4
+    optionalDependencies:
+      effect: 4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868)
+
+  '@opencode/protocol@2.6.4':
+    dependencies:
+      '@opencode/schema': 2.6.4
+      effect: 4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868)
+
+  '@opencode/schema@2.6.4':
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      effect: 4.2.1(patch_hash=9fe4400f6518e45866905c9dd65a24fbcd4a87f03c12c68d9a1de735351ad868)
 
   '@oxc-parser/binding-android-arm-eabi@0.148.0':
     optional: true

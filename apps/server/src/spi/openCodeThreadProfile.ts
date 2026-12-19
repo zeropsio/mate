@@ -5,8 +5,8 @@
  * thread with. OpenCode asks before a tool runs when the session's ruleset
  * says `ask`, so a profiled session asks for everything and every ask is
  * answered by the profile's `decideTool`, never parked for a person: the ask
- * names its permission (`bash`, `edit`, `read`, an MCP tool's key) and the
- * call it belongs to, whose input the driver saw stream by. The profile's
+ * names its action (`shell`, `edit`, `read`, an MCP tool's key) and the call
+ * it belongs to, whose input the driver saw called. The profile's
  * tools are an MCP server the session's OpenCode starts
  * (`threadToolsMcp.ts`), its context rides on every prompt's `system`, and
  * its model and effort (`variant`) override the thread's. A thread with no
@@ -42,16 +42,17 @@ import {
 } from "./threadToolPolicy.ts";
 import { serveThreadTools } from "./threadToolsMcp.ts";
 
-/** OpenCode's permission ask, as its event carries it. */
+/** OpenCode's permission ask, as its `permission.asked` event carries it. */
 export interface OpenCodePermissionAsk {
   readonly id: string;
-  readonly permission: string;
-  readonly patterns: ReadonlyArray<string>;
-  readonly metadata: Readonly<Record<string, unknown>>;
-  readonly tool?: { readonly messageID: string; readonly callID: string };
+  readonly action: string;
+  readonly resources: ReadonlyArray<string>;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  /** The tool call that asks: its assistant message and call id. */
+  readonly source?: { readonly messageID: string; readonly id: string };
 }
 
-/** What a tool call was asked to do, as its streamed part showed it. */
+/** What a tool call was asked to do, as its `session.tool.called` event showed it. */
 export interface OpenCodeToolInput {
   readonly tool: string;
   readonly input: Readonly<Record<string, unknown>>;
@@ -63,12 +64,18 @@ interface OpenCodeGateCall {
   readonly input: Record<string, unknown>;
 }
 
-/** A profiled session's ruleset: every tool asks, and the gate answers. */
+/**
+ * A profiled session's ruleset: every tool asks, and the gate answers. Code Mode is denied, which
+ * lists its tools directly, so the gate sees each call rather than the script that makes them.
+ */
 const PROFILED_PERMISSION_RULES: ReadonlyArray<{
-  readonly permission: string;
-  readonly pattern: string;
-  readonly action: "ask";
-}> = [{ permission: "*", pattern: "*", action: "ask" }];
+  readonly action: string;
+  readonly resource: string;
+  readonly effect: "ask" | "deny";
+}> = [
+  { action: "*", resource: "*", effect: "ask" },
+  { action: "execute", resource: "*", effect: "deny" },
+];
 
 /** OpenCode's model option a profile's effort sets. */
 const OPENCODE_EFFORT_OPTION = "variant";
@@ -107,58 +114,66 @@ const openCodeGateCalls = (
   toolsServer: string | undefined,
 ): ReadonlyArray<OpenCodeGateCall> | undefined => {
   const input = call?.input ?? {};
+  const metadata = ask.metadata ?? {};
+  const resources = ask.resources.filter((resource) => resource !== "*");
   const paths = (values: ReadonlyArray<string>) => values.map((value) => absoluteIn(cwd, value));
-  switch (ask.permission) {
-    case "bash": {
+  switch (ask.action) {
+    case "shell": {
+      // A machine path (`gpu:~/project`) or another directory runs elsewhere than the session.
       const workdir = stringOf(input.workdir);
       if (workdir !== undefined && !within(cwd, absoluteIn(cwd, workdir))) return undefined;
-      const command = stringOf(input.command) ?? stringOf(ask.metadata.command);
+      const command = stringOf(input.command);
       return command === undefined
         ? undefined
         : [{ toolName: "Bash", input: { command: shellCommand(command) } }];
     }
     case "edit": {
-      const files = stringOf(ask.metadata.filepath)?.startsWith("/")
-        ? [stringOf(ask.metadata.filepath)!]
-        : paths(ask.patterns.filter((pattern) => pattern !== "*"));
+      const listed = Array.isArray(metadata.files)
+        ? metadata.files.flatMap((entry: unknown) => {
+            const file =
+              typeof entry === "object" && entry !== null
+                ? stringOf((entry as { readonly file?: unknown }).file)
+                : undefined;
+            return file === undefined ? [] : [file];
+          })
+        : [];
+      const files = paths(listed.length > 0 ? listed : resources);
       return files.length === 0
         ? undefined
         : files.map((file) => ({ toolName: "Edit", input: { file_path: file } }));
     }
-    case "read": {
-      const files = ask.patterns.filter(
-        (pattern) => pattern !== "*" && !pattern.startsWith("mcp:"),
-      );
-      return files.length === 0 || files.length !== ask.patterns.length
+    case "read":
+      return resources.length === 0
         ? undefined
-        : paths(files).map((file) => ({ toolName: "Read", input: { file_path: file } }));
-    }
+        : paths(resources).map((file) => ({ toolName: "Read", input: { file_path: file } }));
     case "glob":
     case "grep":
-    case "list":
       return [
         {
-          toolName: ask.permission === "grep" ? "Grep" : "Glob",
-          input: { path: absoluteIn(cwd, stringOf(input.path) ?? cwd) },
+          toolName: ask.action === "grep" ? "Grep" : "Glob",
+          input: {
+            path: absoluteIn(cwd, stringOf(input.path) ?? stringOf(metadata.root) ?? cwd),
+          },
         },
       ];
     case "external_directory": {
       // Reaching outside the session's directory: allowed where the gate lets it read.
-      const directories = ask.patterns.map(globDirectory).filter((dir) => dir.length > 0);
+      const directories = resources.map(globDirectory).filter((dir) => dir.length > 0);
       return directories.length === 0
         ? undefined
         : paths(directories).map((dir) => ({ toolName: "Read", input: { file_path: dir } }));
     }
     case "webfetch":
-      return [{ toolName: "WebFetch", input: { url: stringOf(input.url) ?? "" } }];
+      return [
+        {
+          toolName: "WebFetch",
+          input: { url: stringOf(input.url) ?? stringOf(ask.resources[0]) ?? "" },
+        },
+      ];
     case "question":
       return [{ toolName: "AskUserQuestion", input: {} }];
-    case "todowrite":
-      return [{ toolName: "TodoWrite", input: {} }];
-    case "doom_loop":
-      return undefined;
     default: {
-      const key = ask.permission;
+      const key = ask.action;
       if (toolsServer !== undefined && key.startsWith(`${toolsServer}_`)) {
         return [
           { toolName: `mcp__crew__${key.slice(toolsServer.length + 1)}`, input: { ...input } },
@@ -220,10 +235,10 @@ export const decideOpenCodePermission = (
   Effect.gen(function* () {
     const calls = openCodeGateCalls(ask, call, cwd, toolsServer);
     if (calls === undefined || calls.length === 0) {
-      return { reply: "reject", message: `${ask.permission} is not available to a crewmate.` };
+      return { reply: "reject", message: `${ask.action} is not available to a crewmate.` };
     }
     for (const gateCall of calls) {
-      const refusal = yield* refusalOf(profile, gateCall, ask.tool?.callID ?? ask.id);
+      const refusal = yield* refusalOf(profile, gateCall, ask.source?.id ?? ask.id);
       if (refusal !== undefined) return { reply: "reject", message: refusal };
     }
     return { reply: "once" };

@@ -1,17 +1,37 @@
+/**
+ * OpenCodeAdapter — OpenCode 2 as a provider adapter.
+ *
+ * Each thread runs one OpenCode session, on a server Mate starts for it (or
+ * the configured one). Mate names each prompt's inbox id, so OpenCode's
+ * receipts say which prompts are the turn's. A turn is the executions its
+ * prompts start: it ends once no execution runs and OpenCode has delivered
+ * every prompt the turn sent — a steer sent as one execution ends starts the
+ * next, in the same turn.
+ *
+ * @module OpenCodeAdapter
+ */
+import type {
+  ExperimentalMcpAddInput,
+  FormInfo,
+  ModelInfo,
+  OpenCodeClient,
+  OpenCodeEvent,
+  PermissionRule,
+  SessionInfo,
+  SessionStructuredError,
+} from "@opencode/client";
 import {
   EventId,
   type OpenCodeSettings,
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderRuntimeEvent,
-  type ProviderSendTurnInput,
   type ProviderSession,
   RuntimeItemId,
   RuntimeRequestId,
   ThreadId,
   type ToolLifecycleItemType,
   TurnId,
-  type UserInputQuestion,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -20,7 +40,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
-import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -28,81 +48,77 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import type {
-  McpLocalConfig,
-  McpRemoteConfig,
-  OpencodeClient,
-  Part,
-  PermissionRequest,
-  QuestionRequest,
-} from "@opencode-ai/sdk/v2";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { openCodeKeyProviderOfModel } from "@t3tools/shared/openCodeKeyProviders";
-
-import { resolveAttachmentPath } from "../../attachmentStore.ts";
-import { withoutPictureOriginals } from "../../providerPictures.ts";
-import { ServerConfig } from "../../config.ts";
-import { makePersonaReader } from "../../personaInstructions.ts";
-import { ServerSettingsService } from "../../serverSettings.ts";
-import { type EventNdjsonLogger, makeEventNdjsonLogger } from "./EventNdjsonLogger.ts";
-import {
-  ProviderAdapterProcessError,
-  ProviderAdapterRequestError,
-  ProviderAdapterSessionClosedError,
-  ProviderAdapterSessionNotFoundError,
-  ProviderAdapterValidationError,
-  ProviderAdapterTurnEndedError,
-} from "../Errors.ts";
 import {
   agentStoppedUnexpectedly,
   ATTACHED_FILE_UNREADABLE,
   ATTACHED_PICTURE_UNREADABLE,
 } from "@t3tools/shared/threadStatus";
-import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
-import { profiledRuntimeMode } from "../../spi/threadToolPolicy.ts";
-import { makeOpenCodeTurnUsage, openCodeContextUsage } from "../../spi/responseUsage.ts";
+
+import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import { ServerConfig } from "../../config.ts";
+import { makePersonaReader } from "../../personaInstructions.ts";
+import { withoutPictureOriginals } from "../../providerPictures.ts";
+import { ServerSettingsService } from "../../serverSettings.ts";
+import { mcpSessionId, openCodeMcpControl, type OpenCodeMcpClient } from "../../spi/mcpControl.ts";
 import {
   type OpenCodeThreadSetup,
-  type OpenCodeToolInput,
   openCodeThreadSetup,
   openCodeThreadToolsMcp,
   openCodeTurnProfile,
   readOpenCodeThreadPolicies,
 } from "../../spi/openCodeThreadProfile.ts";
-import type { OpenCodeAdapterShape } from "../Services/OpenCodeAdapter.ts";
+import { makeOpenCodeTurnUsage, openCodeContextUsage } from "../../spi/responseUsage.ts";
+import { profiledRuntimeMode } from "../../spi/threadToolPolicy.ts";
+import {
+  ProviderAdapterProcessError,
+  ProviderAdapterRequestError,
+  ProviderAdapterSessionClosedError,
+  ProviderAdapterSessionNotFoundError,
+  ProviderAdapterTurnEndedError,
+  ProviderAdapterValidationError,
+} from "../Errors.ts";
 import {
   buildOpenCodePermissionRules,
+  loadOpenCodeCommands,
   OpenCodeRuntime,
   OpenCodeRuntimeError,
-  openCodeQuestionId,
+  loadOpenCodeModels,
+  openCodeErrorTag,
+  openCodeFileAttachments,
+  openCodeFormQuestions,
+  openCodeLocation,
+  openCodeModelReadsImages,
+  openCodePlanPaths,
   openCodeRuntimeErrorDetail,
-  loadOpenCodeCommands,
   parseOpenCodeModelSlug,
   runOpenCodeSdk,
-  openCodeFileAttachments,
-  openCodeModelReadsImages,
-  toOpenCodeFileParts,
+  toOpenCodeFiles,
+  toOpenCodeFormAnswer,
   toOpenCodePermissionReply,
-  toOpenCodeQuestionAnswers,
   type OpenCodeServerConnection,
 } from "../opencodeRuntime.ts";
-import { mcpSessionId, openCodeMcpControl, type OpenCodeMcpClient } from "../../spi/mcpControl.ts";
-import * as Option from "effect/Option";
+import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
+import type { OpenCodeAdapterShape } from "../Services/OpenCodeAdapter.ts";
+import { type EventNdjsonLogger, makeEventNdjsonLogger } from "./EventNdjsonLogger.ts";
 
 const PROVIDER = ProviderDriverKind.make("opencode");
 
 /**
  * Version tag stamped into the OpenCode resume cursor. Bump if the cursor
  * shape changes so stale-shaped cursors written by older builds are ignored
- * rather than misread (mirrors GROK_RESUME_VERSION).
+ * rather than misread.
  */
 const OPENCODE_RESUME_VERSION = 1 as const;
 
+/** The session instruction entry Mate keeps: its runtime instructions, persona and profile. */
+const MATE_INSTRUCTIONS_KEY = "mate";
+
 /**
- * Decode a persisted resume cursor into the upstream `ses_…` id. Anything
- * that isn't a current-version cursor with a non-empty id means "no resume"
- * rather than an error. Re-adopting the session id IS the resume mechanism —
- * OpenCode scopes a conversation's history by session id.
+ * Decode a persisted resume cursor into the `ses_…` id. Anything that isn't a
+ * current-version cursor with a non-empty id means "no resume" rather than an
+ * error. Re-adopting the session id IS the resume mechanism.
  */
 function parseOpenCodeResume(raw: unknown): { readonly sessionId: string } | undefined {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -118,67 +134,7 @@ function parseOpenCodeResume(raw: unknown): { readonly sessionId: string } | und
   return { sessionId: record.sessionId.trim() };
 }
 
-/**
- * Whether an error definitively reports a missing session. Only a confirmed
- * miss may silently start a fresh session; any other failure (the SDK client
- * is `throwOnError: true`, so `session.get` rejects on every non-2xx) must
- * propagate, or a transient blip resets a live thread to an empty one — the
- * #3604 silent context loss. Decides on structured signals only, never free
- * text: a numeric 404 or the exact `NotFoundError` name, found via a bounded walk
- * over `cause`/`body`/`error`/`data`. An explicit non-404 status seals its
- * subtree so a wrapped "NotFound" name can't reclassify a real failure.
- * Exported for unit testing.
- */
-function isOpenCodeNotFound(cause: unknown): boolean {
-  const seen = new Set<unknown>();
-  const queue: Array<unknown> = [cause];
-  for (let steps = 0; queue.length > 0 && steps < 32; steps += 1) {
-    const node = queue.shift();
-    if (node === null || typeof node !== "object" || seen.has(node)) {
-      continue;
-    }
-    seen.add(node);
-    const record = node as Record<string, unknown>;
-
-    const response = record.response;
-    const statuses = [
-      record.status,
-      record.statusCode,
-      response !== null && typeof response === "object"
-        ? (response as { readonly status?: unknown }).status
-        : undefined,
-    ].filter((status): status is number => typeof status === "number");
-    if (statuses.includes(404)) {
-      return true;
-    }
-    if (statuses.length > 0) {
-      continue;
-    }
-
-    const name = record.name;
-    if (typeof name === "string" && name.toLowerCase() === "notfounderror") {
-      return true;
-    }
-
-    for (const key of ["cause", "body", "error", "data"] as const) {
-      if (record[key] !== undefined) {
-        queue.push(record[key]);
-      }
-    }
-  }
-  return false;
-}
-
-/**
- * Whether two directory spellings name the same location. Raw string
- * equality misreads a trailing slash, `.`/`..` segment, or symlinked cwd
- * (macOS `/tmp` → `/private/tmp`) as a cwd change, needlessly forking the
- * session on every resume. Lexically equal paths short-circuit; otherwise
- * both sides go through `realPath`, each falling back to its lexical form
- * on failure (deleted directory, external-server path) — so the probe can
- * only widen matches, never split them. Takes the services as arguments so
- * adapter methods stay service-free. Exported for unit testing.
- */
+/** Whether two directories are one, symlinks resolved where they exist. */
 function isSameOpenCodeDirectory(
   fileSystem: FileSystem.FileSystem,
   path: Path.Path,
@@ -199,249 +155,79 @@ function isSameOpenCodeDirectory(
   );
 }
 
-interface OpenCodeTurnSnapshot {
-  readonly id: TurnId;
-  readonly items: Array<unknown>;
+type OpenCodeEventOf<T extends OpenCodeEvent["type"]> = Extract<OpenCodeEvent, { type: T }>;
+type OpenCodePermissionAsked = OpenCodeEventOf<"permission.asked">["data"];
+type McpAddConfig = ExperimentalMcpAddInput["config"];
+
+/** What ended a turn's run, said on the turn. */
+interface OpenCodeFailure {
+  readonly message: string;
+  readonly usageLimited: boolean;
 }
 
-type OpenCodeSubscribedEvent =
-  Awaited<ReturnType<OpencodeClient["event"]["subscribe"]>> extends {
-    readonly stream: AsyncIterable<infer TEvent>;
-  }
-    ? TEvent
-    : never;
-
-type OpenCodeSessionStatusEvent = Extract<
-  OpenCodeSubscribedEvent,
-  { readonly type: "session.status" }
->;
-
-const OpenCodeSessionStatusMap = Schema.Record(
-  Schema.String,
-  Schema.Struct({ type: Schema.String }),
-);
-const decodeOpenCodeSessionStatusMap = Schema.decodeUnknownOption(OpenCodeSessionStatusMap);
-
-interface OpenCodeCancellation {
-  readonly turnId: TurnId | undefined;
-  readonly acknowledgment: Deferred.Deferred<void>;
-  readonly completion: Deferred.Deferred<void, ProviderAdapterRequestError>;
-  acknowledged?: boolean;
-  turnSettled?: boolean;
-  deferredIdleEvent?: OpenCodeSessionStatusEvent;
-}
-
-interface OpenCodeIdleReconciliation {
+/** One turn: the prompts it sent and the executions they started. */
+interface OpenCodeTurn {
   readonly turnId: TurnId;
-  readonly promptGeneration: number;
-  raw: unknown;
-  warned: boolean;
-  dirty: boolean;
-  fiber?: Fiber.Fiber<void, never>;
+  /** The turn's prompts OpenCode has not delivered yet, by inbox id. */
+  readonly undelivered: Set<string>;
+  /** Prompts being sent now: the turn waits for their answers. */
+  submitting: number;
+  /** A command was sent and OpenCode has not enqueued it yet: `session.command` names no id. */
+  commandPending: boolean;
+  /** Whether an execution of the session runs now. */
+  running: boolean;
+  /** The last execution's failure, unless a later one ran on. */
+  failure: OpenCodeFailure | undefined;
+  /** OpenCode stopped the run on its own (`inactivity`, `shutdown`, …). */
+  stoppedBy: string | undefined;
+  /** The person stopped it: its end is an abort. */
+  interruptRequested: boolean;
+  readonly ended: Deferred.Deferred<void>;
 }
 
-interface OpenCodePromptAdmission {
-  readonly generation: number;
-  readonly turnId: TurnId;
+interface OpenCodeToolCall {
+  readonly name: string;
   readonly messageId: string;
-  requiresMessageReceipt: boolean;
-  readonly priorAwaitingBusy: boolean;
-  readonly priorIdle: { readonly turnId: TurnId; readonly raw: unknown } | undefined;
-  idleDuringAdmission: { readonly turnId: TurnId; readonly raw: unknown } | undefined;
-  idleObservedAfterMessage: boolean;
-  messageObserved: boolean;
-  busyObserved: boolean;
-  idleStatusConfirmations: number;
-  accepted: boolean;
-  cancelled: boolean;
-  readonly acceptance: Deferred.Deferred<void>;
-  readonly messageReceipt: Deferred.Deferred<void>;
-  readonly submissionSettled: Deferred.Deferred<void>;
-  promptFiber?: Fiber.Fiber<void, ProviderAdapterRequestError>;
-  recoveryFiber?: Fiber.Fiber<void, never>;
-  recoveryRaw: unknown;
+  input: Readonly<Record<string, unknown>>;
 }
-
-type OpenCodeTerminalRequestEvent = Extract<
-  OpenCodeSubscribedEvent,
-  {
-    readonly type: "permission.replied" | "question.replied" | "question.rejected";
-  }
->;
-
-type OpenCodeAskedRequestEvent = Extract<
-  OpenCodeSubscribedEvent,
-  { readonly type: "permission.asked" | "question.asked" }
->;
-
-type OpenCodeRoutedRequestEvent = OpenCodeAskedRequestEvent | OpenCodeTerminalRequestEvent;
-
-interface OpenCodeRequestRelationRetry {
-  warned: boolean;
-  fiber?: Fiber.Fiber<void, never>;
-}
-
-interface OpenCodePendingRequestRecovery {
-  warned: boolean;
-  rerun: boolean;
-}
-
-function trimText(value: string | undefined | null): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : undefined;
-}
-
-function openCodeEventSessionId(event: OpenCodeSubscribedEvent): string | undefined {
-  const properties = "properties" in event ? event.properties : undefined;
-  if (!properties || typeof properties !== "object") {
-    return undefined;
-  }
-
-  const sessionID = (properties as { readonly sessionID?: unknown }).sessionID;
-  const sessionIDFromProperties = typeof sessionID === "string" ? sessionID : undefined;
-  if (sessionIDFromProperties) {
-    return sessionIDFromProperties;
-  }
-
-  const info = (properties as { readonly info?: { readonly id?: unknown } }).info;
-  return info && typeof info.id === "string" ? info.id : undefined;
-}
-
-function openCodeEventSessionTitle(event: OpenCodeSubscribedEvent): string | undefined {
-  if (event.type !== "session.updated") {
-    return undefined;
-  }
-
-  const title = trimText(event.properties.info.title);
-  // OpenCode mints a placeholder title at session.create when no title was
-  // provided, and re-emits it on every `session.updated`. Mirroring it would
-  // overwrite the thread's real title (openCodeEventSessionTitle feeds the
-  // `thread.metadata.updated` mirror). Ignore OpenCode's auto-generated
-  // placeholders so the thread isn't locked onto them.
-  if (!title || isOpenCodeDefaultTitle(title)) {
-    return undefined;
-  }
-
-  return title;
-}
-
-function isOpenCodeAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    error.name === "MessageAbortedError"
-  );
-}
-
-function isOpenCodeChildRequestEvent(event: OpenCodeSubscribedEvent): boolean {
-  switch (event.type) {
-    case "permission.asked":
-    case "permission.replied":
-    case "question.asked":
-    case "question.replied":
-    case "question.rejected":
-      return true;
-    default:
-      return false;
-  }
-}
-
-const OPENCODE_DEFAULT_TITLE_PATTERN =
-  /^(New session - |Child session - )\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-
-function isOpenCodeDefaultTitle(title: string): boolean {
-  return OPENCODE_DEFAULT_TITLE_PATTERN.test(title);
-}
-
-type OpenCodeTextPart = Extract<Part, { readonly type: "text" | "reasoning" }>;
-
-type OpenCodeTextPartState = Pick<OpenCodeTextPart, "id" | "messageID" | "type" | "time"> & {
-  text: string | undefined;
-  emittedText: string | undefined;
-  completed: boolean;
-};
-
-/** The MCP calls of a session's OpenCode server, for the MCP tab. */
-const openCodeMcpClient = (client: OpencodeClient): OpenCodeMcpClient => ({
-  status: () => client.mcp.status().then((result) => result.data),
-  connect: (name) => client.mcp.connect({ name }),
-  disconnect: (name) => client.mcp.disconnect({ name }),
-  // The entry is the one the MCP tab wrote into opencode.json, so it is OpenCode's own shape.
-  add: (name, config) =>
-    client.mcp.add({ name, config: config as unknown as McpLocalConfig | McpRemoteConfig }),
-  startAuth: (name) =>
-    client.mcp.auth.start({ name }).then((result) => {
-      if (result.data === undefined) throw new Error(openCodeAuthError(result.error));
-      return result.data;
-    }),
-  removeAuth: (name) =>
-    client.mcp.auth.remove({ name }).then((result) => {
-      if (result.data === undefined) throw new Error(openCodeAuthError(result.error));
-      return result.data;
-    }),
-  finishAuth: (name, code) =>
-    client.mcp.auth.callback({ name, code }).then((result) => {
-      if (result.data === undefined) throw new Error(openCodeAuthError(result.error));
-      return result.data;
-    }),
-});
-
-/** An OpenCode MCP auth refusal's own words, when it has any. */
-const openCodeAuthError = (error: unknown): string => {
-  const data =
-    typeof error === "object" && error !== null ? (error as { data?: unknown }).data : undefined;
-  const message =
-    typeof data === "object" && data !== null ? (data as { message?: unknown }).message : undefined;
-  return typeof message === "string" && message.trim() !== ""
-    ? message
-    : "OpenCode refused the sign-in";
-};
 
 interface OpenCodeSessionContext {
   session: ProviderSession;
   /** A crewmate's thread: its gate answers every ask in the person's place. */
   readonly threadSetup: OpenCodeThreadSetup | undefined;
-  /** Each tool call's input as its part streamed it, for the gate to judge its ask by. */
-  readonly toolInputByCallId: Map<string, OpenCodeToolInput>;
-  /** Each assistant message's cost as last reported: the session's total is their sum. */
-  readonly costByMessageId: Map<string, number>;
-  /** The steps the session and its subagents ran since the last turn ended, for the bill. */
-  readonly turnUsage: ReturnType<typeof makeOpenCodeTurnUsage>;
-  /** Each model's context window and image input as OpenCode listed them when the session started, by slug. */
-  readonly models: ReadonlyMap<
-    string,
-    { readonly contextWindow: number; readonly readsImages: boolean }
-  >;
-  /** The window of the model the last prompt went to. */
-  contextWindow: number | undefined;
-  readonly client: OpencodeClient;
+  readonly client: OpenCodeClient;
   readonly server: OpenCodeServerConnection;
   readonly directory: string;
-  openCodeSessionId: string;
+  readonly openCodeSessionId: string;
+  /** The session and its subagents' sessions: their asks and their steps are the thread's. */
   readonly relatedSessionIds: Set<string>;
-  readonly resolvedRequestIds: Set<string>;
-  readonly autoRepliedRequestIds: Set<string>;
-  readonly emittedTerminalRequestIds: Set<string>;
-  readonly requestRelationRetries: Map<string, OpenCodeRequestRelationRetry>;
-  readonly pendingPermissions: Map<string, PermissionRequest>;
-  readonly pendingQuestions: Map<string, QuestionRequest>;
-  readonly messageRoleById: Map<string, "user" | "assistant">;
-  // OpenCode permits edits to completed parts. Keep text for snapshot comparison
-  // until native removal or session teardown, but do not retain other part payloads.
-  readonly textPartsByMessageId: Map<string, Map<string, OpenCodeTextPartState>>;
-  activeTurnId: TurnId | undefined;
-  activeAgent: string | undefined;
-  activeVariant: string | undefined;
-  cancellation: OpenCodeCancellation | undefined;
-  interruptedTurnId: TurnId | undefined;
-  reconcileIdleStatus: boolean;
-  awaitingBusyAfterInterruption: boolean;
-  pendingIdleReconciliation: OpenCodeIdleReconciliation | undefined;
-  pendingRequestRecovery: OpenCodePendingRequestRecovery | undefined;
-  promptGeneration: number;
-  promptAdmission: OpenCodePromptAdmission | undefined;
-  readonly commandFibers: Set<Fiber.Fiber<void, ProviderAdapterRequestError>>;
+  /**
+   * The models OpenCode lists, by `provider/model`, read when a turn needs one and read again
+   * once OpenCode says its models changed.
+   */
+  readonly models: Map<string, ModelInfo>;
+  /** The plan agent's own allowed edit paths, kept allowed under plan mode's edit deny. */
+  planPaths: ReadonlyArray<PermissionRule> | undefined;
+  /** What the session runs with as Mate last set it: each is set again only when it changes. */
+  readonly applied: {
+    model: string | undefined;
+    agent: string | undefined;
+    rules: string | undefined;
+    instructions: string | undefined;
+  };
+  /** Each tool call of the session, by call id, while it runs. */
+  readonly tools: Map<string, OpenCodeToolCall>;
+  /** Each text or reasoning item's text streamed so far. */
+  readonly streamedText: Map<string, string>;
+  readonly pendingPermissions: Map<string, OpenCodePermissionAsked>;
+  readonly pendingForms: Map<string, FormInfo>;
+  /** The steps the session and its subagents ran since the last turn ended, for the bill. */
+  readonly turnUsage: ReturnType<typeof makeOpenCodeTurnUsage>;
+  /** The window of the model the last step ran on. */
+  contextWindow: number | undefined;
+  /** The session's total cost so far, as OpenCode reports it. */
+  sessionCost: number | undefined;
+  activeTurn: OpenCodeTurn | undefined;
   readonly promptSemaphore: Semaphore.Semaphore;
   readonly firstConnection: Deferred.Deferred<void, ProviderAdapterRequestError>;
   /**
@@ -451,12 +237,9 @@ interface OpenCodeSessionContext {
    */
   readonly stopped: Ref.Ref<boolean>;
   /**
-   * Sole lifecycle handle for the session. Closing this scope:
-   *   - aborts the `AbortController` registered as a finalizer
-   *     (cancels the in-flight `event.subscribe` fetch),
-   *   - interrupts the event-pump and server-exit fibers forked
-   *     via `Effect.forkIn(sessionScope)`,
-   *   - tears down the OpenCode server process for scope-owned servers.
+   * Sole lifecycle handle for the session. Closing this scope aborts the
+   * event subscription, interrupts the fibers forked into it and tears down
+   * the OpenCode server process for scope-owned servers.
    */
   readonly sessionScope: Scope.Closeable;
 }
@@ -470,12 +253,30 @@ export interface OpenCodeAdapterLiveOptions {
 
 const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
 
+const isoFromEpochMs = (value: number) =>
+  DateTime.make(value).pipe(
+    Option.match({
+      onNone: () => undefined,
+      onSome: DateTime.formatIso,
+    }),
+  );
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const trimText = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+
 /**
  * Map a tagged OpenCodeRuntimeError produced by {@link runOpenCodeSdk} into
- * the adapter-boundary `ProviderAdapterRequestError`. SDK-method-level call
- * sites pipe through this in `Effect.mapError` so they never build the error
- * shape by hand.
+ * the adapter-boundary `ProviderAdapterRequestError`.
  */
+const isProviderAdapterRequestError = Schema.is(ProviderAdapterRequestError);
+
+/** A session's permission rules as one comparable string: they are sent again only when it changes. */
+const permissionRulesKey = (rules: ReadonlyArray<PermissionRule>) =>
+  rules.map((rule) => `${rule.effect} ${rule.action} ${rule.resource}`).join("\n");
+
 const toRequestError = (cause: OpenCodeRuntimeError): ProviderAdapterRequestError =>
   new ProviderAdapterRequestError({
     provider: PROVIDER,
@@ -484,12 +285,23 @@ const toRequestError = (cause: OpenCodeRuntimeError): ProviderAdapterRequestErro
     cause: cause.cause,
   });
 
-/**
- * Map a `Cause.squash`-ed failure into a `ProviderAdapterProcessError`. The
- * typed cause is usually an `OpenCodeRuntimeError` (from {@link runOpenCodeSdk}),
- * in which case we preserve its `detail`; otherwise we fall back to
- * {@link openCodeRuntimeErrorDetail} for unknown causes (defects, etc.).
- */
+/** A call to the session's server, bounded, its failure the adapter's. */
+const request = <A>(operation: string, fn: (signal: AbortSignal) => Promise<A>) =>
+  runOpenCodeSdk(operation, fn).pipe(
+    Effect.mapError(toRequestError),
+    Effect.timeoutOrElse({
+      duration: "10 seconds",
+      orElse: () =>
+        Effect.fail(
+          new ProviderAdapterRequestError({
+            provider: PROVIDER,
+            method: operation,
+            detail: `OpenCode did not answer ${operation} within 10 seconds.`,
+          }),
+        ),
+    }),
+  );
+
 const toProcessError = (threadId: ThreadId, cause: unknown): ProviderAdapterProcessError =>
   new ProviderAdapterProcessError({
     provider: PROVIDER,
@@ -508,44 +320,29 @@ type EventBaseInput = {
 };
 
 function toToolLifecycleItemType(toolName: string): ToolLifecycleItemType {
-  const normalized = toolName.toLowerCase();
-  if (normalized === "todowrite" || normalized === "todoread") {
-    return "dynamic_tool_call";
+  switch (toolName.toLowerCase()) {
+    case "shell":
+      return "command_execution";
+    case "edit":
+    case "write":
+    case "patch":
+      return "file_change";
+    case "webfetch":
+    case "websearch":
+      return "web_search";
+    case "generate_image":
+      return "image_view";
+    case "subagent":
+      return "collab_agent_tool_call";
+    default:
+      return "dynamic_tool_call";
   }
-  if (normalized.includes("bash") || normalized.includes("command")) {
-    return "command_execution";
-  }
-  if (
-    normalized.includes("edit") ||
-    normalized.includes("write") ||
-    normalized.includes("patch") ||
-    normalized.includes("multiedit")
-  ) {
-    return "file_change";
-  }
-  if (normalized.includes("web")) {
-    return "web_search";
-  }
-  if (normalized.includes("mcp")) {
-    return "mcp_tool_call";
-  }
-  if (normalized.includes("image")) {
-    return "image_view";
-  }
-  if (
-    normalized.includes("task") ||
-    normalized.includes("agent") ||
-    normalized.includes("subtask")
-  ) {
-    return "collab_agent_tool_call";
-  }
-  return "dynamic_tool_call";
 }
 
 function mapPermissionToRequestType(
-  permission: string,
+  action: string,
 ): "command_execution_approval" | "file_read_approval" | "file_change_approval" {
-  switch (permission) {
+  switch (action) {
     case "read":
       return "file_read_approval";
     case "edit":
@@ -568,6 +365,115 @@ function mapPermissionDecision(reply: "once" | "always" | "reject"): string {
   }
 }
 
+/**
+ * Why a declined ask stops: OpenCode ends the whole execution on a rejection
+ * without a message, so a decline says why and the model carries on without it.
+ */
+const declinedNote = (action: string, resources: ReadonlyArray<string>) =>
+  `The user declined the ${action} request${resources.length === 0 ? "" : ` (${resources.join(", ")})`}. Do not retry it; continue without it or ask the user how to proceed.`;
+
+/**
+ * What a failed execution says, for the model its turn ran on (`provider/model`). A quota or rate
+ * refusal is a usage limit, a pause until the plan's window resets — except from a provider signed
+ * in by key, which has no plan: there it is that provider rate-limiting, said in its name.
+ */
+function openCodeExecutionFailure(
+  error: SessionStructuredError,
+  model: string | undefined,
+): OpenCodeFailure {
+  const message = trimText(error.message) ?? "OpenCode session failed.";
+  const limited =
+    (error.type === "provider.quota" && error.status !== 402) ||
+    error.type === "provider.rate-limit";
+  if (!limited) return { message, usageLimited: false };
+  const keyProvider = openCodeKeyProviderOfModel(model);
+  return keyProvider === undefined
+    ? { message, usageLimited: true }
+    : {
+        message: `${keyProvider.name} is rate-limiting requests. Send again in a moment.`,
+        usageLimited: false,
+      };
+}
+
+/** An event's session: its own, or the asking form's. */
+function openCodeEventSessionId(event: OpenCodeEvent): string | undefined {
+  if (event.type === "form.created") return event.data.form.sessionID;
+  const data = (event as { readonly data?: unknown }).data;
+  return isRecord(data) && typeof data.sessionID === "string" ? data.sessionID : undefined;
+}
+
+type OpenCodeToolContent = OpenCodeEventOf<"session.tool.success">["data"]["content"];
+
+/** A tool's text result. */
+const toolOutput = (content: OpenCodeToolContent) =>
+  content.flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("\n");
+
+/** The pictures a tool returned, as data URLs (`spi/toolCall.ts` reads them). */
+const toolAttachments = (content: OpenCodeToolContent) =>
+  content.flatMap((part) =>
+    part.type === "file" && part.uri.startsWith("data:")
+      ? [{ url: part.uri, mime: part.mime }]
+      : [],
+  );
+
+/** `todowrite`'s todos as the turn's plan. */
+function todoPlan(metadata: unknown) {
+  const todos = isRecord(metadata) && Array.isArray(metadata.todos) ? metadata.todos : undefined;
+  if (todos === undefined) return undefined;
+  return todos.flatMap((todo: unknown) => {
+    if (!isRecord(todo) || todo.status === "cancelled") return [];
+    return [
+      {
+        step: trimText(todo.content) ?? "Task",
+        status:
+          todo.status === "completed"
+            ? ("completed" as const)
+            : todo.status === "in_progress"
+              ? ("inProgress" as const)
+              : ("pending" as const),
+      },
+    ];
+  });
+}
+
+/**
+ * An MCP entry as `opencode.json` holds it (OpenCode 1's shape, which OpenCode 2 still reads),
+ * in OpenCode 2's own, for a live add.
+ */
+function openCodeMcpAddConfig(entry: Readonly<Record<string, unknown>>): McpAddConfig {
+  const { enabled, oauth, timeout, ...rest } = entry;
+  const snakeOauth = isRecord(oauth)
+    ? Object.fromEntries(
+        Object.entries({
+          client_id: oauth.clientId,
+          client_secret: oauth.clientSecret,
+          scope: oauth.scope,
+          callback_port: oauth.callbackPort,
+          redirect_uri: oauth.redirectUri,
+        }).filter(([, value]) => value !== undefined),
+      )
+    : oauth;
+  return {
+    ...rest,
+    ...(enabled === false ? { disabled: true } : {}),
+    ...(typeof timeout === "number" ? { timeout: { catalog: timeout, execution: timeout } } : {}),
+    ...(snakeOauth === undefined ? {} : { oauth: snakeOauth }),
+  } as unknown as McpAddConfig;
+}
+
+/** The MCP calls of a session's OpenCode server, in its directory, for the MCP tab. */
+const openCodeMcpClient = (client: OpenCodeClient, directory: string): OpenCodeMcpClient => ({
+  status: () => client.mcp.list(openCodeLocation(directory)).then((result) => result.data),
+  connect: (name) => client.mcp.connect({ server: name, ...openCodeLocation(directory) }),
+  disconnect: (name) => client.mcp.disconnect({ server: name, ...openCodeLocation(directory) }),
+  add: (name, config) =>
+    client.mcp.add({
+      server: name,
+      ...openCodeLocation(directory),
+      config: openCodeMcpAddConfig(config),
+    }),
+});
+
 const ensureSessionContext = Effect.fn("ensureSessionContext")(function* (
   sessions: ReadonlyMap<ThreadId, OpenCodeSessionContext>,
   threadId: ThreadId,
@@ -588,354 +494,11 @@ const ensureSessionContext = Effect.fn("ensureSessionContext")(function* (
   return session;
 });
 
-function normalizeQuestionRequest(request: QuestionRequest): ReadonlyArray<UserInputQuestion> {
-  return request.questions.map((question, index) => ({
-    id: openCodeQuestionId(index, question),
-    header: question.header,
-    question: question.question,
-    options: question.options.map((option) => ({
-      label: option.label,
-      description: option.description,
-    })),
-    ...(question.multiple ? { multiSelect: true } : {}),
-  }));
-}
-
-function resolveTextStreamKind(part: Pick<Part, "type">): "assistant_text" | "reasoning_text" {
-  return part.type === "reasoning" ? "reasoning_text" : "assistant_text";
-}
-
-function retainOpenCodeTextPart(
-  context: OpenCodeSessionContext,
-  part: OpenCodeTextPart,
-): OpenCodeTextPartState {
-  const parts =
-    context.textPartsByMessageId.get(part.messageID) ?? new Map<string, OpenCodeTextPartState>();
-  const previous = parts.get(part.id);
-  const state = {
-    id: part.id,
-    messageID: part.messageID,
-    type: part.type,
-    text: part.text,
-    ...(part.time !== undefined ? { time: part.time } : {}),
-    emittedText: previous?.emittedText,
-    completed: previous?.completed ?? false,
-  };
-  parts.set(part.id, state);
-  context.textPartsByMessageId.set(part.messageID, parts);
-  return state;
-}
-
-function commonPrefixLength(left: string, right: string): number {
-  let index = 0;
-  while (index < left.length && index < right.length && left[index] === right[index]) {
-    index += 1;
-  }
-  return index;
-}
-
-function resolveLatestAssistantText(previousText: string | undefined, nextText: string): string {
-  if (previousText && previousText.length > nextText.length && previousText.startsWith(nextText)) {
-    return previousText;
-  }
-  return nextText;
-}
-
-function mergeOpenCodeAssistantText(
-  previousText: string | undefined,
-  nextText: string,
-): {
-  readonly latestText: string;
-  readonly deltaToEmit: string;
-} {
-  const latestText = resolveLatestAssistantText(previousText, nextText);
-  const previous = previousText ?? "";
-  const prefixLength = latestText.startsWith(previous)
-    ? previous.length
-    : commonPrefixLength(previous, latestText);
-  return {
-    latestText,
-    deltaToEmit: latestText.slice(prefixLength),
-  };
-}
-
-function appendOpenCodeAssistantTextDelta(
-  previousText: string,
-  delta: string,
-): {
-  readonly nextText: string;
-  readonly deltaToEmit: string;
-} {
-  return {
-    nextText: previousText + delta,
-    deltaToEmit: delta,
-  };
-}
-
-const isoFromEpochMs = (value: number) =>
-  DateTime.make(value).pipe(
-    Option.match({
-      onNone: () => undefined,
-      onSome: DateTime.formatIso,
-    }),
-  );
-
-function messageRoleForPart(
-  context: OpenCodeSessionContext,
-  part: Pick<Part, "messageID" | "type">,
-): "assistant" | "user" | undefined {
-  const known = context.messageRoleById.get(part.messageID);
-  if (known) {
-    return known;
-  }
-  return part.type === "tool" ? "assistant" : undefined;
-}
-
-function detailFromToolPart(part: Extract<Part, { type: "tool" }>): string | undefined {
-  switch (part.state.status) {
-    case "completed":
-      return part.state.output;
-    case "error":
-      return part.state.error;
-    case "running":
-      return part.state.title;
-    default:
-      return undefined;
-  }
-}
-
-function toolStateCreatedAt(part: Extract<Part, { type: "tool" }>): string | undefined {
-  switch (part.state.status) {
-    case "running":
-      return isoFromEpochMs(part.state.time.start);
-    case "completed":
-    case "error":
-      return isoFromEpochMs(part.state.time.end);
-    default:
-      return undefined;
-  }
-}
-
-function sessionErrorMessage(error: unknown): string {
-  if (!error || typeof error !== "object") {
-    return "OpenCode session failed.";
-  }
-  const data = "data" in error && error.data && typeof error.data === "object" ? error.data : null;
-  const message = data && "message" in data ? data.message : null;
-  return typeof message === "string" && message.trim().length > 0
-    ? message
-    : "OpenCode session failed.";
-}
-
-/** OpenCode's provider refused the request at its rate or usage limit (HTTP 429). */
-function sessionErrorIsRateLimit(error: unknown): boolean {
-  if (!error || typeof error !== "object" || !("name" in error) || error.name !== "APIError") {
-    return false;
-  }
-  const data = "data" in error && error.data && typeof error.data === "object" ? error.data : null;
-  return data !== null && "statusCode" in data && data.statusCode === 429;
-}
-
-/**
- * What a failed session says, for the model its turn ran on (`provider/model`). A 429 is a
- * usage limit, a pause until the plan's window resets — except from a provider signed in by
- * key, which has no plan: there it is that provider rate-limiting, said in its name.
- */
-export function openCodeSessionFailure(
-  error: unknown,
-  model: string | undefined,
-): { readonly message: string; readonly usageLimited: boolean } {
-  if (!sessionErrorIsRateLimit(error)) {
-    return { message: sessionErrorMessage(error), usageLimited: false };
-  }
-  const keyProvider = openCodeKeyProviderOfModel(model);
-  return keyProvider === undefined
-    ? { message: sessionErrorMessage(error), usageLimited: true }
-    : {
-        message: `${keyProvider.name} is rate-limiting requests. Send again in a moment.`,
-        usageLimited: false,
-      };
-}
-
-function updateProviderSession(
-  context: OpenCodeSessionContext,
-  patch: Partial<ProviderSession>,
-  options?: {
-    readonly clearActiveTurnId?: boolean;
-    readonly clearLastError?: boolean;
-  },
-): Effect.Effect<ProviderSession> {
-  return Effect.gen(function* () {
-    return applyProviderSessionUpdate(context, patch, options, yield* nowIso);
-  });
-}
-
-function applyProviderSessionUpdate(
-  context: OpenCodeSessionContext,
-  patch: Partial<ProviderSession>,
-  options:
-    | {
-        readonly clearActiveTurnId?: boolean;
-        readonly clearLastError?: boolean;
-      }
-    | undefined,
-  updatedAt: string,
-): ProviderSession {
-  const nextSession = {
-    ...context.session,
-    ...patch,
-    updatedAt,
-  } as ProviderSession & Record<string, unknown>;
-  const mutableSession = nextSession as Record<string, unknown>;
-  if (options?.clearActiveTurnId) {
-    delete mutableSession.activeTurnId;
-  }
-  if (options?.clearLastError) {
-    delete mutableSession.lastError;
-  }
-  context.session = nextSession;
-  return nextSession;
-}
-
-const failPendingOpenCodeCancellation = Effect.fn("failPendingOpenCodeCancellation")(function* (
-  context: OpenCodeSessionContext,
-  detail: string,
-) {
-  const cancellation = context.cancellation;
-  if (!cancellation) {
-    return;
-  }
-  context.cancellation = undefined;
-  yield* Deferred.fail(
-    cancellation.completion,
-    new ProviderAdapterRequestError({
-      provider: PROVIDER,
-      method: "session.abort",
-      detail,
-    }),
-  ).pipe(Effect.ignore);
-});
-
-const abortOpenCodeDescendants = Effect.fn("abortOpenCodeDescendants")(function* (
-  context: OpenCodeSessionContext,
-) {
-  const visited = new Set([context.openCodeSessionId]);
-  const requestSemaphore = Semaphore.makeUnsafe(8);
-
-  const visit = (
-    sessionId: string,
-    abortSession: boolean,
-  ): Effect.Effect<OpenCodeRuntimeError | undefined> =>
-    Effect.gen(function* () {
-      let firstFailure: OpenCodeRuntimeError | undefined;
-      if (abortSession) {
-        const abortResult = yield* requestSemaphore
-          .withPermit(
-            runOpenCodeSdk("session.abort", (signal) =>
-              context.client.session.abort({ sessionID: sessionId }, { signal }),
-            ),
-          )
-          .pipe(
-            Effect.catchIf(
-              (cause) => isOpenCodeNotFound(cause),
-              () => Effect.void,
-            ),
-            Effect.result,
-          );
-        if (abortResult._tag === "Failure") {
-          firstFailure = abortResult.failure;
-        }
-      }
-
-      const childrenResult = yield* requestSemaphore
-        .withPermit(
-          runOpenCodeSdk("session.children", (signal) =>
-            context.client.session.children({ sessionID: sessionId }, { signal }),
-          ),
-        )
-        .pipe(
-          Effect.catchIf(
-            (cause) => isOpenCodeNotFound(cause),
-            () => Effect.undefined,
-          ),
-          Effect.result,
-        );
-      if (childrenResult._tag === "Failure") {
-        return firstFailure ?? childrenResult.failure;
-      }
-
-      const children = childrenResult.success?.data ?? [];
-      const newChildren = children.filter((child) => {
-        if (visited.has(child.id)) {
-          return false;
-        }
-        visited.add(child.id);
-        return true;
-      });
-      const childFailures = yield* Effect.forEach(newChildren, (child) => visit(child.id, true), {
-        concurrency: 8,
-      });
-      firstFailure ??= childFailures.find((failure) => failure !== undefined);
-      return firstFailure;
-    });
-
-  const firstFailure = yield* visit(context.openCodeSessionId, false);
-  if (firstFailure) {
-    return yield* firstFailure;
-  }
-});
-
-const abortOpenCodeSessionForTeardown = Effect.fn("abortOpenCodeSessionForTeardown")(function* (
-  context: OpenCodeSessionContext,
-) {
-  // Stop the parent before the snapshot so it cannot add another child after
-  // the adapter reads the tree.
-  yield* runOpenCodeSdk("session.abort", (signal) =>
-    context.client.session.abort({ sessionID: context.openCodeSessionId }, { signal }),
+/** Stops what the session runs, best effort: its server may already be gone. */
+const interruptRemote = (context: OpenCodeSessionContext) =>
+  runOpenCodeSdk("session.interrupt", (signal) =>
+    context.client.session.interrupt({ sessionID: context.openCodeSessionId }, { signal }),
   ).pipe(Effect.timeout("1 second"), Effect.ignore({ log: true }));
-  yield* abortOpenCodeDescendants(context).pipe(
-    Effect.timeout("1 second"),
-    Effect.ignore({ log: true }),
-  );
-});
-
-const cancelPendingOpenCodePrompt = Effect.fn("cancelPendingOpenCodePrompt")(function* (
-  context: OpenCodeSessionContext,
-) {
-  const admission = context.promptAdmission;
-  if (!admission) {
-    return;
-  }
-  admission.cancelled = true;
-  if (admission.promptFiber) {
-    yield* Fiber.interrupt(admission.promptFiber);
-  }
-  yield* Deferred.await(admission.submissionSettled);
-});
-
-const closeStartingOpenCodeContext = Effect.fn("closeStartingOpenCodeContext")(function* (
-  context: OpenCodeSessionContext,
-  abortRemote: boolean,
-) {
-  if (yield* Ref.getAndSet(context.stopped, true)) {
-    return;
-  }
-  yield* Deferred.fail(
-    context.firstConnection,
-    new ProviderAdapterRequestError({
-      provider: PROVIDER,
-      method: "event.subscribe",
-      detail: "OpenCode session startup ended before the event stream connected.",
-    }),
-  ).pipe(Effect.ignore);
-  yield* cancelPendingOpenCodePrompt(context);
-  yield* failPendingOpenCodeCancellation(context, "OpenCode session startup was cancelled.");
-  context.promptAdmission = undefined;
-  if (abortRemote) {
-    yield* abortOpenCodeSessionForTeardown(context);
-  }
-  yield* Scope.close(context.sessionScope, Exit.void).pipe(Effect.ignore);
-});
 
 const stopOpenCodeContext = Effect.fn("stopOpenCodeContext")(function* (
   context: OpenCodeSessionContext,
@@ -952,22 +515,15 @@ const stopOpenCodeContext = Effect.fn("stopOpenCodeContext")(function* (
       detail: "OpenCode session stopped before the event stream connected.",
     }),
   ).pipe(Effect.ignore);
-  yield* cancelPendingOpenCodePrompt(context);
-  const cancellation = context.cancellation;
-  context.cancellation = undefined;
-  if (cancellation) {
-    yield* Deferred.succeed(cancellation.completion, undefined).pipe(Effect.ignore);
+  const turn = context.activeTurn;
+  context.activeTurn = undefined;
+  if (turn !== undefined) {
+    yield* interruptRemote(context);
+    yield* Deferred.succeed(turn.ended, undefined);
   }
-  context.promptAdmission = undefined;
-
-  // Best-effort remote abort. The scope close below tears down the local
-  // handles (event-pump fiber, server-exit fiber, event-subscribe fetch),
-  // but we still want to tell OpenCode that this session is done.
-  yield* abortOpenCodeSessionForTeardown(context);
-
   // Closing the session scope interrupts every fiber forked into it and
-  // runs each finalizer we registered — the `AbortController.abort()` call,
-  // the child-process termination, etc.
+  // runs each finalizer registered — the subscription's abort, the child
+  // process termination.
   yield* Scope.close(context.sessionScope, Exit.void);
   return true;
 });
@@ -985,8 +541,6 @@ export function makeOpenCodeAdapter(
     const crypto = yield* SecureRandom.SecureRandom;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const sameDirectory = (left: string, right: string) =>
-      isSameOpenCodeDirectory(fileSystem, path, left, right);
     const nativeEventLogger =
       options?.nativeEventLogger ??
       (options?.nativeEventLogPath !== undefined
@@ -1031,7 +585,8 @@ export function makeOpenCodeAdapter(
     );
     let messageIdEpochMillis = -1;
     let messageIdCounter = 0;
-    // T3 supplies the message ID to match prompt admission events. Keep OpenCode's sortable native shape so equal-time messages retain their upstream order.
+    // Mate names each prompt's inbox id, so OpenCode's receipts say which are the turn's. Keep
+    // OpenCode's sortable native shape so equal-time messages retain their order.
     const makeOpenCodeMessageId = Effect.fn("makeOpenCodeMessageId")(function* () {
       const epochMillis = DateTime.toEpochMillis(yield* DateTime.now);
       if (epochMillis !== messageIdEpochMillis) {
@@ -1085,27 +640,18 @@ export function makeOpenCodeAdapter(
       );
 
     // Layer-level finalizer: when the adapter layer shuts down, stop every
-    // session. Each session's `Scope.close` tears down its spawned OpenCode
-    // server (via the `ChildProcessSpawner` finalizer installed in
-    // `startOpenCodeServerProcess`) and interrupts the forked event/exit
-    // fibers. Consumers that can't reason about Effect scopes therefore
-    // cannot leak OpenCode child processes by forgetting to call `stopAll`.
+    // session, so no OpenCode child process outlives it.
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
         const contexts = [...sessions.values()];
         sessions.clear();
-        // `ignoreCause` swallows both typed failures (none here) and defects
-        // from throwing scope finalizers so a sibling's death can't interrupt
-        // the remaining cleanups.
         yield* Effect.forEach(
           contexts,
           (context) => Effect.ignoreCause(stopOpenCodeContext(context)),
           { concurrency: "unbounded", discard: true },
         );
-        // Close the logger AFTER session teardown so any final lifecycle
-        // events emitted during shutdown still get written. `close` flushes
-        // the `Logger.batched` window and closes each per-thread
-        // `RotatingFileSink` handle owned by the logger's internal scope.
+        // Close the logger after session teardown so final lifecycle events
+        // emitted during shutdown still get written.
         if (managedNativeEventLogger !== undefined) {
           yield* managedNativeEventLogger.close();
         }
@@ -1114,38 +660,17 @@ export function makeOpenCodeAdapter(
 
     const emit = (event: ProviderRuntimeEvent) =>
       Queue.offer(runtimeEvents, event).pipe(Effect.asVoid);
-    // Synchronous publish for callers that must not yield between a state
-    // check and the enqueue, e.g. reopening an approval only if its terminal
-    // event has not landed yet.
-    const emitUnsafe = (event: ProviderRuntimeEvent) => {
-      Queue.offerUnsafe(runtimeEvents, event);
-    };
-    const writeNativeEvent = (
-      threadId: ThreadId,
-      event: {
-        readonly observedAt: string;
-        readonly event: Record<string, unknown>;
-      },
-    ) => (nativeEventLogger ? nativeEventLogger.write(event, threadId) : Effect.void);
     const writeNativeEventBestEffort = (
       threadId: ThreadId,
       event: {
         readonly observedAt: string;
         readonly event: Record<string, unknown>;
       },
-    ) => writeNativeEvent(threadId, event).pipe(Effect.ignoreCause);
+    ) =>
+      nativeEventLogger
+        ? nativeEventLogger.write(event, threadId).pipe(Effect.ignoreCause)
+        : Effect.void;
 
-    const cancelIdleReconciliation = Effect.fn("cancelIdleReconciliation")(function* (
-      context: OpenCodeSessionContext,
-    ) {
-      const pending = context.pendingIdleReconciliation;
-      context.pendingIdleReconciliation = undefined;
-      if (pending?.fiber) {
-        yield* Fiber.interrupt(pending.fiber);
-      }
-    });
-
-    /** Before a turn's end: what its steps spent, once, so usage counts OpenCode turns. */
     const emitTurnUsage = Effect.fn("emitTurnUsage")(function* (
       context: OpenCodeSessionContext,
       turnId: TurnId,
@@ -1178,460 +703,111 @@ export function makeOpenCodeAdapter(
       }
     });
 
-    const completeOpenCodeTurn = Effect.fn("completeOpenCodeTurn")(function* (
-      context: OpenCodeSessionContext,
-      turnId: TurnId,
-      promptGeneration: number,
-      raw: unknown,
-    ) {
-      const updatedAt = yield* nowIso;
-      const stopped = yield* Ref.get(context.stopped);
-      if (
-        stopped ||
-        context.activeTurnId !== turnId ||
-        context.promptGeneration !== promptGeneration ||
-        context.cancellation?.turnId === turnId
-      ) {
-        return;
-      }
-      const pendingIdleReconciliation = context.pendingIdleReconciliation;
-      if (
-        pendingIdleReconciliation?.turnId === turnId &&
-        pendingIdleReconciliation.promptGeneration === promptGeneration
-      ) {
-        context.pendingIdleReconciliation = undefined;
-      }
-      context.activeTurnId = undefined;
-      context.activeAgent = undefined;
-      context.activeVariant = undefined;
-      context.interruptedTurnId = undefined;
-      context.awaitingBusyAfterInterruption = false;
-      context.reconcileIdleStatus = false;
-      for (const requestId of context.autoRepliedRequestIds) {
-        context.emittedTerminalRequestIds.add(requestId);
-      }
-      context.autoRepliedRequestIds.clear();
-      applyProviderSessionUpdate(
-        context,
-        { status: "ready" },
-        { clearActiveTurnId: true },
-        updatedAt,
-      );
-      if (pendingIdleReconciliation?.fiber) {
-        yield* Fiber.interrupt(pendingIdleReconciliation.fiber);
-      }
-      yield* schedulePendingRequestRecovery(context);
-      yield* emitTurnUsage(context, turnId, raw);
-      yield* emit({
-        ...(yield* buildEventBase({
-          threadId: context.session.threadId,
-          turnId,
-          raw,
-        })),
-        type: "turn.completed",
-        payload: {
-          state: "completed",
-          // The session's total so far, as Claude reports its own.
-          ...(context.costByMessageId.size > 0
-            ? {
-                totalCostUsd: [...context.costByMessageId.values()].reduce(
-                  (total, cost) => total + cost,
-                  0,
-                ),
-              }
-            : {}),
-        },
-      });
-    });
-
-    const scheduleIdleReconciliation = Effect.fn("scheduleIdleReconciliation")(function* (
+    /** Asks still open when their turn ends close with it. */
+    const closePendingRequests = Effect.fn("closePendingRequests")(function* (
       context: OpenCodeSessionContext,
       turnId: TurnId,
       raw: unknown,
     ) {
-      const existing = context.pendingIdleReconciliation;
-      if (existing?.turnId === turnId && existing.promptGeneration === context.promptGeneration) {
-        existing.raw = raw;
-        existing.dirty = true;
-        return;
+      const permissions = [...context.pendingPermissions.values()];
+      const forms = [...context.pendingForms.values()];
+      context.pendingPermissions.clear();
+      context.pendingForms.clear();
+      for (const ask of permissions) {
+        yield* emit({
+          ...(yield* buildEventBase({
+            threadId: context.session.threadId,
+            turnId,
+            requestId: ask.id,
+            raw,
+          })),
+          type: "request.resolved",
+          payload: { requestType: mapPermissionToRequestType(ask.action) },
+        });
       }
-      yield* cancelIdleReconciliation(context);
-
-      const pending: OpenCodeIdleReconciliation = {
-        turnId,
-        promptGeneration: context.promptGeneration,
-        raw,
-        warned: false,
-        dirty: false,
-      };
-      context.pendingIdleReconciliation = pending;
-      const reconcile = Effect.gen(function* () {
-        let retryCount = 0;
-        while (context.pendingIdleReconciliation === pending) {
-          if (
-            context.activeTurnId !== turnId ||
-            context.awaitingBusyAfterInterruption ||
-            context.promptGeneration !== pending.promptGeneration
-          ) {
-            context.pendingIdleReconciliation = undefined;
-            return;
-          }
-          const result = yield* runOpenCodeSdk("session.status", (signal) =>
-            context.client.session.status(undefined, { signal }),
-          ).pipe(
-            Effect.timeout("1 second"),
-            Effect.retry({ times: 1 }),
-            Effect.match({
-              onFailure: (cause) => ({ type: "unknown" as const, cause }),
-              onSuccess: (response) => {
-                const data = Option.getOrUndefined(decodeOpenCodeSessionStatusMap(response.data));
-                if (data === undefined) {
-                  return { type: "unknown" as const, cause: undefined };
-                }
-                const status = data[context.openCodeSessionId];
-                if (status === undefined || status.type === "idle") {
-                  return { type: "idle" as const };
-                }
-                if (status.type === "busy" || status.type === "retry") {
-                  return { type: "busy" as const };
-                }
-                return { type: "unknown" as const, cause: undefined };
-              },
-            }),
-          );
-
-          if (
-            context.pendingIdleReconciliation !== pending ||
-            context.activeTurnId !== turnId ||
-            context.promptGeneration !== pending.promptGeneration
-          ) {
-            return;
-          }
-          if (result.type === "idle") {
-            context.pendingIdleReconciliation = undefined;
-            yield* completeOpenCodeTurn(context, turnId, pending.promptGeneration, pending.raw);
-            return;
-          }
-          if (result.type === "busy") {
-            if (pending.dirty) {
-              pending.dirty = false;
-              continue;
-            }
-            context.pendingIdleReconciliation = undefined;
-            return;
-          }
-          if (!pending.warned) {
-            pending.warned = true;
-            yield* emit({
-              ...(yield* buildEventBase({ threadId: context.session.threadId, turnId })),
-              type: "runtime.warning",
-              payload: {
-                message: "OpenCode turn completion is waiting for session status.",
-                detail:
-                  result.cause === undefined
-                    ? "session.status returned missing or invalid status data."
-                    : openCodeRuntimeErrorDetail(result.cause),
-              },
-            });
-          }
-          const delayMs = Math.min(250 * 2 ** retryCount, 5_000);
-          retryCount += 1;
-          yield* Effect.sleep(`${delayMs} millis`);
-        }
-      }).pipe(
-        Effect.ignoreCause,
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (context.pendingIdleReconciliation === pending) {
-              context.pendingIdleReconciliation = undefined;
-            }
-          }),
-        ),
-      );
-      pending.fiber = yield* reconcile.pipe(Effect.forkIn(context.sessionScope));
+      for (const form of forms) {
+        yield* emit({
+          ...(yield* buildEventBase({
+            threadId: context.session.threadId,
+            turnId,
+            requestId: form.id,
+            raw,
+          })),
+          type: "user-input.resolved",
+          payload: { answers: {} },
+        });
+      }
     });
 
-    const failPromptAdmissionRecovery = Effect.fn("failPromptAdmissionRecovery")(function* (
+    /** Ends the turn once: completed, failed or aborted, as its state says. */
+    const endTurn = Effect.fn("endTurn")(function* (
       context: OpenCodeSessionContext,
-      promptAdmission: OpenCodePromptAdmission,
-    ) {
-      if (
-        context.promptAdmission !== promptAdmission ||
-        context.activeTurnId !== promptAdmission.turnId ||
-        context.promptGeneration !== promptAdmission.generation
-      ) {
-        return;
-      }
-      const detail =
-        "OpenCode accepted the prompt, but Zerops Mate could not confirm its message or session status.";
-      const abortExit = yield* Effect.exit(
-        runOpenCodeSdk("session.abort", (signal) =>
-          context.client.session.abort({ sessionID: context.openCodeSessionId }, { signal }),
-        ).pipe(Effect.timeout("1 second")),
-      );
-      if (Exit.isFailure(abortExit)) {
-        yield* emitUnexpectedExit(
-          context,
-          `${detail} The cleanup abort also failed: ${openCodeRuntimeErrorDetail(Cause.squash(abortExit.cause))}`,
-        );
-        deleteContextIfCurrent(context);
-        return;
-      }
-      context.promptAdmission = undefined;
-      context.activeTurnId = undefined;
-      context.activeAgent = undefined;
-      context.activeVariant = undefined;
-      context.awaitingBusyAfterInterruption = false;
-      context.reconcileIdleStatus = false;
-      yield* updateProviderSession(
-        context,
-        { status: "error", lastError: detail },
-        { clearActiveTurnId: true },
-      );
-      // The error before the turn it fails: one record of the break.
-      yield* emit({
-        ...(yield* buildEventBase({
-          threadId: context.session.threadId,
-          turnId: promptAdmission.turnId,
-          raw: promptAdmission.recoveryRaw,
-        })),
-        type: "runtime.error",
-        payload: {
-          message: detail,
-          class: "transport_error",
-        },
-      });
-      yield* emitTurnUsage(context, promptAdmission.turnId, promptAdmission.recoveryRaw);
-      yield* emit({
-        ...(yield* buildEventBase({
-          threadId: context.session.threadId,
-          turnId: promptAdmission.turnId,
-          raw: promptAdmission.recoveryRaw,
-        })),
-        type: "turn.completed",
-        payload: {
-          state: "failed",
-          errorMessage: detail,
-        },
-      });
-    });
-
-    const schedulePromptAdmissionRecovery = Effect.fn("schedulePromptAdmissionRecovery")(function* (
-      context: OpenCodeSessionContext,
-      raw: unknown,
-    ) {
-      const promptAdmission = context.promptAdmission;
-      if (!promptAdmission || promptAdmission.cancelled) {
-        return;
-      }
-      if (raw !== undefined) {
-        promptAdmission.recoveryRaw = raw;
-      }
-      if (promptAdmission.recoveryFiber) {
-        return;
-      }
-      const recover = Effect.gen(function* () {
-        if (!promptAdmission.requiresMessageReceipt) {
-          yield* Deferred.await(promptAdmission.acceptance);
-        }
-        for (
-          let retryCount = 0;
-          retryCount < 5 || (promptAdmission.requiresMessageReceipt && !promptAdmission.accepted);
-          retryCount += 1
-        ) {
-          if (
-            context.promptAdmission !== promptAdmission ||
-            context.activeTurnId !== promptAdmission.turnId ||
-            context.promptGeneration !== promptAdmission.generation ||
-            promptAdmission.cancelled ||
-            (yield* Ref.get(context.stopped))
-          ) {
-            return;
-          }
-
-          if (!promptAdmission.messageObserved) {
-            const response = yield* runOpenCodeSdk("session.message", (signal) =>
-              context.client.session.message(
-                {
-                  sessionID: context.openCodeSessionId,
-                  messageID: promptAdmission.messageId,
-                },
-                { signal },
-              ),
-            ).pipe(Effect.timeout("1 second"), Effect.option);
-            const stopped = yield* Ref.get(context.stopped);
-            if (
-              stopped ||
-              sessions.get(context.session.threadId) !== context ||
-              context.promptAdmission !== promptAdmission ||
-              context.activeTurnId !== promptAdmission.turnId ||
-              context.promptGeneration !== promptAdmission.generation ||
-              promptAdmission.cancelled
-            ) {
-              return;
-            }
-            const message = Option.isSome(response) ? response.value.data : undefined;
-            if (message?.info.id === promptAdmission.messageId && message.info.role === "user") {
-              promptAdmission.messageObserved = true;
-              yield* Deferred.succeed(promptAdmission.messageReceipt, undefined);
-              context.messageRoleById.set(promptAdmission.messageId, "user");
-              context.textPartsByMessageId.delete(promptAdmission.messageId);
-            }
-          }
-
-          // Native command responses wait for generation. Recover their receipt
-          // first, then let sendTurn acknowledge admission before reconciling idle.
-          if (promptAdmission.requiresMessageReceipt && !promptAdmission.accepted) {
-            if (!promptAdmission.messageObserved) {
-              yield* Effect.sleep(`${Math.min(250 * 2 ** retryCount, 2_000)} millis`);
-              continue;
-            }
-            retryCount = 0;
-          }
-          yield* Deferred.await(promptAdmission.acceptance);
-
-          const statusResponse = yield* runOpenCodeSdk("session.status", (signal) =>
-            context.client.session.status(undefined, { signal }),
-          ).pipe(Effect.timeout("1 second"), Effect.option);
-          const stopped = yield* Ref.get(context.stopped);
-          if (
-            stopped ||
-            sessions.get(context.session.threadId) !== context ||
-            context.promptAdmission !== promptAdmission ||
-            context.activeTurnId !== promptAdmission.turnId ||
-            context.promptGeneration !== promptAdmission.generation ||
-            promptAdmission.cancelled
-          ) {
-            return;
-          }
-          const statusData = Option.isSome(statusResponse)
-            ? Option.getOrUndefined(decodeOpenCodeSessionStatusMap(statusResponse.value.data))
-            : undefined;
-          const status = statusData?.[context.openCodeSessionId];
-          const isIdle =
-            statusData !== undefined && (status === undefined || status.type === "idle");
-          const isBusy = status?.type === "busy" || status?.type === "retry";
-          if (isBusy) {
-            promptAdmission.busyObserved = true;
-            promptAdmission.idleStatusConfirmations = 0;
-            context.awaitingBusyAfterInterruption = false;
-            context.promptAdmission = undefined;
-            return;
-          }
-
-          const idle = promptAdmission.idleDuringAdmission ?? promptAdmission.priorIdle;
-          if (
-            isIdle &&
-            idle !== undefined &&
-            (promptAdmission.messageObserved || promptAdmission.busyObserved)
-          ) {
-            context.promptAdmission = undefined;
-            context.awaitingBusyAfterInterruption = false;
-            yield* scheduleIdleReconciliation(context, promptAdmission.turnId, idle.raw);
-            return;
-          }
-          if (isIdle && promptAdmission.messageObserved) {
-            promptAdmission.idleStatusConfirmations += 1;
-            if (promptAdmission.idleStatusConfirmations >= 2) {
-              context.promptAdmission = undefined;
-              context.awaitingBusyAfterInterruption = false;
-              yield* completeOpenCodeTurn(
-                context,
-                promptAdmission.turnId,
-                promptAdmission.generation,
-                {
-                  type: "session.status.recovered",
-                  status: statusData,
-                },
-              );
-              return;
-            }
-          } else if (!isIdle) {
-            promptAdmission.idleStatusConfirmations = 0;
-          }
-          if (
-            isIdle &&
-            promptAdmission.messageObserved &&
-            promptAdmission.recoveryRaw !== undefined
-          ) {
-            context.promptAdmission = undefined;
-            context.awaitingBusyAfterInterruption = false;
-            yield* scheduleIdleReconciliation(
-              context,
-              promptAdmission.turnId,
-              promptAdmission.recoveryRaw,
-            );
-            return;
-          }
-
-          const delayMs = Math.min(250 * 2 ** retryCount, 2_000);
-          yield* Effect.sleep(`${delayMs} millis`);
-        }
-        yield* failPromptAdmissionRecovery(context, promptAdmission);
-      }).pipe(
-        Effect.ignoreCause,
-        Effect.ensuring(
-          Effect.sync(() => {
-            delete promptAdmission.recoveryFiber;
-          }),
-        ),
-      );
-      promptAdmission.recoveryFiber = yield* recover.pipe(Effect.forkIn(context.sessionScope));
-    });
-
-    const interruptOpenCodeTurn = Effect.fn("interruptOpenCodeTurn")(function* (
-      context: OpenCodeSessionContext,
-      turnId: TurnId,
+      turn: OpenCodeTurn,
       raw?: unknown,
     ) {
-      if (context.interruptedTurnId === turnId) {
-        return;
-      }
-      yield* cancelIdleReconciliation(context);
-      context.interruptedTurnId = turnId;
-      context.reconcileIdleStatus = true;
-      context.awaitingBusyAfterInterruption = false;
-      const cancellation =
-        context.cancellation?.turnId === turnId ? context.cancellation : undefined;
-      if (cancellation) {
-        context.cancellation = undefined;
-      }
-      if (context.activeTurnId === turnId) {
-        context.activeTurnId = undefined;
-        context.activeAgent = undefined;
-        context.activeVariant = undefined;
-        yield* updateProviderSession(
-          context,
-          { status: "ready" },
-          { clearActiveTurnId: true, clearLastError: true },
-        );
-      }
-      yield* clearPendingOpenCodeRequests(context, { type: "session.abort" });
-      yield* emitTurnUsage(context, turnId, raw);
-      yield* emit({
-        ...(yield* buildEventBase({
-          threadId: context.session.threadId,
-          turnId,
-          raw,
-        })),
-        type: "turn.aborted",
-        payload: {
-          reason: "Interrupted by user.",
-        },
+      if (context.activeTurn !== turn) return;
+      context.activeTurn = undefined;
+      const failure = turn.interruptRequested ? undefined : turn.failure;
+      const { activeTurnId: _ended, lastError: _previous, ...rest } = context.session;
+      context.session = {
+        ...rest,
+        status: failure === undefined ? "ready" : "error",
+        ...(failure === undefined ? {} : { lastError: failure.message }),
+        updatedAt: yield* nowIso,
+      };
+      context.tools.clear();
+      context.streamedText.clear();
+      yield* closePendingRequests(context, turn.turnId, raw);
+      yield* emitTurnUsage(context, turn.turnId, raw);
+      const base = yield* buildEventBase({
+        threadId: context.session.threadId,
+        turnId: turn.turnId,
+        raw,
       });
-      if (cancellation) {
-        yield* Deferred.succeed(cancellation.completion, undefined).pipe(Effect.ignore);
+      if (turn.interruptRequested || (failure === undefined && turn.stoppedBy !== undefined)) {
+        yield* emit({
+          ...base,
+          type: "turn.aborted",
+          payload: {
+            reason: turn.interruptRequested
+              ? "Interrupted by user."
+              : `OpenCode stopped the run (${turn.stoppedBy}).`,
+          },
+        });
+      } else {
+        yield* emit({
+          ...base,
+          type: "turn.completed",
+          payload: {
+            state: failure === undefined ? "completed" : "failed",
+            // The session's total so far, as Claude reports its own.
+            ...(context.sessionCost !== undefined ? { totalCostUsd: context.sessionCost } : {}),
+            ...(failure === undefined ? {} : { errorMessage: failure.message }),
+            ...(failure?.usageLimited ? { terminalReason: "usage_limit" } : {}),
+          },
+        });
       }
+      yield* Deferred.succeed(turn.ended, undefined);
     });
+
+    /**
+     * Ends the turn when nothing of it is left: no execution running, no
+     * prompt being sent, and — unless the person stopped it — every prompt
+     * it sent delivered.
+     */
+    const settleTurn = (context: OpenCodeSessionContext, turn: OpenCodeTurn, raw?: unknown) => {
+      if (context.activeTurn !== turn || turn.running || turn.submitting > 0) return Effect.void;
+      if (!turn.interruptRequested && (turn.commandPending || turn.undelivered.size > 0)) {
+        return Effect.void;
+      }
+      return endTurn(context, turn, raw);
+    };
 
     const emitUnexpectedExit = Effect.fn("emitUnexpectedExit")(function* (
       context: OpenCodeSessionContext,
       message: string,
     ) {
-      // Atomic one-shot: two fibers can race here (the event-pump on stream
-      // failure and the server-exit watcher). `getAndSet` flips the flag in
-      // a single step so the loser observes `true` and returns; a plain
-      // `Ref.get` would let both racers slip past and emit duplicates.
+      // Atomic one-shot: the event pump and the server-exit watcher race here.
       if (yield* Ref.getAndSet(context.stopped, true)) {
         return;
       }
@@ -1643,22 +819,16 @@ export function makeOpenCodeAdapter(
           detail: "OpenCode session exited before the event stream connected.",
         }),
       ).pipe(Effect.ignore);
-      yield* failPendingOpenCodeCancellation(
-        context,
-        "OpenCode session exited during cancellation.",
-      );
-      context.promptAdmission = undefined;
-      const turnId = context.activeTurnId;
+      const turn = context.activeTurn;
+      context.activeTurn = undefined;
       deleteContextIfCurrent(context);
-      // Emit lifecycle events BEFORE tearing down the scope. Both call sites
-      // run this inside a fiber forked via `Effect.forkIn(context.sessionScope)`;
-      // closing that scope triggers the fiber-interrupt finalizer, so any
-      // subsequent yield point would unwind and silently drop these emits.
-      if (turnId) yield* emitTurnUsage(context, turnId).pipe(Effect.ignore);
+      // Emit lifecycle events BEFORE tearing down the scope: both callers run
+      // in fibers forked into it, and closing it interrupts them.
+      if (turn) yield* emitTurnUsage(context, turn.turnId).pipe(Effect.ignore);
       yield* emit({
         ...(yield* buildEventBase({
           threadId: context.session.threadId,
-          turnId,
+          turnId: turn?.turnId,
         })),
         type: "runtime.error",
         payload: {
@@ -1669,7 +839,7 @@ export function makeOpenCodeAdapter(
       yield* emit({
         ...(yield* buildEventBase({
           threadId: context.session.threadId,
-          turnId,
+          turnId: turn?.turnId,
         })),
         type: "session.exited",
         payload: {
@@ -1678,151 +848,51 @@ export function makeOpenCodeAdapter(
           exitKind: "error",
         },
       }).pipe(Effect.ignore);
-      // Inline the teardown that `stopOpenCodeContext` would do; we can't
-      // delegate to it because our `getAndSet` above already flipped the
-      // one-shot guard, so the call would no-op.
-      yield* abortOpenCodeSessionForTeardown(context);
+      if (turn) yield* Deferred.succeed(turn.ended, undefined);
+      yield* interruptRemote(context);
       yield* Scope.close(context.sessionScope, Exit.void);
     });
 
-    /** Emit content.delta and item.completed events for an assistant text part. */
-    const emitAssistantTextDelta = Effect.fn("emitAssistantTextDelta")(function* (
+    const replyPermission = (
       context: OpenCodeSessionContext,
-      part: OpenCodeTextPartState,
-      turnId: TurnId | undefined,
-      raw: unknown,
-    ) {
-      if (part.text === undefined) {
-        return;
-      }
-      const { latestText, deltaToEmit } = mergeOpenCodeAssistantText(part.emittedText, part.text);
-      part.emittedText = latestText;
-      part.text = latestText;
-      if (deltaToEmit.length > 0) {
-        yield* emit({
-          ...(yield* buildEventBase({
-            threadId: context.session.threadId,
-            turnId,
-            itemId: part.id,
-            createdAt: part.time !== undefined ? isoFromEpochMs(part.time.start) : undefined,
-            raw,
-          })),
-          type: "content.delta",
-          payload: {
-            streamKind: resolveTextStreamKind(part),
-            delta: deltaToEmit,
+      ask: OpenCodePermissionAsked,
+      decision: "once" | "always" | "reject",
+      message?: string,
+    ) =>
+      request("permission.reply", (signal) =>
+        context.client.permission.reply(
+          {
+            sessionID: ask.sessionID,
+            requestID: ask.id,
+            decision,
+            ...(message === undefined ? {} : { message }),
           },
-        });
-      }
-
-      if (part.type === "text" && part.time?.end !== undefined && !part.completed) {
-        part.completed = true;
-        yield* emit({
-          ...(yield* buildEventBase({
-            threadId: context.session.threadId,
-            turnId,
-            itemId: part.id,
-            createdAt: isoFromEpochMs(part.time.end),
-            raw,
-          })),
-          type: "item.completed",
-          payload: {
-            itemType: "assistant_message",
-            status: "completed",
-            title: "Assistant message",
-            ...(latestText.length > 0 ? { detail: latestText } : {}),
-          },
-        });
-      }
-    });
-
-    const isRelatedOpenCodeSession = Effect.fn("isRelatedOpenCodeSession")(function* (
-      context: OpenCodeSessionContext,
-      candidateSessionId: string,
-    ) {
-      if (context.relatedSessionIds.has(candidateSessionId)) {
-        return true;
-      }
-
-      const seen = new Set<string>();
-      const getSession = (sessionID: string) =>
-        runOpenCodeSdk("session.get", (signal) =>
-          context.client.session.get({ sessionID }, { signal }),
-        ).pipe(
-          Effect.timeoutOrElse({
-            duration: "10 seconds",
-            orElse: () =>
-              Effect.fail(
-                new OpenCodeRuntimeError({
-                  operation: "session.get",
-                  detail: "OpenCode session ancestry lookup did not complete within 10 seconds.",
-                }),
-              ),
-          }),
-          Effect.catchIf(
-            (cause) => isOpenCodeNotFound(cause),
-            () => Effect.undefined,
-          ),
-        );
-      let sessionId: string | undefined = candidateSessionId;
-      for (let depth = 0; sessionId !== undefined && depth < 32; depth += 1) {
-        if (context.relatedSessionIds.has(sessionId)) {
-          context.relatedSessionIds.add(candidateSessionId);
-          return true;
-        }
-        if (seen.has(sessionId)) {
-          return false;
-        }
-        seen.add(sessionId);
-        const currentSessionId: string = sessionId;
-        const response = yield* getSession(currentSessionId);
-        if (response === undefined) {
-          return false;
-        }
-        if (!response.data) {
-          return yield* new OpenCodeRuntimeError({
-            operation: "session.get",
-            detail: `OpenCode session.get returned no session payload for '${currentSessionId}'.`,
-          });
-        }
-        sessionId = response.data.parentID;
-      }
-      return false;
-    });
+          { signal },
+        ),
+      );
 
     const openPermissionRequest = Effect.fn("openPermissionRequest")(function* (
       context: OpenCodeSessionContext,
-      request: PermissionRequest,
+      ask: OpenCodePermissionAsked,
       raw: unknown,
     ) {
-      const base = yield* buildEventBase({
-        threadId: context.session.threadId,
-        turnId: context.activeTurnId,
-        requestId: request.id,
-        raw,
-      });
-      const stopped = yield* Ref.get(context.stopped);
-      if (
-        stopped ||
-        context.emittedTerminalRequestIds.has(request.id) ||
-        context.pendingPermissions.has(request.id)
-      ) {
-        return;
-      }
-      const patterns = request.patterns.filter((pattern) => pattern !== "*");
-      const detail =
-        request.permission === "bash" && patterns.length > 0
-          ? patterns.join("\n")
-          : [request.permission.replaceAll("_", " "), ...patterns].join("\n");
-      context.autoRepliedRequestIds.delete(request.id);
-      context.pendingPermissions.set(request.id, request);
-      emitUnsafe({
-        ...base,
+      const resources = ask.resources.filter((resource) => resource !== "*");
+      context.pendingPermissions.set(ask.id, ask);
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId: context.session.threadId,
+          turnId: context.activeTurn?.turnId,
+          requestId: ask.id,
+          raw,
+        })),
         type: "request.opened",
         payload: {
-          requestType: mapPermissionToRequestType(request.permission),
-          detail,
-          args: request.metadata,
+          requestType: mapPermissionToRequestType(ask.action),
+          detail:
+            ask.action === "shell" && resources.length > 0
+              ? resources.join("\n")
+              : [ask.action.replaceAll("_", " "), ...resources].join("\n"),
+          ...(ask.metadata === undefined ? {} : { args: ask.metadata }),
           options: [
             { decision: "accept", label: "Allow once" },
             {
@@ -1836,544 +906,474 @@ export function makeOpenCodeAdapter(
       });
     });
 
-    // Full access means the user already granted everything, but two upstream
-    // paths never consult the session ruleset we send: doom-loop detection
-    // (evaluated against the agent ruleset only) and subagent sessions (which
-    // keep only deny and external-directory rules). Answer those asks here.
-    //
-    // Reply "once", not "always": OpenCode stores "always" grants per
-    // directory, so on a shared external server an "always" from a full-access
-    // thread would silently widen what a supervised thread on the same
-    // directory is allowed to do.
-    const autoReplyFullAccess = Effect.fn("autoReplyFullAccess")(function* (
+    const onPermissionAsked = Effect.fn("onPermissionAsked")(function* (
       context: OpenCodeSessionContext,
-      request: PermissionRequest,
+      ask: OpenCodePermissionAsked,
       raw: unknown,
     ) {
-      const replied = yield* runOpenCodeSdk("permission.reply", (signal) =>
-        context.client.permission.reply({ requestID: request.id, reply: "once" }, { signal }),
-      ).pipe(
-        Effect.timeout("10 seconds"),
-        Effect.as(true),
-        Effect.orElseSucceed(() => false),
-      );
-      if (!replied) {
-        // Fall back to the dialog. The id stays resolved so a recovered copy
-        // of this ask cannot reopen after the user answers;
-        // `pendingPermissions` gates re-asks while the dialog is open.
-        yield* openPermissionRequest(context, request, raw);
+      if (context.pendingPermissions.has(ask.id)) return;
+      const threadSetup = context.threadSetup;
+      if (threadSetup) {
+        // A crewmate's ask, answered by its gate and never parked for a person. Replied outside
+        // the pump, so a slow gate cannot hold back the session's other events.
+        const call = ask.source ? context.tools.get(ask.source.id) : undefined;
+        yield* threadSetup
+          .decidePermission(ask, call && { tool: call.name, input: call.input })
+          .pipe(
+            Effect.flatMap((decided) =>
+              replyPermission(context, ask, decided.reply, decided.message),
+            ),
+            Effect.ignore({ log: true }),
+            Effect.forkIn(context.sessionScope),
+          );
+        return;
       }
+      if (context.session.runtimeMode === "full-access") {
+        // Full access means the person granted everything, but a subagent's
+        // session runs on its own agent's rules. "once", never "always":
+        // OpenCode keeps "always" for the whole project, so a full-access
+        // thread would widen what a supervised one may do. A reply that
+        // fails falls back to the dialog.
+        yield* replyPermission(context, ask, "once").pipe(
+          Effect.catch(() => openPermissionRequest(context, ask, raw)),
+          Effect.forkIn(context.sessionScope),
+        );
+        return;
+      }
+      yield* openPermissionRequest(context, ask, raw);
     });
 
-    // A crewmate's ask, answered by its gate and never parked for a person.
-    const replyFromThreadGate = Effect.fn("replyFromThreadGate")(function* (
+    const onFormCreated = Effect.fn("onFormCreated")(function* (
       context: OpenCodeSessionContext,
-      threadSetup: OpenCodeThreadSetup,
-      request: PermissionRequest,
-    ) {
-      const call = request.tool ? context.toolInputByCallId.get(request.tool.callID) : undefined;
-      const decided = yield* threadSetup.decidePermission(request, call);
-      yield* runOpenCodeSdk("permission.reply", (signal) =>
-        context.client.permission.reply(
-          {
-            requestID: request.id,
-            reply: decided.reply,
-            ...(decided.message === undefined ? {} : { message: decided.message }),
-          },
-          { signal },
-        ),
-      ).pipe(Effect.timeout("10 seconds"), Effect.ignore);
-    });
-
-    const emitPendingOpenCodeRequest = Effect.fn("emitPendingOpenCodeRequest")(function* (
-      context: OpenCodeSessionContext,
-      event: OpenCodeAskedRequestEvent,
+      form: FormInfo,
       raw: unknown,
     ) {
-      if (context.resolvedRequestIds.has(event.properties.id)) {
-        return;
-      }
-      if (context.activeTurnId === undefined && context.reconcileIdleStatus) {
-        context.resolvedRequestIds.add(event.properties.id);
-        return;
-      }
-      if (event.type === "permission.asked") {
-        const request = event.properties;
-        if (context.pendingPermissions.has(request.id)) {
-          return;
+      if (context.pendingForms.has(form.id)) return;
+      const turn = context.activeTurn;
+      const mapped = openCodeFormQuestions(form);
+      if ("unsupported" in mapped) {
+        // Cancelling fails the asking execution: the turn ends failed, saying why.
+        if (turn !== undefined) {
+          turn.failure = {
+            message: `OpenCode asked for ${mapped.unsupported}, which Mate can't show. The question was declined.`,
+            usageLimited: false,
+          };
         }
-        const threadSetup = context.threadSetup;
-        if (threadSetup) {
-          context.resolvedRequestIds.add(request.id);
-          context.autoRepliedRequestIds.add(request.id);
-          yield* replyFromThreadGate(context, threadSetup, request).pipe(
-            Effect.forkIn(context.sessionScope),
-          );
-          return;
-        }
-        if (context.session.runtimeMode === "full-access") {
-          // Reply outside the event pump so a slow HTTP response cannot hide
-          // progress, terminal replies, or the acknowledgment for Stop.
-          context.resolvedRequestIds.add(request.id);
-          context.autoRepliedRequestIds.add(request.id);
-          yield* autoReplyFullAccess(context, request, raw).pipe(
-            Effect.forkIn(context.sessionScope),
-          );
-          return;
-        }
-        yield* openPermissionRequest(context, request, raw);
+        yield* request("form.cancel", (signal) =>
+          context.client.session.form.cancel(
+            { sessionID: form.sessionID, formID: form.id },
+            { signal },
+          ),
+        ).pipe(Effect.ignore({ log: true }), Effect.forkIn(context.sessionScope));
         return;
       }
-
-      const request = event.properties;
-      if (context.pendingQuestions.has(request.id)) {
-        return;
-      }
-      const base = yield* buildEventBase({
-        threadId: context.session.threadId,
-        turnId: context.activeTurnId,
-        requestId: request.id,
-        raw,
-      });
-      const stopped = yield* Ref.get(context.stopped);
-      if (stopped || context.resolvedRequestIds.has(request.id)) {
-        return;
-      }
-      context.pendingQuestions.set(request.id, request);
-      emitUnsafe({
-        ...base,
+      context.pendingForms.set(form.id, form);
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId: context.session.threadId,
+          turnId: turn?.turnId,
+          requestId: form.id,
+          raw,
+        })),
         type: "user-input.requested",
-        payload: { questions: normalizeQuestionRequest(request) },
+        payload: { questions: mapped.questions },
       });
     });
 
-    const resolvePendingOpenCodeRequest = Effect.fn("resolvePendingOpenCodeRequest")(function* (
+    const emitTextDelta = Effect.fn("emitTextDelta")(function* (
       context: OpenCodeSessionContext,
-      requestId: string,
+      turn: OpenCodeTurn,
+      itemId: string,
+      streamKind: "assistant_text" | "reasoning_text",
+      delta: string,
+      createdAt: string | undefined,
+      raw: unknown,
     ) {
-      context.resolvedRequestIds.add(requestId);
-      const retry = context.requestRelationRetries.get(requestId);
-      context.requestRelationRetries.delete(requestId);
-      if (retry?.fiber) {
-        yield* Fiber.interrupt(retry.fiber);
-      }
+      if (delta.length === 0) return;
+      context.streamedText.set(itemId, (context.streamedText.get(itemId) ?? "") + delta);
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId: context.session.threadId,
+          turnId: turn.turnId,
+          itemId,
+          createdAt,
+          raw,
+        })),
+        type: "content.delta",
+        payload: { streamKind, delta },
+      });
     });
 
-    const emitTerminalOpenCodeRequest = Effect.fn("emitTerminalOpenCodeRequest")(function* (
+    /** A text's end: what its deltas left unsaid, then the message whole. */
+    const endText = Effect.fn("endText")(function* (
       context: OpenCodeSessionContext,
-      event: OpenCodeTerminalRequestEvent,
-      raw: unknown = event,
+      turn: OpenCodeTurn,
+      itemId: string,
+      streamKind: "assistant_text" | "reasoning_text",
+      text: string,
+      createdAt: string | undefined,
+      raw: unknown,
     ) {
-      const requestId = event.properties.requestID;
-      if (context.emittedTerminalRequestIds.has(requestId)) {
-        return;
+      const streamed = context.streamedText.get(itemId) ?? "";
+      if (text.startsWith(streamed)) {
+        yield* emitTextDelta(
+          context,
+          turn,
+          itemId,
+          streamKind,
+          text.slice(streamed.length),
+          createdAt,
+          raw,
+        );
       }
-      if (context.autoRepliedRequestIds.delete(requestId)) {
-        context.emittedTerminalRequestIds.add(requestId);
-        return;
-      }
-      const base = yield* buildEventBase({
-        threadId: context.session.threadId,
-        turnId: context.activeTurnId,
-        requestId,
-        raw,
+      context.streamedText.delete(itemId);
+      if (streamKind !== "assistant_text") return;
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId: context.session.threadId,
+          turnId: turn.turnId,
+          itemId,
+          createdAt,
+          raw,
+        })),
+        type: "item.completed",
+        payload: {
+          itemType: "assistant_message",
+          status: "completed",
+          title: "Assistant message",
+          ...(text.length > 0 ? { detail: text } : {}),
+        },
       });
-      if (context.emittedTerminalRequestIds.has(requestId)) return;
-      context.emittedTerminalRequestIds.add(requestId);
-      if (event.type === "permission.replied") {
-        const request = context.pendingPermissions.get(requestId);
-        context.pendingPermissions.delete(requestId);
-        emitUnsafe({
-          ...base,
-          type: "request.resolved",
-          payload: {
-            requestType: request ? mapPermissionToRequestType(request.permission) : "unknown",
-            decision: mapPermissionDecision(event.properties.reply),
+    });
+
+    const emitToolItem = Effect.fn("emitToolItem")(function* (
+      context: OpenCodeSessionContext,
+      turn: OpenCodeTurn,
+      callId: string,
+      call: OpenCodeToolCall,
+      state:
+        | { readonly status: "pending" | "running" }
+        | {
+            readonly status: "completed";
+            readonly output: string;
+            readonly attachments: ReadonlyArray<unknown>;
+          }
+        | { readonly status: "error"; readonly error: string },
+      createdAt: string | undefined,
+      raw: unknown,
+    ) {
+      const itemType = toToolLifecycleItemType(call.name);
+      const command = trimText(call.input.command);
+      const detail =
+        state.status === "completed"
+          ? trimText(state.output)
+          : state.status === "error"
+            ? trimText(state.error)
+            : undefined;
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId: context.session.threadId,
+          turnId: turn.turnId,
+          itemId: callId,
+          createdAt,
+          raw,
+        })),
+        type:
+          state.status === "pending"
+            ? "item.started"
+            : state.status === "running"
+              ? "item.updated"
+              : "item.completed",
+        payload: {
+          itemType,
+          status:
+            state.status === "completed"
+              ? "completed"
+              : state.status === "error"
+                ? "failed"
+                : "inProgress",
+          title: call.name,
+          ...(detail ? { detail } : {}),
+          // The calls of one assistant message are one batch.
+          ...(state.status === "pending" ? { responseId: call.messageId } : {}),
+          data: {
+            tool: call.name,
+            state: { ...state, input: call.input },
+            ...(command !== undefined ? { command } : {}),
+            ...(itemType === "file_change" ? { input: call.input } : {}),
+            ...(state.status === "completed" &&
+            (itemType === "command_execution" || itemType === "mcp_tool_call")
+              ? { result: state.output }
+              : {}),
           },
-        });
-        return;
-      }
-
-      const request = context.pendingQuestions.get(requestId);
-      context.pendingQuestions.delete(requestId);
-      const answers =
-        event.type === "question.replied" && request
-          ? Object.fromEntries(
-              request.questions.map((question, index) => [
-                openCodeQuestionId(index, question),
-                event.properties.answers[index]?.join(", ") ?? "",
-              ]),
-            )
-          : {};
-      emitUnsafe({
-        ...base,
-        type: "user-input.resolved",
-        payload: { answers },
+        },
       });
     });
 
-    const closePendingOpenCodeRequests = Effect.fn("closePendingOpenCodeRequests")(function* (
+    const emitPlan = Effect.fn("emitPlan")(function* (
       context: OpenCodeSessionContext,
-      permissions: ReadonlyArray<PermissionRequest>,
-      questions: ReadonlyArray<QuestionRequest>,
+      turn: OpenCodeTurn,
+      metadata: unknown,
       raw: unknown,
     ) {
-      for (const request of permissions) {
-        if (!context.pendingPermissions.has(request.id)) continue;
-        yield* resolvePendingOpenCodeRequest(context, request.id);
-        const base = yield* buildEventBase({
+      const plan = todoPlan(metadata);
+      if (plan === undefined) return;
+      yield* emit({
+        ...(yield* buildEventBase({
           threadId: context.session.threadId,
-          turnId: context.activeTurnId,
-          requestId: request.id,
+          turnId: turn.turnId,
           raw,
-        });
-        if (context.emittedTerminalRequestIds.has(request.id)) continue;
-        context.pendingPermissions.delete(request.id);
-        context.emittedTerminalRequestIds.add(request.id);
-        emitUnsafe({
-          ...base,
-          type: "request.resolved",
-          payload: { requestType: mapPermissionToRequestType(request.permission) },
-        });
-      }
-      for (const request of questions) {
-        if (!context.pendingQuestions.has(request.id)) continue;
-        yield* resolvePendingOpenCodeRequest(context, request.id);
-        const base = yield* buildEventBase({
-          threadId: context.session.threadId,
-          turnId: context.activeTurnId,
-          requestId: request.id,
-          raw,
-        });
-        if (context.emittedTerminalRequestIds.has(request.id)) continue;
-        context.pendingQuestions.delete(request.id);
-        context.emittedTerminalRequestIds.add(request.id);
-        emitUnsafe({ ...base, type: "user-input.resolved", payload: { answers: {} } });
-      }
+        })),
+        type: "turn.plan.updated",
+        payload: { plan },
+      });
     });
 
-    const clearPendingOpenCodeRequests = Effect.fn("clearPendingOpenCodeRequests")(function* (
+    /** The events of the thread's own session, run or not. */
+    const handleSessionEvent = Effect.fn("handleSessionEvent")(function* (
       context: OpenCodeSessionContext,
-      raw: unknown,
+      turn: OpenCodeTurn | undefined,
+      event: OpenCodeEvent,
     ) {
-      context.pendingRequestRecovery = undefined;
-      for (const requestId of context.requestRelationRetries.keys()) {
-        yield* resolvePendingOpenCodeRequest(context, requestId);
-      }
-      for (const requestId of context.autoRepliedRequestIds) {
-        context.emittedTerminalRequestIds.add(requestId);
-      }
-      context.autoRepliedRequestIds.clear();
-      yield* closePendingOpenCodeRequests(
-        context,
-        [...context.pendingPermissions.values()],
-        [...context.pendingQuestions.values()],
-        raw,
-      );
-    });
-
-    const scheduleRequestRelationRetry = Effect.fn("scheduleRequestRelationRetry")(function* (
-      context: OpenCodeSessionContext,
-      event: OpenCodeRoutedRequestEvent,
-      raw: unknown = event,
-    ) {
-      const isAskedEvent = event.type === "permission.asked" || event.type === "question.asked";
-      const requestId = isAskedEvent ? event.properties.id : event.properties.requestID;
-      if (context.requestRelationRetries.has(requestId)) {
-        return;
-      }
-      if (isAskedEvent && context.resolvedRequestIds.has(requestId)) {
-        return;
-      }
-      const retry: OpenCodeRequestRelationRetry = { warned: false };
-      context.requestRelationRetries.set(requestId, retry);
-      const run = Effect.gen(function* () {
-        let retryCount = 0;
-        while (context.requestRelationRetries.get(requestId) === retry) {
-          const relation = yield* isRelatedOpenCodeSession(
-            context,
-            event.properties.sessionID,
-          ).pipe(
-            Effect.match({
-              onFailure: (cause) => ({ type: "unknown" as const, cause }),
-              onSuccess: (related) => ({ type: "known" as const, related }),
-            }),
-          );
-          if (context.requestRelationRetries.get(requestId) !== retry) {
-            return;
-          }
-          if (relation.type === "known") {
-            context.requestRelationRetries.delete(requestId);
-            if (relation.related) {
-              if (isAskedEvent) {
-                yield* emitPendingOpenCodeRequest(context, event, raw);
-              } else {
-                yield* emitTerminalOpenCodeRequest(context, event);
-              }
-            }
-            return;
-          }
-          if (!retry.warned) {
-            retry.warned = true;
-            yield* emit({
-              ...(yield* buildEventBase({
-                threadId: context.session.threadId,
-                requestId,
-              })),
-              type: "runtime.warning",
-              payload: {
-                message: "OpenCode request routing is waiting for session ancestry.",
-                detail: openCodeRuntimeErrorDetail(relation.cause),
-              },
-            });
-          }
-          const delayMs = Math.min(250 * 2 ** retryCount, 5_000);
-          retryCount += 1;
-          if (!isAskedEvent && retryCount >= 5) {
-            return;
-          }
-          yield* Effect.sleep(`${delayMs} millis`);
-        }
-      }).pipe(
-        Effect.ignoreCause,
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (context.requestRelationRetries.get(requestId) === retry) {
-              context.requestRelationRetries.delete(requestId);
-            }
-          }),
-        ),
-      );
-      retry.fiber = yield* run.pipe(Effect.forkIn(context.sessionScope));
-    });
-
-    const schedulePendingRequestRecovery = Effect.fn("schedulePendingRequestRecovery")(function* (
-      context: OpenCodeSessionContext,
-    ) {
-      if (context.pendingRequestRecovery) {
-        context.pendingRequestRecovery.rerun = true;
-        return;
-      }
-      const recovery: OpenCodePendingRequestRecovery = { warned: false, rerun: false };
-      context.pendingRequestRecovery = recovery;
-      const run = Effect.gen(function* () {
-        let retryCount = 0;
-        while (context.pendingRequestRecovery === recovery) {
-          // Only requests pending before the snapshot can be closed by it.
-          const priorPermissions = [...context.pendingPermissions.values()];
-          const priorQuestions = [...context.pendingQuestions.values()];
-          const responses = yield* Effect.all(
-            {
-              permissions: runOpenCodeSdk("permission.list", (signal) =>
-                context.client.permission.list(undefined, { signal }),
-              ),
-              questions: runOpenCodeSdk("question.list", (signal) =>
-                context.client.question.list(undefined, { signal }),
-              ),
-            },
-            { concurrency: 2 },
-          ).pipe(
-            Effect.timeout("10 seconds"),
-            Effect.match({
-              onFailure: (cause) => ({ type: "failure" as const, cause }),
-              onSuccess: (value) => ({ type: "success" as const, value }),
-            }),
-          );
-          if (context.pendingRequestRecovery !== recovery) {
-            return;
-          }
-          if (responses.type === "failure") {
-            if (!recovery.warned) {
-              recovery.warned = true;
-              yield* emit({
-                ...(yield* buildEventBase({ threadId: context.session.threadId })),
-                type: "runtime.warning",
-                payload: {
-                  message: "OpenCode pending request recovery failed and will retry.",
-                  detail: openCodeRuntimeErrorDetail(responses.cause),
-                },
-              });
-            }
-            const delayMs = Math.min(250 * 2 ** retryCount, 5_000);
-            retryCount += 1;
-            yield* Effect.sleep(`${delayMs} millis`);
-            continue;
-          }
-          const permissions = responses.value.permissions.data;
-          const questions = responses.value.questions.data;
-          if (permissions === undefined || questions === undefined) {
-            if (!recovery.warned) {
-              recovery.warned = true;
-              yield* emit({
-                ...(yield* buildEventBase({ threadId: context.session.threadId })),
-                type: "runtime.warning",
-                payload: {
-                  message: "OpenCode pending request recovery returned no data and will retry.",
-                },
-              });
-            }
-            const delayMs = Math.min(250 * 2 ** retryCount, 5_000);
-            retryCount += 1;
-            yield* Effect.sleep(`${delayMs} millis`);
-            continue;
-          }
-          const permissionIds = new Set(permissions.map((request) => request.id));
-          const questionIds = new Set(questions.map((request) => request.id));
-          yield* closePendingOpenCodeRequests(
-            context,
-            priorPermissions.filter((request) => !permissionIds.has(request.id)),
-            priorQuestions.filter((request) => !questionIds.has(request.id)),
-            { type: "pending-requests.recovered" },
-          );
-          yield* Effect.forEach(
-            permissions,
-            (request) =>
-              scheduleRequestRelationRetry(
-                context,
-                { id: `recovered:${request.id}`, type: "permission.asked", properties: request },
-                { type: "permission.asked", properties: request, recovered: true },
-              ),
-            { discard: true },
-          );
-          yield* Effect.forEach(
-            questions,
-            (request) =>
-              scheduleRequestRelationRetry(
-                context,
-                { id: `recovered:${request.id}`, type: "question.asked", properties: request },
-                { type: "question.asked", properties: request, recovered: true },
-              ),
-            { discard: true },
-          );
-          if (recovery.rerun) {
-            recovery.rerun = false;
-            recovery.warned = false;
-            continue;
-          }
-          context.pendingRequestRecovery = undefined;
+      switch (event.type) {
+        case "session.renamed": {
+          const title = trimText(event.data.title);
+          if (title === undefined) return;
+          yield* emit({
+            ...(yield* buildEventBase({ threadId: context.session.threadId, raw: event })),
+            type: "thread.metadata.updated",
+            payload: { name: title, metadata: { sessionID: context.openCodeSessionId } },
+          });
           return;
         }
-      }).pipe(
-        Effect.ignoreCause,
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (context.pendingRequestRecovery === recovery) {
-              context.pendingRequestRecovery = undefined;
-            }
-          }),
-        ),
-      );
-      yield* run.pipe(Effect.forkIn(context.sessionScope));
-    });
-
-    const handleSubscribedEvent = Effect.fn("handleSubscribedEvent")(function* (
-      context: OpenCodeSessionContext,
-      event: OpenCodeSubscribedEvent,
-    ) {
-      if (event.type === "server.connected") {
-        if (
-          (yield* Ref.get(context.stopped)) ||
-          sessions.get(context.session.threadId) !== context
-        ) {
-          return;
-        }
-        const isFirstConnection = !(yield* Deferred.isDone(context.firstConnection));
-        if (isFirstConnection) {
-          const updatedAt = yield* nowIso;
-          if (
-            (yield* Ref.get(context.stopped)) ||
-            sessions.get(context.session.threadId) !== context
-          ) {
-            return;
-          }
-          applyProviderSessionUpdate(context, { status: "ready" }, undefined, updatedAt);
-          if (!(yield* Deferred.succeed(context.firstConnection, undefined))) {
-            return;
-          }
-        }
-        yield* schedulePendingRequestRecovery(context);
-        if (!isFirstConnection) {
-          yield* schedulePromptAdmissionRecovery(context, event);
-          if (context.activeTurnId !== undefined && context.promptAdmission === undefined) {
-            yield* scheduleIdleReconciliation(context, context.activeTurnId, event);
-          }
-        }
-        return;
-      }
-      const terminalRequestId =
-        event.type === "permission.replied" ||
-        event.type === "question.replied" ||
-        event.type === "question.rejected"
-          ? event.properties.requestID
-          : undefined;
-      if (terminalRequestId !== undefined) {
-        yield* resolvePendingOpenCodeRequest(context, terminalRequestId);
-      }
-      if (event.type === "session.created" || event.type === "session.updated") {
-        const session = event.properties.info;
-        if (session.parentID && context.relatedSessionIds.has(session.parentID)) {
-          context.relatedSessionIds.add(session.id);
-        }
-      } else if (event.type === "session.deleted") {
-        context.relatedSessionIds.delete(event.properties.info.id);
-      }
-
-      const payloadSessionId = openCodeEventSessionId(event);
-      const isParentEvent = payloadSessionId === context.openCodeSessionId;
-      let isKnownPendingTerminalEvent = false;
-      if (
-        payloadSessionId !== undefined &&
-        !context.relatedSessionIds.has(payloadSessionId) &&
-        isOpenCodeChildRequestEvent(event)
-      ) {
-        if (event.type === "permission.asked") {
-          yield* scheduleRequestRelationRetry(context, event);
-        } else if (event.type === "question.asked") {
-          yield* scheduleRequestRelationRetry(context, event);
-        } else if (
-          event.type === "permission.replied" ||
-          event.type === "question.replied" ||
-          event.type === "question.rejected"
-        ) {
-          const requestId = event.properties.requestID;
-          isKnownPendingTerminalEvent =
-            context.pendingPermissions.has(requestId) || context.pendingQuestions.has(requestId);
-          if (!isKnownPendingTerminalEvent) {
-            yield* scheduleRequestRelationRetry(context, event);
-            return;
-          }
-        }
-      }
-      const isChildRequestEvent =
-        payloadSessionId !== undefined &&
-        isOpenCodeChildRequestEvent(event) &&
-        (context.relatedSessionIds.has(payloadSessionId) || isKnownPendingTerminalEvent);
-      // Every step of the session and its subagents is billed, shown or suppressed.
-      if (payloadSessionId !== undefined && context.relatedSessionIds.has(payloadSessionId)) {
-        context.turnUsage.observe(event);
-        // The turn's cost so far, told as its steps move it: one turn can be a whole task run.
-        const runningCost = context.activeTurnId ? context.turnUsage.running() : undefined;
-        if (context.activeTurnId && runningCost) {
+        case "session.compaction.ended":
           yield* emit({
             ...(yield* buildEventBase({
               threadId: context.session.threadId,
-              turnId: context.activeTurnId,
+              turnId: turn?.turnId,
               raw: event,
             })),
-            type: "turn.usage.updated",
+            type: "thread.state.changed",
+            payload: { state: "compacted" },
+          });
+          return;
+        case "session.compaction.failed":
+        case "session.retry.scheduled":
+          yield* emit({
+            ...(yield* buildEventBase({
+              threadId: context.session.threadId,
+              turnId: turn?.turnId,
+              raw: event,
+            })),
+            type: "runtime.warning",
             payload: {
-              nativeThreadId: context.openCodeSessionId,
-              nativeTurnId: context.activeTurnId,
-              nativeCost: runningCost,
+              message:
+                event.type === "session.retry.scheduled"
+                  ? `OpenCode retry ${event.data.attempt}: ${event.data.error.message}`
+                  : `OpenCode could not compact the conversation: ${event.data.error.message}`,
+              detail: event.data.error,
             },
           });
+          return;
+        case "session.usage.updated":
+          context.sessionCost = event.data.cost;
+          return;
+      }
+    });
+
+    /** The events of the turn's run, in the thread's own session. */
+    const handleTurnEvent = Effect.fn("handleTurnEvent")(function* (
+      context: OpenCodeSessionContext,
+      turn: OpenCodeTurn,
+      event: OpenCodeEvent,
+    ) {
+      const createdAt = "created" in event ? isoFromEpochMs(event.created) : undefined;
+      switch (event.type) {
+        case "session.inbox.enqueued":
+          // The command just sent is the item that is none of the turn's prompts.
+          if (turn.commandPending && !turn.undelivered.has(event.data.inboxID)) {
+            turn.commandPending = false;
+            turn.undelivered.add(event.data.inboxID);
+          }
+          return;
+        case "session.inbox.delivered":
+        case "session.inbox.cancelled":
+          turn.undelivered.delete(event.data.inboxID);
+          return yield* settleTurn(context, turn, event);
+        case "session.execution.started":
+          turn.running = true;
+          turn.failure = undefined;
+          turn.stoppedBy = undefined;
+          return;
+        case "session.execution.succeeded":
+          turn.running = false;
+          return yield* settleTurn(context, turn, event);
+        case "session.execution.failed": {
+          turn.running = false;
+          const failure = openCodeExecutionFailure(event.data.error, context.session.model);
+          turn.failure = failure;
+          yield* emit({
+            ...(yield* buildEventBase({
+              threadId: context.session.threadId,
+              turnId: turn.turnId,
+              raw: event,
+            })),
+            type: "runtime.error",
+            payload: {
+              message: failure.message,
+              class: failure.usageLimited ? "usage_limit" : "provider_error",
+              detail: event.data.error,
+            },
+          });
+          return yield* settleTurn(context, turn, event);
+        }
+        case "session.execution.interrupted":
+          turn.running = false;
+          if (!turn.interruptRequested) turn.stoppedBy = event.data.reason;
+          return yield* settleTurn(context, turn, event);
+        case "session.step.started":
+          context.contextWindow = context.models.get(
+            `${event.data.model.providerID}/${event.data.model.id}`,
+          )?.limit.context;
+          return;
+        case "session.step.ended": {
+          // Each step of the thread's own session leaves its context this full.
+          const usage = openCodeContextUsage(event.data.tokens, context.contextWindow);
+          if (usage === undefined) return;
+          yield* emit({
+            ...(yield* buildEventBase({
+              threadId: context.session.threadId,
+              turnId: turn.turnId,
+              raw: event,
+            })),
+            type: "thread.token-usage.updated",
+            payload: { usage },
+          });
+          return;
+        }
+        case "session.text.delta":
+        case "session.reasoning.delta":
+          return yield* emitTextDelta(
+            context,
+            turn,
+            `${event.data.assistantMessageID}:${event.type === "session.text.delta" ? "text" : "reasoning"}:${event.data.ordinal}`,
+            event.type === "session.text.delta" ? "assistant_text" : "reasoning_text",
+            event.data.delta,
+            createdAt,
+            event,
+          );
+        case "session.text.ended":
+        case "session.reasoning.ended":
+          return yield* endText(
+            context,
+            turn,
+            `${event.data.assistantMessageID}:${event.type === "session.text.ended" ? "text" : "reasoning"}:${event.data.ordinal}`,
+            event.type === "session.text.ended" ? "assistant_text" : "reasoning_text",
+            event.data.text,
+            createdAt,
+            event,
+          );
+        case "session.tool.input.started": {
+          const call: OpenCodeToolCall = {
+            name: event.data.name,
+            messageId: event.data.assistantMessageID,
+            input: {},
+          };
+          context.tools.set(event.data.id, call);
+          return yield* emitToolItem(
+            context,
+            turn,
+            event.data.id,
+            call,
+            { status: "pending" },
+            createdAt,
+            event,
+          );
+        }
+        case "session.tool.called": {
+          const call = context.tools.get(event.data.id);
+          if (call === undefined) return;
+          call.input = isRecord(event.data.input) ? event.data.input : {};
+          return yield* emitToolItem(
+            context,
+            turn,
+            event.data.id,
+            call,
+            { status: "running" },
+            createdAt,
+            event,
+          );
+        }
+        case "session.tool.progress": {
+          const call = context.tools.get(event.data.id);
+          if (call?.name === "todowrite")
+            yield* emitPlan(context, turn, event.data.metadata, event);
+          return;
+        }
+        case "session.tool.success": {
+          const call = context.tools.get(event.data.id);
+          if (call === undefined) return;
+          context.tools.delete(event.data.id);
+          if (call.name === "todowrite") yield* emitPlan(context, turn, event.data.metadata, event);
+          return yield* emitToolItem(
+            context,
+            turn,
+            event.data.id,
+            call,
+            {
+              status: "completed",
+              output: toolOutput(event.data.content),
+              attachments: toolAttachments(event.data.content),
+            },
+            createdAt,
+            event,
+          );
+        }
+        case "session.tool.failed": {
+          const call = context.tools.get(event.data.id);
+          if (call === undefined) return;
+          context.tools.delete(event.data.id);
+          return yield* emitToolItem(
+            context,
+            turn,
+            event.data.id,
+            call,
+            { status: "error", error: event.data.error.message },
+            createdAt,
+            event,
+          );
         }
       }
-      if (!isParentEvent && !isChildRequestEvent) {
+    });
+
+    const handleEvent = Effect.fn("handleEvent")(function* (
+      context: OpenCodeSessionContext,
+      event: OpenCodeEvent,
+    ) {
+      if (event.type === "server.connected") {
+        yield* Deferred.succeed(context.firstConnection, undefined);
         return;
       }
-
-      const turnId = context.activeTurnId;
+      if (event.type === "session.created") {
+        // A subagent's session: its asks and its steps are the thread's.
+        const parent = event.data.parentID;
+        if (parent !== undefined && context.relatedSessionIds.has(parent)) {
+          context.relatedSessionIds.add(event.data.sessionID);
+        }
+        return;
+      }
+      if (event.type === "model.updated") {
+        context.models.clear();
+        return;
+      }
+      if (event.type === "agent.updated") {
+        context.planPaths = undefined;
+        return;
+      }
+      const sessionId = openCodeEventSessionId(event);
+      if (sessionId === undefined || !context.relatedSessionIds.has(sessionId)) return;
+      const own = sessionId === context.openCodeSessionId;
+      const turn = context.activeTurn;
       yield* writeNativeEventBestEffort(context.session.threadId, {
         observedAt: yield* nowIso,
         event: {
@@ -2381,512 +1381,101 @@ export function makeOpenCodeAdapter(
           threadId: context.session.threadId,
           providerThreadId: context.openCodeSessionId,
           type: event.type,
-          ...(turnId ? { turnId } : {}),
-          ...(!isParentEvent && payloadSessionId ? { childSessionId: payloadSessionId } : {}),
+          ...(turn ? { turnId: turn.turnId } : {}),
+          ...(own ? {} : { childSessionId: sessionId }),
           payload: event,
         },
       });
 
-      const suppressInterruptedParentOutput =
-        isParentEvent &&
-        ((context.activeTurnId === undefined &&
-          (context.interruptedTurnId !== undefined || context.reconcileIdleStatus)) ||
-          context.awaitingBusyAfterInterruption) &&
-        (event.type === "message.part.delta" ||
-          event.type === "message.part.updated" ||
-          event.type === "todo.updated" ||
-          (event.type === "message.updated" && event.properties.info.role === "assistant"));
-      if (suppressInterruptedParentOutput) {
-        return;
+      if (turn !== undefined) {
+        // Every step of the session and its subagents is billed; the turn's cost so far is told
+        // as its steps move it: one turn can be a whole task run.
+        context.turnUsage.observe(event);
+        const runningCost = context.turnUsage.running();
+        if (runningCost) {
+          yield* emit({
+            ...(yield* buildEventBase({
+              threadId: context.session.threadId,
+              turnId: turn.turnId,
+              raw: event,
+            })),
+            type: "turn.usage.updated",
+            payload: {
+              nativeThreadId: context.openCodeSessionId,
+              nativeTurnId: turn.turnId,
+              nativeCost: runningCost,
+            },
+          });
+        }
       }
 
       switch (event.type) {
-        case "session.updated": {
-          const title = openCodeEventSessionTitle(event);
-          if (title) {
-            yield* emit({
-              ...(yield* buildEventBase({
-                threadId: context.session.threadId,
-                raw: event,
-              })),
-              type: "thread.metadata.updated",
-              payload: {
-                name: title,
-                metadata: {
-                  sessionID: context.openCodeSessionId,
-                },
-              },
-            });
-          }
-          break;
-        }
-        case "session.compacted": {
-          yield* emit({
-            ...(yield* buildEventBase({
-              threadId: context.session.threadId,
-              turnId,
-              raw: event,
-            })),
-            type: "thread.state.changed",
-            payload: {
-              state: "compacted",
-              detail: event,
-            },
-          });
-          break;
-        }
-
-        case "message.updated": {
-          const promptAdmission = context.promptAdmission;
-          if (
-            event.properties.info.role === "user" &&
-            promptAdmission?.messageId === event.properties.info.id
-          ) {
-            promptAdmission.messageObserved = true;
-            yield* Deferred.succeed(promptAdmission.messageReceipt, undefined);
-            if (promptAdmission.accepted) {
-              const idle = promptAdmission.idleDuringAdmission;
-              context.awaitingBusyAfterInterruption = false;
-              context.promptAdmission = undefined;
-              if (promptAdmission.recoveryFiber) {
-                yield* Fiber.interrupt(promptAdmission.recoveryFiber);
-              }
-              if (idle) {
-                yield* scheduleIdleReconciliation(context, idle.turnId, idle.raw);
-              }
-            }
-          }
-          context.messageRoleById.set(event.properties.info.id, event.properties.info.role);
-          if (
-            event.properties.info.role === "assistant" &&
-            typeof event.properties.info.cost === "number"
-          ) {
-            context.costByMessageId.set(event.properties.info.id, event.properties.info.cost);
-          }
-          if (event.properties.info.role === "user") {
-            context.textPartsByMessageId.delete(event.properties.info.id);
-          }
-          if (event.properties.info.role === "assistant") {
-            for (const part of context.textPartsByMessageId
-              .get(event.properties.info.id)
-              ?.values() ?? []) {
-              yield* emitAssistantTextDelta(context, part, turnId, event);
-            }
-          }
-          break;
-        }
-
-        case "message.removed": {
-          context.messageRoleById.delete(event.properties.messageID);
-          context.textPartsByMessageId.delete(event.properties.messageID);
-          break;
-        }
-
-        case "message.part.removed": {
-          const parts = context.textPartsByMessageId.get(event.properties.messageID);
-          parts?.delete(event.properties.partID);
-          if (parts?.size === 0) {
-            context.textPartsByMessageId.delete(event.properties.messageID);
-          }
-          break;
-        }
-
-        case "message.part.delta": {
-          const existingPart = context.textPartsByMessageId
-            .get(event.properties.messageID)
-            ?.get(event.properties.partID);
-          if (existingPart?.text === undefined || event.properties.field !== "text") {
-            break;
-          }
-          const role = messageRoleForPart(context, existingPart);
-          if (role !== "assistant") {
-            break;
-          }
-          const streamKind = resolveTextStreamKind(existingPart);
-          const delta = event.properties.delta;
-          if (delta.length === 0) {
-            break;
-          }
-          const previousText = existingPart.emittedText ?? existingPart.text;
-          const { nextText, deltaToEmit } = appendOpenCodeAssistantTextDelta(previousText, delta);
-          if (deltaToEmit.length === 0) {
-            break;
-          }
-          existingPart.emittedText = nextText;
-          existingPart.text = nextText;
-          yield* emit({
-            ...(yield* buildEventBase({
-              threadId: context.session.threadId,
-              turnId,
-              itemId: event.properties.partID,
-              raw: event,
-            })),
-            type: "content.delta",
-            payload: {
-              streamKind,
-              delta: deltaToEmit,
-            },
-          });
-          break;
-        }
-
-        case "message.part.updated": {
-          const part = event.properties.part;
-          const messageRole = messageRoleForPart(context, part);
-
-          // Each step of the thread's own session leaves its context this full.
-          const contextUsage =
-            part.type === "step-finish"
-              ? openCodeContextUsage(part.tokens, context.contextWindow)
-              : undefined;
-          if (contextUsage) {
-            yield* emit({
-              ...(yield* buildEventBase({
-                threadId: context.session.threadId,
-                turnId,
-                raw: event,
-              })),
-              type: "thread.token-usage.updated",
-              payload: { usage: contextUsage },
-            });
-          }
-
-          if ((part.type === "text" || part.type === "reasoning") && messageRole !== "user") {
-            const state = retainOpenCodeTextPart(context, part);
-            if (messageRole === "assistant") {
-              yield* emitAssistantTextDelta(context, state, turnId, event);
-            }
-          } else {
-            const previous = context.textPartsByMessageId.get(part.messageID)?.get(part.id);
-            if (previous) {
-              // A non-text PATCH removes the current snapshot. Keep emitted text
-              // so a later text PATCH still emits only the changed suffix.
-              previous.text = undefined;
-            }
-          }
-
-          if (part.type === "tool") {
-            if (context.threadSetup) {
-              context.toolInputByCallId.set(part.callID, {
-                tool: part.tool,
-                input: part.state.input,
-              });
-            }
-            const itemType = toToolLifecycleItemType(part.tool);
-            const title =
-              part.state.status === "running" || part.state.status === "completed"
-                ? (part.state.title ?? part.tool)
-                : part.tool;
-            const detail = detailFromToolPart(part);
-            const payload = {
-              itemType,
-              ...(part.state.status === "error"
-                ? { status: "failed" as const }
-                : part.state.status === "completed"
-                  ? { status: "completed" as const }
-                  : { status: "inProgress" as const }),
-              ...(title ? { title } : {}),
-              ...(detail ? { detail } : {}),
-              // The calls of one assistant message are one batch (liveBatch).
-              ...(part.state.status === "pending" ? { responseId: part.messageID } : {}),
-              data: {
-                tool: part.tool,
-                state: part.state,
-                ...(typeof part.state.input.command === "string"
-                  ? { command: part.state.input.command }
-                  : {}),
-                ...(itemType === "file_change" ? { input: part.state.input } : {}),
-                ...(part.state.status === "completed" &&
-                (itemType === "command_execution" || itemType === "mcp_tool_call")
-                  ? { result: part.state.output }
-                  : {}),
-              },
-            };
-            const runtimeEvent: ProviderRuntimeEvent = {
-              ...(yield* buildEventBase({
-                threadId: context.session.threadId,
-                turnId,
-                itemId: part.callID,
-                createdAt: toolStateCreatedAt(part),
-                raw: event,
-              })),
-              type:
-                part.state.status === "pending"
-                  ? "item.started"
-                  : part.state.status === "completed" || part.state.status === "error"
-                    ? "item.completed"
-                    : "item.updated",
-              payload,
-            };
-            yield* emit(runtimeEvent);
-          }
-          break;
-        }
-
-        case "permission.asked": {
-          yield* emitPendingOpenCodeRequest(context, event, event);
-          break;
-        }
-
+        case "permission.asked":
+          return yield* onPermissionAsked(context, event.data, event);
         case "permission.replied": {
-          yield* emitTerminalOpenCodeRequest(context, event);
-          break;
-        }
-
-        case "question.asked": {
-          yield* emitPendingOpenCodeRequest(context, event, event);
-          break;
-        }
-
-        case "question.replied": {
-          yield* emitTerminalOpenCodeRequest(context, event);
-          break;
-        }
-
-        case "question.rejected": {
-          yield* emitTerminalOpenCodeRequest(context, event);
-          break;
-        }
-
-        case "todo.updated": {
-          if (turnId === undefined) break;
-          const base = yield* buildEventBase({
-            threadId: context.session.threadId,
-            turnId,
-            raw: event,
-          });
-          // Session-wide task updates must not reopen progress after a turn ends.
-          if (context.activeTurnId !== turnId) break;
-          emitUnsafe({
-            ...base,
-            type: "turn.plan.updated",
-            payload: {
-              plan: event.properties.todos
-                .filter((todo) => todo.status !== "cancelled")
-                .map((todo) => ({
-                  step: trimText(todo.content) ?? "Task",
-                  status:
-                    todo.status === "completed"
-                      ? "completed"
-                      : todo.status === "in_progress"
-                        ? "inProgress"
-                        : "pending",
-                })),
-            },
-          });
-          break;
-        }
-
-        case "session.status": {
-          if (event.properties.status.type === "busy" || event.properties.status.type === "retry") {
-            if (turnId === undefined) {
-              break;
-            }
-            yield* cancelIdleReconciliation(context);
-            context.awaitingBusyAfterInterruption = false;
-            if (context.promptAdmission?.turnId === turnId) {
-              context.promptAdmission.busyObserved = true;
-              yield* schedulePromptAdmissionRecovery(context, event);
-            }
-            yield* updateProviderSession(context, {
-              status: "running",
-              activeTurnId: turnId,
-            });
-          }
-
-          if (event.properties.status.type === "retry") {
-            yield* emit({
-              ...(yield* buildEventBase({
-                threadId: context.session.threadId,
-                turnId,
-                raw: event,
-              })),
-              type: "runtime.warning",
-              payload: {
-                message: `OpenCode retry ${event.properties.status.attempt}: ${event.properties.status.message}`,
-                detail: event.properties.status,
-              },
-            });
-            break;
-          }
-
-          if (event.properties.status.type === "idle" && turnId) {
-            if (context.cancellation?.turnId === turnId) {
-              context.cancellation.deferredIdleEvent = event;
-              break;
-            }
-            if (context.promptAdmission?.turnId === turnId) {
-              context.promptAdmission.idleDuringAdmission = { turnId, raw: event };
-              context.promptAdmission.idleObservedAfterMessage =
-                context.promptAdmission.messageObserved;
-              yield* schedulePromptAdmissionRecovery(context, event);
-              break;
-            }
-            if (context.awaitingBusyAfterInterruption) {
-              break;
-            }
-            if (context.reconcileIdleStatus) {
-              yield* scheduleIdleReconciliation(context, turnId, event);
-              break;
-            }
-            yield* completeOpenCodeTurn(context, turnId, context.promptGeneration, event);
-          }
-          break;
-        }
-
-        case "session.error": {
-          const { message, usageLimited } = openCodeSessionFailure(
-            event.properties.error,
-            context.session.model,
-          );
-          const activeTurnId = context.activeTurnId;
-          const cancellation = context.cancellation;
-          if (isOpenCodeAbortError(event.properties.error)) {
-            if (cancellation !== undefined && cancellation.turnId === undefined) {
-              cancellation.acknowledged = true;
-              yield* Deferred.succeed(cancellation.acknowledgment, undefined).pipe(Effect.ignore);
-              break;
-            }
-            if (activeTurnId !== undefined && cancellation?.turnId === activeTurnId) {
-              cancellation.acknowledged = true;
-              yield* Deferred.succeed(cancellation.acknowledgment, undefined).pipe(Effect.ignore);
-              break;
-            }
-            if (context.interruptedTurnId !== undefined || context.reconcileIdleStatus) {
-              break;
-            }
-          }
-          yield* cancelIdleReconciliation(context);
-          const terminalCancellation =
-            activeTurnId !== undefined && cancellation?.turnId === activeTurnId
-              ? cancellation
-              : undefined;
-          if (terminalCancellation) {
-            terminalCancellation.turnSettled = true;
-            terminalCancellation.acknowledged = true;
-          }
-          context.activeTurnId = undefined;
-          context.activeAgent = undefined;
-          context.activeVariant = undefined;
-          context.reconcileIdleStatus = false;
-          yield* schedulePendingRequestRecovery(context);
-          yield* updateProviderSession(
-            context,
-            {
-              status: "error",
-              lastError: message,
-            },
-            { clearActiveTurnId: true },
-          );
-          // The error, on its turn, before the turn it fails: one record.
+          const ask = context.pendingPermissions.get(event.data.requestID);
+          if (ask === undefined) return;
+          context.pendingPermissions.delete(ask.id);
           yield* emit({
             ...(yield* buildEventBase({
               threadId: context.session.threadId,
-              ...(activeTurnId ? { turnId: activeTurnId } : {}),
+              turnId: turn?.turnId,
+              requestId: ask.id,
               raw: event,
             })),
-            type: "runtime.error",
+            type: "request.resolved",
             payload: {
-              message,
-              class: usageLimited ? "usage_limit" : "provider_error",
-              detail: event.properties.error,
+              requestType: mapPermissionToRequestType(ask.action),
+              decision: mapPermissionDecision(event.data.reply),
             },
           });
-          if (activeTurnId) {
-            yield* emitTurnUsage(context, activeTurnId, event);
-            yield* emit({
-              ...(yield* buildEventBase({
-                threadId: context.session.threadId,
-                turnId: activeTurnId,
-                raw: event,
-              })),
-              type: "turn.completed",
-              payload: {
-                state: "failed",
-                errorMessage: message,
-                ...(usageLimited ? { terminalReason: "usage_limit" } : {}),
-              },
-            });
-          }
-          if (terminalCancellation) {
-            yield* Deferred.succeed(terminalCancellation.acknowledgment, undefined).pipe(
-              Effect.ignore,
-            );
-          }
-          break;
+          return;
         }
-
-        default:
-          break;
+        case "form.created":
+          return yield* onFormCreated(context, event.data.form, event);
+        case "form.replied":
+        case "form.cancelled": {
+          const form = context.pendingForms.get(event.data.id);
+          if (form === undefined) return;
+          context.pendingForms.delete(form.id);
+          yield* emit({
+            ...(yield* buildEventBase({
+              threadId: context.session.threadId,
+              turnId: turn?.turnId,
+              requestId: form.id,
+              raw: event,
+            })),
+            type: "user-input.resolved",
+            payload: { answers: event.type === "form.replied" ? { ...event.data.answer } : {} },
+          });
+          return;
+        }
       }
+      // A subagent's own output stays inside its tool call's item.
+      if (!own) return;
+      yield* handleSessionEvent(context, turn, event);
+      if (turn !== undefined) yield* handleTurnEvent(context, turn, event);
     });
 
     const startEventPump = Effect.fn("startEventPump")(function* (context: OpenCodeSessionContext) {
-      // One AbortController per session scope. The finalizer fires when
-      // the scope closes (explicit stop, unexpected exit, or layer
-      // shutdown) and cancels the in-flight `event.subscribe` fetch so
-      // the async iterable unwinds cleanly.
-      // @effect-diagnostics-next-line abortControllerInEffect:off - aborted by a scope finalizer to cancel the SDK's event.subscribe fetch
+      // One AbortController per session scope: its finalizer cancels the
+      // subscription's fetch so the iterator unwinds.
+      // @effect-diagnostics-next-line abortControllerInEffect:off - aborted by a scope finalizer to cancel the client's event.subscribe fetch
       const eventsAbortController = new AbortController();
-      let lastStreamError: unknown;
-      let warnedAboutDisconnect = false;
-      const streamErrors = yield* Queue.unbounded<unknown>();
-      yield* Scope.addFinalizer(context.sessionScope, Queue.shutdown(streamErrors));
-      yield* Stream.fromQueue(streamErrors).pipe(
-        Stream.runForEach((cause) =>
-          Effect.gen(function* () {
-            if (warnedAboutDisconnect) return;
-            warnedAboutDisconnect = true;
-            yield* emit({
-              ...(yield* buildEventBase({
-                threadId: context.session.threadId,
-                turnId: context.activeTurnId,
-              })),
-              type: "runtime.warning",
-              payload: {
-                message: "OpenCode connection lost. Reconnecting.",
-                detail: openCodeRuntimeErrorDetail(cause),
-              },
-            });
+      yield* Stream.fromAsyncIterable(
+        context.client.event.subscribe({ signal: eventsAbortController.signal }),
+        (cause) =>
+          new OpenCodeRuntimeError({
+            operation: "event.subscribe",
+            detail: openCodeRuntimeErrorDetail(cause),
+            cause,
           }),
-        ),
-        Effect.forkIn(context.sessionScope),
-      );
-
-      // Fibers forked into `context.sessionScope` are interrupted
-      // automatically when the scope closes — no bookkeeping required.
-      yield* Effect.flatMap(
-        runOpenCodeSdk("event.subscribe", () =>
-          context.client.event.subscribe(undefined, {
-            signal: eventsAbortController.signal,
-            onSseError: (cause) => {
-              lastStreamError = cause;
-              Queue.offerUnsafe(streamErrors, cause);
-            },
-          }),
-        ),
-        (subscription) =>
-          Stream.fromAsyncIterable(
-            subscription.stream,
-            (cause) =>
-              new OpenCodeRuntimeError({
-                operation: "event.subscribe",
-                detail: openCodeRuntimeErrorDetail(cause),
-                cause,
-              }),
-          ).pipe(
-            Stream.runForEach((event) => {
-              if (event.type === "server.connected") lastStreamError = undefined;
-              if (event.type === "server.connected") warnedAboutDisconnect = false;
-              return handleSubscribedEvent(context, event);
-            }),
-          ),
       ).pipe(
+        Stream.runForEach((event) => handleEvent(context, event)),
         Effect.exit,
         Effect.flatMap((exit) =>
           Effect.gen(function* () {
-            // Expected paths: caller aborted the fetch or the session
-            // has already been marked stopped. Treat as a clean exit.
+            // The caller aborted the subscription or the session already stopped: a clean end.
             if (eventsAbortController.signal.aborted || (yield* Ref.get(context.stopped))) {
               return;
             }
@@ -2895,9 +1484,7 @@ export function makeOpenCodeAdapter(
             yield* Effect.logWarning("opencode.event-stream.ended", {
               detail: Exit.isFailure(exit)
                 ? openCodeRuntimeErrorDetail(Cause.squash(exit.cause))
-                : lastStreamError !== undefined
-                  ? openCodeRuntimeErrorDetail(lastStreamError)
-                  : "ended",
+                : "ended",
             });
             yield* emitUnexpectedExit(context, agentStoppedUnexpectedly(PROVIDER));
           }),
@@ -2930,9 +1517,6 @@ export function makeOpenCodeAdapter(
     const startSession: OpenCodeAdapterShape["startSession"] = Effect.fn("startSession")(function* (
       input,
     ) {
-      const binaryPath = openCodeSettings.binaryPath;
-      const serverUrl = openCodeSettings.serverUrl;
-      const serverPassword = openCodeSettings.serverPassword;
       const directory = input.cwd ?? serverConfig.cwd;
       const resumeSessionId = parseOpenCodeResume(input.resumeCursor)?.sessionId;
       const existing = sessions.get(input.threadId);
@@ -2953,170 +1537,103 @@ export function makeOpenCodeAdapter(
           ? Effect.void
           : Scope.close(sessionScope, Exit.void).pipe(Effect.ignore),
       );
-      const started = yield* Effect.gen(function* () {
-        const startedExit = yield* Effect.exit(
-          Effect.gen(function* () {
-            // The runtime binds the server's lifetime to the Scope.Scope
-            // we provide below — closing `sessionScope` kills the child
-            // process automatically. No manual `server.close()` needed.
-            // A crewmate's thread: its tools served for this session, its gate in the person's place.
-            const threadSetup = yield* openCodeThreadSetup(threadPolicies, {
-              threadId: input.threadId,
-              instanceId: boundInstanceId,
-              cwd: directory,
-            });
-            const permissionRules = threadSetup
-              ? [...threadSetup.permission]
-              : buildOpenCodePermissionRules(input.runtimeMode);
-            const server = yield* openCodeRuntime.connectToOpenCodeServer({
-              binaryPath,
-              directory,
-              serverUrl,
-              ...(serverPassword ? { serverPassword } : {}),
-              ...(options?.environment ? { environment: options.environment } : {}),
-            });
-            const client = openCodeRuntime.createOpenCodeSdkClient({
-              baseUrl: server.url,
-              directory,
-              ...(server.serverPassword ? { serverPassword: server.serverPassword } : {}),
-            });
-            const crewMcp = yield* openCodeThreadToolsMcp(threadSetup, threadPolicies, {
-              threadId: input.threadId,
-              instanceId: boundInstanceId,
-            });
-            if (crewMcp) {
-              yield* runOpenCodeSdk("mcp.add", () =>
-                client.mcp.add({ name: crewMcp.name, config: crewMcp.config }),
+      const startedExit = yield* Effect.exit(
+        Effect.gen(function* () {
+          // A crewmate's thread: its tools served for this session, its gate in the person's place.
+          const threadSetup = yield* openCodeThreadSetup(threadPolicies, {
+            threadId: input.threadId,
+            instanceId: boundInstanceId,
+            cwd: directory,
+          });
+          const rules: ReadonlyArray<PermissionRule> = threadSetup
+            ? threadSetup.permission
+            : buildOpenCodePermissionRules(input.runtimeMode);
+          // The runtime binds the server's lifetime to the scope provided below.
+          const server = yield* openCodeRuntime.connectToOpenCodeServer({
+            binaryPath: openCodeSettings.binaryPath,
+            serverUrl: openCodeSettings.serverUrl,
+            ...(openCodeSettings.serverPassword
+              ? { serverPassword: openCodeSettings.serverPassword }
+              : {}),
+            ...(options?.environment ? { environment: options.environment } : {}),
+          });
+          const client = openCodeRuntime.createOpenCodeClient({
+            baseUrl: server.url,
+            ...(server.serverPassword ? { serverPassword: server.serverPassword } : {}),
+          });
+          const toolsMcp = yield* openCodeThreadToolsMcp(threadSetup, threadPolicies, {
+            threadId: input.threadId,
+            instanceId: boundInstanceId,
+          });
+          if (toolsMcp) {
+            yield* runOpenCodeSdk("mcp.add", (signal) =>
+              client.mcp.add(
+                { server: toolsMcp.name, ...openCodeLocation(directory), config: toolsMcp.config },
+                { signal },
+              ),
+            );
+          }
+          // Resume: re-adopt the session the durable cursor names. Only a
+          // confirmed miss starts fresh; any other failure propagates rather
+          // than mask as a new empty session.
+          const adopted: SessionInfo | undefined = resumeSessionId
+            ? yield* runOpenCodeSdk("session.get", (signal) =>
+                client.session.get({ sessionID: resumeSessionId }, { signal }),
+              ).pipe(
+                Effect.catchIf(
+                  (cause) => openCodeErrorTag(cause) === "SessionNotFoundError",
+                  () =>
+                    Effect.logWarning(
+                      `OpenCode session '${resumeSessionId}' no longer exists; starting a fresh session.`,
+                    ).pipe(Effect.as(undefined)),
+                ),
+              )
+            : undefined;
+          let openCodeSession: SessionInfo;
+          if (adopted) {
+            // The thread moved (into a worktree, say): its session moves with it, history and all.
+            if (
+              !(yield* isSameOpenCodeDirectory(
+                fileSystem,
+                path,
+                adopted.location.directory,
+                directory,
+              ))
+            ) {
+              yield* runOpenCodeSdk("session.move", (signal) =>
+                client.session.move({ sessionID: adopted.id, directory }, { signal }),
               );
             }
-            // Resume: re-adopt the session named by the durable cursor —
-            // OpenCode scopes history by session id. The probe recovers only
-            // a confirmed not-found (start fresh); transport/auth/server
-            // errors propagate instead of masking as a new empty session.
-            const resolved = yield* Effect.gen(function* () {
-              const adopted = resumeSessionId
-                ? yield* runOpenCodeSdk("session.get", () =>
-                    client.session.get({ sessionID: resumeSessionId }),
-                  ).pipe(
-                    Effect.map((response) => response.data),
-                    Effect.catchIf(
-                      (cause) => isOpenCodeNotFound(cause),
-                      () => Effect.void,
-                    ),
-                  )
-                : undefined;
-
-              // Reuse in place only when the session still matches the
-              // requested cwd; on a cwd change it is forked below instead.
-              const reusable =
-                adopted &&
-                (!adopted.directory || (yield* sameDirectory(adopted.directory, directory)))
-                  ? adopted
-                  : undefined;
-
-              if (reusable) {
-                // Resume skips `session.create`, so re-assert the ruleset —
-                // a runtime-mode change would otherwise leave the session on
-                // its original permissions.
-                yield* runOpenCodeSdk("session.update", () =>
-                  client.session.update({
-                    sessionID: reusable.id,
-                    permission: permissionRules,
-                  }),
-                );
-                return { openCodeSession: reusable, created: false };
-              }
-
-              // The session lives under a different cwd (e.g. the thread
-              // moved into a git worktree). Fork it into the requested
-              // directory instead of minting an empty one — the fork carries
-              // the full history, so the follow-up keeps its context (#3604).
-              if (adopted) {
-                yield* Effect.logInfo(
-                  `OpenCode session '${adopted.id}' was created under a different working directory; forking into '${directory}' to preserve conversation history.`,
-                );
-                const forkedSession = yield* runOpenCodeSdk("session.fork", () =>
-                  client.session.fork({ sessionID: adopted.id, directory }),
-                );
-                const forked = forkedSession.data;
-                if (!forked) {
-                  return yield* new OpenCodeRuntimeError({
-                    operation: "session.fork",
-                    detail: "OpenCode session.fork returned no session payload.",
-                  });
-                }
-                yield* runOpenCodeSdk("session.update", () =>
-                  client.session.update({
-                    sessionID: forked.id,
-                    permission: permissionRules,
-                  }),
-                );
-                return { openCodeSession: forked, created: true };
-              }
-
-              if (resumeSessionId) {
-                yield* Effect.logWarning(
-                  `OpenCode session '${resumeSessionId}' no longer exists; starting a fresh session.`,
-                );
-              }
-              const createdSession = yield* runOpenCodeSdk("session.create", () =>
-                client.session.create({
+            // Resume skips `session.create`, so the rules are set again: a runtime-mode change
+            // would otherwise leave the session on its original permissions.
+            yield* runOpenCodeSdk("session.update", (signal) =>
+              client.session.update({ sessionID: adopted.id, permissions: rules }, { signal }),
+            );
+            openCodeSession = adopted;
+          } else {
+            const parsedModel = parseOpenCodeModelSlug(input.modelSelection?.model);
+            openCodeSession = yield* runOpenCodeSdk("session.create", (signal) =>
+              client.session.create(
+                {
+                  ...openCodeLocation(directory),
                   ...(input.title ? { title: input.title } : {}),
-                  permission: permissionRules,
-                }),
-              );
-              if (!createdSession.data) {
-                return yield* new OpenCodeRuntimeError({
-                  operation: "session.create",
-                  detail: "OpenCode session.create returned no session payload.",
-                });
-              }
-              return { openCodeSession: createdSession.data, created: true };
-            });
-
-            return {
-              threadSetup,
-              sessionScope,
-              server,
-              client,
-              openCodeSession: resolved.openCodeSession,
-              created: resolved.created,
-            };
-          }).pipe(Effect.provideService(Scope.Scope, sessionScope)),
-        );
-        if (Exit.isFailure(startedExit)) {
-          yield* Scope.close(sessionScope, Exit.void).pipe(Effect.ignore);
-          return yield* toProcessError(input.threadId, Cause.squash(startedExit.cause));
-        }
-        return startedExit.value;
-      });
-      // OpenCode's steps report tokens only; the windows they fill are in its provider list,
-      // beside whether each model reads images.
-      const models = yield* runOpenCodeSdk("config.providers", (signal) =>
-        started.client.config.providers(undefined, { signal }),
-      ).pipe(
-        Effect.map(
-          (result) =>
-            new Map(
-              (result.data?.providers ?? []).flatMap((provider) =>
-                Object.entries(provider.models).map(
-                  ([modelId, model]) =>
-                    [
-                      `${provider.id}/${modelId}`,
-                      {
-                        contextWindow: model.limit.context,
-                        readsImages: openCodeModelReadsImages(model),
-                      },
-                    ] as const,
-                ),
+                  ...(parsedModel
+                    ? { model: { id: parsedModel.modelID, providerID: parsedModel.providerID } }
+                    : {}),
+                  permissions: rules,
+                },
+                { signal },
               ),
-            ),
-        ),
-        Effect.timeout("5 seconds"),
-        Effect.orElseSucceed(
-          () => new Map<string, { contextWindow: number; readsImages: boolean }>(),
-        ),
+            );
+          }
+          return { threadSetup, server, client, openCodeSession, rules };
+        }).pipe(Effect.provideService(Scope.Scope, sessionScope)),
       );
+      if (Exit.isFailure(startedExit)) {
+        yield* Scope.close(sessionScope, Exit.void).pipe(Effect.ignore);
+        return yield* toProcessError(input.threadId, Cause.squash(startedExit.cause));
+      }
+      const started = startedExit.value;
 
       const createdAt = yield* nowIso;
       const session: ProviderSession = {
@@ -3130,7 +1647,7 @@ export function makeOpenCodeAdapter(
         threadId: input.threadId,
         // ProviderService persists this cursor and feeds it back into
         // `startSession` after the in-memory session is lost (reaper /
-        // restart), so follow-ups continue the same conversation (#3604).
+        // restart), so follow-ups continue the same conversation.
         resumeCursor: {
           schemaVersion: OPENCODE_RESUME_VERSION,
           sessionId: started.openCodeSession.id,
@@ -3138,61 +1655,52 @@ export function makeOpenCodeAdapter(
         createdAt,
         updatedAt: createdAt,
       };
+      const sessionModel = started.openCodeSession.model;
 
       const context: OpenCodeSessionContext = {
         session,
         threadSetup: started.threadSetup,
-        toolInputByCallId: new Map(),
         client: started.client,
         server: started.server,
         directory,
         openCodeSessionId: started.openCodeSession.id,
         relatedSessionIds: new Set([started.openCodeSession.id]),
-        resolvedRequestIds: new Set(),
-        autoRepliedRequestIds: new Set(),
-        emittedTerminalRequestIds: new Set(),
-        requestRelationRetries: new Map(),
+        models: new Map(),
+        planPaths: undefined,
+        applied: {
+          model:
+            sessionModel === undefined
+              ? undefined
+              : `${sessionModel.providerID}/${sessionModel.id}#${sessionModel.variant ?? ""}`,
+          agent: started.openCodeSession.agent,
+          rules: permissionRulesKey(started.rules),
+          instructions: undefined,
+        },
+        tools: new Map(),
+        streamedText: new Map(),
         pendingPermissions: new Map(),
-        pendingQuestions: new Map(),
-        textPartsByMessageId: new Map(),
-        messageRoleById: new Map(),
-        costByMessageId: new Map(),
+        pendingForms: new Map(),
         turnUsage: makeOpenCodeTurnUsage(),
-        models,
         contextWindow: undefined,
-        activeTurnId: undefined,
-        activeAgent: undefined,
-        activeVariant: undefined,
-        cancellation: undefined,
-        interruptedTurnId: undefined,
-        reconcileIdleStatus: false,
-        awaitingBusyAfterInterruption: false,
-        pendingIdleReconciliation: undefined,
-        pendingRequestRecovery: undefined,
-        promptGeneration: 0,
-        promptAdmission: undefined,
-        commandFibers: new Set(),
+        // A resumed session's total carries what it ran before, as Claude's
+        // does across its resumes; a crew run counts a turn's spend as what
+        // the total rose by.
+        sessionCost: started.openCodeSession.cost,
+        activeTurn: undefined,
         promptSemaphore: Semaphore.makeUnsafe(1),
         firstConnection: Deferred.makeUnsafe<void, ProviderAdapterRequestError>(),
         stopped: yield* Ref.make(false),
-        sessionScope: started.sessionScope,
+        sessionScope,
       };
-      if (resumeSessionId !== undefined) {
-        // A resumed or forked session's total carries what it ran before, as
-        // Claude's does across its resumes; a crew run counts a turn's spend
-        // as what the total rose by.
-        yield* seedSessionCost(context);
-      }
       const raceWinner = sessions.get(input.threadId);
       if (raceWinner) {
-        // Another start published first. A newly created remote session
-        // belongs to this loser; a resumed session is shared upstream state.
-        yield* closeStartingOpenCodeContext(context, started.created);
+        // Another start published first; this one's server goes.
+        yield* stopOpenCodeContext(context);
         return (yield* awaitOpenCodeContextReady(raceWinner)).session;
       }
       sessions.set(input.threadId, context);
       sessionScopeTransferred = true;
-      const cleanupStartingContext = closeStartingOpenCodeContext(context, started.created).pipe(
+      const cleanupStartingContext = stopOpenCodeContext(context).pipe(
         Effect.ensuring(Effect.sync(() => deleteContextIfCurrent(context))),
       );
       const connectionExit = yield* Effect.gen(function* () {
@@ -3218,9 +1726,7 @@ export function makeOpenCodeAdapter(
         return yield* Effect.failCause(connectionExit.cause);
       }
       yield* awaitOpenCodeContextReady(context);
-      if (!started.created) {
-        yield* schedulePendingRequestRecovery(context);
-      }
+      context.session = { ...context.session, status: "ready" };
 
       yield* emit({
         ...(yield* buildEventBase({ threadId: input.threadId })),
@@ -3240,32 +1746,96 @@ export function makeOpenCodeAdapter(
       return context.session;
     }, Effect.scoped);
 
-    /** Each earlier assistant message's cost, read once when a session is resumed. */
-    const seedSessionCost = (context: OpenCodeSessionContext) =>
-      runOpenCodeSdk("session.messages", () =>
-        context.client.session.messages({ sessionID: context.openCodeSessionId }),
-      ).pipe(
-        Effect.timeout("10 seconds"),
-        Effect.map((response) => {
-          for (const entry of response.data ?? []) {
-            const info = entry.info;
-            if (info.role === "assistant" && typeof info.cost === "number") {
-              context.costByMessageId.set(info.id, info.cost);
-            }
-          }
-        }),
-        Effect.ignore,
-      );
-
     /**
      * A session as the MCP tab's hook sees it: sessions on one server share its connections. Its
      * client is made anew on each read, so the thread it runs is its identity.
      */
     const openCodeMcpSession = (threadId: string, context: OpenCodeSessionContext) => ({
       id: mcpSessionId(threadId, context),
-      runtime: openCodeMcpClient(context.client),
+      runtime: openCodeMcpClient(context.client, context.directory),
       profiled: context.threadSetup !== undefined,
       shareKey: context.server,
+    });
+
+    /**
+     * The model a turn names, as OpenCode lists it. OpenCode's steps report tokens only; the window
+     * they fill is in its list, beside whether the model reads images and the variants it takes.
+     */
+    const modelOf = Effect.fn("modelOf")(
+      function* (context: OpenCodeSessionContext, slug: string) {
+        if (context.models.has(slug)) return context.models.get(slug);
+        const listed = yield* loadOpenCodeModels(context.client, context.directory).pipe(
+          Effect.timeout("10 seconds"),
+        );
+        context.models.clear();
+        for (const model of listed) {
+          context.models.set(`${model.providerID}/${model.id}`, model);
+        }
+        return context.models.get(slug);
+      },
+      Effect.orElseSucceed(() => undefined),
+    );
+
+    /** The plan agent's own edit paths, read at the first plan turn and again once agents change. */
+    const planPathsOf = (context: OpenCodeSessionContext) =>
+      context.planPaths !== undefined
+        ? Effect.succeed(context.planPaths)
+        : request("agent.list", (signal) =>
+            context.client.agent.list(openCodeLocation(context.directory), { signal }),
+          ).pipe(
+            Effect.map((result) => {
+              const paths = openCodePlanPaths(result.data.find((agent) => agent.id === "plan"));
+              context.planPaths = paths;
+              return paths;
+            }),
+            Effect.orElseSucceed((): ReadonlyArray<PermissionRule> => []),
+          );
+
+    /** Sets what the next prompt runs with, each part only where it changed. */
+    const applySessionSettings = Effect.fn("applySessionSettings")(function* (
+      context: OpenCodeSessionContext,
+      wanted: {
+        readonly model: {
+          readonly id: string;
+          readonly providerID: string;
+          readonly variant?: string;
+        };
+        readonly agent: string;
+        readonly rules: ReadonlyArray<PermissionRule>;
+        readonly instructions: string;
+      },
+    ) {
+      const sessionID = context.openCodeSessionId;
+      const modelKey = `${wanted.model.providerID}/${wanted.model.id}#${wanted.model.variant ?? ""}`;
+      if (context.applied.model !== modelKey) {
+        yield* request("session.switchModel", (signal) =>
+          context.client.session.switchModel({ sessionID, model: wanted.model }, { signal }),
+        );
+        context.applied.model = modelKey;
+      }
+      if (context.applied.agent !== wanted.agent) {
+        yield* request("session.switchAgent", (signal) =>
+          context.client.session.switchAgent({ sessionID, agent: wanted.agent }, { signal }),
+        );
+        context.applied.agent = wanted.agent;
+      }
+      const rulesKey = permissionRulesKey(wanted.rules);
+      if (context.applied.rules !== rulesKey) {
+        yield* request("session.update", (signal) =>
+          context.client.session.update({ sessionID, permissions: wanted.rules }, { signal }),
+        );
+        context.applied.rules = rulesKey;
+      }
+      if (context.applied.instructions !== wanted.instructions) {
+        // OpenCode adds each instruction entry to the session's system prompt.
+        yield* request("session.instructions.entry.put", (signal) =>
+          context.client.session.instructions.entry.put(
+            { sessionID, key: MATE_INSTRUCTIONS_KEY, value: wanted.instructions },
+            { signal },
+          ),
+        );
+        context.applied.instructions = wanted.instructions;
+      }
     });
 
     const sendTurn: OpenCodeAdapterShape["sendTurn"] = Effect.fn("sendTurn")(function* (input) {
@@ -3285,7 +1855,7 @@ export function makeOpenCodeAdapter(
         return yield* new ProviderAdapterValidationError({
           provider: PROVIDER,
           operation: "sendTurn",
-          issue: `OpenCode model selection is bound to instance '${modelSelection?.instanceId}', expected '${boundInstanceId}'.`,
+          issue: `OpenCode model selection is bound to instance '${modelSelection.instanceId}', expected '${boundInstanceId}'.`,
         });
       }
       const parsedModel = parseOpenCodeModelSlug(modelSelection?.model);
@@ -3296,22 +1866,15 @@ export function makeOpenCodeAdapter(
           issue: "OpenCode model selection must use the 'provider/model' format.",
         });
       }
+      const slug = `${parsedModel.providerID}/${parsedModel.modelID}`;
+      const model = yield* modelOf(context, slug);
 
-      const text = input.input?.trim();
-      const commandMatch = text?.match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/);
-      const nativeCommand = commandMatch
-        ? (yield* loadOpenCodeCommands(context.client).pipe(
-            Effect.timeout("10 seconds"),
-            Effect.orElseSucceed(() => []),
-          )).find((command) => command.name === commandMatch[1])
-        : undefined;
+      const text = input.input?.trim() ?? "";
       // Every attachment it takes as a file must be there before the turn
-      // opens: OpenCode skips an unknown one and fails a missing one with its
-      // path, mid-turn. Said plainly, before any turn.
+      // opens: OpenCode fails a missing one mid-turn. Said plainly, before any turn.
+      const attachments = withoutPictureOriginals(input.input ?? "", input.attachments ?? []);
       yield* Effect.forEach(
-        openCodeFileAttachments(
-          withoutPictureOriginals(input.input ?? "", input.attachments ?? []),
-        ),
+        openCodeFileAttachments(attachments),
         (attachment) =>
           Effect.gen(function* () {
             const attachmentPath = resolveAttachmentPath({
@@ -3324,7 +1887,7 @@ export function makeOpenCodeAdapter(
             if (!readable) {
               return yield* new ProviderAdapterRequestError({
                 provider: PROVIDER,
-                method: "session.promptAsync",
+                method: "session.prompt",
                 detail:
                   attachment.type === "image"
                     ? ATTACHED_PICTURE_UNREADABLE
@@ -3335,17 +1898,15 @@ export function makeOpenCodeAdapter(
           }),
         { discard: true },
       );
-      // OpenCode ingests images, text, and PDFs natively; formats its model
-      // paths reject ride only as the prompt's file path line.
-      const fileParts = toOpenCodeFileParts({
-        attachments: withoutPictureOriginals(input.input ?? "", input.attachments ?? []),
+      const files = toOpenCodeFiles({
+        attachments,
         resolveAttachmentPath: (attachment) =>
           resolveAttachmentPath({
             attachmentsDir: serverConfig.attachmentsDir,
             attachment,
           }),
       });
-      if ((!text || text.length === 0) && fileParts.length === 0) {
+      if (text.length === 0 && files.length === 0) {
         return yield* new ProviderAdapterValidationError({
           provider: PROVIDER,
           operation: "sendTurn",
@@ -3353,637 +1914,230 @@ export function makeOpenCodeAdapter(
         });
       }
 
+      // A variant the model does not list fails the run: only a listed one is sent.
+      const variant = getModelSelectionStringOptionValue(modelSelection, "variant");
+      const listedVariant =
+        variant !== undefined && model?.variants.some((entry) => entry.id === variant)
+          ? variant
+          : undefined;
+      const agent =
+        getModelSelectionStringOptionValue(modelSelection, "agent") ??
+        (input.interactionMode === "plan" ? "plan" : "build");
+      const rules: ReadonlyArray<PermissionRule> = context.threadSetup
+        ? context.threadSetup.permission
+        : buildOpenCodePermissionRules(
+            context.session.runtimeMode,
+            agent === "plan" ? { planPaths: yield* planPathsOf(context) } : undefined,
+          );
+      const instructions = [
+        buildRuntimeInstructions({
+          harness: "OpenCode",
+          model: slug,
+          imageInput: model === undefined ? undefined : openCodeModelReadsImages(model),
+        }),
+        persona,
+        turnProfile.instructions,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
       return yield* context.promptSemaphore.withPermit(
         Effect.gen(function* () {
-          const freshTurnId = TurnId.make(`opencode-turn-${yield* randomUUIDv4}`);
-          const messageId = yield* makeOpenCodeMessageId();
-          const pendingCancellation = context.cancellation;
-          if (pendingCancellation) {
-            const cancellationResult = yield* Deferred.await(pendingCancellation.completion).pipe(
-              Effect.result,
-            );
-            if ((yield* Ref.get(context.stopped)) || sessions.get(input.threadId) !== context) {
-              return yield* Effect.interrupt;
-            }
-            if (cancellationResult._tag === "Failure") {
-              return yield* cancellationResult.failure;
-            }
-          }
           if (sessions.get(input.threadId) !== context || (yield* Ref.get(context.stopped))) {
-            return yield* Effect.interrupt;
+            return yield* new ProviderAdapterSessionClosedError({
+              provider: PROVIDER,
+              threadId: input.threadId,
+            });
           }
-          // A sendTurn while a turn is active is a steer. OpenCode queues the
-          // prompt into the running session, so the active turn id is reused.
-          const steeringTurnId = context.activeTurnId;
-          const turnId = steeringTurnId ?? freshTurnId;
-          const agent = getModelSelectionStringOptionValue(modelSelection, "agent");
-          const variant = getModelSelectionStringOptionValue(modelSelection, "variant");
-          const pendingIdleReconciliation = context.pendingIdleReconciliation;
-          const priorAwaitingBusy = context.awaitingBusyAfterInterruption;
-          const priorIdleCandidate = pendingIdleReconciliation
-            ? {
-                turnId: pendingIdleReconciliation.turnId,
-                raw: pendingIdleReconciliation.raw,
-              }
-            : undefined;
-          context.pendingIdleReconciliation = undefined;
-          const promptGeneration = context.promptGeneration + 1;
-          const promptAdmission: OpenCodePromptAdmission = {
-            generation: promptGeneration,
-            turnId,
-            messageId,
-            requiresMessageReceipt: nativeCommand !== undefined,
-            priorAwaitingBusy,
-            priorIdle: priorIdleCandidate,
-            idleDuringAdmission: undefined,
-            idleObservedAfterMessage: false,
-            messageObserved: false,
-            busyObserved: false,
-            idleStatusConfirmations: 0,
-            accepted: false,
-            cancelled: false,
-            acceptance: Deferred.makeUnsafe<void>(),
-            messageReceipt: Deferred.makeUnsafe<void>(),
-            submissionSettled: Deferred.makeUnsafe<void>(),
-            recoveryRaw: undefined,
-          };
-          context.promptGeneration = promptGeneration;
-          context.promptAdmission = promptAdmission;
-
-          context.activeTurnId = turnId;
-          context.activeAgent = agent ?? (input.interactionMode === "plan" ? "plan" : undefined);
-          context.activeVariant = variant;
-          const promptModel = context.models.get(
-            `${parsedModel.providerID}/${parsedModel.modelID}`,
-          );
-          context.contextWindow = promptModel?.contextWindow;
-          if (steeringTurnId === undefined) {
-            context.awaitingBusyAfterInterruption = context.interruptedTurnId !== undefined;
-          }
-          if (pendingIdleReconciliation?.fiber) {
-            yield* Fiber.interrupt(pendingIdleReconciliation.fiber);
-          }
-          yield* updateProviderSession(
-            context,
-            {
-              status: "running",
-              activeTurnId: turnId,
-              model: modelSelection?.model ?? context.session.model,
+          yield* applySessionSettings(context, {
+            model: {
+              id: parsedModel.modelID,
+              providerID: parsedModel.providerID,
+              ...(listedVariant ? { variant: listedVariant } : {}),
             },
-            { clearLastError: true },
-          );
-
-          if (steeringTurnId === undefined) {
+            agent,
+            rules,
+            instructions,
+          });
+          // A send while a turn runs is a steer: OpenCode hands it to the
+          // running execution, or starts the next one with it, in the same turn.
+          const steering = context.activeTurn;
+          const commandMatch =
+            steering === undefined ? text.match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/) : null;
+          const nativeCommand = commandMatch
+            ? (yield* loadOpenCodeCommands(context.client, context.directory).pipe(
+                Effect.timeout("10 seconds"),
+                Effect.orElseSucceed(() => []),
+              )).find((command) => command.name === commandMatch[1])
+            : undefined;
+          const promptId = yield* makeOpenCodeMessageId();
+          const turn: OpenCodeTurn = steering ?? {
+            turnId: TurnId.make(`opencode-turn-${yield* randomUUIDv4}`),
+            undelivered: new Set(),
+            submitting: 0,
+            commandPending: false,
+            running: false,
+            failure: undefined,
+            stoppedBy: undefined,
+            interruptRequested: false,
+            ended: Deferred.makeUnsafe<void>(),
+          };
+          // Its receipts may come before the send answers: the turn waits on them from here.
+          turn.submitting += 1;
+          if (nativeCommand) turn.commandPending = true;
+          else turn.undelivered.add(promptId);
+          if (steering === undefined) {
+            context.activeTurn = turn;
+            const { lastError: _previous, ...rest } = context.session;
+            context.session = {
+              ...rest,
+              status: "running",
+              activeTurnId: turn.turnId,
+              model: modelSelection?.model ?? context.session.model,
+              updatedAt: yield* nowIso,
+            };
             yield* emit({
-              ...(yield* buildEventBase({ threadId: input.threadId, turnId })),
+              ...(yield* buildEventBase({ threadId: input.threadId, turnId: turn.turnId })),
               type: "turn.started",
               payload: {
-                model: modelSelection?.model ?? context.session.model,
-                ...(variant ? { effort: variant } : {}),
+                model: slug,
+                ...(listedVariant ? { effort: listedVariant } : {}),
               },
             });
           }
 
-          if (promptAdmission.cancelled || (yield* Ref.get(context.stopped))) {
-            yield* Deferred.succeed(promptAdmission.submissionSettled, undefined).pipe(
-              Effect.ignore,
-            );
-            const cancellation = context.cancellation;
-            if (cancellation?.turnId === turnId) {
-              yield* Deferred.await(cancellation.completion).pipe(Effect.result);
-            }
-            return yield* Effect.interrupt;
-          }
-
-          let promptTimedOut = false;
-          // A failed submission ends the turn it opened, failed — now, or by its
-          // recovery: the send's failure is that turn's.
-          let submissionEndsTurn = false;
-          const submissionMethod = nativeCommand ? "session.command" : "session.promptAsync";
-          // Native commands expand provider-owned templates. Their API does not
-          // accept the per-turn system addendum supported by ordinary prompts.
-          const submission = nativeCommand
-            ? Effect.raceFirst(
-                runOpenCodeSdk("session.command", (signal) =>
+          const submitted = yield* Effect.exit(
+            nativeCommand
+              ? // Command templates stay in OpenCode, which expands arguments and runs MCP prompts.
+                request("session.command", (signal) =>
                   context.client.session.command(
                     {
                       sessionID: context.openCodeSessionId,
-                      messageID: messageId,
-                      command: nativeCommand.name,
-                      arguments: commandMatch?.[2] ?? "",
-                      model: `${parsedModel.providerID}/${parsedModel.modelID}`,
-                      ...(context.activeAgent ? { agent: context.activeAgent } : {}),
-                      ...(context.activeVariant ? { variant: context.activeVariant } : {}),
-                      parts: fileParts,
+                      name: nativeCommand.name,
+                      text: commandMatch?.[2] ?? "",
+                      files,
                     },
                     { signal },
                   ),
-                ).pipe(Effect.asVoid),
-                // A command response waits for generation. Only bound admission;
-                // the user-message receipt proves OpenCode accepted the command.
-                Deferred.await(promptAdmission.messageReceipt).pipe(
-                  Effect.timeout("10 seconds"),
-                  Effect.andThen(Effect.never),
-                ),
-              )
-            : runOpenCodeSdk("session.promptAsync", (signal) =>
-                context.client.session.promptAsync(
-                  {
-                    sessionID: context.openCodeSessionId,
-                    messageID: messageId,
-                    model: parsedModel,
-                    ...(context.activeAgent ? { agent: context.activeAgent } : {}),
-                    ...(context.activeVariant ? { variant: context.activeVariant } : {}),
-                    // OpenCode appends this after its own agent/provider prompts.
-                    system: [
-                      buildRuntimeInstructions({
-                        harness: "OpenCode",
-                        model: `${parsedModel.providerID}/${parsedModel.modelID}`,
-                        imageInput: promptModel?.readsImages,
-                      }),
-                      persona,
-                      turnProfile.instructions,
-                    ]
-                      .filter(Boolean)
-                      .join("\n\n"),
-                    parts: [...(text ? [{ type: "text" as const, text }] : []), ...fileParts],
-                  },
-                  { signal },
-                ),
-              ).pipe(Effect.timeout("10 seconds"), Effect.asVoid);
-          const promptEffect = submission.pipe(
-            Effect.catchTags({
-              OpenCodeRuntimeError: (cause) => Effect.fail(toRequestError(cause)),
-              TimeoutError: (cause) => {
-                promptTimedOut = true;
-                return Effect.fail(
-                  new ProviderAdapterRequestError({
-                    provider: PROVIDER,
-                    method: submissionMethod,
-                    detail: "OpenCode prompt submission did not complete within 10 seconds.",
-                    cause,
-                  }),
-                );
-              },
-            }),
-            Effect.tapError(() => {
-              promptAdmission.requiresMessageReceipt = false;
-              return nativeCommand && promptAdmission.recoveryFiber
-                ? Fiber.interrupt(promptAdmission.recoveryFiber)
-                : Effect.void;
-            }),
-            Effect.tapError((requestError) => {
-              if (
-                nativeCommand &&
-                (promptAdmission.cancelled || context.cancellation?.turnId === turnId)
-              ) {
-                return Effect.void;
-              }
-              if (
-                nativeCommand &&
-                promptAdmission.accepted &&
-                context.activeTurnId === turnId &&
-                (steeringTurnId !== undefined ||
-                  context.promptGeneration !== promptAdmission.generation)
-              ) {
-                return Effect.gen(function* () {
-                  yield* emit({
-                    ...(yield* buildEventBase({ threadId: input.threadId, turnId })),
-                    type: "runtime.warning",
-                    payload: {
-                      message: `OpenCode /${nativeCommand.name} failed after it was accepted.`,
-                      detail: requestError.detail,
-                    },
-                  });
-                });
-              }
-              return (nativeCommand
-                ? context.promptGeneration !== promptAdmission.generation
-                : context.promptAdmission !== promptAdmission) || context.activeTurnId !== turnId
-                ? Effect.void
-                : Effect.gen(function* () {
-                    if (!promptTimedOut) {
-                      if (steeringTurnId !== undefined) {
-                        context.promptAdmission = undefined;
-                        context.awaitingBusyAfterInterruption = promptAdmission.priorAwaitingBusy;
-                        const idle =
-                          promptAdmission.idleDuringAdmission ?? promptAdmission.priorIdle;
-                        if (idle) {
-                          yield* scheduleIdleReconciliation(context, idle.turnId, idle.raw);
-                        }
-                        return;
-                      }
-                      context.promptAdmission = undefined;
-                      context.activeTurnId = undefined;
-                      context.activeAgent = undefined;
-                      context.activeVariant = undefined;
-                      yield* updateProviderSession(
-                        context,
-                        {
-                          status: "ready",
-                          model: modelSelection?.model ?? context.session.model,
-                          lastError: requestError.detail,
-                        },
-                        { clearActiveTurnId: true },
-                      );
-                      yield* emitTurnUsage(context, turnId);
-                      yield* emit({
-                        ...(yield* buildEventBase({ threadId: input.threadId, turnId })),
-                        type: "turn.completed",
-                        payload: { state: "failed", errorMessage: requestError.detail },
-                      });
-                      submissionEndsTurn = true;
-                      return;
-                    }
-                    const cleanupExit = yield* Effect.exit(
-                      runOpenCodeSdk("session.abort", (signal) =>
-                        context.client.session.abort(
-                          { sessionID: context.openCodeSessionId },
-                          { signal },
-                        ),
-                      ).pipe(Effect.timeout("1 second")),
-                    );
-                    if (Exit.isFailure(cleanupExit)) {
-                      yield* emit({
-                        ...(yield* buildEventBase({ threadId: input.threadId, turnId })),
-                        type: "runtime.warning",
-                        payload: {
-                          message:
-                            "OpenCode prompt submission failed and its cleanup abort did not complete.",
-                          detail: openCodeRuntimeErrorDetail(Cause.squash(cleanupExit.cause)),
-                        },
-                      });
-                      yield* schedulePromptAdmissionRecovery(context, {
-                        requestError,
-                        cleanupError: Cause.squash(cleanupExit.cause),
-                      });
-                      submissionEndsTurn = true;
-                      return;
-                    }
-                    context.promptAdmission = undefined;
-                    context.activeTurnId = undefined;
-                    context.activeAgent = undefined;
-                    context.activeVariant = undefined;
-                    context.awaitingBusyAfterInterruption = false;
-                    context.reconcileIdleStatus = false;
-                    yield* updateProviderSession(
-                      context,
-                      {
-                        status: "ready",
-                        model: modelSelection?.model ?? context.session.model,
-                        lastError: requestError.detail,
-                      },
-                      { clearActiveTurnId: true },
-                    );
-                    yield* emitTurnUsage(context, turnId);
-                    yield* emit({
-                      ...(yield* buildEventBase({
-                        threadId: input.threadId,
-                        turnId,
-                      })),
-                      type: "turn.completed",
-                      payload: { state: "failed", errorMessage: requestError.detail },
-                    });
-                    submissionEndsTurn = true;
-                  });
-            }),
-            Effect.onExit((exit) =>
-              Effect.gen(function* () {
-                yield* Deferred.succeed(promptAdmission.submissionSettled, undefined).pipe(
-                  Effect.ignore,
-                );
-                if (Exit.isFailure(exit)) {
-                  yield* Deferred.succeed(promptAdmission.acceptance, undefined).pipe(
-                    Effect.ignore,
-                  );
-                }
-              }),
-            ),
-            Effect.asVoid,
-          );
-          const promptFiber = yield* promptEffect.pipe(Effect.forkIn(context.sessionScope));
-          promptAdmission.promptFiber = promptFiber;
-          if (nativeCommand) {
-            context.commandFibers.add(promptFiber);
-            promptFiber.addObserver(() => context.commandFibers.delete(promptFiber));
-            yield* schedulePromptAdmissionRecovery(context, undefined);
-          }
-          const promptExit = yield* Effect.exit(
-            nativeCommand
-              ? Effect.raceFirst(
-                  Fiber.join(promptFiber),
-                  Deferred.await(promptAdmission.messageReceipt),
                 )
-              : Fiber.join(promptFiber),
+              : request("session.prompt", (signal) =>
+                  context.client.session.prompt(
+                    {
+                      sessionID: context.openCodeSessionId,
+                      id: promptId,
+                      text,
+                      files,
+                      ...(steering ? { delivery: "steer" as const } : {}),
+                    },
+                    { signal },
+                  ),
+                ),
           );
-          if (!nativeCommand) delete promptAdmission.promptFiber;
-
-          const intentionallyCancelled =
-            promptAdmission.cancelled ||
-            (yield* Ref.get(context.stopped)) ||
-            sessions.get(input.threadId) !== context;
-          if (Exit.isFailure(promptExit) && !intentionallyCancelled) {
-            if (submissionEndsTurn && steeringTurnId === undefined) {
-              const failure = Cause.squash(promptExit.cause);
-              return yield* new ProviderAdapterTurnEndedError({
-                provider: PROVIDER,
-                threadId: input.threadId,
-                turnId,
-                detail:
-                  typeof failure === "object" &&
-                  failure !== null &&
-                  "detail" in failure &&
-                  typeof failure.detail === "string"
-                    ? failure.detail
-                    : openCodeRuntimeErrorDetail(failure),
-                cause: failure,
-              });
+          turn.submitting -= 1;
+          if (Exit.isFailure(submitted)) {
+            turn.commandPending = false;
+            turn.undelivered.delete(promptId);
+            if (steering !== undefined) {
+              yield* settleTurn(context, turn);
+              return yield* Effect.failCause(submitted.cause);
             }
-            return yield* Effect.failCause(promptExit.cause);
+            // A failed send ends the turn it opened, failed: the send's failure is that turn's.
+            const failure = Cause.squash(submitted.cause);
+            const detail = isProviderAdapterRequestError(failure)
+              ? failure.detail
+              : openCodeRuntimeErrorDetail(failure);
+            turn.failure = { message: detail, usageLimited: false };
+            yield* settleTurn(context, turn);
+            return yield* new ProviderAdapterTurnEndedError({
+              provider: PROVIDER,
+              threadId: input.threadId,
+              turnId: turn.turnId,
+              detail,
+              cause: failure,
+            });
           }
-          const cancelled =
-            intentionallyCancelled ||
-            context.activeTurnId !== turnId ||
-            context.promptGeneration !== promptAdmission.generation;
-          if (cancelled) {
-            const cancellation = context.cancellation;
-            if (cancellation?.turnId === turnId) {
-              yield* Deferred.await(cancellation.completion).pipe(Effect.result);
-            }
-            if (context.promptAdmission === promptAdmission) {
-              context.promptAdmission = undefined;
-            }
-            return yield* Effect.interrupt;
+          if (turn.interruptRequested && !nativeCommand) {
+            // Stopped while it was being sent: it must not run on its own.
+            turn.undelivered.delete(promptId);
+            yield* request("session.inbox.cancel", (signal) =>
+              context.client.session.inbox.cancel(
+                { sessionID: context.openCodeSessionId, inboxID: promptId },
+                { signal },
+              ),
+            ).pipe(Effect.ignore);
           }
-          promptAdmission.accepted = true;
-          yield* Deferred.succeed(promptAdmission.acceptance, undefined).pipe(Effect.ignore);
-          if (
-            context.promptAdmission === promptAdmission &&
-            context.activeTurnId === turnId &&
-            context.promptGeneration === promptAdmission.generation &&
-            promptAdmission.messageObserved
-          ) {
-            context.awaitingBusyAfterInterruption = false;
-            const idle = promptAdmission.idleDuringAdmission;
-            if (idle && !promptAdmission.idleObservedAfterMessage) {
-              yield* schedulePromptAdmissionRecovery(context, idle.raw);
-            } else {
-              context.promptAdmission = undefined;
-            }
-            if (idle && promptAdmission.idleObservedAfterMessage) {
-              yield* scheduleIdleReconciliation(context, turnId, idle.raw);
-            }
-          } else {
-            yield* schedulePromptAdmissionRecovery(context, promptAdmission.recoveryRaw);
-          }
-
-          const stopped = yield* Ref.get(context.stopped);
-          const finalCancellation = context.cancellation;
-          if (
-            stopped ||
-            sessions.get(input.threadId) !== context ||
-            promptAdmission.cancelled ||
-            context.activeTurnId !== turnId ||
-            context.promptGeneration !== promptAdmission.generation ||
-            finalCancellation?.turnId === turnId
-          ) {
-            if (finalCancellation?.turnId === turnId) {
-              yield* Deferred.await(finalCancellation.completion).pipe(Effect.result);
-            }
-            if (context.promptAdmission === promptAdmission) {
-              context.promptAdmission = undefined;
-            }
-            return yield* Effect.interrupt;
-          }
-
+          yield* settleTurn(context, turn);
           return {
             threadId: input.threadId,
-            turnId,
-            // Re-surface the durable cursor on every turn so the persisted binding
-            // is refreshed alongside last-seen/runtime state (mirrors Grok/Codex).
+            turnId: turn.turnId,
+            // Re-surface the durable cursor on every turn so the persisted
+            // binding is refreshed alongside last-seen/runtime state.
             ...(context.session.resumeCursor !== undefined
               ? { resumeCursor: context.session.resumeCursor }
               : {}),
           };
-        }).pipe(
-          // stopSession waits on submissionSettled; an interrupted sendTurn
-          // must not leave it pending.
-          Effect.ensuring(
-            Effect.suspend(() => {
-              const admission = context.promptAdmission;
-              return admission
-                ? Deferred.succeed(admission.submissionSettled, undefined).pipe(Effect.ignore)
-                : Effect.void;
-            }),
-          ),
-        ),
+        }),
       );
     });
 
-    const compactThread = Effect.fn("compactThread")(function* (
-      threadId: ThreadId,
-      requestedModelSelection?: ProviderSendTurnInput["modelSelection"],
-    ) {
+    const compactThread = Effect.fn("compactThread")(function* (threadId: ThreadId) {
       const context = yield* ensureSessionContext(sessions, threadId);
       yield* awaitOpenCodeContextReady(context);
-      const modelSelection =
-        requestedModelSelection ??
-        (context.session.model
-          ? { instanceId: boundInstanceId, model: context.session.model }
-          : undefined);
-      if (modelSelection !== undefined && modelSelection.instanceId !== boundInstanceId) {
-        return yield* new ProviderAdapterValidationError({
-          provider: PROVIDER,
-          operation: "compactThread",
-          issue: `OpenCode model selection is bound to instance '${modelSelection.instanceId}', expected '${boundInstanceId}'.`,
-        });
-      }
-      const parsedModel = parseOpenCodeModelSlug(modelSelection?.model);
-      if (!parsedModel) {
-        return yield* new ProviderAdapterValidationError({
-          provider: PROVIDER,
-          operation: "compactThread",
-          issue: "OpenCode compaction requires an active 'provider/model' selection.",
-        });
-      }
       yield* context.promptSemaphore.withPermit(
         Effect.gen(function* () {
-          if (sessions.get(threadId) !== context || (yield* Ref.get(context.stopped))) {
-            return yield* Effect.interrupt;
-          }
-          if (context.activeTurnId !== undefined) {
+          if (context.activeTurn !== undefined) {
             return yield* new ProviderAdapterValidationError({
               provider: PROVIDER,
               operation: "compactThread",
               issue: "OpenCode cannot compact while a turn is running.",
             });
           }
-          yield* runOpenCodeSdk("session.summarize", (signal) =>
-            context.client.session.summarize(
-              {
-                sessionID: context.openCodeSessionId,
-                ...parsedModel,
-                auto: false,
-              },
-              { signal },
-            ),
-          ).pipe(
-            Effect.timeout("10 minutes"),
-            Effect.catchTags({
-              OpenCodeRuntimeError: (cause) => Effect.fail(toRequestError(cause)),
-              TimeoutError: (cause) =>
-                Effect.fail(
-                  new ProviderAdapterRequestError({
-                    provider: PROVIDER,
-                    method: "session.summarize",
-                    detail: "OpenCode session compaction did not complete within 10 minutes.",
-                    cause,
-                  }),
-                ),
-            }),
-            Effect.asVoid,
+          // OpenCode compacts on the session's model; its end is `session.compaction.ended`.
+          yield* request("session.compact", (signal) =>
+            context.client.session.compact({ sessionID: context.openCodeSessionId }, { signal }),
           );
         }),
       );
     });
+
     const interruptTurn: OpenCodeAdapterShape["interruptTurn"] = Effect.fn("interruptTurn")(
       function* (threadId, turnId) {
         const context = yield* ensureSessionContext(sessions, threadId);
-        const activeTurnId = context.activeTurnId;
-        if (turnId !== undefined && activeTurnId !== turnId) {
+        const turn = context.activeTurn;
+        if (turn === undefined || (turnId !== undefined && turn.turnId !== turnId)) {
           return;
         }
-        const interruptedTurnId = turnId ?? activeTurnId;
-        yield* cancelIdleReconciliation(context);
-        if (interruptedTurnId && context.interruptedTurnId === interruptedTurnId) {
-          return;
-        }
-        const existingCancellation = context.cancellation;
-        if (existingCancellation !== undefined) {
-          return yield* Deferred.await(existingCancellation.completion);
-        }
-        const cancellation: OpenCodeCancellation = {
-          turnId: interruptedTurnId,
-          acknowledgment: Deferred.makeUnsafe<void>(),
-          completion: Deferred.makeUnsafe<void, ProviderAdapterRequestError>(),
-        };
-        context.cancellation = cancellation;
-        const promptAdmission = context.promptAdmission;
-        if (promptAdmission !== undefined && promptAdmission.turnId === interruptedTurnId) {
-          promptAdmission.cancelled = true;
-          if (promptAdmission.promptFiber) {
-            yield* Fiber.interrupt(promptAdmission.promptFiber);
-          }
-          yield* Deferred.await(promptAdmission.submissionSettled);
-        }
-
-        yield* Effect.forEach([...context.commandFibers], Fiber.interrupt, { discard: true });
-
-        const parentAbortOutcome = yield* Effect.raceFirst(
-          runOpenCodeSdk("session.abort", (signal) =>
-            context.client.session.abort({ sessionID: context.openCodeSessionId }, { signal }),
+        if (!turn.interruptRequested) {
+          turn.interruptRequested = true;
+          // Its prompts still queued would start an execution of their own.
+          yield* Effect.forEach(
+            [...turn.undelivered],
+            (inboxID) =>
+              request("session.inbox.cancel", (signal) =>
+                context.client.session.inbox.cancel(
+                  { sessionID: context.openCodeSessionId, inboxID },
+                  { signal },
+                ),
+              ).pipe(Effect.ignore),
+            { discard: true },
+          );
+          const interrupted = yield* request("session.interrupt", (signal) =>
+            context.client.session.interrupt({ sessionID: context.openCodeSessionId }, { signal }),
           ).pipe(
-            Effect.asVoid,
-            Effect.timeout("10 seconds"),
-            Effect.catchTags({
-              OpenCodeRuntimeError: (cause) => Effect.fail(toRequestError(cause)),
-              TimeoutError: (cause) =>
-                Effect.fail(
-                  new ProviderAdapterRequestError({
-                    provider: PROVIDER,
-                    method: "session.abort",
-                    detail: "OpenCode session abort did not complete within 10 seconds.",
-                    cause,
-                  }),
-                ),
-            }),
-            Effect.exit,
-            Effect.map((exit) => ({ source: "request" as const, exit })),
-          ),
-          Effect.raceFirst(
-            Deferred.await(cancellation.acknowledgment).pipe(
-              Effect.map(() => ({ source: "acknowledgment" as const })),
+            Effect.tapError(() =>
+              Effect.sync(() => {
+                turn.interruptRequested = false;
+              }),
             ),
-            Deferred.await(cancellation.completion).pipe(
-              Effect.exit,
-              Effect.map((exit) => ({ source: "completion" as const, exit })),
-            ),
-          ),
+          );
+          // Nothing ran: nothing will say it stopped.
+          if (!interrupted.interrupted) turn.running = false;
+          yield* settleTurn(context, turn);
+        }
+        // OpenCode answers before the run has stopped; the execution's end is the receipt.
+        yield* Deferred.await(turn.ended).pipe(
+          Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => endTurn(context, turn) }),
         );
-        if (parentAbortOutcome.source === "completion") {
-          return Exit.isFailure(parentAbortOutcome.exit)
-            ? yield* Effect.failCause(parentAbortOutcome.exit.cause)
-            : undefined;
-        }
-        const parentAbortExit =
-          parentAbortOutcome.source === "request" ? parentAbortOutcome.exit : Exit.void;
-
-        const descendantAbortOutcome = yield* Effect.raceFirst(
-          abortOpenCodeDescendants(context).pipe(
-            Effect.timeout("10 seconds"),
-            Effect.catchTags({
-              OpenCodeRuntimeError: (cause) => Effect.fail(toRequestError(cause)),
-              TimeoutError: (cause) =>
-                Effect.fail(
-                  new ProviderAdapterRequestError({
-                    provider: PROVIDER,
-                    method: "session.abort",
-                    detail: "OpenCode child session cleanup did not complete within 10 seconds.",
-                    cause,
-                  }),
-                ),
-            }),
-            Effect.exit,
-            Effect.map((exit) => ({ source: "request" as const, exit })),
-          ),
-          Deferred.await(cancellation.completion).pipe(
-            Effect.exit,
-            Effect.map((exit) => ({ source: "completion" as const, exit })),
-          ),
-        );
-        if (descendantAbortOutcome.source === "completion") {
-          return Exit.isFailure(descendantAbortOutcome.exit)
-            ? yield* Effect.failCause(descendantAbortOutcome.exit.cause)
-            : undefined;
-        }
-
-        const parentAbortFailed = Exit.isFailure(parentAbortExit) && !cancellation.acknowledged;
-        const failedExit = parentAbortFailed
-          ? parentAbortExit
-          : Exit.isFailure(descendantAbortOutcome.exit)
-            ? descendantAbortOutcome.exit
-            : undefined;
-        if (failedExit !== undefined && Exit.isFailure(failedExit)) {
-          if (context.cancellation === cancellation) {
-            context.cancellation = undefined;
-            if (
-              parentAbortFailed &&
-              cancellation.turnId !== undefined &&
-              cancellation.deferredIdleEvent
-            ) {
-              yield* scheduleIdleReconciliation(
-                context,
-                cancellation.turnId,
-                cancellation.deferredIdleEvent,
-              );
-            }
-          }
-          yield* Deferred.done(cancellation.completion, failedExit).pipe(Effect.ignore);
-          return yield* Effect.failCause(failedExit.cause);
-        }
-
-        if (context.cancellation === cancellation) {
-          if (cancellation.turnSettled) {
-            context.cancellation = undefined;
-          } else if (cancellation.turnId !== undefined) {
-            yield* interruptOpenCodeTurn(context, cancellation.turnId);
-          } else {
-            context.cancellation = undefined;
-            context.reconcileIdleStatus = true;
-            yield* clearPendingOpenCodeRequests(context, { type: "session.abort" });
-          }
-        }
-        yield* Deferred.succeed(cancellation.completion, undefined).pipe(Effect.ignore);
       },
     );
 
@@ -3991,108 +2145,66 @@ export function makeOpenCodeAdapter(
       "respondToRequest",
     )(function* (threadId, requestId, decision) {
       const context = yield* ensureSessionContext(sessions, threadId);
-      const request = context.pendingPermissions.get(requestId);
-      if (!request) {
-        if (context.emittedTerminalRequestIds.has(requestId)) return;
+      const ask = context.pendingPermissions.get(requestId);
+      if (!ask) {
         return yield* new ProviderAdapterRequestError({
           provider: PROVIDER,
           method: "permission.reply",
-          detail:
-            context.pendingRequestRecovery || context.requestRelationRetries.has(requestId)
-              ? "OpenCode is still loading this permission request. Try again."
-              : `Unknown pending permission request: ${requestId}`,
+          detail: `Unknown pending permission request: ${requestId}`,
         });
       }
-
       const reply = toOpenCodePermissionReply(decision);
-      yield* runOpenCodeSdk("permission.reply", (signal) =>
-        context.client.permission.reply(
-          {
-            requestID: requestId,
-            reply,
-          },
-          { signal },
-        ),
-      ).pipe(
-        Effect.mapError(toRequestError),
-        Effect.timeoutOrElse({
-          duration: "10 seconds",
-          orElse: () =>
-            Effect.fail(
-              new ProviderAdapterRequestError({
-                provider: PROVIDER,
-                method: "permission.reply",
-                detail: "OpenCode permission reply did not complete within 10 seconds.",
-              }),
-            ),
-        }),
-      );
-      yield* resolvePendingOpenCodeRequest(context, requestId);
-      yield* emitTerminalOpenCodeRequest(
+      // A decline says why, so the model carries on; a cancel stops the run.
+      yield* replyPermission(
         context,
-        {
-          id: `reply:${requestId}`,
-          type: "permission.replied",
-          properties: { sessionID: request.sessionID, requestID: requestId, reply },
-        },
-        { type: "permission.reply", requestID: requestId, reply },
+        ask,
+        reply,
+        decision === "decline" ? declinedNote(ask.action, ask.resources) : undefined,
       );
+      if (!context.pendingPermissions.delete(requestId)) return;
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId,
+          turnId: context.activeTurn?.turnId,
+          requestId,
+        })),
+        type: "request.resolved",
+        payload: {
+          requestType: mapPermissionToRequestType(ask.action),
+          decision: mapPermissionDecision(reply),
+        },
+      });
     });
 
     const respondToUserInput: OpenCodeAdapterShape["respondToUserInput"] = Effect.fn(
       "respondToUserInput",
     )(function* (threadId, requestId, answers) {
       const context = yield* ensureSessionContext(sessions, threadId);
-      const request = context.pendingQuestions.get(requestId);
-      if (!request) {
-        if (context.emittedTerminalRequestIds.has(requestId)) return;
+      const form = context.pendingForms.get(requestId);
+      if (!form) {
         return yield* new ProviderAdapterRequestError({
           provider: PROVIDER,
-          method: "question.reply",
-          detail:
-            context.pendingRequestRecovery || context.requestRelationRetries.has(requestId)
-              ? "OpenCode is still loading this question. Try again."
-              : `Unknown pending user-input request: ${requestId}`,
+          method: "form.reply",
+          detail: `Unknown pending user-input request: ${requestId}`,
         });
       }
-
-      const questionAnswers = toOpenCodeQuestionAnswers(request, answers);
-      yield* runOpenCodeSdk("question.reply", (signal) =>
-        context.client.question.reply(
-          {
-            requestID: requestId,
-            answers: questionAnswers,
-          },
+      const answer = toOpenCodeFormAnswer(form, answers);
+      yield* request("form.reply", (signal) =>
+        context.client.session.form.reply(
+          { sessionID: form.sessionID, formID: form.id, answer },
           { signal },
         ),
-      ).pipe(
-        Effect.mapError(toRequestError),
-        Effect.timeoutOrElse({
-          duration: "10 seconds",
-          orElse: () =>
-            Effect.fail(
-              new ProviderAdapterRequestError({
-                provider: PROVIDER,
-                method: "question.reply",
-                detail: "OpenCode question reply did not complete within 10 seconds.",
-              }),
-            ),
-        }),
       );
-      yield* resolvePendingOpenCodeRequest(context, requestId);
-      yield* emitTerminalOpenCodeRequest(
-        context,
-        {
-          id: `reply:${requestId}`,
-          type: "question.replied",
-          properties: {
-            sessionID: request.sessionID,
-            requestID: requestId,
-            answers: questionAnswers,
-          },
-        },
-        { type: "question.reply", requestID: requestId },
-      );
+      if (!context.pendingForms.delete(requestId)) return;
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId,
+          turnId: context.activeTurn?.turnId,
+          requestId,
+        })),
+        type: "user-input.resolved",
+        payload: { answers: { ...answer } },
+      });
     });
 
     const stopSession: OpenCodeAdapterShape["stopSession"] = Effect.fn("stopSession")(
@@ -4130,30 +2242,27 @@ export function makeOpenCodeAdapter(
     const readThread: OpenCodeAdapterShape["readThread"] = Effect.fn("readThread")(
       function* (threadId) {
         const context = yield* ensureSessionContext(sessions, threadId);
-        const session = yield* runOpenCodeSdk("session.get", () =>
-          context.client.session.get({ sessionID: context.openCodeSessionId }),
-        ).pipe(Effect.mapError(toRequestError));
-        const messages = yield* runOpenCodeSdk("session.messages", () =>
-          context.client.session.messages({
-            sessionID: context.openCodeSessionId,
-          }),
-        ).pipe(Effect.mapError(toRequestError));
-
-        const turns: Array<OpenCodeTurnSnapshot> = [];
-        for (const entry of messages.data ?? []) {
-          if (entry.info.id === session.data?.revert?.messageID) break;
-          if (entry.info.role === "assistant") {
-            turns.push({
-              id: TurnId.make(entry.info.id),
-              items: [entry.info, ...entry.parts],
-            });
+        const turns: Array<{ readonly id: TurnId; readonly items: ReadonlyArray<unknown> }> = [];
+        let cursor: string | undefined;
+        do {
+          const page = yield* request("message.list", (signal) =>
+            context.client.message.list(
+              {
+                sessionID: context.openCodeSessionId,
+                type: "assistant",
+                order: "asc",
+                limit: 200,
+                ...(cursor === undefined ? {} : { cursor }),
+              },
+              { signal },
+            ),
+          );
+          for (const message of page.data) {
+            turns.push({ id: TurnId.make(message.id), items: [message] });
           }
-        }
-
-        return {
-          threadId,
-          turns,
-        };
+          cursor = page.cursor.next ?? undefined;
+        } while (cursor !== undefined);
+        return { threadId, turns };
       },
     );
 
@@ -4161,10 +2270,6 @@ export function makeOpenCodeAdapter(
       Effect.gen(function* () {
         const contexts = [...sessions.values()];
         sessions.clear();
-        // `stopOpenCodeContext` is typed as never-failing — SDK aborts are
-        // already `Effect.ignore`'d inside it. `ignoreCause` here also
-        // swallows defects from throwing finalizers so one bad close can't
-        // interrupt the sibling fibers. Same pattern as the layer finalizer.
         yield* Effect.forEach(
           contexts,
           (context) => Effect.ignoreCause(stopOpenCodeContext(context)),

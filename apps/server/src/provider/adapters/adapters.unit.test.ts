@@ -1,4 +1,4 @@
-import type { OpencodeClient } from "@opencode-ai/sdk/v2";
+import type { OpenCodeClient } from "@opencode/client";
 import {
   ClaudeSettings,
   EventId,
@@ -44,7 +44,6 @@ import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
   buildOpenCodePermissionRules,
   OpenCodeRuntimeError,
-  resolveOpenCodeServerPassword,
   toOpenCodePermissionReply,
   verifyOpenCodeServerVersion,
 } from "../opencodeRuntime.ts";
@@ -55,25 +54,25 @@ import { ProviderInstanceRegistryMutator } from "../Services/ProviderInstanceReg
 
 function actionFor(
   runtimeMode: Parameters<typeof buildOpenCodePermissionRules>[0],
-  permission: string,
+  action: string,
   target = "*",
 ) {
-  // OpenCode uses the last matching rule. Its wildcards, in a permission's
-  // name as in its pattern, match directory separators.
+  // OpenCode uses the last matching rule. Its wildcards, in an action's
+  // name as in its resource, match directory separators.
   const matches = (wildcard: string, value: string) =>
     new RegExp(`^${RegExpUtils.escape(wildcard).replaceAll("\\*", ".*")}$`, "s").test(value);
   return buildOpenCodePermissionRules(runtimeMode).findLast(
-    (rule) => matches(rule.permission, permission) && matches(rule.pattern, target),
-  )?.action;
+    (rule) => matches(rule.action, action) && matches(rule.resource, target),
+  )?.effect;
 }
 
 const supervisedModes = ["approval-required", "auto-accept-edits", "auto"] as const;
 
-// witness: apps/server/src/provider/opencodeRuntime.ts | { permission: "read", pattern: "*.env.*", action: "ask" }, → { permission: "read", pattern: "*.env.*", action: "allow" },
-it("PA1: Under supervised, auto-accept-edits and auto, OpenCode reads, searches and updates tasks in the workspace without asking, asks before reading an env file but not its example, and asks before a command, a web fetch or search, an outside directory, a repeated loop or an unknown tool", () => {
+// witness: apps/server/src/provider/opencodeRuntime.ts | rule("read", "*.env.*", "ask"), → rule("read", "*.env.*", "allow"),
+it("PA1: Under supervised, auto-accept-edits and auto, OpenCode reads, searches, loads skills and asks its questions in the workspace without asking, asks before reading an env file but not its example, and asks before a command, a web fetch or search, an outside directory, a subagent or an unknown tool", () => {
   for (const runtimeMode of supervisedModes) {
-    for (const permission of ["read", "glob", "grep", "lsp", "skill", "todowrite"]) {
-      expect(actionFor(runtimeMode, permission, "src/index.ts"), permission).toBe("allow");
+    for (const action of ["read", "glob", "grep", "skill", "question"]) {
+      expect(actionFor(runtimeMode, action, "src/index.ts"), action).toBe("allow");
     }
     for (const target of [".env", ".env.local", "config/service.env", "config/service.env.local"]) {
       expect(actionFor(runtimeMode, "read", target), target).toBe("ask");
@@ -81,31 +80,30 @@ it("PA1: Under supervised, auto-accept-edits and auto, OpenCode reads, searches 
     for (const target of [".env.example", "config/service.env.example"]) {
       expect(actionFor(runtimeMode, "read", target), target).toBe("allow");
     }
-    for (const permission of [
-      "bash",
+    for (const action of [
+      "shell",
       "webfetch",
       "websearch",
       "external_directory",
-      "doom_loop",
+      "subagent",
       "custom_tool",
     ]) {
-      expect(actionFor(runtimeMode, permission), permission).toBe("ask");
+      expect(actionFor(runtimeMode, action), action).toBe("ask");
     }
   }
 });
 
-// witness: apps/server/src/provider/opencodeRuntime.ts | const editAction = runtimeMode === "auto-accept-edits" ? "allow" : "ask"; → const editAction = runtimeMode === "approval-required" ? "ask" : "allow";
+// witness: apps/server/src/provider/opencodeRuntime.ts | const editEffect = runtimeMode === "auto-accept-edits" ? "allow" : "ask"; → const editEffect = runtimeMode === "approval-required" ? "ask" : "allow";
 it("PA2: OpenCode pre-approves edits only under auto-accept-edits, keeps asking under supervised and auto (it has no reviewer), and allows everything, outside directories included, only under full access", () => {
   expect(actionFor("auto-accept-edits", "edit")).toBe("allow");
   expect(actionFor("approval-required", "edit")).toBe("ask");
   expect(actionFor("auto", "edit")).toBe("ask");
-  expect(buildOpenCodePermissionRules("full-access")).toEqual([
-    { permission: "*", pattern: "*", action: "allow" },
-    { permission: "external_directory", pattern: "*", action: "allow" },
-  ]);
+  for (const action of ["edit", "shell", "external_directory", "custom_tool"]) {
+    expect(actionFor("full-access", action), action).toBe("allow");
+  }
 });
 
-// witness: apps/server/src/provider/opencodeRuntime.ts | { permission: "zerops_*", pattern: "*", action: "allow" }, → { permission: "zerops*", pattern: "*", action: "allow" },
+// witness: apps/server/src/provider/opencodeRuntime.ts | rule("zerops_*", "*", "allow"), → rule("zerops*", "*", "allow"),
 it("PA3: In every supervised mode OpenCode runs the Zerops tools (`zerops_…`) without asking, and still asks for a tool whose name only starts with `zerops`", () => {
   for (const runtimeMode of supervisedModes) {
     expect(actionFor(runtimeMode, "zerops_zerops_discover"), runtimeMode).toBe("allow");
@@ -126,55 +124,25 @@ it("PA4: A person's approval reaches OpenCode as once for accept, always for thi
   }
 });
 
-// witness: apps/server/src/provider/opencodeRuntime.ts | if (input.external) { → if (input.external && input.environment === undefined) {
-it("PA5: The OpenCode server password is the settings' one when set; otherwise a local server takes the launch environment's, and an external server never gets an inherited or launch-environment password", () => {
-  expect(
-    resolveOpenCodeServerPassword(
-      { external: false, environment: { OPENCODE_SERVER_PASSWORD: " env password " } },
-      {},
-    ),
-  ).toBe(" env password ");
-  expect(
-    resolveOpenCodeServerPassword({ external: false, serverPassword: " settings password " }, {}),
-  ).toBe(" settings password ");
-  expect(
-    resolveOpenCodeServerPassword(
-      {
-        external: false,
-        serverPassword: "settings-password",
-        environment: { OPENCODE_SERVER_PASSWORD: "environment-password" },
-      },
-      {},
-    ),
-  ).toBe("settings-password");
-  expect(
-    resolveOpenCodeServerPassword(
-      { external: true, environment: { OPENCODE_SERVER_PASSWORD: "local-secret" } },
-      { OPENCODE_SERVER_PASSWORD: "inherited-secret" },
-    ),
-  ).toBeUndefined();
-});
-
-// witness: apps/server/src/provider/opencodeRuntime.ts | if (compareSemverVersions(health.version, MINIMUM_OPENCODE_VERSION) < 0) { → if (compareSemverVersions(health.version, MINIMUM_OPENCODE_VERSION) <= 0) {
+// witness: apps/server/src/provider/opencodeRuntime.ts | if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) < 0) { → if (compareSemverVersions(version, MINIMUM_OPENCODE_VERSION) <= 0) {
 it.effect(
-  "PA6: Mate accepts an OpenCode server at v1.14.19 and refuses one below it or one whose health answer is unhealthy, unversioned or not a version",
+  "PA6: Mate accepts an OpenCode server at v2.6.0 and refuses one below it, OpenCode 1 among them, or one whose version is not a version",
   () =>
     Effect.gen(function* () {
-      for (const [data, accepted] of [
-        [{ healthy: true, version: "1.14.19" }, true],
-        [{ healthy: true, version: "1.14.18" }, false],
-        [{ healthy: true }, false],
-        [{ healthy: true, version: "not-a-version" }, false],
-        [{ healthy: false, version: "1.14.19" }, false],
+      for (const [version, accepted] of [
+        ["2.6.0", true],
+        ["2.5.9", false],
+        ["1.14.19", false],
+        ["not-a-version", false],
       ] as const) {
         const client = {
-          global: { health: () => Promise.resolve({ data }) },
-        } as unknown as OpencodeClient;
+          server: { info: () => Promise.resolve({ version }) },
+        } as unknown as OpenCodeClient;
         const result = yield* verifyOpenCodeServerVersion(client).pipe(Effect.result);
         if (accepted) {
-          expect(result, JSON.stringify(data)).toEqual(Result.succeed("1.14.19"));
+          expect(result, version).toEqual(Result.succeed(version));
         } else {
-          expect(Result.isFailure(result), JSON.stringify(data)).toBe(true);
+          expect(Result.isFailure(result), version).toBe(true);
           expect(Result.isFailure(result) ? result.failure : undefined).toBeInstanceOf(
             OpenCodeRuntimeError,
           );

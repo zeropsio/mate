@@ -29,7 +29,7 @@
     "@effect/sql-sqlite-bun": "catalog:",
     "@ff-labs/fff-node": "0.9.4",
     "@noble/hashes": "catalog:",
-    "@opencode-ai/sdk": "1.15.13",
+    "@opencode/client": "2.6.4",
     "effect": "catalog:",
     "jpeg-js": "0.4.4",
     "jsonc-parser": "3.3.1",

@@ -953,38 +953,38 @@ export function codexMcpControl(sessions: {
 
 // ── OpenCode ─────────────────────────────────────────────────────────────
 
-/** `GET /mcp`: each server's status by name. */
-export function openCodeMcpLiveServers(response: unknown): McpLiveServer[] {
-  if (!isRecord(response)) return [];
-  return Object.entries(response).map(([name, value]) => {
-    const status = isRecord(value) ? value["status"] : undefined;
-    const error = isRecord(value) ? optionalString(value["error"]) : undefined;
+/** `mcp.list`'s servers: each one's name and status. */
+export function openCodeMcpLiveServers(servers: unknown): McpLiveServer[] {
+  if (!Array.isArray(servers)) return [];
+  return servers.flatMap((server: unknown) => {
+    const name = isRecord(server) ? optionalString(server["name"]) : undefined;
+    if (name === undefined || !isRecord(server)) return [];
+    const status = isRecord(server["status"]) ? server["status"] : {};
+    const error = optionalString(status["error"]);
     const state: McpServerState =
-      status === "connected"
+      status["status"] === "connected"
         ? "connected"
-        : status === "disabled"
+        : status["status"] === "disabled"
           ? "disabled"
-          : status === "failed"
+          : status["status"] === "failed"
             ? "failed"
-            : status === "needs_auth" || status === "needs_client_registration"
+            : status["status"] === "needs_auth"
               ? "needs-auth"
               : "configured";
-    return { name, state, ...(error !== undefined ? { error } : {}) };
+    return [{ name, state, ...(error !== undefined ? { error } : {}) }];
   });
 }
 
-/** The calls of a running OpenCode server the hook uses (its SDK's `mcp`, results unwrapped). */
+/**
+ * The calls of a running OpenCode server the hook uses, in the session's directory (results
+ * unwrapped). OpenCode 2 signs in to a server through its integrations, which Mate does not
+ * drive: the hook has no sign-in.
+ */
 export interface OpenCodeMcpClient {
   readonly status: () => Promise<unknown>;
   readonly connect: (name: string) => Promise<unknown>;
   readonly disconnect: (name: string) => Promise<unknown>;
   readonly add: (name: string, config: Readonly<Record<string, unknown>>) => Promise<unknown>;
-  /** `POST /mcp/{name}/auth`: the authorization URL its own listener is the redirect of. */
-  readonly startAuth?: (name: string) => Promise<{ readonly authorizationUrl: string }>;
-  /** `POST /mcp/{name}/auth/callback`: exchanges the code the provider sent. */
-  readonly finishAuth?: (name: string, code: string) => Promise<unknown>;
-  /** `DELETE /mcp/{name}/auth`: forgets the server's credentials. */
-  readonly removeAuth?: (name: string) => Promise<unknown>;
 }
 
 /** A running server's servers; `undefined` when it can't say in time. */
@@ -999,35 +999,6 @@ const openCodeStatus = (
   );
 };
 
-/**
- * After a sign-in or sign-out through one OpenCode server, each other server
- * that lists the server in one of `states` connects it again, alone, from the
- * config it already holds (opencode v1.19.6 src/mcp/index.ts `connect`,
- * 648–651); the one that signed in reconnected it in `finishAuth` (918–942).
- * `connect` also turns it on, so one turned off is left alone.
- */
-const openCodeRefreshOthers = (
-  others: ReadonlyArray<OpenCodeMcpClient>,
-  name: string,
-  states: ReadonlyArray<McpServerState>,
-): McpRefresh =>
-  refreshEach(
-    others,
-    (client) =>
-      openCodeStatus(client).pipe(
-        Effect.flatMap((servers) => {
-          const server = servers?.find((candidate) => candidate.name === name);
-          return server === undefined || !states.includes(server.state)
-            ? Effect.void
-            : fromPromise(async () => {
-                await client.disconnect(name).catch(() => undefined);
-                await client.connect(name);
-              });
-        }),
-      ),
-    { agent: "opencode", server: name },
-  );
-
 export function openCodeMcpControl(sessions: {
   readonly get: (threadId: ThreadId) => McpSession<OpenCodeMcpClient> | undefined;
   /** Sessions on one server (one `shareKey`) share its MCP connections. */
@@ -1040,49 +1011,6 @@ export function openCodeMcpControl(sessions: {
   return {
     status: (threadId) => openCodeStatus(sessions.get(threadId)?.runtime),
     statusAll: Effect.suspend(() => statusOfAll(sessions.all(), openCodeStatus)),
-    signIn: (threadId, name) =>
-      Effect.flatMap(signingSession(sessions, threadId), (signing) => {
-        const client = signing.runtime;
-        const { startAuth, finishAuth } = client;
-        if (startAuth === undefined || finishAuth === undefined) return Effect.fail(NO_SIGN_IN);
-        return fromPromise(() => startAuth.call(client, name)).pipe(
-          Effect.map(({ authorizationUrl }): McpSignInStart => ({
-            kind: "open",
-            url: authorizationUrl,
-            finish: (landed) => {
-              const code = landed.searchParams.get("code");
-              return code === null || code === ""
-                ? Effect.fail(new ProviderMcpError({ detail: landingRefusal(landed) }))
-                : fromPromise(() => finishAuth.call(client, name, code)).pipe(Effect.asVoid);
-            },
-            live: stillRuns(sessions.all, signing),
-            refresh: Effect.suspend(() =>
-              openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ASKING),
-            ),
-            // `finishAuth` answers once the server is connected again (v1.19.6
-            // src/mcp/index.ts 918–941 ends in `createAndStore`): nothing left to wait for.
-            settled: Effect.void,
-          })),
-        );
-      }),
-    signOut: (threadId, name) =>
-      Effect.flatMap(signingSession(sessions, threadId), (signing) => {
-        const client = signing.runtime;
-        const removeAuth = client.removeAuth;
-        if (removeAuth === undefined) return Effect.fail(NO_SIGN_IN);
-        // The open connection still carries the old token: reconnect it without one.
-        return fromPromise(async () => {
-          await removeAuth.call(client, name);
-          await client.disconnect(name).catch(() => undefined);
-          await client.connect(name);
-        }).pipe(
-          Effect.as(
-            Effect.suspend(() =>
-              openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ["connected"]),
-            ),
-          ),
-        );
-      }),
     reconnect: (threadId, name) =>
       withClient(threadId, async (client) => {
         await client.disconnect(name).catch(() => undefined);

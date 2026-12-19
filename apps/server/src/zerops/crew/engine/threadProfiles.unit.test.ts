@@ -304,8 +304,8 @@ const openCodeProfile: ThreadToolProfile = {
   tools: [],
 };
 
-const ask = (fields: Partial<OpenCodePermissionAsk> & Pick<OpenCodePermissionAsk, "permission">) =>
-  ({ id: "per_1", patterns: ["*"], metadata: {}, ...fields }) as OpenCodePermissionAsk;
+const ask = (fields: Partial<OpenCodePermissionAsk> & Pick<OpenCodePermissionAsk, "action">) =>
+  ({ id: "per_1", resources: ["*"], ...fields }) as OpenCodePermissionAsk;
 const toolCall = (tool: string, input: Record<string, unknown>): OpenCodeToolInput => ({
   tool,
   input,
@@ -315,27 +315,29 @@ type OpenCodeRow = readonly [OpenCodePermissionAsk, OpenCodeToolInput | undefine
 
 // witness: apps/server/src/spi/openCodeThreadProfile.ts | keys.length === Object.keys(input).length && keys.every((key) => updated[key] === input[key]) → keys.every((key) => key in input)
 it.effect(
-  "CD42: A crewmate's OpenCode ask is answered once only when every call it makes passes the crew's gate unchanged; a rewrite, a refusal or a failing gate rejects it with the gate's reason for the model, and a question for the person or a doom loop is rejected",
+  "CD42: A crewmate's OpenCode ask is answered once only when every call it makes passes the crew's gate unchanged; a rewrite, a refusal or a failing gate rejects it with the gate's reason for the model, and a question for the person is rejected",
   () =>
     Effect.gen(function* () {
       const rows: ReadonlyArray<OpenCodeRow> = [
         [
-          ask({ permission: "bash", patterns: ["npm test"] }),
-          toolCall("bash", { command: "npm test" }),
+          ask({ action: "shell", resources: ["npm test"] }),
+          toolCall("shell", { command: "npm test" }),
           "once",
         ],
-        [ask({ permission: "bash", metadata: { command: "npm test" } }), undefined, "once"],
-        [ask({ permission: "edit", metadata: { filepath: `${CWD}/src/a.ts` } }), undefined, "once"],
-        [ask({ permission: "read", patterns: ["src/a.ts"] }), undefined, "once"],
         [
-          ask({ permission: "bash" }),
-          toolCall("bash", { command: "npm test", workdir: "/etc" }),
+          ask({ action: "edit", metadata: { files: [{ file: `${CWD}/src/a.ts` }] } }),
+          undefined,
+          "once",
+        ],
+        [ask({ action: "read", resources: ["src/a.ts"] }), undefined, "once"],
+        [
+          ask({ action: "shell" }),
+          toolCall("shell", { command: "npm test", workdir: "/etc" }),
           "reject",
         ],
-        [ask({ permission: "bash" }), toolCall("bash", { command: "npm run dev" }), "reject"],
-        [ask({ permission: "edit", patterns: ["src/a.ts", "../../etc/x"] }), undefined, "reject"],
-        [ask({ permission: "question" }), undefined, "reject"],
-        [ask({ permission: "doom_loop" }), undefined, "reject"],
+        [ask({ action: "shell" }), toolCall("shell", { command: "npm run dev" }), "reject"],
+        [ask({ action: "edit", resources: ["src/a.ts", "../../etc/x"] }), undefined, "reject"],
+        [ask({ action: "question" }), undefined, "reject"],
       ];
       for (const [given, call, expected] of rows) {
         const answer = yield* decideOpenCodePermission(openCodeProfile, given, call, CWD, SERVER);
@@ -343,8 +345,8 @@ it.effect(
       }
       const failing = yield* decideOpenCodePermission(
         { ...openCodeProfile, decideTool: () => Effect.die("down") },
-        ask({ permission: "bash" }),
-        toolCall("bash", { command: "npm test" }),
+        ask({ action: "shell" }),
+        toolCall("shell", { command: "npm test" }),
         CWD,
         SERVER,
       );
@@ -352,8 +354,8 @@ it.effect(
       expect(
         yield* decideOpenCodePermission(
           openCodeProfile,
-          ask({ permission: "bash" }),
-          toolCall("bash", { command: "rm -rf /" }),
+          ask({ action: "shell" }),
+          toolCall("shell", { command: "rm -rf /" }),
           CWD,
           SERVER,
         ),
@@ -368,13 +370,13 @@ it.effect(
     Effect.gen(function* () {
       const rows: ReadonlyArray<OpenCodeRow> = [
         [
-          ask({ permission: `${SERVER}_crew_report` }),
+          ask({ action: `${SERVER}_crew_report` }),
           toolCall(`${SERVER}_crew_report`, { status: "done" }),
           "once",
         ],
-        [ask({ permission: "crew-9999999999_crew_report" }), undefined, "reject"],
+        [ask({ action: "crew-9999999999_crew_report" }), undefined, "reject"],
         [
-          ask({ permission: "zerops_zerops_logs" }),
+          ask({ action: "zerops_zerops_logs" }),
           toolCall("zerops_zerops_logs", { serviceHostname: "appdev" }),
           "once",
         ],
@@ -386,19 +388,18 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/spi/openCodeThreadProfile.ts | toolName: ask.permission === "grep" ? "Grep" : "Glob", → toolName: ask.permission === "grep" ? "Grep" : "Bash",
+// witness: apps/server/src/spi/openCodeThreadProfile.ts | toolName: ask.action === "grep" ? "Grep" : "Glob", → toolName: ask.action === "grep" ? "Grep" : "Bash",
 it.effect(
-  "CD-OPENCODEREADS: A read-only crewmate on OpenCode reads the code with OpenCode's own tools: a read, a listing, a glob and a grep in a service's tree pass the crew's gate, while a command and an edit are rejected; breaks: a lead or reviewer on OpenCode cannot list the code",
+  "CD-OPENCODEREADS: A read-only crewmate on OpenCode reads the code with OpenCode's own tools: a read, a glob and a grep in a service's tree pass the crew's gate, while a command and an edit are rejected; breaks: a lead or reviewer on OpenCode cannot list the code",
   () =>
     Effect.gen(function* () {
       const rows: ReadonlyArray<OpenCodeRow> = [
-        [ask({ permission: "read", patterns: ["/var/www/appdev/README.md"] }), undefined, "once"],
-        [ask({ permission: "list" }), toolCall("list", { path: "/var/www/appdev" }), "once"],
-        [ask({ permission: "glob" }), toolCall("glob", { path: "appdev/src" }), "once"],
-        [ask({ permission: "grep" }), toolCall("grep", { path: "/var/www/appdev" }), "once"],
-        [ask({ permission: "bash" }), toolCall("bash", { command: "ls appdev" }), "reject"],
+        [ask({ action: "read", resources: ["/var/www/appdev/README.md"] }), undefined, "once"],
+        [ask({ action: "glob" }), toolCall("glob", { path: "appdev/src" }), "once"],
+        [ask({ action: "grep" }), toolCall("grep", { path: "/var/www/appdev" }), "once"],
+        [ask({ action: "shell" }), toolCall("shell", { command: "ls appdev" }), "reject"],
         [
-          ask({ permission: "edit", metadata: { filepath: "/var/www/appdev/README.md" } }),
+          ask({ action: "edit", metadata: { files: [{ file: "/var/www/appdev/README.md" }] } }),
           undefined,
           "reject",
         ],

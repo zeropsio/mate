@@ -385,12 +385,11 @@ table keeps the decisions.
         probe keeps the last known version.
       - Electron 44.10.1.
   - _Open for the owner:_
-    - The Claude `>=2.1.301`, Codex `>=0.159.0` and OpenCode `>=2.0.18` floors. The CLIs come
-      from the platform's `zcp@1` image, whose versions no repository states: a floor moves only
-      on a measured image version. Since 2026-12-15 Claude and Codex move forward to the
-      `recommendedVersion` the model manifest names, installed at each server start on a Mate
-      whose CLI is older (`apps/server/src/spi/agentCliRelease.ts`); OpenCode stays the image's.
-    - An OpenCode 2 adapter.
+    - The Claude `>=2.1.301` and Codex `>=0.159.0` floors. The CLIs come from the platform's
+      `zcp@1` image, whose versions no repository states: a floor moves only on a measured image
+      version. Claude, Codex and OpenCode move forward to the `recommendedVersion` the model
+      manifest names, installed at each server start on a Mate whose CLI is older
+      (`apps/server/src/spi/agentCliRelease.ts`).
     - Kiro as an ACP provider.
     - A scheduled message from a person or HQ, through the engine's existing wakes.
     - The React Compiler migration.
@@ -467,8 +466,8 @@ table keeps the decisions.
     - Ideas from upstream's V2, to take in Mate's own shape when worth it: a turn that returns a
       schema-checked result (HQ or zcp asking a Mate for a verdict), usage-limit pace, editing an
       earlier message by rewinding the agent, agents reading failing build logs (zcp's side).
-    - Row 7's list still stands: CLI floors, OpenCode 2, Kiro, a scheduled message, the React
-      Compiler, the screen-reader announcer.
+    - Row 7's list still stands: CLI floors, Kiro, a scheduled message, the React Compiler, the
+      screen-reader announcer.
   - _Open security candidates:_
     - Row 7's two still stand.
 - `4480110b5758633c2d736cccca4bec050bc4a3d3` (`upstream/main`, 2026-12-13)
@@ -499,8 +498,7 @@ table keeps the decisions.
       path, relative paths resolve against the session folder, frontmatter with `: ` is read.
     - **Server.** Workspace reads run in two lanes with a 10 s limit and open files non-blocking,
       so a stalled sshfs mount cannot pin Node's pool. Git stops at the review cap. Each Git status
-      subscriber keeps a bounded backlog with revisions. `@opencode-ai/sdk` 1.15.13's SSE reader is
-      patched.
+      subscriber keeps a bounded backlog with revisions.
     - **Terminal.** History is 512 KiB on both sides; persist writes run per terminal so close
       and clear wait only for their own; no trace span per chunk; quiet running commands polled
       every 5 s; colour setters kept; closed histories cannot be recreated by late output. Browser

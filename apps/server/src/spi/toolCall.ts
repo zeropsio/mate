@@ -341,22 +341,14 @@ const readCodexToolCall = (payload: ItemLifecyclePayload): ToolCallReadResult =>
  * other underscored name is an MCP tool, `<server>_<tool>` (`zerops_zerops_deploy`).
  */
 const OPENCODE_NATIVE_UNDERSCORED: ReadonlySet<string> = new Set([
-  "apply_patch",
-  "plan_exit",
-  "plan_enter",
+  "generate_image",
+  "opencode_list_mcp_resources",
+  "opencode_read_mcp_resource",
 ]);
-
-/** OpenCode's own language-server tools: `lsp_diagnostics`, `lsp_hover`, ... */
-const OPENCODE_NATIVE_PREFIX = "lsp_";
 
 const splitOpenCodeName = (raw: string): { readonly name: string; readonly server?: string } => {
   const split = raw.indexOf("_");
-  if (
-    split <= 0 ||
-    split === raw.length - 1 ||
-    OPENCODE_NATIVE_UNDERSCORED.has(raw) ||
-    raw.startsWith(OPENCODE_NATIVE_PREFIX)
-  ) {
+  if (split <= 0 || split === raw.length - 1 || OPENCODE_NATIVE_UNDERSCORED.has(raw)) {
     return { name: raw };
   }
   return { name: raw.slice(split + 1), server: raw.slice(0, split) };
@@ -378,8 +370,8 @@ const openCodeAttachmentBlocks = (attachments: unknown): ReadonlyArray<unknown> 
 };
 
 /**
- * OpenCode: `data = {tool, state}` (`OpenCodeAdapter.ts`, a tool part's
- * `message.part.updated`) — every tool, its MCP ones named `<server>_<tool>`.
+ * OpenCode: `data = {tool, state}` (`OpenCodeAdapter.ts`, from a call's
+ * `session.tool.*` events) — every tool, its MCP ones named `<server>_<tool>`.
  * A completed call's result is `state.output`, a failed one's `state.error`;
  * a picture it returned is an attachment, a data URL.
  */

@@ -27,7 +27,8 @@ const claude = (status: string, error?: string): McpLiveServer[] =>
   claudeMcpLiveServers([{ name: "figma", status, ...(error === undefined ? {} : { error }) }]);
 const codex = (runtimeStatus: string, authStatus: string): McpLiveServer[] =>
   codexMcpLiveServers({ data: [{ name: "figma", runtimeStatus, authStatus }] });
-const openCode = (status: string): McpLiveServer[] => openCodeMcpLiveServers({ figma: { status } });
+const openCode = (status: string): McpLiveServer[] =>
+  openCodeMcpLiveServers([{ name: "figma", status: { status } }]);
 
 // witness: apps/server/src/zerops/mcp/mcpSignIn.ts | report.signedIn === true || (report.state === "connected" && report.signedIn !== false), → report.signedIn === true,
 it("RH-SIGNINVERDICT: A login needs a sign-in to a server that signs in while any of its running sessions reports the server asking for one or refusing its credential, and is signed in once its sessions hold one or, where the agent can't say, are connected; breaks: a card reads done while the crew's login still waits, or offers no Sign out for a signed-in Claude Code", () => {
@@ -45,7 +46,6 @@ it("RH-SIGNINVERDICT: A login needs a sign-in to a server that signs in while an
       "needed",
     ],
     ["OpenCode asked", openCode("needs_auth"), "needed"],
-    ["OpenCode asked for a client", openCode("needs_client_registration"), "needed"],
     ["OpenCode connected", openCode("connected"), "signed-in"],
     ["no running session", [], undefined],
   ];
