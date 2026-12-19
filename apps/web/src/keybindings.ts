@@ -118,10 +118,12 @@ function matchesShortcut(
   shortcut: KeybindingShortcut,
   platform = navigator.platform,
 ): boolean {
+  // Off macOS, AltGr types characters: it matches only where Windows reports it as Ctrl+Alt on a
+  // letter or digit, never a bare-key shortcut such as the usage page's "l".
   if (
     !isMacPlatform(platform) &&
     event.getModifierState?.("AltGraph") &&
-    !/^[a-z0-9]$/i.test(event.key)
+    ((!event.ctrlKey && !event.altKey) || !/^[a-z0-9]$/i.test(event.key))
   )
     return false;
   if (!matchesShortcutModifiers(event, shortcut, platform)) return false;
