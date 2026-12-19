@@ -23,13 +23,14 @@ import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../mod
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { liveProjects } from "../__fixtures__/account.ts";
+import { liveProjects, pastGrace } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { boardWaits } from "./boardWaits.ts";
 import { projectRelease, releaseWaits } from "./project/index.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
+import { menuTree } from "./menuTree.ts";
 import { membersScope } from "../families/organizationMembers.ts";
 import { failedThenRefused } from "../../zerops/__fixtures__/failedThenRefused.ts";
 
@@ -524,12 +525,19 @@ it("PJ39: A read-only person is offered no Mate record on a placeable project", 
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | navigation.read === "read" || → navigation.read !== "unread" ||
 it("PJ77: HQ's navigation has answered once it is read, refused, capped in its retries or told to update, never while its first read is still under way", () => {
-  const reading = { read: "reading", refusal: null, capped: false, updateRequired: false } as const;
+  const reading = {
+    read: "reading",
+    refusal: null,
+    capped: false,
+    unreachable: false,
+    updateRequired: false,
+  } as const;
   expect(hqNavigationAnswered(reading)).toBe(false);
   expect(hqNavigationAnswered({ ...reading, read: "unread" })).toBe(false);
   expect(hqNavigationAnswered({ ...reading, read: "read" })).toBe(true);
   expect(hqNavigationAnswered({ ...reading, refusal: "HQ refused" })).toBe(true);
   expect(hqNavigationAnswered({ ...reading, capped: true })).toBe(true);
+  expect(hqNavigationAnswered({ ...reading, unreachable: true })).toBe(true);
   expect(hqNavigationAnswered({ ...reading, updateRequired: true })).toBe(true);
 });
 
@@ -855,4 +863,26 @@ it("PJ-STRUCTURE-AWAITED: An application's offer record waits for its `structure
   expect(awaiting?.id).toBe("shop");
   expect(awaiting?.can).toBeUndefined();
   expect(offersOf(rows)?.can?.read_change).toEqual({ allow: true });
+});
+
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | navigation.unreachable || →
+it("PJ-HQ-FIRST-ANSWER-FAILING: HQ whose socket opens and closes before its first answer has answered as unreachable once a first try's grace ran out, as the menu says it, never only when its retries cap", () => {
+  const link = linkKeys.hq(ORG);
+  const scope = hqAppsScope(ORG);
+  const at = (key: typeof link | ScopeKey, event: StreamEvent) =>
+    ({ kind: "stream", key, now: 100, event }) satisfies AccountInput;
+  const closing = apply(emptyAccount, [
+    at(link, { kind: "demand", demanded: true }),
+    at(scope, { kind: "demand", demanded: true }),
+    at(link, { kind: "handshake" }),
+    at(link, { kind: "fault", fault: { outcome: "transient", message: "closed" }, jitter: 0 }),
+  ]);
+  const within = hqNavigation.derive(readsOfState(closing), ORG);
+  expect(within).toMatchObject({ read: "reading", unreachable: false, capped: false });
+  expect(hqNavigationAnswered(within)).toBe(false);
+
+  const past = hqNavigation.derive(readsOfState(pastGrace(closing)), ORG);
+  expect(past).toMatchObject({ read: "reading", unreachable: true, capped: false });
+  expect(hqNavigationAnswered(past)).toBe(true);
+  expect(menuTree.derive(readsOfState(pastGrace(closing)), ORG).state).toBe("unreachable");
 });

@@ -548,6 +548,7 @@ export const NOT_READ_HQ: HqNavigationRead = {
   link: { kind: "unreachable", since: null },
   retrying: false,
   capped: false,
+  unreachable: false,
   slow: false,
 };
 

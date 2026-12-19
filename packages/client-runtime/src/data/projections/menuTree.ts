@@ -37,9 +37,8 @@ import {
 import { projectsScope, type ProjectValue } from "../families/project.ts";
 import { linkKeys, type FamilyValues } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
-import { streamTrouble } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
-import { hqLinkOf } from "./hqLink.ts";
+import { hqFirstAnswerFailing } from "./hqLink.ts";
 import { hqPersonFacts } from "./hqNavigation.ts";
 import { listedMateName } from "./mate/mateName.ts";
 
@@ -158,10 +157,7 @@ const MENU_UNREACHABLE: MenuTree = { ...MENU_LOADING, state: "unreachable" };
 function unanswered(read: ProjectionReads, orgId: string): MenuTree {
   const streams = [read.stream(linkKeys.hq(orgId)), read.stream(hqAppsScope(orgId))];
   if (streams.some((stream) => stream.phase === "refused")) return MENU_REFUSED;
-  return hqLinkOf(read, orgId).kind !== "live" &&
-    streams.some((stream) => streamTrouble(stream) !== null)
-    ? MENU_UNREACHABLE
-    : MENU_LOADING;
+  return hqFirstAnswerFailing(read, orgId) ? MENU_UNREACHABLE : MENU_LOADING;
 }
 
 /**

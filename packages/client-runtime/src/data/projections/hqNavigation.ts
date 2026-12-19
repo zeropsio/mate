@@ -55,7 +55,7 @@ import {
 } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
-import { hqLinkOf, type HqLink } from "./hqLink.ts";
+import { hqFirstAnswerFailing, hqLinkOf, type HqLink } from "./hqLink.ts";
 import { hqMateLink } from "./hqMates.ts";
 import type { RosterRead } from "./projects.ts";
 
@@ -82,6 +82,11 @@ export interface HqNavigationRead extends Pick<ScopeFreshness, "unavailableReaso
   readonly retrying: boolean;
   /** HQ never answered, and its retries are as far apart as they get. */
   readonly capped: boolean;
+  /**
+   * HQ never answered, and its attempts keep failing past a first try's grace: the menu's
+   * `unreachable` (`hqFirstAnswerFailing`), long before the retries cap.
+   */
+  readonly unreachable: boolean;
   /** HQ's connection holds, and it is still working on its first answer: slow, not down. */
   readonly slow: boolean;
   /** A caught-up Core has not proved support for the navigation facts this client needs. */
@@ -443,6 +448,7 @@ function navigationOf(
       !complete &&
       link.phase === "recovering" &&
       retryDelayMs(link.failures, 1) >= STREAM_POLICY.backoffCapMs,
+    unreachable: !complete && hqFirstAnswerFailing(read, orgId),
     slow: !complete && scopeSlow(read, scope),
     ...(unavailableReason === undefined ? {} : { unavailableReason }),
   };
@@ -456,17 +462,22 @@ export const hqMenuNavigation = {
 } satisfies Projection<string, HqDeliveryNavigationRead>;
 
 /**
- * Whether HQ's navigation has answered for the organization: read, refused, its retries capped
- * before a first answer, or its Core told to update. Until then its names and groups may still
+ * Whether HQ's navigation has answered for the organization: read, refused, failing past a first
+ * try's grace before a first answer (`unreachable`, as the menu says it) or its retries capped, or
+ * its Core told to update. Until then its names and groups may still
  * come: a surface that draws them holds on, within its own patience.
  */
 export function hqNavigationAnswered(
-  navigation: Pick<HqNavigationRead, "read" | "refusal" | "capped" | "updateRequired">,
+  navigation: Pick<
+    HqNavigationRead,
+    "read" | "refusal" | "capped" | "unreachable" | "updateRequired"
+  >,
 ): boolean {
   return (
     navigation.read === "read" ||
     navigation.refusal !== null ||
     navigation.capped ||
+    navigation.unreachable ||
     navigation.updateRequired
   );
 }

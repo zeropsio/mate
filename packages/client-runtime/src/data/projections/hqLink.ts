@@ -17,7 +17,7 @@
 import { hqAppsScope } from "../families/hqNavigation.ts";
 import { linkKeys } from "../model.ts";
 import type { ProjectionReads } from "../store.ts";
-import { liveOrHeld, type StreamState } from "../streamMachine.ts";
+import { liveOrHeld, streamTrouble, type StreamState } from "../streamMachine.ts";
 
 export type HqLink =
   | { readonly kind: "live" }
@@ -31,6 +31,19 @@ const LIVE: HqLink = { kind: "live" };
  * How long HQ may be away before the menu says so: a restart (an HQ deploy, 34–50 s) gets a
  * deploy's span with room; a link lost any other way is said sooner.
  */
+/**
+ * Whether HQ's first answer is failing: the link is not live and it or the navigation keeps failing
+ * past a first try's grace (`streamTrouble`). The menu's `unreachable` and the navigation's are this
+ * one word, so a surface waiting on HQ's first answer stops waiting when the menu says HQ is away.
+ */
+export function hqFirstAnswerFailing(read: ProjectionReads, orgId: string): boolean {
+  const streams = [read.stream(linkKeys.hq(orgId)), read.stream(hqAppsScope(orgId))];
+  return (
+    hqLinkOf(read, orgId).kind !== "live" &&
+    streams.some((stream) => streamTrouble(stream) !== null)
+  );
+}
+
 export const HQ_AWAY_BUDGET_MS = { restarting: 120_000, unreachable: 30_000 } as const;
 
 export function hqLinkOf(read: ProjectionReads, orgId: string): HqLink {

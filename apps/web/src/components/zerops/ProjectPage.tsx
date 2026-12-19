@@ -521,6 +521,7 @@ const NO_ROUTE_NAVIGATION = Atom.make<HqNavigationRead>({
   read: "unread",
   refusal: null,
   capped: false,
+  unreachable: false,
   slow: false,
   updateRequired: false,
   coreBuild: undefined,
