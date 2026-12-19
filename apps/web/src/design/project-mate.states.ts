@@ -13,7 +13,7 @@ export default {
     },
     {
       id: "mateweb-mate-dax-observe-stopped",
-      label: "Mate Web: Dax handed over, Observe stopped until started again",
+      label: "Mate Web: Dax handed over, it can't read Stage and Production until allowed",
     },
     { id: "mateweb-mate-dax-rolled-back", label: "Mate Web: Dax's update rolled back" },
     {

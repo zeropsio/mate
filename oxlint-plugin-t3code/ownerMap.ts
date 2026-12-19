@@ -722,6 +722,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a Stage's record comes from `useStageRecord`, its row's words from `stageRowOf`, its writes from `useStageSettings` and `useStageUpdate`",
   },
   {
+    // A Mate reads Stage and Production with its owner's access, which HQ keeps and renews (HQ
+    // spec/observe.md): when a session records it by itself, and to whom the Mate's page says it
+    // is missing, with the press that gives it.
+    concept: "a Mate's access to Stage and Production",
+    owner: [`${PROJECTIONS}/observeAuthorization.ts`],
+    answer: ["authorizesObserveByItself", "automaticObserveRequestId", "observeMissing"],
+    derive: [],
+    read: "whether a Mate's page says its access is missing comes from `observeMissing`",
+  },
+  {
     // Whether a Draft's or Preview's page lets Mate's pane frame it: the page's own Mate reads its
     // headers when the pane opens it (`zerops.frame.check`, Karel 12-17 #904); the pane draws it.
     concept: "page framing refusal",

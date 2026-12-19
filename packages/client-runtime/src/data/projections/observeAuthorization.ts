@@ -1,6 +1,6 @@
 /**
- * When a Mate's ZCP is authorized to observe without being asked, and to whom Authorize is
- * offered. Observation uses the Zerops permissions of the person HQ records; a Mate made before
+ * When a Mate's ZCP is authorized to observe without being asked, and to whom its missing
+ * authorization is said with the press that gives it. Observation uses the Zerops permissions of the person HQ records; a Mate made before
  * observation existed has nobody recorded until someone authorizes it.
  *
  * @module data/projections/observeAuthorization
@@ -31,13 +31,19 @@ export function authorizesObserveByItself(input: {
   );
 }
 
-/** To a viewer who operates the Mate (its `observe_mate` offer) while it reads not authorized. */
-export function offersObserveAuthorize(input: {
+/**
+ * What a Mate's page says of its access to Stage and Production, with the press that authorizes
+ * it: nothing while it has it, while HQ has not answered, or to a viewer who does not operate the
+ * Mate (its `observe_mate` offer); else that it has none, and whether HQ ended it when the Mate
+ * changed owner.
+ */
+export function observeMissing(input: {
   readonly operates: boolean;
   readonly metadata: Metadata;
-}): boolean {
+}): { readonly ownerChanged: boolean } | undefined {
   const { metadata } = input;
-  return input.operates && metadata.state === "known" && !metadata.value.authorized;
+  if (!input.operates || metadata.state !== "known" || metadata.value.authorized) return undefined;
+  return { ownerChanged: metadata.value.stopped === "owner_changed" };
 }
 
 /** The one request a session makes by itself for a Mate: a second open finds it held. */

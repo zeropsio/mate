@@ -4,7 +4,6 @@
  * projects read on 2026-12-09 (`project-mates.fixtures`).
  */
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
-import type { ObserveCredentialRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 import type { MateVersionRow } from "~/components/settingsNext/mates/mateLead.logic";
@@ -36,8 +35,8 @@ export interface MatePageRecord {
       readonly word: "End" | "Continue" | "Hand over again";
     }>;
   };
-  /** Observe as HQ's metadata answers it; absent: authorized, read as Jonah. */
-  readonly observe?: Extract<ObserveCredentialRead["metadata"], { state: "known" }>["value"];
+  /** Its access to Stage and Production is missing (`observeMissing`); absent: it has it. */
+  readonly access?: { readonly ownerChanged: boolean };
 }
 
 const RUNNING: MateCardState = {
@@ -151,10 +150,10 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
   },
   "mateweb-mate-dax": dax,
   "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
-  // Jan handed Dax over: HQ ended Observe (stopped: owner_changed) until someone starts it again.
+  // Dax was handed over: HQ ended its access to Stage and Production until someone allows it again.
   "mateweb-mate-dax-observe-stopped": {
     ...dax,
-    observe: { authorized: false, userId: null, expiresAt: null, stopped: "owner_changed" },
+    access: { ownerChanged: true },
   },
   // A move HQ stopped when the maker's Zerops sign-in ran out: its alert offers End and Continue.
   "p2git-mate-move-stopped": {

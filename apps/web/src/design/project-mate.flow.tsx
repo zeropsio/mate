@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 
 import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/MatePageView";
-import { ObserveLineBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
+import { ObserveNoticeBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { Page } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
@@ -64,10 +64,19 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
         face={{ ...record.face, state: "idle" }}
         fix={fix === undefined ? undefined : { label: fix.label, onSelect: noop }}
         fixedBy={state.fix?.offered === false ? state.fix.who : undefined}
+        access={
+          record.access === undefined ? undefined : (
+            <ObserveNoticeBody
+              name={record.name}
+              onAllow={noop}
+              ownerChanged={record.access.ownerChanged}
+              press={null}
+            />
+          )
+        }
         howItWorks={
           <MateHowItWorks
             connected={record.reached}
-            name={record.name}
             open={(page) => <MatePageLink groupId={GROUP} mate="mate" sub={page} />}
             persona={record.reached ? "Teacher" : undefined}
             tools={record.reached ? ["GitHub", "Linear", "Sentry"] : undefined}
@@ -100,28 +109,11 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
         openConversation={noop}
         readsConversation={record.readsConversation}
         state={state}
-        whereItRuns={{
+        costAndVersion={{
           costCents: record.costCents,
-          services: undefined,
-          reach: (
-            <ObserveLineBody
-              authorize={noop}
-              available={record.reached}
-              personName={() => "Jonah"}
-              press={null}
-              state={{
-                metadata: {
-                  state: "known",
-                  value: record.observe ?? {
-                    authorized: true,
-                    userId: "jonah",
-                    expiresAt: "2026-12-19T10:00:00Z",
-                  },
-                  stale: false,
-                },
-              }}
-            />
-          ),
+          services: record.reached
+            ? { count: 6, open: <MatePageLink groupId={GROUP} mate="mate" sub="services" /> }
+            : undefined,
           version: record.version,
           primary: fix === undefined,
           onCheck: noop,

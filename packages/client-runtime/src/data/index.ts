@@ -851,7 +851,7 @@ export { observeCredential, type ObserveCredentialRead } from "./projections/obs
 export {
   authorizesObserveByItself,
   automaticObserveRequestId,
-  offersObserveAuthorize,
+  observeMissing,
 } from "./projections/observeAuthorization.ts";
 export {
   organizationOffer,

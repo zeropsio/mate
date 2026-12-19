@@ -45,6 +45,7 @@ import { HAND_OVER_AGAIN } from "~/zerops/mateHandOver.logic";
 
 import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { usePlaceFacts } from "../places/PlacePage";
+import { PlaceServiceList } from "../places/PlaceServiceList";
 import { bandServiceRows } from "../places/places.logic";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
@@ -69,7 +70,7 @@ import {
   matePageOffers,
   matePageReach,
 } from "./mates.logic";
-import { ObserveLine } from "./ObserveCredentialControl";
+import { ObserveNotice } from "./ObserveCredentialControl";
 import { useComingMateReading, useMateConfigurationReading } from "./useMateConfigurationReading";
 import { useMateLead } from "./useMateLead";
 
@@ -85,7 +86,7 @@ const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
 /**
  * A Mate's page in the project's Mates tab, or one of its pages below it: it finds the Mate a saved
  * link names, and draws `MatePageView` over its answers (`mateCards`, `mateMainPreviewOf`, `readerReach`,
- * `MateState` through its menu, the agent answers, its configuration, its reach and version).
+ * `MateState` through its menu, the agent answers, its configuration, its rules, its cost and version).
  */
 export function MateSettingsPage({
   groupId,
@@ -188,10 +189,9 @@ function ComingMatePage({ member }: { readonly member: ProjectMate }) {
       readsConversation={false}
       state={{ word: chip.label, tone: chip.tone, cause: undefined, fix: undefined }}
       trouble={offers.recovery.length === 0 ? actions.trouble : null}
-      whereItRuns={{
+      costAndVersion={{
         costCents: undefined,
         services: undefined,
-        reach: undefined,
         version: {
           title: "Mate",
           line: line ?? "Setting up…",
@@ -279,8 +279,8 @@ function ExistingMatePage({
   const signIn = useZeropsAgentSignInDialog(agentEnvironment);
   const phase = useEnvironment(controlsEnvironment ?? null)?.connection.phase;
   const connected = phase === "connected";
-  // Its first connection is under way: How it works draws the rows it will have, held, rather than
-  // "They open when … runs" for half a second before they push the page down.
+  // Its first connection is under way: How it works draws the rows it will have, held, so they
+  // do not push the page down half a second later.
   const arriving = phase === "available" || phase === "connecting";
   const spent = useAutomatedSpend(groupId, member.automated);
   const recovering = offers.recovery.length > 0;
@@ -316,6 +316,13 @@ function ExistingMatePage({
   const pageLink = (page: MateSubPage) => (
     <MatePageLink groupId={groupId} mate={mateKey} sub={page} />
   );
+  const services =
+    facts.resources === undefined
+      ? undefined
+      : {
+          rows: bandServiceRows(facts.resources, facts.spend),
+          cents: facts.spend.kind === "read" ? facts.spend.totalCents : undefined,
+        };
   if (sub !== undefined) {
     const body =
       sub === "persona" ? (
@@ -352,6 +359,15 @@ function ExistingMatePage({
             projectId={projectId}
           />
         ) : null
+      ) : sub === "services" ? (
+        services === undefined ? null : (
+          // The list's own columns, as wide as on a place's page.
+          <div className="@container/places min-w-0">
+            <Card size="rows">
+              <PlaceServiceList rows={services.rows} totalCents={services.cents} />
+            </Card>
+          </div>
+        )
       ) : platformAccess && orgId !== null ? (
         <ProjectVaultPanel
           actor="mate"
@@ -417,10 +433,9 @@ function ExistingMatePage({
       fixedBy={fixedBy}
       howItWorks={
         controlsEnvironment === undefined ? (
-          // Not reached: the section keeps its place and says why its pages do not open.
+          // Not reached: the section keeps its place with the rows HQ answers.
           <MateHowItWorks
             connected={false}
-            name={name}
             open={pageLink}
             persona={undefined}
             tools={undefined}
@@ -431,7 +446,6 @@ function ExistingMatePage({
             arriving={arriving}
             connected={connected}
             environmentId={controlsEnvironment}
-            name={name}
             open={pageLink}
             vault={platformAccess && orgId !== null ? vaultCount(vault).words : undefined}
           />
@@ -450,16 +464,13 @@ function ExistingMatePage({
       readsConversation={reach.readOnly}
       state={state}
       trouble={operationCause === undefined ? actions.trouble : null}
-      whereItRuns={{
+      access={reach.live ? <ObserveNotice name={name} projectId={projectId} /> : undefined}
+      costAndVersion={{
         costCents: card?.costCents,
         services:
-          facts.resources === undefined
+          services === undefined
             ? undefined
-            : {
-                rows: bandServiceRows(facts.resources, facts.spend),
-                cents: facts.spend.kind === "read" ? facts.spend.totalCents : undefined,
-              },
-        reach: reach.live ? <ObserveLine projectId={projectId} /> : undefined,
+            : { count: services.rows.length, open: pageLink("services") },
         version: lead.version,
         primary: lead.primary === "version",
         onCheck: lead.onCheck,
@@ -478,12 +489,10 @@ function LiveMateHowItWorks({
   environmentId,
   arriving,
   connected,
-  name,
   open,
   vault,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly name: string;
   readonly arriving: boolean;
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
@@ -503,7 +512,6 @@ function LiveMateHowItWorks({
       }
       vault={vault}
       connected={connected || arriving}
-      name={name}
       open={open}
     />
   );

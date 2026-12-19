@@ -175,7 +175,7 @@ export function MateMainPreview({
   if (form === "page")
     return (
       <Section action={state} title={MAIN_PREVIEW_WORDS.section}>
-        <Card size="sm">{body}</Card>
+        <Card size="md">{body}</Card>
       </Section>
     );
   return (

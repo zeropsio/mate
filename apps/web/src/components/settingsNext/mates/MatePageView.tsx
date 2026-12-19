@@ -1,4 +1,4 @@
-import { listWords } from "@t3tools/shared/listWords";
+import { countWords } from "@t3tools/shared/listWords";
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode } from "react";
@@ -25,8 +25,6 @@ import type { MateOperationWord } from "~/components/zerops/mateActions/mateMenu
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 
-import { PlaceServiceList } from "../places/PlaceServiceList";
-import type { BandServiceRow } from "../places/places.logic";
 import type { MateSubPage } from "../settingsNext.logic";
 import type { MateVersionRow } from "./mateLead.logic";
 import type { MatePageMenuGroup } from "./mates.logic";
@@ -38,6 +36,7 @@ export const MATE_SUB_PAGE_TITLES = {
   tools: "Tools",
   addresses: "Addresses",
   vault: "Vault",
+  services: "Services",
 } as const satisfies Record<MateSubPage, string>;
 
 /** A press the page draws: its words, whether it can be pressed now, and what it runs. */
@@ -49,29 +48,26 @@ interface MatePagePress {
 
 /** How the Mate works, as its own server says it: each row opens its page. */
 export interface MateHowItWorksAnswers {
-  /** The Mate's name: a Mate not reached says its pages open once it runs. */
-  readonly name: string;
   /** Its persona's name; `null` for none; unread while undefined. */
   readonly persona: string | null | undefined;
   /** The tools its person added; unread while undefined. */
   readonly tools: ReadonlyArray<string> | "failed" | undefined;
   /** Its Vault's count, where the reader's Zerops role reads its project. */
   readonly vault: string | undefined;
-  /** Whether this tab reaches the Mate: a Mate not reached opens none of its pages. */
+  /** Whether this tab reaches the Mate: Persona and Tools are its own server's, drawn where it is. */
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
 }
 
-/** Where the Mate runs: its own Zerops project's services and cost, its reach on Stage and Production, and its version. */
-interface MateWhereItRuns {
+/** What the Mate costs and the version it runs: the page's last, quiet group. */
+interface MateCostAndVersion {
   /** Its project's last 30 days, where billing reads it. */
   readonly costCents: number | undefined;
-  /** Its own Zerops project's services (`bandServiceRows`), where the reader's role reads them. */
-  readonly services:
-    | { readonly rows: ReadonlyArray<BandServiceRow>; readonly cents: number | undefined }
-    | undefined;
-  /** Its reach on Stage and Production, where the reader reads it. */
-  readonly reach: ReactNode;
+  /**
+   * How many services its own Zerops project holds and the way to their page, where the reader's
+   * role reads them: the page lists none of them.
+   */
+  readonly services: { readonly count: number; readonly open: ReactElement } | undefined;
   readonly version: MateVersionRow;
   /** The version's press is the page's primary: nothing above it carries one. */
   readonly primary: boolean;
@@ -115,165 +111,161 @@ export interface MatePageViewProps {
     | undefined;
   /** A press that refused, in its own words. */
   readonly trouble?: string | null | undefined;
+  /**
+   * Its access to Stage and Production where it has none and the reader may give it
+   * (`ObserveNotice`): drawn with what else needs the person, and nothing otherwise.
+   */
+  readonly access?: ReactNode;
   /** Its main preview (`MateMainPreview`), its section; none before it has a project. */
   readonly mainPreview?: ReactNode;
-  /** How changes move for this Mate (`FollowSettingsBlock`), after its addresses. */
-  readonly follow?: ReactNode;
   readonly agents?: ReactNode;
-  /** Persona, Tools and Vault (`MateHowItWorks`), where the Mate is reached. */
+  /** Persona, Tools and Vault (`MateHowItWorks`). */
   readonly howItWorks?: ReactNode;
-  readonly whereItRuns: MateWhereItRuns;
+  /** How changes move, folded shut under Advanced (`FollowSettingsBlock advanced`), last. */
+  readonly follow?: ReactNode;
+  readonly costAndVersion: MateCostAndVersion;
   readonly dialogs?: ReactNode;
 }
 
 /**
- * A Mate's own page (`?tab=mates&mate=<key>`) over its answers: its head with Open conversation
- * and ⋯, why it cannot work with its fix or who may fix it, its main preview, Agents, How it works
- * and Where it runs. Pure, so the design flow draws it with fixtures.
+ * A Mate's own page (`?tab=mates&mate=<key>`) over its answers, in the order a person comes for
+ * them: its head with Open conversation and ⋯; what needs the person, each with its one fix (why it
+ * cannot work, a press that refused, access it lacks), 32 px under the head they explain; its main
+ * preview; Agents; How it works; last what it costs and the version it runs. Pure, so the design
+ * flow draws it with fixtures.
  */
 export function MatePageView(props: MatePageViewProps) {
-  const { state, fix, whereItRuns } = props;
+  const { state, fix, costAndVersion } = props;
+  const { costCents, services } = costAndVersion;
+  const cost =
+    costCents === undefined ? undefined : (
+      <>
+        <MoneyRow usd={costCents / 100} /> last 30 days
+      </>
+    );
   const whose = [props.whose, props.readsConversation ? "you can read its conversation" : undefined]
     .filter((part) => part !== undefined)
     .join(" · ");
   return (
     <PageBody data-mate-page="">
-      <PageHeader
-        actions={
-          <>
-            {props.platformHref === undefined ? null : <PlatformLink href={props.platformHref} />}
-            <Button
-              disabled={props.openConversation === undefined}
-              onClick={props.openConversation}
-              size="sm"
-              variant="secondary"
-            >
-              Open conversation
-            </Button>
-            <MatePageMenu menu={props.menu} name={props.name} />
-          </>
-        }
-        lead={<MateFace {...props.face} size={56} />}
-        line={whose === "" ? undefined : whose}
-        stackActionsOnPhone
-        tag={
-          <span className="inline-flex items-center gap-2">
-            <StatePill state={state} />
-            {props.automated ? <MateAutomatedMark /> : null}
-          </span>
-        }
-        title={props.name}
-      />
-
-      {props.operation !== undefined ? (
-        <Failure
-          action={
-            <span className="flex gap-2">
-              {props.operation.presses.map((press) => (
-                <Button
-                  aria-label={press.label}
-                  disabled={press.disabled}
-                  key={press.id}
-                  onClick={press.onSelect}
-                  size="sm"
-                  variant={press.word === "End" ? "secondary" : "primary"}
-                >
-                  {press.word}
-                </Button>
-              ))}
+      <div className="flex min-w-0 flex-col gap-8">
+        <PageHeader
+          actions={
+            <>
+              {props.platformHref === undefined ? null : <PlatformLink href={props.platformHref} />}
+              <Button
+                disabled={props.openConversation === undefined}
+                onClick={props.openConversation}
+                size="sm"
+                variant="secondary"
+              >
+                Open conversation
+              </Button>
+              <MatePageMenu menu={props.menu} name={props.name} />
+            </>
+          }
+          lead={<MateFace {...props.face} size={56} />}
+          line={whose === "" ? undefined : whose}
+          stackActionsOnPhone
+          tag={
+            <span className="inline-flex items-center gap-2">
+              <StatePill state={state} />
+              {props.automated ? <MateAutomatedMark /> : null}
             </span>
           }
-          cause={props.operation.cause}
-          data-mate-operation=""
-          size="inline"
+          title={props.name}
         />
-      ) : state.cause === undefined ? null : (
-        <Failure
-          action={
-            fix === undefined ? undefined : (
-              <Button disabled={fix.disabled} onClick={fix.onSelect} size="sm" variant="primary">
-                {fix.label}
-              </Button>
-            )
-          }
-          cause={props.fixedBy === undefined ? state.cause : `${state.cause} · ${props.fixedBy}`}
-          size="inline"
-        />
-      )}
-      {props.trouble ? <Failure cause={props.trouble} size="line" /> : null}
+        {/* What needs the person, together under the head; with none of it, nothing stands here. */}
+        <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-mate-needs="">
+          {props.operation !== undefined ? (
+            <Failure
+              action={
+                <span className="flex gap-2">
+                  {props.operation.presses.map((press) => (
+                    <Button
+                      aria-label={press.label}
+                      disabled={press.disabled}
+                      key={press.id}
+                      onClick={press.onSelect}
+                      size="sm"
+                      variant={press.word === "End" ? "secondary" : "primary"}
+                    >
+                      {press.word}
+                    </Button>
+                  ))}
+                </span>
+              }
+              cause={props.operation.cause}
+              data-mate-operation=""
+              size="inline"
+            />
+          ) : state.cause === undefined ? null : (
+            <Failure
+              action={
+                fix === undefined ? undefined : (
+                  <Button
+                    disabled={fix.disabled}
+                    onClick={fix.onSelect}
+                    size="sm"
+                    variant="primary"
+                  >
+                    {fix.label}
+                  </Button>
+                )
+              }
+              cause={
+                props.fixedBy === undefined ? state.cause : `${state.cause} · ${props.fixedBy}`
+              }
+              size="inline"
+            />
+          )}
+          {props.trouble ? <Failure cause={props.trouble} size="line" /> : null}
+          {props.access}
+        </div>
+      </div>
 
       {props.mainPreview}
-
-      {props.follow}
 
       {props.agents}
 
       {props.howItWorks}
 
-      <Section title="Where it runs">
-        {whereItRuns.services === undefined ? null : (
-          <Card size="rows">
-            <PlaceServiceList
-              rows={whereItRuns.services.rows}
-              totalCents={whereItRuns.services.cents}
-            />
-          </Card>
-        )}
+      <Section title={cost === undefined ? "Version" : "Cost and version"}>
         <Card size="rows">
           <List>
-            {whereItRuns.services !== undefined ? null : (
+            {services !== undefined ? (
               <Row
-                control={
-                  whereItRuns.costCents === undefined ? undefined : (
-                    <Text className="whitespace-nowrap" variant="meta">
-                      <MoneyRow usd={whereItRuns.costCents / 100} /> last 30 days
-                    </Text>
-                  )
-                }
-                controlStays
+                badges={<Badge count>{services.count}</Badge>}
+                data-mate-services=""
+                holdLine
+                line={cost}
+                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+                pressable
+                render={services.open}
                 size="sm"
-                title="Its computer, Draft pool and Preview"
+                title={MATE_SUB_PAGE_TITLES.services}
               />
+            ) : cost === undefined ? null : (
+              <Row data-mate-cost="" line={cost} size="sm" title="Cost" />
             )}
-            {whereItRuns.reach === undefined ? null : (
-              <Row line={whereItRuns.reach} lineWraps size="sm" title="Stage and Production" />
-            )}
-            <MateVersion {...whereItRuns} />
+            <MateVersion {...costAndVersion} />
           </List>
         </Card>
       </Section>
+      {props.follow}
       {props.dialogs}
     </PageBody>
   );
 }
 
-function nameList(names: ReadonlyArray<string>, limit: number, empty: string): string {
-  if (names.length === 0) return empty;
-  if (names.length <= limit) return names.join(", ");
-  return listWords([...names.slice(0, 3), `${String(names.length - 3)} more`]);
-}
-
 /**
- * Persona, Tools and Vault, one line each; each row opens its page where the Mate is reached, with
- * the › every door wears. While its server is read the rows hold their place; a Mate not reached
- * says once why Persona and Tools do not open.
+ * Persona, Tools and Vault, one line each: what is set, as its name or a count;
+ * each row opens its page, with the › every door wears. While an answer is read its row holds its
+ * place. Persona and Tools are the Mate's own server's: where this tab does not reach it they are
+ * not drawn, and its head says why it does not run.
  */
-export function MateHowItWorks({
-  name,
-  persona,
-  tools,
-  vault,
-  connected,
-  open,
-}: MateHowItWorksAnswers) {
-  const rows: ReadonlyArray<{
-    readonly id: MateSubPage | "unreached";
-    readonly line: ReactNode;
-    readonly opens: boolean;
-  }> = [
-    ...(connected
-      ? []
-      : [{ id: "unreached" as const, line: `They open when ${name} runs`, opens: false }]),
+export function MateHowItWorks({ persona, tools, vault, connected, open }: MateHowItWorksAnswers) {
+  const rows: ReadonlyArray<{ readonly id: MateSubPage; readonly line: ReactNode }> = [
     ...(!connected
       ? []
       : [
@@ -283,9 +275,8 @@ export function MateHowItWorks({
               persona === undefined ? (
                 <Loading label="Reading persona" shape="line" />
               ) : (
-                (persona ?? "No persona")
+                (persona ?? "No persona yet")
               ),
-            opens: true,
           },
           {
             id: "tools" as const,
@@ -296,31 +287,29 @@ export function MateHowItWorks({
                 <Badge dot tone="danger">
                   Couldn’t read the tools
                 </Badge>
+              ) : tools.length === 0 ? (
+                "No tools yet"
               ) : (
-                nameList(tools, 4, "None added")
+                countWords(tools.length, "tool")
               ),
-            opens: true,
           },
         ]),
-    ...(vault === undefined ? [] : [{ id: "vault" as const, line: vault, opens: true }]),
+    ...(vault === undefined ? [] : [{ id: "vault" as const, line: vault }]),
   ];
   return (
     <Section title="How it works">
       <Card size="rows">
         <List>
-          {rows.map(({ id, line, opens }) => (
+          {rows.map(({ id, line }) => (
             <Row
+              holdLine
               key={id}
               line={line}
+              meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+              pressable
+              render={open(id)}
               size="sm"
-              title={id === "unreached" ? "Persona and Tools" : MATE_SUB_PAGE_TITLES[id]}
-              {...(opens &&
-                id !== "unreached" && {
-                  holdLine: true,
-                  meta: <ChevronRightIcon aria-hidden="true" className="size-4" />,
-                  pressable: true,
-                  render: open(id),
-                })}
+              title={MATE_SUB_PAGE_TITLES[id]}
             />
           ))}
         </List>
@@ -345,7 +334,7 @@ const LINE_INK = {
 } as const;
 
 /** The Mate's version and its update: one row that keeps its height and press width in every state. */
-function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateWhereItRuns) {
+function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateCostAndVersion) {
   const { press } = version;
   return (
     <Row

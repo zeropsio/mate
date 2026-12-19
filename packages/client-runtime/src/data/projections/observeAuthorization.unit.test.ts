@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { ObserveCredentialRead } from "./observeCredential.ts";
-import { authorizesObserveByItself } from "./observeAuthorization.ts";
+import { authorizesObserveByItself, observeMissing } from "./observeAuthorization.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ObserveCredential } from "../../zerops/hq/observeCredential.ts";
@@ -42,4 +42,18 @@ it("PJ-OBSERVE-STOPPED-OPEN: Observe metadata reads why HQ stopped it, absent wh
   expect(
     Schema.decodeUnknownOption(ObserveCredential)({ ...STOPPED, stopped: "org_left" }),
   ).toEqual(Option.some({ ...NONE, stopped: { unknown: "org_left" } }));
+});
+// witness: packages/client-runtime/src/data/projections/observeAuthorization.ts |   return { ownerChanged: metadata.value.stopped === "owner_changed" }; →   return { ownerChanged: metadata.value.stopped !== undefined };
+it("PJ-OBSERVE-MISSING: A Mate's page says its access to Stage and Production is missing only to a viewer who operates it while it reads not authorized, and names an owner change only where HQ gave that reason; breaks: the line stands on every Mate's page while all is well, or blames an owner change for an end HQ gave another reason for", () => {
+  const decode = Schema.decodeUnknownSync(ObserveCredential);
+  const table = [
+    [true, known(NONE), { ownerChanged: false }],
+    [true, known(decode(STOPPED)), { ownerChanged: true }],
+    [true, known(decode({ ...STOPPED, stopped: "org_left" })), { ownerChanged: false }],
+    [true, known(AUTH), undefined],
+    [false, known(NONE), undefined],
+    [true, { state: "reading" }, undefined],
+  ] as const;
+  for (const [operates, metadata, missing] of table)
+    expect(observeMissing({ operates, metadata })).toEqual(missing);
 });
