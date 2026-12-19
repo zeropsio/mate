@@ -216,11 +216,14 @@ const containers = (count: number) =>
 /**
  * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it
  * runs and the most it may run ("1 container · up to 10"), a managed HA service's count ("HA · 3"), its count
- * alone where the range does not move or the platform states none; none before either is read.
+ * alone where the range does not move or the platform states none; none before either is read. A
+ * stopped service runs none: its status stands in their place.
  */
 export function serviceScaling(
-  service: Pick<ZeropsTopologyService, "usage" | "scaling" | "mode">,
+  service: Pick<ZeropsTopologyService, "usage" | "scaling" | "mode" | "status">,
 ): string | undefined {
+  if (service.status === "STOPPED" || service.status === "SERVICE_STOPPED")
+    return platformLabel(service.status);
   const range = service.scaling?.containers;
   const running = service.usage?.containers;
   if (service.mode === "HA" && running !== undefined) return `HA \u00b7 ${String(running)}`;
