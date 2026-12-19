@@ -1832,7 +1832,7 @@ export function ChangeCardExpanded({
       {model.mainFailed === undefined ? null : (
         <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />
       )}
-      <div className="min-w-0 pt-2">{steps(model.run, presses)}</div>
+      <div className="min-w-0 pt-4">{steps(model.run, presses)}</div>
     </>
   );
 }

@@ -515,23 +515,31 @@ export function WorkCardSheet({
   const edge = page ? "" : "px-6 max-sm:px-4";
   const column = (
     <>
+      {/* One rhythm: what belongs together stands 16 px apart, the way back 8 over the title it
+          leads from, and a group (what follows the title, the card's steps, the folds' rule) 32
+          from the one before it. */}
       <div
-        className={cn("grid min-w-0 flex-none gap-3", page ? "pb-6" : "pt-5 pb-6", edge, WALK_IN)}
+        className={cn(
+          "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-title]+*]:mt-4",
+          page ? "" : "pt-5",
+          edge,
+          WALK_IN,
+        )}
         data-queue-in={walk?.arrived}
         data-work-sheet-head=""
       >
         {trail === undefined ? null : (
-          <div className={cn("flex min-w-0", !page && "-mb-1 -ms-2.5")}>{trail}</div>
+          <div className={cn("flex min-w-0", !page && "-mb-2 -ms-2.5")}>{trail}</div>
         )}
         {back === undefined ? null : (
-          <div className="-mb-1 -ms-2.5 flex min-w-0">
+          <div className="-mb-2 -ms-2.5 flex min-w-0">
             <Button data-review-back="" onClick={back.onPress} size="sm" variant="ghost-muted">
               <ArrowLeftIcon aria-hidden="true" />
               {back.label}
             </Button>
           </div>
         )}
-        <div className="grid min-w-0 gap-1.5">
+        <div className="grid min-w-0 gap-1.5" data-work-sheet-title="">
           <div className="flex min-w-0 items-start gap-2">
             {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
             {lead === undefined ? null : (
@@ -591,7 +599,7 @@ export function WorkCardSheet({
       </div>
       <div
         className={cn(
-          "grid min-w-0 flex-none gap-1 border-t border-rule pt-4.5 pb-5 *:min-w-0 empty:hidden",
+          "grid min-w-0 flex-none gap-1 border-t border-rule pt-6 pb-5 *:min-w-0 empty:hidden",
           edge,
           CARD_FOLDS,
           WALK_IN,

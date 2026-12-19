@@ -1329,7 +1329,7 @@ function AskedBy({
  */
 function ReadingSteps() {
   return (
-    <Loading className="mt-2" label="The change's steps">
+    <Loading className="mt-4" label="The change's steps">
       <div className="grid">
         <div className="flex items-center gap-3 pb-4">
           <Skeleton className="size-6 shrink-0" shape="pill" surface="card" />
