@@ -112,6 +112,10 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   release_declaration_missing: {
     what: (s) => `Production's setup files have no setup for ${s}, which this release deploys.`,
   },
+  release_setup_missing: {
+    what: (s) =>
+      `Production's setup still lists ${s}, but the code's zerops.yaml has no setup for it.`,
+  },
   release_creation_refused: { what: () => "Production's setup files can't be used as they are." },
   release_settings_unnormalized: {
     what: (s) => `Production's setup for ${s} can't be turned into settings.`,

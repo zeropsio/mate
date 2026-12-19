@@ -134,6 +134,25 @@ it("ZV-FINDING-ASKS-MATE: A review finding whose next actor is the change's auth
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/hq/problems.ts | `Production's setup still lists ${s}, but the code's zerops.yaml has no setup for it.` → `A service this release lists has no matching setup.`
+it("ZV-SETUP-MISSING: A release whose Production setup lists a service the code's zerops.yaml has no setup for names that service, its fix the Mate's to ask for; breaks: the review says 'its finding names which' and the person opens the details to learn it is press", () => {
+  const said = problemSaid({
+    code: "release_setup_missing",
+    what: "app's zerops.yaml at 30e836c has no setup press",
+    where: { appId: "a-1", service: "press", tier: "production", repo: "app" },
+    rule: { source: "hq" as const, code: "release_setup_missing" },
+    next: {
+      actor: "application-mate",
+      action: "Add the setup to the repository's zerops.yaml on main.",
+    },
+  });
+  expect([said.asksMate, said.next, said.what]).toEqual([
+    true,
+    undefined,
+    "Production's setup still lists press, but the code's zerops.yaml has no setup for it.",
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/hq/problems.ts |     .map(([each, changes]) => `This release couldn't change ${settingsSetSaid(each, changes)}.`) →     .map(([each]) => `This release couldn't change ${each}'s settings.`)
 it("ZV-SETTINGS-UNWRITTEN: A settings write HQ could not make reads as one sentence per service naming each setting and the value the release carries, and that the next release tries again or the person sets it on the service now; breaks: a person whose next release never comes cannot tell what to set, or reads that the settings were changed", () => {
   const finding = (settings: ReadonlyArray<{ service: string; field: string; to: unknown }>) =>
