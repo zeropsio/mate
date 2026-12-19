@@ -20,7 +20,7 @@ it("CS-DELIVERY-WHY: A message sent while the Mate worked says under it where it
     [
       { kind: "sent" },
       "Sent during work",
-      "Ellis's agent does not report when it reads a message sent during work.",
+      "Ellis's agent did not report reading it, so this does not say whether Ellis read it.",
     ],
     [
       { kind: "moved" },

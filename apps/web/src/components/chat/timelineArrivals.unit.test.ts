@@ -244,6 +244,8 @@ it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped befo
   expect(words.line).toBe("Not read: you stopped Rhea");
   expect(words.why).toMatch(/never got it/u);
   expect(words.why).toMatch(/Send it again, or take it back/u);
+  // Sent again it goes with what the Mate should know now: the words say so.
+  expect(words.why).toMatch(/new message with what Rhea should know now/u);
   expect(said(true, false).why).not.toMatch(/Send it again/u);
   // A read-along viewer did not stop it and may do nothing with it.
   expect(said(false, true).line).toBe("Not read: Rhea was stopped");

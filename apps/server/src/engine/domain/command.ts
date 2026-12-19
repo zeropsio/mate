@@ -353,6 +353,8 @@ export type Command =
       readonly attachments?: ReadonlyArray<ChatImageAttachment | ChatFileAttachment>;
       /** As `Send`'s: the run it steers into works on it until it ends. */
       readonly about?: MessageAbout;
+      /** Sent to be put on the Board (`/board`): its item keeps it, as a send's does. */
+      readonly board?: true;
     }
   /** The next model and, when given, its options: they apply from the next run on. */
   | {

@@ -46,7 +46,16 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
       item,
       ...(mate === undefined ? {} : { mate }),
     });
-  steerInto(b, run, session.id, command.text, attachments, told, typedAbout(command.about));
+  // A Board send keeps its mark, as a send's item does: its words go back with `/board`.
+  const from: ItemFrom =
+    command.board === true
+      ? {
+          kind: "aimed",
+          board: true,
+          ...(command.about === undefined ? {} : { about: command.about }),
+        }
+      : typedAbout(command.about);
+  steerInto(b, run, session.id, command.text, attachments, told, from);
 };
 
 /**

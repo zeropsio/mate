@@ -201,6 +201,7 @@ export const engineStartTurn =
           ...context,
           ...(attachments.length === 0 ? {} : { attachments }),
           ...(input.about === undefined ? {} : { about: input.about }),
+          ...(input.forBoard === true ? { forBoard: true as const } : {}),
           commandId: input.message.messageId,
         })
         .pipe(

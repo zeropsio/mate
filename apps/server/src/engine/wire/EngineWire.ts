@@ -1453,6 +1453,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                     attachments: claimed as ReadonlyArray<ChatImageAttachment | ChatFileAttachment>,
                   }),
               ...(input.about === undefined ? {} : { about: input.about }),
+              ...(input.forBoard === true ? { board: true as const } : {}),
             }),
           ),
         ),

@@ -142,18 +142,9 @@ const latestTurnOf = (run: RunRecord, card: RunRecord): OrchestrationLatestTurn 
 /** The message id a person's words go by: the send's own id, so its pending bubble is this row. */
 const personMessageId = (item: Extract<Item, { kind: "person" }>) => drawnItemId(item);
 
-/** What the agent, or a helper of its, does in a run: a message steered before any of it was not read. */
-const AGENT_ITEM: ReadonlySet<Item["kind"]> = new Set([
-  "note",
-  "thought",
-  "call",
-  "work",
-  "request",
-]);
-
 /**
- * Where a person's message stands when not where it was sent, and — for one steered into a run
- * that ended before it was read — the run whose turn read it (`null`: none begun yet).
+ * Where a person's message stands when not where it was sent: one queued, where its turn began;
+ * one a Stop left unread, alone under that run's card (`runId` null, `stoppedIn`).
  */
 interface MessagePlace {
   readonly at: number;
@@ -1332,36 +1323,20 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
         : [],
     ),
   );
-  // A message steered into a run whose turn ended before the agent read it (nothing of the
-  // agent's came after it in that run) is read by the agent's next turn: Claude takes it into the
-  // next turn it runs, whatever that turn is (the engine's `/compact` 0.7 s later, production).
-  // It stands with that turn, a line of its card where it began; with none begun yet, alone under
-  // the ended card. An ended card never stands under a message it never read. One the engine marked
-  // unread at a Stop is different: the Stop cancelled it, so no later turn reads it. It stands alone
-  // under the stopped card, not read, whatever runs after (b80 R3: the run ending ends any promise).
-  const lastAgentSeq = new Map<string, number>();
-  for (const item of items)
-    if (item.runId !== null && AGENT_ITEM.has(item.kind) && item.by.kind !== "person")
-      lastAgentSeq.set(item.runId, Math.max(item.seq, lastAgentSeq.get(item.runId) ?? 0));
+  // A message steered into a run is read only where the engine says so: its agent's model took it
+  // (`takenAt`), drawn in its run where it was sent. One the engine marked unread at a Stop the
+  // Stop cancelled: no later turn reads it, so it stands alone under the stopped card, not read,
+  // whatever runs after (b80 R3: the run ending ends any promise). Neither marked nor taken, it
+  // stays where it was sent and claims nothing: what the agent did after it says nothing of
+  // whether it read it.
   const steeredPast = new Map<string, MessagePlace>();
   for (const item of items) {
     if (item.kind !== "person" || item.delivery.state !== "steered" || item.runId === null)
       continue;
+    if (item.delivery.unread === undefined) continue;
     const run = byId.get(item.runId);
     if (run?.state !== "ended" || run.endedAt === null) continue;
-    // The engine's verdict at the Stop: not read, whatever the agent did after it.
-    if (item.delivery.unread !== undefined) {
-      steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id });
-      continue;
-    }
-    if ((lastAgentSeq.get(run.id) ?? 0) > item.seq) continue;
-    const taker = runs.find((later) => later.ordinal > run.ordinal && later.startedAt !== null);
-    steeredPast.set(
-      item.id,
-      taker === undefined
-        ? { at: run.endedAt, runId: null }
-        : { at: taker.startedAt ?? run.endedAt, runId: taker.id },
-    );
+    steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id });
   }
   const roots = new Map<string, RunRecord>();
   /**
@@ -1429,8 +1404,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     return turnRun === null ? null : (placed.get(turnRun) ?? null);
   };
   /**
-   * Where a person's message stands, where that is not where it was sent: a steered one its run
-   * ended past (`steeredPast`), with the run whose turn read it; else a queued one (`placedAt`).
+   * Where a person's message stands, where that is not where it was sent: a steered one a Stop
+   * left unread (`steeredPast`), alone under the stopped card; else a queued one (`placedAt`).
    */
   const messagePlace = (item: Extract<Item, { kind: "person" }>): MessagePlace | null => {
     const steered = steeredPast.get(item.id);
@@ -2025,9 +2000,11 @@ export function wordsBackOf(
     .sort((left, right) => left.seq - right.seq)
     .flatMap((item): EngineWordsBack[] => {
       if (item.kind !== "person" || item.runId === null) return [];
+      // A Board send goes back as the person wrote it, `/board` first: sent again, it goes so.
+      const board = item.from.kind === "aimed" && item.from.board === true;
       const entry = (withdrawn: boolean): EngineWordsBack => ({
         messageId: personMessageId(item),
-        text: item.text,
+        text: board ? `/board ${item.text}` : item.text,
         withdrawn,
         attachments: item.attachments,
         ...(item.from.kind === "aimed" && item.from.about?.kind === "change"

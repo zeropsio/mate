@@ -627,6 +627,8 @@ export const EngineSteerInput = Schema.Struct({
   ),
   /** As `EngineSendInput`'s: the run it steers into works on it until it ends. */
   about: Schema.optionalKey(MessageAbout),
+  /** As `EngineSendInput`'s: sent to be put on the Board (`/board`); the item keeps it. */
+  forBoard: Schema.optionalKey(Schema.Literal(true)),
 });
 export type EngineSteerInput = typeof EngineSteerInput.Type;
 

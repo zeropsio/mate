@@ -202,12 +202,18 @@ where a test sentence names that row, and updates the row in the same commit.
   messages, and the engine marks each one not taken `unread`. The web draws only that mark: alone
   under the stopped card, "Not read: you stopped <Mate>" ("<Mate> was stopped" to a read-along
   viewer), never joining a later run. Until the next run is queued it offers Take it back (its words
-  back to the composer) and Send again (the same, then the composer's own send, so a refusal brings
-  the words back as any send's does); after that it stays as it was, with neither. Its words never
+  back to the composer, `/board` first for one sent to the Board) and Send again (the same, then
+  the composer's own send, so a refusal brings the words back as any send's does; it goes with
+  what the Mate should know now, and its words say so); after that it stays as it was, with neither. Its words never
   reach a later agent's brief. An unmarked message (an older record, another agent) reads as before.
   _Why:_ It read "reads it at its next step" though the Stop had killed the agent with the message
   still queued, so no step ever read it; the web guessing from item order offered actions the
-  engine then refused. _Held by:_ CS-STOPPED-UNREAD, PJ-STOPPED-UNREAD, ED-UNREAD-AT-STOP
+  engine then refused. _Held by:_ CS-STOPPED-UNREAD, PJ-STOPPED-UNREAD, ED-UNREAD-AT-STOP,
+  ED-STEER-BOARD
+- A message sent during work reads "Read" only from its agent's pickup time (`takenAt`). With
+  neither that nor an unread mark it stays where it was sent, "Sent during work", saying it is not
+  known whether the Mate read it. _Why:_ What the agent did after it, or a later turn beginning,
+  was drawn as the agent having read it, which nothing recorded. _Held by:_ PJ-STEERED-NO-CLAIM
 - The agent's reply to a mid-turn message is its next public note after it: the steer note asks
   the agent to answer in words before its next tool call, and nothing enforces it. An agent that
   answers only in thinking shows no reply under the bubble; the run's answer still comes at its end

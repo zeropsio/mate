@@ -545,19 +545,25 @@ it("PJ187: A message queued behind a working run draws its run on that run's car
   expect(thread(answered)?.session?.activeTurnId).toBe(run2);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if ((lastAgentSeq.get(run.id) ?? 0) > item.seq) continue; →     if ((lastAgentSeq.get(run.id) ?? 0) < item.seq) continue;
-it("PJ-STEERED-PAST: A message steered into a turn that ended before the agent read it stands with the agent's next turn, a line of that turn's card where it began, and alone under the ended card until one begins; one the agent read after it stays in its turn; breaks: the ended card stands under a message it never read, and the turn that answers it stands apart from it", () => {
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if (item.delivery.unread === undefined) continue; →     if (item.delivery.unread !== undefined) continue;
+it("PJ-STEERED-NO-CLAIM: A message steered into a turn that ended with no word from the engine that the agent took it, and no unread mark, stays in its turn where it was sent, whether or not the agent did anything after it and whatever turn began next; the agent's pickup time is what says it was read; breaks: item order or a later turn passes for the agent having read it", () => {
   const run2 = "thread-ada/r/2";
   const T = engineRun("thread-ada", 1).startedAt ?? 0;
   const ended = T + 10_000;
   const asked = "Why does the build say 32 vCPUs here?";
+  const steered = (takenAt?: number) =>
+    personItem(run1, 3, asked, {
+      at: ended - 700,
+      delivery: {
+        state: "steered",
+        at: ended - 700,
+        ...(takenAt === undefined ? {} : { takenAt }),
+      } as never,
+    });
   const items = [
     personItem(run1, 1, "Rebuild the site", { at: T }),
     noteItem(run1, 2, "My part is done; checking the build next.", { at: T + 9_000 }),
-    personItem(run1, 3, asked, {
-      at: ended - 700,
-      delivery: { state: "steered", at: ended - 700 },
-    }),
+    steered(),
   ];
   const first = engineRun("thread-ada", 1, {
     endedAt: ended,
@@ -573,35 +579,36 @@ it("PJ-STEERED-PAST: A message steered into a turn that ended before the agent r
     end: null,
     endedAt: null,
   });
-  const taken = held({
+  const story = (state: AccountState) =>
+    [...(thread(state)?.messages ?? [])]
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+      .map((message) => [message.text, message.turnId, Date.parse(message.createdAt)]);
+  const where = [asked, run1, ended - 700];
+  // A later turn began: it does not say it read the message.
+  const later = held({
     runs: [first, next],
     items: [
       ...items,
       noteItem(run2, 1, "Builds run on their own machine.", { seq: 4, at: ended + 2_000 }),
     ],
   });
-  const story = (state: AccountState) =>
-    [...(thread(state)?.messages ?? [])]
-      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
-      .map((message) => [message.text, message.turnId, Date.parse(message.createdAt)]);
-  expect(story(taken)).toEqual([
-    ["Rebuild the site", run1, T],
-    ["My part is done; checking the build next.", run1, T + 9_000],
-    [asked, run2, ended + 1_200],
-    ["Builds run on their own machine.", run2, ended + 2_000],
-  ]);
-  // Nothing began since: it stands alone under the ended card.
-  expect(story(held({ runs: [first], items })).at(-1)).toEqual([asked, null, ended]);
-  // Read: the agent did something after it in that turn.
-  const read = held({
-    runs: [{ ...first, summary: { ...first.summary, items: 4, lastItemSeq: 4 } }],
-    items: [...items, noteItem(run1, 4, "The 32 are the build's.", { at: ended - 100 })],
-  });
-  expect(story(read).find(([text]) => text === asked)).toEqual([asked, run1, ended - 700]);
+  expect(story(later).find(([text]) => text === asked)).toEqual(where);
+  // Nothing began since, nothing of the agent's after it: where it was sent.
+  expect(story(held({ runs: [first], items })).find(([text]) => text === asked)).toEqual(where);
+  const of = (state: AccountState) =>
+    thread(state)?.messages.find((message) => message.text === asked) as
+      | { readonly takenAt?: string; readonly stoppedUnread?: unknown }
+      | undefined;
+  expect(of(later)?.takenAt).toBeUndefined();
+  expect(of(later)?.stoppedUnread).toBeUndefined();
+  // Taken, as the driver told the engine: that is the read.
+  const taken = held({ runs: [first], items: [...items.slice(0, 2), steered(ended - 300)] });
+  expect(of(taken)?.takenAt).toBe(new Date(ended - 300).toISOString());
+  expect(story(taken).find(([text]) => text === asked)).toEqual(where);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if (item.delivery.unread !== undefined) { →     if (item.delivery.unread === undefined) {
-it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone under the stopped card, marked unread with its turn and item and whether it may still be taken back, even when the agent did something after it and a later turn began; an unmarked one goes on as before; taken back it is drawn nowhere and its words go back; breaks: the stopped turn's message reads as read or as one the Mate reads at its next step, or its buttons stay after a later run lapsed it", () => {
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id }); →     steeredPast.set(item.id, { at: run.endedAt, runId: null });
+it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone under the stopped card, marked unread with its turn and item and whether it may still be taken back, even when the agent did something after it and a later turn began; an unmarked one stays where it was sent; taken back it is drawn nowhere and its words go back; breaks: the stopped turn's message reads as read or as one the Mate reads at its next step, or its buttons stay after a later run lapsed it", () => {
   const run2 = "thread-ada/r/2";
   const T = engineRun("thread-ada", 1).startedAt ?? 0;
   const ended = T + 10_000;
@@ -653,7 +660,7 @@ it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone
   });
   expect(of(lapsed)?.turnId).toBeNull();
   expect(of(lapsed)?.stoppedUnread).toEqual({ runId: run1, itemId: `${run1}/i/2`, waits: false });
-  // Unmarked (an older record, or an agent that reports no pickup): as before, read by order.
+  // Unmarked (an older record, or an agent that reports no pickup): where it was sent, no claim.
   const unmarked = held({ runs: [first], items: [head, unread(undefined), after] });
   expect(of(unmarked)?.stoppedUnread).toBeUndefined();
   expect(of(unmarked)?.turnId).toBe(run1);
@@ -664,6 +671,17 @@ it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone
   expect(of(back)).toBeUndefined();
   expect(engineWordsBack.derive(readsOfState(back), key)).toMatchObject([
     { text: asked, withdrawn: true },
+  ]);
+  // Sent to be put on the Board: its words go back as the person wrote them, `/board` first.
+  const boardBack = held({
+    runs: [first],
+    items: [
+      head,
+      { ...unread("waits"), from: { kind: "aimed", board: true }, takenBack: true } as never,
+    ],
+  });
+  expect(engineWordsBack.derive(readsOfState(boardBack), key)).toMatchObject([
+    { text: `/board ${asked}`, withdrawn: true },
   ]);
 });
 

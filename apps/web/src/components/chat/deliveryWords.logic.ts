@@ -9,7 +9,7 @@ export type MessageDelivery =
   | { readonly kind: "waiting" }
   /** Steered; the agent's model took it at `at` (Claude's pickup time). */
   | { readonly kind: "taken"; readonly at: string }
-  /** Steered into a run whose agent reports no pickup time. */
+  /** Steered; no pickup time came: nothing says whether the agent read it. */
   | { readonly kind: "sent" }
   /** Its steer did not reach the agent (refused) or may not have (unknown), with the driver's reason. */
   | { readonly kind: "refused" | "unknown"; readonly why?: string }
@@ -48,7 +48,7 @@ export function deliveryWords(
     case "sent":
       return {
         line: "Sent during work",
-        why: `${speaker}'s agent does not report when it reads a message sent during work.`,
+        why: `${speaker}'s agent did not report reading it, so this does not say whether ${speaker} read it.`,
       };
     case "refused":
       return {
@@ -84,7 +84,7 @@ export function deliveryWords(
       return {
         line: `Not read: you stopped ${speaker}`,
         why: delivery.waits
-          ? `You stopped ${speaker} before it read this message, so ${speaker} never got it, and nothing runs after a Stop by itself. Send it again, or take it back to change it.`
+          ? `You stopped ${speaker} before it read this message, so ${speaker} never got it, and nothing runs after a Stop by itself. Send it again, or take it back to change it. Sent again, it goes as a new message with what ${speaker} should know now, not what went with it first.`
           : `You stopped ${speaker} before it read this message, so ${speaker} never got it. You sent more since; it stays here as it was.`,
       };
     case "moved":
