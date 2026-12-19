@@ -12,7 +12,7 @@
       "It writes the public form: booleans, nulls and the kept paths of its answer entry stay as HQ sent them, among them a Mate summary's closed words (its presence, its sections' states and kinds) and a release offer's gate and releaser code while it is a code; every other string becomes v1, v2, … and every other number 1, 2, … in the order HQ sent them, the same value the same placeholder in the file; a delivery's key keeps its kind before the first colon and its id becomes that id's placeholder, the keys of id-keyed objects are replaced as values, every other object key stays, and a replaced value is replaced inside kept URLs; it refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host, the Zerops app domain, or the temporary template's id.",
       "It ends both sessions with DELETE /api/session before writing, and writes every answer or none; copy the files to recordings/answers/."
     ],
-    "recordedAt": "2026-12-19T14:14:15Z"
+    "recordedAt": "2026-12-19T18:40:11Z"
   },
   "value": {
     "code": "session_required"

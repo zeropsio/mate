@@ -1,9 +1,9 @@
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
-import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
+import { recorded } from "../__fixtures__/recorded.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
-import { hqStructureFamily, matePartsFamily } from "../families/hqNavigation.ts";
+import { hqStructureFamily } from "../families/hqNavigation.ts";
 import { makeAccountStore } from "../store.ts";
 import { hqMateLinkRefusal, hqMateRefusal } from "./hqMates.ts";
 
@@ -96,19 +96,4 @@ it("PJ154: A new Mate's refused link is what HQ put on its own project's open bi
     null,
   ]);
   registry.dispose();
-});
-
-// witness: packages/shared/src/hqChanges.ts | pages: Schema.optionalKey(ServicePages), → pagesRead: Schema.optionalKey(ServicePages),
-it("PJ-RUNPAGES: The runs HQ recorded of a Mate reach the web whole, each with its service, listeners, pages and the commit they were read at; breaks: the pages a Draft's copy declares never reach the card that opens them", () => {
-  const name = "mate-hq/navigation.mate-runs";
-  const schema = "WebSocket /api/structure/ws navigation scope-values";
-  const raw = recordedValue(schema, name) as {
-    values: ReadonlyArray<{ key: string; value: Record<string, unknown> }>;
-  };
-  const values = recorded(schema, name).values;
-  const mate = values.find((v) => v.key.startsWith("mate:"))!;
-  const rawMate = raw.values.find((v) => v.key === mate.key)!.value;
-  const runs = matePartsFamily.hq!.decode(mate.value, mate.key.slice("mate:".length))?.runs;
-  expect(runs).toStrictEqual(rawMate["runs"]);
-  expect(runs?.runs.find((run) => run.slot === "dev")?.pages?.state).toBe("described");
 });

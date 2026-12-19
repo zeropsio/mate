@@ -315,21 +315,26 @@ const SIGN_IN_RAN_OUT = "Your Zerops sign-in ran out. Sign in again.";
  * HQ's own refusals — its structure's (`mate-hq spec/protocol.md` § Structure, lifecycle, deploys, recipes
  * and Mate observation) and its changes' (`mate-hq spec/protocol.md` § Changes) — in words.
  */
-/**
- * A Stage's Update, source and rule refusals (mate-hq spec/delivery.md S17c, recorded at mate-hq
- * 51f99cd6cc). They join STRUCTURE_WORDS once the pin (`.mate-hq-ref`) passes that commit; it
- * cannot yet, as mate-hq dropped navigation.mate-runs.json, which PJ-RUNPAGES still reads.
- */
-const STAGE_WORDS: Readonly<Record<string, string>> = {
+const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
+  // A change's "try" list, the pages its Mate offers a person to try (mate-hq internal/changes/routes.go):
+  // the Mate writes them, so the words say whose to fix.
+  try: "The change's list of pages to try is not one HQ can read. Ask your Mate to write it again.",
+  try_repo: "A page to try names a repository HQ can't read. Ask your Mate to fix it.",
+  try_setup: "A page to try names a setup HQ can't read. Ask your Mate to fix it.",
+  try_item: "A page to try needs a page or a path, one of them. Ask your Mate to fix it.",
+  try_page: "A page to try names a page HQ can't read. Ask your Mate to fix it.",
+  try_path: "A page to try has a path HQ can't read. Ask your Mate to fix it.",
+  try_port:
+    "A page to try has a port outside 1 to 65535, or a port beside a page. Ask your Mate to fix it.",
+  try_caption: "A page to try has a caption HQ can't read. Ask your Mate to fix it.",
+  combine_not_own:
+    "A change can only combine with its own Mate's other open changes in the same repository. Ask your Mate to combine others.",
   not_behind: "This Stage already runs its source's newest commit. There is nothing to update.",
   change_half_merged:
     "A change is merged in only some of its repositories. Update this Stage once it is merged in all of them.",
   bad_branch: "Git does not accept this branch name. Enter another one.",
   after_merge: "HQ does not accept this rule for a Stage. Reload the page and pick again.",
   not_stage: "Only a Stage builds from a source by its own rule. Reload the page.",
-};
-
-const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // Put it live's start where production's setup files hold no production (`release_tier_absent`),
   // HQ's sentence as its reason.
   "This project's setup has no production tier.":
@@ -771,7 +776,7 @@ function refusalWords(refusal: Said): string | undefined {
     const lead = reason.split(";", 1)[0] ?? reason;
     if (lead !== reason && isReleaseRefusal(lead)) return RELEASE_WORDS[lead];
     if (isGateReason(reason)) return RELEASE_GATE_WORDS[reason];
-    const words = STRUCTURE_WORDS[reason] ?? STAGE_WORDS[reason];
+    const words = STRUCTURE_WORDS[reason];
     if (words !== undefined) return words;
     if (isAutomationRefusal(reason)) return AUTOMATION_WORDS[reason];
   }
