@@ -1,6 +1,11 @@
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
+import type { LandedRelease } from "../../zerops/changeHistory.ts";
 import type { ReleaseEndedEvent } from "../../zerops/projectFlow.ts";
-import { releaseCreationsFailed, releaseEndedEvents } from "../../zerops/releaseEnded.ts";
+import {
+  releaseCreationsFailed,
+  releaseEndedEvents,
+  landedReleases,
+} from "../../zerops/releaseEnded.ts";
 import { releaseFailure } from "../../zerops/releaseFacts.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -37,6 +42,25 @@ export const releasesEnded: Projection<ReleasesEndedKey, ReadonlyArray<ReleaseEn
       jobs: production?.jobs,
       rollout: production?.release,
     });
+  },
+  equals: sameValue,
+};
+
+const NONE_LANDED: ReadonlyArray<LandedRelease> = [];
+
+/**
+ * The application's releases that landed in Production, oldest first, with what each took live and
+ * took out (`releasesLanded`): what a change's history in Production is read from
+ * (`changeReleaseHistory`); none until HQ answered its releases.
+ */
+export const releasesLanded: Projection<ReleasesEndedKey, ReadonlyArray<LandedRelease>> = {
+  name: "releasesLanded",
+  keyOf: ({ orgId, appId, viewer }) => JSON.stringify([orgId, appId, viewer]),
+  derive: (read, key) => {
+    const flow = read.derived(projectFlow, { ...key, hqAddress: undefined });
+    if (flow?.releasesRead !== "answered") return NONE_LANDED;
+    const landed = landedReleases(flow.releases, read.derived(releasesEnded, key));
+    return landed.length === 0 ? NONE_LANDED : landed;
   },
   equals: sameValue,
 };

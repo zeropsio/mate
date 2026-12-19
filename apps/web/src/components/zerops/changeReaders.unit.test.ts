@@ -380,7 +380,7 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   ).toMatchObject({ label: "View" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement); → const line = changeStandingLine(facts, reader, placement);
+// witness: apps/web/src/components/chat/runResult.logic.ts | const line = changeStandingLine({ ...facts, liveTag: releases?.live?.tag }, reader, placement); → const line = changeStandingLine(facts, reader, placement);
 it("MN341: A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const { failed: job } = stageNoticeEvidence.jobs;
@@ -399,7 +399,7 @@ it("MN341: A merged change's line in its turn says where it runs now, on Stage o
           state: "live",
           stands: null,
         },
-        live: { tag: "v0.1.0" },
+        releases: { before: [], live: { tag: "v0.1.0" } },
       },
       groupId,
       named,

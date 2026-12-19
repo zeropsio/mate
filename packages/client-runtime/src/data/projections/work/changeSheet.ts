@@ -12,14 +12,13 @@ import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import { baseNote, mergeNotes } from "../../../zerops/baseNote.ts";
 import { actOnBasePress } from "../../../zerops/changeAct.ts";
 import type { ChangeBasePress } from "../../../zerops/standingTable.ts";
-import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
+import { changeReleaseHistory, type LandedRelease } from "../../../zerops/changeHistory.ts";
 import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
 import { changeReviewLook } from "../../../zerops/draftLook.ts";
 import type { ChangeCardLinks } from "../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
 import { appProductionOf } from "../project/projectProduction.ts";
-import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { mirrorDivergedSince } from "../../../zerops/repoState.ts";
 import { changeByline } from "../../../zerops/work/changeByline.ts";
@@ -59,7 +58,7 @@ import { appEnvironments } from "../appEnvironments.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
 import { mainPreviewBuilding, mainPreviewFailed, mateRow } from "../mate/index.ts";
 import { projectPlacesOf } from "../project/places.ts";
-import { releasesEnded } from "../releasesEnded.ts";
+import { releasesLanded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
 import { mateCrewsInDrafts, mateTurnsAtWork } from "./atWork.ts";
 import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
@@ -88,8 +87,8 @@ export interface ChangeSheetSources {
   readonly delivery: ChangeReviewDelivery | undefined;
   /** The application's next release, which may carry it once merged. */
   readonly nextRelease: WorkNextRelease | undefined;
-  /** The application's releases that ended: the one it went live in. */
-  readonly releasesEnded: ReadonlyArray<ReleaseEndedEvent>;
+  /** The application's releases that landed in Production: its way through them. */
+  readonly releasesLanded: ReadonlyArray<LandedRelease>;
   /** Its Mate is at work on it (`draftAtWork`): its steps say so and offer no Accept. */
   readonly atWork: DraftWork | null;
   /**
@@ -221,7 +220,7 @@ export function changeSheetOf(
     {
       ...change,
       nextRelease: sources.nextRelease,
-      live: changeLiveRelease(change.work, sources.releasesEnded),
+      releases: changeReleaseHistory(change.number, change.work, sources.releasesLanded),
     },
     {
       step,
@@ -436,7 +435,7 @@ export function changeSheetSourcesOf(
       },
       environments: environments?.filter((environment) => environment.target.kind === "zerops"),
     },
-    releasesEnded: read.derived(releasesEnded, { orgId, appId, viewer }),
+    releasesLanded: read.derived(releasesLanded, { orgId, appId, viewer }),
     atWork: draftAtWork({ appId, number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
     ...(crew === undefined ? {} : { crew }),
     ...(appProduction === undefined ? {} : { appProduction }),

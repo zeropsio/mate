@@ -211,6 +211,7 @@ export function ChangeWorkCard({
           onRelease={(tag, from) =>
             openReview({ kind: "release", groupId: link.appId, tag }, { from })
           }
+          again={card.process.live?.again}
           tag={card.process.live?.tag}
         />
       </SightedCard>
@@ -457,20 +458,23 @@ function ChatChangeCard({
 }
 
 /**
- * A merged and live change: one labelled rule, a chapter break. "Merged #N · Live in vX", its
- * version the press, which opens that release's sheet: the release is where it went, and
- * Production has its own home. Where HQ names no release that carried it, "Merged #N · Live",
- * pressed, the change's sheet.
+ * A merged and live change: one labelled rule, a chapter break. "Merged #N · Live in vX" ("Live
+ * again in vX" after a roll back took it out), its version the press, which opens that release's
+ * sheet: the release is where it went, and Production has its own home. Where no release that
+ * brought it is known, "Merged #N · Live", pressed, the change's sheet.
  */
 export function MergedLiveLine({
   number,
   tag,
+  again,
   onOpen,
   onRelease,
 }: {
   readonly number: number;
-  /** The release it went live in; none where HQ names none. */
+  /** The release that brought it live (`changeReleaseHistory`); none where none is known. */
   readonly tag: string | undefined;
+  /** A roll back took it out before that release brought it back. */
+  readonly again?: true | undefined;
   readonly onOpen: () => void;
   readonly onRelease: (tag: string, from: HTMLElement) => void;
 }) {
@@ -484,7 +488,7 @@ export function MergedLiveLine({
           >{`${merged} · ${CHANGE_CARD_WORDS.live.untagged.line}`}</InlineButton>
         ) : (
           <span>
-            {`${merged} · ${CHANGE_CARD_WORDS.live.line} `}
+            {`${merged} · ${(again === true ? CHANGE_CARD_WORDS.live.again : CHANGE_CARD_WORDS.live).line} `}
             <InlineButton onClick={(event) => onRelease(tag, event.currentTarget)}>
               {tag}
             </InlineButton>

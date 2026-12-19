@@ -7,7 +7,8 @@ import type { ReactElement } from "react";
 import { ZeropsUserId } from "@t3tools/contracts";
 import type { CrewTask } from "@t3tools/contracts";
 import type { HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import type { FlowPullRequest, LandedRelease } from "@t3tools/client-runtime/zerops";
+import type { WorkNextRelease } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
   kitComment,
   KIT_CHANGE,
@@ -78,6 +79,8 @@ const TRAIL = (
   </WorkspaceBreadcrumb>
 );
 
+const NONE_LANDED: ReadonlyArray<LandedRelease> = [];
+
 function Change({
   over,
   described,
@@ -90,8 +93,14 @@ function Change({
   back,
   titleId,
   onClose = noop,
+  landed = NONE_LANDED,
+  next,
 }: {
   readonly over?: Partial<FlowPullRequest>;
+  /** The releases that landed in Production, with what each took live and took out. */
+  readonly landed?: ReadonlyArray<LandedRelease>;
+  /** The application's next release. */
+  readonly next?: WorkNextRelease;
   /** Who HQ recorded it is by, over the reader's own change. */
   readonly by?: Partial<Pick<HqChange, "authorUserId" | "merge" | "work">>;
   readonly described?: boolean;
@@ -119,8 +128,8 @@ function Change({
         people: MEMBERS,
         pictures: {},
         delivery: undefined,
-        nextRelease: undefined,
-        releasesEnded: [],
+        nextRelease: next,
+        releasesLanded: landed,
         atWork: null,
         mainFailed: undefined,
         links: undefined,
@@ -279,6 +288,45 @@ const PR_14 = {
   checks: "passing",
 } as const;
 
+/** Merged two hours ago, as a merged change's page reads it. */
+const MERGED = {
+  merged: true,
+  mergedAt: minutesAgo(120),
+  state: "closed",
+  repos: [{ repo: "appdev", pullRequest: { ...PR_14, state: "merged" } }],
+} as const satisfies Partial<FlowPullRequest>;
+/** #2's Work as HQ says it: merged and carried by the next release, or live since `since`. */
+const workOf = (state: "merged" | "live", liveIn: string | null, since: string | null) => ({
+  key: "c:2",
+  title: KIT_CHANGE.title,
+  state,
+  stands: {
+    stage: true,
+    release: state === "merged" ? ("carried" as const) : null,
+    reason: null,
+    liveIn,
+    since,
+  },
+});
+/** Production's releases: v0.1.27 took #2 live, then v0.1.28 took #3 while #2 stays. */
+const LANDED: ReadonlyArray<LandedRelease> = [
+  { tag: "v0.1.27", at: minutesAgo(95), took: [1, 2], removed: [] },
+  { tag: "v0.1.28", at: minutesAgo(80), took: [3], removed: [] },
+];
+/**
+ * Production's releases: v0.1.28 took #2 and #3 live, and a roll back to v0.1.27 that HQ saved as
+ * v0.1.29 took them out again.
+ */
+const ROLLED_BACK: ReadonlyArray<LandedRelease> = [
+  { tag: "v0.1.27", at: minutesAgo(95), took: [1], removed: [] },
+  { tag: "v0.1.28", at: minutesAgo(80), took: [2, 3], removed: [] },
+  { tag: "v0.1.29", at: minutesAgo(76), took: [], removed: [2, 3] },
+];
+/** The next release, v0.1.30, carries #2 and #3. */
+const NEXT_RELEASE: WorkNextRelease = {
+  release: { tag: "v0.1.30", inFlight: null, reason: null, carries: ["c:2", "c:3"] },
+};
+
 export const changeReviewFixtures = {
   page: described(
     (description) => <Change frame="page" over={{ description }} readout={REVIEW_READ_19} />,
@@ -347,6 +395,43 @@ export const changeReviewFixtures = {
         described={false}
         frame="page"
         readout={READING}
+      />
+    ),
+  },
+  "live-earlier": {
+    page: true,
+    sheet: (
+      <Change
+        by={{ work: workOf("live", "v0.1.28", "v0.1.27") }}
+        frame="page"
+        landed={LANDED}
+        over={MERGED}
+        readout={REVIEW_READ_3}
+      />
+    ),
+  },
+  "rolled-back": {
+    page: true,
+    sheet: (
+      <Change
+        by={{ work: workOf("merged", null, null) }}
+        frame="page"
+        landed={ROLLED_BACK}
+        next={NEXT_RELEASE}
+        over={MERGED}
+        readout={REVIEW_READ_3}
+      />
+    ),
+  },
+  "live-again": {
+    page: true,
+    sheet: (
+      <Change
+        by={{ work: workOf("live", "v0.1.30", "v0.1.30") }}
+        frame="page"
+        landed={[...ROLLED_BACK, { tag: "v0.1.30", at: minutesAgo(72), took: [2, 3], removed: [] }]}
+        over={MERGED}
+        readout={REVIEW_READ_3}
       />
     ),
   },

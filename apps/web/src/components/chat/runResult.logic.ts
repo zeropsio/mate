@@ -632,8 +632,8 @@ export function chatStandingRow(
   /** How long the run that opened it worked: its Draft's build. */
   builtMs?: number,
 ): ResultRow | null {
-  const { live, ...facts } = change;
-  const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
+  const { releases, ...facts } = change;
+  const line = changeStandingLine({ ...facts, liveTag: releases?.live?.tag }, reader, placement);
   if (line === undefined) return null;
   const { fold } = change;
   // Another change's landing carried it, as HQ settled it (`landedWith`): it went out merged with

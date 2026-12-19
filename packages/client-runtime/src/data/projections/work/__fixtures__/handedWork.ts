@@ -9,7 +9,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
 
 import type { ChangePlacement } from "../../../../zerops/changeStatus.ts";
-import type { ReleaseEndedEvent } from "../../../../zerops/projectFlow.ts";
+import type { LandedRelease } from "../../../../zerops/changeHistory.ts";
 import type { ProcessMate } from "../../../../zerops/work/processSteps.ts";
 import type { WorkNextRelease } from "../../../../zerops/work/workCard.ts";
 import { draftMarkOf } from "../draftMark.ts";
@@ -21,7 +21,7 @@ export interface HandedWork {
   readonly rows: ReadonlyArray<HqNavigationChange>;
   readonly ended?: ReadonlyArray<HqChange> | undefined;
   readonly release?: WorkNextRelease["release"];
-  readonly releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
+  readonly releasesLanded?: ReadonlyArray<LandedRelease>;
   readonly placement?: ChangePlacement;
   readonly mate: ProcessMate;
   readonly userId?: string;
@@ -37,7 +37,7 @@ export function handedReading(work: HandedWork): WorkReading {
       rows: work.rows,
       ended: work.ended,
       nextRelease: { release: work.release },
-      releasesEnded: () => work.releasesEnded ?? [],
+      releasesLanded: () => work.releasesLanded ?? [],
     }),
     unread: workUnreadOf(listed, { rows: work.rows, ended: work.ended }),
     setup: setupChangeOf(work.rows),

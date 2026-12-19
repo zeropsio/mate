@@ -8,6 +8,7 @@
  */
 import { type HqJob, jobFailed } from "./hq/environments.ts";
 import { listWords } from "@t3tools/shared/listWords";
+import type { LandedRelease } from "./changeHistory.ts";
 import type { ReleaseEndedEvent } from "./projectFlow.ts";
 import type { FlowReleaseRow } from "./release.ts";
 import type { ReleaseFailure } from "./releaseFacts.ts";
@@ -168,4 +169,36 @@ export function releaseLiveAt(
   return tag === undefined
     ? undefined
     : ended.find((event) => event.tag === tag && event.outcome === "live")?.liveAt;
+}
+
+/**
+ * The releases that landed in Production, oldest first, each with the changes it took live and a
+ * roll back took out (`Release.history`) and when it went live (`releaseLiveAt`): the release
+ * production runs and every approved one before it whose release did not fail. One newer than what
+ * production runs is still on its way, and has moved nothing yet.
+ */
+export function landedReleases(
+  /** Newest first, as the flow lists them. */
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "history">>,
+  ended: ReadonlyArray<Pick<ReleaseEndedEvent, "tag" | "outcome" | "liveAt">>,
+): ReadonlyArray<LandedRelease> {
+  const liveAt = releases.findIndex((release) => release.standing === "live");
+  if (liveAt < 0) return [];
+  const failed = new Set(ended.flatMap(({ tag, outcome }) => (outcome === "failed" ? [tag] : [])));
+  return releases
+    .slice(liveAt)
+    .filter(
+      ({ tag, verdict, standing }) =>
+        verdict === "approved" && standing !== "deploy-failed" && !failed.has(tag),
+    )
+    .map(({ tag, history }) => {
+      const at = releaseLiveAt(ended, tag);
+      return {
+        tag,
+        ...(at === undefined ? {} : { at }),
+        took: history?.changes.map(({ number }) => number) ?? [],
+        removed: history?.removed?.map(({ number }) => number) ?? [],
+      };
+    })
+    .reverse();
 }

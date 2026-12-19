@@ -847,7 +847,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
             ? { ladder: MERGEABLE_LADDER }
             : undefined,
     nextRelease: undefined,
-    releasesEnded: [],
+    releasesLanded: [],
     atWork: state.atWork === true ? "changing" : null,
     mainFailed: state.mainFailed,
     links: state.links,

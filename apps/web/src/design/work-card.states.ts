@@ -14,6 +14,10 @@ export default {
       label: "Merged and live: one line, Merged #N · Live, above a ready Draft",
     },
     {
+      id: "merged-live-again",
+      label: "Merged and live again after a roll back: Merged #N · Live again in its version",
+    },
+    {
       id: "hq-broken-on-main",
       label: "Broken against main: HQ's verdict, its chapter by HQ's link",
     },

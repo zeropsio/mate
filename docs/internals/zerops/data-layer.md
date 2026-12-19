@@ -207,9 +207,12 @@ load it shows no project rows and says so.
   merged work the Board has read.
 - The Stage Deploys summary uses HQ's recorded changes. Opening History asks HQ for the commits
   at the repository listing's recorded `main` head.
-- The chat box, Work detail, change review and full-page preview use `changeLiveRelease` for a
-  work's live version. A landed rollout can identify its own changes while HQ's positions arrive.
-  An earlier landed release names the version only while HQ's position still places the work live.
+- A change's way through Production's releases has one derivation, `changeReleaseHistory`, which
+  its card, its sheet and its rule in the conversation read: the releases that landed
+  (`releasesLanded`: the one Production runs and the approved ones before it that did not fail)
+  walked oldest first by their recorded membership, each time one took it live and a roll back
+  took it out. HQ's Work verdict decides whether it is live now and which release brought it
+  (`stands.since`), so a newer release never renames it.
 - The next release has one owner, `nextReleaseLinksOf` in the work door: everything merged and not
   live against Live (`nextReleaseStanding`, from HQ's Work `live` and `release.carries`), and the one
   link set that opens it, the Stage that follows main where the application has one, else each

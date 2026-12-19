@@ -201,6 +201,17 @@ export const workCardStates = {
       }),
     ],
   },
+  // #10 went live, a roll back took it out, and v0.2.3 brought it back.
+  "merged-live-again": {
+    rows: [
+      {
+        key: "live",
+        element: (
+          <MergedLiveLine again number={10} onOpen={nothing} onRelease={nothing} tag="v0.2.3" />
+        ),
+      },
+    ],
+  },
   "p2-asked": { rows: [card("footer", building(footer, 40_000), "request")] },
   "p7-taken": {
     rows: [

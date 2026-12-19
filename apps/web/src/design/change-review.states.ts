@@ -8,6 +8,18 @@ export default {
     { id: "page-pr-merged", label: "The change's page, merged on GitHub" },
     { id: "page-by", label: "The change's page, by a colleague and merged by the reader" },
     { id: "page-reading", label: "The change's page, everything HQ answers still being read" },
+    {
+      id: "live-earlier",
+      label: "Live, a newer release out since: Live in the version that brought it, at its time",
+    },
+    {
+      id: "rolled-back",
+      label: "Merged after a roll back took it out: Live in, Rolled back in, In the next release",
+    },
+    {
+      id: "live-again",
+      label: "Live again after a roll back: Live in, Rolled back in, Live again in",
+    },
     { id: "page-wide", label: "The change's page, a diff with lines wider than its column open" },
     { id: "ready", label: "A change, ready" },
     { id: "description", label: "Its description, two pictures in it" },

@@ -354,8 +354,12 @@ export const PROCESS_STEP_WORDS = {
   releaser: (git: boolean) => (git ? "a merger" : "someone with Full access to production"),
   releaseFailed: "Release failed",
   goesOut: (tag: string) => `Goes out in ${tag}`,
-  /** A live change, before the release that carried it (its step's tag); `live` where HQ names none. */
+  /** A live change, before the release that brought it (its step's tag); `live` where none is known. */
   liveIn: "Live in",
+  /** Live again, before the release that brought it back after a roll back took it out. */
+  liveAgainIn: "Live again in",
+  /** Before the roll back that took a live change out of Production. */
+  rolledBackIn: "Rolled back in",
   live: "Live",
   /** A release HQ ended without production running it, no step of it failed. */
   notLive: "Not live",

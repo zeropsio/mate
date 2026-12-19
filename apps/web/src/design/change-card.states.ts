@@ -125,7 +125,17 @@ export default {
       label: "Merged, Production deployed outside Mate: goes live with your own deploy",
     },
     { id: "merged-next", label: "Merged: In v0.2.1 with 2 others" },
+    {
+      id: "merged-rolled-back",
+      label:
+        "Merged after a roll back took it out: Live in v0.2.1, Rolled back in v0.2.2, In v0.2.3",
+    },
     { id: "live", label: "Live: the version it runs in" },
+    {
+      id: "live-again",
+      label:
+        "Live again after a roll back: Live in v0.2.1, Rolled back in v0.2.2, Live again in v0.2.3",
+    },
     { id: "stops-progress-one", label: "Its tiles at In progress: one service" },
     { id: "stops-progress-three", label: "Its tiles at In progress: three services" },
     { id: "stops-review-one", label: "Its tiles at In review: one service" },

@@ -1,7 +1,7 @@
 /**
  * A change as its Mate's conversation draws it, joined once from what HQ says of it: navigation's
  * row with its current offers, the application's detail record (its Work verdict, its task, who
- * set it, how it ended), the release that carries it and when that release went live. The work
+ * set it, how it ended), the release that carries it and its way through Production's releases. The work
  * door's `workReading` reads it; a design state hands the same sources in.
  *
  * @module data/projections/work/workReading
@@ -9,8 +9,8 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
-import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
-import { isRecipeChange, type ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
+import { changeReleaseHistory, type LandedRelease } from "../../../zerops/changeHistory.ts";
+import { isRecipeChange } from "../../../zerops/projectFlow.ts";
 import { type ChangeFold, changeFolds } from "../../../zerops/work/changeFold.ts";
 import type { WorkNextRelease } from "../../../zerops/work/workCard.ts";
 import { navigationRowDrawn } from "./changeRecordDrawn.ts";
@@ -23,8 +23,8 @@ export interface WorkSources {
   /** The application's changes as its detail reads them, the ended ones included; none while unread. */
   readonly ended: ReadonlyArray<HqChange> | undefined;
   readonly nextRelease: WorkNextRelease;
-  /** How the application's releases ended, read only for a change HQ says went live. */
-  readonly releasesEnded: () => ReadonlyArray<ReleaseEndedEvent>;
+  /** The releases that landed in Production, read only for a change HQ says merged or live. */
+  readonly releasesLanded: () => ReadonlyArray<LandedRelease>;
 }
 
 /**
@@ -65,12 +65,14 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
   const work = change === undefined ? undefined : detail?.work;
   if (change === undefined) return undefined;
   const named = namedDrafts(change, sources.ended);
-  const live =
-    work?.state === "live" ? changeLiveRelease(work, sources.releasesEnded()) : undefined;
+  const releases =
+    work?.state === "live" || work?.state === "merged"
+      ? changeReleaseHistory(own, work, sources.releasesLanded())
+      : undefined;
   return {
     ...change,
     ...(work === undefined ? {} : { work }),
-    ...(live === undefined ? {} : { live }),
+    ...(releases === undefined ? {} : { releases }),
     ...(named === undefined ? {} : { named }),
     nextRelease: sources.nextRelease,
   };

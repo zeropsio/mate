@@ -33,8 +33,12 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
     person: (userId: string) => reading.people[userId],
     clock: UNTOLD,
   };
-  const { live, ...facts } = change;
-  const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, reading.placement);
+  const { releases, ...facts } = change;
+  const line = changeStandingLine(
+    { ...facts, liveTag: releases?.live?.tag },
+    reader,
+    reading.placement,
+  );
   if (line === undefined) return undefined;
   const { process } = changeWorkProcess(
     change,

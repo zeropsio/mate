@@ -366,11 +366,13 @@ export const CHANGE_CARD_WORDS = {
     line: `It passed its check, and can be merged once #${String(number)} is`,
     word: `Waits for #${String(number)}`,
   }),
-  /** Live, before the version it runs in. */
+  /** Live, before the version that brought it there. */
   live: {
     line: "Live in",
     word: "Live in",
-    /** Live where HQ names no release that carried it. */
+    /** Live again, before the version that brought it back after a roll back took it out. */
+    again: { line: "Live again in", word: "Live again in" },
+    /** Live where no release that brought it is known. */
     untagged: { line: "Live", word: "Live" },
   },
   /** The step is a colleague's to take, after their face. */
@@ -1081,9 +1083,11 @@ export function changeCard(
             word: { said: CHANGE_CARD_WORDS.live.untagged.word },
           });
         const version = { tag: process.live.tag };
+        const words =
+          process.live.again === true ? CHANGE_CARD_WORDS.live.again : CHANGE_CARD_WORDS.live;
         return own({
-          line: { said: CHANGE_CARD_WORDS.live.line, version },
-          word: { said: CHANGE_CARD_WORDS.live.word, version },
+          line: { said: words.line, version },
+          word: { said: words.word, version },
         });
       }
       default:

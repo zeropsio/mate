@@ -79,7 +79,7 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   pictures: {},
   delivery: undefined,
   nextRelease: undefined,
-  releasesEnded: [],
+  releasesLanded: [],
   atWork: null,
   mainFailed: undefined,
   links: undefined,

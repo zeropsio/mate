@@ -77,6 +77,11 @@ const mergedWith: WorkProcess = {
   at: "merged",
   inMainAt: at("16:31"),
 };
+/** Live in v0.2.1, then a roll back to v0.2.0 that HQ saved as v0.2.2 took it out. */
+const ROLLED_BACK = [
+  { kind: "live", tag: "v0.2.1", at: at("16:33") },
+  { kind: "rolled-back", tag: "v0.2.2", at: at("16:35") },
+] as const;
 /** A colleague who merges. */
 const jana = { id: "jana", name: "Jana" } as const;
 /**
@@ -729,6 +734,15 @@ export default defineFlow(states, {
     "merged-next": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
     },
+    "merged-rolled-back": {
+      process: {
+        ...mergedWith,
+        others: 1,
+        history: ROLLED_BACK,
+        release: { tag: "v0.2.3", state: "ready" },
+      },
+      facts: facts({ production: true }),
+    },
     live: {
       process: {
         ...work,
@@ -736,6 +750,17 @@ export default defineFlow(states, {
         at: "live",
         inMainAt: at("16:31"),
         live: { tag: "v0.2.0" },
+      },
+      facts: facts({ production: true }),
+    },
+    "live-again": {
+      process: {
+        ...work,
+        step: hqStep("live", "live in v0.2.3"),
+        at: "live",
+        inMainAt: at("16:31"),
+        history: ROLLED_BACK,
+        live: { tag: "v0.2.3", at: at("16:38"), again: true },
       },
       facts: facts({ production: true }),
     },

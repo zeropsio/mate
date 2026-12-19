@@ -7,6 +7,7 @@
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
+import type { ChangeReleaseHistory } from "../changeHistory.ts";
 import { nextReleaseOthers } from "../nextReleaseLinks.ts";
 import { listWords } from "@t3tools/shared/listWords";
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
@@ -668,7 +669,8 @@ export interface WorkChangeFacts {
   readonly mergedOnGithub?: boolean | undefined;
   /** The application's next release, which may carry it once merged. */
   readonly nextRelease?: WorkNextRelease | undefined;
-  readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
+  /** Its way through Production's releases (`changeReleaseHistory`). */
+  readonly releases?: ChangeReleaseHistory | undefined;
   /** What stops it short of its merge, as HQ says it (`workHold`). */
   readonly hold?: ProcessHold | undefined;
   /** This tab pressed its Merge; HQ's own merging standing is read from the record. */
@@ -773,6 +775,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.nextRelease);
   const others = nextReleaseOthers(change.nextRelease?.release?.carries, change.number);
+  // Each time a release took it live and a roll back took it out, before where it stands now.
+  const before = change.releases?.before ?? [];
   // A check runs where HQ says one does (the Accept's answer, an open build) or one of its parts is
   // under way; with no build at all its one part only waits, and nothing runs.
   const checking = checkRuns || change.check.some((part) => part.state === "running");
@@ -881,6 +885,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
         ...(stage === undefined ? {} : { stage }),
+        ...(before.length === 0 ? {} : { history: before }),
         ...(release === undefined ? {} : { release }),
         ...(others === undefined ? {} : { others }),
         // HQ's release gate says the application has no Production yet (`first-setup`).
@@ -890,8 +895,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           : {}),
       };
     case "live":
-      // HQ's Work state is the verdict: live work stands live whether or not HQ names the release
-      // that carried it (`liveIn` null).
+      // HQ's Work state is the verdict: live work stands live whether or not a release that
+      // brought it is known (`changeReleaseHistory`).
       return {
         ...work,
         step,
@@ -899,7 +904,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
         ...(stage === undefined ? {} : { stage }),
-        ...(change.live === undefined ? {} : { live: change.live }),
+        ...(before.length === 0 ? {} : { history: before }),
+        ...(change.releases?.live === undefined ? {} : { live: change.releases.live }),
       };
   }
 }

@@ -13,6 +13,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { changePressWords } from "../applicationLadder.ts";
+import type { ChangeLiveRelease, ChangeReleaseMove } from "../changeHistory.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
@@ -315,6 +316,8 @@ type WorkMoment =
       readonly onGithub?: boolean | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
+      /** Each time a release took it live and a roll back took it out, oldest first. */
+      readonly history?: ReadonlyArray<ChangeReleaseMove> | undefined;
       /** The application has no Production yet: it runs on its Mate's main's preview alone. */
       readonly noProduction?: true | undefined;
       /** Production is deployed outside Mate: no release of Mate's takes it out. */
@@ -341,8 +344,10 @@ type WorkMoment =
       readonly onGithub?: boolean | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
-      /** The release that carried it there; absent where HQ names none (`liveIn` null). */
-      readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
+      /** Each time a release took it live and a roll back took it out before, oldest first. */
+      readonly history?: ReadonlyArray<ChangeReleaseMove> | undefined;
+      /** The release that brought it there this time; absent where none is known. */
+      readonly live?: ChangeLiveRelease | undefined;
     };
 
 /** One Accept HQ offers on a Draft: a plain Accept, or one that merges once its check passes. */
@@ -1252,32 +1257,38 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
               }),
             ]),
       ];
+      // Each time a release took it live and a roll back took it out, at the release that did it.
+      const history = (work.history ?? []).map((move) =>
+        productionMoveStep(
+          `${move.kind}-${move.tag}`,
+          move.kind === "live" ? "done" : "stopped",
+          move.kind === "live" ? PROCESS_STEP.liveIn : PROCESS_STEP.rolledBackIn,
+          move,
+          reader,
+        ),
+      );
       if (work.at === "live")
         return [
           ...head,
+          ...history,
           // Production's door is Production's own: a live change's step names the release it went
-          // out in, which opens that release's sheet, as its rule in the chat does.
-          step("live", "done", work.live === undefined ? PROCESS_STEP.live : PROCESS_STEP.liveIn, {
-            actor: place(PLACE_WORDS.production),
-            time: work.live?.at === undefined ? undefined : reader.clock(work.live.at),
-            ...(work.live === undefined
-              ? {}
-              : {
-                  tag: work.live.tag,
-                  tagPress: {
-                    act: "open-live-release",
-                    label: work.live.tag,
-                    look: "quiet",
-                    target: work.live.tag,
-                  },
-                }),
-          }),
+          // live in, which opens that release's sheet, as its rule in the chat does.
+          work.live === undefined
+            ? step("live", "done", PROCESS_STEP.live, { actor: place(PLACE_WORDS.production) })
+            : productionMoveStep(
+                "live",
+                "done",
+                work.live.again === true ? PROCESS_STEP.liveAgainIn : PROCESS_STEP.liveIn,
+                work.live,
+                reader,
+              ),
         ];
       const { release } = work;
       // No Production yet: no release takes it anywhere, its card says where it runs.
-      if (release === undefined || work.noProduction === true) return head;
+      if (release === undefined || work.noProduction === true) return [...head, ...history];
       return [
         ...head,
+        ...history,
         {
           kind: "link",
           key: "goes-out",
@@ -1295,6 +1306,25 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       ];
     }
   }
+}
+
+/**
+ * A step a release made of a change in Production: the act, then the release's version, which
+ * opens that release's sheet, and when it landed there where that is known.
+ */
+function productionMoveStep(
+  key: string,
+  mark: ProcessStepMark,
+  act: string,
+  release: ChangeLiveRelease | ChangeReleaseMove,
+  reader: ProcessReader,
+): ProcessStepView {
+  return step(key, mark, act, {
+    actor: place(PLACE_WORDS.production),
+    time: release.at === undefined ? undefined : reader.clock(release.at),
+    tag: release.tag,
+    tagPress: { act: "open-live-release", label: release.tag, look: "quiet", target: release.tag },
+  });
 }
 
 /**

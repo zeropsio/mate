@@ -44,7 +44,7 @@ import type { MateMessageAbout } from "@t3tools/contracts";
 import { changeLandings, type HqChange, type HqRun } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
-import type { ChangeLiveRelease } from "../../../zerops/changeHistory.ts";
+import type { ChangeReleaseHistory } from "../../../zerops/changeHistory.ts";
 import {
   stepStanding,
   type WorkNextRelease,
@@ -82,7 +82,7 @@ import { productionPlaceOf as productionPlace } from "../place/productionPlace.t
 import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { projectServices } from "../services.ts";
-import { releasesEnded } from "../releasesEnded.ts";
+import { releasesLanded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
@@ -107,8 +107,8 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
   /** HQ's Work verdict: its detail record's, which navigation never carries. */
   readonly work?: HqChange["work"] | undefined;
   readonly mergedAt?: HqChange["mergedAt"] | undefined;
-  /** The release it went live in, and when that release went live. */
-  readonly live?: ChangeLiveRelease | undefined;
+  /** Its way through Production's releases (`changeReleaseHistory`). */
+  readonly releases?: ChangeReleaseHistory | undefined;
   /** The application's next release and how far it is on its way: the tag a merged change goes out in. */
   readonly nextRelease?: WorkNextRelease | undefined;
   /** The Board task HQ links it to: its chapter, where its card stands. */
@@ -856,7 +856,8 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
             rows,
             ended,
             nextRelease: read.derived(nextRelease, { orgId, appId }),
-            releasesEnded: () => read.derived(releasesEnded, { orgId, appId, viewer: key.viewer }),
+            releasesLanded: () =>
+              read.derived(releasesLanded, { orgId, appId, viewer: key.viewer }),
           }).map((change) => {
             const crew = crews.get(change.number);
             const atWork = draftAtWork({ appId, number: change.number }, turns);

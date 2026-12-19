@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { releaseEndedEvents, releaseLiveAt } from "./releaseEnded.ts";
+import { releaseEndedEvents, releaseLiveAt, landedReleases } from "./releaseEnded.ts";
 import { productionRelease, productionTurnNotes, releaseEndedWords } from "./projectFlow.ts";
 import type { FlowReleaseRow } from "./release.ts";
 
@@ -125,5 +125,28 @@ it("ZV-LIVEAT: A release Production runs went live when its own rollout ended, e
     "2026-12-17T09:04:00.000Z",
     undefined,
     undefined,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/releaseEnded.ts | .slice(liveAt) → .slice(0)
+it("ZV-HISTORYFROM: The releases a change's history is read from are the one Production runs and the approved ones before it that did not fail, never a newer one still on its way; breaks: a change reads Rolled back while the roll back still deploys", () => {
+  const history = (took: ReadonlyArray<number>, removed: ReadonlyArray<number> = []) => ({
+    ranges: [],
+    changes: took.map((number) => ({ number, title: `#${String(number)}` })),
+    removed: removed.map((number) => ({ number, title: `#${String(number)}` })),
+    commitCount: took.length,
+    outsideCommitCount: 0,
+  });
+  const releases = [
+    { tag: "v0.1.29", verdict: "approved", standing: undefined, history: history([], [40]) },
+    { tag: "v0.1.28", verdict: "approved", standing: "live", history: history([40]) },
+    { tag: "v0.1.27", verdict: "approved", standing: "deploy-failed", history: history([38]) },
+    { tag: "v0.1.26", verdict: "refused", standing: undefined, history: history([36]) },
+    { tag: "v0.1.25", verdict: "approved", standing: undefined, history: history([35]) },
+  ] as const;
+  const ended = [{ tag: "v0.1.28", outcome: "live", liveAt: "2026-12-19T23:40:00Z" }] as const;
+  expect(landedReleases(releases, ended)).toEqual([
+    { tag: "v0.1.25", took: [35], removed: [] },
+    { tag: "v0.1.28", at: "2026-12-19T23:40:00Z", took: [40], removed: [] },
   ]);
 });

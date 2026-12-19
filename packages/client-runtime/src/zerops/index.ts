@@ -172,9 +172,12 @@ export {
   unnamedStandingReader,
 } from "./changeStatus.ts";
 export {
-  changeLiveRelease,
+  changeReleaseHistory,
   stageDidNotTakeWords,
   type ChangeLiveRelease,
+  type ChangeReleaseHistory,
+  type ChangeReleaseMove,
+  type LandedRelease,
 } from "./changeHistory.ts";
 export {
   zeropsAccountDisplay,

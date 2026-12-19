@@ -71,8 +71,8 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
   readonly asks?: HqChange["asks"] | undefined;
   /** HQ's next move on it: who is on a clash with main. */
   readonly next?: HqChange["next"] | undefined;
-  /** The release it went live in. */
-  readonly live?: WorkChangeFacts["live"];
+  /** Its way through Production's releases (`changeReleaseHistory`). */
+  readonly releases?: WorkChangeFacts["releases"];
   /** The application's next release, which may carry it once merged. */
   readonly nextRelease?: WorkNextRelease | undefined;
 }
@@ -244,7 +244,7 @@ export function changeWorkProcess(
       ? { mergedOnGithub: true }
       : {}),
     ...(change.nextRelease === undefined ? {} : { nextRelease: change.nextRelease }),
-    ...(change.live === undefined ? {} : { live: change.live }),
+    ...(change.releases === undefined ? {} : { releases: change.releases }),
     ...(hold === undefined ? {} : { hold }),
     // Every Accept HQ offers the reader, in HQ's order, in the words every surface gives them.
     accepts: draftAccepts(presses, {
