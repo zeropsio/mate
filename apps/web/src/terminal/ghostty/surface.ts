@@ -1,5 +1,6 @@
 import { onReducedMotionChange, prefersReducedMotion } from "~/lib/reducedMotion";
 import { resolveEventKeys } from "../../keybindings";
+import { ghosttyMouseButton, ghosttyMouseButtonFromButtons } from "../../lib/terminalGestures";
 import { isMacPlatform } from "../../lib/utils";
 import { collectWrappedTerminalLinkLine, extractTerminalLinks } from "../../terminal-links";
 import {
@@ -523,23 +524,6 @@ function terminalWheelArrowData(rows: number, applicationCursorKeys: boolean): s
         ? "\u001bOB"
         : "\u001b[B";
   return sequence.repeat(Math.abs(rows));
-}
-
-function ghosttyMouseButton(button: number): number | null {
-  switch (button) {
-    case 0:
-      return 1;
-    case 1:
-      return 3;
-    case 2:
-      return 2;
-    case 3:
-      return 4;
-    case 4:
-      return 5;
-    default:
-      return null;
-  }
 }
 
 interface TerminalSelectionClickSequence {
@@ -1577,7 +1561,7 @@ export class GhosttyTerminalSurface {
       // turn into link activation midway through, so link feedback would lie.
       this.setHoveredLink(null);
       this.canvas.style.cursor = "default";
-      this.sendMouse("motion", this.buttonFromButtons(event.buttons), event);
+      this.sendMouse("motion", ghosttyMouseButtonFromButtons(event.buttons), event);
       return;
     }
     this.lastMouseMotionData = "";
@@ -2276,14 +2260,5 @@ export class GhosttyTerminalSurface {
     this.mouseAnyEventTracking = state.tracking;
     this.lastMouseMotionData = state.motionData;
     return tracking;
-  }
-
-  private buttonFromButtons(buttons: number): number | null {
-    if ((buttons & 1) !== 0) return 1;
-    if ((buttons & 4) !== 0) return 3;
-    if ((buttons & 2) !== 0) return 2;
-    if ((buttons & 8) !== 0) return 4;
-    if ((buttons & 16) !== 0) return 5;
-    return null;
   }
 }
