@@ -545,7 +545,7 @@ it("PJ187: A message queued behind a working run draws its run on that run's car
   expect(thread(answered)?.session?.activeTurnId).toBe(run2);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if (item.delivery.unread === undefined) continue; →     if (item.delivery.unread !== undefined) continue;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       if (taker !== undefined) steeredPast.set(item.id, { at: takenAt, runId: taker.id }); →       if (false) steeredPast.set(item.id, { at: takenAt, runId: taker.id });
 it("PJ-STEERED-NO-CLAIM: A message steered into a turn that ended with no word from the engine that the agent took it, and no unread mark, stays in its turn where it was sent, whether or not the agent did anything after it and whatever turn began next; the agent's pickup time is what says it was read; breaks: item order or a later turn passes for the agent having read it", () => {
   const run2 = "thread-ada/r/2";
   const T = engineRun("thread-ada", 1).startedAt ?? 0;
@@ -603,8 +603,23 @@ it("PJ-STEERED-NO-CLAIM: A message steered into a turn that ended with no word f
   expect(of(later)?.stoppedUnread).toBeUndefined();
   // Taken, as the driver told the engine: that is the read.
   const taken = held({ runs: [first], items: [...items.slice(0, 2), steered(ended - 300)] });
-  expect(of(taken)?.takenAt).toBe(new Date(ended - 300).toISOString());
+  expect(Date.parse(of(taken)?.takenAt ?? "")).toBe(ended - 300);
   expect(story(taken).find(([text]) => text === asked)).toEqual(where);
+  // Taken after its turn ended, by the next turn (Claude, a message that came as the turn
+  // ended): it stands in the turn that took it, when it took it.
+  const taker = engineRun("thread-ada", 2, {
+    queuedAt: ended + 1_000,
+    admittedAt: ended + 1_000,
+    startedAt: ended + 1_200,
+    state: "running",
+    end: null,
+    endedAt: null,
+  });
+  const late = held({
+    runs: [first, taker],
+    items: [...items.slice(0, 2), steered(ended + 1_500)],
+  });
+  expect(story(late).find(([text]) => text === asked)).toEqual([asked, run2, ended + 1_500]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |     steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id }); →     steeredPast.set(item.id, { at: run.endedAt, runId: null });
@@ -681,7 +696,7 @@ it("PJ-STOPPED-UNREAD: A message the engine marked unread at a Stop stands alone
     ],
   });
   expect(engineWordsBack.derive(readsOfState(boardBack), key)).toMatchObject([
-    { text: `/board ${asked}`, withdrawn: true },
+    { text: asked, withdrawn: true, forBoard: true },
   ]);
 });
 

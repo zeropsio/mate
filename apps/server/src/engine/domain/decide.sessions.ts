@@ -172,6 +172,21 @@ export const misfit = (
  * first never hears it), so the work ends as lost and its card stops showing it running — and the
  * Mate, which may have promised to answer once it ended, is told (`noteLostWork`).
  */
+/**
+ * The messages steered into a turn that ended by itself before its agent said it took them: the
+ * agent takes such a message into its next turn and says so then (`message-taken`), so each stays
+ * open for that word until the next run ends (`except`: that run's own) or the session closes, and
+ * then closes as it is, claiming no read. So at most one ended run's messages wait for it.
+ */
+export const closeLateSteers = (b: StepBuilder, except?: string): void => {
+  for (const item of Object.values(b.state.items)) {
+    if (item.runId === null || item.runId === except || item.body.kind !== "person") continue;
+    if (item.body.delivery.state !== "steered" || item.body.delivery.unread !== undefined) continue;
+    if (b.state.runs[item.runId]?.state !== "ended") continue;
+    b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body: item.body });
+  }
+};
+
 export const sessionClosed = (
   b: StepBuilder,
   sessionId: SessionId,
@@ -192,6 +207,7 @@ export const sessionClosed = (
     }
   }
   b.emit({ _tag: "SessionClosed", sessionId, reason });
+  closeLateSteers(b);
   // Its agent is gone: the turn it would have opened on its finished work never comes.
   if (b.state.wakes[turnDueWakeId(b)] !== undefined) {
     b.emit({ _tag: "WakeCancelled", wakeId: turnDueWakeId(b), reason: "its session closed" });

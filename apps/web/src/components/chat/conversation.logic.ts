@@ -695,13 +695,6 @@ function isTaskReport(entry: TimelineEntry): boolean {
   );
 }
 
-function hasMeaningfulContent(entry: TimelineEntry): boolean {
-  if (entry.kind === "message") {
-    return entry.message.role === "assistant" && entry.message.text.trim().length > 0;
-  }
-  return entry.kind !== "turn-plan";
-}
-
 /**
  * Whether an entry is the Mate's last word so far, for holding its words: a
  * plan update, a task's report and a message of nothing are not — the words
@@ -2831,8 +2824,9 @@ export function turnsThatCame(
  * Whether the Mate has read a message. The one that began a run is read once
  * the server has begun it: the run is the Mate reading it, however long it
  * thinks before a word shows. One sent into a running turn is read at the
- * Mate's next step — once something of its turn came after it. A message the
- * provider still has to read is only sent. One no run took, with a run
+ * Mate's model takes it (`takenAt`, the engine's word); while its turn runs without that word it
+ * is only sent, and once the turn ended without it nothing says whether it was read: what came
+ * after it in the turn is order, not the Mate reading it. One no run took, with a run
  * after it, says nothing: the Mate moved on without it, and "not read yet"
  * would promise a next step that never comes. One whose own run came (`turnsThatCame`) was
  * read, however that run ended — a Stop before a word draws no turn, yet the Mate had it.
@@ -2854,11 +2848,6 @@ export function messageReceipt(
   if (!stretch.aside && stretch.turnId !== null) return "seen";
   const turn = structure.turns.find((candidate) => candidate.key === stretch.turnKey);
   if (turn === undefined) return "sent";
-  const sentMs = parseMs(message.createdAt) ?? -Infinity;
-  const answered = turn.stretches.some((candidate) =>
-    candidate.entries.some(
-      (entry) => hasMeaningfulContent(entry) && (parseMs(entry.createdAt) ?? -Infinity) >= sentMs,
-    ),
-  );
-  return answered || turn.answer !== null ? "seen" : "sent";
+  if (message.takenAt !== undefined) return "seen";
+  return turn.live ? "sent" : null;
 }

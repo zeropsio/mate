@@ -694,6 +694,8 @@ export interface EngineWordsBack {
   readonly about?: MessageAbout;
   /** The pictures and files it carried, as it carried them: they come back with its words. */
   readonly attachments: ReadonlyArray<PersonAttachment>;
+  /** Sent to be put on the Board (`/board`): back alone in an empty draft, it goes so again. */
+  readonly forBoard?: true;
 }
 
 /**

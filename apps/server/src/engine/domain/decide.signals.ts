@@ -529,11 +529,14 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (item === undefined || item.runId === null || item.body.kind !== "person") return;
       if (item.body.delivery.state !== "steered" || item.body.delivery.takenAt !== undefined)
         return;
+      const body = { ...item.body, delivery: { ...item.body.delivery, takenAt: b.now } };
+      // Taken into a later turn than the one it was steered into, which ended: read, it closes.
+      const ended = b.state.runs[item.runId]?.state === "ended";
       b.emit({
-        _tag: "ItemUpdated",
+        _tag: ended ? "ItemClosed" : "ItemUpdated",
         runId: item.runId,
         itemId: item.id,
-        body: { ...item.body, delivery: { ...item.body.delivery, takenAt: b.now } },
+        body,
       });
       return;
     }

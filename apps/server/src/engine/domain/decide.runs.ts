@@ -25,6 +25,7 @@ import {
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import type { EventDraft } from "./command.ts";
+import { closeLateSteers } from "./decide.sessions.ts";
 import * as told from "./told.ts";
 import {
   activeRun,
@@ -433,8 +434,12 @@ export const endRun = (
   unsent: "refused" | "unknown" = "unknown",
   facts: EndFacts = {},
 ): void => {
+  closeLateSteers(b, run.id);
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work") continue;
+    // One steered in as the turn ended by itself: its agent takes it into its next turn and says
+    // so then, so it stays open for that word (`closeLateSteers` bounds it).
+    if (end.kind === "completed" && unreadSteer(item) && reportsPickup(b.state)) continue;
     // A message the person steered in and stopped before the agent took it: the Stop cancelled
     // it (Claude reports pickup, so the engine knows), and it stays open, unread, until they take
     // it back or the next run is queued (b80 R3).

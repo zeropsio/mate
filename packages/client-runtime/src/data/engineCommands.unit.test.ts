@@ -263,6 +263,18 @@ it.effect("ST61: A message sent while the conversation's run is running steers t
   }),
 );
 
+// witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts |           ...(target.forBoard === undefined ? {} : { forBoard: target.forBoard }), →           ...{},
+it.effect(
+  "ST61-BOARD: A message sent to be put on the Board while the run works steers that run with its Board mark; breaks: the steer drops it and the message reads as work to do",
+  () =>
+    Effect.gen(function* () {
+      const r = rig(1);
+      r.runs([engineRun("thread-ada", 1), working("running")], SESSION(true));
+      yield* r.run(viaEngine(r.registry, ENV, engineStartTurn(ENV, { ...turn(), forBoard: true })));
+      expect(r.calls).toMatchObject([{ kind: "steer", runId: "thread-ada/r/2", forBoard: true }]);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/engineCommands.ts | engineSteerTarget(readsOfState(host.store.state()), target, attachments.length > 0) → ((row) => row.kind === "known" ? row.value.header.activeRunId : null)(readsOfState(host.store.state()).fact("mateEngineConversation", engineConversationId(target)))
 it.effect(
   "ST62: A message sent when no run works, or the run has not started yet, goes as the conversation's next run",

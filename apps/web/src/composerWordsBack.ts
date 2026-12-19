@@ -40,7 +40,22 @@ import { randomUUID } from "./lib/utils";
 import { onAccountLifetimeClose } from "./zerops/accountLifetime";
 
 /** A message going back: its words and what it carried. */
-export type WordsBackMessage = Pick<EngineWordsBack, "text" | "attachments">;
+export type WordsBackMessage = Pick<EngineWordsBack, "text" | "attachments" | "forBoard">;
+
+/**
+ * The draft's words with `/board` put back in front where a Board message comes back alone into an
+ * empty draft: its send applies to the whole draft, so it never goes onto words held there or
+ * onto another message coming back with it. A picture first keeps its label on a line of its own.
+ */
+export function withBoardBack(
+  held: string,
+  messages: ReadonlyArray<WordsBackMessage>,
+  words: string,
+): string {
+  const alone = held.trim().length === 0 && messages.length === 1 && messages[0]?.forBoard === true;
+  if (!alone || words.length === 0) return words;
+  return words.startsWith("[") ? `/board\n${words}` : `/board ${words}`;
+}
 
 /** Where a stored picture or file is read again from its Mate. */
 export interface StoredAttachment {
@@ -225,12 +240,13 @@ export function putWordsBack(input: {
     .reads.filter((read) => read.targetKey === targetKey);
   const highest = (kind: AttachmentBack["kind"]) =>
     Math.max(0, ...pending.filter((read) => read.kind === kind).map((read) => read.n));
-  const { words, attachments } = draftWordsBack(input.messages, {
+  const { words: drafted, attachments } = draftWordsBack(input.messages, {
     pictures: highest("picture"),
     files: highest("file"),
   });
   const drafts = useComposerDraftStore.getState();
   const held = drafts.getComposerDraft(target)?.prompt ?? "";
+  const words = withBoardBack(held, input.messages, drafted);
   const prompt =
     words.length === 0 ? held : held.trim().length === 0 ? words : `${held.trimEnd()}\n\n${words}`;
   if (prompt !== held) drafts.setPrompt(target, prompt);

@@ -495,8 +495,48 @@ it("ED-UNREAD-AT-STOP: A message steered into a turn the person stopped before t
   // A driver that reports no pickup: nothing says it was not read.
   const silent = play([...runningWithSteer, steer, stop(), interrupted] as never);
   expect(silent.state.items[into]).toBeUndefined();
-  // A turn that ended by itself leaves no message unread.
-  expect(play([...claude, steer, turnEnded] as never).state.items[into]).toBeUndefined();
+  // A turn that ended by itself leaves no message unread (its late pickup: ED-LATE-PICKUP).
+  expect(play([...claude, steer, turnEnded] as never).state.items[into]?.body).not.toMatchObject({
+    delivery: { unread: expect.anything() },
+  });
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts |     if (end.kind === "completed" && unreadSteer(item) && reportsPickup(b.state)) continue; →     if (false) continue;
+it('ED-LATE-PICKUP: A message steered in as the turn ended by itself, on a driver that reports pickup, stays open after the run ends, and the agent\'s word that it took it (in its next turn) closes it read at that time; not taken by the time the next run ends, it closes as it is, with no read; breaks: a message the agent read in its next turn stays "not reported" forever, or one never taken reads as read', () => {
+  const claude = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
+  const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
+  const into = `${r(1)}/i/2`;
+  const endedFirst = [...claude, steer, turnEnded];
+  const after = play(endedFirst as never).state;
+  expect(after.runs[r(1)]?.state).toBe("ended");
+  expect(after.items[into]?.body).toMatchObject({ delivery: { state: "steered" } });
+  const taken = signal({ kind: "message-taken", turn: into as TurnHandle });
+  const read = play([...endedFirst, taken] as never);
+  expect(read.events).toMatchObject([
+    {
+      _tag: "ItemClosed",
+      itemId: into,
+      body: { delivery: { state: "steered", takenAt: expect.any(Number) } },
+    },
+  ]);
+  expect(read.state.items[into]).toBeUndefined();
+  // The next run ends and nothing said it was taken: it closes, claiming nothing.
+  const next = play([
+    ...endedFirst,
+    send("now the footer"),
+    prepared(2),
+    sent(2),
+    ended(2),
+  ] as never);
+  const closed = next.events.find(
+    (event) => event._tag === "ItemClosed" && (event as { itemId?: string }).itemId === into,
+  ) as { body: { delivery: { takenAt?: number; unread?: string } } } | undefined;
+  expect(closed).toBeDefined();
+  expect(next.state.items[into]).toBeUndefined();
+  expect(closed?.body.delivery.takenAt).toBeUndefined();
+  expect(closed?.body.delivery.unread).toBeUndefined();
+  // A driver that reports no pickup: it closes with its turn, as before.
+  expect(play([...runningWithSteer, steer, turnEnded] as never).state.items[into]).toBeUndefined();
 });
 
 // witness: apps/server/src/engine/domain/decide.steer.ts |     command.board === true →     command.board !== true

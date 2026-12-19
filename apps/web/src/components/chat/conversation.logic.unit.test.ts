@@ -13,6 +13,7 @@ import { expect, it } from "vite-plus/test";
 
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { messageReceipt } from "./conversation.logic";
 
 const key = { environmentId: "env-ada", conversationId: "thread-ada" };
 const run1 = "thread-ada/r/1";
@@ -210,4 +211,29 @@ it("CS-RESUMEBEFORERECORDS: A usage resume the menu row names before the convers
   expect(
     rows.flatMap((row) => (row.kind === "pause" || row.kind === "record" ? [row.kind] : [])),
   ).toEqual(["pause"]);
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |   return turn.live ? "sent" : null; →   return turn.live ? "sent" : "seen";
+it("CS-RECEIPT-FACT: A message drawn in a turn it did not begin reads as read only from its Mate's pickup time (`takenAt`): without it, it is sent while the turn runs and claims nothing once the turn ended, whatever the Mate did after it; breaks: work after it, or the turn's answer, passes for the Mate having read it", () => {
+  const turn = (live: boolean) => ({
+    key: "k",
+    turnId: "t1",
+    live,
+    answer: { kind: "message" },
+    stretches: [{ entries: [{ kind: "message", createdAt: "2026-12-19T00:00:05.000Z" }] }],
+  });
+  const structure = (live: boolean) =>
+    ({
+      stretchByIndex: new Map([[0, { aside: true, turnId: "t1", turnKey: "k" }]]),
+      turns: [turn(live)],
+    }) as never;
+  const sent = { createdAt: "2026-12-19T00:00:01.000Z" } as never;
+  const taken = {
+    createdAt: "2026-12-19T00:00:01.000Z",
+    takenAt: "2026-12-19T00:00:02.000Z",
+  } as never;
+  expect(messageReceipt(sent, structure(true), 0)).toBe("sent");
+  expect(messageReceipt(sent, structure(false), 0)).toBeNull();
+  expect(messageReceipt(taken, structure(false), 0)).toBe("seen");
+  expect(messageReceipt(taken, structure(true), 0)).toBe("seen");
 });

@@ -144,7 +144,8 @@ const personMessageId = (item: Extract<Item, { kind: "person" }>) => drawnItemId
 
 /**
  * Where a person's message stands when not where it was sent: one queued, where its turn began;
- * one a Stop left unread, alone under that run's card (`runId` null, `stoppedIn`).
+ * one a Stop left unread, alone under that run's card (`runId` null, `stoppedIn`); one its agent
+ * took into a later turn, in that turn (`runId`) at the time it took it.
  */
 interface MessagePlace {
   readonly at: number;
@@ -1328,14 +1329,28 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // Stop cancelled: no later turn reads it, so it stands alone under the stopped card, not read,
   // whatever runs after (b80 R3: the run ending ends any promise). Neither marked nor taken, it
   // stays where it was sent and claims nothing: what the agent did after it says nothing of
-  // whether it read it.
+  // whether it read it. One its agent took after its run ended (into its next turn, as Claude
+  // does with a message that came as the turn ended) stands where it was taken, in the turn that
+  // took it.
   const steeredPast = new Map<string, MessagePlace>();
   for (const item of items) {
     if (item.kind !== "person" || item.delivery.state !== "steered" || item.runId === null)
       continue;
-    if (item.delivery.unread === undefined) continue;
     const run = byId.get(item.runId);
     if (run?.state !== "ended" || run.endedAt === null) continue;
+    const takenAt = item.delivery.takenAt;
+    if (item.delivery.unread === undefined) {
+      if (takenAt === undefined || takenAt <= run.endedAt) continue;
+      const taker = every.find(
+        (later) =>
+          later.id !== run.id &&
+          later.startedAt !== null &&
+          later.startedAt <= takenAt &&
+          (later.endedAt === null || later.endedAt >= takenAt),
+      );
+      if (taker !== undefined) steeredPast.set(item.id, { at: takenAt, runId: taker.id });
+      continue;
+    }
     steeredPast.set(item.id, { at: run.endedAt, runId: null, stoppedIn: run.id });
   }
   const roots = new Map<string, RunRecord>();
@@ -2000,12 +2015,13 @@ export function wordsBackOf(
     .sort((left, right) => left.seq - right.seq)
     .flatMap((item): EngineWordsBack[] => {
       if (item.kind !== "person" || item.runId === null) return [];
-      // A Board send goes back as the person wrote it, `/board` first: sent again, it goes so.
+      // A Board send keeps its mark: the composer puts `/board` back where it still applies.
       const board = item.from.kind === "aimed" && item.from.board === true;
       const entry = (withdrawn: boolean): EngineWordsBack => ({
         messageId: personMessageId(item),
-        text: board ? `/board ${item.text}` : item.text,
+        text: item.text,
         withdrawn,
+        ...(board ? { forBoard: true as const } : {}),
         attachments: item.attachments,
         ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
           ? { about: item.from.about }

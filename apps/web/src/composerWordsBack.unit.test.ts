@@ -9,6 +9,7 @@ import {
   takenBackIn,
   useWordsBackReadStore,
   draftWordsBack,
+  withBoardBack,
   wordsBackReading,
   type WordsBackRead,
 } from "./composerWordsBack";
@@ -204,4 +205,19 @@ it("RP-WORDS-TWICE: A second Stop while the first one's pictures are still read 
   await landWordsBack(readOf(target, 1), pngOf("first.png"), null);
   expect(draftOf(target)?.prompt).toBe(`First\n${P}\n\nSecond\n${P}`);
   expect(draftOf(target)?.images.map((entry) => entry.name)).toEqual(["first.png", "second.png"]);
+});
+
+// witness: apps/web/src/composerWordsBack.ts |   const alone = held.trim().length === 0 && messages.length === 1 && messages[0]?.forBoard === true; →   const alone = messages.some((message) => message.forBoard === true);
+it("RP-WORDS-BOARD: A Board message coming back alone into an empty draft comes back `/board` first, a picture first keeping its label on its own line; with words held in the draft, or with another message coming back with it, it comes back as its words alone; breaks: `/board` lands mid-draft as literal words, makes another message a Board request too, or hides a picture's label", () => {
+  const board = { text: "redesign login", attachments: [], forBoard: true as const };
+  const plain = { text: "fix the failing build", attachments: [] };
+  expect(withBoardBack("", [board], "redesign login")).toBe("/board redesign login");
+  expect(withBoardBack("", [board], "[Picture 1]\nlike this")).toBe(
+    "/board\n[Picture 1]\nlike this",
+  );
+  expect(withBoardBack("held words", [board], "redesign login")).toBe("redesign login");
+  expect(withBoardBack("", [board, plain], "redesign login\n\nfix the failing build")).toBe(
+    "redesign login\n\nfix the failing build",
+  );
+  expect(withBoardBack("", [plain], "fix the failing build")).toBe("fix the failing build");
 });
