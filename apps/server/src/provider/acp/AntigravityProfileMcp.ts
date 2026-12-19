@@ -10,6 +10,7 @@
  * `spec.serverName` and a `McpServerStatus` (PENDING, READY, ERROR, DISABLED_BY_ADMIN).
  */
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient, HttpBody, HttpClient, HttpClientResponse } from "effect/http";
@@ -104,6 +105,23 @@ export function antigravityProfileMcpSettled(
   return names.every((name) => settled.has(name));
 }
 
+const PROFILE_MCP_EARLY_POLL_DELAYS: ReadonlyArray<Duration.Duration> = [
+  Duration.millis(25),
+  Duration.millis(50),
+  Duration.millis(75),
+  Duration.millis(100),
+  Duration.millis(125),
+  Duration.millis(125),
+];
+
+// Polls soon after the session starts so a fast server never waits out a whole 250 ms tick; the
+// early polls land on the 250 ms and 500 ms marks before settling into the 250 ms cadence.
+const profileMcpPollSchedule = Schedule.spaced("250 millis").pipe(
+  Schedule.modifyDelay(({ attempt, duration }) =>
+    Effect.succeed(PROFILE_MCP_EARLY_POLL_DELAYS[attempt - 1] ?? duration),
+  ),
+);
+
 /**
  * Waits, at most 10 s, until agy reports every profile server settled. Fails open: no log, no
  * port or no answer ends the wait, so a missing signal never holds a turn.
@@ -127,7 +145,7 @@ export const waitForAntigravityProfileMcpServers = Effect.fn("waitForAntigravity
       Effect.orElseSucceed(() => true),
     );
     yield* settled.pipe(
-      Effect.repeat({ schedule: Schedule.spaced("250 millis"), while: (done) => !done }),
+      Effect.repeat({ schedule: profileMcpPollSchedule, while: (done) => !done }),
       Effect.timeoutOption("10 seconds"),
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
       Effect.provideService(HttpClient.TracerPropagationEnabled, false),
