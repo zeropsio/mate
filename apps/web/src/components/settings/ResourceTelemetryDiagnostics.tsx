@@ -110,9 +110,13 @@ function formatCpuTime(valueMs: number): string {
   return `${(minutes / 60).toFixed(2)}h`;
 }
 
+// Each unit is chosen on the rounded figure, so a value just under the next unit never reads
+// "1000 µs" or "1000.00 ms".
 function formatDurationMicros(value: number): string {
-  if (value < 1_000) return `${Math.round(value)} µs`;
-  if (value < 1_000_000) return `${(value / 1_000).toFixed(2)} ms`;
+  const micros = Math.round(value);
+  if (micros < 1_000) return `${micros} µs`;
+  const millis = (value / 1_000).toFixed(2);
+  if (Number(millis) < 1_000) return `${millis} ms`;
   return `${(value / 1_000_000).toFixed(2)} s`;
 }
 
