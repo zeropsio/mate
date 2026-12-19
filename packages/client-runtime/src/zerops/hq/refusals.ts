@@ -338,6 +338,11 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",
+  // The organisation's tier tags (`PUT /api/org/tier-tags`, mate-hq internal/structure/tier_tags.go).
+  stage_tag: "Give the stage tag 1 to 50 characters.",
+  production_tag: "Give the production tag 1 to 50 characters.",
+  tag_reserved: "Mate reads the mate and chief tags itself. Pick other words.",
+  tags_same: "Give stage and production different tags.",
   // A page of the Board's live work or of releases asked after a change or a tag HQ does not read as
   // one, or for a version that is none: the page is of an older read.
   before: "Mate asked HQ for an earlier page it cannot read. Reload this page and try again.",

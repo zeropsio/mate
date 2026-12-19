@@ -70,8 +70,8 @@ it("PJ135: A birth offers Continue, Delete or its project's deletion only where 
     { offers: ["end"], person: nobody, offered: ["end"] },
     { offers: [], person: everyone, offered: [] },
     { offers: ["delete"], person: { addMate: true, editRecord: false }, offered: ["delete"] },
-    // A running birth HQ gives no offer: nothing to press while it runs.
-    { offers: answeredOffers("running"), person: everyone, offered: [] },
+    // A running birth that bound no project: HQ offers its Delete, kept for a person with the right.
+    { offers: answeredOffers("running"), person: everyone, offered: ["delete"] },
     { offers: ["delete"], person: { addMate: false, editRecord: true }, offered: [] },
     {
       offers: ["delete_project"],

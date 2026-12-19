@@ -137,7 +137,7 @@ it.effect(
 
       const reads = readsOfState(store.state());
       expect(reads.fact("placement", "future")).toMatchObject({
-        value: { projectId: "future", person: { ownerUserId: "v32" } },
+        value: { projectId: "future", person: { ownerUserId: "v31" } },
       });
       const future = reads.fact("placement", "future");
       expect(future.kind === "known" && future.value.person?.entry).toBeUndefined();
@@ -803,6 +803,10 @@ it.effect(
         ["hqStatus", "v9"],
         ["hqApp", "v3"],
         ["hqStructure", "v3"],
+        ["hqAppChanges", "v3"],
+        ["hqAppReleases", "v3"],
+        ["hqAppDeploys", "v3"],
+        ["hqAppBoard", "v3"],
         ["placement", "v16"],
         ["hqMate", "v16"],
         ["placement", "v2"],
@@ -1238,6 +1242,10 @@ it.effect(
           "status",
           "app:v3",
           "structure:v3",
+          "changes:v3",
+          "releases:v3",
+          "deploys:v3",
+          "tasks:v3",
           "project:v16",
           "mate:v16",
           "project:v2",
@@ -1471,6 +1479,10 @@ it.effect(
       const kinds: Readonly<Record<string, Family>> = {
         app: "hqApp",
         structure: "hqStructure",
+        changes: "hqAppChanges",
+        releases: "hqAppReleases",
+        deploys: "hqAppDeploys",
+        tasks: "hqAppBoard",
         project: "placement",
         mate: "hqMate",
         keptGit: "hqKeptGit",
@@ -1483,18 +1495,18 @@ it.effect(
           kind === "mate" && typeof value === "object" && value !== null && !("presence" in value);
         return [partsAlone ? matePartsFamily.family : kinds[kind], id];
       });
-      expect(frame.values).toHaveLength(82);
+      expect(frame.values).toHaveLength(178);
       const reads = readsOfState(store.state());
       for (const [family, id] of rows) {
         expect.soft(family, id).toBeDefined();
         if (family !== undefined)
           expect.soft(reads.fact(family, id).kind, `${family} ${id}`).toBe("known");
       }
-      expect(reads.fact("hqStructure", "v489")).toMatchObject({
-        value: { projectIds: ["v550", "v490"] },
+      expect(reads.fact("hqStructure", "v458")).toMatchObject({
+        value: { projectIds: ["v519", "v460"] },
       });
-      expect(reads.fact("placement", "v490")).toMatchObject({ value: { appId: "v489" } });
-      expect(reads.fact("placement", "v158")).toMatchObject({ value: { appId: "v138" } });
+      expect(reads.fact("placement", "v460")).toMatchObject({ value: { appId: "v458" } });
+      expect(reads.fact("placement", "v34")).toMatchObject({ value: { appId: "v4" } });
 
       const scopes = fixture.sent.flatMap(({ request }) =>
         request.type === "subscribe" ? request.scopes.map(({ scope }) => scope) : [],
@@ -1969,8 +1981,8 @@ it.effect(
       yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
-      const detail = { kind: "app-detail", appId: "v36" } as const;
-      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v36" });
+      const detail = { kind: "app-detail", appId: "v35" } as const;
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v35" });
       yield* settle;
       yield* fixture.send({
         type: "scope-reset",
@@ -1984,11 +1996,11 @@ it.effect(
       release();
       yield* settle;
 
-      // Project v3 is application v36's: the move reaches the detail let go.
+      // Project v3 is application v35's: the move reaches the detail let go.
       link.accessChanged(["v3"]);
       yield* settle;
       const before = fixture.sent.length;
-      const again = link.demandDetail({ family: "hqAppDetail", ownerId: "v36" });
+      const again = link.demandDetail({ family: "hqAppDetail", ownerId: "v35" });
       yield* settle;
       const asked = fixture.sent
         .slice(before)

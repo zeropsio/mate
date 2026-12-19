@@ -7,373 +7,54 @@
     "steps": [
       "Prepare the standing Mate-key fixture and sign in the author and eligible merger profiles as in mate-hq docs/operations/alfa.md, Standing fixtures.",
       "The recorder cuts a fresh review branch from current main, pushes a fixture commit with the standing key, and opens and describes the change at that head.",
-      "On its link, the fixture Mate reports a whole overview advertising identity.previews protocol 1 and a runs report of a dev copy of the change's branch; the author's app-detail delivery shows the Draft opening that copy.",
+      "On its link, the fixture Mate reports a whole overview advertising identity.previews protocol 5 and a runs report of a dev copy of the change's branch; the author's app-detail delivery shows the Draft opening that copy.",
       "Separate author and colleague sessions read the Draft. The author receives a stale-revision refusal and the colleague receives a not-your-change refusal.",
       "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, the fixture Mate reports the change's preview running beside the dev copy and then the third build passed. The recorder reads version 1, the app-detail delivery, the empty GitHub checks and the author's first navigation delivery whose fixture project's Mate value carries the preview and the dev copy, each with the change.",
       "A second fixture change, cut from the same main on its own branch, is Accepted by the author, reported passed by the fixture Mate and Merged by the colleague, so HQ rechecks the recorded change by itself: its app-detail delivery reads rebuilding naming the repository, and the fixture Mate reports that Rebuild failed.",
       "The author Rebuilds version 1 on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
       "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
     ],
-    "recordedAt": "2026-12-16T14:31:20Z"
+    "recordedAt": "2026-12-19T14:12:51Z"
   },
   "value": {
     "type": "scope-values",
     "scope": {
       "kind": "navigation"
     },
-    "commitCursor": "60902",
+    "commitCursor": "68768",
     "values": [
       {
-        "key": "app:v1",
+        "key": "project:v1",
         "value": {
-          "draftMode": {
-            "value": "v2",
-            "choices": [
-              {
-                "mode": "v2",
-                "may": true
-              },
-              {
-                "mode": "v3",
-                "may": false,
-                "reason": "v4"
-              },
-              {
-                "mode": "v5",
-                "may": false,
-                "reason": "v4"
-              },
-              {
-                "mode": "v6",
-                "may": false,
-                "reason": "v4"
-              }
-            ],
-            "waiting": 1,
-            "hint": true
-          },
-          "automaticSteps": {
-            "value": "v7",
-            "setBy": "v8",
-            "setAt": "v9",
-            "may": false
-          },
-          "dropDeletesBranch": {
-            "value": false,
-            "may": false
-          },
-          "newWorkStart": {
-            "value": "v10"
-          },
-          "asks": {},
-          "births": [],
-          "changes": [
-            {
-              "acceptedVersion": {
-                "number": 2,
-                "heads": {
-                  "v11": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a"
-                },
-                "title": "v13",
-                "acceptedAt": "v14",
-                "acceptedBy": "v15",
-                "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a"
-              },
-              "previewBuild": {
-                "id": "v16",
-                "number": 3,
-                "repos": [
-                  {
-                    "repo": "v11",
-                    "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
-                    "main": "74f46112aac680815f27929f42f4b80f60eae5af"
-                  }
-                ],
-                "origin": "v18",
-                "version": 2,
-                "state": "v19",
-                "steps": [
-                  {
-                    "part": "v20",
-                    "phase": "v21",
-                    "state": "v22"
-                  }
-                ],
-                "parts": [
-                  {
-                    "repo": "v11",
-                    "part": "v20",
-                    "setup": "v20",
-                    "role": "v23",
-                    "service": "v20",
-                    "commit": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
-                    "main": "74f46112aac680815f27929f42f4b80f60eae5af",
-                    "address": "v24",
-                    "outcome": "v25",
-                    "appVersionId": "v16"
-                  }
-                ],
-                "at": "v26",
-                "repo": "v11",
-                "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
-                "main": "74f46112aac680815f27929f42f4b80f60eae5af"
-              },
-              "standing": {
-                "draft": null,
-                "change": {
-                  "kind": "v27"
-                }
-              },
-              "may": [
-                "v28",
-                "v10"
-              ],
-              "asks": false,
-              "next": {
-                "who": "v29",
-                "move": "v30"
-              },
-              "open": {
-                "slot": "v31",
-                "address": "v24",
-                "state": "v32",
-                "runs": [
-                  {
-                    "repo": "v11",
-                    "part": "v20",
-                    "host": "v20",
-                    "change": 3
-                  }
-                ]
-              },
-              "mergeCandidates": [
-                "v33",
-                "v8"
-              ],
-              "number": 3,
-              "repos": [
-                {
-                  "repo": "v11",
-                  "hasHead": true,
-                  "mergeRoute": {
-                    "via": "v34"
-                  }
-                }
-              ],
-              "mateProjectId": "v35",
-              "title": "v13",
-              "state": "v36",
-              "updatedAt": "v14",
-              "mergeability": "v37",
-              "ready": true,
-              "without": [
-                4
-              ],
-              "repo": "v11",
-              "hasHead": true,
-              "mergeRoute": {
-                "via": "v34"
-              }
-            },
-            {
-              "acceptedVersion": {
-                "number": 2,
-                "heads": {
-                  "v11": "9a039b875f1dd20ab826357e77feb4e39d015267"
-                },
-                "title": "v39",
-                "acceptedAt": "v40",
-                "acceptedBy": "v15",
-                "head": "9a039b875f1dd20ab826357e77feb4e39d015267"
-              },
-              "previewBuild": {
-                "id": "v41",
-                "number": 4,
-                "repos": [
-                  {
-                    "repo": "v11",
-                    "head": "9a039b875f1dd20ab826357e77feb4e39d015267",
-                    "main": "74f46112aac680815f27929f42f4b80f60eae5af"
-                  }
-                ],
-                "origin": "v18",
-                "version": 2,
-                "state": "v19",
-                "steps": [
-                  {
-                    "part": "v20",
-                    "phase": "v21",
-                    "state": "v22"
-                  }
-                ],
-                "parts": [
-                  {
-                    "repo": "v11",
-                    "part": "v20",
-                    "setup": "v20",
-                    "role": "v23",
-                    "service": "v20",
-                    "commit": "9a039b875f1dd20ab826357e77feb4e39d015267",
-                    "main": "74f46112aac680815f27929f42f4b80f60eae5af",
-                    "address": "v24",
-                    "outcome": "v25",
-                    "appVersionId": "v41"
-                  }
-                ],
-                "at": "v42",
-                "repo": "v11",
-                "head": "9a039b875f1dd20ab826357e77feb4e39d015267",
-                "main": "74f46112aac680815f27929f42f4b80f60eae5af"
-              },
-              "standing": {
-                "draft": null,
-                "change": {
-                  "kind": "v27"
-                }
-              },
-              "may": [
-                "v28",
-                "v10"
-              ],
-              "asks": false,
-              "next": {
-                "who": "v29",
-                "move": "v30"
-              },
-              "open": null,
-              "mergeCandidates": [
-                "v33",
-                "v8"
-              ],
-              "number": 4,
-              "repos": [
-                {
-                  "repo": "v11",
-                  "hasHead": true,
-                  "mergeRoute": {
-                    "via": "v34"
-                  }
-                }
-              ],
-              "mateProjectId": "v35",
-              "title": "v39",
-              "state": "v36",
-              "updatedAt": "v40",
-              "mergeability": "v37",
-              "ready": true,
-              "without": [
-                3
-              ],
-              "repo": "v11",
-              "hasHead": true,
-              "mergeRoute": {
-                "via": "v34"
-              }
-            }
-          ],
-          "contents": {
-            "empty": false,
-            "deletingProjectIds": []
-          },
-          "createdAt": "v43",
-          "environments": [],
-          "id": "v1",
-          "intake": null,
-          "mates": [
-            {
-              "key": "v35",
-              "projectId": "v35",
-              "automated": false,
-              "coming": false,
-              "bornAt": "v44"
-            }
-          ],
-          "mergers": {
-            "people": [
-              "v33"
-            ],
-            "setBy": "v8",
-            "setAt": "v45"
-          },
-          "name": "v46",
-          "problems": null,
-          "projectIds": [
-            "v35"
-          ],
-          "releaseOffer": {
-            "head": null,
-            "suggestion": "v47",
-            "summary": {
-              "subjects": [],
-              "total": 0,
-              "more": 0,
-              "atLeast": false,
-              "changeCount": 0
-            },
-            "gate": {
-              "allow": false,
-              "reason": "v48",
-              "code": "first-setup"
-            },
-            "releaser": {
-              "allow": false,
-              "reason": "v48",
-              "code": "first-setup"
-            },
-            "releasers": [],
-            "inFlight": null,
-            "parts": [],
-            "asked": null,
-            "fromRoot": false
-          },
-          "rollouts": [
-            {
-              "id": "v49",
-              "note": null,
-              "planned": true
-            },
-            {
-              "id": "v50",
-              "note": null,
-              "planned": true
-            },
-            {
-              "id": "v51",
-              "note": null,
-              "planned": true
-            },
-            {
-              "id": "v52",
-              "note": null,
-              "planned": true
-            },
-            {
-              "id": "v53",
-              "note": null,
-              "planned": true
-            }
-          ]
-        }
-      },
-      {
-        "key": "project:v35",
-        "value": {
-          "appId": "v1",
+          "appId": "v2",
           "kind": "mate",
           "mate": {
-            "face": "v54",
-            "madeBy": "v8",
+            "face": "v3",
+            "madeBy": "v4",
             "standupRequestedBy": null,
-            "serviceId": "v20",
-            "bornAt": "v44",
-            "state": "v55",
+            "serviceId": "v5",
+            "bornAt": "v6",
+            "stage": {
+              "may": [],
+              "repos": [
+                {
+                  "repo": "v7",
+                  "behind": false,
+                  "target": "6c4d51fd5a5b29f3d44bc33c3ca353f5d79d6b32"
+                }
+              ],
+              "setAt": null,
+              "setBy": null,
+              "follows": true
+            },
+            "state": "v9",
             "work": {
-              "key": "v56",
-              "state": "v57",
+              "key": "v10",
+              "state": "v11",
               "standing": {
                 "draft": null,
                 "change": {
-                  "kind": "v27"
+                  "kind": "v12"
                 }
               },
               "title": "v13",
@@ -382,32 +63,35 @@
               "failed": []
             },
             "open": {
-              "making": [],
+              "making": [
+                "v14",
+                "v15"
+              ],
               "checked": [
-                "v56",
-                "v58"
+                "v10",
+                "v16"
               ]
             }
           },
-          "name": "v59",
+          "name": "v17",
           "person": {
             "chiefProjectId": null,
             "entry": "operates",
             "mine": true,
-            "ownerUserId": "v15",
-            "role": "v60",
+            "ownerUserId": "v18",
+            "role": "v19",
             "unseen": null,
             "waitsOnViewer": false
           },
-          "projectId": "v35"
+          "projectId": "v1"
         }
       },
       {
-        "key": "mate:v35",
+        "key": "mate:v1",
         "value": {
           "identity": {
             "previews": {
-              "protocol": 2
+              "protocol": 1
             }
           },
           "main": null,
@@ -419,7 +103,7 @@
           "logins": {},
           "presence": {
             "online": true,
-            "since": "v61",
+            "since": "v20",
             "overview": "live"
           },
           "health": null,
@@ -429,19 +113,19 @@
           "signedInNow": {},
           "everSignedIn": {},
           "runs": {
-            "at": "v62",
+            "at": "v21",
             "runs": [
               {
                 "slot": "preview",
-                "repo": "v11",
-                "part": "v20",
-                "host": "v20",
-                "change": 3,
+                "repo": "v7",
+                "part": "v5",
+                "host": "v5",
+                "change": 2,
                 "role": "changed",
-                "commit": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
-                "address": "v24",
+                "commit": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
+                "address": "v23",
                 "state": "running",
-                "serviceId": "v20",
+                "serviceId": "v5",
                 "listeners": [
                   {
                     "port": 3000,
@@ -451,19 +135,19 @@
               },
               {
                 "slot": "dev",
-                "repo": "v11",
-                "part": "v20",
-                "host": "v20",
-                "branch": "v63",
-                "change": 3,
-                "commit": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
-                "address": "v24",
+                "repo": "v7",
+                "part": "v5",
+                "host": "v5",
+                "branch": "v24",
+                "change": 2,
+                "commit": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
+                "address": "v23",
                 "state": "running",
-                "serviceId": "v20",
+                "serviceId": "v5",
                 "acquiredAt": "2026-12-16T09:00:00Z",
                 "listeners": [
                   {
-                    "server": "v64",
+                    "server": "v25",
                     "port": 3000,
                     "state": "running"
                   }
@@ -473,26 +157,26 @@
                   "usual": null,
                   "pages": [
                     {
-                      "key": "v65",
-                      "label": "v66",
+                      "key": "v26",
+                      "label": "v27",
                       "purpose": "app",
                       "path": "/"
                     },
                     {
-                      "key": "v67",
-                      "label": "v68",
+                      "key": "v28",
+                      "label": "v29",
                       "purpose": "admin",
                       "path": "/admin?tab=orders",
                       "port": 3000,
                       "stated": {
                         "on": "2026-12-16",
-                        "say": "v69"
+                        "say": "v30"
                       }
                     }
                   ]
                 },
                 "pagesAt": {
-                  "commit": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+                  "commit": "0a70e4d550c5a6348454f920d6c8e33861a0310a",
                   "dirty": true
                 }
               }

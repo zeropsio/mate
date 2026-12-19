@@ -10,33 +10,44 @@
       "The writer reads birth-continue-by-maker/test-rw-hq-frames.json and takes the navigation delivery showing the run's first birth operation birth.ended.",
       "It writes the public form of the answers recorder (mate-hq docs/architecture/testing.md, Answers for the public repository) and refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host or the Zerops app domain."
     ],
-    "recordedAt": "2026-12-19T05:30:02Z"
+    "recordedAt": "2026-12-19T12:11:38Z"
   },
   "value": {
     "type": "scope-values",
     "scope": {
       "kind": "navigation"
     },
-    "commitCursor": "1843",
+    "commitCursor": "1069",
     "values": [
       {
         "key": "app:v1",
         "value": {
-          "asks": {},
-          "changes": [],
-          "environments": [],
           "id": "v1",
-          "intake": null,
-          "name": "v2",
-          "problems": null,
-          "putLive": {
-            "allow": false,
-            "reason": "v3",
-            "code": "nothing_merged"
-          },
+          "name": "v2"
+        }
+      },
+      {
+        "key": "tasks:v1",
+        "value": {
+          "id": "v1",
+          "intake": null
+        }
+      },
+      {
+        "key": "deploys:v1",
+        "value": {
+          "id": "v1",
+          "environments": [],
+          "rollouts": []
+        }
+      },
+      {
+        "key": "releases:v1",
+        "value": {
+          "id": "v1",
           "releaseOffer": {
             "head": null,
-            "suggestion": "v4",
+            "suggestion": "v3",
             "summary": {
               "subjects": [],
               "total": 0,
@@ -46,12 +57,12 @@
             },
             "gate": {
               "allow": false,
-              "reason": "v5",
+              "reason": "v4",
               "code": "first-setup"
             },
             "releaser": {
               "allow": false,
-              "reason": "v5",
+              "reason": "v4",
               "code": "first-setup"
             },
             "inFlight": null,
@@ -59,7 +70,20 @@
             "asked": null,
             "fromRoot": false
           },
-          "rollouts": []
+          "putLive": {
+            "allow": false,
+            "reason": "v5",
+            "code": "nothing_merged"
+          },
+          "problems": []
+        }
+      },
+      {
+        "key": "changes:v1",
+        "value": {
+          "id": "v1",
+          "changes": [],
+          "asks": {}
         }
       },
       {
@@ -140,6 +164,8 @@
           "identity": {
             "environmentId": "v15",
             "serverVersion": "v16",
+            "runsWithoutSignIn": false,
+            "signIn": "needed",
             "board": {
               "protocol": 1
             },
@@ -201,16 +227,16 @@
             "evidence": {
               "io": {
                 "full": {
-                  "avg10": 0.34,
-                  "avg60": 0.2,
+                  "avg10": 0.75,
+                  "avg60": 0.32,
                   "total": 5,
-                  "avg300": 0.05
+                  "avg300": 0.07
                 },
                 "some": {
-                  "avg10": 0.82,
-                  "avg60": 0.39,
+                  "avg10": 0.75,
+                  "avg60": 0.32,
                   "total": 6,
-                  "avg300": 0.09
+                  "avg300": 0.07
                 }
               },
               "disk": {

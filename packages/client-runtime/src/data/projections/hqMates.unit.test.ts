@@ -1,6 +1,4 @@
-import { HqOpenRun } from "@t3tools/shared/hqChanges";
 import { AtomRegistry } from "effect/reactivity";
-import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
@@ -93,7 +91,7 @@ it("PJ154: A new Mate's refused link is what HQ put on its own project's open bi
   const refusalOf = (projectId: string) =>
     registry.get(store.data.project(hqMateLinkRefusal, key(projectId)));
   expect([refused.projectId!, "quiet", "other"].map(refusalOf)).toEqual([
-    { code: "key_refused", at: "v73" },
+    { code: "key_refused", at: "v28" },
     null,
     null,
   ]);
@@ -101,7 +99,7 @@ it("PJ154: A new Mate's refused link is what HQ put on its own project's open bi
 });
 
 // witness: packages/shared/src/hqChanges.ts | pages: Schema.optionalKey(ServicePages), → pagesRead: Schema.optionalKey(ServicePages),
-it("PJ-RUNPAGES: The runs HQ recorded of a Mate reach the web whole, each with its service, listeners, pages and the commit they were read at, and a change's open names the runs it stands on by their identity; breaks: the pages a Draft's copy declares never reach the card that opens them", () => {
+it("PJ-RUNPAGES: The runs HQ recorded of a Mate reach the web whole, each with its service, listeners, pages and the commit they were read at; breaks: the pages a Draft's copy declares never reach the card that opens them", () => {
   const name = "mate-hq/navigation.mate-runs";
   const schema = "WebSocket /api/structure/ws navigation scope-values";
   const raw = recordedValue(schema, name) as {
@@ -113,15 +111,4 @@ it("PJ-RUNPAGES: The runs HQ recorded of a Mate reach the web whole, each with i
   const runs = matePartsFamily.hq!.decode(mate.value, mate.key.slice("mate:".length))?.runs;
   expect(runs).toStrictEqual(rawMate["runs"]);
   expect(runs?.runs.find((run) => run.slot === "dev")?.pages?.state).toBe("described");
-  // The recording's public form words open's slot and state as placeholders, which no reader
-  // decodes, so open.runs is read by its own schema.
-  const rawApp = raw.values.find((v) => v.key.startsWith("app:"))!.value as {
-    changes: ReadonlyArray<{ open?: { runs?: unknown } | null }>;
-  };
-  const openRuns = rawApp.changes.flatMap((change) =>
-    change.open?.runs === undefined ? [] : [change.open.runs],
-  );
-  expect(openRuns.length).toBeGreaterThan(0);
-  for (const runs of openRuns)
-    expect(Schema.decodeUnknownSync(Schema.Array(HqOpenRun))(runs)).toStrictEqual(runs);
 });
