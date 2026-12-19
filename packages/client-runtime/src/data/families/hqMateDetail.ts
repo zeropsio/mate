@@ -70,18 +70,26 @@ export const mateDetailOwner = ownerOf;
 
 /**
  * What runs for a Mate's application: its `mate-detail`'s while a screen holds it and HQ answered,
- * else navigation's while it still carries them. `known: false` while neither is read: not read
- * yet, never none.
+ * else navigation's while navigation still carries them (before wire 8). Where the reader knows the
+ * application the Mate is placed in (`where`), a detail scope HQ answered whole without the Mate's
+ * key says it runs nothing. `known: false` while neither is read: not read yet, never none (§5a).
  */
 export function mateRunsRead(
   read: ProjectionReads,
   projectId: string,
+  where?: { readonly orgId: string; readonly appId: string | undefined },
 ): { readonly known: false } | { readonly known: true; readonly runs: MatePartsValue["runs"] } {
   const detail = read.fact("hqMateDetail", projectId);
   if (detail.kind === "known") return { known: true, runs: detail.value.parts.runs };
   const parts = read.fact("mateParts", projectId);
-  if (parts.kind !== "known") return { known: false };
-  return { known: true, runs: parts.value.runs };
+  if (parts.kind === "known" && parts.value.runs !== undefined)
+    return { known: true, runs: parts.value.runs };
+  if (
+    where !== undefined &&
+    read.coverage(hqMateDetailScope(where.orgId, ownerOf(projectId, where.appId))) === "complete"
+  )
+    return { known: true, runs: undefined };
+  return { known: false };
 }
 
 /** A Mate's work inventory, read as `mateRunsRead` reads its runs; `undefined` while unread. */

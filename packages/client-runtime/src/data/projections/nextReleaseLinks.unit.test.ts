@@ -45,7 +45,7 @@ const shown = (
       ];
 };
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts | if (read.fact("mateParts", projectId).kind === "unknown" && !whole) reading = true; → if (read.fact("mateParts", projectId).kind === "unknown") reading = true;
+// witness: packages/client-runtime/src/data/projections/work/index.ts | if (!(read.fact("mateParts", projectId).kind === "unknown" && whole)) reading = true; → reading = true;
 it("PJ-MATEMAINREAD: A Mate's part of the next release is reading only while HQ's runs reports may still come; once its list is whole, a Mate it names no main's preview for has none yet; breaks: a Mate's Sites stay loading for good, or say nothing is merged before HQ's list came", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -55,6 +55,15 @@ it("PJ-MATEMAINREAD: A Mate's part of the next release is reading only while HQ'
     ["mates", false, [["", ["app"]]]],
     ["mates", false, []],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/families/hqMateDetail.ts | if (parts.kind === "known" && parts.value.runs !== undefined) → if (parts.kind === "known")
+it("PJ-MATERUNSDETAIL: A Mate navigation lists without its runs (wire 8 leaves them to its mate-detail) is reading until its detail answers, never a Mate that runs nothing; breaks: its Sites say nothing is merged while its runs are not read yet", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const withoutRuns = { ...lark, mate: { face: "" } };
+  seedHqNavigation(store, orgId, { structure: { apps: [], ungrouped: [withoutRuns] } });
+  expect(shown(store, registry, "lark")).toEqual(["mates", true, []]);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/index.ts | if (stage !== undefined) { → if (stage === undefined) {

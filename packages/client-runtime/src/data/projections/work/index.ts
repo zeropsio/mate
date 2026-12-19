@@ -225,7 +225,7 @@ function changeCopyAt(
   const change = read
     .derived(hqAppDetail, { orgId, appId })
     .changes?.find((candidate) => candidate.number === number);
-  const runs = mateRunsRead(read, mateProjectId);
+  const runs = mateRunsRead(read, mateProjectId, { orgId, appId });
   return change === undefined || !runs.known ? undefined : openCopyAt(change.open, runs.runs?.runs);
 }
 
@@ -302,7 +302,7 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
   derive: (read, { orgId, appId, mateProjectId, number }) => {
     const detail = read.derived(hqAppDetail, { orgId, appId });
     const change = detail.changes?.find((candidate) => candidate.number === number);
-    const runs = mateRunsRead(read, mateProjectId);
+    const runs = mateRunsRead(read, mateProjectId, { orgId, appId });
     if (change === undefined || !runs.known) return undefined;
     return changeCardLinks(change, runs.runs?.runs, mateAwaitsAddress(read, orgId, mateProjectId));
   },
@@ -357,13 +357,20 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
     if (projectId === undefined)
       return { parts: turnParts(services, undefined, undefined, NOTHING_DRAWN), read: true };
     const place = groupId === undefined ? undefined : { groupId, mateProjectId: projectId };
-    const report = mateRunsRead(read, projectId);
-    // Unread, its runs say nothing yet: each service stands as the turn saw it.
-    if (!report.known)
+    const report = mateRunsRead(
+      read,
+      projectId,
+      orgId === undefined ? undefined : { orgId, appId: groupId },
+    );
+    // Unread, its runs say nothing yet: each service stands as the turn saw it. A Mate HQ took
+    // away or denies is read: nothing more comes.
+    if (!report.known) {
+      const told = read.fact("mateParts", projectId).kind;
       return {
         parts: turnParts(services, undefined, place, NOTHING_DRAWN),
-        read: read.fact("mateParts", projectId).kind !== "unknown",
+        read: told !== "unknown" && told !== "known",
       };
+    }
     const runs = report.runs?.runs;
     if (orgId === undefined || groupId === undefined)
       return { parts: turnParts(services, runs, place, NOTHING_DRAWN), read: true };
@@ -511,9 +518,11 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
     let reading = false;
     const mates: Array<NextReleaseMate> = [];
     for (const { projectId, name } of candidates) {
-      const parts = mateRunsRead(read, projectId);
+      const parts = mateRunsRead(read, projectId, { orgId, appId });
       if (!parts.known) {
-        if (read.fact("mateParts", projectId).kind === "unknown" && !whole) reading = true;
+        // Reading while its runs may still come: from its detail, or from navigation's list
+        // until that list is whole without it.
+        if (!(read.fact("mateParts", projectId).kind === "unknown" && whole)) reading = true;
         continue;
       }
       const runs = parts.runs?.runs;

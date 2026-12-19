@@ -669,7 +669,7 @@ export const mainPreviewBuilding: Projection<
   name: "mainPreviewBuilding",
   keyOf: ({ orgId, appId, mateProjectId }) => `${orgId}/${appId}/${mateProjectId}`,
   derive: (read, { orgId, appId, mateProjectId }) => {
-    const parts = mateRunsRead(read, mateProjectId);
+    const parts = mateRunsRead(read, mateProjectId, { orgId, appId });
     const detail = read.derived(hqAppDetail, { orgId, appId });
     return (
       parts.known &&
