@@ -1,8 +1,8 @@
 import { onReducedMotionChange, prefersReducedMotion } from "~/lib/reducedMotion";
-import { resolveEventKeys } from "../../keybindings";
 import {
   ghosttyMouseButton,
   ghosttyMouseButtonFromButtons,
+  isTerminalCopyShortcut,
   isTerminalPasteShortcut,
 } from "../../lib/terminalGestures";
 import { isMacPlatform } from "../../lib/utils";
@@ -357,18 +357,6 @@ function terminalLinkAtPositionWithRange(
     }
   }
   return null;
-}
-
-function isTerminalCopyShortcut(
-  event: Pick<KeyboardEvent, "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey">,
-  platform = navigator.platform,
-) {
-  const keys = resolveEventKeys(event);
-  if (keys.has("insert") && !isMacPlatform(platform)) {
-    return event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
-  }
-  if (!keys.has("c")) return false;
-  return isMacPlatform(platform) ? event.metaKey : event.ctrlKey;
 }
 
 /**
@@ -1146,7 +1134,7 @@ export class GhosttyTerminalSurface {
       this.suppressedKeyCodes.add(event.code);
       return;
     }
-    if (isTerminalCopyShortcut(event) && this.hasSelection()) {
+    if (isTerminalCopyShortcut(event, navigator.platform) && this.hasSelection()) {
       // A plain Ctrl+C/Cmd+C fires the browser's native copy event, caught in
       // onCopyEvent; not preventing the default keeps that path alive. WebKit
       // omits the keyboard copy event without a DOM selection, so race the
@@ -1209,7 +1197,7 @@ export class GhosttyTerminalSurface {
       primaryModifier &&
       !event.altKey &&
       (mac ? !event.shiftKey : event.shiftKey || event.key.toLowerCase() === "insert");
-    if (copyChord && isTerminalCopyShortcut(event)) {
+    if (copyChord && isTerminalCopyShortcut(event, navigator.platform)) {
       event.preventDefault();
       event.stopPropagation();
       this.suppressedKeyCodes.add(event.code);

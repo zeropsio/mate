@@ -38,6 +38,20 @@ export function ghosttyMouseButtonFromButtons(buttons: number): number | null {
   return null;
 }
 
+/** Whether a key press copies the terminal's selection rather than reaching the program. */
+export function isTerminalCopyShortcut(event: TerminalShortcutEvent, platform: string): boolean {
+  const keys = resolveEventKeys(event);
+  if (keys.has("insert") && !isMacPlatform(platform)) {
+    return event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
+  }
+  if (!keys.has("c")) return false;
+  // Alt, or the other primary modifier, makes a chord a program may bind, as Emacs binds C-M-c.
+  if (event.altKey) return false;
+  return isMacPlatform(platform)
+    ? event.metaKey && !event.ctrlKey
+    : event.ctrlKey && !event.metaKey;
+}
+
 /** Whether a key press pastes the clipboard into the terminal rather than reaching the program. */
 export function isTerminalPasteShortcut(event: TerminalShortcutEvent, platform: string): boolean {
   const keys = resolveEventKeys(event);

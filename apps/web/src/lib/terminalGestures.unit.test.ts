@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   ghosttyMouseButton,
   ghosttyMouseButtonFromButtons,
+  isTerminalCopyShortcut,
   isTerminalPasteShortcut,
 } from "./terminalGestures";
 
@@ -57,6 +58,29 @@ it("WL-PASTEKEY: Ctrl+V pastes in a terminal on Windows and reaches the shell as
       platform,
       event,
       pastes,
+    ]);
+  }
+});
+
+// witness: apps/web/src/lib/terminalGestures.ts | if (event.altKey) return false; → if (event.altKey && event.shiftKey) return false;
+it("WL-COPYKEY: With text selected, Ctrl+C, Ctrl+Shift+C, Ctrl+Insert and Cmd+C copy it, while a chord that adds Alt or both Ctrl and Cmd reaches the terminal program; breaks: Ctrl+Alt+C in Emacs copies the selection instead", () => {
+  // [platform, key, copies]
+  const table: ReadonlyArray<readonly [string, ReturnType<typeof key>, boolean]> = [
+    ["Linux x86_64", key("c", "KeyC", { ctrl: true }), true],
+    ["Linux x86_64", key("C", "KeyC", { ctrl: true, shift: true }), true],
+    ["Linux x86_64", key("Insert", "Insert", { ctrl: true }), true],
+    ["Linux x86_64", key("c", "KeyC", { ctrl: true, alt: true }), false],
+    ["Win32", key("c", "KeyC", { ctrl: true, alt: true }), false],
+    ["Linux x86_64", key("c", "KeyC", { ctrl: true, meta: true }), false],
+    ["MacIntel", key("c", "KeyC", { meta: true }), true],
+    ["MacIntel", key("c", "KeyC", { meta: true, alt: true }), false],
+    ["MacIntel", key("c", "KeyC", { meta: true, ctrl: true }), false],
+  ];
+  for (const [platform, event, copies] of table) {
+    expect([platform, event, isTerminalCopyShortcut(event, platform)]).toEqual([
+      platform,
+      event,
+      copies,
     ]);
   }
 });
