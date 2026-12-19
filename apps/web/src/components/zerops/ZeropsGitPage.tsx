@@ -55,7 +55,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { KeptCodeQuestion, useKeptCodeAnswer } from "./KeptCodeQuestion";
 import { CodeStandingActions, CodeStandingBanner } from "./CodeStandingActions";
 import { GitBrowserLink, useGitLinkProps } from "./gitBrowser/GitBrowserLink";
-import { InPhoneBar } from "./system/PhoneBar";
+import { InPhoneBar, useInPhoneBar } from "./system/PhoneBar";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -113,7 +113,8 @@ type OverviewProps = {
 function GitOverviewFilter({
   filter,
   onSearchChange,
-}: Pick<OverviewProps, "onSearchChange"> & { readonly filter: string }) {
+  wide = false,
+}: Pick<OverviewProps, "onSearchChange"> & { readonly filter: string; readonly wide?: boolean }) {
   const [text, setText] = useState(filter);
   const [previousFilter, setPreviousFilter] = useState(filter);
   if (filter !== previousFilter) {
@@ -122,7 +123,7 @@ function GitOverviewFilter({
   }
 
   return (
-    <InputGroup className="w-72">
+    <InputGroup className={wide ? "w-full" : "w-72"}>
       <InputGroupAddon>
         <SearchIcon aria-hidden />
       </InputGroupAddon>
@@ -148,6 +149,7 @@ function GitOverviewFilter({
 }
 
 function ZeropsGitOverview(props: OverviewProps) {
+  const inBar = useInPhoneBar();
   const { state, search, onSearchChange, standingOf, questions = [] } = props;
   const { tab, filter, needle, overview, shown, failure, reading, empty, showingLastReadList } =
     gitPageOverview(
@@ -194,21 +196,34 @@ function ZeropsGitOverview(props: OverviewProps) {
     { id: "open" as const, label: "Open changes", count: overview.openChanges },
     { id: "kept" as const, label: "Kept code", count: overview.keptCount },
   ];
+  const line = "Your organisation's code, by project.";
+  const searchable = !(
+    state.kind === "unread" ||
+    state.kind === "refused" ||
+    empty === "organization"
+  );
   return (
     <div className="flex flex-col gap-8" data-zerops-surface="git-overview">
+      {/* A phone's bar holds one line: the title there, its line and search under it in the page. */}
       <InPhoneBar>
         <PageHeader
           title="Git"
-          line="Your organisation's code, by project."
+          line={inBar ? undefined : line}
           actions={
-            state.kind === "unread" ||
-            state.kind === "refused" ||
-            empty === "organization" ? undefined : (
+            searchable && !inBar ? (
               <GitOverviewFilter filter={filter} onSearchChange={onSearchChange} />
-            )
+            ) : undefined
           }
         />
       </InPhoneBar>
+      {inBar ? (
+        <div className="flex flex-col gap-3">
+          <Text variant="description">{line}</Text>
+          {searchable ? (
+            <GitOverviewFilter filter={filter} onSearchChange={onSearchChange} wide />
+          ) : null}
+        </div>
+      ) : null}
       {state.kind === "refused" ? (
         <Failure
           size="page"
@@ -238,7 +253,7 @@ function ZeropsGitOverview(props: OverviewProps) {
         </EmptyState>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <TabStrip activeId={tab} items={tabs} onSelect={selectTab}>
               {tabs.map((item) => (
                 <Tab key={item.id} tabId={item.id} active={tab === item.id} size="md">
