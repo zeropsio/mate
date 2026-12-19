@@ -12,7 +12,12 @@ import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
 import type { ChangeCardLinks } from "../changeSites.ts";
-import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
+import {
+  MAIN_PREVIEW_WORDS,
+  mergedMainWords,
+  type MainPreviewFailure,
+  type MergedMainStanding,
+} from "../mainPreview.ts";
 import {
   BUILDING_AGAIN_WORD,
   CHECK_NOT_PASSED_WORD,
@@ -196,8 +201,10 @@ export interface ChangeCardFacts {
   readonly checkUsualMs?: number | undefined;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`); none while all built. */
   readonly mainFailed?: MainPreviewFailure | undefined;
-  /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
+  /** One of its Mate's main's previews builds now, by its run's state (`mainPreviewBuilding`). */
   readonly mainBuilding?: true | undefined;
+  /** Merged: where it stands on its Mate's main preview (`mergedMainOf`); none while unread. */
+  readonly mainMerge?: MergedMainStanding | undefined;
   /** Where its card says it runs (`changeCardLinksOf`); none before its record and runs are read. */
   readonly links?: ChangeCardLinks | undefined;
 }
@@ -1036,7 +1043,13 @@ export function changeCard(
                   look: "secondary",
                 },
               ];
-        return own(said(words, words), { presses: release });
+        // Its line says what its Mate's main preview serves of it now: the version before while
+        // it builds, never a gap told as a build (#1194); its folded row, where it goes.
+        const main =
+          facts.mainMerge === undefined
+            ? undefined
+            : mergedMainWords(facts.mainMerge, facts.number);
+        return own(said(main ?? words, words), { presses: release });
       }
       case "live": {
         if (process.live === undefined)

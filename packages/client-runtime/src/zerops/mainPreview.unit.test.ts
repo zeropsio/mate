@@ -2,7 +2,13 @@ import { HqRun } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
-import { mainPreviewFailure, mainPreviewReport, mainPreviewStanding } from "./mainPreview.ts";
+import {
+  mainPreviewFailure,
+  mainPreviewReport,
+  mainPreviewStanding,
+  mergedMainStanding,
+  mergedMainWords,
+} from "./mainPreview.ts";
 
 const run = (slot: HqRun["slot"], part: string, state: HqRun["state"]) => ({ slot, part, state });
 
@@ -71,4 +77,45 @@ it("ZV-SITES: Every main run of a Mate's runs report is its main preview running
       [false, undefined],
     ],
   );
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |   if (mains.some((run) => run.state === "building")) return "updating"; →   if (mains.some((run) => run.commit !== merges.get(run.repo))) return "updating";
+it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview stands by each run's own state (#1194): Serving the previous version · Updating only while one builds, Main's preview includes #N once every one runs it since its merge (a later main included), the version before open where its own merge failed, Held at the previous version where its stage is held, and Behind main for a commit gap with nothing building, never a build; breaks: a 200 from the previous main reads as a fault, or a gap reads as building", () => {
+  const merge = "c".repeat(40);
+  const before = "b".repeat(40);
+  const after = "d".repeat(40);
+  const merges = new Map([["app", merge]]);
+  const at = (commit: string | null, state: HqRun["state"], failedCommit?: string): HqRun =>
+    Schema.decodeUnknownSync(HqRun)({
+      slot: "main",
+      repo: "app",
+      part: "appstage",
+      host: "appstage",
+      commit,
+      state,
+      ...(failedCommit === undefined ? {} : { failedCommit }),
+    });
+  const heads = (head: string) => new Map([["app", head]]);
+  const held = { follows: false, repos: [{ repo: "app", target: before, behind: true }] };
+  const said = (runs: ReadonlyArray<HqRun>, head = merge, stage?: typeof held) => {
+    const standing = mergedMainStanding(merges, runs, heads(head), stage);
+    return standing === undefined ? undefined : mergedMainWords(standing, 4);
+  };
+  expect([
+    said([at(before, "building")]),
+    said([at(merge, "running")]),
+    said([at(after, "asleep")], after),
+    said([at(before, "failed", merge)]),
+    said([at(before, "running")], merge, held),
+    said([at(before, "running")]),
+    said([]),
+  ]).toEqual([
+    "Serving the previous version · Updating",
+    "Main's preview includes #4",
+    "Main's preview includes #4",
+    "#4 failed to build · previous version open",
+    "Held at the previous version · Updates only manually",
+    "Behind main",
+    undefined,
+  ]);
 });

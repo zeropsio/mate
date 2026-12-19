@@ -21,6 +21,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import {
   changeCardLinksOf,
+  mergedMainOf,
   previewCheckUsual,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions } from "@t3tools/client-runtime/zerops";
@@ -28,6 +29,7 @@ import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
   MAIN_PREVIEW_WORDS,
   type MainPreviewFailure,
+  type MergedMainStanding,
 } from "@t3tools/client-runtime/zerops/mainPreview";
 import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import {
@@ -97,6 +99,7 @@ const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
+const NO_MAIN_MERGE = Atom.make<MergedMainStanding | undefined>(undefined);
 
 type PressMap = Partial<
   Record<ProcessPress["act"], ReadonlyArray<Exclude<HqChangePress, "review">>>
@@ -543,6 +546,7 @@ function useChangeCardFacts(
     [link.appId, link.number, mateProjectId, orgId],
   );
   const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
+  const mainMerge = useProjection(mergedMainOf, sitesKey, NO_MAIN_MERGE);
   return useMemo(
     () => ({
       number: link.number,
@@ -553,8 +557,19 @@ function useChangeCardFacts(
       ...(mainFailed === undefined ? {} : { mainFailed }),
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(links === undefined ? {} : { links }),
+      ...(mainMerge === undefined ? {} : { mainMerge }),
     }),
-    [app, appProduction, checkUsualMs, link.number, mainBuilding, mainFailed, links, production],
+    [
+      app,
+      appProduction,
+      checkUsualMs,
+      link.number,
+      mainBuilding,
+      mainFailed,
+      mainMerge,
+      links,
+      production,
+    ],
   );
 }
 

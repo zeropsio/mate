@@ -224,11 +224,27 @@ it("RH-HELDSTAGE: A merged Draft's wake waits only on the main's previews that f
     },
     { noStage: ["api", "web"], following: ["api", "web"], heldOnOld: ["web"], heldOnNone: [] },
   );
-  const runs = [main("devapi", sha("c"), "running", "other")];
-  assert.strictEqual(
-    mainPreviewVerdict(followedMergesOf(draft, repos(null, null)), new Map(), runs).kind,
-    "none",
-  );
+});
+
+// witness: apps/server/src/zerops/draftMerged.logic.ts |     return { kind: "held", repos: draft.held }; →     return { kind: "none" };
+it("RH-HELDREASON: A merged Draft whose every repository's main's preview is held off main wakes its conversation at once with why it does not run it (held at the previous version, updating only manually), not as if no service ran its repository, and a Draft partly held names the held ones beside what runs it (#1194); breaks: the person hears nothing runs their merge, or waits on a stage that only an Update moves", () => {
+  const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
+  assert.isDefined(draft);
+  if (draft === undefined) return;
+  const repos = (api: string | null, web: string | null) =>
+    [
+      { name: "api", mainHead: sha("c"), stageHead: api },
+      { name: "web", mainHead: sha("c"), stageHead: web },
+    ] as HqMateState["repos"];
+  const allHeld = followedMergesOf(draft, repos(null, sha("b")));
+  const verdict = mainPreviewVerdict(allHeld, new Map(), [main("apistage", sha("b"), "running")]);
+  assert.deepStrictEqual(verdict, { kind: "held", repos: ["api", "web"] });
+  assert.include(settledNote(allHeld, verdict) ?? "", "held at the previous version");
+  const partly = followedMergesOf(draft, repos(sha("c"), sha("b")));
+  const runs = [main("apistage", sha("c"), "running")];
+  const partVerdict = mainPreviewVerdict(partly, new Map([["api", sha("c")]]), runs);
+  assert.strictEqual(partVerdict.kind, "runs");
+  assert.include(settledNote(partly, partVerdict) ?? "", "main's preview of web is held");
 });
 
 // witness: apps/server/src/zerops/draftMerged.logic.ts | if (runs === undefined) return { kind: "waiting", unnamed: [] }; → if (runs === undefined) return { kind: "none" };

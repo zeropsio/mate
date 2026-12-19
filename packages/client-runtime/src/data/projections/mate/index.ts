@@ -660,8 +660,8 @@ export const mateStageOf: Projection<{ readonly projectId: string }, StageHold |
 
 /**
  * `mate.mainPreviewBuilding`, keyed by its project in its application: whether one of its main's
- * previews builds main now, as its tile's building mark says (`mainPreviewBuilds`) against the
- * application's main heads; an unread placement says none does.
+ * previews builds now, by its run's own state (`mainPreviewBuilds`); an unread placement says
+ * none does.
  */
 export const mainPreviewBuilding: Projection<
   { readonly orgId: string; readonly appId: string; readonly mateProjectId: string },
@@ -673,12 +673,7 @@ export const mainPreviewBuilding: Projection<
     const parts = mateRunsRead(read, mateProjectId, { orgId, appId });
     const detail = read.derived(hqAppDetail, { orgId, appId });
     return (
-      parts.known &&
-      mainPreviewBuilds(
-        mainPreviewRuns(parts.runs?.runs, mateTierHosts(detail)),
-        mainHeadsOf(detail),
-        read.derived(mateStageOf, { projectId: mateProjectId }),
-      )
+      parts.known && mainPreviewBuilds(mainPreviewRuns(parts.runs?.runs, mateTierHosts(detail)))
     );
   },
   equals: sameValue,

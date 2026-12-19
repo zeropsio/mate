@@ -255,8 +255,13 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
           for (const wake of armed) {
             const of = draftOfKey(wake.key);
             if (of === undefined) continue;
+            const kept = known.get(wake.key);
+            // A held repository's stage may have moved since (an Update, a stage delivery that
+            // changes its target): its wake reads HQ again rather than what it armed with.
             let entry: KnownDraft | undefined =
-              known.get(wake.key) ?? (yield* fromHq(of.appId, of.number));
+              kept !== undefined && (kept.draft.held === undefined || kept.settled === true)
+                ? kept
+                : ((yield* fromHq(of.appId, of.number)) ?? kept);
             // Moved to now already: it fires at once.
             if (entry === undefined || entry.settled === true) continue;
             let verdict = mainPreviewVerdict(entry.draft, entry.heads, runs);

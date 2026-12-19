@@ -31,6 +31,8 @@ import {
 import {
   mainPreviewReport,
   mainPreviewStanding,
+  mergedMainStanding,
+  type MergedMainStanding,
   type MainPreviewReport,
   type MainPreviewStanding,
 } from "../../../zerops/mainPreview.ts";
@@ -38,7 +40,7 @@ import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/n
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
-import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
+import { changeLandings, type HqChange, type HqRun } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 import type { ChangeLiveRelease } from "../../../zerops/changeHistory.ts";
@@ -321,6 +323,33 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
 };
 
 /**
+ * Where a merged change stands on its Mate's main preview (`mergedMainStanding`): from its merge in
+ * each repository, its Mate's main runs, main's heads and its stage. None before it merged or while
+ * its runs are unread.
+ */
+export const mergedMainOf: Projection<ChangeSitesKey, MergedMainStanding | undefined> = {
+  name: "mergedMainOf",
+  keyOf: ({ orgId, appId, mateProjectId, number }) =>
+    JSON.stringify([orgId, appId, mateProjectId, number]),
+  derive: (read, { orgId, appId, mateProjectId, number }) => {
+    const change = read
+      .derived(hqAppDetail, { orgId, appId })
+      .changes?.find((candidate) => candidate.number === number);
+    if (change === undefined || change.state !== "merged") return undefined;
+    const merges = new Map(changeLandings(change).map(({ repo, sha }) => [repo, sha]));
+    if (merges.size === 0) return undefined;
+    const main = mateMainRead(read, orgId, appId, mateProjectId);
+    if (main.kind === "unread") return undefined;
+    return mergedMainStanding(merges, main.runs, main.heads, main.stage);
+  },
+  equals: sameValue,
+  demand: (_read, { appId, mateProjectId }) => [
+    { family: "hqAppDetail", ownerId: appId },
+    mateDetailDemand(mateDetailOwner(mateProjectId, appId)),
+  ],
+};
+
+/**
  * The services a turn left running, whose run it was (its Mate and application, where known), and
  * the changes whose cards its conversation draws, by number.
  */
@@ -593,7 +622,7 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
         runs: main.part.runs,
         behind: stageBehindRepos(main.stage).length > 0,
         failure: main.part.failure,
-        builds: mainPreviewBuilds(main.runs, main.heads, main.stage),
+        builds: mainPreviewBuilds(main.runs),
       }),
       sites: main.part.sites,
       mayUpdate,

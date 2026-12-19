@@ -146,8 +146,13 @@ export const CHANGE_SITES_WORDS = {
   creating: "Creating",
   /** A service a release was to create, where HQ's creation of it failed. */
   notCreated: "Not created",
-  /** A held main's preview that runs an older main than main's head. */
+  /**
+   * A main's preview that runs another commit than the one asked of it (main's head, or its held
+   * stage's Update) with nothing building: the gap is no activity, so never "Building".
+   */
   behindMain: "Behind main",
+  /** A main's preview that builds while the version it ran before still serves, open (#1194). */
+  updating: "Serving the previous version · Updating",
   /** A change's copy part stopped with nothing to open that would wake it. */
   stopped: "Stopped",
   /** Over the parts a change changed that its row of tiles had no room for, behind its `+N`. */
@@ -190,9 +195,9 @@ interface PartPlace {
 export interface RunStanding {
   readonly mark: ChangePartMark;
   readonly words?: string;
-  /** Not while it builds, did not build, or still runs an older main. */
+  /** Not while it builds with nothing served before, or did not build. */
   readonly serves: boolean;
-  /** It builds what is asked of it: a build, or still on an older main (the building mark). */
+  /** Its run builds now: the platform's own state, never a gap between commits. */
   readonly builds: boolean;
 }
 
@@ -203,30 +208,37 @@ export interface RunStanding {
  * processes alike; the press that starts it does both, so the word holds for both.
  */
 function copyRunStanding(run: HqRun): RunStanding {
-  const standing = runStanding(run, false);
+  const standing = runStanding(run);
   return run.state === "asleep" && run.address === undefined
     ? { ...standing, mark: "stopped", words: CHANGE_SITES_WORDS.stopped }
     : standing;
 }
 
-/** How a run stands; one still on an older main (`olderMain`) is building what is asked of it. */
-function runStanding(run: HqRun, olderMain: boolean): RunStanding {
-  const behind = run.state !== "failed" && olderMain;
-  // Building, not built, or an older main: what it serves is not what is asked of it.
-  const serves = !behind && run.state !== "building" && run.state !== "failed";
+/** How a run stands, by its own state alone. */
+function runStanding(run: HqRun): RunStanding {
   return {
-    ...MARK[behind ? "building" : run.state],
-    serves,
-    builds: behind || run.state === "building",
+    ...MARK[run.state],
+    serves: run.state !== "building" && run.state !== "failed",
+    builds: run.state === "building",
   };
 }
 
 /**
- * How a main's preview stands against main's head: the one verdict of whether it runs main, which
- * a Mate's part of the next release (`mateMainSites`) reads.
+ * How a main's preview stands against the commit asked of it (`stageHeads`): its activity is its
+ * run's own state, never the gap (state synthesis 12-19, #1194). One that builds while a version it
+ * ran before still serves keeps that version open and says so; one that runs another commit with
+ * nothing building is behind main. The one verdict a Mate's main preview's tiles read.
  */
-function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): RunStanding {
-  return runStanding(run, runsMainSince(run, [mainHeads.get(run.repo)]) === false);
+function mainRunStanding(run: HqRun, heads: ReadonlyMap<string, string>): RunStanding {
+  const standing = runStanding(run);
+  if (run.state === "building" && run.commit !== null)
+    return { ...standing, words: CHANGE_SITES_WORDS.updating, serves: true };
+  if (
+    (run.state === "running" || run.state === "asleep") &&
+    runsMainSince(run, [heads.get(run.repo)]) === false
+  )
+    return { ...standing, words: CHANGE_SITES_WORDS.behindMain };
+  return standing;
 }
 
 /**
@@ -256,19 +268,11 @@ export function mainPreviewRuns(
 }
 
 /**
- * Whether one of a Mate's main's previews builds main now, as its tile's building mark says
- * (`mainRunStanding`): a build, or one still on an older main than main's head, which zcp builds.
- * After a merge, a Preview build waits queued until they run the moved main (zcp B1).
+ * Whether one of a Mate's main's previews builds now, by its run's own state: after a merge a
+ * Preview build waits queued until they build the moved main (zcp B1). A commit gap is no build.
  */
-export function mainPreviewBuilds(
-  runs: ReadonlyArray<HqRun> | undefined,
-  /** Each repository's `main` head as HQ records it, by the repository's name. */
-  mainHeads: ReadonlyMap<string, string>,
-  /** Its stage, where HQ names it: a held one builds only toward its Update (`stageHeads`). */
-  stage?: StageHold | undefined,
-): boolean {
-  const heads = stageHeads(mainHeads, stage);
-  return (runs ?? []).some((run) => run.slot === "main" && mainRunStanding(run, heads).builds);
+export function mainPreviewBuilds(runs: ReadonlyArray<HqRun> | undefined): boolean {
+  return (runs ?? []).some((run) => run.slot === "main" && run.state === "building");
 }
 
 /**
@@ -493,7 +497,7 @@ export function changeCardLinks(
     const copyRun = run.slot !== "main";
     const shown = runPart(
       run,
-      copyRun ? copyRunStanding(run) : runStanding(run, false),
+      copyRun ? copyRunStanding(run) : runStanding(run),
       place,
       awaitsAddress,
     );
@@ -646,9 +650,10 @@ export function mateMainSites(
       place,
       AWAITS_NONE,
     );
-    // Its tiles are what it opens: one that runs with no address opens nothing, but one held
-    // behind main keeps its tile to say so.
-    const held = part.words === CHANGE_SITES_WORDS.behindMain;
+    // Its tiles are what it opens: one that runs with no address opens nothing, but one behind
+    // main or updating keeps its tile to say so.
+    const held =
+      part.words === CHANGE_SITES_WORDS.behindMain || part.words === CHANGE_SITES_WORDS.updating;
     if (part.address !== undefined || part.mark !== "running" || held) parts.push(part);
   }
   if (parts.length === 0) return undefined;
@@ -878,7 +883,7 @@ export function turnParts(
     if (run?.change !== undefined) return [];
     const now =
       run !== undefined
-        ? runStanding(run, false)
+        ? runStanding(run)
         : service.asleep
           ? { ...MARK.asleep, serves: true }
           : { mark: service.busy ? ("busy" as const) : ("running" as const), serves: true };

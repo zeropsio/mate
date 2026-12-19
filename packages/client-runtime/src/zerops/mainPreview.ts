@@ -7,7 +7,7 @@
  * `docs/spec-mate.md` §2.8e, *The runs value*: a `main` run is `failed` while its newest deploy
  * failed), as each is checked and tried against it.
  */
-import type { HqRun } from "@t3tools/shared/hqChanges";
+import { runsMainSince, type HqRun } from "@t3tools/shared/hqChanges";
 
 import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
 import { LINK_WORDS } from "./phaseWords.ts";
@@ -96,6 +96,68 @@ export interface MainPreviewReport {
    * runs there even where no tile opens it.
    */
   readonly runs: boolean;
+}
+
+/**
+ * Where a merged change stands on its Mate's main preview, from the runs of the repositories it
+ * merged into (state synthesis 12-19, T1, #1194): every one runs it since its merge (`includes`);
+ * one failed building its own merge (`failed`); one builds while the version before serves
+ * (`updating`, by its run's own state alone); a held stage keeps the version before
+ * (`held`); else a commit gap with nothing building (`behind`), never told as a build. None
+ * where no main preview runs its repositories.
+ */
+export type MergedMainStanding = "includes" | "failed" | "updating" | "held" | "behind";
+
+export function mergedMainStanding(
+  /** Each repository the change merged into, with its merge commit there. */
+  merges: ReadonlyMap<string, string>,
+  runs: ReadonlyArray<HqRun> | undefined,
+  /** Each repository's `main` head as HQ records it, by the repository's name. */
+  mainHeads: ReadonlyMap<string, string>,
+  stage?: StageHold | undefined,
+): MergedMainStanding | undefined {
+  const mains = (runs ?? []).filter((run) => run.slot === "main" && merges.has(run.repo));
+  if (mains.length === 0) return undefined;
+  const includes = (run: HqRun) =>
+    (run.state === "running" || run.state === "asleep") &&
+    runsMainSince(run, [merges.get(run.repo), mainHeads.get(run.repo)]) === true;
+  if (mains.every(includes)) return "includes";
+  if (mains.some((run) => run.state === "failed" && run.failedCommit === merges.get(run.repo)))
+    return "failed";
+  if (mains.some((run) => run.state === "building")) return "updating";
+  const held = new Set(
+    stage === undefined || stage.follows
+      ? []
+      : stage.repos.flatMap(({ repo, target, behind }) =>
+          behind || target === null || target !== merges.get(repo) ? [repo] : [],
+        ),
+  );
+  return mains.some((run) => !includes(run) && held.has(run.repo)) ? "held" : "behind";
+}
+
+/** What a merged change's card says of its Mate's main preview (`mergedMainStanding`). */
+export const MERGED_MAIN_WORDS = {
+  includes: (number: number | undefined) =>
+    number === undefined
+      ? "Main's preview includes it"
+      : `Main's preview includes #${String(number)}`,
+  failed: (number: number | undefined) =>
+    `${number === undefined ? "It" : `#${String(number)}`} failed to build · previous version open`,
+  updating: "Serving the previous version · Updating",
+  held: "Held at the previous version · Updates only manually",
+  behind: "Behind main",
+} as const;
+
+/** The words of a merged change's main preview standing. */
+export function mergedMainWords(standing: MergedMainStanding, number: number | undefined): string {
+  switch (standing) {
+    case "includes":
+      return MERGED_MAIN_WORDS.includes(number);
+    case "failed":
+      return MERGED_MAIN_WORDS.failed(number);
+    default:
+      return MERGED_MAIN_WORDS[standing];
+  }
 }
 
 /** A Mate's main preview from its runs report, judged against main's heads. */

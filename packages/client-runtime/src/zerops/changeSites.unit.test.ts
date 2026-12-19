@@ -507,8 +507,8 @@ it("ZV-MAINENTRY: A Mate's main's previews stand with the entry part before the 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | return runStanding(run, runsMainSince(run, [mainHeads.get(run.repo)]) === false); → return runStanding(run, false);
-it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's head: one still on an older main is building, one whose build failed offers nothing to open; breaks: a Mate's stable link opens an older main's build while the new one builds", () => {
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     return { ...standing, words: CHANGE_SITES_WORDS.updating, serves: true }; →     return standing;
+it("ZV-MATEMAINHEAD: A Mate's main's preview says what it serves by its run's own state (#1194): one building while a version it ran before serves keeps that version open and says Serving the previous version · Updating, one on another commit than main's head with nothing building says Behind main and opens, never Building, one building with nothing served before builds, one that failed opens nothing; breaks: the previous main's 200 is read as a fault, or a commit gap is told as a build", () => {
   const tile = (commit: string | null, state: HqRun["state"] = "running") => {
     const part = mateMainSites(
       [mainRun(commit, state)],
@@ -516,13 +516,20 @@ it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's hea
       mate,
       NONE_CALLED,
     )?.changed[0];
-    return [part?.mark, part?.address !== undefined];
+    return [part?.mark, part?.words, part?.address !== undefined];
   };
-  expect([tile(older), tile(later), tile(null), tile(later, "failed")]).toEqual([
-    ["busy", false],
-    ["running", true],
-    ["running", true],
-    ["failed", false],
+  expect([
+    tile(older, "building"),
+    tile(older),
+    tile(later),
+    tile(null, "building"),
+    tile(later, "failed"),
+  ]).toEqual([
+    ["busy", "Serving the previous version · Updating", true],
+    ["running", "Behind main", true],
+    ["running", "Running", true],
+    ["busy", "Building", false],
+    ["failed", "Didn't build", false],
   ]);
 });
 
@@ -539,20 +546,14 @@ it("ZV-STAGEHELD: A Mate's held main's preview is judged against the commit HQ n
     return [part?.mark, part?.words, part?.address !== undefined];
   };
   expect([tile(undefined), tile(held(older, true)), tile(held(null, true))]).toEqual([
-    ["busy", "Building", false],
+    ["running", "Behind main", true],
     ["running", "Behind main", true],
     ["running", "Behind main", true],
   ]);
-  expect(
-    [undefined, held(older, true)].map((stage) =>
-      mainPreviewBuilds([mainRun(older, "running")], heads, stage),
-    ),
-  ).toEqual([true, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |     builds: behind || run.state === "building", →     builds: run.state === "building",
-it("ZV-MAINBUILDS: A Mate's main's previews build main while one builds or still runs an older main than main's head, as its tile's building mark says, and not while each runs main's head, failed, or only another slot builds; breaks: a Draft's queued check says it waits for its turn while main's preview is about to build the merge", () => {
-  const heads = new Map([["app", later]]);
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   return (runs ?? []).some((run) => run.slot === "main" && run.state === "building"); →   return (runs ?? []).some((run) => run.slot === "main" && run.state !== "failed");
+it("ZV-MAINBUILDS: A Mate's main's previews build only while one's run says building, never for a commit gap (#1194), and not while each runs, sleeps or failed, or only another slot builds; breaks: a Draft's queued check says it waits for main's preview to build while nothing builds there", () => {
   const asDev = { ...mainRun(later, "building"), slot: "dev" as const };
   expect(
     [
@@ -562,33 +563,24 @@ it("ZV-MAINBUILDS: A Mate's main's previews build main while one builds or still
       [mainRun(later, "running")],
       [mainRun(older, "failed")],
       [asDev],
-    ].map((one) => mainPreviewBuilds(one, heads)),
-  ).toEqual([true, true, true, false, false, false]);
+    ].map((one) => mainPreviewBuilds(one)),
+  ).toEqual([true, false, false, false, false, false]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | (run) => run.slot === "main" && (declared === undefined || declared.has(run.host)), → (run) => run.slot === "main",
-it("ZV-MAINDECLARED: A Mate's main's previews are the stages the Mate tier on main declares, so a stage service of a part a merged change took out, still on the older main and waiting to be deleted, is no tile of its main preview and never builds main, while every main run stands as long as that tier is unread; breaks: a Mate's main preview says a removed part is Building while no build of it runs", () => {
+it("ZV-MAINDECLARED: A Mate's main's previews are the stages the Mate tier on main declares, so a stage service of a part a merged change took out, still on the older main and waiting to be deleted, is no tile of its main preview, while every main run stands as long as that tier is unread; breaks: a Mate's main preview lists a removed part behind main forever", () => {
   const heads = new Map([["app", later]]);
   const leftover = { ...mainRun(older, "running"), part: "workerstage", host: "workerstage" };
   const runs = [mainRun(later, "running"), leftover];
-  const seen = (declared: ReadonlySet<string> | undefined) => {
-    const main = mainPreviewRuns(runs, declared);
-    return [
-      mateMainSites(main, heads, mate, NONE_CALLED)?.changed.map(({ name, words }) => [
-        name,
-        words,
-      ]),
-      mainPreviewBuilds(main, heads),
-    ];
-  };
+  const seen = (declared: ReadonlySet<string> | undefined) =>
+    mateMainSites(mainPreviewRuns(runs, declared), heads, mate, NONE_CALLED)?.changed.map(
+      ({ name, words }) => [name, words],
+    );
   expect([seen(new Set(["appdev", "appstage", "apppool"])), seen(undefined)]).toEqual([
-    [[["app", "Running"]], false],
+    [["app", "Running"]],
     [
-      [
-        ["app", "Running"],
-        ["worker", "Building"],
-      ],
-      true,
+      ["app", "Running"],
+      ["worker", "Behind main"],
     ],
   ]);
 });

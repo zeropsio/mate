@@ -17,6 +17,11 @@ export interface MergedDraft {
   readonly number: number;
   readonly title: string;
   readonly merges: ReadonlyMap<string, string>;
+  /**
+   * The repositories whose main's preview the Mate holds off `main` (`followedMergesOf`): their
+   * merge is not waited on, and the note says they keep the version before.
+   */
+  readonly held?: ReadonlyArray<string> | undefined;
 }
 
 /** The Draft `number` as HQ's changes name it once merged; none while unmerged or with no merge named. */
@@ -48,11 +53,20 @@ const heldStagesOf = (repos: HqMateState["repos"]): ReadonlySet<string> =>
     ),
   );
 
-/** The merged Draft with only the merges of repositories whose main's preview follows `main`. */
+/**
+ * The merged Draft with only the merges of repositories whose main's preview follows `main`, and
+ * the ones held named (`held`), so its note keeps why they do not run it.
+ */
 export const followedMergesOf = (draft: MergedDraft, repos: HqMateState["repos"]): MergedDraft => {
-  const held = heldStagesOf(repos);
-  if (held.size === 0) return draft;
-  return { ...draft, merges: new Map([...draft.merges].filter(([repo]) => !held.has(repo))) };
+  const stages = heldStagesOf(repos);
+  const held = [...draft.merges.keys()].filter((repo) => stages.has(repo));
+  const { held: _before, ...rest } = draft;
+  if (held.length === 0) return rest;
+  return {
+    ...rest,
+    merges: new Map([...draft.merges].filter(([repo]) => !stages.has(repo))),
+    held,
+  };
 };
 
 /**
@@ -68,6 +82,8 @@ export type MainPreviewVerdict =
   | { readonly kind: "runs"; readonly hosts: ReadonlyArray<string> }
   | { readonly kind: "failed"; readonly hosts: ReadonlyArray<string> }
   | { readonly kind: "none" }
+  /** Every repository it merged into is held off `main`: its main's preview keeps the version before. */
+  | { readonly kind: "held"; readonly repos: ReadonlyArray<string> }
   | {
       readonly kind: "waiting";
       /** The commits rows run that neither the merge nor HQ's main head is: HQ may name them now. */
@@ -81,6 +97,8 @@ export const mainPreviewVerdict = (
 ): MainPreviewVerdict => {
   // Runs zcp could not tell are no word on them: never `none`.
   if (runs === undefined) return { kind: "waiting", unnamed: [] };
+  if (draft.merges.size === 0 && draft.held !== undefined && draft.held.length > 0)
+    return { kind: "held", repos: draft.held };
   const mains = runs.filter((run) => run.slot === "main" && draft.merges.has(run.repo));
   if (mains.length === 0) return { kind: "none" };
   const since = (run: HqRun) =>
@@ -122,6 +140,16 @@ const named = (draft: MergedDraft) => `#${String(draft.number)} "${draft.title}"
 const hostsLine = (hosts: ReadonlyArray<string>) =>
   hosts.length === 1 ? hosts[0]! : `${hosts.slice(0, -1).join(", ")} and ${hosts.at(-1)!}`;
 
+/** Why a held repository's main's preview does not run the merge: its stage updates only manually. */
+const heldLine = (repos: ReadonlyArray<string>) =>
+  `main's preview of ${hostsLine(repos)} is held at the previous version (it updates only manually, with Update), so it does not run it yet`;
+
+/** A note's added sentence for the repositories held off `main`, where some are. */
+const heldToo = (draft: MergedDraft) =>
+  draft.held === undefined || draft.held.length === 0
+    ? ""
+    : ` Also say that ${heldLine(draft.held)}.`;
+
 /** The note the Draft's conversation is woken with once its main's previews settled; none before. */
 export const settledNote = (
   draft: MergedDraft,
@@ -130,10 +158,12 @@ export const settledNote = (
   switch (verdict.kind) {
     case "runs": {
       const hosts = hostsLine(verdict.hosts);
-      return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Request the change's main routes there, one of each kind of page, and ${IF_PROMISED}; then tell the person in one short line how they answered, saying only what you saw.`;
+      return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Request the change's main routes there, one of each kind of page, and ${IF_PROMISED}; then tell the person in one short line how they answered, saying only what you saw.${heldToo(draft)}`;
     }
     case "failed":
       return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and tell the person in one short line what failed and what you will do.`;
+    case "held":
+      return `${named(draft)} merged; ${heldLine(verdict.repos)}. Do now whatever you told the person you would do once it merged, and tell them in one short line that it merged and that main's preview shows it after an Update.`;
     case "none":
       return `${named(draft)} merged; no service runs its repository's main. Do now whatever you told the person you would do once it merged, and tell them in one short line that it merged and anything you did.`;
     case "waiting":
