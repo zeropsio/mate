@@ -7,6 +7,7 @@ import {
   EnvironmentId,
   type ProjectFileFailure,
   ProjectReadFileError,
+  RunId,
   type ProjectReadFileResult,
   ThreadId,
 } from "@t3tools/contracts";
@@ -16,6 +17,8 @@ import { workspaceReading } from "../projections/mateWorkspace.ts";
 import { makeFileWrites } from "./mateFiles.ts";
 import { EnvironmentRpcUnavailableError } from "../../rpc/client.ts";
 import type { MateShellValue } from "../families/mateConversation.ts";
+import { engineFactId, engineRowsScope } from "../families/mateEngine.ts";
+import { engineRow } from "../__fixtures__/index.ts";
 
 const file = {
   environmentId: EnvironmentId.make("env"),
@@ -466,7 +469,7 @@ function shellOf(environmentId: string, sequence: number, ended: string | null) 
   };
 }
 
-// witness: packages/client-runtime/src/data/adapters/mateWorkspace.ts | (seen?.ended == null || ended > seen.ended) → (seen?.ended == null || ended < seen.ended)
+// witness: packages/client-runtime/src/data/adapters/mateWorkspace.ts | if (ended !== null) turn.set(thread.id, ended); → if (ended !== null) turn.set(thread.id, "ended");
 it("AD-FILESTURN: A turn ending on a Mate reads that Mate's open Files listing again, never another Mate's; breaks: files the agent created or deleted stay missing or listed after its turn ends", async () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -502,6 +505,73 @@ it("AD-FILESTURN: A turn ending on a Mate reads that Mate's open Files listing a
     reads.again("frameCheck", marker);
     await waitFor(store, () => count("frameCheck", marker) === 2);
     expect([count("entries", listing), count("entries", other)]).toEqual([2, 1]);
+  } finally {
+    for (const release of releases) release();
+    reads.close();
+    registry.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateWorkspace.ts | const rows = read.derived(engineRows, environmentId); → const rows = read.derived(engineRows, "");
+it("AD-FILESRUN: A run settling on a Mate's engine reads that Mate's open Files listing again, never another Mate's, and a run that starts does not; breaks: files the agent created or deleted stay missing or listed after its turn ends on a Mate with the conversation engine", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const { wire, count } = countingWire();
+  const reads = makeWorkspaceReads(store, wire);
+  const other = { environmentId: EnvironmentId.make("other"), input: { cwd: "/repo" } };
+  const listing = { environmentId: file.environmentId, input: { cwd: "/repo" } };
+  // Read again last, after every read a run's end wakes has answered.
+  const marker = {
+    environmentId: file.environmentId,
+    input: { url: "https://example.com", origin: "https://example.com" },
+  };
+  const releases = [
+    reads.demand("entries", other),
+    reads.demand("entries", listing),
+    reads.demand("frameCheck", marker),
+  ];
+  /** The Mate's one conversation row, its latest run `run` settled or still running. */
+  const row = (environmentId: string, seq: number, run: number, settled: boolean) =>
+    store.dispatch({
+      kind: "delivery",
+      via: "mate-direct",
+      scopes: [{ scope: engineRowsScope(environmentId), generation: 0 }],
+      reset: false,
+      removals: [],
+      rows: [
+        {
+          family: "mateEngineRow",
+          id: engineFactId(environmentId, "conversation"),
+          value: {
+            ...engineRow(environmentId, "conversation", {
+              state: settled
+                ? { kind: "idle" }
+                : { kind: "working", since: 0, waitsOnHelpers: false },
+              activeRunId: settled ? null : RunId.make(`conversation/r/${run}`),
+              latestRun: {
+                id: RunId.make(`conversation/r/${run}`),
+                end: settled ? { kind: "completed" } : null,
+                endedAt: settled ? 1_000 * seq : null,
+              },
+            }),
+            environmentId,
+          },
+          revision: { kind: "mate-conversation", environmentId, epoch: 1, seq },
+        },
+      ],
+    });
+  try {
+    await waitFor(store, () => count("frameCheck", marker) === 1);
+    row("other", 1, 1, true);
+    row(file.environmentId, 1, 1, true);
+    row(file.environmentId, 2, 2, false);
+    reads.again("frameCheck", marker);
+    await waitFor(store, () => count("frameCheck", marker) === 2);
+    const started = count("entries", listing);
+    row(file.environmentId, 3, 2, true);
+    reads.again("frameCheck", marker);
+    await waitFor(store, () => count("frameCheck", marker) === 3);
+    expect([started, count("entries", listing), count("entries", other)]).toEqual([1, 2, 1]);
   } finally {
     for (const release of releases) release();
     reads.close();

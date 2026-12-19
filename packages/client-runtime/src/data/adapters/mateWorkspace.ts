@@ -22,14 +22,19 @@ import {
   type WorkspaceTarget,
   type WorkspaceValue,
 } from "../families/mateWorkspace.ts";
-import { readsOfState, type AccountStore } from "../store.ts";
+import {
+  derivedOverState,
+  readsOfState,
+  type AccountStore,
+  type ProjectionReads,
+} from "../store.ts";
+import { engineRows } from "../projections/mateEngine.ts";
 import { streamOf } from "../reducer.ts";
 import { superviseLink, type LinkSupervisor } from "../supervisor.ts";
 import { failureWords } from "@t3tools/shared/failureWords";
-import type { LinkKey } from "../model.ts";
+import type { AccountState, LinkKey } from "../model.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
-import type { MateShellValue } from "../families/mateConversation.ts";
 
 const denied = Schema.is(EnvironmentAuthorizationError);
 
@@ -122,17 +127,28 @@ const SHARED_READ_MS = 1_000;
 const RESTARTED = Symbol("restarted");
 
 /**
- * When a Mate's conversations last saw a turn end: the latest end of any conversation's latest
- * turn, null before its first. The account's pushed shell of the Mate says it.
+ * What has settled on a Mate, per source and by conversation: the engine's latest run of each
+ * conversation once its end is in (its rows), and the latest completed turn of each thread on a Mate
+ * without the engine (its pushed shell). A source is null while it has said nothing of the Mate.
  */
-function latestTurnEnd(shell: MateShellValue | undefined): string | null {
-  if (shell === undefined || shell.state.snapshot._tag === "None") return null;
-  let latest: string | null = null;
-  for (const thread of shell.state.snapshot.value.threads) {
-    const ended = thread.latestTurn?.completedAt ?? null;
-    if (ended !== null && (latest === null || ended > latest)) latest = ended;
-  }
-  return latest;
+interface Settled {
+  readonly run: ReadonlyMap<string, string> | null;
+  readonly turn: ReadonlyMap<string, string> | null;
+}
+
+function settledOn(read: ProjectionReads, environmentId: string): Settled {
+  const rows = read.derived(engineRows, environmentId);
+  const run = new Map<string, string>();
+  for (const row of rows)
+    if (row.latestRun?.end != null) run.set(row.conversationId, row.latestRun.id);
+  const shell = read.fact("mateShell", environmentId);
+  const turn = new Map<string, string>();
+  if (shell.kind === "known" && shell.value.state.snapshot._tag === "Some")
+    for (const thread of shell.value.state.snapshot.value.threads) {
+      const ended = thread.latestTurn?.completedAt ?? null;
+      if (ended !== null) turn.set(thread.id, ended);
+    }
+  return { run: rows.length === 0 ? null : run, turn: shell.kind === "known" ? turn : null };
 }
 
 export interface WorkspaceReadsOptions {
@@ -167,10 +183,19 @@ export function makeWorkspaceReads(
       if (signal.type === "looked") filesChanged();
     }) ?? (() => {});
   /**
-   * Per Mate whose files are read: the shell last seen, the latest turn end any shell has said, and
-   * whether a shell was seen at all (one that goes unknown and returns is no first sight).
+   * Per Mate whose files are read: what had settled when last seen, by source and conversation,
+   * and the sources seen at all (a source's first word is where the reads start from, not a turn
+   * that ended; one that goes quiet and returns is no first sight).
    */
-  const turnEnds = new Map<string, { shell: unknown; ended: string | null; seeded: boolean }>();
+  const turnEnds = new Map<
+    string,
+    {
+      readonly settledOf: (state: AccountState) => Settled;
+      last: Settled | null;
+      readonly marks: Map<string, string>;
+      readonly seeded: Set<keyof Settled>;
+    }
+  >();
   const stopFollowingTurns = store.subscribe(() => {
     if (closed) return;
     const reading = new Set<string>();
@@ -179,21 +204,33 @@ export function makeWorkspaceReads(
     for (const environmentId of turnEnds.keys())
       if (!reading.has(environmentId)) turnEnds.delete(environmentId);
     for (const environmentId of reading) {
-      const fact = store.state().facts.get(`mateShell:${environmentId}`);
-      const shell =
-        fact?.content.kind === "value" ? (fact.content.value as MateShellValue) : undefined;
-      const seen = turnEnds.get(environmentId);
-      if (seen !== undefined && seen.shell === shell) continue;
-      const ended = latestTurnEnd(shell);
-      // A turn that starts hides the end before it; only an end later than any seen is a new one.
-      const later = ended !== null && (seen?.ended == null || ended > seen.ended);
-      turnEnds.set(environmentId, {
-        shell,
-        ended: later ? ended : (seen?.ended ?? null),
-        seeded: seen?.seeded === true || shell !== undefined,
-      });
-      // The first shell seen is where the Mate's reads start from, not a turn that ended.
-      if (later && seen?.seeded === true) filesChanged(environmentId);
+      let seen = turnEnds.get(environmentId);
+      if (seen === undefined) {
+        seen = {
+          settledOf: derivedOverState((read) => settledOn(read, environmentId)),
+          last: null,
+          marks: new Map(),
+          seeded: new Set(),
+        };
+        turnEnds.set(environmentId, seen);
+      }
+      const settled = seen.settledOf(store.state());
+      if (settled === seen.last) continue;
+      seen.last = settled;
+      let ended = false;
+      for (const source of ["run", "turn"] as const) {
+        const now = settled[source];
+        if (now === null) continue;
+        // A run or turn that starts hides the end before it; only an end not seen before is new.
+        for (const [conversation, mark] of now) {
+          const key = `${source}:${conversation}`;
+          if (seen.marks.get(key) === mark) continue;
+          seen.marks.set(key, mark);
+          if (seen.seeded.has(source)) ended = true;
+        }
+        seen.seeded.add(source);
+      }
+      if (ended) filesChanged(environmentId);
     }
   });
   const signal = (key: LinkKey | import("../model.ts").ScopeKey, event: StreamEvent) =>
