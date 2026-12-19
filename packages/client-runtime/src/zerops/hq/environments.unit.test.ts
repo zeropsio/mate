@@ -31,7 +31,8 @@ const stage = {
   ],
 };
 
-it("Navigation keeps an environment's jobs as HQ sends them, beside a Zerops one's brief", () => {
+// witness: packages/client-runtime/src/zerops/hq/environments.ts | ...summaryOf(said, zeropsJobs), → ...summaryOf(said, []),
+it("ZV-NAV-BRIEF: Navigation keeps an environment's jobs as HQ sends them, beside a Zerops one's brief; breaks: the menu and cards lose each service's newest and live deploy once HQ stops sending jobs", () => {
   const { environments, unread } = readNavigationEnvironments([stage, gitEnvironment]);
   expect(unread).toEqual([]);
   const [zerops, git] = environments;
@@ -53,7 +54,8 @@ it("Navigation keeps an environment's jobs as HQ sends them, beside a Zerops one
   expect(briefJobs(git!)).toEqual(gitEnvironment.jobs);
 });
 
-it("Navigation reads HQ's brief as it says it once a Zerops environment's jobs are cut", () => {
+// witness: packages/client-runtime/src/zerops/hq/environments.ts | }) => ({ ...environment, ...summaryOf(said, undefined) }) as HqNavigationDeliveryEnvironment, → }) => ({ ...environment, ...summaryOf({}, undefined) }) as HqNavigationDeliveryEnvironment,
+it("ZV-NAV-BRIEF-CUT: Navigation reads HQ's brief as it says it once a Zerops environment's jobs are cut; breaks: after wire 7 every environment reads as never deployed", () => {
   const { jobs: _jobs, ...cut } = stage;
   const latest = {
     ...job,
