@@ -843,16 +843,39 @@ export const LinkCommandDown = Schema.Struct({
   args: Schema.Array(Schema.String),
   cwd: ExecRunInput.fields.cwd,
   timeoutMs: ExecRunInput.fields.timeoutMs,
+  /**
+   * `parts`: HQ takes the output as `command-output` frames before the result, each stream up to
+   * {@link LINK_COMMAND_OUTPUT_MAX}. Absent: an older HQ, answered in the result frame alone.
+   */
+  output: Schema.optionalKey(Schema.Literal("parts")),
 });
 export type LinkCommandDown = typeof LinkCommandDown.Type;
+
+/** The most UTF-8 bytes of one stream of a command's output in parts; a longer stream keeps its start. */
+export const LINK_COMMAND_OUTPUT_MAX = 10 * 1024 * 1024;
+
+/**
+ * One part of a command's output, sent in `seq` order (from 0, both streams counted together) before
+ * its `command-result`, each frame within {@link MATE_LINK_FRAME_MAX}; a stream is its parts' `data`.
+ */
+export const LinkCommandOutputUp = Schema.Struct({
+  type: Schema.Literal("command-output"),
+  id: Schema.String,
+  seq: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  stream: Schema.Literals(["stdout", "stderr"]),
+  data: Schema.String,
+});
+export type LinkCommandOutputUp = typeof LinkCommandOutputUp.Type;
 
 /** Why a `command` did not run: `ExecErrorReason`, or an `id` this server process already ran. */
 export const LinkCommandNotRun = Schema.Union([ExecErrorReason, Schema.Literal("duplicate")]);
 export type LinkCommandNotRun = typeof LinkCommandNotRun.Type;
 
 /**
- * How a `command` went, up the link the Mate holds when it ends (none: dropped). Each stream keeps
- * its end, both cut until the frame fits {@link MATE_LINK_FRAME_MAX}; its `…Truncated` says so.
+ * How a `command` went, up the link the Mate holds when it ends (none: dropped). Asked for parts, its
+ * output went before it as `command-output` frames, `parts` counts them and both streams here are
+ * empty; else each stream keeps its end, both cut until the frame fits {@link MATE_LINK_FRAME_MAX}.
+ * Its `…Truncated` says a stream was cut.
  */
 export const LinkCommandResultUp = Schema.Union([
   Schema.Struct({
@@ -860,6 +883,7 @@ export const LinkCommandResultUp = Schema.Union([
     id: Schema.String,
     ran: Schema.Literal(true),
     ...ExecRunResult.fields,
+    parts: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   }),
   Schema.Struct({
     type: Schema.Literal("command-result"),
@@ -890,6 +914,7 @@ export const KeyLinkUp = Schema.Union([
     id: Schema.String,
     ok: Schema.Boolean,
   }),
+  LinkCommandOutputUp,
   ...LinkCommandResultUp.members,
   Schema.Struct({ type: Schema.Literal("key-refused") }),
   /** The Mate durably recorded the message: HQ keeps the first, and stops sending it. */

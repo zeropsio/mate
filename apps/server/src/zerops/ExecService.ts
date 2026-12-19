@@ -64,7 +64,14 @@ const readFailureDetail = (error: ProcessRunner.ProcessReadError): string => {
   return why === undefined ? error.message : `${error.message}: ${why}`;
 };
 
-export const runExecCommand = Effect.fn("Zerops.exec.run")(function* (input: ExecRunInput) {
+/**
+ * Runs `input`; `maxOutputBytes` raises the per-stream bound for a caller that carries more than
+ * {@link EXEC_MAX_OUTPUT_BYTES} (the operator's command answered in parts).
+ */
+export const runExecCommand = Effect.fn("Zerops.exec.run")(function* (
+  input: ExecRunInput,
+  maxOutputBytes: number = EXEC_MAX_OUTPUT_BYTES,
+) {
   const config = yield* ServerConfig.ServerConfig;
   if (!isZeropsEnvironment(config)) {
     return yield* new ExecError({
@@ -88,7 +95,7 @@ export const runExecCommand = Effect.fn("Zerops.exec.run")(function* (input: Exe
       cwd: input.cwd ?? config.cwd,
       timeout: Duration.millis(timeoutMs),
       timeoutBehavior: "timedOutResult",
-      maxOutputBytes: EXEC_MAX_OUTPUT_BYTES,
+      maxOutputBytes,
       outputMode: "truncate",
     })
     .pipe(

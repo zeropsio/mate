@@ -130,3 +130,41 @@ export const productNameActivity = {
   },
   props: namedActivity,
 } as const;
+
+const operatorCommand = {
+  ...refresh,
+  actor: { kind: "operator" },
+  subjectId: "mate-wren",
+} satisfies HqActivityEntry;
+
+/** An operator's diagnostic sessions on a Mate between a restart, each one entry for its many reads. */
+export const diagnosticActivity = {
+  ...namedActivity,
+  pages: [
+    page([
+      {
+        ...operatorCommand,
+        id: "session-short",
+        at: minutesAgo(6),
+        action: "diagnostic_session",
+        subjectLabel: "journal",
+        endedAt: minutesAgo(6),
+      },
+      {
+        ...operatorCommand,
+        id: "restart",
+        at: minutesAgo(30),
+        action: "mate_command_run",
+        subjectLabel: "restart",
+      },
+      {
+        ...operatorCommand,
+        id: "session-long",
+        at: minutesAgo(118),
+        action: "diagnostic_session",
+        subjectLabel: "conversations,directory,files,journal,state",
+        endedAt: minutesAgo(31),
+      },
+    ]),
+  ],
+} satisfies ComponentProps<typeof ActivityPagesView>;

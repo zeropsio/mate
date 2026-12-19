@@ -49,6 +49,40 @@ const COMMAND_KINDS: Readonly<Record<string, (mate: string) => string>> = {
   diagnostics: (mate) => `ran diagnostics on ${mate}`,
 };
 
+/** What an operator's diagnostic session read, by the words HQ records as its label. */
+const SESSION_READS: Readonly<Record<string, string>> = {
+  conversations: "conversations",
+  directory: "folders",
+  files: "files",
+  journal: "the service log",
+  state: "the Mate's state",
+};
+
+/** How long a diagnostic session went on, from its first command to the end of its last. */
+function sessionLength(at: string, endedAt: string): string {
+  const minutes = Math.round((Date.parse(endedAt) - Date.parse(at)) / 60_000);
+  if (!(minutes >= 1)) return "under a minute";
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return rest === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
+}
+
+/** A diagnostic session's length and what it read, as its line's note. */
+function sessionNote(entry: HqActivityEntry): string {
+  const length =
+    entry.endedAt === undefined || entry.endedAt === null
+      ? null
+      : sessionLength(entry.at, entry.endedAt);
+  const reads = (entry.subjectLabel ?? "")
+    .split(",")
+    .flatMap((word) => (SESSION_READS[word] === undefined ? [] : [SESSION_READS[word]]));
+  const read =
+    reads.length === 0
+      ? null
+      : `read ${reads.length === 1 ? reads[0] : `${reads.slice(0, -1).join(", ")} and ${reads.at(-1)}`}`;
+  return [length, read].filter((part) => part !== null).join(", ") || "read the Mate";
+}
+
 const OUTCOMES: Readonly<Record<HqActivityEntry["outcome"], string | null>> = {
   ok: null,
   refused: "Refused",
@@ -133,6 +167,13 @@ function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
       const kind = entry.subjectLabel === null ? undefined : COMMAND_KINDS[entry.subjectLabel];
       return kind === undefined ? `ran a command on ${mate}` : kind(mate);
     }
+    case "diagnostic_session": {
+      const mate =
+        entry.subjectId === null
+          ? "a Mate"
+          : activityReferenceLabel(projectReference(names, entry.subjectId, "Mate"));
+      return `held a diagnostic session on ${mate}`;
+    }
     default:
       return entry.action.replaceAll("_", " ");
   }
@@ -151,6 +192,8 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
     }
     case "mate_command_run":
       return null;
+    case "diagnostic_session":
+      return { kind: "named", name: sessionNote(entry) };
     case "escalated_read":
     case "project_key_revoked":
     case "value_revealed":

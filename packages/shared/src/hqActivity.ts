@@ -39,6 +39,11 @@ export const HqActivityEntry = Schema.Struct({
   subjectId: Schema.NullOr(Schema.String),
   subjectLabel: Schema.NullOr(Schema.String),
   sha: Schema.NullOr(Schema.String),
+  /**
+   * When the last command of an operator's `diagnostic_session` ended, `null` for any other entry;
+   * absent from an older HQ.
+   */
+  endedAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type HqActivityEntry = typeof HqActivityEntry.Type;
 

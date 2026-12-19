@@ -57,8 +57,9 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   as `message-ended`, and an answered ask's follow-ups as `message-follow-up` once HQ
  *   acknowledged its end, every one HQ has not acknowledged (`message-ack`) told again on each
  *   link from its welcome. The
- *   operator's command (`command`) is run aside (`zeropsLinkCommand.ts`) and its `command-result`
- *   goes up the link stated when it ends, or nowhere. An older
+ *   operator's command (`command`) is run aside (`zeropsLinkCommand.ts`) and its output
+ *   (`command-output`, asked for parts) and `command-result` go up the link stated when each is
+ *   sent, or nowhere. An older
  *   HQ's `access` frame is read past like any frame this build cannot decode.
  * - **Closed:** the Mate is not linked until HQ's welcome on the next link. HQ names why
  *   (`MateLinkClosed`). A refused key (`4401`) or one HQ does not admit
@@ -98,6 +99,7 @@ import {
   linkFrameBytes,
   LINK_COMMAND_PROTOCOL,
   type LinkCommandDown,
+  type LinkCommandOutputUp,
   type LinkCommandResultUp,
   MATE_INVENTORY_LINES_MAX,
   MATE_LINK_FRAME_MAX,
@@ -402,7 +404,10 @@ interface ZeropsHqLinkOptions {
    * Runs the operator's command HQ sent and says how it went (`zeropsLinkCommand.ts`); none: the
    * frame is passed by.
    */
-  readonly command?: (frame: LinkCommandDown) => Effect.Effect<LinkCommandResultUp>;
+  readonly command?: (
+    frame: LinkCommandDown,
+    send: (part: LinkCommandOutputUp) => Effect.Effect<void>,
+  ) => Effect.Effect<LinkCommandResultUp>;
   /** Starts the release loader's wake on HQ's `release` frame (`update/LoaderWake.ts`); none: passed by. */
   readonly loaderWake?: Effect.Effect<void>;
   /** The waits before each next attempt; the last one repeats. */
@@ -1283,11 +1288,13 @@ export const makeZeropsHqLink = (
             // Run aside, past this link's end, so pings and the frames after it are not held back.
             return options.command === undefined
               ? Effect.void
-              : options.command(frame).pipe(
-                  Effect.flatMap((result) => stated?.(result) ?? Effect.void),
-                  Effect.forkIn(commands),
-                  Effect.asVoid,
-                );
+              : options
+                  .command(frame, (part) => stated?.(part) ?? Effect.void)
+                  .pipe(
+                    Effect.flatMap((result) => stated?.(result) ?? Effect.void),
+                    Effect.forkIn(commands),
+                    Effect.asVoid,
+                  );
           default:
             return usage?.receive(frame) ?? Effect.void;
         }

@@ -143,3 +143,49 @@ it("TI4: the shortcut list omits commands the hosted web does not bind", () => {
     ]),
   );
 });
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | const minutes = Math.round((Date.parse(endedAt) - Date.parse(at)) / 60_000); → const minutes = Math.round((Date.parse(endedAt) - Date.parse(at)) / 1000);
+it("TI-DIAGNOSTIC: An operator's diagnostic session is one line naming the Mate, how long it went on from its first command to the end of its last, and what it read, while a restart between sessions stays its own line; breaks: an hour of reads shows as 60 h, or as a line per command", () => {
+  const at = "2026-12-19T08:00:00.000Z";
+  const entry = (id: string, action: string, label: string, endedAt?: string) => ({
+    id,
+    at,
+    action,
+    outcome: "ok" as const,
+    actor: { kind: "operator" as const },
+    appId: null,
+    repo: null,
+    number: null,
+    subjectId: "mate-wren",
+    subjectLabel: label,
+    sha: null,
+    ...(endedAt === undefined ? {} : { endedAt }),
+  });
+  const entries = [
+    entry("short", "diagnostic_session", "journal", "2026-12-19T08:00:20.000Z"),
+    entry("restart", "mate_command_run", "restart"),
+    entry("long", "diagnostic_session", "conversations,files,state", "2026-12-19T09:27:00.000Z"),
+  ];
+  const [page] = activityLines(
+    [{ before: null, read: { state: "known", stale: false, page: { entries, next: null } } }],
+    { ...productNameActivity.props.names, mate: (id) => (id === "mate-wren" ? "Wren" : undefined) },
+  );
+  expect(
+    page?.lines.map(({ who, what, subject }) => ({ who, what, subject: subject ?? null })),
+  ).toEqual([
+    {
+      who: "A Zerops operator",
+      what: "held a diagnostic session on Wren",
+      subject: { kind: "named", name: "under a minute, read the service log" },
+    },
+    { who: "A Zerops operator", what: "restarted Wren", subject: null },
+    {
+      who: "A Zerops operator",
+      what: "held a diagnostic session on Wren",
+      subject: {
+        kind: "named",
+        name: "1 h 27 min, read conversations, files and the Mate's state",
+      },
+    },
+  ]);
+});
