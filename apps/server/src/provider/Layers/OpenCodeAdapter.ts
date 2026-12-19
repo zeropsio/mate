@@ -6,17 +6,21 @@
  * receipts say which prompts are the turn's. A turn is the executions its
  * prompts start: it ends once no execution runs and OpenCode has delivered
  * every prompt the turn sent — a steer sent as one execution ends starts the
- * next, in the same turn.
+ * next, in the same turn. An execution OpenCode starts with no turn open (a
+ * finished background job's result woke the session) is a turn of its own,
+ * marked so the bridge tells it from a send's.
  *
  * @module OpenCodeAdapter
  */
 import type {
   ExperimentalMcpAddInput,
   FormInfo,
+  JobInfo,
   ModelInfo,
   OpenCodeClient,
   OpenCodeEvent,
   PermissionRule,
+  SessionInboxItem,
   SessionInfo,
   SessionStructuredError,
 } from "@opencode/client";
@@ -71,6 +75,7 @@ import {
 } from "../../spi/openCodeThreadProfile.ts";
 import { makeOpenCodeTurnUsage, openCodeContextUsage } from "../../spi/responseUsage.ts";
 import { profiledRuntimeMode } from "../../spi/threadToolPolicy.ts";
+import { openCodeBackgroundResult, openCodeJobTask, openCodeRunIsTurn } from "../opencodeJobs.ts";
 import {
   ProviderAdapterProcessError,
   ProviderAdapterRequestError,
@@ -185,6 +190,27 @@ interface OpenCodeTurn {
   readonly ended: Deferred.Deferred<void>;
 }
 
+const newOpenCodeTurn = (turnId: TurnId): OpenCodeTurn => ({
+  turnId,
+  undelivered: new Set(),
+  submitting: 0,
+  commandPending: false,
+  running: false,
+  failure: undefined,
+  stoppedBy: undefined,
+  interruptRequested: false,
+  ended: Deferred.makeUnsafe<void>(),
+});
+
+/** A background job as the adapter has told it. */
+interface OpenCodeJob {
+  running: boolean;
+  /** The tool call that started it. */
+  call: string | undefined;
+  /** What it returned, read from its result in the inbox before its end is told. */
+  result: string | undefined;
+}
+
 interface OpenCodeToolCall {
   readonly name: string;
   readonly messageId: string;
@@ -232,6 +258,13 @@ interface OpenCodeSessionContext {
   contextWindow: number | undefined;
   /** The session's total cost so far, as OpenCode reports it. */
   sessionCost: number | undefined;
+  /** The session's inbox items OpenCode has not delivered yet, by inbox id, and their kind. */
+  readonly inbox: Map<string, SessionInboxItem["type"]>;
+  /** A finished job's result left the inbox since the session last said it was caught up. */
+  resultsTaken: boolean;
+  /** The background jobs of the session and its subagents, by job id. */
+  readonly jobs: Map<string, OpenCodeJob>;
+  /** The turn running now: Mate's send's, or one OpenCode started by itself. */
   activeTurn: OpenCodeTurn | undefined;
   readonly promptSemaphore: Semaphore.Semaphore;
   readonly firstConnection: Deferred.Deferred<void, ProviderAdapterRequestError>;
@@ -322,6 +355,8 @@ type EventBaseInput = {
   readonly requestId?: string | undefined;
   readonly createdAt?: string | undefined;
   readonly raw?: unknown;
+  /** The adapter's own mark on the event, read by the bridge. */
+  readonly method?: string | undefined;
 };
 
 function toToolLifecycleItemType(toolName: string): ToolLifecycleItemType {
@@ -400,9 +435,10 @@ function openCodeExecutionFailure(
       };
 }
 
-/** An event's session: its own, or the asking form's. */
+/** An event's session: its own, the asking form's or the job's. */
 function openCodeEventSessionId(event: OpenCodeEvent): string | undefined {
   if (event.type === "form.created") return event.data.form.sessionID;
+  if (event.type === "experimental.job.updated") return event.data.info.sessionID;
   const data = (event as { readonly data?: unknown }).data;
   return isRecord(data) && typeof data.sessionID === "string" ? data.sessionID : undefined;
 }
@@ -701,6 +737,7 @@ export function makeOpenCodeAdapter(
             ? {
                 raw: {
                   source: "opencode.sdk.event" as const,
+                  ...(input.method === undefined ? {} : { method: input.method }),
                   payload: input.raw,
                 },
               }
@@ -828,6 +865,19 @@ export function makeOpenCodeAdapter(
       context.streamedText.clear();
       yield* closePendingRequests(context, turn.turnId, raw);
       yield* emitTurnUsage(context, turn.turnId, raw);
+      // Every finished job's result OpenCode held went to the model: none waits for a turn.
+      if (context.resultsTaken && ![...context.inbox.values()].includes("synthetic")) {
+        context.resultsTaken = false;
+        yield* emit({
+          ...(yield* buildEventBase({
+            threadId: context.session.threadId,
+            raw: raw ?? {},
+            method: "opencode/caught-up",
+          })),
+          type: "session.state.changed",
+          payload: { state: "ready" },
+        });
+      }
       const base = yield* buildEventBase({
         threadId: context.session.threadId,
         turnId: turn.turnId,
@@ -871,6 +921,66 @@ export function makeOpenCodeAdapter(
       }
       return endTurn(context, turn, raw);
     };
+
+    /**
+     * Opens the turn of a run OpenCode started by itself, with no send of Mate's: a finished
+     * job's result woke the session. The run's end is the turn's, as for a send's turn.
+     */
+    const openSelfTurn = Effect.fn("openSelfTurn")(function* (
+      context: OpenCodeSessionContext,
+      raw: unknown,
+    ) {
+      const turnId = TurnId.make(`opencode-turn-${yield* randomUUIDv4}`);
+      const updatedAt = yield* nowIso;
+      // A send that opened its turn meanwhile takes the run.
+      if (context.activeTurn !== undefined) return;
+      context.activeTurn = newOpenCodeTurn(turnId);
+      const { lastError: _previous, ...rest } = context.session;
+      context.session = { ...rest, status: "running", activeTurnId: turnId, updatedAt };
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId: context.session.threadId,
+          turnId,
+          raw,
+          // Told from the turn of a send the engine has in flight by this mark alone.
+          method: "opencode/self-turn-start",
+        })),
+        type: "turn.started",
+        payload: context.session.model ? { model: context.session.model } : {},
+      });
+    });
+
+    /** A job's update as a task event; the job's result, read from the inbox, is its report. */
+    const onJobUpdated = Effect.fn("onJobUpdated")(function* (
+      context: OpenCodeSessionContext,
+      turn: OpenCodeTurn | undefined,
+      job: JobInfo,
+      raw: unknown,
+    ) {
+      const known = context.jobs.get(job.id) ?? {
+        running: false,
+        call: undefined,
+        result: undefined,
+      };
+      context.jobs.set(job.id, known);
+      const task = openCodeJobTask(job, {
+        running: known.running,
+        child: job.sessionID !== context.openCodeSessionId,
+        call: known.call,
+        result: known.result,
+      });
+      known.running = job.status === "running";
+      if (!known.running) known.result = undefined;
+      if (task === undefined) return;
+      yield* emit({
+        ...(yield* buildEventBase({
+          threadId: context.session.threadId,
+          turnId: turn?.turnId,
+          raw,
+        })),
+        ...task,
+      });
+    });
 
     const emitUnexpectedExit = Effect.fn("emitUnexpectedExit")(function* (
       context: OpenCodeSessionContext,
@@ -1247,6 +1357,19 @@ export function makeOpenCodeAdapter(
         case "session.usage.updated":
           context.sessionCost = event.data.cost;
           return;
+        case "session.inbox.enqueued": {
+          context.inbox.set(event.data.inboxID, event.data.item.type);
+          const result = openCodeBackgroundResult(event.data.item);
+          if (result === undefined) return;
+          const job = context.jobs.get(result.job);
+          if (job !== undefined) job.result = result.text;
+          return;
+        }
+        case "session.inbox.delivered":
+        case "session.inbox.cancelled":
+          if (context.inbox.get(event.data.inboxID) === "synthetic") context.resultsTaken = true;
+          context.inbox.delete(event.data.inboxID);
+          return;
       }
     });
 
@@ -1377,6 +1500,12 @@ export function makeOpenCodeAdapter(
           const call = context.tools.get(event.data.id);
           if (call?.name === "todowrite")
             yield* emitPlan(context, turn, event.data.metadata, event);
+          // A call that started a job names it: a shell's by its id, a subagent's by its session.
+          const metadata = event.data.metadata;
+          const job = isRecord(metadata) ? (metadata.shellID ?? metadata.sessionID) : undefined;
+          if (typeof job === "string" && !context.jobs.has(job)) {
+            context.jobs.set(job, { running: false, call: event.data.id, result: undefined });
+          }
           return;
         }
         case "session.tool.success": {
@@ -1442,6 +1571,14 @@ export function makeOpenCodeAdapter(
       const sessionId = openCodeEventSessionId(event);
       if (sessionId === undefined || !context.relatedSessionIds.has(sessionId)) return;
       const own = sessionId === context.openCodeSessionId;
+      if (
+        own &&
+        event.type === "session.execution.started" &&
+        context.activeTurn === undefined &&
+        openCodeRunIsTurn(context.inbox.values())
+      ) {
+        yield* openSelfTurn(context, event);
+      }
       const turn = context.activeTurn;
       yield* writeNativeEventBestEffort(context.session.threadId, {
         observedAt: yield* nowIso,
@@ -1456,10 +1593,11 @@ export function makeOpenCodeAdapter(
         },
       });
 
+      // Every step of the session and its subagents is billed, a subagent's that ran between turns
+      // at the next turn's end; the turn's cost so far is told as its steps move it: one turn can
+      // be a whole task run.
+      context.turnUsage.observe(event);
       if (turn !== undefined) {
-        // Every step of the session and its subagents is billed; the turn's cost so far is told
-        // as its steps move it: one turn can be a whole task run.
-        context.turnUsage.observe(event);
         const runningCost = context.turnUsage.running();
         if (runningCost) {
           yield* emit({
@@ -1519,6 +1657,8 @@ export function makeOpenCodeAdapter(
           });
           return;
         }
+        case "experimental.job.updated":
+          return yield* onJobUpdated(context, turn, event.data.info, event);
       }
       // A subagent's own output stays inside its tool call's item.
       if (!own) return;
@@ -1760,6 +1900,9 @@ export function makeOpenCodeAdapter(
         // does across its resumes; a crew run counts a turn's spend as what
         // the total rose by.
         sessionCost: started.openCodeSession.cost,
+        inbox: new Map(),
+        resultsTaken: false,
+        jobs: new Map(),
         activeTurn: undefined,
         promptSemaphore: Semaphore.makeUnsafe(1),
         firstConnection: Deferred.makeUnsafe<void, ProviderAdapterRequestError>(),
@@ -2041,11 +2184,8 @@ export function makeOpenCodeAdapter(
             rules,
             instructions,
           });
-          // A send while a turn runs is a steer: OpenCode hands it to the
-          // running execution, or starts the next one with it, in the same turn.
-          const steering = context.activeTurn;
           const commandMatch =
-            steering === undefined ? text.match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/) : null;
+            context.activeTurn === undefined ? text.match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/) : null;
           const nativeCommand = commandMatch
             ? (yield* loadOpenCodeCommands(context.client, context.directory).pipe(
                 Effect.timeout("10 seconds"),
@@ -2053,17 +2193,13 @@ export function makeOpenCodeAdapter(
               )).find((command) => command.name === commandMatch[1])
             : undefined;
           const promptId = yield* makeOpenCodeMessageId();
-          const turn: OpenCodeTurn = steering ?? {
-            turnId: TurnId.make(`opencode-turn-${yield* randomUUIDv4}`),
-            undelivered: new Set(),
-            submitting: 0,
-            commandPending: false,
-            running: false,
-            failure: undefined,
-            stoppedBy: undefined,
-            interruptRequested: false,
-            ended: Deferred.makeUnsafe<void>(),
-          };
+          const freshTurnId = TurnId.make(`opencode-turn-${yield* randomUUIDv4}`);
+          const updatedAt = yield* nowIso;
+          // A send while a turn runs is a steer: OpenCode hands it to the running execution, or
+          // starts the next one with it, in the same turn. Read with no yield before the turn is
+          // set: a run OpenCode started by itself meanwhile is the turn this send joins.
+          const steering = context.activeTurn;
+          const turn = steering ?? newOpenCodeTurn(freshTurnId);
           // Its receipts may come before the send answers: the turn waits on them from here.
           turn.submitting += 1;
           if (nativeCommand) turn.commandPending = true;
@@ -2076,7 +2212,7 @@ export function makeOpenCodeAdapter(
               status: "running",
               activeTurnId: turn.turnId,
               model: modelSelection?.model ?? context.session.model,
-              updatedAt: yield* nowIso,
+              updatedAt,
             };
             yield* emit({
               ...(yield* buildEventBase({ threadId: input.threadId, turnId: turn.turnId })),

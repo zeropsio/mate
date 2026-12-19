@@ -1,4 +1,4 @@
-import type { OpenCodeClient } from "@opencode/client";
+import type { JobInfo, OpenCodeClient, SessionInboxItem } from "@opencode/client";
 import {
   ClaudeSettings,
   EventId,
@@ -48,6 +48,7 @@ import {
   verifyOpenCodeServerVersion,
 } from "../opencodeRuntime.ts";
 import { pendingWorkspaceRescans, workspaceScanWanted } from "../workspaceSnapshots.ts";
+import { openCodeBackgroundResult, openCodeJobTask, openCodeRunIsTurn } from "../opencodeJobs.ts";
 import { ProviderInstanceRegistryMutableLayer } from "../Layers/ProviderInstanceRegistryLive.ts";
 import type { AnyProviderDriver, ProviderInstance } from "../ProviderDriver.ts";
 import { ProviderInstanceRegistryMutator } from "../Services/ProviderInstanceRegistryMutator.ts";
@@ -806,3 +807,122 @@ it.effect(
       );
     }),
 );
+
+// witness: apps/server/src/provider/opencodeJobs.ts | cancelled: "stopped", → cancelled: "completed",
+it("PA-OCJOBS: An OpenCode job is told once as it starts and once as it ends: a subagent as a helper and any other job as background work, a failed one as failed and a cancelled one as stopped, with what it returned as its report, and a job a subagent's session runs as that subagent's; breaks: a cancelled job, which sends no result, reads as finished and waits for a turn to take a result that never comes", () => {
+  const time = { started: 1 };
+  const shell = (status: JobInfo["status"], sessionID = "ses_own"): JobInfo => ({
+    kind: "shell",
+    id: "sh_1",
+    sessionID,
+    status,
+    title: "sleep 9; echo DONE",
+    time,
+    shellID: "sh_1",
+    command: "sleep 9; echo DONE",
+  });
+  const subagent: JobInfo = {
+    kind: "subagent",
+    id: "ses_child",
+    sessionID: "ses_own",
+    status: "running",
+    title: "Check the build",
+    time,
+    childSessionID: "ses_child",
+    agent: "General",
+    description: "Check the build",
+  };
+  const own = { running: false, child: false };
+  const rows: ReadonlyArray<[JobInfo, Parameters<typeof openCodeJobTask>[1], object | undefined]> =
+    [
+      [
+        shell("running"),
+        { ...own, call: "call_1" },
+        {
+          type: "task.started",
+          payload: {
+            taskId: "sh_1",
+            taskType: "shell",
+            agentKind: "background",
+            description: "sleep 9; echo DONE",
+            toolUseId: "call_1",
+          },
+        },
+      ],
+      [shell("running"), { ...own, running: true }, undefined],
+      [
+        subagent,
+        own,
+        {
+          type: "task.started",
+          payload: { taskId: "ses_child", agentKind: "agent", description: "Check the build" },
+        },
+      ],
+      [
+        shell("running", "ses_child"),
+        { running: false, child: true },
+        { type: "task.started", payload: { agentKind: "background", agentId: "ses_child" } },
+      ],
+      [
+        shell("completed"),
+        { ...own, running: true, result: "DONE" },
+        { type: "task.completed", payload: { status: "completed", summary: "DONE" } },
+      ],
+      [
+        shell("error"),
+        { ...own, running: true },
+        { type: "task.completed", payload: { status: "failed" } },
+      ],
+      [
+        shell("cancelled"),
+        { ...own, running: true },
+        { type: "task.completed", payload: { status: "stopped" } },
+      ],
+      [shell("completed"), own, undefined],
+    ];
+  for (const [job, seen, told] of rows) {
+    const task = openCodeJobTask(job, seen);
+    if (told === undefined) expect(task, JSON.stringify([job.status, seen])).toBeUndefined();
+    else expect(task, JSON.stringify([job.status, seen])).toMatchObject(told);
+  }
+});
+
+// witness: apps/server/src/provider/opencodeJobs.ts | const job = metadata?.jobID ?? metadata?.childID; → const job = metadata?.jobID;
+it("PA-OCRESULT: A finished job's result in OpenCode's inbox is read as the job it names, a shell by its job id and a subagent by its session, and as what the job returned without OpenCode's wrapper; a message is no result; breaks: a subagent's work ends with no report of what it said", () => {
+  const synthetic = (text: string, metadata: Record<string, string>): SessionInboxItem => ({
+    type: "synthetic",
+    delivery: "steer",
+    payload: { text, metadata },
+  });
+  expect(
+    openCodeBackgroundResult(
+      synthetic(
+        '<background-result kind="shell" id="sh_1" state="completed" command="echo DONE">\nDONE\n\n</background-result>',
+        { source: "shell", shellID: "sh_1", jobID: "sh_1" },
+      ),
+    ),
+  ).toEqual({ job: "sh_1", text: "DONE" });
+  expect(
+    openCodeBackgroundResult(
+      synthetic(
+        '<background-result kind="subagent" sessionID="ses_child" state="completed">\nCHILD-OK\n</background-result>',
+        { source: "subagent", childID: "ses_child" },
+      ),
+    ),
+  ).toEqual({ job: "ses_child", text: "CHILD-OK" });
+  expect(
+    openCodeBackgroundResult({ type: "user", delivery: "steer", payload: { text: "hi" } }),
+  ).toBeUndefined();
+});
+
+// witness: apps/server/src/provider/opencodeJobs.ts | return kinds.length === 0 || kinds.some((kind) => kind !== "compaction"); → return kinds.length === 0 || kinds.every((kind) => kind !== "compaction");
+it("PA-OCOWNRUN: A run OpenCode starts with no turn of Mate's open is the agent's own turn whenever anything but a compaction waits for it, a finished job's result beside a compaction included; a compaction alone, Mate's own between turns, opens none; breaks: the reply to a job's result that came in with a compaction is dropped", () => {
+  const rows: ReadonlyArray<[ReadonlyArray<SessionInboxItem["type"]>, boolean]> = [
+    [["synthetic"], true],
+    [["user"], true],
+    [[], true],
+    [["compaction"], false],
+    [["compaction", "synthetic"], true],
+  ];
+  for (const [waiting, turn] of rows) expect(openCodeRunIsTurn(waiting), waiting.join()).toBe(turn);
+});

@@ -108,11 +108,15 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     interrupt: { confirmedByAgent: true, closesSession: false },
     // A server exit gives runtime.error(process_exit) and session.exited, no turn end.
     crashTerminal: "bridge",
-    selfTurns: false,
+    // A finished background job's result wakes the session: the adapter gives the execution
+    // OpenCode starts by itself a turn, ended by that execution's end.
+    selfTurns: true,
     closedSendUndelivered: false,
     usageLimit: { typed: true, parksTurn: false, resetTime: false },
     usage: { context: true, spend: true },
-    backgroundWork: "none",
+    // Every job (shell, subagent, image, video, code mode) is told as it starts and as it ends;
+    // a Stop ends the run, never the jobs.
+    backgroundWork: "full",
     questions: "structured",
     compaction: { reported: true, automatic: "reported" },
     responses: "tool-calls",

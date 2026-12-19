@@ -314,3 +314,50 @@ it("PU-BETWEEN: The agent's own work that ends while no turn of it is open says 
   expect(ends("between")).toMatchObject({ betweenTurns: true });
   expect(ends("helper-step", { helper: "h1" })).not.toHaveProperty("betweenTurns");
 });
+
+// witness: apps/server/src/engine/bridge/translate.ts | method === "opencode/self-turn-start" → method === "opencode/self-run-start"
+it("PU-OCOWNRUN: A run OpenCode starts by itself while a person's message is on its way is the agent's own turn, never that message's, and the message joins it once OpenCode takes it; breaks: the reply to a finished job's result is read as the answer to the person's message, whose run ends with it", () => {
+  const session = SessionId.make("s1");
+  const message = "m" as TurnHandle;
+  const signals = translate({ driver: "opencode", threadId: hostThread }, [
+    { kind: "start", session, from: "fresh" },
+    { kind: "started" },
+    { kind: "send", turn: message, mode: "new" },
+    {
+      kind: "event",
+      event: hostEvent("turn.started", {
+        turnId: "S1",
+        raw: { source: "opencode.sdk.event", method: "opencode/self-turn-start", payload: {} },
+      }),
+    },
+    { kind: "sent", turn: message, nativeTurn: "S1" },
+    {
+      kind: "event",
+      event: hostEvent("turn.completed", { turnId: "S1", payload: { state: "completed" } }),
+    },
+  ]);
+  const opened = signals.find((signal) => signal.type === "turn.opened");
+  expect(opened).toMatchObject({ origin: "self" });
+  expect(opened && "turn" in opened ? opened.turn : undefined).not.toBe(message);
+  expect(signals.find((signal) => signal.type === "send.accepted")).toMatchObject({
+    turn: message,
+    as: "steered",
+    into: opened && "turn" in opened ? opened.turn : undefined,
+  });
+});
+
+// witness: apps/server/src/engine/bridge/translate.ts | if (method === "agy/caught-up" || method === "opencode/caught-up") return true; → if (method === "agy/caught-up") return true;
+it("PU-OCCAUGHTUP: OpenCode's word at a turn's end that no finished job's result waits in its inbox tells the engine its agent took every result; breaks: a result two jobs handed over in one run waits for a turn that never comes, holding the session open", () => {
+  const signals = translate({ driver: "opencode", threadId: hostThread }, [
+    { kind: "start", session: SessionId.make("s1"), from: "fresh" },
+    { kind: "started" },
+    {
+      kind: "event",
+      event: hostEvent("session.state.changed", {
+        payload: { state: "ready" },
+        raw: { source: "opencode.sdk.event", method: "opencode/caught-up", payload: {} },
+      }),
+    },
+  ]);
+  expect(signals.map((signal) => signal.type)).toContain("agent.caught-up");
+});

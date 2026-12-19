@@ -1275,22 +1275,29 @@ export function makeTranslator(options: TranslatorOptions): Translator {
 
 /**
  * The bridge's one read of `raw`: Claude marks a turn it opened by itself to
- * hand the model a background result, and the Antigravity adapter marks the
- * turn of agy's own reply to a command that outlived its turn. Nothing else
+ * hand the model a background result, the Antigravity adapter marks the turn
+ * of agy's own reply to a command that outlived its turn, and the OpenCode
+ * adapter the turn of a run a finished job's result started. Nothing else
  * tells it from a send's turn.
  */
 function isSelfTurnStart(event: SpiEvent): boolean {
   const method = event.raw?.method;
-  return method === "claude/synthetic-turn-start" || method === "agy/self-turn-start";
+  return (
+    method === "claude/synthetic-turn-start" ||
+    method === "agy/self-turn-start" ||
+    method === "opencode/self-turn-start"
+  );
 }
 
 /**
  * Its other read: Claude says it is idle only once it has handed the model every background
  * result it held (one turn may take several), so nothing finished still waits for a turn; the
- * Antigravity adapter says so at the end of a turn its finished commands' results went into.
+ * Antigravity adapter says so at the end of a turn its finished commands' results went into, and
+ * the OpenCode adapter at the end of a turn that took results once none waits in OpenCode's inbox.
  */
 function isCaughtUp(event: SpiEvent): boolean {
-  if (event.raw?.method === "agy/caught-up") return true;
+  const method = event.raw?.method;
+  if (method === "agy/caught-up" || method === "opencode/caught-up") return true;
   const payload = event.raw?.payload as { readonly state?: unknown } | undefined;
   return event.raw?.method === "claude/system/session_state_changed" && payload?.state === "idle";
 }
