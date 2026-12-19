@@ -185,6 +185,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
           ...leadReading({
             projectId: id,
             activity,
+            moment: mateRows[id]?.moment,
             waits: needsByMate[id]?.count ?? 0,
             freeAutomated: mateAutomation(candidate.project.hq?.mate)?.task === null,
           }),

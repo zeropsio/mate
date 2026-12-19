@@ -8,14 +8,14 @@ it("ZV530: A project's faces lead with its working Mate while that Mate's run st
     projectId: "idle",
     asksViewer: false,
     working: false,
-    at: "2026-11-29T15:39:40.000Z",
+    moment: Date.parse("2026-11-29T15:39:40.000Z"),
     runSince: undefined,
   };
   const working: LeadReading = {
     ...idle,
     projectId: "working",
     working: true,
-    at: "2026-11-21T15:24:00.000Z",
+    moment: Date.parse("2026-11-21T15:24:00.000Z"),
   };
   const timed = { ...working, projectId: "timed", runSince: "2026-11-29T15:40:09.000Z" };
   expect(groupLead([idle, working]).lead).toBe("working");
@@ -27,25 +27,24 @@ it("ZV531: A Mate leads its project's faces only while Needs you holds something
   const reading = (projectId: string, extra: Partial<Parameters<typeof leadReading>[0]> = {}) =>
     leadReading({
       projectId,
-      activity: { kind: "idle", at: "2026-12-01T10:00:00.000Z" },
+      activity: { kind: "idle" },
+      moment: Date.parse("2026-12-01T10:00:00.000Z"),
       waits: 0,
       freeAutomated: false,
       ...extra,
     });
   const colleagues = reading("colleagues", {
-    activity: { kind: "input", at: "2026-12-01T07:00:00.000Z" },
+    activity: { kind: "input" },
+    moment: Date.parse("2026-12-01T07:00:00.000Z"),
   });
-  const quiet = reading("quiet", { activity: { kind: "idle", at: "2026-12-01T08:00:00.000Z" } });
+  const quiet = reading("quiet", { moment: Date.parse("2026-12-01T08:00:00.000Z") });
   expect(groupLead([quiet, colleagues])).toEqual({ lead: "quiet" });
   const crew = reading("crew", { waits: 1 });
-  const older = reading("older", {
-    waits: 2,
-    activity: { kind: "idle", at: "2026-12-01T06:00:00.000Z" },
-  });
+  const older = reading("older", { waits: 2, moment: Date.parse("2026-12-01T06:00:00.000Z") });
   expect(groupLead([quiet, crew])).toEqual({ lead: "crew" });
   expect(groupLead([quiet, crew, older]).lead).toBe("older");
   const free = reading("free", {
-    activity: { kind: "idle", at: "2026-12-01T11:00:00.000Z" },
+    moment: Date.parse("2026-12-01T11:00:00.000Z"),
     freeAutomated: true,
   });
   expect(groupLead([free, quiet]).lead).toBe("quiet");

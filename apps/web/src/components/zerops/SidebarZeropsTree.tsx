@@ -1586,6 +1586,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       leadReading({
         projectId: item.project.id,
         activity: getActivity?.(item),
+        moment: mateFacts[item.project.id]?.moment,
         waits: needsByMate[item.project.id]?.count ?? 0,
         freeAutomated: mateAutomation(item.project.hq?.mate)?.task === null,
       }),

@@ -19,7 +19,7 @@ function mate(projectId: string, groupId: string): RailTileMate {
     owner: { isViewer: true },
     dot: undefined,
     asksViewer: false,
-    at: undefined,
+    moment: undefined,
     working: false,
     runSince: undefined,
   };
