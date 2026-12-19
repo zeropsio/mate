@@ -63,22 +63,17 @@ const newer: Current = {
 const merged: Current = { number: layout.number, state: "merged" };
 
 /** zcp with capability "place": the places HQ admits for new work, in zcp's order. */
-const needs = {
+/**
+ * The work needs #42, whose unaccepted work stands on version 3: a Draft on it waits for the
+ * Accept, and main is no place, since it lacks the code the work needs (zcp b69). Work needing a
+ * Draft whose Accepted version holds its current work starts on it with no card.
+ */
+const needsFirst = {
   ...one,
   why: "needs",
   places: [
     { place: "into", change: 42 },
-    { place: "on", change: 42, version: 3 },
-    { place: "main", without: [42] },
-  ],
-} as const satisfies StartAskValue;
-/** #42 has unaccepted work on top of version 3: a Draft on it waits for the Accept. */
-const needsFirst = {
-  ...needs,
-  places: [
-    { place: "into", change: 42 },
     { place: "on", change: 42 },
-    { place: "main", without: [42] },
   ],
 } as const satisfies StartAskValue;
 const setToMerge = {
@@ -103,12 +98,11 @@ const firstOpen: Current = { ...current(layout), title: "Layout", startPlace: "a
 const nowAccepted: Current = { ...newer, title: "Layout and spacing", startPlace: "accepted" };
 
 export const startAskFixtures = {
-  "P-needs": { ask: needs, changes: [{ ...current(layout), startPlace: "accepted" } as Current] },
   "P-accept-first": { ask: needsFirst, changes: [firstOpen] },
   "P-accepted-since": { ask: needsFirst, changes: [nowAccepted] },
   "P-set-to-merge": { ask: setToMerge, changes: [current(layout)] },
   "P-same-files": { ask: sameFiles, changes: [current(layout)] },
-  "P-merged": { ask: needs, changes: [merged] },
+  "P-merged": { ask: setToMerge, changes: [merged] },
   "Q-one": { ask: one, changes: [current(layout)] },
   "Q-several": { ask: several, changes: [current(reports), current(layout)] },
   "Q-unnamed": { ask: unnamed, changes: [current(layout)] },

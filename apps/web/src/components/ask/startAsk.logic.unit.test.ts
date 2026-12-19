@@ -103,15 +103,15 @@ it("AK-PLACES: A placement card offers zcp's places in zcp's order, a Draft of i
     const places = startAskRows(ask, changes).places;
     return places?.rows.map((row) => (row.kind === "waiting" ? `waits:${row.number}` : row.answer));
   };
-  expect(kinds("P-needs")).toEqual(["into:42", "change:42@3", "main"]);
-  expect(kinds("P-accept-first")).toEqual(["into:42", "waits:42", "main"]);
-  expect(kinds("P-accepted-since")).toEqual(["into:42", "change:42@4", "main"]);
+  expect(kinds("P-same-files")).toEqual(["into:42", "change:42@3", "main"]);
+  expect(kinds("P-accept-first")).toEqual(["into:42", "waits:42"]);
+  expect(kinds("P-accepted-since")).toEqual(["into:42", "change:42@4"]);
   expect(kinds("P-set-to-merge")).toEqual(["into:42", "main"]);
   const several = startAskFixtures["P-accept-first"];
   const multi = startAskRows(several.ask, [
     { ...several.changes[0]!, startPlace: "multi_repository" },
   ]);
-  expect(multi.places?.answers).toEqual(["into:42", "main"]);
+  expect(multi.places?.answers).toEqual(["into:42"]);
   expect(kinds("Q-one")).toBeUndefined();
 });
 
@@ -122,13 +122,13 @@ it("AK-PLACE-GONE: A placement on a Draft that merged or closed since zcp asked 
   expect(merged?.answers).toEqual(["main"]);
   expect(merged?.gone).toEqual([{ number: 42, merged: true }]);
   const unread = startAskRows(ask, undefined).places;
-  expect(unread?.answers).toEqual(["into:42", "change:42@3", "main"]);
+  expect(unread?.answers).toEqual(["into:42", "main"]);
   expect(unread?.gone).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/startPlaces.ts | ? { kind: "into", number: into } → ? { kind: "on", number: into }
 it("AK-PLACE-DONE: A settled placement card names the place its answer took, by the places zcp offered; breaks: a card added to #42 reads as a Draft of its own", () => {
-  const { ask } = startAskFixtures["P-needs"];
+  const { ask } = startAskFixtures["P-same-files"];
   expect(startAskAnswered(ask, "into:42")).toEqual({ kind: "into", number: 42 });
   expect(startAskAnswered(ask, "change:42@4")).toEqual({ kind: "on", number: 42 });
   expect(startAskAnswered(ask, "main")).toEqual({ kind: "main" });
