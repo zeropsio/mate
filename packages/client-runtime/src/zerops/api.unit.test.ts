@@ -243,7 +243,7 @@ it("ZV107: A login answer or read arriving after a local sign-out never signs in
   expect(client.session?.accessToken).toBe("access-next");
 });
 
-// witness: packages/client-runtime/src/zerops/api.ts | const mayHaveWritten = options.mayHaveWritten ?? mutatesProject; → const mayHaveWritten = options.mayHaveWritten ?? false;
+// witness: packages/client-runtime/src/zerops/api.ts | const mayHaveWritten = options.mayHaveWritten ?? operationKind !== "read"; → const mayHaveWritten = options.mayHaveWritten ?? false;
 it("ZV108: A lost answer to a project write is uncertain and never resent, and a write given up during a token renewal is never sent", async () => {
   const lost = zeropsPlatform(() => Promise.reject(new TypeError("connection lost")));
   expect(await failureOf(restartService(signedIn(lost.respond).door, "service-1"))).toMatchObject({
@@ -280,6 +280,29 @@ it("ZV108: A lost answer to a project write is uncertain and never resent, and a
   renewal.resolve(reply(200, { ...session, accessToken: "access-2", refreshToken: "refresh-2" }));
   await client.renewHeldSession();
   expect(writesOf(renewing.received)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/api.ts | const READ_BOUND_MS = 8_000; → const READ_BOUND_MS = 15_000;
+it("ZV-READBOUND: A read whose caller sets no bound is ended by the door's 8 s bound, its failure naming the request and the bound, and is sent once; breaks: a person waits on a stalled Zerops in silence for 15 s", async () => {
+  // The door's own bound running out, as fetch rejects it.
+  const silent = zeropsPlatform(() =>
+    Promise.reject(new DOMException("The operation timed out.", "TimeoutError")),
+  );
+  expect(await failureOf(signedIn(silent.respond).fetchProject("p1"))).toMatchObject({
+    kind: "network",
+    message: "Zerops did not answer GET /project/p1 within 8 s.",
+  });
+  expect(silent.received.map((request) => request.path)).toEqual(["/project/p1"]);
+});
+
+// witness: packages/client-runtime/src/zerops/api.ts | const mayHaveWritten = options.mayHaveWritten ?? operationKind !== "read"; → const mayHaveWritten = options.mayHaveWritten ?? mutatesProject;
+it("ZV-ACCOUNTUNCERTAIN: A lost answer to an account write (a sign-in) is uncertain, never a plain network failure, and is never resent", async () => {
+  const lost = zeropsPlatform(() => Promise.reject(new TypeError("connection lost")));
+  const client = new ZeropsApiClient({ fetch: lost.respond });
+  expect(await failureOf(client.login("a@b.c", "secret"))).toMatchObject({ kind: "uncertain" });
+  expect(lost.received.map((request) => [request.method, request.path])).toEqual([
+    ["POST", "/auth/login"],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/api.ts | !operationTokenFresh(Date.parse(held.expiresAt), ask.operationAtMs) → false

@@ -89,6 +89,20 @@ interface ZeropsLoginResponse {
 const RETRY_AFTER_CAP_MS = 10 * 60_000;
 
 /**
+ * How long Zerops has to answer a request whose caller sets no bound of its own (the pattern "a
+ * call to Zerops"): a person waits on it. A read gets the person's whole read, about 8 s, in one
+ * attempt, since this door sends nothing twice: the stream machine retries the data reads, and the
+ * person's own press retries the rest. A write gets a clear request's 10 s (the slowest measured,
+ * a mint, took 5.1 s). The person's screen says the wait is slow long before (`SLOW_AFTER_MS`).
+ */
+const READ_BOUND_MS = 8_000;
+const WRITE_BOUND_MS = 10_000;
+
+/** A lost answer to an account write (a sign-in, a second factor): it may have been taken. */
+const ACCOUNT_WRITE_UNCERTAIN =
+  "Zerops may have taken this, but its answer was lost. Try again in a moment.";
+
+/**
  * A `Retry-After` header as milliseconds from `nowMs`: delta seconds or an HTTP date; `null` when
  * absent or unreadable, never negative and never past `RETRY_AFTER_CAP_MS`.
  */
@@ -288,7 +302,7 @@ export interface RequestOptions {
   /**
    * Whether a request lost in transport may still have been carried out, so
    * its failure is `uncertain` rather than `network`. Defaults to whether it
-   * writes a project.
+   * writes at all (a project or the account).
    */
   readonly mayHaveWritten?: boolean;
   /** The answer carries no JSON (an upload's empty body): it is not read. */
@@ -808,7 +822,9 @@ export class ZeropsApiClient {
     const method = init.method ?? "GET";
     const operationKind = options.operationKind ?? (method === "GET" ? "read" : "project-write");
     const mutatesProject = operationKind === "project-write";
-    const mayHaveWritten = options.mayHaveWritten ?? mutatesProject;
+    // An account write's lost answer is as unknown as a project write's: only a read changed nothing.
+    const mayHaveWritten = options.mayHaveWritten ?? operationKind !== "read";
+    const boundMs = operationKind === "read" ? READ_BOUND_MS : WRITE_BOUND_MS;
     const generation = this.#generation;
     const authenticated = options.authenticated ?? true;
     const retryAfterRefresh = options.retryAfterRefresh ?? true;
@@ -844,7 +860,7 @@ export class ZeropsApiClient {
       sentToken = session?.accessToken;
       return this.#fetch(`${this.#baseUrl}${PUBLIC_API_PREFIX}${path}`, {
         ...init,
-        signal: init.signal ?? AbortSignal.timeout(15_000),
+        signal: init.signal ?? AbortSignal.timeout(boundMs),
         headers: {
           Accept: "application/json",
           ...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -874,8 +890,16 @@ export class ZeropsApiClient {
       if (cause instanceof ZeropsApiError || refusedBeforeSending) throw cause;
       if (mayHaveWritten)
         throw new ZeropsApiError(
-          "Zerops may have accepted this operation, but its response was lost. Check the project and its services before starting another operation.",
+          mutatesProject
+            ? "Zerops may have accepted this operation, but its response was lost. Check the project and its services before starting another operation."
+            : ACCOUNT_WRITE_UNCERTAIN,
           "uncertain",
+        );
+      // The door's own bound ran out: the failure names the request and the bound.
+      if (cause instanceof DOMException && cause.name === "TimeoutError" && init.signal == null)
+        throw new ZeropsApiError(
+          `Zerops did not answer ${method} ${path} within ${boundMs / 1000} s.`,
+          "network",
         );
       throw new ZeropsApiError(
         cause instanceof Error
