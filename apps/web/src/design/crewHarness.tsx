@@ -1760,7 +1760,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
     asks: crewAsking(snapshot.attention, snapshot.crewmates),
   });
   const line = crewTabLine({
-    mode: "shown",
+    mode: crew.made === undefined ? "shown" : "new",
     seats,
     atWork,
     upNext: snapshot.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
@@ -1813,8 +1813,11 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
           onRemove: noop,
           onKeep: noop,
           onCreate: noop,
+          creating: crew.made === "creating",
           onCancel: noop,
-          asksFirst: null,
+          asksFirst: seats.some((seat) => seat.kind === "lead")
+            ? { on: true, onChange: noop }
+            : null,
         }}
       />
     </div>

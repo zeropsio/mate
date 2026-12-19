@@ -164,7 +164,8 @@ export function CrewmatePage(props: CrewmatePageProps) {
               </Menu>
             )}
           </div>
-          <div className="-ms-1.5 flex min-w-0 items-center gap-1">
+          {/* The pickers wrap rather than cut what they say: a model's name runs long. */}
+          <div className="-ms-1.5 flex min-w-0 flex-wrap items-center gap-1">
             <CrewmateRunsOn
               catalog={props.catalog}
               {...(props.modelListPanel ? { modelListPanel: props.modelListPanel } : {})}
@@ -387,14 +388,14 @@ function NameField({
   if (fresh) {
     return (
       <Text className="min-w-0" render={<h2 />} variant="title">
-        {/* Someone new's name is what it waits on: the field stands at a name's room, not its words'. */}
+        {/* Someone new's name is what it waits on: a field at a name's room, not its words'. */}
         <Input
           aria-label={CREWMATE_WORDS.name}
           autoFocus
           className="w-65 max-w-full"
           onChange={(event) => onName(event.target.value)}
           placeholder={CREWMATE_WORDS.name}
-          size="inline"
+          size="title"
           value={name}
         />
       </Text>

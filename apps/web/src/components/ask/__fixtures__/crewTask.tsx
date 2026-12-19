@@ -317,6 +317,7 @@ function usePlayedCard(
 
 const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
   busy: false,
+  creating: false,
   give: {
     tasks: [],
     giving: false,

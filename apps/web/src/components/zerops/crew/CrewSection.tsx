@@ -16,9 +16,9 @@
  * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
  */
 import type {
+  CrewMissingSeat,
   CrewTabLine,
   CrewTabNeed,
-  CrewMissingSeat,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { CrewLineUpModel, CrewSeatOpen } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { upNextWork } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -111,6 +111,8 @@ export interface CrewCardPresses {
   readonly onKeep: () => void;
   /** Creates the new crew under the name its field holds. */
   readonly onCreate: (name: string) => void;
+  /** Create crew was pressed and the crew does not stand yet: its press says so. */
+  readonly creating: boolean;
   readonly onCancel: () => void;
   /**
    * The crew's *Lead asks before building* (its home's `leadAsksFirst`), on its line while it is
@@ -164,7 +166,22 @@ export function CrewSection({
       >
         <div className="flex h-7 min-w-0 items-center gap-2">
           {named ? (
-            <CrewNameField name={name} onName={onName} />
+            <>
+              <CrewNameField name={name} onName={onName} />
+              {/* Its presses end the name's row, so neither row holds a hole. */}
+              {lock !== null ? null : line.kind === "edit" ? (
+                <Button className="shrink-0" onClick={presses.onDone} size="sm">
+                  {WORK_ENDED_WORD}
+                </Button>
+              ) : line.kind === "create" ? (
+                <CreatePresses
+                  missing={line.missing}
+                  name={name}
+                  placesUnread={line.placesUnread}
+                  presses={presses}
+                />
+              ) : null}
+            </>
           ) : (
             <span className="min-w-0 flex-1 truncate font-semibold text-foreground text-typed">
               {name}
@@ -186,11 +203,7 @@ export function CrewSection({
           )}
         </div>
         <div className="mt-1.5 flex min-h-7 min-w-0 items-center gap-2" data-crew-line={line.kind}>
-          {lock === null ? (
-            <Line line={line} name={name} presses={presses} />
-          ) : (
-            <LockLine lock={lock} />
-          )}
+          {lock === null ? <Line line={line} presses={presses} /> : <LockLine lock={lock} />}
         </div>
         <CrewLineUp
           className="mt-4"
@@ -258,7 +271,7 @@ function CrewNameField({
     if (value.trim() !== "" && value.trim() !== name) onName(value.trim());
   };
   return (
-    <span className="-my-px -ms-3 flex w-70 max-w-full min-w-0">
+    <span className="-my-px -ms-3 flex min-w-0 flex-1">
       <Input
         aria-label={CREW_WORDS.nameField}
         // A crew just added has no name yet: its field takes the caret.
@@ -279,11 +292,9 @@ function CrewNameField({
 
 function Line({
   line,
-  name,
   presses,
 }: {
   readonly line: CrewTabLine;
-  readonly name: string;
   readonly presses: CrewCardPresses;
 }) {
   const { busy } = presses;
@@ -401,15 +412,10 @@ function Line({
         </>
       );
     }
+    // Its presses stand on the name's row (`CreatePresses`): its line holds what the crew does.
     case "edit":
-      return (
-        <>
-          <AsksFirstSwitch presses={presses} />
-          <Button className="ms-auto" onClick={presses.onDone} size="sm">
-            {WORK_ENDED_WORD}
-          </Button>
-        </>
-      );
+    case "create":
+      return <AsksFirstSwitch presses={presses} />;
     case "remove":
       return (
         <>
@@ -425,19 +431,14 @@ function Line({
           </Button>
         </>
       );
-    case "create":
-      return (
-        <CreateLine
-          missing={line.missing}
-          name={name}
-          placesUnread={line.placesUnread}
-          presses={presses}
-        />
-      );
   }
 }
 
-function CreateLine({
+/**
+ * A crew edited or made: its presses at the end of its name's row, Done for one that stands,
+ * Create crew and Cancel for a new one; nothing for any other line.
+ */
+function CreatePresses({
   missing,
   name,
   placesUnread,
@@ -449,57 +450,76 @@ function CreateLine({
   readonly presses: CrewCardPresses;
 }) {
   const live = missing.length === 0;
+  const { creating } = presses;
   const create = (
     <Button
-      disabled={!live || placesUnread || presses.busy}
+      aria-busy={creating}
+      disabled={!live || placesUnread || presses.busy || creating}
       onClick={() => presses.onCreate(name)}
       size="sm"
     >
-      {CREW_WORDS.create}
+      {creating ? (
+        <>
+          <Spinner aria-hidden="true" role="presentation" />
+          {CREW_WORDS.creating}
+        </>
+      ) : (
+        CREW_WORDS.create
+      )}
     </Button>
   );
   return (
-    <>
-      <AsksFirstSwitch presses={presses} />
-      <span className="ms-auto flex items-center gap-2">
-        {live ? (
-          <Tooltip>
-            <TooltipTrigger render={create} />
-            <TooltipPopup>{CREW_WORDS.createTip}</TooltipPopup>
-          </Tooltip>
-        ) : (
-          <Off tip={crewCreateOff(missing)}>{create}</Off>
-        )}
-        <Button disabled={presses.busy} onClick={presses.onCancel} size="sm" variant="ghost">
-          {CREW_WORDS.cancel}
-        </Button>
-      </span>
-    </>
+    <span className="flex shrink-0 items-center gap-2">
+      {!live ? (
+        <Off tip={crewCreateOff(missing)}>{create}</Off>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={create} />
+          <TooltipPopup>{CREW_WORDS.createTip}</TooltipPopup>
+        </Tooltip>
+      )}
+      <Button
+        className="-me-2.5"
+        disabled={presses.busy || creating}
+        onClick={presses.onCancel}
+        size="sm"
+        variant="ghost"
+      >
+        {CREW_WORDS.cancel}
+      </Button>
+    </span>
   );
 }
 
-/** The crew's *Lead asks before building*, at its line's start; nothing for a crew nobody leads. */
+/**
+ * The crew's *Lead asks before building*, at its line's start; off for a crew nobody leads, where
+ * it keeps its place and says why.
+ */
 function AsksFirstSwitch({ presses }: { readonly presses: CrewCardPresses }) {
   const { asksFirst } = presses;
-  if (asksFirst === null) return null;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <label
-            className="inline-flex min-w-0 cursor-pointer items-center gap-2 text-line text-foreground"
+            className={cn(
+              "inline-flex min-w-0 items-center gap-2 text-line",
+              asksFirst === null ? "text-muted-foreground" : "cursor-pointer text-foreground",
+            )}
             data-crew-asks-first=""
           />
         }
       >
         <Switch
-          checked={asksFirst.on}
-          disabled={presses.busy}
-          onCheckedChange={asksFirst.onChange}
+          checked={asksFirst?.on ?? false}
+          disabled={asksFirst === null || presses.busy}
+          onCheckedChange={asksFirst?.onChange ?? (() => {})}
         />
         <span className="min-w-0 truncate">{CREW_WORDS.asksFirst}</span>
       </TooltipTrigger>
-      <TooltipPopup>{CREW_WORDS.asksFirstTip}</TooltipPopup>
+      <TooltipPopup>
+        {asksFirst === null ? CREW_WORDS.asksFirstOff : CREW_WORDS.asksFirstTip}
+      </TooltipPopup>
     </Tooltip>
   );
 }

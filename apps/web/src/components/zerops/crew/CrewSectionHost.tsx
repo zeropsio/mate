@@ -225,6 +225,7 @@ export function CrewSectionHost({
   const run = snapshot?.run ?? null;
   const runTask = useCrewRunTask(environmentId, run);
   const [failure, setFailure] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (inView) card.current?.scrollIntoView({ block: "nearest" });
@@ -378,6 +379,8 @@ export function CrewSectionHost({
     // Its press holds until the places are read (`placesUnread`).
     if (places === null) return;
     setFailure(null);
+    // Said on its press from now until the crew stands and its card sets up; a refusal frees it.
+    setCreating(true);
     const placed = withBuildersPlaced(
       { ...definition, name: name.trim() === "" ? crewNameFor(otherNames) : name.trim() },
       places,
@@ -388,11 +391,13 @@ export function CrewSectionHost({
         placed,
         files.files.map((file) => file.path),
       );
-      if (saved) await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
+      if (!saved || (await commands.send({ _tag: "apply" }, CREW_ORIGIN.run)) === null)
+        setCreating(false);
       return;
     }
     const made = await commands.createCrew(files, CREW_ORIGIN.run);
-    if (made !== null) held.onCreated(made);
+    if (made === null) return setCreating(false);
+    held.onCreated(made);
   };
 
   /**
@@ -784,6 +789,7 @@ export function CrewSectionHost({
           onRemove: () => void removeCrew(),
           onKeep: () => onMode("shown"),
           onCreate: (name) => void create(name),
+          creating,
           onCancel: () => void cancel(),
           asksFirst: hasLead
             ? {

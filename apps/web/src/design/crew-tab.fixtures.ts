@@ -133,6 +133,8 @@ const homeOf = (crewId: string, name: string, seats: ReadonlyArray<Seat>): CrewD
 export interface TabCrew {
   readonly snapshot: CrewSnapshot;
   readonly home: CrewDefinition;
+  /** Its card as a new crew, before Create crew or pressed (`creating`); absent: it stands. */
+  readonly made?: "new" | "creating";
 }
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -440,6 +442,14 @@ export const STATE_SHEET: ReadonlyArray<{ readonly caption: string; readonly cre
         },
       },
     ),
+  },
+  {
+    caption: "A new crew with nobody leading: its name's row ends in its presses",
+    crew: { ...crewOf("fresh", "", [builds(THEO)]), made: "new" },
+  },
+  {
+    caption: "A new crew pressed: Creating… until it sets up",
+    crew: { ...crewOf("fresh", "Signup crew", [lead(INES), builds(THEO)]), made: "creating" },
   },
   {
     caption: "A crew's name longer than its line",

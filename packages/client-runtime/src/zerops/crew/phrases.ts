@@ -1119,6 +1119,10 @@ export const CREW_WORDS = {
   youTip: "With nobody in Reviews, a finished piece comes to you",
   create: "Create crew",
   createTip: "Makes a working copy for each builder. About a minute.",
+  /** Create crew's working word, from the press until the crew stands and sets up. */
+  creating: "Creating…",
+  /** Lead asks before building, off: nobody leads to ask. */
+  asksFirstOff: "Add a lead first",
   /** A new crew's Cancel: nothing of it was written. */
   cancel: "Cancel",
   /** A free crew's one press, where its task will stand: it opens the Board's tasks. */
