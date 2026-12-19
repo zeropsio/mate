@@ -17,11 +17,9 @@ import * as Schema from "effect/Schema";
 import type { EnvironmentRpcInput } from "../../../rpc/client.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import {
-  EnvironmentNotRegisteredError,
-  type EnvironmentRegistry,
-} from "../../../connection/registry.ts";
-import { EnvironmentRpcUnavailableError, request } from "../../../rpc/client.ts";
+import type { EnvironmentRegistry } from "../../../connection/registry.ts";
+import { request } from "../../../rpc/client.ts";
+import { neverLeft } from "../../../rpc/link.ts";
 import {
   MATE_ACTIONS,
   type MateAction,
@@ -38,8 +36,6 @@ export class MateActionUnavailable extends Schema.TaggedError<MateActionUnavaila
   "MateActionUnavailable",
   { message: Schema.String },
 ) {}
-const isUnavailable = Schema.is(EnvironmentRpcUnavailableError);
-const isUnregistered = Schema.is(EnvironmentNotRegisteredError);
 const isCrewCommandError = Schema.is(CrewCommandError);
 const isLoginError = Schema.is(ZeropsAgentLoginError);
 const isTerminalError = Schema.is(TerminalError);
@@ -169,10 +165,7 @@ export function makeMateActions(options: {
         );
       if (Exit.isFailure(answer)) {
         const sourceError = Cause.findErrorOption(answer.cause);
-        if (
-          Option.isSome(sourceError) &&
-          (isUnavailable(sourceError.value) || isUnregistered(sourceError.value))
-        ) {
+        if (Option.isSome(sourceError) && neverLeft(sourceError.value)) {
           options.store.dispatch({
             kind: "operation-unsent",
             requestId,

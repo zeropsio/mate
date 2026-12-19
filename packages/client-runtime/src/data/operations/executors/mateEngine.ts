@@ -46,6 +46,7 @@ import {
   request,
   type EnvironmentRpcFailure,
 } from "../../../rpc/client.ts";
+import { neverLeft } from "../../../rpc/link.ts";
 import type { OperationIntent } from "../../model.ts";
 import { readsOfState, type AccountStore } from "../../store.ts";
 import {
@@ -310,8 +311,6 @@ export function makeEngineCallWire(
   };
 }
 
-const isUnavailable = Schema.is(EnvironmentRpcUnavailableError);
-const isUnregistered = Schema.is(EnvironmentNotRegisteredError);
 const isWireError = Schema.is(EngineWireError);
 const isUnauthorized = Schema.is(EnvironmentAuthorizationError);
 const messageOf = (error: unknown) => failureWords(error, String(error));
@@ -469,10 +468,7 @@ export function makeMateEngineOperations(options: {
       // The Mate refused the caller before the engine saw the call: a refusal, never a doubt.
       if (Option.isSome(error) && isUnauthorized(error.value))
         return yield* refuse(requestId, error.value.message, "authorization");
-      if (
-        Option.isSome(error) &&
-        (isUnavailable(error.value) || isUnregistered(error.value) || isWireError(error.value))
-      ) {
+      if (Option.isSome(error) && (neverLeft(error.value) || isWireError(error.value))) {
         const message = messageOf(error.value);
         store.dispatch({ kind: "operation-unsent", requestId, reason: message });
         return yield* Effect.fail(new EngineOperationFailed({ outcome: "unsent", message }));

@@ -5,6 +5,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Deferred from "effect/Deferred";
 import { AtomRegistry } from "effect/reactivity";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { EnvironmentId, WS_METHODS, ZeropsMateUpdateError } from "@t3tools/contracts";
 import { PrimaryConnectionTarget } from "../../connection/model.ts";
@@ -101,7 +102,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateUpdate.ts | Effect.timeoutOption(waitMs) → Effect.timeout(waitMs)
+// witness: packages/client-runtime/src/data/adapters/mateUpdate.ts | Effect.timeoutOption(options.connectWaitMs ?? MATE_UPDATE_CONNECT_WAIT_MS), → Effect.timeout(options.connectWaitMs ?? MATE_UPDATE_CONNECT_WAIT_MS),
 it.effect(
   "AD32: An update its Mate never received says it was not sent, and Update sends it again",
   () =>
@@ -125,8 +126,11 @@ it.effect(
         session: link,
       } as unknown as EnvironmentSupervisor["Service"]);
       const registry = {
+        entries: yield* SubscriptionRef.make(new Map([[env, {}]])),
         run: <A, E, R>(_: EnvironmentId, effect: Effect.Effect<A, E, R>) =>
           Effect.provideService(effect, EnvironmentSupervisor, supervisor),
+        followStream: <A, E, R>(_: EnvironmentId, stream: Stream.Stream<A, E, R>) =>
+          Stream.provideService(stream, EnvironmentSupervisor, supervisor),
       } as unknown as EnvironmentRegistry["Service"];
       const up = Option.some({ client, closed: Effect.never } as unknown as RpcSession.RpcSession);
       const clock = yield* Clock.Clock;

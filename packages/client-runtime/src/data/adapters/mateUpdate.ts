@@ -10,13 +10,10 @@ import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
-import { EnvironmentSupervisor } from "../../connection/supervisor.ts";
 import { request } from "../../rpc/client.ts";
+import { linkUp } from "../../rpc/link.ts";
 import { updateAvailabilityScope, updateRequestScope } from "../families/mateUpdate.ts";
 import { streamOf, type Row } from "../reducer.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
@@ -45,18 +42,6 @@ const isUpdateError = Schema.is(ZeropsMateUpdateError);
  */
 const MATE_UPDATE_CONNECT_WAIT_MS = 30_000;
 
-/** Waits, bounded, until the held Mate's link is up; a press made outside its view finds it down. */
-const linkUp = (waitMs: number) =>
-  Effect.gen(function* () {
-    const supervisor = yield* EnvironmentSupervisor;
-    yield* SubscriptionRef.changes(supervisor.session).pipe(
-      Stream.filter(Option.isSome),
-      Stream.take(1),
-      Stream.runDrain,
-      Effect.timeoutOption(waitMs),
-    );
-  });
-
 export const makeMateUpdateWire = (
   registry: EnvironmentRegistry["Service"],
   options: { readonly connectWaitMs?: number } = {},
@@ -68,15 +53,19 @@ export const makeMateUpdateWire = (
     requestId: string,
     targets?: ReadonlyArray<ZeropsMateUpdateTarget>,
   ) =>
-    registry.run(
-      environmentId,
-      linkUp(options.connectWaitMs ?? MATE_UPDATE_CONNECT_WAIT_MS).pipe(
-        Effect.andThen(
-          request(WS_METHODS.zeropsMateUpdate, {
-            request: requestId,
-            ...(targets === undefined ? {} : { targets }),
-          }).pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs)),
-        ),
+    // Waits, bounded, until the held Mate's link is up; a press made outside its view finds it down.
+    linkUp(registry, environmentId).pipe(
+      Effect.timeoutOption(options.connectWaitMs ?? MATE_UPDATE_CONNECT_WAIT_MS),
+      Effect.andThen(
+        registry
+          .run(
+            environmentId,
+            request(WS_METHODS.zeropsMateUpdate, {
+              request: requestId,
+              ...(targets === undefined ? {} : { targets }),
+            }),
+          )
+          .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs)),
       ),
     ),
   check: (environmentId: EnvironmentId) =>
