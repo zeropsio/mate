@@ -1174,7 +1174,9 @@ function cardSays(
 
 /**
  * The stop's press in its seat (`ChangeCardModel.seat`) where nothing of the reader's stands there:
- * a Draft's Accept, or an accepted change's Merge, dimmed; Merge running in place once pressed.
+ * a Draft's Accept, or a checked change's Merge, dimmed; Merge running in place once pressed.
+ * While its Preview builds the seat holds no Merge: its build's line stands there alone, as its
+ * sheet draws Merge as a step still to come, never a dead press.
  */
 function stopSeat(
   process: WorkProcess,
@@ -1183,8 +1185,7 @@ function stopSeat(
 ): ChangeCardModel["seat"] {
   if (process.at === "checked" && process.merging === true)
     return { label: CHANGE_CARD_WORDS.merge, pending: true };
-  if (process.at !== "draft" && process.at !== "checking" && process.at !== "checked")
-    return undefined;
+  if (process.at !== "draft" && process.at !== "checked") return undefined;
   if (presses.some(({ look }) => look !== "quiet")) return undefined;
   if (at > 1) return undefined;
   return { label: at === 0 ? CHANGE_CARD_WORDS.accept : CHANGE_CARD_WORDS.merge, pending: false };
