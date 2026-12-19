@@ -321,7 +321,7 @@ it("CD122: A crewmate's request to show its copy on dev that ends without its cl
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts |     const words = brokeOffReason(ending.detail).trim(); →     const words = "";
-it("CD-REFUSED: A piece whose agent refused its turn twice stops with the agent's own reason, read as refused only while its crewmate still runs on the model that refused; breaks: the person reads 'its turn broke off twice' and asks it to try again on a model that refuses every turn", () => {
+it("CD-REFUSED: A piece whose agent refused its turn twice stops with the agent's own reason, read as refused; breaks: the person reads 'its turn broke off twice' and asks it to try again on a model that refuses every turn", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend", { model: "free" })));
   newTask(w, "backend", "Paginate");
@@ -337,12 +337,29 @@ it("CD-REFUSED: A piece whose agent refused its turn twice stops with the agent'
     const row = crewSnapshotOf(w.state, VIEW).attention.find((it) => it.handle === "backend");
     return [row?.text, row?.agentRefused];
   };
-  const before = [requeued, w.task(1).state, ...need()];
-  w.apply(home(writer("backend", { model: "paid" })));
-  expect([before, need()]).toEqual([
-    ["queued", "parked", "Free usage limit reached.", true],
-    ["Free usage limit reached.", undefined],
+  expect([requeued, w.task(1).state, ...need()]).toEqual([
+    "queued",
+    "parked",
+    "Free usage limit reached.",
+    true,
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | const refusedThere = was.login === on.login && was.model === on.model; → const refusedThere = was.login === on.login && was.model !== on.model;
+it("CD-REFUSEDMOVE: A piece its agent refused goes again at once when the person moves its crewmate to another model, with no row left to press; breaks: after Change model the card keeps the stale refusal and asks the person to try again by hand", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend", { model: "free" })));
+  newTask(w, "backend", "Paginate");
+  const refused = { kind: "failed", reason: "Free usage limit reached.", next: null } as const;
+  for (let turn = 0; turn < 2; turn += 1) {
+    w.start("backend");
+    w.end("backend", refused);
+    w.checkpoint("backend");
+  }
+  const parked = w.task(1).state;
+  w.apply(home(writer("backend", { model: "paid" })));
+  const rows = crewSnapshotOf(w.state, VIEW).attention.filter((it) => it.handle === "backend");
+  expect([parked, w.task(1).state, rows.length]).toEqual(["parked", "queued", 0]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | end.reason === AGENT_STOPPED_ITSELF && event.detail === undefined → end.reason === AGENT_STOPPED_ITSELF && event.detail === "provider-error"

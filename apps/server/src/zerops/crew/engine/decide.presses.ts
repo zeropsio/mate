@@ -18,6 +18,7 @@ import { implicitTaskTitle, routeCrewMessage } from "../crewRouting.ts";
 import { answerCard, fixCard, goalCard, resolveCard, type SentCard } from "./cards.ts";
 import { type CrewEffectPayload, type HostRead, taskAssignment, type TaskSeen } from "./command.ts";
 import {
+  copyBusy,
   copyWriting,
   isDeliveryRow,
   isFree,
@@ -197,7 +198,9 @@ export const pressed = (
         throw new Rejected("invalid-definition", "the crew home is unreadable");
       const start = press.start;
       if (start === undefined) {
+        const before = b.state.members;
         applyHome(b, home, "nextTurn", hosts);
+        retryRefused(b, before, as);
         return holdWhileStarting(b, press.from);
       }
       if (b.state.applied !== null) throw wrongState("the crew has already been set up");
@@ -234,10 +237,13 @@ export const pressed = (
       return holdWhileStarting(b, press.from);
     }
     case "briefSave":
-    case "jobSave":
+    case "jobSave": {
       if (home === undefined)
         throw new Rejected("invalid-definition", "the crew home is unreadable");
-      return saveHome(b, home, press.apply);
+      const before = b.state.members;
+      saveHome(b, home, press.apply);
+      return retryRefused(b, before, as);
+    }
     case "start":
       // A start given again: the turn it missed is behind it, whether it waits or starts.
       if (b.state.missedTurn !== null) b.emit({ _tag: "TurnMissed", missed: null });
@@ -619,6 +625,33 @@ const tell = (
       }
       return;
     }
+  }
+};
+
+/**
+ * A piece its crewmate's agent refused waits for another agent or model (its row's Change model):
+ * a save that moves its crewmate off the one that refused it is the person's answer, so the piece
+ * goes again at once, as their Ask it to try again would, while its run is on (or it is no run's)
+ * and its copy is free. One press, one outcome: no stale refusal is left to retry by hand.
+ */
+const retryRefused = (
+  b: Builder,
+  before: Readonly<Record<string, MemberRecord>>,
+  as: Principal,
+): void => {
+  const run = runOn(b.state);
+  for (const task of Object.values(b.state.tasks)) {
+    const on = task.wait?.refusedOn;
+    const was = before[task.owner];
+    const now = b.state.members[task.owner];
+    if (task.state !== "parked" || on === undefined || was === undefined || now === undefined)
+      continue;
+    const refusedThere = was.login === on.login && was.model === on.model;
+    const moved = now.login !== on.login || now.model !== on.model;
+    const live = task.runId === null || task.runId === run?.id;
+    if (!refusedThere || !moved || !live || copyBusy(b.state, now.handle)) continue;
+    if (step(b, task, { type: "retry" }, { wait: null, started: false }) === undefined) continue;
+    pump(b, now.handle, { taskId: task.id, principal: as });
   }
 };
 
