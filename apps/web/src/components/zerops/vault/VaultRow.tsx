@@ -14,7 +14,7 @@ import type {
   VaultView,
   VaultWrite,
 } from "@t3tools/client-runtime/data";
-import { vaultRemovalBreaks } from "@t3tools/client-runtime/data";
+import { vaultRemoval } from "@t3tools/client-runtime/data";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   ChevronDownIcon,
@@ -342,8 +342,9 @@ function RowBody(props: VaultRowProps) {
     ? draft !== "" && draft !== revealed
     : draft !== (value.value ?? "");
   const restarts = value.readers.filter((reader) => reader.state === "restart");
-  // The apps a removal leaves on the literal `${KEY}`: its confirm says so, and none restarts.
-  const breaks = guard ? vaultRemovalBreaks(props.view, scope.ref, value.id) : [];
+  // How each reader starts after a removal: its confirm says so; none left on `${KEY}` restarts.
+  const removal = guard ? vaultRemoval(props.view, scope.ref, value.id) : null;
+  const breaks = removal?.literal ?? [];
   const { copyToClipboard, isCopied } = useCopyToClipboard();
 
   // A value not set yet whose name says secret is saved hidden.
@@ -539,10 +540,11 @@ function RowBody(props: VaultRowProps) {
         >
           <p className="m-0">
             <VaultWords
-              parts={removeGuardWords(
-                value.key,
-                value.readers.map((reader) => reader.hostname),
-              )}
+              parts={removeGuardWords(value.key, {
+                literal: breaks.map((service) => service.hostname),
+                absent: (removal?.absent ?? []).map((service) => service.hostname),
+                shared: (removal?.shared ?? []).map((service) => service.hostname),
+              })}
             />
           </p>
           {breaks.length === 0 ? null : (

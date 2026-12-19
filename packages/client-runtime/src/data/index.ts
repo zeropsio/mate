@@ -240,8 +240,9 @@ export {
   vaultChangesSince,
   vaultImpact,
   vaultNote,
-  vaultRemovalBreaks,
+  vaultRemoval,
   vaultRestarts,
+  type VaultRemoval,
 } from "./projections/vaultChanges.ts";
 export { agentContext, fitContextLine } from "./projections/agentContext.ts";
 export type { ZeropsServiceDeployedVersion } from "../zerops/serviceVersion.ts";

@@ -317,27 +317,60 @@ export function reviewLine(
   };
 }
 
-/** The guard a removal shows while services read the value. */
+/**
+ * The guard a removal shows while services read the value, a sentence for each way they would
+ * start after it: on the literal `${KEY}`, without it, or on Shared's value of that key.
+ */
 export function removeGuardWords(
   key: string,
-  hostnames: ReadonlyArray<string>,
+  removal: {
+    readonly literal: ReadonlyArray<string>;
+    readonly absent: ReadonlyArray<string>;
+    readonly shared: ReadonlyArray<string>;
+  },
 ): ReadonlyArray<VaultWordPart> {
-  const many = hostnames.length > 1;
+  const sentence = (
+    hosts: ReadonlyArray<string>,
+    verb: readonly [string, string],
+    after: readonly [string, string],
+    tail: ReadonlyArray<VaultWordPart>,
+  ): ReadonlyArray<VaultWordPart> => {
+    if (hosts.length === 0) return [];
+    const many = hosts.length > 1 ? 1 : 0;
+    return [
+      ...hosts.flatMap((host, index) => {
+        const joiner = index === 0 ? [] : index === hosts.length - 1 ? [t(" and ")] : [t(", ")];
+        return [...joiner, strong(host)];
+      }),
+      t(` ${verb[many]} `),
+      code(key),
+      t(`. ${after[many]}`),
+      ...tail,
+    ];
+  };
+  const restart = ["After its next restart it", "After their next restart they"] as const;
   return [
-    ...hostnames.flatMap((host, index) => {
-      const joiner = index === 0 ? [] : index === hostnames.length - 1 ? [t(" and ")] : [t(", ")];
-      return [...joiner, strong(host)];
-    }),
-    t(many ? " read " : " reads "),
-    code(key),
-    t(
-      many
-        ? ". After their next restart they'd get the literal text "
-        : ". After its next restart it'd get the literal text ",
+    sentence(
+      removal.literal,
+      ["reads", "read"],
+      [`${restart[0]}'d get the literal text `, `${restart[1]}'d get the literal text `],
+      [code(ref(key)), t(".")],
     ),
-    code(ref(key)),
-    t("."),
-  ];
+    sentence(
+      removal.absent,
+      ["gets", "get"],
+      [`${restart[0]} won't have it.`, `${restart[1]} won't have it.`],
+      [],
+    ),
+    sentence(
+      removal.shared,
+      ["gets", "get"],
+      [`${restart[0]} gets Shared's `, `${restart[1]} get Shared's `],
+      [code(key), t(".")],
+    ),
+  ]
+    .filter((part) => part.length > 0)
+    .flatMap((part, index) => (index === 0 ? part : [t(" "), ...part]));
 }
 
 /**

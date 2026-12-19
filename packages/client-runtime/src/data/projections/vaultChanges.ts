@@ -170,20 +170,28 @@ function readersToRestart(
 const serviceRef = (serviceId: string): VaultScopeRef => ({ kind: "service", serviceId });
 
 /**
- * The runtimes a removal leaves starting on the literal `${KEY}`: those that reference the value
- * through an entry, while nothing of that key takes its place. What its confirm warns of.
+ * What a removal leaves each reader starting on, what its confirm warns of: `literal`, the text
+ * `${KEY}` — they reference the value through an entry; `absent`, nothing — they have it by its
+ * name alone; `shared`, Shared's value of that key — a service's own value gives way to it.
  */
-export function vaultRemovalBreaks(
-  view: VaultView,
-  ref: VaultScopeRef,
-  valueId: string,
-): ReadonlyArray<ServiceName> {
+export interface VaultRemoval {
+  readonly literal: ReadonlyArray<ServiceName>;
+  readonly absent: ReadonlyArray<ServiceName>;
+  readonly shared: ReadonlyArray<ServiceName>;
+}
+
+export function vaultRemoval(view: VaultView, ref: VaultScopeRef, valueId: string): VaultRemoval {
   const held = scopeIn(view, ref)?.values.find((each) => each.id === valueId);
-  if (held === undefined) return [];
+  if (held === undefined) return { literal: [], absent: [], shared: [] };
   const fallsBack =
     ref.kind === "service" &&
     (scopeIn(view, { kind: "shared" })?.values.some((each) => each.key === held.key) ?? false);
-  return fallsBack ? [] : servicesOf(held.readers.filter((reader) => throughEntry(view, reader)));
+  if (fallsBack) return { literal: [], absent: [], shared: servicesOf(held.readers) };
+  return {
+    literal: servicesOf(held.readers.filter((reader) => throughEntry(view, reader))),
+    absent: servicesOf(held.readers.filter((reader) => !throughEntry(view, reader))),
+    shared: [],
+  };
 }
 
 /**

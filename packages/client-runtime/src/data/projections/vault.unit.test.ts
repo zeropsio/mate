@@ -9,7 +9,13 @@ import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import { vault } from "./vault.ts";
-import { vaultChangesSince, vaultImpact, vaultNote, vaultRestarts } from "./vaultChanges.ts";
+import {
+  vaultChangesSince,
+  vaultImpact,
+  vaultNote,
+  vaultRemoval,
+  vaultRestarts,
+} from "./vaultChanges.ts";
 import type { VaultView } from "./vaultModel.ts";
 
 const PROJECT = "p1";
@@ -335,6 +341,23 @@ it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config referenc
     ],
     notRunning: [],
     deploying: [],
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | literal: servicesOf(held.readers.filter((reader) => throughEntry(view, reader))), → literal: servicesOf(held.readers),
+it("PJ-REMOVALSTARTS: Removing a Shared value leaves an app whose deploy config references it on the literal text and an app that only has it by its name without it, never both on the literal text", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...SERVICE_ROWS,
+      entry("s-app", "FLAG", "${OLD_FLAG}"),
+    ]),
+  );
+  expect(vaultRemoval(view, { kind: "shared" }, valueOf(view, "shared", "OLD_FLAG").id)).toEqual({
+    literal: [{ serviceId: "s-app", hostname: "appdev" }],
+    absent: [{ serviceId: "s-stage", hostname: "appstage" }],
+    shared: [],
   });
 });
 
