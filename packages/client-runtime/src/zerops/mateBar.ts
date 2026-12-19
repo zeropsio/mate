@@ -116,8 +116,17 @@ export interface MateBarBuilderPiece {
 /** A place of a project the person may stand on, or none of the three. */
 export type BarHere = "mate" | "board" | "project" | null;
 
-/** How the head's Release button looks: at rest, a release to make, on its way, just live, failed. */
-export type ReleaseButtonLook = "rest" | "offered" | "releasing" | "released" | "failed";
+/**
+ * How the head's Release button looks: at rest, a release to make, on its way, just live, nothing
+ * merged that Production lacks (`current`), failed.
+ */
+export type ReleaseButtonLook =
+  | "rest"
+  | "offered"
+  | "releasing"
+  | "released"
+  | "current"
+  | "failed";
 
 /**
  * What the Release button opens: the release's card under it (with a `tag`, that release's own),
@@ -138,17 +147,16 @@ export interface MateBarRelease {
 
 /**
  * The Release button for one state of the Merged gate, `view` as the gate draws it now; `null`
- * while HQ has said nothing of the application's releases. On a Mate's bar (`mate`, its project
- * id) a landed release is the Mate's news only where it carries a change of that Mate's; the
- * project's bar with no Mate (`null`) says the application's. A release that failed opens the one
- * that waits now where the reader may make it, else the failed one; a roll back on its way opens
- * its own sheet (`rollsBackTo`).
+ * while HQ has said nothing of the application's releases. It is the application's release on
+ * every bar, a Mate's conversation's included. With nothing merged that Production lacks it says
+ * so: just live for a day, opening that release's card, then current, opening what Production
+ * runs. A release that failed opens the one that waits now where the reader may make it, else the
+ * failed one; a roll back on its way opens its own sheet (`rollsBackTo`).
  */
 export function mateBarRelease(
   gate: MergedGateState,
   view: Pick<MergedGateView, "head" | "tone"> | null,
   rollsBackTo: string | undefined,
-  mate: string | null,
 ): MateBarRelease | null {
   if (view === null) return null;
   const said = view.head;
@@ -167,11 +175,12 @@ export function mateBarRelease(
         opens: gate.next === null ? { kind: "card", tag: gate.version } : { kind: "card" },
       };
     case "released":
-      // Just live for a day (the gate's own clock), and on a Mate's bar its own change among it;
-      // otherwise nothing new to release.
-      return view.tone === "ok" && (mate === null || gate.mates.includes(mate))
+      // Just live for a day (the gate's own clock); after it, what Production runs.
+      return view.tone === "ok"
         ? { look: "released", said, opens: { kind: "card", tag: gate.version } }
-        : { look: "rest", said, opens: { kind: "card" } };
+        : { look: "current", said, opens: { kind: "card" } };
+    case "nothing":
+      return { look: "current", said, opens: { kind: "card" } };
     case "ready":
     case "unknown":
       return { look: "offered", said, opens: { kind: "card" } };
@@ -763,6 +772,7 @@ export const MATE_BAR_WORDS = {
     offered: "Release",
     releasing: "Releasing…",
     released: "Released",
+    current: "Released",
     failed: "Release failed",
   },
   workspace: (mateName: string) => `${mateName}'s workspace`,

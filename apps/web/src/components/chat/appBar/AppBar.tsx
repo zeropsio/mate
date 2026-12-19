@@ -250,6 +250,7 @@ function MatePlaceMenu({
 const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
   rest: null,
   offered: null,
+  current: null,
   releasing: <Spinner aria-hidden="true" size="sm" tone="busy" />,
   released: (
     <span
@@ -261,6 +262,9 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
   ),
   failed: <TriangleAlertIcon aria-hidden="true" className="size-4 text-status-failed-text" />,
 };
+
+/** Every look of the Release button, whose widest holds its room. */
+const RELEASE_LOOKS = Object.keys(RELEASE_MARK) as ReadonlyArray<MateBarRelease["look"]>;
 
 /** Release: the release's card under it, or at once the sheet of what has no card. */
 function ReleasePart({
@@ -279,10 +283,30 @@ function ReleasePart({
   };
   const { opens } = release;
   const mark = RELEASE_MARK[release.look];
+  // Its words hold the room of the widest state's mark and word, so a release that starts, lands
+  // or fails moves nothing to their left.
   const words = (
     <>
-      {mark ?? <RocketIcon aria-hidden="true" className="@md/app-bar:hidden" />}
-      <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
+      <span className="contents @md/app-bar:hidden">
+        {mark ?? <RocketIcon aria-hidden="true" />}
+      </span>
+      <span className="hidden @md/app-bar:inline-grid">
+        {RELEASE_LOOKS.map((look) => (
+          <span
+            aria-hidden={look === release.look ? undefined : true}
+            className="col-start-1 row-start-1 inline-flex items-center justify-center gap-1.5 data-room:invisible"
+            data-room={look === release.look ? undefined : ""}
+            key={look}
+          >
+            {look === release.look ? (
+              mark
+            ) : RELEASE_MARK[look] === null ? null : (
+              <span className="size-4" />
+            )}
+            {MATE_BAR_WORDS.release[look]}
+          </span>
+        ))}
+      </span>
     </>
   );
   const press = (

@@ -65,14 +65,13 @@ export type MergedGateState =
   | { readonly g: "reading"; readonly runs: string | null }
   /**
    * Nothing merged that Production lacks, and its last release, `version`, landed at `at` carrying
-   * `count` changes, made by the Mates `mates` (by project id; a change of no living Mate names none).
+   * `count` changes.
    */
   | {
       readonly g: "released";
       readonly version: string;
       readonly count: number;
       readonly at: string | null;
-      readonly mates: ReadonlyArray<string>;
     }
   /**
    * The reader may release `next` now, and nobody can tell which of the merged changes Production
@@ -145,14 +144,12 @@ export type MergedGateState =
 /**
  * The gate's state from HQ's release offer for the reader and its Work answer's release: a release
  * on its way first, then a failed one, then where Production is, then whether the reader may go and,
- * where not, whom to ask and whether someone asked. `landedBy`: the Mates whose changes the landed
- * release carries, as its Work rows name them.
+ * where not, whom to ask and whether someone asked.
  */
 export function mergedGateOf(
   release: MergedGateRelease,
   work: Pick<HqWork, "release" | "live" | "phases"> | undefined,
   reader: MergedGateReader = NO_READER,
-  landedBy: ReadonlyArray<string> = [],
 ): MergedGateState {
   const person = (id: string): GatePerson => ({
     id,
@@ -191,7 +188,6 @@ export function mergedGateOf(
             version: work.live.tag,
             count: work.phases.live?.length ?? 0,
             at: work.live.at,
-            mates: [...new Set(landedBy)],
           };
     default:
       break;

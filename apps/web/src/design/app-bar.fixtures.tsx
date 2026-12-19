@@ -26,10 +26,19 @@ import { PlantReleaseCard, type PlantRelease } from "./release-review.fixtures";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { EvidenceFixture } from "./mount";
 
-/** Nothing new to release: the button stands at rest. */
-const NO_RELEASE: MateBarRelease = {
+/** Nothing merged that Production lacks (the gate's `nothing`, or a release landed over a day ago). */
+const currentRelease = (runs: string | null): MateBarRelease => ({
+  look: "current",
+  said:
+    runs === null ? "Nothing new to release" : `Production runs ${runs} · nothing new to release`,
+  opens: { kind: "card" },
+});
+const NO_RELEASE = currentRelease("v0.4.1");
+
+/** No Production yet (the gate's `noProduction`): the button stands at rest. */
+const NO_PRODUCTION: MateBarRelease = {
   look: "rest",
-  said: "Nothing new to release",
+  said: "No production yet",
   opens: { kind: "card" },
 };
 
@@ -630,7 +639,7 @@ const WREN_OPENS: MateBar = {
   queued: 0,
   crew: null,
   version: null,
-  release: NO_RELEASE,
+  release: currentRelease(null),
 };
 const WREN_TASKS: MateBar = { ...WREN_OPENS, board: 1 };
 const WREN_HQ: MateBar = {
@@ -869,7 +878,7 @@ export const appBarFixtures = {
       key: `task:${String(index)}`,
     })),
   }),
-  "p123-no-release": opalStage({ ...OPAL_BAR, release: NO_RELEASE }),
+  "p123-no-release": opalStage({ ...OPAL_BAR, release: currentRelease("v0.1.12") }),
   // On the project's page with no current Mate: Board, the project and Release in their places.
   "p124-no-mate": stage(WIDE, BAR, { mate: null, here: "project", panelMenu: null }),
   "p80-parts": stage(WIDE, BAR),
@@ -954,8 +963,8 @@ export const appBarFixtures = {
       open: "release",
       releaseCard: () => (
         <ReleaseSaidCard
-          detail="Everything merged is already in production."
-          head="Nothing new to release"
+          detail={null}
+          head="Production runs v0.4.1 · nothing new to release"
           onAll={nothing}
         />
       ),
@@ -963,7 +972,7 @@ export const appBarFixtures = {
   ),
   "release-no-production": stage(
     WIDE,
-    { ...BAR, version: null, release: NO_RELEASE },
+    { ...BAR, version: null, release: NO_PRODUCTION },
     {
       open: "release",
       releaseCard: () => (

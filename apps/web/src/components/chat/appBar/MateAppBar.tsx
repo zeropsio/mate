@@ -279,13 +279,11 @@ function MateCrewPopover({
 }
 
 /**
- * What the project's own parts read and where they go, with or without a Mate (`mate`, its project
- * id, whose own changes the Release button says landed; `null` on the project's pages): the Board's
- * tasks, the live version and the release offer, and
- * the presses to the Board, the project's page (its Overview, where its places stand) and a
- * release's sheet.
+ * What the project's own parts read and where they go, with or without a Mate: the Board's tasks,
+ * the live version and the application's release, the same on every bar, and the presses to the
+ * Board, the project's page (its Overview, where its places stand) and a release's sheet.
  */
-function useProjectParts(groupId: string | null, mate: string | null) {
+function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
   const { tasks, openWork, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
@@ -313,7 +311,7 @@ function useProjectParts(groupId: string | null, mate: string | null) {
         ? NOTHING_TO_RELEASE
         : putLive.kind === "going"
           ? PUT_LIVE_RUNS
-          : mateBarRelease(gate, gateView, rollsBackTo, mate),
+          : mateBarRelease(gate, gateView, rollsBackTo),
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
@@ -395,7 +393,7 @@ export function ProjectAppBar({
   readonly projectName: string | null;
   readonly here: BarHere;
 }) {
-  const parts = useProjectParts(groupId, null);
+  const parts = useProjectParts(groupId);
   const bar = mateBar({
     mateProjectId: "",
     tasks: parts.tasks,
@@ -483,9 +481,7 @@ export function MateAppBar({
   const listedName = useProjectName(groupId);
   const projectName = groupId === null ? null : (listedName ?? mate.project ?? null);
   const faceFacts = useMateFaceFacts(environmentId, mate);
-  // In the Mate's conversation the Release button reads this Mate's own changes, a Mate the Work
-  // rows name by its project id; on the project's pages it says the application's release.
-  const projectParts = useProjectParts(groupId, here === "mate" ? (mate.projectId ?? "") : null);
+  const projectParts = useProjectParts(groupId);
   const tasks = projectParts.tasks;
   const { snapshot } = useCrew(environmentId);
   const reviewer = useCrewReviewer(mate.projectId);

@@ -483,6 +483,9 @@ export const RELEASE_SHEET_WORDS = {
         : outcome !== undefined && wentOut(outcome)
           ? `Rolled back to ${tag}`
           : `Roll back to ${tag}`,
+  /** Nothing to release: what Production runs, where it is read; it has no version of its own. */
+  nothing: (runs: string | undefined) =>
+    runs === undefined ? "Nothing new to release" : `Production runs ${runs}`,
   /** Its changes' list: what goes out, said past once it went out. */
   whatGoesOut: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What went out" : "What goes out"),
   /** Its code: each repository's commit it takes, the commits a roll back goes back to. */

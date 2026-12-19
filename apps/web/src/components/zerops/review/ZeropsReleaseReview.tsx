@@ -63,7 +63,6 @@ import { BoardPressWords, MateFace, RunsThen, WordsOf } from "../primitives";
 import { GitHubIcon } from "~/components/Icons";
 import { cn } from "~/lib/utils";
 import {
-  LINK_WORDS,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   UNTOLD_WORDS,
@@ -1139,10 +1138,12 @@ function ReleaseSheet(props: {
     added: props.added,
   });
   const onPress = (press: ProcessPress) => props.onPress(press, stopped);
-  // Nothing to release: the next release has no version yet and moves production nowhere.
+  // Nothing to release: no version of its own, so what Production runs heads it.
   const nothing = props.alone !== undefined && props.rollback !== true;
   const title = nothing
-    ? LINK_WORDS.next
+    ? RELEASE_SHEET_WORDS.nothing(
+        props.replaces.kind === "release" ? props.replaces.tag : undefined,
+      )
     : RELEASE_SHEET_WORDS.title(
         props.rollback === true ? "rollback" : "release",
         props.tag,
@@ -1203,7 +1204,7 @@ function ReleaseSheet(props: {
         live={live}
         title={
           nothing
-            ? LINK_WORDS.next
+            ? title
             : props.rollback === true
               ? title
               : outcome.kind === "offered" ||
@@ -1414,8 +1415,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             goOn: goOn?.kind,
           }),
         );
+  // Nothing to release offers no release: no slide is drawn for a press with nothing to do.
   const presses = (stoppedAt: StoppedStep | undefined): ReadonlyArray<ProcessPress> =>
-    offered
+    offered && !nothing
       ? asksMate
         ? [askPress(props.fixer)]
         : model.primary === undefined

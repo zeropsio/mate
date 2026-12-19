@@ -48,6 +48,8 @@ export const RELEASE_CARD_WORDS = {
   slideSaid: (tag: string) => `Slide to release ${tag} to production`,
   busy: "Releasing…",
   all: "Show all releases",
+  /** While what goes out is read. */
+  reading: "Reading what goes out…",
 } as const;
 
 /** A dotted ground, fading out: behind a release that is live. */

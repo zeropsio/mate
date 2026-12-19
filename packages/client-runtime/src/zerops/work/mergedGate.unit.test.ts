@@ -266,16 +266,3 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
     later: "Production runs v0.4.1 · nothing new to release",
   });
 });
-
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | mates: [...new Set(landedBy)], → mates: [],
-it("WSA-LANDEDBY: The gate's landed release names each Mate whose change it carries once, as its Work rows name them, and none where no row names a Mate; breaks: a Mate's own released change reads as another's", () => {
-  const closed = { ...open, offered: false, refused: true, count: 0 };
-  const mates = (landedBy?: ReadonlyArray<string>) => {
-    const state = mergedGateOf(closed, work("nothing-new"), undefined, landedBy);
-    return state.g === "released" ? state.mates : null;
-  };
-  expect({ two: mates(["axel", "theo", "axel"]), none: mates() }).toEqual({
-    two: ["axel", "theo"],
-    none: [],
-  });
-});

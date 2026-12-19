@@ -2,13 +2,13 @@
  * The card the head's Release opens, over an application's own reads: the release its sheet shows
  * (`ReleaseData`), drawn as the card (`ReleaseLookContext`), while a release is offered, on its
  * way, live or stopped; and what the Merged gate says, with its one press, where there is no
- * release to show (no Production yet, nothing new, Production run or hidden elsewhere).
+ * release to show (no Production yet, nothing new, Production run or hidden elsewhere): with nothing
+ * new, what Production runs and the way to every release it had, never a slide with nothing to do.
  */
 import {
   mergedGateView,
   type MergedGateState,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
@@ -125,8 +125,14 @@ export function AppReleaseCard({
   const setUp = view?.presses.find((each) => each.press === "setUp");
   // What Production runs, where the card says nothing waits or is read yet.
   const runs =
-    (gate.g === "nothing" || gate.g === "reading") && gate.runs !== null ? gate.runs : null;
-  if (view !== null && SAID_ALONE.has(gate.g))
+    gate.g === "nothing" || gate.g === "reading"
+      ? gate.runs
+      : gate.g === "released"
+        ? gate.version
+        : null;
+  // Nothing waits and no release of its own is asked for: what Production runs, and no slide.
+  const saidAlone = SAID_ALONE.has(gate.g) || (gate.g === "released" && tag === undefined);
+  if (view !== null && saidAlone)
     return (
       <ReleaseLookContext value={look}>
         <ReleaseSaidCard
@@ -156,7 +162,7 @@ export function AppReleaseCard({
     return (
       <ReleaseCardFrame title={RELEASE_CARD_WORDS.title.offered}>
         <div className="px-5 pt-4 pb-5">
-          <Loading label={LINK_WORDS.next} shape="words" />
+          <Loading label={RELEASE_CARD_WORDS.reading} shape="words" />
         </div>
       </ReleaseCardFrame>
     );
