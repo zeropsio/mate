@@ -1,120 +1,70 @@
-import * as NodeOS from "node:os";
-
+import type { OpenCodeClient, UsageLimitsMeter } from "@opencode/client";
 import type { ServerProviderUsageWindow } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
-import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest } from "effect/http";
 
+import { openCodeLocation, runOpenCodeSdk } from "../opencodeRuntime.ts";
 import {
   clampPercent,
   makeUnavailableUsageLimits,
   makeUsageLimits,
 } from "../providerUsageLimits.ts";
 
-const AuthFile = Schema.Struct({ "opencode-go": Schema.optionalKey(Schema.Unknown) });
-const ApiAuth = Schema.Struct({ type: Schema.Literal("api"), key: Schema.String });
-const decodeAuthFile = Schema.decodeEffect(Schema.fromJsonString(AuthFile));
-const decodeApiAuth = Schema.decodeUnknownOption(ApiAuth);
-const UsageWindow = Schema.Struct({
-  percent: Schema.Finite,
-  resetsAt: Schema.DateTimeUtcFromString,
+const usageWindow = (
+  meter: UsageLimitsMeter,
+  window: Omit<ServerProviderUsageWindow, "usedPercent" | "resetsAt">,
+): ServerProviderUsageWindow => ({
+  ...window,
+  usedPercent: clampPercent(meter.percent),
+  resetsAt: DateTime.formatIso(DateTime.makeUnsafe(meter.resetsAt)),
 });
-const UsageResponse = Schema.Struct({
-  usage: Schema.Struct({ rolling: UsageWindow, weekly: UsageWindow, monthly: UsageWindow }),
-});
-const decodeUsageResponse = Schema.decodeUnknownOption(Schema.fromJsonString(UsageResponse));
 
-/** External OpenCode servers own their credentials; never read the host's account for them. */
-export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(function* (input: {
-  readonly enabled: boolean;
-  readonly serverUrl: string;
-  readonly environment: NodeJS.ProcessEnv;
-}) {
+/**
+ * OpenCode Go's usage windows, as the OpenCode server reads them for the account it is signed in
+ * with: the server owns the sign-in, an external one's included, and Mate never reads it. An
+ * account with no Go subscription has no windows.
+ */
+export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(function* (
+  client: OpenCodeClient,
+  directory: string,
+) {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
-  const unsupported = makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
-  const failed = (message: string) =>
-    makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed", message });
-  if (!input.enabled || input.serverUrl.trim()) return unsupported;
-
-  return yield* Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const env = input.environment;
-    const dataHome =
-      env.XDG_DATA_HOME ||
-      path.join(env.HOME || env.USERPROFILE || NodeOS.homedir(), ".local", "share");
-    const authPath = path.join(dataHome, "opencode", "auth.json");
-    const contents =
-      env.OPENCODE_AUTH_CONTENT ||
-      (yield* fs.readFileString(authPath).pipe(
-        Effect.catchTags({
-          PlatformError: (error) =>
-            error.reason._tag === "NotFound" ? Effect.succeed("{}") : Effect.fail(error),
-        }),
-      ));
-    const auth = yield* decodeAuthFile(contents);
-    const apiAuth = decodeApiAuth(auth["opencode-go"]);
-    // OpenCode overlays stored API credentials after environment credentials.
-    const apiKey = (Option.isSome(apiAuth) ? apiAuth.value.key : env.OPENCODE_API_KEY)?.trim();
-    if (!apiKey) return unsupported;
-
-    const client = yield* HttpClient.HttpClient;
-    const response = yield* client.execute(
-      HttpClientRequest.get("https://opencode.ai/zen/go/v1/usage").pipe(
-        HttpClientRequest.bearerToken(apiKey),
-      ),
-    );
-    // A valid Zen key can exist without a Go subscription.
-    if (response.status === 403) return unsupported;
-    if (response.status === 401) return failed("OpenCode Go did not accept its API key.");
-    if (response.status < 200 || response.status >= 300) {
-      return failed(`OpenCode Go could not read usage (HTTP ${response.status}).`);
-    }
-    // A body cut off in transit fails here, as no connection; only what arrived is judged.
-    const decoded = decodeUsageResponse(yield* response.text);
-    if (Option.isNone(decoded)) return failed("OpenCode Go answered usage in an unknown form.");
-    const body = decoded.value;
-    const windows: ServerProviderUsageWindow[] = [
-      {
-        id: "go_rolling",
-        kind: "session",
-        label: "Go · Session",
-        windowDurationMins: 5 * 60,
-        usedPercent: clampPercent(body.usage.rolling.percent),
-        resetsAt: DateTime.formatIso(body.usage.rolling.resetsAt),
-      },
-      {
-        id: "go_weekly",
-        kind: "weekly",
-        label: "Go · Weekly",
-        windowDurationMins: 7 * 24 * 60,
-        usedPercent: clampPercent(body.usage.weekly.percent),
-        resetsAt: DateTime.formatIso(body.usage.weekly.resetsAt),
-      },
-      {
-        id: "go_monthly",
-        kind: "monthly",
-        label: "Go · Monthly",
-        usedPercent: clampPercent(body.usage.monthly.percent),
-        resetsAt: DateTime.formatIso(body.usage.monthly.resetsAt),
-      },
-    ];
-    return makeUsageLimits({ checkedAt, windows });
-  }).pipe(
+  return yield* runOpenCodeSdk("usage.limits", (signal) =>
+    client.experimental.usage.limits(openCodeLocation(directory), { signal }),
+  ).pipe(
     Effect.timeout("5 seconds"),
+    Effect.map(({ data }) => {
+      const go = data?.go;
+      if (go === undefined) return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
+      return makeUsageLimits({
+        checkedAt,
+        windows: [
+          usageWindow(go.rolling, {
+            id: "go_rolling",
+            kind: "session",
+            label: "Go · Session",
+            windowDurationMins: 5 * 60,
+          }),
+          usageWindow(go.weekly, {
+            id: "go_weekly",
+            kind: "weekly",
+            label: "Go · Weekly",
+            windowDurationMins: 7 * 24 * 60,
+          }),
+          usageWindow(go.monthly, { id: "go_monthly", kind: "monthly", label: "Go · Monthly" }),
+        ],
+      });
+    }),
     Effect.catch((error) =>
       Effect.succeed(
-        failed(
-          error._tag === "TimeoutError"
-            ? "OpenCode Go did not answer the usage request within 5 seconds."
-            : error._tag === "HttpClientError"
-              ? "Could not reach OpenCode Go to read usage."
-              : "Could not read OpenCode's saved sign-in.",
-        ),
+        makeUnavailableUsageLimits({
+          checkedAt,
+          reason: "probeFailed",
+          message:
+            error._tag === "TimeoutError"
+              ? "OpenCode did not answer the usage request within 5 seconds."
+              : `OpenCode could not read OpenCode Go usage: ${error.detail}`,
+        }),
       ),
     ),
   );

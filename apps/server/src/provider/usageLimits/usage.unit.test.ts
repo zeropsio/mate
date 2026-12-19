@@ -28,6 +28,7 @@ import {
   codexUsageLimitBlock,
 } from "../Layers/codexUsageLimits.ts";
 import { withAntigravityUsageLimits } from "../Layers/AntigravityProvider.ts";
+import { readOpenCodeGoUsageLimits } from "../Layers/openCodeUsageLimits.ts";
 import * as ResetCreditCoordinator from "../Layers/resetCreditCoordinator.ts";
 import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "../providerUsageLimits.ts";
 import { makeCliproxyApi } from "../../usage/cliproxyApi.ts";
@@ -248,6 +249,40 @@ it("US-AGYUNREAD: A signed-in Antigravity, whose agent tells no subscription lim
   for (const status of ["unknown", "unauthenticated"] as const)
     expect(withAntigravityUsageLimits({ ...draft, auth: { status } }).usageLimits).toBeUndefined();
 });
+
+// witness: apps/server/src/provider/Layers/openCodeUsageLimits.ts | resetsAt: DateTime.formatIso(DateTime.makeUnsafe(meter.resetsAt)), → resetsAt: DateTime.formatIso(DateTime.makeUnsafe(meter.resetsAt * 1000)),
+it.effect(
+  "US-OPENCODEGO: OpenCode Go's usage, read through the OpenCode server, shows its session, weekly and monthly windows at most 100 percent with their reset times, and an account with no Go subscription has no windows, never a failed read; breaks: the windows reset years from now, or a Zen-only account reads as a failed usage check",
+  () =>
+    Effect.gen(function* () {
+      const meter = (percent: number) => ({
+        percent,
+        limited: false,
+        resetsAt: Date.parse("2026-12-20T10:00:00.000Z"),
+      });
+      const serving = (data: unknown) =>
+        ({
+          experimental: { usage: { limits: async () => ({ location: {}, data }) } },
+        }) as unknown as Parameters<typeof readOpenCodeGoUsageLimits>[0];
+      const go = yield* readOpenCodeGoUsageLimits(
+        serving({
+          workspace: { id: "w", usageURL: "https://opencode.ai" },
+          go: { rolling: meter(40), weekly: meter(140), monthly: meter(5) },
+          budgets: [],
+        }),
+        "/work",
+      );
+      const none = yield* readOpenCodeGoUsageLimits(serving(null), "/work");
+      expect(
+        go.windows.map(({ id, usedPercent, resetsAt }) => [id, usedPercent, resetsAt]),
+      ).toEqual([
+        ["go_rolling", 40, "2026-12-20T10:00:00.000Z"],
+        ["go_weekly", 100, "2026-12-20T10:00:00.000Z"],
+        ["go_monthly", 5, "2026-12-20T10:00:00.000Z"],
+      ]);
+      expect(none.unavailable?.reason).toBe("unsupported");
+    }),
+);
 
 // witness: apps/server/src/provider/Layers/codexUsageLimits.ts | const latest = exhausted.toSorted((a, b) => Date.parse(b.resetsAt!) - Date.parse(a.resetsAt!))[0]; → const latest = exhausted.toSorted((a, b) => Date.parse(a.resetsAt!) - Date.parse(b.resetsAt!))[0];
 it("US6: A refused Codex turn pauses until the latest exhausted window resets, and gives no reset when no window is exhausted with a known future reset or the bucket is another model's", () => {

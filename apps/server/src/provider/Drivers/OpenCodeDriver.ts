@@ -16,6 +16,7 @@ import { OpenCodeSettings, ProviderDriverKind } from "@t3tools/contracts";
 import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import { mergePathValues } from "@t3tools/shared/shell";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -38,6 +39,7 @@ import {
 import { ProviderEventLoggers } from "../Layers/ProviderEventLoggers.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import { watchProviderFiles } from "../providerFileWatch.ts";
+import { makeUnavailableUsageLimits } from "../providerUsageLimits.ts";
 import type { OpenCodeClient } from "@opencode/client";
 import {
   OpenCodeRuntime,
@@ -179,6 +181,44 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
         environment: withZeropsMcpServerOff(processEnv),
       });
 
+      const usageUnavailable = (
+        unavailable: Omit<Parameters<typeof makeUnavailableUsageLimits>[0], "checkedAt">,
+      ) =>
+        Effect.map(DateTime.now, (now) =>
+          makeUnavailableUsageLimits({ checkedAt: DateTime.formatIso(now), ...unavailable }),
+        );
+      /** A use of the instance's OpenCode server: its own, or the external one its settings name. */
+      const withOpenCodeClient = <A, E>(use: (client: OpenCodeClient) => Effect.Effect<A, E>) =>
+        effectiveConfig.serverUrl.trim().length > 0
+          ? Effect.scoped(
+              Effect.gen(function* () {
+                const server = yield* openCodeRuntime.connectToOpenCodeServer({
+                  binaryPath: effectiveConfig.binaryPath,
+                  serverUrl: effectiveConfig.serverUrl,
+                  ...(effectiveConfig.serverPassword
+                    ? { serverPassword: effectiveConfig.serverPassword }
+                    : {}),
+                  environment: processEnv,
+                });
+                return yield* use(
+                  openCodeRuntime.createOpenCodeClient({
+                    baseUrl: server.url,
+                    ...(effectiveConfig.serverPassword
+                      ? { serverPassword: effectiveConfig.serverPassword }
+                      : {}),
+                  }),
+                );
+              }),
+            )
+          : serverOwner.withServer((server) =>
+              use(
+                openCodeRuntime.createOpenCodeClient({
+                  baseUrl: server.url,
+                  serverPassword: server.serverPassword,
+                }),
+              ),
+            );
+
       const checkProvider = Effect.all(
         {
           provider: liveConfig.settings.pipe(
@@ -186,11 +226,15 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
               checkOpenCodeProviderStatus(settings, serverConfig.cwd, processEnv),
             ),
           ),
-          usageLimits: readOpenCodeGoUsageLimits({
-            enabled: effectiveConfig.enabled,
-            serverUrl: effectiveConfig.serverUrl,
-            environment: processEnv,
-          }),
+          usageLimits: effectiveConfig.enabled
+            ? withOpenCodeClient((client) =>
+                readOpenCodeGoUsageLimits(client, serverConfig.cwd),
+              ).pipe(
+                Effect.catch((error) =>
+                  usageUnavailable({ reason: "probeFailed", message: error.detail }),
+                ),
+              )
+            : usageUnavailable({ reason: "unsupported" }),
         },
         { concurrency: "unbounded" },
       ).pipe(
@@ -198,7 +242,6 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
         Effect.map(stampIdentity),
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, pathService),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.provideService(OpenCodeServerOwner.OpenCodeServerOwner, serverOwner),
         Effect.provideService(OpenCodeRuntime, openCodeRuntime),
       );
@@ -222,35 +265,7 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
           ),
         );
       const loadWorkspaceForCwd = (cwd: string) =>
-        effectiveConfig.serverUrl.trim().length > 0
-          ? Effect.scoped(
-              Effect.gen(function* () {
-                const server = yield* openCodeRuntime.connectToOpenCodeServer({
-                  binaryPath: effectiveConfig.binaryPath,
-                  serverUrl: effectiveConfig.serverUrl,
-                  ...(effectiveConfig.serverPassword
-                    ? { serverPassword: effectiveConfig.serverPassword }
-                    : {}),
-                  environment: processEnv,
-                });
-                const client = openCodeRuntime.createOpenCodeClient({
-                  baseUrl: server.url,
-                  ...(effectiveConfig.serverPassword
-                    ? { serverPassword: effectiveConfig.serverPassword }
-                    : {}),
-                });
-                return yield* loadWorkspaceInventory(client, cwd);
-              }),
-            )
-          : serverOwner.withServer((server) =>
-              loadWorkspaceInventory(
-                openCodeRuntime.createOpenCodeClient({
-                  baseUrl: server.url,
-                  serverPassword: server.serverPassword,
-                }),
-                cwd,
-              ),
-            );
+        withOpenCodeClient((client) => loadWorkspaceInventory(client, cwd));
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(
         liveConfig.settings,
