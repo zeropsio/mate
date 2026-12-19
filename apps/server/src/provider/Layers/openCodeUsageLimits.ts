@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientRequest } from "effect/http";
 
 import {
   clampPercent,
@@ -26,6 +26,7 @@ const UsageWindow = Schema.Struct({
 const UsageResponse = Schema.Struct({
   usage: Schema.Struct({ rolling: UsageWindow, weekly: UsageWindow, monthly: UsageWindow }),
 });
+const decodeUsageResponse = Schema.decodeUnknownOption(Schema.fromJsonString(UsageResponse));
 
 /** External OpenCode servers own their credentials; never read the host's account for them. */
 export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(function* (input: {
@@ -35,6 +36,8 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
 }) {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const unsupported = makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
+  const failed = (message: string) =>
+    makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed", message });
   if (!input.enabled || input.serverUrl.trim()) return unsupported;
 
   return yield* Effect.gen(function* () {
@@ -67,9 +70,14 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
     );
     // A valid Zen key can exist without a Go subscription.
     if (response.status === 403) return unsupported;
-    const body = yield* HttpClientResponse.filterStatusOk(response).pipe(
-      Effect.flatMap(HttpClientResponse.schemaBodyJson(UsageResponse)),
-    );
+    if (response.status === 401) return failed("OpenCode Go did not accept its API key.");
+    if (response.status < 200 || response.status >= 300) {
+      return failed(`OpenCode Go could not read usage (HTTP ${response.status}).`);
+    }
+    // A body cut off in transit fails here, as no connection; only what arrived is judged.
+    const decoded = decodeUsageResponse(yield* response.text);
+    if (Option.isNone(decoded)) return failed("OpenCode Go answered usage in an unknown form.");
+    const body = decoded.value;
     const windows: ServerProviderUsageWindow[] = [
       {
         id: "go_rolling",
@@ -98,12 +106,16 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
     return makeUsageLimits({ checkedAt, windows });
   }).pipe(
     Effect.timeout("5 seconds"),
-    Effect.orElseSucceed(() =>
-      makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "probeFailed",
-        message: "OpenCode Go could not read usage.",
-      }),
+    Effect.catch((error) =>
+      Effect.succeed(
+        failed(
+          error._tag === "TimeoutError"
+            ? "OpenCode Go did not answer the usage request within 5 seconds."
+            : error._tag === "HttpClientError"
+              ? "Could not reach OpenCode Go to read usage."
+              : "Could not read OpenCode's saved sign-in.",
+        ),
+      ),
     ),
   );
 });
