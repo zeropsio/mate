@@ -28,7 +28,7 @@ import {
   answeredWords,
   notNowWords,
 } from "../../ask/ask.logic";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 export interface VaultAsk {
   readonly key: string;
@@ -280,9 +280,13 @@ export function vaultAskResult(
   return restart.length === 0 ? null : { title: vaultAskLabel(ask), restart };
 }
 
-/** The restart a result row offers, in words. */
+/** The restart a result row offers, in words: how many apps, never their service names. */
 export function vaultAskRestartWords(restart: ReadonlyArray<VaultAskRestart>): string {
-  return `restart ${listWords(restart.map((service) => service.hostname))} to use it`;
+  return oneOrMany(
+    restart.length,
+    "restart the app that reads it to use it",
+    `restart the ${String(restart.length)} apps that read it to use it`,
+  );
 }
 
 /**
