@@ -51,7 +51,6 @@ export const STOPPED_MIDWAY =
 /** Why a turn a restart cut off goes on. */
 /** A died turn's carry-on, in V1's words: its agent continues in the copy it left. */
 export const RESTART_CUT = "Continue where you stopped. Your edits remain in your copy.";
-/** Why a task goes on in a new session after its context overflowed. */
 /** Why an overflow's new session carries its task on, as its card says (V1's stint words). */
 export const NEW_SESSION = stintReasonWords(
   "context-overflow",
@@ -275,10 +274,6 @@ export const rotateSession = (
   );
 };
 
-/**
- * The rotation a turn's start finds due (`rotationDecision`): a new session first, counted toward
- * the attempt when the engine's own trigger asked for it; `false` when the task stopped instead.
- */
 /**
  * Rotates the crewmate's session when its moment calls for it: `false` when the task parked
  * instead, else why a fresh session opened (its seam words), or `null` when none did.

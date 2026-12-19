@@ -7,7 +7,6 @@
  * |-----------------------------------------------------------|----------------------------|---------|
  * | the recorded transcript is missing before a resume        | at once                    | yes     |
  * | the first turn after a resume ended in a provider error   | at once                    | yes     |
- * | `rapid_refill_breaker` or `prompt_too_long`               | at once                    | yes     |
  * | the second rework of a task                               | before the rework starts   | yes     |
  * | a task marked unrelated (`fresh`)                         | at its dispatch            | yes     |
  * | `rotateAfter` compactions (0 = never)                     | at the next task           | yes     |
@@ -15,6 +14,9 @@
  * | a newer brief or job (*nextTurn*)                         | at the next turn           | no      |
  * | a newer brief or job (*now*, *fresh*); a new login        | at once                    | no      |
  * | *Start fresh*                                             | at once (between turns)    | no      |
+ *
+ * A context overflow (a run that ended with `detail: overflow`) rotates where the run's end is
+ * read, `decide.observed`, counted by its task's `rotation-ending` step.
  *
  * Probe 22 failed: a resumed session keeps the append it started with, so a
  * newer brief or job can only reach a crewmate through a new stint, and every
@@ -60,8 +62,6 @@ export interface RotationFacts {
   readonly transcriptMissing: boolean;
   /** The first turn after a resume ended with a provider error. */
   readonly resumeFailed: boolean;
-  /** The last turn's `terminalReason` (SPI 2.5), when it had one. */
-  readonly lastTerminalReason?: string;
   readonly compactions: number;
   readonly rotateAfter: number;
   readonly stintPrincipal: string;
@@ -97,8 +97,6 @@ interface Trigger {
   readonly counted: boolean;
 }
 
-const CONTEXT_OVERFLOW_REASONS = new Set(["rapid_refill_breaker", "prompt_too_long"]);
-
 /** Every trigger present in the facts, in priority order: the person's first. */
 const triggersOf = (facts: RotationFacts): ReadonlyArray<Trigger> => {
   const triggers: Array<Trigger> = [];
@@ -115,13 +113,6 @@ const triggersOf = (facts: RotationFacts): ReadonlyArray<Trigger> => {
   );
   add(facts.transcriptMissing, "transcript-missing", "now", true);
   add(facts.resumeFailed, "resume-failed", "now", true);
-  add(
-    facts.lastTerminalReason !== undefined &&
-      CONTEXT_OVERFLOW_REASONS.has(facts.lastTerminalReason),
-    "context-overflow",
-    "now",
-    true,
-  );
   add((facts.reworkDispatch ?? 0) >= 2, "second-rework", "next-turn", true);
   add(facts.freshTask, "fresh-task", "next-task", true);
   add(facts.stintPrincipal !== facts.principal, "principal-changed", "next-task", true);

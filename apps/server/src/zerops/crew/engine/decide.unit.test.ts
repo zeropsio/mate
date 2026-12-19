@@ -182,6 +182,20 @@ it("CD1: A conversation that outgrows its context rotates at once; the third tim
   expect([first, w.task(1).state, sessions(w, "reviewer")]).toEqual([["working", 1], "parked", 2]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (ending.kind === "overflow") { → if (ending.kind === "completed") {
+it("CD-OVERFLOW: A lead turn whose conversation outgrew its context opens a new session at once; its next wake does not resume the overflowed one", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  newTask(w, "reviewer", "Prices");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.run("reviewer");
+  asks(w, "reviewer", "CZK or EUR?");
+  w.end("reviewer");
+  w.run("lead");
+  w.end("lead", OVERFLOW, { detail: "overflow" });
+  expect(sessions(w, "lead")).toEqual(1);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.claims.ts | read.served.by === "tree" ? "serves-tree" : "turn-failed" → read.served.by === "crewmate" ? "serves-tree" : "turn-failed"
 it("CD2: Show on dev: request, Allow sends the claim turn, dev serving the copy holds it, Back to my tree releases", () => {
   const w = new CrewWorld();

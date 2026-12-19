@@ -513,6 +513,12 @@ const runEnded = (
   const ending = endingOf(event);
   if (member.kind === "lead") {
     settleLead(b, b.state.members[member.handle]!, event.runId, ending.kind === "completed");
+    // The lead has no task whose turn end rotates it (turnEnded): a lead conversation that outgrew
+    // its context goes on in a new session at once, never resumed into the same overflow.
+    if (ending.kind === "overflow") {
+      const principal = active?.principal ?? delivery!.principal;
+      rotateSession(b, b.state.members[member.handle]!, "context-overflow", principal);
+    }
   }
   if (purpose === "claim-start" || purpose === "claim-release") {
     const host = member.host;

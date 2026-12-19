@@ -55,10 +55,10 @@ it("CM21: A task marked unrelated starts in a new conversation", () => {
 
 // witness: apps/server/src/zerops/crew/rotationDecision.ts | due.counted && facts.rotationsThisAttempt >= CREW_ROTATIONS_PER_ATTEMPT → due.counted && facts.rotationsThisAttempt > CREW_ROTATIONS_PER_ATTEMPT
 it("CM22: A third counted rotation in one attempt parks the task instead of rotating; the second still rotates", () => {
-  expect(
-    rotationDecision({ ...steady, lastTerminalReason: "prompt_too_long", rotationsThisAttempt: 2 }),
-  ).toEqual({ kind: "park", reason: "context-overflow" });
-  expect(
-    rotationDecision({ ...steady, lastTerminalReason: "prompt_too_long", rotationsThisAttempt: 1 }),
-  ).toEqual({ kind: "rotate", reason: "context-overflow", counted: true });
+  expect(rotationDecision({ ...steady, transcriptMissing: true, rotationsThisAttempt: 2 })).toEqual(
+    { kind: "park", reason: "transcript-missing" },
+  );
+  expect(rotationDecision({ ...steady, transcriptMissing: true, rotationsThisAttempt: 1 })).toEqual(
+    { kind: "rotate", reason: "transcript-missing", counted: true },
+  );
 });
