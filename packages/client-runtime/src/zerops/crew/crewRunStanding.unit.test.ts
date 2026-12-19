@@ -283,6 +283,17 @@ it("CA29: A parked piece needs help even when there is no separate attention row
   });
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | (piece) => piece.task.state === "blocked" && piece.task.waitsFor === "mate", → (piece) => piece.task.state === "blocked" && piece.task.waitsFor !== "mate",
+it("CA-WAITSMATE: A builder whose copy waits for its Mate is said quietly under its name and the Mate's, with nothing waiting on the reader; breaks: the crew's card says nothing while a builder is blocked, or puts the Mate's work to the person", () => {
+  const piece = task(12, "blocked", { waitsFor: "mate", question: "Give my copy a DATABASE_URL." });
+  const standing = crewRunStanding(detail(crew([piece])), run());
+  expect([
+    standing.waits,
+    standing.say?.startsWith(builder.displayName),
+    standing.say?.includes("Fen"),
+  ]).toEqual([null, true, true]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | wait({ kind: "copy" }, { face: brokenCopy.handle }) → wait({ kind: "copy" })
 it("CA30: A broken builder copy names that builder when the run has no earlier need", () => {
   const copy = {

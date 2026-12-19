@@ -425,6 +425,11 @@ export const CREW_PROCESS_WORDS = {
   answerField: "Your answer",
   /** A handed piece's line in its builder's conversation, by where it stands. */
   pieceBuilding: (builder: string) => `${builder} is building it`,
+  /**
+   * Its builder waits for an answer: its Mate's, for what its copy lacks of the platform, or the
+   * person's (`who` null) for a question of theirs. Never said as building.
+   */
+  pieceWaits: (who: string | null) => (who === null ? "Waits for an answer" : `Waits for ${who}`),
   /** Handed and not started: it waits its turn, or goes again after a turn that broke off. */
   pieceQueued: (builder: string) => `Waits for ${builder} to start it`,
   /** Built: it waits for its owner's Accept, the reader's ("you") or another's by name. */

@@ -978,6 +978,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
           : { face: leadAsks.handle, need: leadAsks };
   const failures = onPlan.filter((piece) => piece.kind === "broke");
   const failure = failures[0];
+  // A builder whose copy waits for what only the Mate gives: said quietly, never asked of the reader.
+  const waitsForMate = onPlan.find(
+    (piece) => piece.task.state === "blocked" && piece.task.waitsFor === "mate",
+  );
   // A builder whose ask to show its work on the shared dev site lapsed unanswered.
   const lapsed = snapshot?.crewmates.find((crewmate) => crewmate.claimLapsed !== undefined);
   /** What a builder goes on with: its open piece's title; `null` for none. */
@@ -1118,6 +1122,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       say = CREW_PROCESS_WORDS.codeMoved(mateName);
     } else if (failure !== undefined && snapshot !== null) {
       say = failedPieceWords(failure, snapshot, mateName, clock);
+    } else if (waitsForMate !== undefined) {
+      say = `${nameOf(waitsForMate.task.owner)} ${lowered(CREW_PROCESS_WORDS.pieceWaits(mateName))}`;
     } else if (brokenCopy !== undefined) {
       say = `${nameOf(brokenCopy.handle)}: ${lowered(brokenCopy.words)}`;
     } else if (lapsed !== undefined && devAsk === undefined) {
@@ -1394,6 +1400,9 @@ export function crewRunPieceWords(
       case "broke":
         return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).detail;
       case "waits":
+        // Its copy waits for what only the Mate's platform gives: the Mate's to give, not the reader's.
+        if (piece.task.state === "blocked" && piece.task.waitsFor === "mate")
+          return CREW_PROCESS_WORDS.pieceWaits(mateName);
         return after === null ? null : `Waits for ${after}`;
       case "next":
         return after === null ? null : `After ${after}`;

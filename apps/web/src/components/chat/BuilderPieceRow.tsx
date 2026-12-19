@@ -75,6 +75,9 @@ import { TEXT_EDGE_OUT } from "./runTray";
 
 const NO_WORK = Atom.make<WorkReading | undefined>(undefined);
 
+/** Its Mate where the directory has not named it yet. */
+const MATE_FALLBACK = "its Mate";
+
 export function BuilderPieceRow({
   row: piece,
 }: {
@@ -219,6 +222,7 @@ export function BuilderPieceRow({
             owner: you,
             nowMs,
             run: snapshot?.run ?? null,
+            mate: mate?.name ?? MATE_FALLBACK,
           })}
           owner={owner?.name ?? null}
           // Named as the Mate's card names the piece.
@@ -354,6 +358,11 @@ export function HandedPieceCard({
         face={{ tint: builder.tint, shape: builder.shape }}
         words={CREW_PROCESS_WORDS.pieceBuilding(builder.name)}
       />
+    ) : at === "waits" ? (
+      // It asked and builds nothing until answered: its Mate's answer, or the person's.
+      <Text render={<p />} variant="remark">
+        {CREW_PROCESS_WORDS.pieceWaits(process.waitsFor ?? null)}
+      </Text>
     ) : at === "queued" ? (
       <Text render={<p />} variant="remark">
         {CREW_PROCESS_WORDS.pieceQueued(builder.name)}

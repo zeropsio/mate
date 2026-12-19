@@ -84,7 +84,8 @@ it("CA51: A piece a builder was handed has its card in the builder's own convers
   expect(
     handed.map((task) => [
       task.id,
-      handedPieceProcess({ task, builder: lark, owner: dana, nowMs: 0, run: null }).at,
+      handedPieceProcess({ task, builder: lark, owner: dana, nowMs: 0, run: null, mate: "Wren" })
+        .at,
     ]),
   ).toEqual([
     ["task-1", "building"],
@@ -100,7 +101,14 @@ it("CA-PIECESTOP: A handed piece its crew's run stopped before it was built read
   const at = (state: "running" | "stopped") =>
     handedPieces(tasks, builder).map(
       (task) =>
-        handedPieceProcess({ task, builder: lark, owner: dana, nowMs: 0, run: { state } }).at,
+        handedPieceProcess({
+          task,
+          builder: lark,
+          owner: dana,
+          nowMs: 0,
+          run: { state },
+          mate: "Wren",
+        }).at,
     );
   expect([at("running"), at("stopped")]).toEqual([
     ["building", "review"],
@@ -120,9 +128,32 @@ it("CA-PIECEWAIT: A handed piece its builder has not started reads as waiting fo
           owner: dana,
           nowMs: 0,
           run: { state: "running" },
+          mate: "Wren",
         }).at,
     ),
   ).toEqual(["queued", "stopped"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | const moment = at === "building" && task.state === "blocked" ? "waits" : at; → const moment = at === "building" && task.state === "working" ? "waits" : at;
+it("CA-PIECEASKS: A handed piece whose builder asked and waits reads as waiting, for its Mate by name where it asked the Mate for its copy, never as building; breaks: the builder's conversation says it is building while it is blocked on a variable only its Mate can set", () => {
+  const asked = { ...piece("task-1", "blocked", false), waitsFor: "mate" as const };
+  const question = piece("task-2", "blocked", false);
+  expect(
+    [asked, question].map((task) => {
+      const moment = handedPieceProcess({
+        task,
+        builder: lark,
+        owner: dana,
+        nowMs: 0,
+        run: { state: "running" },
+        mate: "Wren",
+      });
+      return [moment.at, moment.waitsFor];
+    }),
+  ).toEqual([
+    ["waits", "Wren"],
+    ["waits", undefined],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | (draft) => draft.mateProjectId === mateProjectId && draft.branch === on, → (draft) => draft.branch === on,

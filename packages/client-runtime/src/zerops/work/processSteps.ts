@@ -538,9 +538,12 @@ export interface PieceProcess {
   readonly owner: ProcessPerson;
   /**
    * `queued`: its builder has not started it (it waits its turn, or goes again after a turn that
-   * broke off); `stopped`: it stopped, or its run did, before it was built.
+   * broke off); `waits`: its builder asked and waits for the answer (`waitsFor`), building nothing;
+   * `stopped`: it stopped, or its run did, before it was built.
    */
-  readonly at: "queued" | "building" | "stopped" | "review" | "done";
+  readonly at: "queued" | "building" | "waits" | "stopped" | "review" | "done";
+  /** Whose answer it `waits` for: its Mate's, by name; absent: the person's. */
+  readonly waitsFor?: string | undefined;
   readonly tookMs?: number | undefined;
 }
 
@@ -1747,10 +1750,11 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
         actor: personActor(piece.owner, reader),
       }),
     ];
-  if (piece.at === "building")
+  if (piece.at === "building" || piece.at === "waits")
     return [
       step("build", "running", PROCESS_STEP.build, {
-        actor: mateActor(piece.builder, "working"),
+        // Waiting for an answer, its builder is not at work: no ring on its face.
+        actor: mateActor(piece.builder, piece.at === "building" ? "working" : undefined),
         time: tookOf(piece.tookMs),
       }),
       step("review", "waiting", PROCESS_STEP.review, {

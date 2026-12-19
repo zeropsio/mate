@@ -229,16 +229,20 @@ export function handedPieceProcess(input: {
   readonly nowMs: number;
   /** Its crew's run, whose stop ends a piece not built yet (the Mate settles its needs too). */
   readonly run: Pick<CrewRun, "state"> | null;
+  /** Its Mate's name, whose answer a piece asking for its copy waits for. */
+  readonly mate: string;
 }): PieceProcess {
   const { task } = input;
   const handed = handedAt(task.state);
   const stopped = input.run?.state === "stopped";
   const at = stopped && (handed === "building" || handed === "queued") ? "stopped" : handed;
+  // Its builder asked and waits for the answer: it builds nothing meanwhile.
+  const moment = at === "building" && task.state === "blocked" ? "waits" : at;
   const started = task.startedAt === undefined ? Number.NaN : Date.parse(task.startedAt);
   const until =
-    at === "building"
+    moment === "building" || moment === "waits"
       ? input.nowMs
-      : at === "done" && task.landedAt !== null
+      : moment === "done" && task.landedAt !== null
         ? Date.parse(task.landedAt)
         : Number.NaN;
   const tookMs = until - started;
@@ -247,7 +251,8 @@ export function handedPieceProcess(input: {
     id: task.id,
     builder: input.builder,
     owner: input.owner,
-    at,
+    at: moment,
+    ...(moment === "waits" && task.waitsFor === "mate" ? { waitsFor: input.mate } : {}),
     ...(Number.isFinite(tookMs) && tookMs >= 0 ? { tookMs } : {}),
   };
 }
