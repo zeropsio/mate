@@ -25,6 +25,7 @@ import type {
 } from "@t3tools/contracts";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
 
+import { buildContentSearchQuery } from "./contentSearchQuery.ts";
 import { findWholeWordRanges, isWholeWordRange, wholeWordPrefilter } from "./wholeWordRange.ts";
 
 const WORKSPACE_INDEX_MAX_ENTRIES = 25_000;
@@ -213,20 +214,6 @@ function mapMixedSearchResult(
     entries,
     truncated: result.totalMatched - rootDirectoryCount > limit,
   };
-}
-
-function buildContentSearchQuery(input: Omit<ProjectSearchContentsInput, "cwd">): {
-  readonly searchQuery: string;
-  readonly regexMode: boolean;
-} {
-  if (input.caseSensitive) {
-    return { searchQuery: input.query, regexMode: input.useRegex };
-  }
-  // Plain mode relies on smart case: an all-lowercase needle matches
-  // case-insensitively. Regex mode needs an explicit inline flag instead.
-  return input.useRegex
-    ? { searchQuery: `(?i)${input.query}`, regexMode: true }
-    : { searchQuery: input.query.toLowerCase(), regexMode: false };
 }
 
 function mapContentMatchRanges(
