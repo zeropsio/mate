@@ -86,6 +86,10 @@ export const processFamily: FamilySpec<"process"> = {
   },
   // A word this build does not know is no end: its row stays until a known word ends it.
   ended: (value) => processEnded(value.status),
+  deletedMembers: (value) =>
+    value.actionName === "stack.delete" && value.status === "FINISHED"
+      ? { family: "service", ids: value.serviceStackIds }
+      : undefined,
   details: [
     {
       suffix: HISTORY,

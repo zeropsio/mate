@@ -246,6 +246,14 @@ export interface FamilySpec<F extends Family> {
    */
   readonly ended?: (value: FamilyValues[F]) => boolean;
   /**
+   * The members of another family an ended value deleted, by its owner's word (a finished service
+   * deletion): once that end lands, each one the store still holds is asked of its own owner
+   * (`verify-absence`), whose not-found takes it out. No push is promised to say it left.
+   */
+  readonly deletedMembers?: (
+    value: FamilyValues[F],
+  ) => { readonly family: Family; readonly ids: ReadonlyArray<string> } | undefined;
+  /**
    * How a pushed row folds into the value held for it, where a push may name only part of a row
    * (a service's update frames, as recorded, carry its identity and status alone): the fields it
    * names replace the held ones, the rest stay. Without it, a push replaces the value whole.

@@ -24,7 +24,7 @@ import {
 } from "./families/index.ts";
 import { sameValue } from "./projections/equal.ts";
 
-import type { FamilyIndex, RowSource } from "./families/spec.ts";
+import { scopeOf, type FamilyIndex, type RowSource } from "./families/spec.ts";
 import {
   factKey,
   type Access,
@@ -302,6 +302,7 @@ function reduceRows(
     "scope" | "via" | "method" | "rows"
   >,
   changed: Set<ReadKey>,
+  directives?: RuntimeDirective[],
 ): AccountState {
   // One copy of the facts a reduction writes, never one per row.
   let draft: Map<FactKey, Fact<unknown>> | null = null;
@@ -355,6 +356,30 @@ function reduceRows(
       continue;
     draft ??= new Map(state.facts);
     draft.set(key, fact);
+    const deletedMembers = spec.deletedMembers as
+      | ((
+          value: unknown,
+        ) => { readonly family: Family; readonly ids: ReadonlyArray<string> } | undefined)
+      | undefined;
+    const deleted = deletedMembers?.(value);
+    if (
+      directives !== undefined &&
+      deleted !== undefined &&
+      (held === null || deletedMembers?.(held.value) === undefined)
+    ) {
+      const facts = draft;
+      const standing = deleted.ids.filter(
+        (id) => facts.get(factKey(deleted.family, id))?.content.kind === "value",
+      );
+      // The scope's first two parts name its link (`scopeOf`): the deleted family's scope there.
+      const link = input.scope.split(":")[1];
+      if (standing.length > 0 && link !== undefined)
+        directives.push({
+          kind: "verify-absence",
+          key: scopeOf(familySpec(deleted.family), link),
+          ids: standing,
+        });
+    }
     // Only a fresh owner answer restores an excluded entity, never a transport event or delta.
     if (current?.content.kind === "purged" || current?.content.kind === "deleted") {
       for (const [scope, membership] of memberships) {
@@ -459,7 +484,7 @@ function commitBaseline(
   const membership = state.memberships.get(scope) ?? EMPTY_MEMBERSHIP;
   const staged = membership.baseline?.staged ?? [];
   const knownAtBegin = membership.baseline?.knownAtBegin ?? new Set<string>();
-  let next = reduceRows(state, { ...input, method: "baseline" }, changed);
+  let next = reduceRows(state, { ...input, method: "baseline" }, changed, directives);
   const coverage = input.partial === true ? "partial" : "complete";
   if (membership.baseline !== null) changed.add(`members:${scope}`);
   if (membership.coverage !== coverage) {
@@ -878,7 +903,7 @@ export function reduceAccount(state: AccountState, input: AccountInput): Reducti
             ? reduceMembership(state, input.scope, input.delta, changed, directives)
             : input.kind === "left"
               ? leaveScope(state, input.scope, input.id, changed)
-              : reduceRows(state, input, changed);
+              : reduceRows(state, input, changed, directives);
   return { state: reindex(state, next, changed), changed, directives };
 }
 

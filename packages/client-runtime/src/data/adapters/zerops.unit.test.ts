@@ -1247,6 +1247,47 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/families/process.ts | value.actionName === "stack.delete" && value.status === "FINISHED" → value.actionName === "stack.delete" && value.status === "RUNNING"
+it.effect(
+  "AD-DELETEDSERVICE: A service whose deletion process ends finished is read by its id, and its owner's not-found takes it out of its project's services; breaks: a deleted service stays on its environment's page, its Delete offered again, until a reload",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const service = { id: "v2", projectId: "v3", name: "v4", status: "STOPPED", _version: 1 };
+      const path = `/service-stack/${service.id}`;
+      const fixture = fixtureWire(
+        platform(
+          (search) => ({ items: search === SERVICE_SEARCH ? [service] : [] }),
+          (get) => ({ status: get === path ? 404 : 403, body: null }),
+        ),
+      );
+      const { fiber } = yield* running(store, fixture);
+      const read = () => readsOfState(store.state());
+      expect(read().fact("service", service.id).kind).toBe("known");
+
+      // Zerops ends the deletion; no frame says the service left its listing.
+      yield* fixture.push(fixture.subscription("/process/search", "updateStream"), {
+        update: [
+          {
+            id: "v5",
+            projectId: service.projectId,
+            status: "FINISHED",
+            actionName: "stack.delete",
+            serviceStacks: [{ id: service.id }],
+            created: "2026-01-01T00:00:00Z",
+            _version: 2,
+          },
+        ],
+      });
+      yield* settle;
+
+      expect(fixture.requests).toContainEqual({ method: "GET", path });
+      expect(read().fact("service", service.id).kind).toBe("deleted");
+      expect(read().index("serviceProject", service.projectId).size).toBe(0);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/zerops.ts | return servicesListingCovers(read, orgId, owner.ownerId); → return read.coverage(servicesScope(orgId)) === "complete";
 it.effect(
   "AD146: A project just made, which the organization's lists read whole before it existed do not name, keeps its own row and services read ahead; breaks: a birth's Mate opens only once the platform's socket lists its project, seconds after its services were read",
