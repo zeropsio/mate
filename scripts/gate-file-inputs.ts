@@ -7,6 +7,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/atomicWrite.unit.test.ts": [],
   "apps/server/src/auth/auth.unit.test.ts": [],
   "apps/server/src/engine/read/runTiming.unit.test.ts": [],
+  "apps/server/src/keybindings.unit.test.ts": [],
   "apps/server/src/provider/launch/launch.unit.test.ts": [],
   "apps/server/src/workspace/workspace.unit.test.ts": [],
   "apps/server/src/zerops/automation/automation.unit.test.ts": [],
