@@ -531,11 +531,12 @@ export function TerminalViewport({
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<GhosttyTerminalSurface | null>(null);
   const visibleRef = useRef(visible);
-  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
-  const openInPreferredEditor = useOpenInPreferredEditor(
-    environmentId,
-    serverConfig?.availableEditors,
-  );
+  // Only these two fields: every provider status or catalog update replaces the config, and each
+  // would otherwise re-render every mounted terminal.
+  const configAtom = serverEnvironment.configValueAtom(environmentId);
+  const availableEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
+  const serverHostname = useAtomValue(configAtom, (config) => config?.hostname);
+  const openInPreferredEditor = useOpenInPreferredEditor(environmentId, availableEditors);
   const openTerminalPath = useEffectEvent((target: string) => openInPreferredEditor(target));
   // A Mate's container has no editor to open: a path opens in the thread's Files tab, by the rule
   // chat file links follow, or nowhere. Without the tab (an agent's sign-in terminal) it goes to
@@ -550,7 +551,7 @@ export function TerminalViewport({
       return "opened";
     },
   );
-  const readServerHostname = useEffectEvent(() => serverConfig?.hostname);
+  const readServerHostname = useEffectEvent(() => serverHostname);
   const runTerminalWrite = useAtomCommand(terminalEnvironment.write, {
     reportFailure: false,
   });
