@@ -103,6 +103,7 @@
         "check_has_no_log",
         "chief_already_registered",
         "ciphertext_invalid",
+        "combine_not_own",
         "commands_refused",
         "conflict",
         "core_judging",
