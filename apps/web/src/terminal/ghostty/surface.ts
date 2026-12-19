@@ -1304,7 +1304,12 @@ export class GhosttyTerminalSurface {
 
   private readonly onBlur = () => {
     this.setFocused(false);
-    this.cancelPendingPaste();
+    // Only focus moving elsewhere in the page drops a paste in flight. The window losing focus
+    // keeps the textarea the page's focus: another app took it, or Chrome's clipboard permission
+    // bubble opened by this very read (the first menu Paste), and the text still belongs here.
+    // A shortcut's gesture ends either way: its keyup may land in another app.
+    if (document.hasFocus()) this.cancelPendingPaste();
+    else this.pasteShortcutGesture = null;
     this.refreshHoveredLink();
     // Suppressions survive blur deliberately: a shortcut that moves focus (for
     // example terminal-toggle) must still swallow its own keyup if focus comes
