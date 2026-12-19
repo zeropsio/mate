@@ -599,7 +599,7 @@ function WhereFold({ count, children }: { readonly count: number; readonly child
 /** The steps' places while nothing of the release is read: the press's, a deploy's, live's. */
 function ReleaseStepsSkeleton() {
   return (
-    <ol aria-busy="true" className="m-0 grid min-w-0 list-none gap-4 p-0 pt-2">
+    <ol aria-busy="true" className="m-0 grid min-w-0 list-none gap-4 p-0">
       {[0, 1, 2].map((index) => (
         <li
           className="grid min-h-6 grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3"
@@ -1256,7 +1256,7 @@ function ReleaseSheet(props: {
       sites={props.seat === undefined ? undefined : <ReleaseSeat seat={props.seat} />}
       card={
         props.alone !== undefined ? undefined : (
-          <div className="grid min-w-0 gap-4 pt-2">
+          <div className="grid min-w-0 gap-4">
             <ProcessLine
               needs={props.needs}
               onPress={onPress}

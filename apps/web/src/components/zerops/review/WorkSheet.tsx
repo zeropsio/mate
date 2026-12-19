@@ -516,11 +516,12 @@ export function WorkCardSheet({
   const column = (
     <>
       {/* One rhythm: what belongs together stands 16 px apart, the way back 8 over the title it
-          leads from, and a group (what follows the title, the card's steps, the folds' rule) 32
-          from the one before it. */}
+          leads from, and a group 32 from the one before it. What follows the title and what
+          follows the tiles are groups by their place, so their 32 is held here; a card that goes
+          on to another group (its steps under its path) adds 16 over it. */}
       <div
         className={cn(
-          "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-title]+*]:mt-4",
+          "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-sites]+*]:mt-4 [&>[data-work-sheet-title]+*]:mt-4",
           page ? "" : "pt-5",
           edge,
           WALK_IN,
@@ -583,7 +584,12 @@ export function WorkCardSheet({
             )}
           </div>
         </div>
-        {sites}
+        {/* With nothing drawn in it (a seat not read yet) it takes no room. */}
+        {sites === undefined ? null : (
+          <div className="grid min-w-0 empty:hidden" data-work-sheet-sites="">
+            {sites}
+          </div>
+        )}
         {card}
         {/* Its height its own: the sheet never squeezes it while it opens or closes; with nothing
             to say it takes no room. */}

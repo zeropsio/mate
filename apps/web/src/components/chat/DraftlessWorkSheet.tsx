@@ -59,7 +59,7 @@ export function DraftlessWorkSheet({
               reader={reader}
               waits={false}
             />
-            <div className="grid min-w-0 justify-items-start gap-3 pt-2">
+            <div className="grid min-w-0 justify-items-start gap-3 pt-4">
               <Text render={<p />} variant="description">
                 {WORK_CARD_WORDS.leftStopped(mate.name)}
               </Text>

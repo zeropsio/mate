@@ -98,7 +98,7 @@ export function StageSheet({
   return (
     <WorkCardSheet
       card={
-        <div className="grid min-w-0 gap-4 pt-2">
+        <div className="grid min-w-0 gap-4">
           <Text render={<p />} variant="remark">
             {stage.line}
           </Text>

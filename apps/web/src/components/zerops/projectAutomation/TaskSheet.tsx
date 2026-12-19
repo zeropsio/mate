@@ -272,15 +272,16 @@ export function TaskSheet({
     </div>
   );
   // Its card's line, grown into its steps where its host knows them; else what waits on the
-  // reader and its presses, each coming and going on its own, 12 px apart.
+  // reader and its presses, each coming and going on its own, 12 px apart, the first 32 under
+  // what stands over them as a card's steps are.
   const now = untaken ? (
-    <div className="grid min-w-0 gap-3 pt-2">
+    <div className="grid min-w-0 gap-3 pt-4">
       {related}
       {waiting}
       {presses}
     </div>
   ) : waiting === null && presses === null ? null : (
-    <div className="grid min-w-0">
+    <div className="grid min-w-0 pt-1">
       <WorkSheetReveal>
         {waiting === null ? null : <div className="pt-3">{waiting}</div>}
       </WorkSheetReveal>

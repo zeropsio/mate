@@ -63,7 +63,7 @@ export function CrewChangeSheet({
   const briefFold = useReviewFold(crew.offered);
   const leads = crew.leads || change === undefined;
   const who: ReactNode = (
-    <div className="pt-2">
+    <div className="pt-4">
       <CrewProposed
         crew={crew}
         {...(crew.lineUp === null
@@ -83,7 +83,7 @@ export function CrewChangeSheet({
     crew.presses.length > 0;
   const now =
     !leads || !says ? null : (
-      <div className="grid min-w-0 gap-3 pt-3">
+      <div className="grid min-w-0 gap-3 pt-4">
         {crew.waits ? <CrewTurn actions={actions} crew={crew} /> : null}
         <CrewWords crew={crew} />
         {run === null ? null : (

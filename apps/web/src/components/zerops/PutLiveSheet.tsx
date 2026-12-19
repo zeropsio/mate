@@ -147,7 +147,7 @@ export function PutLiveSheet({
   return (
     <WorkCardSheet
       card={
-        <div className="grid min-w-0 gap-4 pt-2">
+        <div className="grid min-w-0 gap-4">
           <ProcessLine
             lead={
               askShown ? (
@@ -312,7 +312,7 @@ export function PutLiveElsewhere({
     >
       <WorkCardSheet
         card={
-          <div className="grid min-w-0 gap-5 pt-1">
+          <div className="grid min-w-0 gap-5">
             <RadioGroup
               aria-label={ALREADY_LIVE_ELSEWHERE}
               layout="list"
