@@ -38,6 +38,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import * as Random from "effect/Random";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { ProcessRunner } from "../../processRunner.ts";
@@ -1413,6 +1414,58 @@ it.effect(
         }),
       );
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts |             yield* Effect.sleep(Duration.millis(yield* Random.nextIntBetween(0, relinkSpreadMs))); →             yield* Effect.void;
+it.effect(
+  "HL-RELINKSPREAD: A link HQ admitted whose welcome named a relink spread is dialled again after HQ's `1012` within that spread, at most 30 s, and after a drop within the larger of its wait's quarter and the spread; breaks: every Mate of an HQ release or a balancer's cut reaches HQ in the same instant and their openings queue on its pool",
+  () =>
+    Effect.gen(function* () {
+      const spreadLink = (spread: number) =>
+        Effect.gen(function* () {
+          const { sockets } = yield* rig({ reconnectDelaysMs: [1_000, 10_000] });
+          const first = yield* opened(sockets, 0);
+          first.hear({ type: "welcome", admission: ADMISSION, relinkSpreadMs: spread });
+          hqHolds(first);
+          yield* TestClock.adjust(Duration.zero);
+          return { sockets, first };
+        });
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { sockets, first } = yield* spreadLink(3_000);
+          first.closeWith(1012, "service restart");
+          yield* TestClock.adjust(Duration.millis(2_900));
+          assert.lengthOf(sockets, 1);
+          yield* TestClock.adjust(Duration.millis(200));
+          assert.lengthOf(sockets, 2);
+        }),
+      );
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { sockets, first } = yield* spreadLink(100_000);
+          first.closeWith(1012, "service restart");
+          yield* TestClock.adjust(Duration.millis(29_900));
+          assert.lengthOf(sockets, 1);
+          yield* TestClock.adjust(Duration.millis(200));
+          assert.lengthOf(sockets, 2);
+        }),
+      );
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { sockets, first } = yield* spreadLink(3_000);
+          first.emit("close");
+          yield* TestClock.adjust(Duration.millis(3_900));
+          assert.lengthOf(sockets, 1);
+          yield* TestClock.adjust(Duration.millis(200));
+          assert.lengthOf(sockets, 2);
+        }),
+      );
+    }).pipe(
+      Effect.provideService(Random.Random, {
+        nextIntUnsafe: () => 0,
+        nextDoubleUnsafe: () => 0.99999,
+      }),
+    ),
 );
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* Queue.take(woken); → yield* Queue.poll(woken);

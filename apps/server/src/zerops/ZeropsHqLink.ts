@@ -74,7 +74,8 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   another admission. A refusal from before HQ's first welcome names no admission and is dropped.
  *
  * A link HQ admitted and then handed over (`1001`, `1012`: HQ going away or restarting) is dialled
- * again at once; a link that closes otherwise or never opens is tried again after a growing wait,
+ * again after a random wait within the relink spread HQ's welcome named (none: at once, at most 30 s),
+ * and one that dropped (`1006`) waits at least as long; a link that closes otherwise or never opens is tried again after a growing wait,
  * one superseded (`4409`) after the shortest. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
  * state, so the Mate dials again only once its env store changed (`ZeropsMateKey.changedSince`) or
  * it restarted, never on a timer. HQ is reached over IPv6 only, and the link is kept until it closes.
@@ -689,6 +690,8 @@ export const makeZeropsHqLink = (
     // this process's links. Its key once refused, it is `fenced` until a state names another.
     let admitted: { readonly admission: string; readonly key: string } | undefined;
     let fenced: string | undefined;
+    // The relink spread the latest welcome named (`relinkSpreadMs`), bounded: 0 while none did.
+    let relinkSpreadMs = 0;
     // The link that heard the latest welcome, until it ends: where `key-refused` goes.
     let reportTo: ((message: KeyLinkUp) => Effect.Effect<void>) | undefined;
     /** The admission's key is dead: marked first, then everyone's connections end. */
@@ -1088,6 +1091,7 @@ export const makeZeropsHqLink = (
         // another is a new admission, even of the same key, and lifts the fence.
         Effect.sync(() => {
           admitted = { admission: frame.admission, key };
+          relinkSpreadMs = Math.min(frame.relinkSpreadMs ?? 0, RELINK_SPREAD_BOUND_MS);
           reportTo = send;
           if (fenced !== frame.admission) fenced = undefined;
           return fenced !== undefined;
@@ -1503,10 +1507,12 @@ export const makeZeropsHqLink = (
             attempt = 0;
             continue;
           }
-          // HQ handed over a link it admitted: nothing failed, so the Mate dials its other process at
-          // once and the link is usable again within the redial. A dial that fails then climbs.
+          // HQ handed over a link it admitted: nothing failed, so the Mate dials its other process
+          // after a random wait within the relink spread HQ's welcome named, so a drain's Mates do not
+          // reach the new process at once. A dial that fails then climbs.
           if (ran.opened && ran.stated && planned && close?.code !== SUPERSEDED) {
             attempt = 0;
+            yield* Effect.sleep(Duration.millis(yield* Random.nextIntBetween(0, relinkSpreadMs)));
             continue;
           }
           // Only an admitted link that stayed up, or one the Mate's own newer link superseded, resets
@@ -1518,8 +1524,13 @@ export const makeZeropsHqLink = (
               ? 0
               : attempt + 1;
           const delay = delays[Math.min(Math.max(attempt - 1, 0), delays.length - 1)] ?? 1_000;
-          // Up to a quarter more, so Mates that lost one HQ do not all knock on the next at once.
-          const spread = yield* Random.nextIntBetween(0, Math.floor(delay / 4));
+          // Up to a quarter more, so Mates that lost one HQ do not all knock on the next at once; an
+          // admitted link that dropped (a balancer's cut ends every Mate's at once) up to the relink spread.
+          const dropped = ran.opened && ran.stated && close?.code === ABNORMAL;
+          const spread = yield* Random.nextIntBetween(
+            0,
+            Math.max(Math.floor(delay / 4), dropped ? relinkSpreadMs : 0),
+          );
           yield* Effect.sleep(Duration.millis(delay + spread));
         }
       }),
@@ -1545,6 +1556,8 @@ export const makeZeropsHqLink = (
     });
   });
 
+/** The longest relink spread the Mate takes from a welcome: within HQ's 60 s relink grace. */
+const RELINK_SPREAD_BOUND_MS = 30_000;
 /** Time after the socket opens for HQ to admit the key and send its welcome. */
 const HQ_HANDSHAKE_BUDGET = Duration.seconds(30);
 /** How long an admitted link must stay up before the next reconnect starts from the shortest wait. */

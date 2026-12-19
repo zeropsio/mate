@@ -659,6 +659,8 @@ export type LinkUsageSender = typeof LinkUsageSender.Type;
 const OpeningFields = {
   /** HQ's ping period on this link; absent on older HQs, which have no receive-silence guard. */
   pingIntervalMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+  /** The longest wait the Mate takes at random before it redials after this link's planned end or drop; absent on older HQs. */
+  relinkSpreadMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Absent while HQ names no usage sender for the link. */
   usage: Schema.optionalKey(LinkUsageSender),
 };
