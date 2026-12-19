@@ -496,6 +496,8 @@ function board(
     readonly reaches?: boolean;
     /** Mara's Mates' crews, by project, as Take offers them: none by default. */
     readonly crews?: Readonly<Record<string, ReadonlyArray<TakeCrew>>>;
+    /** Mara's Mates at work now, which Take says take a task up next: none by default. */
+    readonly working?: ReadonlySet<string>;
   } = {},
 ): BoardView {
   const offerOf = offers(tasks, more.role ?? "OWNER", more.mates);
@@ -551,6 +553,8 @@ function board(
         takeMenu({
           takeInto: offerOf(taskId)?.takeInto ?? [],
           mateName: (projectId) => OWN_MATES[projectId]?.name ?? "Your Mate",
+          faceOf: (projectId) => OWN_MATES[projectId],
+          working: (projectId) => more.working?.has(projectId) === true,
           crewsOf: (projectId) => more.crews?.[projectId],
         }),
       pressOf: more.pressOf ?? VERBS.pressOf,
@@ -1338,6 +1342,22 @@ const STATES: ReadonlyArray<{
           board={board(BOARD_TASKS, "$9.12 of $50", {
             live: BOARD_LIVE,
             crews: { "p-lark": LARK_CREWS },
+          })}
+        />
+      </OpenVersions>
+    ),
+  },
+  {
+    id: "take-busy",
+    title:
+      "Take's menu while Lark is at work: its face at work with Up next, its crew at work listed off with why, Quill free",
+    view: (
+      <OpenVersions trigger='[aria-label$="” into…"]'>
+        <Automation
+          board={board(BOARD_TASKS, "$9.12 of $50", {
+            live: BOARD_LIVE,
+            crews: { "p-lark": LARK_CREWS.filter(({ line }) => line.kind === "work") },
+            working: new Set(["p-lark"]),
           })}
         />
       </OpenVersions>

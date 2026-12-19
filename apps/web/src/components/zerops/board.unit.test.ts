@@ -1201,6 +1201,8 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
     const menu = takeMenu({
       takeInto,
       mateName: (projectId) => projectId,
+      faceOf: () => undefined,
+      working: () => false,
       crewsOf: (projectId) => crews[projectId],
     });
     return menu.kind === "press"

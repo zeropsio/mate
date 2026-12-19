@@ -38,7 +38,10 @@ export interface TakeCrew {
   readonly name: string;
   /** Its card's line (`crewTabLine`): it can be given a task where that is `give` and not off. */
   readonly line: CrewTabLine;
-  /** Its feed answered for now: a give acts on what is shown, as the card's press waits for it. */
+  /**
+   * Its feed answered for now and its home files are read: a give acts on what is shown and reads
+   * those files at the press, as the card's press waits for both.
+   */
   readonly current: boolean;
   /** Why a start would be refused now, in the Mate's words (`snapshot.landing`); `null` while none. */
   readonly held: string | null;
@@ -61,8 +64,8 @@ export function useBoardTakeCrews(
   const held = useMateCrewsHeld(projectIds);
   const configs = useServerConfigs();
   // A give reads the crew's home files at the press, and that read answers only a read kept live
-  // (`readMateFeed`): the Board keeps each crew's, as its Crew tab does, and lists a crew once
-  // its files are read.
+  // (`readMateFeed`): the Board keeps each crew's, as its Crew tab does. A crew whose files are not
+  // read (yet, or again after a failed read) is listed off as reading, never left out unsaid.
   const filesKey = JSON.stringify(
     [...held.values()].flatMap(({ environmentId, crews }) =>
       crews.map(({ crewId }) => [environmentId, crewId]),
@@ -95,7 +98,6 @@ export function useBoardTakeCrews(
               const { snapshot } = crew;
               if (snapshot === null || snapshot.status !== "applied" || snapshot.crew === null)
                 return [];
-              if (!filesRead.has(`${environmentId}\n${crewId}`)) return [];
               const meter = crewMetered(
                 snapshot.crewmates.map((row) => row.login.id),
                 configs.get(environmentId)?.providers,
@@ -115,7 +117,7 @@ export function useBoardTakeCrews(
                     needs: snapshot.attention,
                     crewmates: snapshot.crewmates,
                   }),
-                  current: crew.current,
+                  current: crew.current && filesRead.has(`${environmentId}\n${crewId}`),
                   held: snapshot.landing?.refusal ?? null,
                   meter,
                   hasLead: snapshot.crewmates.some((row) => row.kind === "lead"),

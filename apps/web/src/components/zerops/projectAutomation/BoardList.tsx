@@ -46,6 +46,7 @@ import {
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
+  MenuItemLabel,
   MenuItemText,
   MenuPopup,
   MenuRadioGroup,
@@ -239,8 +240,20 @@ function TakePress({
                 onClick={() => {
                   verbs.onTake(row.id, mate.projectId);
                 }}
+                title={mate.busy ? TAKE_BUSY_WORDS.tip(mate.name) : undefined}
               >
-                {mate.name}
+                <MateFace
+                  shape={mate.face?.shape}
+                  size={20}
+                  state={mate.busy ? "working" : "idle"}
+                  tint={mate.face?.tint ?? "slate"}
+                />
+                <MenuItemLabel>{mate.name}</MenuItemLabel>
+                {mate.busy ? (
+                  <Text className="ms-auto shrink-0 ps-3" render={<span />} variant="note">
+                    {TAKE_BUSY_WORDS.word}
+                  </Text>
+                ) : null}
               </MenuItem>
               {mate.crews.map((crew) => (
                 <TakeCrewItem
@@ -259,6 +272,12 @@ function TakePress({
     </Menu>
   );
 }
+
+/** A Mate at work now in Take: the task it takes waits until that work ends. */
+const TAKE_BUSY_WORDS = {
+  word: "Up next",
+  tip: (mate: string) => `${mate} is at work: it takes this task up next`,
+} as const;
 
 /** A crew under its Mate in Take: given the task on a press, or off with why under its name. */
 function TakeCrewItem({

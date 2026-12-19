@@ -407,7 +407,8 @@ function useTaskBoard(
         .join(","),
     ),
   );
-  const working = useMatesWorking(held, faces);
+  // Also whether each Mate a Take offers is at work now: a task taken into it waits up next.
+  const working = useMatesWorking(held, faces, takeable);
   // Whether each Mate a taken task's crew works in opens for the reader, as HQ says it.
   const crewMates = useMemo(
     () =>
@@ -484,6 +485,8 @@ function useTaskBoard(
     takeMenu({
       takeInto: offers?.tasks?.[taskId]?.takeInto ?? [],
       mateName,
+      faceOf: (projectId) => faces.get(projectId),
+      working,
       crewsOf: (projectId) => takeCrews.get(projectId)?.crews,
     });
   return {

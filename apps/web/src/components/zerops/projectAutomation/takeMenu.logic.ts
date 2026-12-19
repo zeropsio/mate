@@ -1,5 +1,6 @@
 /**
- * What a Backlog task's **Take** offers: the reader's Mates it may go into, and under each every
+ * What a Backlog task's **Take** offers: the reader's Mates it may go into, each by its face and
+ * name and whether it is at work now (the task then waits up next), and under each every
  * crew it has, a crew that cannot be given a task now (`crewTabLine`: its line is not Give it a
  * task, or is off, or its answer is not current, or the Mate would refuse its start) listed off with
  * why in a few words. A plain press only for one Mate with no crew, so one Mate's Take is always the
@@ -16,6 +17,7 @@ import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { CrewCommand } from "@t3tools/contracts";
 
 import type { BoardCrewGiving, TakeCrew } from "~/zerops/crew/useBoardCrewGive";
+import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import { crewGiveRefusalWords } from "../crew/CrewGive.logic";
 
@@ -31,6 +33,10 @@ interface TakeMenuCrew {
 interface TakeMenuMate {
   readonly projectId: string;
   readonly name: string;
+  /** Its face as the menu draws it; absent where the reader's list does not hold it. */
+  readonly face: BoardFace | undefined;
+  /** It is at work now (its menu face's mood): the task waits until that work ends, up next. */
+  readonly busy: boolean;
   readonly crews: ReadonlyArray<TakeMenuCrew>;
 }
 
@@ -69,12 +75,17 @@ export function takeMenu(input: {
   /** The Mates the task's offer may take it into (`takeInto`), in its order. */
   readonly takeInto: ReadonlyArray<string>;
   readonly mateName: (projectId: string) => string;
+  readonly faceOf: (projectId: string) => BoardFace | undefined;
+  /** Whether a Mate is at work now, as the menu draws its face (`matesWorkingAtom`). */
+  readonly working: (projectId: string) => boolean;
   /** Each Mate's made crews, in their order; absent: none known. */
   readonly crewsOf: (projectId: string) => ReadonlyArray<TakeCrew> | undefined;
 }): TakeMenu {
   const listed = input.takeInto.map((projectId) => ({
     projectId,
     name: input.mateName(projectId),
+    face: input.faceOf(projectId),
+    busy: input.working(projectId),
     crews: input.crewsOf(projectId) ?? [],
   }));
   const mates = listed.map((mate) => ({

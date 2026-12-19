@@ -177,28 +177,33 @@ export function useMateFaces(): ReadonlyMap<string, BoardFace> {
   }, [rows]);
 }
 
+const NO_TAKEABLE: ReadonlyArray<string> = [];
+
 /**
- * Whether each person's Mate that holds one of `tasks` works now, by its project, as the reader's
- * menu draws its face (`matesWorkingAtom`); a Mate the menu does not list (`faces`) is at rest.
+ * Whether each person's Mate that holds one of `tasks`, or that a task may be taken into
+ * (`takeable`), works now, by its project, as the reader's menu draws its face
+ * (`matesWorkingAtom`); a holder the menu does not list (`faces`) is at rest.
  */
 export function useMatesWorking(
   tasks: ReadonlyArray<HqAppTask> | null | undefined,
   faces: ReadonlyMap<string, BoardFace>,
+  takeable: ReadonlyArray<string> = NO_TAKEABLE,
 ): (projectId: string) => boolean {
   const ids = useMemo(
     () =>
       [
-        ...new Set(
-          (tasks ?? []).flatMap((task) =>
+        ...new Set([
+          ...(tasks ?? []).flatMap((task) =>
             task.taker?.kind === "person" && faces.has(task.taker.mateProjectId)
               ? [task.taker.mateProjectId]
               : [],
           ),
-        ),
+          ...takeable,
+        ]),
       ]
         .sort()
         .join(","),
-    [tasks, faces],
+    [tasks, faces, takeable],
   );
   const working = useAtomValue(matesWorkingAtom(ids));
   return useMemo(() => {
