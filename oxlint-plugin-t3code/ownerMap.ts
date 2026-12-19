@@ -580,6 +580,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer over `useProjectTaskReads`; off the conversation the count is `useMateOpenTaskCount` and the press `useOpenMateTasks`, which the head takes through `useMateTasksAsked`; a listed Draft's one act (`MateBarAct`, from `workAskPress`) is pressed through `useChangeAskPress`",
   },
   {
+    // The empty link opens the overview on Mine or All: from the organization's remembered landing
+    // before HQ answers, corrected by HQ's answer.
+    concept: "the empty link's landing",
+    owner: [`${WEB}/zerops/homeLanding.ts`],
+    answer: ["useHomeLanding", "useHomeLandingSettles"],
+    derive: [],
+    read: "the empty link runs `useHomeLanding`; the overview page runs `useHomeLandingSettles` with its filter",
+  },
+  {
     // Hold, Keep on the latest main and Update are one operation each, whichever surface sends it:
     // the Mate's ⋯ menu and its main preview's Update.
     concept: "a Mate's stage presses",

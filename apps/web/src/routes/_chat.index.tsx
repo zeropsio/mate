@@ -1,9 +1,7 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import { resolvePrimaryConversation } from "@t3tools/client-runtime/zerops";
 import { EnvironmentId, type ProjectId, type ScopedThreadRef } from "@t3tools/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useAtomValue } from "@effect/atom-react";
 import { RotateCcwIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -16,8 +14,7 @@ import { useProjects, useThreadShells } from "../state/entities";
 import { useEnvironmentQuery } from "../state/query";
 import { environmentShell } from "../state/shell";
 import { buildThreadRouteParams } from "../threadRoutes";
-import { homeOverviewSearch } from "../components/zerops/projects/homeLanding.logic";
-import { useHqMatesRead } from "../zerops/useHqMatesRead";
+import { useHomeLanding } from "../zerops/homeLanding";
 import { PageStandIn } from "../components/RoutePending";
 
 function ChatIndexRouteView() {
@@ -30,19 +27,12 @@ function ChatIndexRouteView() {
 }
 
 /**
- * The empty link opens the overview, on Mine or All (`homeOverviewSearch`) once HQ has answered
- * for the organization in view or is known not to; meanwhile the page's room waits.
+ * The empty link opens the overview, on Mine or All (`useHomeLanding`): at once where the organization's
+ * last landing is remembered, else once HQ has answered for it or is known not to; meanwhile the
+ * page's room waits.
  */
 function HomeOverview() {
-  const { settled } = useHqMatesRead();
-  const facts = useAtomValue(shownHqPersonFactsAtom);
-  const navigate = useNavigate();
-  const sentRef = useRef(false);
-  useEffect(() => {
-    if (!settled || sentRef.current) return;
-    sentRef.current = true;
-    void navigate({ to: "/zerops", search: homeOverviewSearch(facts), replace: true });
-  }, [facts, navigate, settled]);
+  useHomeLanding();
   return <PageStandIn />;
 }
 

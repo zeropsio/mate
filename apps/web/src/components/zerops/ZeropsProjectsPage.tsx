@@ -203,6 +203,7 @@ import { ZeropsOrganizationWait } from "./ZeropsOrganizationScope";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
 import { InPhoneBar, useInPhoneBar } from "./system/PhoneBar";
 import { useMenuRows } from "~/zerops/useMenuRows";
+import { useHomeLandingSettles } from "~/zerops/homeLanding";
 import { Badge } from "~/components/ui/badge";
 import { Text } from "~/components/ui/text";
 
@@ -2261,6 +2262,7 @@ export function ZeropsProjectsPage({ inPanel = false }: { readonly inPanel?: boo
     : panelShow === undefined
       ? {}
       : { show: panelShow };
+  useHomeLandingSettles(inPanel ? null : (routeSearch.show ?? "all"));
   const { listing, error } = useZeropsCandidates();
   const scoped =
     status === "signed-in" && organizationStatus === "selected" && activeOrganization !== null;

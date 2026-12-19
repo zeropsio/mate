@@ -40,6 +40,11 @@ const chiefs = storedValue(
 );
 const overviewCards = storedValue("mate:overview-cards:v1", Schema.NullOr(NonNegativeInt), null);
 const menuRows = storedValue("mate:menu-rows:v2", ForwardCompatibleRecord(NonNegativeInt), {});
+const homeShows = storedValue(
+  "mate:home-show:v1",
+  ForwardCompatibleRecord(Schema.Literals(["mine", "all"])),
+  {},
+);
 const calledNames = storedValue(
   "mate:called:v1",
   ForwardCompatibleRecord(Schema.NonEmptyString),
@@ -161,11 +166,26 @@ export function writeMenuRowsMemory(orgId: string, count: number): void {
 }
 
 /**
+ * Where the empty link opened the overview last in the organization `orgId` (`homeOverviewSearch`):
+ * the next load opens it there before HQ answers, so the overview's reads start with HQ's.
+ * `undefined` when nothing is remembered of that organization.
+ */
+export function readHomeShowMemory(orgId: string): "mine" | "all" | undefined {
+  return homeShows.read()[orgId];
+}
+
+export function writeHomeShowMemory(orgId: string, show: "mine" | "all"): void {
+  const held = homeShows.read();
+  if (held[orgId] === show) return;
+  homeShows.write({ ...held, [orgId]: show });
+}
+
+/**
  * What a load remembers for its first frame beside the Mates' names (`mateIdentityMemory`), the
  * person (`personMemory.ts`), and `footers`, which an earlier build kept and none reads.
  */
 const LOAD_MEMORY =
-  /^mate:account:[^:]+:mate:(?:identities|overview-cards|menu-rows|called|chief|footers|boot-page|person):v\d+$/u;
+  /^mate:account:[^:]+:mate:(?:identities|overview-cards|menu-rows|home-show|called|chief|footers|boot-page|person):v\d+$/u;
 
 /**
  * Forgets what every account's loads remembered on this device: at sign-out, when whoever opens
@@ -200,6 +220,7 @@ function forgetIn<Entry>(
  */
 export function forgetOrganizationMemory(orgId: string): void {
   forgetIn(orgId, menuRows);
+  forgetIn(orgId, homeShows);
   forgetIn(orgId, calledNames);
   forgetIn(orgId, chiefs);
 }
