@@ -2264,3 +2264,30 @@ it.effect(
       yield* Fiber.interrupt(fiber);
     }),
 );
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (registered.wire.kind === "app-deploys") return deploysServed ? [registered] : []; → void 0;
+it.effect(
+  "AD-DEPLOYS-SERVED: An application's app-deploys is asked only of an HQ whose Core says it serves it; breaks: an HQ before it refuses the whole request as malformed, the app-detail asked beside it with it, and the screen stays reading",
+  () =>
+    Effect.gen(function* () {
+      const appId = APPLICATION_DETAIL.appId;
+      for (const [core, asked] of [
+        [{}, 0],
+        [{ appDeploys: 1 }, 1],
+      ] as const) {
+        const { fixture, link, fiber } = yield* opened("org");
+        const release = link.demandDetail({ family: "hqAppDeliveries", ownerId: appId });
+        yield* settle;
+        const ready = scopeReady(NAVIGATION);
+        yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1, ...core } });
+        yield* settle;
+        const deploys = fixture.sent
+          .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
+          .filter(({ scope }) => scope.kind === "app-deploys");
+        expect(deploys).toHaveLength(asked);
+        release();
+        link.stop();
+        yield* Fiber.interrupt(fiber);
+      }
+    }),
+);

@@ -31,11 +31,11 @@ const stage = {
   ],
 };
 
-it("Navigation keeps a Zerops environment's jobs in brief and a Git environment's push jobs whole", () => {
+it("Navigation keeps an environment's jobs as HQ sends them, beside a Zerops one's brief", () => {
   const { environments, unread } = readNavigationEnvironments([stage, gitEnvironment]);
   expect(unread).toEqual([]);
   const [zerops, git] = environments;
-  expect(zerops).not.toHaveProperty("jobs");
+  expect(zerops?.jobs).toEqual(stage.jobs);
   expect(zerops).toMatchObject({
     services: [
       { service: "api", latest: { id: "2" }, live: { id: "2" } },
@@ -46,7 +46,9 @@ it("Navigation keeps a Zerops environment's jobs in brief and a Git environment'
     creationsFailed: [],
   });
   // Each service's newest and live job, newest first: true, but not the history (job 1).
-  expect(briefJobs(zerops!).map(({ id }) => id)).toEqual(["4", "3", "2"]);
+  const { jobs: _sent, ...brief } = zerops!;
+  expect(briefJobs(brief).map(({ id }) => id)).toEqual(["4", "3", "2"]);
+  expect(briefJobs(zerops!)).toEqual(stage.jobs);
   expect(git?.jobs).toEqual(gitEnvironment.jobs);
   expect(briefJobs(git!)).toEqual(gitEnvironment.jobs);
 });

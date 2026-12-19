@@ -97,7 +97,7 @@ const newestFirst = (left: HqNavigationJob, right: HqNavigationJob) =>
 export function briefJobs(
   environment: HqNavigationDeliveryEnvironment,
 ): HqDeliveryEnvironment["jobs"] {
-  // A Git environment's push jobs, whole in navigation.
+  // Its jobs whole where navigation sends them (a Git environment's always).
   if (environment.jobs !== undefined) return environment.jobs;
   const jobs = new Map<string, HqNavigationJob>();
   for (const { latest, live } of environment.services) {
@@ -116,12 +116,13 @@ const isOutside = (
 export interface EnvironmentsWithJobs {
   readonly environments?: ReadonlyArray<HqDeliveryEnvironment | HqOutsideEnvironment>;
   readonly unreadEnvironments?: ReadonlyArray<UnreadEnvironment>;
-  /** The application's recent rollouts: `undefined` unless its `app-deploys` is held. */
+  /** The application's recent rollouts: `undefined` unless its `app-deploys` is held, or navigation still says them. */
   readonly rollouts?: ReadonlyArray<HqNavigationRollout>;
   /**
-   * Its `app-deploys` is held and read: each environment's jobs are HQ's whole list. Otherwise they
-   * are navigation's brief of them (`briefJobs`): each service's newest and live job and its newest
-   * creation, true but not its history.
+   * Each environment's jobs are HQ's whole list: its `app-deploys` is held and read, or navigation
+   * still sends every environment's jobs (an HQ before wire 7). Otherwise they are navigation's
+   * brief of them (`briefJobs`): each service's newest and live job and its newest creation, true
+   * but not its history.
    */
   readonly whole: boolean;
 }
@@ -146,7 +147,10 @@ export function environmentsWithJobs(
     };
   const deploys = knownAppDeploys(read, appId);
   if (deploys === undefined) return undefined;
-  const { environments, unreadEnvironments } = deploys;
+  const { environments, unreadEnvironments, rollouts } = deploys;
+  const whole =
+    environments !== undefined &&
+    environments.every((environment) => isOutside(environment) || environment.jobs !== undefined);
   return {
     ...(environments === undefined
       ? {}
@@ -159,6 +163,7 @@ export function environmentsWithJobs(
           ),
         }),
     ...(unreadEnvironments === undefined ? {} : { unreadEnvironments }),
-    whole: false,
+    ...(rollouts === undefined ? {} : { rollouts }),
+    whole,
   };
 }

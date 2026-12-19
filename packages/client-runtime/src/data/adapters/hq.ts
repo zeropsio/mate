@@ -26,6 +26,7 @@
  * @module data/adapters/hq
  */
 import {
+  APP_DEPLOYS_PROTOCOL,
   APP_WORK_PROTOCOL,
   HQ_STREAM_FRAME_SCOPES,
   HQ_SCOPE_POSITION_NONE,
@@ -525,6 +526,11 @@ export function hqNavigationLink(options: {
       let supportsChanges: boolean | undefined;
       /** Whether this HQ serves `app-work` as this client reads it; unknown until its Core says. */
       let workServed: boolean | undefined;
+      /**
+       * Whether this HQ serves `app-deploys`; unknown until its Core says. One that does not refuses
+       * a request naming it whole, the other scopes asked with it too: not asked until then.
+       */
+      let deploysServed: boolean | undefined;
       let changeReadiness = Deferred.makeUnsafe<void, StreamFault>();
       // HQ announces Core after its first values. Hold change-bearing deliveries only until
       // that declaration, along with any following deliveries of the same registration.
@@ -822,6 +828,10 @@ export function hqNavigationLink(options: {
                 workServed = core.appWork === APP_WORK_PROTOCOL;
                 wakeAttempt?.();
               }
+              if (deploysServed === undefined) {
+                deploysServed = core.appDeploys === APP_DEPLOYS_PROTOCOL;
+                if (deploysServed) wakeAttempt?.();
+              }
               if (supportsChanges === undefined) {
                 supportsChanges = supportsHqCore(core);
                 if (supportsChanges) yield* Deferred.succeed(changeReadiness, undefined);
@@ -951,6 +961,7 @@ export function hqNavigationLink(options: {
         const held = demands.scopes().flatMap((scope) => {
           const registered = detailOf(scope);
           if (registered === null) return [];
+          if (registered.wire.kind === "app-deploys") return deploysServed ? [registered] : [];
           if (registered.wire.kind !== "app-work") return [registered];
           return workServed ? [registered] : [];
         });
@@ -1095,6 +1106,7 @@ export function hqNavigationLink(options: {
           Effect.gen(function* () {
             supportsChanges = undefined;
             workServed = undefined;
+            deploysServed = undefined;
             incompleteWork.clear();
             pendingChanges.clear();
             changeReadiness = Deferred.makeUnsafe<void, StreamFault>();

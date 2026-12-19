@@ -138,10 +138,11 @@ export type HqAppValue = typeof App.Type;
  * An application's environments and recent rollouts, as its `deploys:<appId>` carries them; each
  * absent while unsaid.
  */
-export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments" | "rollouts"> & {
+export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments"> & {
   /**
    * The readable environments in HQ's order, the outside production among them, each with its
-   * jobs' summary and never its jobs (`knownAppDeliveries` holds those); absent while unsaid.
+   * jobs' brief, and its jobs while HQ still sends them here (before wire 7; `knownAppDeliveries`
+   * holds them after); absent while unsaid.
    */
   readonly environments?: ReadonlyArray<HqNavigationDeliveryEnvironment | HqOutsideEnvironment>;
   /** The environments HQ sent that this build cannot read; absent when none. */
@@ -233,9 +234,9 @@ const readChanges = readEach(HqNavigationChange.from.fields, {
 });
 const idOfSent = (row: unknown): unknown =>
   typeof row === "object" && row !== null ? Reflect.get(row, "id") : undefined;
-/** Navigation's `deploys:<appId>`: each environment with its jobs' summary, no rollouts. */
+/** Navigation's `deploys:<appId>`: each environment with its jobs' brief, and what else it says. */
 const decodeAppDeploys = (raw: unknown): Option.Option<HqAppDeploysValue> =>
-  Option.map(decodeAppDeploysRecord(raw), ({ environments, rollouts: _rollouts, ...app }) =>
+  Option.map(decodeAppDeploysRecord(raw), ({ environments, ...app }) =>
     environments === undefined
       ? app
       : { ...app, ...inOrder(environments, readNavigationEnvironments) },

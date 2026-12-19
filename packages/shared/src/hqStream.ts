@@ -266,12 +266,15 @@ export const HqScopeChanged = Schema.Struct({
 export const HQ_NAVIGATION_PROTOCOL = 2;
 export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const APP_WORK_PROTOCOL = 1;
+/** HQ serves the `app-deploys` scope; an HQ that does not refuses a request naming it whole. */
+export const APP_DEPLOYS_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   build: Schema.optionalKey(Schema.String),
   autoUpdatePolicy: Schema.Literal(AUTO_UPDATE_POLICY_PROTOCOL),
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
   appWork: Schema.Literal(APP_WORK_PROTOCOL),
+  appDeploys: Schema.optionalKey(Schema.Literal(APP_DEPLOYS_PROTOCOL)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 

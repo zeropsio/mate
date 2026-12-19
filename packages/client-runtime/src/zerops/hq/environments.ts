@@ -130,7 +130,10 @@ export type NavigationEnvironment = WithoutJobs<
  */
 export type HqNavigationDeliveryEnvironment = WithoutJobs<HqDeliveryEnvironment> &
   EnvironmentJobsSummary & {
-    /** A Git environment's push jobs, which navigation keeps whole: it has no brief of them. */
+    /**
+     * Its jobs whole where navigation still sends them: a Git environment's push jobs always (it
+     * has no brief of them), a Zerops one's until HQ's wire 7 reads them on `app-deploys` only.
+     */
     readonly jobs?: HqDeliveryEnvironment["jobs"];
   };
 
@@ -201,16 +204,14 @@ export function readNavigationEnvironments(value: unknown): {
     );
     const whole = readDeliveryEnvironment(sent);
     if (Option.isSome(whole)) {
-      const { jobs, ...environment } = whole.value;
-      // A Git environment keeps its push jobs (HQ keeps them at wire 7); a Zerops one its brief.
-      if (environment.target.kind !== "zerops")
-        return Option.some({
-          ...whole.value,
-          ...summaryOf(said, []),
-        } as HqNavigationDeliveryEnvironment);
+      // Its jobs kept as sent, beside their brief (a Git environment has none).
+      const zeropsJobs =
+        whole.value.target.kind === "zerops"
+          ? (whole.value.jobs as ReadonlyArray<HqNavigationJob>)
+          : [];
       return Option.some({
-        ...environment,
-        ...summaryOf(said, jobs as ReadonlyArray<HqNavigationJob>),
+        ...whole.value,
+        ...summaryOf(said, zeropsJobs),
       } as HqNavigationDeliveryEnvironment);
     }
     return Option.map(
