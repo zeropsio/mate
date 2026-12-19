@@ -1317,6 +1317,12 @@ export const ConversationRowState = forwardCompatibleUnion({
     Schema.Struct({
       kind: Schema.Literal("working"),
       since: Millis,
+      /**
+       * The run on's clock of how long it worked starts here: its admission, moved on by what it
+       * waited on the person, so now less this is its worked time, as its card counts it. Absent
+       * with `waitsOnHelpers`, and from an older server: `since` stands.
+       */
+      workedFrom: Schema.optionalKey(Millis),
       waitsOnHelpers: Schema.Boolean,
       /**
        * Its background work ended and the agent's own turn on it is due: the run reads as going on

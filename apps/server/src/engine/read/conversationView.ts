@@ -61,6 +61,8 @@ export interface ViewRun {
   readonly startedAt: number | null;
   readonly endedAt: number | null;
   readonly unresponsiveSince: number | null;
+  /** The run on: how long it waited on the person so far (`RunRecord.waitedMs`); absent: never. */
+  readonly waitedMs?: number;
 }
 
 /** A request the agent waits on. */
@@ -347,7 +349,9 @@ export const readConversationView = (conversationId: ConversationId) =>
       ORDER BY ordinal DESC LIMIT 1
     `;
     const runs = yield* Effect.forEach(notEnded, runOf);
-    const activeRun = runs.find((run) => ON.has(run.state)) ?? null;
+    const on = runs.find((run) => ON.has(run.state));
+    const waitedMs = on === undefined ? undefined : state.runs[on.id]?.waitedMs;
+    const activeRun = on === undefined ? null : waitedMs === undefined ? on : { ...on, waitedMs };
     const requests = yield* sql<{
       readonly request_id: string;
       readonly run_id: string;

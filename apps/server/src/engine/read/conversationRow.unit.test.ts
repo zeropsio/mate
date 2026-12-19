@@ -202,9 +202,18 @@ it("RS30: A conversation row quotes an answer as plain words before cutting it t
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | if (active !== null && (active.state === "running" || active.state === "waiting")) { → if (active !== null) {
-it("RS6: While its run is on the row reads working since the run started, and queued since it was asked while the run is admitted, being sent or waiting its turn", () => {
+it("RS6: While its run is on the row reads working since the run started, its worked clock from its admission less what it waited on the person, and queued since it was asked while the run is admitted, being sent or waiting its turn", () => {
   const rows: ReadonlyArray<[string, Partial<ConversationView>, unknown]> = [
-    ["a run is on", { activeRun: run(1) }, { kind: "working", since: 120, waitsOnHelpers: false }],
+    [
+      "a run is on",
+      { activeRun: run(1) },
+      { kind: "working", since: 120, workedFrom: 110, waitsOnHelpers: false },
+    ],
+    [
+      "a run on that waited on the person",
+      { activeRun: run(1, { waitedMs: 30 }) },
+      { kind: "working", since: 120, workedFrom: 140, waitsOnHelpers: false },
+    ],
     [
       "a run is being sent",
       { activeRun: run(1, { state: "sending", startedAt: null }) },
@@ -317,7 +326,7 @@ it("RS8: A value asked of the person makes the row wait on them in the ask's wor
     [
       "the agent works on",
       { activeRun: run(2), openRequests: [request(stripeAsk)] },
-      { kind: "working", since: 120, waitsOnHelpers: false },
+      { kind: "working", since: 120, workedFrom: 110, waitsOnHelpers: false },
     ],
   ];
   for (const [name, patch, state] of rows) {
@@ -471,7 +480,7 @@ it("RS13: A person's Stop in force says stopping on the working row, of its run 
     [
       "the run on",
       { activeRun: run(1), stopping: true },
-      { kind: "working", since: 120, waitsOnHelpers: false, stopping: true },
+      { kind: "working", since: 120, workedFrom: 110, waitsOnHelpers: false, stopping: true },
     ],
     [
       "the helpers its turn left",

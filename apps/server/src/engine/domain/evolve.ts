@@ -308,12 +308,16 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ...run,
         state: RUN_MOVES.RunWaiting.to,
         waitingOn: event.requestId,
+        waitingFrom: event.at,
       }));
     case "RunResumed":
-      return withRun(state, event.runId, (run) => ({
+      return withRun(state, event.runId, ({ waitingFrom, ...run }) => ({
         ...run,
         state: RUN_MOVES.RunResumed.to,
         waitingOn: null,
+        ...(waitingFrom === undefined
+          ? {}
+          : { waitedMs: (run.waitedMs ?? 0) + Math.max(0, event.at - waitingFrom) }),
         lastActivityAt: event.at,
         unresponsiveSince: null,
       }));

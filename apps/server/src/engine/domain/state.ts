@@ -84,6 +84,14 @@ export interface RunRecord {
     readonly own: boolean;
   }>;
   readonly waitingOn: RequestId | null;
+  /**
+   * How long it waited on the person so far, from each `RunWaiting` to its `RunResumed`: not its
+   * work, so the clock of how long it worked leaves it out (`ConversationRowState.workedFrom`).
+   * Absent: it never waited.
+   */
+  readonly waitedMs?: number;
+  /** While it waits on the person: since when (`RunWaiting`). */
+  readonly waitingFrom?: number;
   readonly stopAsked: { readonly by: Principal; readonly at: number } | null;
   readonly end: RunEnd | null;
   readonly endSource: RunEndSource | null;

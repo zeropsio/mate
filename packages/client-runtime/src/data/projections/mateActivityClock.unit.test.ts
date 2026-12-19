@@ -124,37 +124,34 @@ it("PJ214: Working attention with an old result or a queued run has no clock unt
   expect(report(1, { conversations: [workingRow] }, inQueue)?.runSince).toBe(START);
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | return { runSince: previous.runSince, clockRunId: runId }; → return { runSince: activity.at, clockRunId: runId };
-it("PJ215: Later readings of the same run keep its first reported start and a different run uses its own start", () => {
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts |       ? (row.state.workedFrom ?? row.state.since) →       ? row.state.since
+it("PJ215: The run on counts in the menu how long it worked, from its row's worked clock that the person's answer moves on, while a run read off its turn keeps its first reported start; breaks: the menu counts the wait on the person as work, 2m 09s beside its card's 0:51", () => {
   const running = report(1, { conversations: [workingRow] });
-  const newer = "2026-11-29T15:41:00.000Z";
-  const revised: ConversationRow = {
-    ...workingRow,
-    state: { kind: "working", since: Date.parse(newer), waitsOnHelpers: false },
-  };
-  const continuing = report(1, { conversations: [revised] }, running);
-  expect(continuing?.runSince).toBe(START);
+  expect(running?.runSince).toBe(START);
 
   const waiting: ConversationRow = {
-    ...revised,
+    ...workingRow,
     state: { kind: "waiting", on: "approval", words: null },
   };
-  const awaitingApproval = report(0, { conversations: [waiting] }, continuing, [
+  const awaitingApproval = report(0, { conversations: [waiting] }, running, [
     { threadId: THREAD, turnId: TurnId.make(RUN), kind: "approval" },
   ]);
-  const next = report(1, { conversations: [revised] }, awaitingApproval);
-  expect(next?.runSince).toBe(START);
-
-  const newRun = RunId.make("run-next");
-  const replacement: ConversationRow = {
-    ...revised,
-    activeRunId: newRun,
-    latestRun: { id: newRun, end: null, endedAt: null },
+  const answered = "2026-11-29T15:41:18.000Z";
+  const resumed: ConversationRow = {
+    ...workingRow,
+    state: {
+      kind: "working",
+      since: Date.parse(START),
+      workedFrom: Date.parse(answered),
+      waitsOnHelpers: false,
+    },
   };
-  expect(report(1, { conversations: [replacement] }, next)?.runSince).toBe(newer);
+  const next = report(1, { conversations: [resumed] }, awaitingApproval);
+  expect(next?.runSince).toBe(answered);
 
+  const newer = "2026-11-29T15:41:00.000Z";
   const mainTurn = { ...main, latestTurn: { ...turn, startedAt: newer } };
-  expect(report(1, { main: mainTurn }, continuing)?.runSince).toBe(START);
+  expect(report(1, { main: mainTurn }, running)?.runSince).toBe(START);
   expect(report(1, { main: mainTurn })?.runSince).toBe(newer);
 });
 

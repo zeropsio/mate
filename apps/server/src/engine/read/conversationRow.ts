@@ -188,9 +188,11 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
   // A person's Stop in force says so on the row, whichever control or device sent it.
   const stopping = view.stopping === true ? { stopping: true as const } : {};
   if (active !== null && (active.state === "running" || active.state === "waiting")) {
+    const since = active.startedAt ?? active.queuedAt;
     return {
       kind: "working",
-      since: active.startedAt ?? active.queuedAt,
+      since,
+      workedFrom: (active.admittedAt ?? since) + (active.waitedMs ?? 0),
       waitsOnHelpers: false,
       ...stopping,
       ...aboutOf(view),

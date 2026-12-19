@@ -238,11 +238,14 @@ const ON_A_RUN: ReadonlySet<ThreadStatusKind> = new Set([
 ]);
 
 /**
- * The first start reported for the run this row shows, held across readings of that run,
- * including its waits. Attention may say a Mate is working before the conversation reports
- * a start, or while another conversation is working. Its turn over and its helpers or jobs
- * working on, the clock is that work's, from when the engine says it went on alone (R10: a Mate
- * whose helper worked twelve minutes showed no clock where every working Mate shows one).
+ * Where the row's clock starts for the run it shows. The run on counts how long it worked, as its
+ * card does: from the engine's `workedFrom`, which a wait on the person moves on, so it reads now
+ * (a row read 2m 09s where the card said 0:51 after an answer, 2026-12-19). Any other start is the
+ * first reported, held across readings of that run, including its waits: attention may say a
+ * Mate is working before the conversation reports a start, or while another conversation is
+ * working. Its turn over and its helpers or jobs working on, the clock is that work's, from when
+ * the engine says it went on alone (R10: a Mate whose helper worked twelve minutes showed no
+ * clock where every working Mate shows one).
  */
 function runClockOf(
   activity: ZeropsAgentActivity,
@@ -268,6 +271,12 @@ function runClockOf(
         ? `${row.latestRun?.id ?? row.conversationId}#on`
         : row.activeRunId;
   if (runId == null) return {};
+  const worked =
+    row?.state.kind === "working" && !onItsOwn
+      ? (row.state.workedFrom ?? row.state.since)
+      : undefined;
+  if (worked !== undefined)
+    return { runSince: DateTime.formatIso(DateTime.makeUnsafe(worked)), clockRunId: runId };
   if (
     previous?.runSince !== undefined &&
     previous.clockRunId === runId &&
