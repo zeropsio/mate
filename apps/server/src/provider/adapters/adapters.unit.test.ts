@@ -504,7 +504,7 @@ it.effect(
       Effect.gen(function* () {
         const answer = yield* Deferred.make<void>();
         const provider = yield* makeAntigravityProvider(
-          { enabled: true, binaryPath: "agy", customModels: [] },
+          { enabled: true, binaryPath: "agy" },
           {
             stampIdentity: (draft) => Effect.succeed(draft as ServerProvider),
             probe: Deferred.await(answer).pipe(
