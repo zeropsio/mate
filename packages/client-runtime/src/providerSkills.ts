@@ -29,12 +29,17 @@ export function formatProviderSkillDisplayName(
   return titleCaseWords(skill.name);
 }
 
+/** One name however it is cased, padded or Unicode-composed (`é` as one character or two). */
+function skillNameKey({ name }: { readonly name: string }): string {
+  return name.trim().toLowerCase().normalize("NFC");
+}
+
 export function dedupeProviderSkillsByName(
   skills: ReadonlyArray<ServerProviderSkill>,
 ): ServerProviderSkill[] {
   const seenNames = new Set<string>();
   return skills.filter((skill) => {
-    const normalizedName = skill.name.trim().toLowerCase();
+    const normalizedName = skillNameKey(skill);
     if (seenNames.has(normalizedName)) {
       return false;
     }
@@ -74,10 +79,8 @@ export function getProviderSlashCommandsForSlashMenu(
   slashCommands: ReadonlyArray<ServerProviderSlashCommand>,
   skills: ReadonlyArray<ServerProviderSkill>,
 ): ServerProviderSlashCommand[] {
-  const skillNames = new Set(
-    skills.filter(isProviderSkillUserInvocable).map((skill) => skill.name.trim().toLowerCase()),
-  );
-  return slashCommands.filter((command) => !skillNames.has(command.name.trim().toLowerCase()));
+  const skillNames = new Set(skills.filter(isProviderSkillUserInvocable).map(skillNameKey));
+  return slashCommands.filter((command) => !skillNames.has(skillNameKey(command)));
 }
 
 export function resolveProviderSkillSourceKind(
