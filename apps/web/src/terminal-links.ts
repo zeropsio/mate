@@ -36,7 +36,7 @@ const FILE_PATH_PATTERN = new RegExp(
   String.raw`(?:~\/|\.{1,2}\/|\/|(?<![\w.-])[A-Za-z]:[\\/]|\\\\)${LINK_CHAR}+|(?<![A-Za-z0-9._-])[A-Za-z0-9._-]+(?:(?:\/[A-Za-z0-9._-]+)+|\.[A-Za-z][A-Za-z0-9_-]*(?=:\d+:\d|\(\d+,\d+\):\s+(?:error|warning) TS\d+:))(?:(?::\d+){1,2}|\(\d+,\d+\)(?=:\s+(?:error|warning) TS\d+:))?`,
   "gu",
 );
-const TYPESCRIPT_DIAGNOSTIC_AFTER_PATH = /^:\s+(?:error|warning) TS\d+:/u;
+const TYPESCRIPT_DIAGNOSTIC_AFTER_PATH = /:\s+(?:error|warning) TS\d+:/uy;
 // The tail of an SCP-style Git remote such as `git@github.com:acme/widgets.git` is not a path.
 // Only a path wholly inside the tail is dropped, so `src/contact@support.vue:12:3` keeps its link.
 const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
@@ -99,22 +99,41 @@ function trimClosingDelimiters(rawValue: string, emphasis: string): string {
     : peeled;
 }
 
-// The marks that open `**see (https://example.com)**` and are still open at the link. A run opens
+// The marks that open `**see (https://example.com)**` and are still open at a link. A run opens
 // only after a space or opening bracket, as in Markdown, so `src/*.ts` and `2*3` do not; a run
-// after text closes the open run of the same length. Code spans hold no emphasis.
-function openingEmphasisBefore(line: string, start: number): string {
-  const text = line.slice(0, start).replace(/`[^`]*`/gu, (span) => " ".repeat(span.length));
-  // A backtick left open before the link and closed after it puts the link in a code span.
-  if (text.includes("`") && line.indexOf("`", start) !== -1) return "";
+// after text closes the open run of the same length. Code spans hold no emphasis. The reader
+// walks the line once for links asked in ascending order: hover runs this on every frame.
+function openingEmphasisReader(line: string): (start: number) => string {
+  const spans = Array.from(line.matchAll(/`[^`]*`/gu), (span) => ({
+    start: span.index,
+    end: span.index + span[0].length,
+  }));
+  const spanStarts = new Set(spans.map((span) => span.start));
+  const spanEnds = new Set(spans.map((span) => span.end));
+  // A code span reads as spaces around the runs beside it.
+  const charAt = (index: number) =>
+    spanEnds.has(index + 1) || spanStarts.has(index) ? " " : line.charAt(index);
+  const runs = line.matchAll(/\*+/gu);
+  let run = runs.next();
+  let runSpan = 0;
+  let startSpan = 0;
   const open: string[] = [];
-  for (const run of text.matchAll(/\*+/gu)) {
-    const before = text.charAt(run.index - 1);
-    const after = text.charAt(run.index + run[0].length);
-    if (/^[\s([{]?$/u.test(before)) {
-      if (after !== "" && !/\s/u.test(after)) open.push(run[0]);
-    } else if (open.at(-1) === run[0]) open.pop();
-  }
-  return open.at(-1) ?? "";
+  return (start) => {
+    for (; !run.done && run.value.index < start; run = runs.next()) {
+      const { 0: marks, index } = run.value;
+      while (runSpan < spans.length && spans[runSpan]!.end <= index) runSpan += 1;
+      if (runSpan < spans.length && spans[runSpan]!.start <= index) continue;
+      const before = charAt(index - 1);
+      const after = charAt(index + marks.length);
+      if (/^[\s([{]?$/u.test(before)) {
+        if (after !== "" && !/\s/u.test(after)) open.push(marks);
+      } else if (open.at(-1) === marks) open.pop();
+    }
+    // A backtick opened before the link and closed after it puts the link in a code span.
+    while (startSpan < spans.length && spans[startSpan]!.end <= start) startSpan += 1;
+    if (startSpan < spans.length && spans[startSpan]!.start < start) return "";
+    return open.at(-1) ?? "";
+  };
 }
 
 // Blanks the `](` that ends a Markdown label so a URL in the label stops there. Same length, so
@@ -138,47 +157,54 @@ function separateMarkdownLinkDestinations(line: string): string {
   });
 }
 
-function overlaps(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
-  return a.start < b.end && b.start < a.end;
+interface TextSpan {
+  start: number;
+  end: number;
 }
 
+// Candidates come from one scan, so they ascend and never overlap one another: one pass over the
+// taken spans, sorted, finds every collision. Hover detection runs this on every frame.
 function collectMatches(
   line: string,
   kind: TerminalLinkKind,
-  candidates: Iterable<RegExpMatchArray>,
-  existing: TerminalLinkMatch[],
+  candidates: Iterable<Pick<RegExpExecArray, 0 | "index">>,
+  taken: ReadonlyArray<TextSpan>,
 ): TerminalLinkMatch[] {
   const matches: TerminalLinkMatch[] = [];
+  const spans = taken.toSorted((a, b) => a.start - b.start);
+  let nextSpan = 0;
+  let takenEnd = 0;
+  let openingEmphasisAt: ((start: number) => string) | null = null;
 
   for (const rawMatch of candidates) {
     const raw = rawMatch[0];
-    const start = rawMatch.index ?? -1;
-    if (start < 0 || raw.length === 0) continue;
+    const start = rawMatch.index;
+    if (raw.length === 0) continue;
 
     let emphasisStart = start;
     while (line.charAt(emphasisStart - 1) === "*") emphasisStart -= 1;
     const emphasis = line.slice(emphasisStart, start);
     const trimmed = trimClosingDelimiters(
       raw,
-      emphasis || (raw.includes("*") ? openingEmphasisBefore(line, start) : ""),
+      emphasis ||
+        (raw.includes("*") ? (openingEmphasisAt ??= openingEmphasisReader(line))(start) : ""),
     );
     if (trimmed.length === 0) continue;
     if (kind === "path" && isTerminalUrl(trimmed)) continue;
 
-    const candidate: TerminalLinkMatch = {
-      kind,
-      text:
-        kind === "path" && TYPESCRIPT_DIAGNOSTIC_AFTER_PATH.test(line.slice(start + trimmed.length))
-          ? trimmed.replace(/\((\d+),(\d+)\)$/, ":$1:$2")
-          : trimmed,
-      start,
-      end: start + trimmed.length,
-    };
+    const end = start + trimmed.length;
+    TYPESCRIPT_DIAGNOSTIC_AFTER_PATH.lastIndex = end;
+    const text =
+      kind === "path" && TYPESCRIPT_DIAGNOSTIC_AFTER_PATH.test(line)
+        ? trimmed.replace(/\((\d+),(\d+)\)$/, ":$1:$2")
+        : trimmed;
+    while (nextSpan < spans.length && spans[nextSpan]!.start < end) {
+      takenEnd = Math.max(takenEnd, spans[nextSpan]!.end);
+      nextSpan += 1;
+    }
+    if (takenEnd > start) continue;
 
-    const collides = [...existing, ...matches].some((other) => overlaps(candidate, other));
-    if (collides) continue;
-
-    matches.push(candidate);
+    matches.push({ kind, text, start, end });
   }
 
   return matches;
@@ -273,18 +299,25 @@ export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
     separateMarkdownLinkDestinations(line).matchAll(URL_PATTERN),
     [],
   );
-  const remoteTails = Array.from(line.matchAll(SCP_REMOTE_PATTERN), (match) => ({
+  const remoteTails = Array.from(line.matchAll(SCP_REMOTE_PATTERN), (match): TextSpan => ({
     start: match.index + match[0].indexOf(":") + 1,
     end: match.index + match[0].length,
   }));
+  // Both ascend by start, so one pass finds the tail a path sits wholly inside.
+  let nextTail = 0;
+  let tailEnd = -1;
   const pathMatches = collectMatches(
     line,
     "path",
     line.matchAll(FILE_PATH_PATTERN),
     urlMatches,
-  ).filter(
-    (match) => !remoteTails.some((tail) => match.start >= tail.start && match.end <= tail.end),
-  );
+  ).filter((match) => {
+    while (nextTail < remoteTails.length && remoteTails[nextTail]!.start <= match.start) {
+      tailEnd = Math.max(tailEnd, remoteTails[nextTail]!.end);
+      nextTail += 1;
+    }
+    return tailEnd < match.end;
+  });
   return [...urlMatches, ...pathMatches].toSorted((a, b) => a.start - b.start);
 }
 
