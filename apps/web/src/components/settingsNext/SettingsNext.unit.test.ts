@@ -129,11 +129,11 @@ function general(page: HTMLElement) {
 }
 
 // witness: apps/web/src/components/settingsNext/GeneralSection.tsx | actions.includes("rename") ? ( → !actions.includes("rename") ? (
-it("SNP7: The overview ends with the project's name, its Rename… press and Delete project….", async () => {
+it("SNP7: The overview ends with the project's name, its Rename… press and Delete project…, after the closed Advanced fold.", async () => {
   const drawnGeneral = await drawn("overview-kettle", general);
   expect(drawnGeneral).toEqual({
     named: true,
-    presses: ["Rename…", "Delete project…"],
+    presses: ["Advanced", "Rename…", "Delete project…"],
   });
 });
 
