@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
-import type { HqApi } from "../../zerops/hq/client.ts";
+import { HqError, type HqApi } from "../../zerops/hq/client.ts";
 import type { Family, FamilyValues, LinkKey, ScopeKey } from "../model.ts";
 import { sameValue } from "../projections/equal.ts";
 import { streamOf } from "../reducer.ts";
@@ -359,4 +359,45 @@ export function commitOwn<F extends Family>(
     rows: [{ family, id, value, revision: { kind: "mate-link", sequence } } as never],
   });
   store.dispatch({ kind: "stream", key: scope, now: at, event: { kind: "baseline-committed" } });
+}
+
+/**
+ * A setting's write as its coordinator's executor runs it: HQ's answer is what the setting holds
+ * (`answered`), a refusal is HQ's words, and a write HQ may have kept without an answer, or one
+ * the account closed under, is uncertain.
+ */
+export function settingWrite<A>(options: {
+  readonly requestId: string;
+  readonly orgId: string;
+  readonly write: () => Promise<A>;
+  /** What to say when HQ may have kept it without an answer. */
+  readonly unresolved: string;
+  readonly closed: () => boolean;
+  readonly answered: (answer: A) => void;
+}) {
+  const { requestId, orgId } = options;
+  return Effect.gen(function* () {
+    const answer = yield* Effect.tryPromise({
+      try: options.write,
+      catch: (cause) =>
+        cause instanceof HqError && cause.kind === "refused"
+          ? { outcome: "definitive-refusal" as const, message: cause.message }
+          : { outcome: "uncertain-acceptance" as const, message: options.unresolved },
+    });
+    if (options.closed())
+      return yield* Effect.fail({
+        outcome: "uncertain-acceptance" as const,
+        message: "The account changed before HQ answered.",
+      });
+    options.answered(answer);
+    return {
+      requestId,
+      operationId: requestId,
+      executor: "hq" as const,
+      handles: [orgId],
+      affected: [],
+      acceptance: { kind: "accepted" as const, result: answer },
+      outcome: { kind: "succeeded" as const, evidence: "HQ answered this change." },
+    };
+  });
 }

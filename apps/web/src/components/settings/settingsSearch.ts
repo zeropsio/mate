@@ -275,6 +275,18 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/zerops",
   },
   {
+    id: "zerops-follow-accept",
+    title: "After Accept",
+    to: "/settings/zerops",
+    searchTerms: ["follow main build once rebuild accepted change preview"],
+  },
+  {
+    id: "zerops-follow-merge",
+    title: "After merge to main",
+    to: "/settings/zerops",
+    searchTerms: ["every push only manually update stage main's preview deploy merge"],
+  },
+  {
     id: "zerops-tier-tags",
     title: "Tag new stage and production projects",
     to: "/settings/zerops",

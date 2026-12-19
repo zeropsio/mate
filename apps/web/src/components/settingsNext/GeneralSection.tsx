@@ -9,6 +9,7 @@ import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
+import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
 
 /**
  * The project itself: its name with Rename…, and Delete project…, each as the organization offers
@@ -27,6 +28,7 @@ export function GeneralSection({
   const [renaming, setRenaming] = useState(false);
   return (
     <div className={PAGE_TAB_BODY} data-settings-general="">
+      <FollowSettingsBlock level={{ level: "application", appId: groupId }} />
       <Section title="Project">
         <Card size="rows">
           <List>

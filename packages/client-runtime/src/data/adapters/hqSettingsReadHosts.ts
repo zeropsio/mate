@@ -10,6 +10,7 @@ import { makeSettingsReadHosts, type SettingsReadScope } from "./hqSettingsReads
 import { makeTakeOver } from "./hqTakeOver.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 import { makeTierTags } from "./hqTierTags.ts";
+import { makeFollow } from "./hqFollow.ts";
 
 const factories = {
   activity: makeActivity,
@@ -22,6 +23,7 @@ const factories = {
   takeOver: makeTakeOver,
   taskSources: makeTaskSourceSettings,
   tierTags: makeTierTags,
+  follow: makeFollow,
 };
 
 export type SettingsReadKind = keyof typeof factories;

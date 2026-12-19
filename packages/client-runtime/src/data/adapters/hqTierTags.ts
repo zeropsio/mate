@@ -5,7 +5,7 @@
  */
 import * as Effect from "effect/Effect";
 import type { HqTierTagsRequest } from "@t3tools/shared/hqTierTags";
-import { HqError, type HqApi } from "../../zerops/hq/client.ts";
+import type { HqApi } from "../../zerops/hq/client.ts";
 import {
   tierTagsId,
   tierTagsLink,
@@ -16,7 +16,7 @@ import {
 import { makeOperations, type OperationExecutor } from "../operations/coordinator.ts";
 import { TIER_TAGS_UNRESOLVED } from "../operations/hqTierTags.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
-import { commitOwn, makeSettingsReads, type SettingRead } from "./hqSettingsReads.ts";
+import { commitOwn, makeSettingsReads, settingWrite, type SettingRead } from "./hqSettingsReads.ts";
 
 export function makeTierTags(options: {
   readonly store: AccountStore;
@@ -33,37 +33,24 @@ export function makeTierTags(options: {
     link: tierTagsLink(key),
     read: (signal) => api.tierTags(signal),
   });
-  const refused = (message: string) => ({ outcome: "definitive-refusal" as const, message });
   const executor: OperationExecutor = {
     isCurrent: () => !closed,
-    submit: (requestId, intent) =>
-      Effect.gen(function* () {
-        if (intent.kind !== "set-tier-tags")
-          return yield* Effect.fail(refused("This action is unavailable."));
-        const { orgId, auto, stage, production } = intent;
-        const answer = yield* Effect.tryPromise({
-          try: () => api.setTierTags({ auto, stage, production }),
-          catch: (cause) =>
-            cause instanceof HqError && cause.kind === "refused"
-              ? refused(cause.message)
-              : { outcome: "uncertain-acceptance" as const, message: TIER_TAGS_UNRESOLVED },
+    submit: (requestId, intent) => {
+      if (intent.kind !== "set-tier-tags")
+        return Effect.fail({
+          outcome: "definitive-refusal" as const,
+          message: "This action is unavailable.",
         });
-        if (closed)
-          return yield* Effect.fail({
-            outcome: "uncertain-acceptance" as const,
-            message: "The account changed before HQ answered.",
-          });
-        reads.answered(spec({ orgId }), answer);
-        return {
-          requestId,
-          operationId: requestId,
-          executor: "hq" as const,
-          handles: [orgId],
-          affected: [],
-          acceptance: { kind: "accepted" as const, result: answer },
-          outcome: { kind: "succeeded" as const, evidence: "HQ answered this change." },
-        };
-      }),
+      const { orgId, auto, stage, production } = intent;
+      return settingWrite({
+        requestId,
+        orgId,
+        write: () => api.setTierTags({ auto, stage, production }),
+        unresolved: TIER_TAGS_UNRESOLVED,
+        closed: () => closed,
+        answered: (answer) => reads.answered(spec({ orgId }), answer),
+      });
+    },
   };
   const operations = makeOperations({ store, makeId: options.makeId, executors: { hq: executor } });
 

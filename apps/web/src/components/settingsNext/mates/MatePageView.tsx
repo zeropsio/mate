@@ -117,6 +117,8 @@ export interface MatePageViewProps {
   readonly trouble?: string | null | undefined;
   /** Its main preview (`MateMainPreview`), its section; none before it has a project. */
   readonly mainPreview?: ReactNode;
+  /** How changes move for this Mate (`FollowSettingsBlock`), after its addresses. */
+  readonly follow?: ReactNode;
   readonly agents?: ReactNode;
   /** Persona, Tools and Vault (`MateHowItWorks`), where the Mate is reached. */
   readonly howItWorks?: ReactNode;
@@ -201,6 +203,8 @@ export function MatePageView(props: MatePageViewProps) {
       {props.trouble ? <Failure cause={props.trouble} size="line" /> : null}
 
       {props.mainPreview}
+
+      {props.follow}
 
       {props.agents}
 

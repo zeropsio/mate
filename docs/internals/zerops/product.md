@@ -64,11 +64,16 @@ this page adds only what a design needs on top. User-facing words are the
   public part of the project. It stays its author's; anyone allowed may merge or close it. Its pull
   request step opens it on GitHub, in a new tab.
 - **Preview** (V: **Preview**, **Open**, **Update Preview**): A change's own: its accepted version
-  joined with main as it was when the Preview was built. When main moves the Preview builds again on
-  today's main by itself (**Building again on today's main**), and reads Behind main only when that
-  was stopped; only a Preview built on the main it lands on merges. Newer work after Accept stops the
-  Preview until the next Accept; Behind main says so beside its press, naming the version it takes. Each part's stage is its main's
-  preview, at Merged.
+  joined with main as it was when the Preview was built. Two settings, under **How changes move**,
+  decide what builds again by itself; the organization sets them, a project or a Mate may
+  choose otherwise, and the nearest choice wins. _After Accept_: **Build once** (default) keeps the
+  Preview built at Accept and Merge stays open on it; **Follow main** builds it again on today's main
+  by itself (**Building again on today's main**) and Merge waits for that build. _After merge to
+  main_: **Every push** (default) updates the Mates' main previews right away; **Only manually** leaves
+  them until someone presses **Update main's preview** (Behind main · N changes since). A Stage, its
+  own Zerops project, takes every push; a rule per Stage comes later. Newer work
+  after Accept stops the Preview until the next Accept; Behind main says so beside its press, naming
+  the version it takes. Each part's main's preview runs its main, at Merged; it is never called Stage.
 - **Dev** (V: **Dev**): The personal phase: each Mate's own project with its Drafts, its changes'
   previews and its main's previews. Shown as one phase, grouped per Mate.
 - **Stage** (V: **Stage**): Optional, shared by everyone. While a project has none, the project

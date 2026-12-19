@@ -643,6 +643,27 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the organization's tier tags row comes from `useOrgTierTags`",
   },
   {
+    // What rebuilds by itself after Accept and after a merge to main, at the organization, a
+    // project and a Mate (`@t3tools/shared/hqFollow`, HQ spec/follow.md, Karel #1144): HQ's
+    // setting, read while a screen shows it; each row's value, where it comes from and its Change.
+    concept: "follow settings",
+    owner: [`${WEB}/zerops/useFollowSettings.ts`, `${WEB}/zerops/follow.logic.ts`],
+    answer: [
+      "useFollowSettings",
+      "FollowRow",
+      "FollowRows",
+      "FollowLevel",
+      "FollowRequest",
+      "FollowValue",
+      "followRows",
+      "followFromWords",
+      "FOLLOW_BLOCK_LINES",
+      "FOLLOW_BLOCK_TITLE",
+    ],
+    derive: [],
+    read: "a level's After Accept and After merge to main rows come from `useFollowSettings`",
+  },
+  {
     // Whether a Draft's or Preview's page lets Mate's pane frame it: the page's own Mate reads its
     // headers when the pane opens it (`zerops.frame.check`, Karel 12-17 #904); the pane draws it.
     concept: "page framing refusal",

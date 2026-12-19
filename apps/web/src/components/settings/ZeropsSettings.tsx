@@ -29,6 +29,7 @@ import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import { TierTagsSetting } from "./TierTagsSetting";
+import { FollowSettingsBlock } from "../zerops/FollowSettings";
 import { Text } from "~/components/ui/text";
 
 export function ZeropsSettings() {
@@ -144,7 +145,10 @@ export function ZeropsSettings() {
             }
           />
         ) : null}
-        {activeOrganization ? (
+      </SettingsSection>
+      {activeOrganization ? <FollowSettingsBlock level={{ level: "organisation" }} /> : null}
+      {activeOrganization ? (
+        <SettingsSection title="Mate versions">
           <SettingsRow
             {...searchableSetting("zerops-auto-update")}
             title="Update Mates automatically"
@@ -205,9 +209,13 @@ export function ZeropsSettings() {
               ) : null
             }
           />
-        ) : null}
-        {activeOrganization ? <TierTagsSetting admin={admin} /> : null}
-      </SettingsSection>
+        </SettingsSection>
+      ) : null}
+      {activeOrganization ? (
+        <SettingsSection title="Tags on Platform projects">
+          <TierTagsSetting admin={admin} />
+        </SettingsSection>
+      ) : null}
       {activeOrganization ? (
         <SettingsSection {...searchableSetting("zerops-hq")} title="HQ">
           <div className="px-3 sm:px-4">

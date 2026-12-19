@@ -43,7 +43,7 @@ function account(api: TierTagsApi) {
   };
 }
 
-// witness: packages/client-runtime/src/data/adapters/hqTierTags.ts | reads.answered(spec({ orgId }), answer); → ;
+// witness: packages/client-runtime/src/data/adapters/hqTierTags.ts | answered: (answer) => reads.answered(spec({ orgId }), answer), → answered: () => {},
 it("AD-TIER-TAGS: The organization's tier tags HQ answers a save with are the setting shown, and a refused save keeps what HQ holds with HQ's words", async () => {
   const kept: HqTierTags = { auto: false, stage: "v2", production: "v3", setAt: "v4", setBy: "v5" };
   let refuse = false;

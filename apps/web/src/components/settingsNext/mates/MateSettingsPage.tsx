@@ -47,6 +47,7 @@ import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { usePlaceFacts } from "../places/PlacePage";
 import { bandServiceRows } from "../places/places.logic";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
+import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
@@ -467,6 +468,7 @@ function ExistingMatePage({
       }}
       whose={card?.whose}
       mainPreview={<MateMainPreview form="page" groupId={groupId} mateProjectId={projectId} />}
+      follow={<FollowSettingsBlock level={{ level: "mate", projectId }} />}
     />
   );
 }

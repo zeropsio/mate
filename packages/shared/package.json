@@ -147,6 +147,10 @@
       "types": "./src/hqActivity.ts",
       "import": "./src/hqActivity.ts"
     },
+    "./hqFollow": {
+      "types": "./src/hqFollow.ts",
+      "import": "./src/hqFollow.ts"
+    },
     "./hqTierTags": {
       "types": "./src/hqTierTags.ts",
       "import": "./src/hqTierTags.ts"
