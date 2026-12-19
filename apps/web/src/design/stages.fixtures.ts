@@ -9,7 +9,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import type { StageSheetModel } from "~/zerops/addStage.logic";
-import type { StageDraft, stageStartOf } from "~/zerops/stage.logic";
+import type { StageDraft } from "~/zerops/stage.logic";
 
 import { NOW } from "./time.fixtures";
 
@@ -27,10 +27,19 @@ export const ADD_STAGE_MODEL: StageSheetModel = {
       { hostname: "app", kind: "Bun 1.4" },
       { hostname: "db", kind: "PostgreSQL 18" },
     ],
+    starts: "Starts with Almanac's services: app, db. Your code arrives with the first build.",
     costs: "2 running copies · free Lightweight package",
   },
   press: { act: "add", label: "Add a Stage", held: false },
   hold: undefined,
+};
+
+/** Where only a Git branch can be a Stage: the press held, the sheet leading to the Git form. */
+export const GIT_ONLY_MODEL: StageSheetModel = {
+  ...ADD_STAGE_MODEL,
+  press: { act: "add", label: "Add a Stage", held: true },
+  hold: "A Stage can be added here only as a Git branch.",
+  gitOnly: true,
 };
 
 export const ADD_STAGE_PROCESS: AddStageProcess = {
@@ -58,27 +67,4 @@ export const BRANCH_DRAFT: StageDraft = {
   source: "branch",
   branch: "release",
   rule: "manual",
-};
-
-/** Almanac's Stage tier as the project's own form reads it: an app on Bun and its database. */
-export const STAGE_TIER = {
-  kind: "tier" as const,
-  revision: "almanac-recipe",
-  tier: "stage" as const,
-  yaml: "services:\n  - hostname: app\n  - hostname: db\n",
-};
-
-/** The client demo the sheet named, carried into *Set up the Stage yourself…*'s form. */
-export const CARRIED_STAGE: {
-  readonly name: string;
-  readonly said: string;
-  readonly start: ReturnType<typeof stageStartOf>;
-} = {
-  name: "Client demo",
-  said: "release · manually",
-  start: {
-    environment: { name: "client-demo" },
-    source: { branch: "release" },
-    afterMerge: "manual",
-  },
 };

@@ -14,11 +14,11 @@ import { StageSheet } from "~/components/zerops/StageSheet";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
-import { StageDraftForm } from "~/components/zerops/stage/StageForm";
+import { StageAccessCard, StageDraftForm } from "~/components/zerops/stage/StageForm";
 import { StageRemovalView } from "~/components/zerops/stage/StageRemoval";
-import { ZeropsEnvironmentCreationDialog } from "~/components/zerops/ZeropsEnvironmentCreationDialog";
 import type { StageDraft } from "~/zerops/stage.logic";
 
+import { HarnessAccess } from "./accessFixtures";
 import states from "./stages.states";
 import { defineFlow, type EvidenceFixture } from "./mount";
 import type { ProjectHomeProps } from "./project-home.flow";
@@ -26,56 +26,51 @@ import { projectHomeFixtures, projectHomeStages } from "./project-home.fixtures"
 import {
   ADD_STAGE_MODEL,
   ADD_STAGE_PROCESS,
+  GIT_ONLY_MODEL,
   BRANCH_DRAFT,
-  CARRIED_STAGE,
   NEW_DRAFT,
   NEXT_DRAFT,
   STAGE_READER,
-  STAGE_TIER,
 } from "./stages.fixtures";
 
 const noop = () => undefined;
 
-/** The app's Add a Stage sheet, its form as a person filled it, as Options… or a further Stage opens it. */
-function AddStage({ draft }: { readonly draft: StageDraft }) {
+/**
+ * The app's Add a Stage sheet, its form as a person filled it, as Options… or a further Stage opens
+ * it; `access`, its *Who can open it* opened; `gitOnly`, where only a Git branch can be a Stage.
+ */
+function AddStage({
+  draft,
+  access = false,
+  gitOnly = false,
+}: {
+  readonly draft: StageDraft;
+  readonly access?: boolean;
+  readonly gitOnly?: boolean;
+}) {
   return (
     <PlaceSheetDialog onClose={noop} open>
       <DialogPopup className="max-w-md" showCloseButton={false}>
         <StageSheet
+          access={
+            <StageAccessCard
+              access={<HarnessAccess chips label="Who can open it" onChange={noop} />}
+              app="Almanac"
+              opened={access}
+            />
+          }
           form={<StageDraftForm draft={draft} onDraft={noop} problem={undefined} />}
-          model={ADD_STAGE_MODEL}
+          model={gitOnly ? GIT_ONLY_MODEL : ADD_STAGE_MODEL}
           onClose={noop}
+          onGit={noop}
           onPress={noop}
           onProject={noop}
-          onSetUpYourself={noop}
           process={ADD_STAGE_PROCESS}
           project="Almanac"
           reader={STAGE_READER}
         />
       </DialogPopup>
     </PlaceSheetDialog>
-  );
-}
-
-/** *Set up the Stage yourself…*: the project's own form, the sheet's name, source and rule said. */
-function SetUpYourself() {
-  return (
-    <ZeropsEnvironmentCreationDialog
-      defaultName="Almanac Client demo"
-      defaultTintFor={() => "sky"}
-      defaultWithAgent={false}
-      groupName="Almanac"
-      onCancel={noop}
-      onCreate={noop}
-      onOpenChange={noop}
-      open
-      recipe="present"
-      role="stage"
-      stage={CARRIED_STAGE}
-      takenBotNames={{ names: [], complete: true }}
-      tier={STAGE_TIER}
-      tierServices={["app", "db"]}
-    />
   );
 }
 
@@ -151,7 +146,8 @@ type View =
   | "add"
   | "add-next"
   | "add-branch"
-  | "yourself"
+  | "add-access"
+  | "add-git"
   | "settings"
   | "places";
 
@@ -186,7 +182,8 @@ function StagesInApp({ view, ...home }: StagesProps) {
       {view === "add" ? <AddStage draft={NEW_DRAFT} /> : null}
       {view === "add-next" ? <AddStage draft={NEXT_DRAFT} /> : null}
       {view === "add-branch" ? <AddStage draft={BRANCH_DRAFT} /> : null}
-      {view === "yourself" ? <SetUpYourself /> : null}
+      {view === "add-access" ? <AddStage access draft={NEXT_DRAFT} /> : null}
+      {view === "add-git" ? <AddStage draft={NEXT_DRAFT} gitOnly /> : null}
     </AppSidebarLayout>
   );
 }
@@ -212,7 +209,8 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     add: at("add", projectHomeFixtures["names-mate"]),
     "add-next": at("add-next", projectHomeStages),
     "add-branch": at("add-branch", projectHomeStages),
-    yourself: at("yourself", projectHomeStages),
+    "add-access": at("add-access", projectHomeStages),
+    "add-git": at("add-git", projectHomeStages),
     settings: at("settings", projectHomeStages, { tab: "places", place: "almanac-demo" }),
     places: at("places", projectHomeStages, { tab: "places" }),
     remove: at("remove", projectHomeStages),

@@ -41,7 +41,7 @@ import {
 } from "./ZeropsEnvironmentCreationDialog.logic";
 
 /**
- * What the Stage sheet and the project's own form read of the project: its inventory entry and
+ * What the Stage sheet and the one-press *Add a Stage* read of the project: its inventory entry and
  * flow, what HQ offers to add, the people the Stage gets, its setup file, the operation HQ runs on
  * the application while it is under way, and the account's one creation every Stage starts through.
  */
@@ -98,12 +98,13 @@ export function useAddStageNow(groupId: string) {
 }
 
 type SheetProject = ReturnType<typeof useSheetProject>;
+type Grants = Extract<SheetProject["people"], { kind: "ready" }>["userRoles"];
 
 /** What a Stage's press asks of the account's creation: its project's name, its people, its start. */
 function stageCreation(
   { group, environments }: NonNullable<SheetProject["entry"]>,
   tier: NonNullable<SheetProject["recipe"]["tier"]>,
-  userRoles: Extract<SheetProject["people"], { kind: "ready" }>["userRoles"],
+  userRoles: Grants,
   draft: StageDraft,
 ): Parameters<SheetProject["create"]>[0] {
   return {
@@ -159,6 +160,8 @@ export function useStageSheet(groupId: string) {
   // Until typed, it is the next free `Stage` name from main on every push: a real name, kept as is.
   const [edited, setDraft] = useState<StageDraft | undefined>(undefined);
   const [tried, setTried] = useState(false);
+  // Who can open it, as changed in the sheet; until changed, the project's people at their level.
+  const [chosen, choose] = useState<Grants | null>(null);
   const taken = flow?.environmentInputs.map(({ environment }) => environment) ?? [];
   const stages = flow?.environmentInputs.filter(({ tier }) => tier === "stage").length ?? 0;
   const draft = edited ?? { ...NEW_STAGE_DRAFT, name: newStageName(taken, stages) };
@@ -218,7 +221,7 @@ export function useStageSheet(groupId: string) {
     if (problem !== undefined) return;
     const before = standing.kind === "failed" ? standing.id : undefined;
     setPress({ kind: "sending", at: now, before });
-    const run = await create(stageCreation(entry, recipe.tier, people.userRoles, draft));
+    const run = await create(stageCreation(entry, recipe.tier, chosen ?? people.userRoles, draft));
     setPress(
       run.kind !== "refused"
         ? { kind: "started", at: now, before, stages }
@@ -283,11 +286,6 @@ export function useStageSheet(groupId: string) {
     // Sent: what was asked stays as it was asked.
     disabled: pressed && stopped === undefined,
   };
-  /** The draft for the project's own form, once it can be sent; else its problem is said. */
-  const setUpYourself = (): StageDraft | undefined => {
-    setTried(true);
-    return problem === undefined ? draft : undefined;
-  };
   return {
     sheet,
     project,
@@ -299,6 +297,6 @@ export function useStageSheet(groupId: string) {
     proceed,
     end,
     form,
-    setUpYourself,
+    access: { chosen, choose },
   };
 }

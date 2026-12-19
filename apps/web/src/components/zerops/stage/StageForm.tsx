@@ -3,7 +3,9 @@
  * each its heading, the line under it and its fields on the card's one left edge; inputs as wide as
  * their card; a choice's extra field under its words. What it says is `stage.logic.ts`'s.
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+
+import { Button } from "~/components/ui/button";
 
 import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
@@ -217,6 +219,40 @@ export function StageRuleCard({
           return <StageChoice key={each} line={words.line} title={words.title} value={each} />;
         })}
       </RadioGroup>
+    </StageFormCard>
+  );
+}
+
+/**
+ * *Who can open it*: shut, everyone on the app at the level they have there, and *Change…*, which
+ * opens the app's access list (`access`) in place, what is changed there kept by the sheet.
+ */
+export function StageAccessCard({
+  app,
+  access,
+  opened = false,
+  disabled,
+}: {
+  readonly app: string;
+  /** The access list, drawn once opened. */
+  readonly access: ReactNode;
+  /** Drawn open, as a design state shows it. */
+  readonly opened?: boolean;
+  readonly disabled?: boolean | undefined;
+}) {
+  const [open, setOpen] = useState(opened);
+  return (
+    <StageFormCard line="People you leave out won't see this Stage." title="Who can open it">
+      {open ? (
+        access
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <p className="min-w-0 text-body">{`Everyone on ${app}, at the level they have there.`}</p>
+          <Button disabled={disabled} onClick={() => setOpen(true)} size="sm" variant="outline">
+            Change…
+          </Button>
+        </div>
+      )}
     </StageFormCard>
   );
 }

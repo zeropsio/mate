@@ -13,7 +13,10 @@ import {
   type DraftInput,
 } from "~/components/zerops/projects/accessDraft.logic";
 import { NewProjectAccess, NewProjectReach } from "~/components/zerops/projects/NewProjectAccess";
-import type { AccessHeld } from "~/components/zerops/projects/ProjectAccessChips";
+import {
+  ProjectAccessChips,
+  type AccessHeld,
+} from "~/components/zerops/projects/ProjectAccessChips";
 
 /** Twenty-one people: you, sixteen admins, one developer, and three who reach no project. */
 const PEOPLE = [
@@ -61,6 +64,7 @@ export function HarnessAccess({
   onOpen,
   initial = [],
   held,
+  chips = false,
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
@@ -71,6 +75,8 @@ export function HarnessAccess({
   readonly initial?: ReadonlyArray<ProjectGrant>;
   /** What was chosen, held by the form (`AccessHeld`), as the page's own section takes it. */
   readonly held?: AccessHeld | undefined;
+  /** The people alone, under a heading of the form's own (`ProjectAccessDraft`'s `chips`). */
+  readonly chips?: boolean;
 }) {
   const [own, setOwn] = useState<ReadonlyArray<ProjectGrant>>(initial);
   const list = held?.chosen ?? own;
@@ -80,6 +86,16 @@ export function HarnessAccess({
   useEffect(() => onChange(list), [list, onChange]);
   if (onOpen !== undefined)
     return <NewProjectReach onOpen={onOpen} reach={draftReach(view, "Acme s.r.o.")} />;
+  if (chips)
+    return (
+      <ProjectAccessChips
+        heading={false}
+        label={label}
+        onAdd={noChange}
+        onChoose={noChange}
+        view={view}
+      />
+    );
   const summary =
     addLabel === undefined
       ? null
@@ -115,3 +131,5 @@ export function HarnessAccess({
     />
   );
 }
+
+const noChange = () => undefined;

@@ -13,9 +13,10 @@ export default {
     { id: "add", label: "Options… on the first Stage: its name, source and rule" },
     { id: "add-next", label: "A further Stage: its name filled, its details open" },
     { id: "add-branch", label: "Add a Stage from a branch, only manually" },
+    { id: "add-access", label: "Who can open it, opened: the app's people at their level" },
     {
-      id: "yourself",
-      label: "Set up the Stage yourself: the sheet's name, source and rule carried",
+      id: "add-git",
+      label: "Only a Git branch can be a Stage here: the sheet leads to the Git form",
     },
     { id: "places", label: "Settings, Places: each Stage and Add a Stage" },
     { id: "settings", label: "One Stage's place page: Demo, How it builds, Remove this Stage" },

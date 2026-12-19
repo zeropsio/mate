@@ -7,14 +7,13 @@
  * address; closing it changes nothing, each run drawing on production's row on every device. Its
  * one other answer, *Already live elsewhere…*, is a face of the same sheet, and its repository's
  * branch goes on to the Git form's token. *Add a Stage* is one `environment` start
- * (`useEnvironmentCreation`); its *Set up yourself…* opens the project's own form in its stead.
+ * (`useEnvironmentCreation`), its every choice in its one sheet.
  */
-import { Suspense, useRef, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 
 import { appLazy } from "~/lib/appChunks";
 import { usePlaceSheet } from "~/zerops/placeSheet";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import type { StageDraft } from "~/zerops/stage.logic";
 
 import { Dialog } from "../ui/dialog";
 
@@ -24,9 +23,6 @@ const StageSheetContainer = appLazy(() =>
 );
 const PutLiveSheetContainer = appLazy(() =>
   sheets().then((module) => ({ default: module.PutLiveSheetContainer })),
-);
-const SetUpYourselfForm = appLazy(() =>
-  sheets().then((module) => ({ default: module.SetUpYourselfForm })),
 );
 
 /** The dialog either sheet stands in, over the page. */
@@ -62,10 +58,6 @@ export function PlaceSheetHost() {
   const close = usePlaceSheet((state) => state.close);
   const [shown, setShown] = useState(asked);
   if (asked !== null && asked !== shown) setShown(asked);
-  // The project's own form for a Stage opens once the sheet has gone, as from any other door: the
-  // focus goes back to what opened the sheet first, and the form takes it from there.
-  const then = useRef<(() => void) | null>(null);
-  const [form, setForm] = useState<{ readonly groupId: string; readonly draft: StageDraft }>();
   if (status !== "signed-in") return null;
   return (
     <>
@@ -74,36 +66,17 @@ export function PlaceSheetHost() {
         onClosed={() => {
           if (usePlaceSheet.getState().asked !== null) return;
           setShown(null);
-          const next = then.current;
-          then.current = null;
-          next?.();
         }}
         open={asked !== null}
       >
         <Suspense fallback={null}>
           {shown === null ? null : shown.place === "stage" ? (
-            <StageSheetContainer
-              ask={shown}
-              key={`${shown.groupId}:stage`}
-              onSetUpYourself={(draft) => {
-                then.current = () => setForm({ groupId: shown.groupId, draft });
-              }}
-            />
+            <StageSheetContainer ask={shown} key={`${shown.groupId}:stage`} />
           ) : (
             <PutLiveSheetContainer ask={shown} key={`${shown.groupId}:production`} />
           )}
         </Suspense>
       </PlaceSheetDialog>
-      {form === undefined ? null : (
-        <Suspense fallback={null}>
-          <SetUpYourselfForm
-            close={() => setForm(undefined)}
-            draft={form.draft}
-            groupId={form.groupId}
-            key={form.groupId}
-          />
-        </Suspense>
-      )}
     </>
   );
 }

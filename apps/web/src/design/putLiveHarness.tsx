@@ -893,7 +893,7 @@ function Sheet() {
           onPress={noop}
           onProject={noop}
           onEnd={noop}
-          onSetUpYourself={model.setUpYourself === true ? noop : undefined}
+          onGit={model.gitOnly === true ? noop : undefined}
           process={{
             process: "add-stage",
             ...(started === undefined ? {} : { started }),

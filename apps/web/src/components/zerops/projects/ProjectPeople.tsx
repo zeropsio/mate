@@ -739,8 +739,9 @@ export function ProjectAccessDraft({
   readonly label: string;
   /** `fold`: one line opening the chips (a creation dialog); `page`: the New project page's
    * section, its people listed and *Add people* in place (`NewProjectAccess`); `line`: that section shut, how
-   * many it reaches (`draftReach`); `settings`: that section under its mark, with no line. */
-  readonly look?: "fold" | "page" | "settings" | "line";
+   * many it reaches (`draftReach`); `settings`: that section under its mark, with no line;
+   * `chips`: the people alone, under a heading of the form's own (*Add a Stage*'s card). */
+  readonly look?: "fold" | "page" | "settings" | "line" | "chips";
   /** The page look's *Add people* words (`NewProjectAccess`). */
   readonly addLabel?: string;
   /** The line look's press: opens the section. */
@@ -798,6 +799,10 @@ export function ProjectAccessDraft({
   // Said in one line, the chips opened only to change it (`AccessDraftFold`); drawn open only
   // while the people are still read or unreadable.
   const summary = draftSummary({ view, organization, prefill, list });
+  if (look === "chips")
+    return (
+      <ProjectAccessChips heading={false} label={label} onAdd={add} onChoose={choose} view={view} />
+    );
   if (look === "page" || look === "settings")
     return (
       <NewProjectAccess

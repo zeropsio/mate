@@ -30,6 +30,8 @@ export interface StageSheetModel {
     readonly line: string;
     /** Each service the press creates, billed by Zerops; `undefined` while the setup files are read. */
     readonly creates: ReadonlyArray<PutLiveService> | undefined;
+    /** What it starts with, said over its steps: the project's services, its code after them. */
+    readonly starts: string | undefined;
     /** How many copies run and on which core package; `undefined` while the setup files are read. */
     readonly costs: string | undefined;
   };
@@ -54,8 +56,8 @@ export interface StageSheetModel {
   readonly end?: boolean | undefined;
   /** Why HQ did not take the last press, said under the steps; the press is pressed again. */
   readonly refused?: string | undefined;
-  /** Whether the project's own form for a Stage is offered from the sheet. */
-  readonly setUpYourself?: boolean | undefined;
+  /** Only a Git branch can be a Stage here: the sheet leads straight to the Git form. */
+  readonly gitOnly?: boolean | undefined;
 }
 
 const STAGE_LINE = "One shared address. Choose what it shows and when it updates.";
@@ -75,11 +77,16 @@ export function stageSheet(input: {
   readonly yaml: string | undefined;
 }): StageSheetModel {
   const read = input.recipe !== "loading";
+  const creates = !read ? undefined : input.yaml === undefined ? [] : putLiveServices(input.yaml);
   return {
     title: `Add a Stage to ${input.project}`,
     stage: {
       line: STAGE_LINE,
-      creates: !read ? undefined : input.yaml === undefined ? [] : putLiveServices(input.yaml),
+      creates,
+      starts:
+        creates === undefined || creates.length === 0
+          ? undefined
+          : `Starts with ${input.project}'s services: ${creates.map(({ hostname }) => hostname).join(", ")}. Your code arrives with the first build.`,
       costs: !read ? undefined : input.yaml === undefined ? "" : stageCosts(input.yaml),
     },
     press: { act: "add", label: ADD, held: input.recipe !== "present" },
@@ -139,21 +146,19 @@ export function stageSheetNow(
     ...model,
     press: { act: "add", label: ADD, held: true },
     hold,
-    setUpYourself: true,
   });
   const { standing } = input;
   if (input.pressedHere || standing.kind === "going" || input.done === true)
-    return { ...model, press: undefined, hold: undefined, setUpYourself: false };
+    return { ...model, press: undefined, hold: undefined };
   if (standing.kind === "waiting")
     return {
       ...model,
       press: standing.yours ? { act: "continue", label: standing.press, held: false } : undefined,
       hold: standing.yours ? standing.line : waitsForMaker(input.maker),
       end: standing.endable === true,
-      setUpYourself: false,
     };
   if (input.otherSetup) return held(OTHER_SETUP);
-  if (input.zeropsStage === false) return held(GIT_ONLY);
+  if (input.zeropsStage === false) return { ...held(GIT_ONLY), gitOnly: true };
   if (input.blocked !== undefined)
     return {
       ...model,
@@ -167,11 +172,10 @@ export function stageSheetNow(
           : undefined,
       // The finding and its press say it all: nothing more under the steps.
       hold: undefined,
-      setUpYourself: true,
     };
-  if (model.hold !== undefined) return { ...model, setUpYourself: true };
+  if (model.hold !== undefined) return model;
   if (input.waits !== undefined) return held(input.waits);
-  return { ...model, refused: input.refused, setUpYourself: true };
+  return { ...model, refused: input.refused };
 }
 
 /**

@@ -788,12 +788,21 @@ it("MN-STAGE-STANDS: The Stage sheet stands as HQ's operation for a Stage does, 
       refused: undefined,
     });
   const yours = at(waiting);
-  expect([
-    yours.press?.act,
-    yours.press?.held,
-    yours.hold !== undefined,
-    yours.setUpYourself,
-  ]).toEqual(["continue", false, true, false]);
+  expect([yours.press?.act, yours.press?.held, yours.hold !== undefined, yours.gitOnly]).toEqual([
+    "continue",
+    false,
+    true,
+    undefined,
+  ]);
+  const git = stageSheetNow(model, {
+    pressedHere: false,
+    standing: { kind: "none" },
+    otherSetup: false,
+    zeropsStage: false,
+    waits: undefined,
+    refused: undefined,
+  });
+  expect([git.gitOnly, git.press?.held]).toEqual([true, true]);
   const theirs = at(stageStandingOf({ ...operation, offers: [] }));
   expect([theirs.press, theirs.hold !== undefined]).toEqual([undefined, true]);
   expect([at(stopped).press?.act, at(stopped).press?.held]).toEqual(["add", false]);

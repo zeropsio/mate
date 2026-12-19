@@ -1,7 +1,7 @@
 /**
  * The *Add a Stage* sheet, in Put it live's anatomy (`WorkCardSheet`, `ProcessLine`): the
- * project over its title, the reader's step with its one press and *Set up the Stage yourself…*,
- * the Stage set up with the parts it makes, then what HQ found where it refused and what it
+ * project over its title, its name, source, rule and who can open it, what it starts with, the
+ * reader's step with its one press, the Stage set up with the parts it makes, then what HQ found where it refused and what it
  * costs (`addStage.logic.ts`). Why the press waits stands right under it, said once. The same
  * steps stand from the press to done.
  */
@@ -31,7 +31,8 @@ export function StageSheet({
   findings,
   onEnd,
   onPress,
-  onSetUpYourself,
+  access,
+  onGit,
   onProject,
   onClose,
   headingRef,
@@ -49,8 +50,10 @@ export function StageSheet({
   readonly onEnd?: (() => void) | undefined;
   /** The press on the reader's step (`model.press`). */
   readonly onPress: () => void;
-  /** The project's own form for a Stage, under Options: started empty, or with its own Mate. */
-  readonly onSetUpYourself?: (() => void) | undefined;
+  /** *Who can open it* (`StageAccessCard`), under the form. */
+  readonly access?: ReactNode;
+  /** The Git form, where only a Git branch can be a Stage here (`model.gitOnly`). */
+  readonly onGit?: (() => void) | undefined;
   readonly onProject: () => void;
   readonly onClose: () => void;
   /** Its title, which takes the focus as the sheet opens, so no press lights a ring unasked. */
@@ -98,15 +101,16 @@ export function StageSheet({
             {stage.line}
           </Text>
           {form}
-          {onSetUpYourself === undefined ? null : (
-            <Button
-              className="justify-self-start"
-              onClick={onSetUpYourself}
-              size="sm"
-              variant="link"
-            >
-              Start it empty or with its own Mate…
+          {access}
+          {model.gitOnly === true && onGit !== undefined ? (
+            <Button className="-ms-2 justify-self-start" onClick={onGit} size="sm" variant="link">
+              Add it as a Git branch…
             </Button>
+          ) : null}
+          {stage.starts === undefined ? null : (
+            <Text render={<p />} variant="remark">
+              {stage.starts}
+            </Text>
           )}
           <ProcessLine
             process={process}

@@ -23,8 +23,8 @@ export const STAGE_MISSING_WORDS = {
 
 /**
  * The project page's seat for a Stage it has none of: what a Stage is and what adding one makes,
- * then *Add a Stage*, which makes it at once, and *Options…*, the sheet to name it, pick its source
- * and when it builds, or start it empty or with its own Mate.
+ * then *Add a Stage*, which makes it at once, and *Options…*, the sheet to name it, pick its source,
+ * when it builds and who can open it.
  */
 function StageMissingExplained({
   add,
