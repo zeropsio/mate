@@ -4,14 +4,28 @@ import { ProviderDriverKind } from "@t3tools/contracts";
 import { makeMcpAgentStores } from "./mcp/mcpAgents.ts";
 import { editListedServer, mcpServerNameHeld } from "./mcp/McpServers.ts";
 
-const claude = makeMcpAgentStores({
+const stores = makeMcpAgentStores({
   cwd: "/work",
   claudeConfigs: ["/home/.claude.json"],
   codexConfigs: ["/home/.codex/config.toml"],
   grokConfig: "/home/.grok/config.toml",
   antigravityConfig: "/home/.gemini/config/mcp_config.json",
   openCodeConfig: "/home/.config/opencode/opencode.json",
-}).get(ProviderDriverKind.make("claudeAgent"))!;
+});
+const claude = stores.get(ProviderDriverKind.make("claudeAgent"))!;
+const openCode = stores.get(ProviderDriverKind.make("opencode"))!;
+
+// witness: apps/server/src/zerops/mcp/mcpAgents.ts | codemode: false, → codemode: undefined,
+it("RH-OPENCODECALLS: A server added for OpenCode, a command's or a URL's, is written with code mode off; breaks: OpenCode 2 runs the server's tools from inside one `execute` script, so Mate never sees a call of them", () => {
+  const written = (server: Parameters<typeof openCode.add>[1]) => {
+    const [edit] = openCode.add(new Map(), server);
+    return JSON.parse(edit!.text).mcp[server.name].codemode;
+  };
+  expect([
+    written({ name: "files", transport: { type: "stdio", command: "npx", args: ["files-mcp"] } }),
+    written({ name: "docs", transport: { type: "http", url: "https://docs.example.com/mcp" } }),
+  ]).toEqual([false, false]);
+});
 
 // witness: apps/server/src/zerops/mcp/mcpAgents.ts | (type === undefined ? value["command"] === undefined : HTTP_TYPES.has(type)) → (value["command"] === undefined || HTTP_TYPES.has(type ?? ""))
 it("RH-WSSERVER: A Claude Code WebSocket server is not listed as an HTTP one, while its HTTP and untyped URL servers are; breaks: the MCP tab lists a `wss://` server as an HTTP one that every other agent could take", () => {

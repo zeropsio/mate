@@ -255,6 +255,7 @@ export interface OpenCodeThreadSetup {
           readonly type: "local";
           readonly command: Array<string>;
           readonly environment: Record<string, string>;
+          readonly codemode: false;
         };
       }
     | undefined;
@@ -311,6 +312,9 @@ const servedMcp = (
         environment: Object.fromEntries(
           served.env.map((variable) => [variable.name, variable.value]),
         ),
+        // Called as its own tools, never from inside a code-mode script: a crew answer is read
+        // from the call of its tool.
+        codemode: false as const,
       },
     };
   });

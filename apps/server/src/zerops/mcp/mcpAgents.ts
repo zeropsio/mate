@@ -816,21 +816,27 @@ const antigravityEntry = (input: McpServerAddInput): JsonRecord =>
       }
     : { serverUrl: input.transport.url, ...withRecord("headers", input.headers) };
 
-const openCodeEntry = (input: McpServerAddInput): JsonRecord =>
-  input.transport.type === "stdio"
+/**
+ * OpenCode 2 reads this entry shape and turns it into its own. `codemode: false` has the model call
+ * the server's tools as tools, as every other agent does, so Mate shows each call by its tool;
+ * in code mode the calls run inside one `execute` script.
+ */
+const openCodeEntry = (input: McpServerAddInput): JsonRecord => ({
+  ...(input.transport.type === "stdio"
     ? {
         type: "local",
         command: [input.transport.command, ...input.transport.args],
         ...withRecord("environment", input.env),
-        enabled: true,
       }
     : {
         type: "remote",
         url: input.transport.url,
         ...withRecord("headers", input.headers),
         ...openCodeOauthEntry(input.auth),
-        enabled: true,
-      };
+      }),
+  enabled: true,
+  codemode: false,
+});
 
 /** OpenCode's `oauth`: `false` for none, an app's id, secret and scope, or a sign-in's scope. */
 const openCodeOauth = (auth: McpServerAuth | undefined, stored?: unknown): unknown => {
