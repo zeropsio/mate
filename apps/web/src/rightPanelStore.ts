@@ -101,6 +101,7 @@ const SingletonSurface = Schema.Union([
   singleton("persona"),
   singleton("express"),
   singleton("vault"),
+  singleton("services"),
   singleton("overview"),
 ]);
 
@@ -228,6 +229,8 @@ const singletonSurface = (kind: SingletonSurfaceKind): RightPanelSurface => {
       return { id: "express", kind };
     case "vault":
       return { id: "vault", kind };
+    case "services":
+      return { id: "services", kind };
     case "overview":
       return { id: "overview", kind };
   }

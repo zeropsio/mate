@@ -1,9 +1,12 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 import { useDiffPanelStore } from "../diffPanelStore";
 import { useRightPanelStore } from "../rightPanelStore";
+
+/** The pages a conversation opens as they are, with nothing to ask of them first. */
+type PlainPage = "agents" | "data" | "git" | "crew" | "vault" | "services" | "persona" | "express";
 
 /** The right panel's tab openers for the conversation on screen (`ConversationView`'s launcher, header and composer). */
 export function useRightPanelSurfaceOpeners({
@@ -17,17 +20,21 @@ export function useRightPanelSurfaceOpeners({
     if (!activeThreadRef || !activeProject) return;
     useRightPanelStore.getState().open(activeThreadRef, "files");
   }, [activeProject, activeThreadRef]);
-  const addAgentsSurface = useCallback(() => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "agents");
-  }, [activeThreadRef]);
-  const addDataSurface = useCallback(() => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "data");
-  }, [activeThreadRef]);
-  const addGitSurface = useCallback(() => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "git");
+  const plain = useMemo(() => {
+    const opener = (kind: PlainPage) => () => {
+      if (!activeThreadRef) return;
+      useRightPanelStore.getState().open(activeThreadRef, kind);
+    };
+    return {
+      addAgentsSurface: opener("agents"),
+      addDataSurface: opener("data"),
+      addGitSurface: opener("git"),
+      addCrewSurface: opener("crew"),
+      addVaultSurface: opener("vault"),
+      addServicesSurface: opener("services"),
+      addPersonaSurface: opener("persona"),
+      addExpressSurface: opener("express"),
+    };
   }, [activeThreadRef]);
   /** Code at "What changed" (the launcher's D). */
   const addCodeChangesSurface = useCallback(() => {
@@ -35,31 +42,5 @@ export function useRightPanelSurfaceOpeners({
     useDiffPanelStore.getState().askChanges(activeThreadRef);
     useRightPanelStore.getState().open(activeThreadRef, "git");
   }, [activeThreadRef]);
-  const addCrewSurface = useCallback(() => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "crew");
-  }, [activeThreadRef]);
-  const addVaultSurface = useCallback(() => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "vault");
-  }, [activeThreadRef]);
-  const addPersonaSurface = useCallback(() => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "persona");
-  }, [activeThreadRef]);
-  const addExpressSurface = useCallback(() => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "express");
-  }, [activeThreadRef]);
-  return {
-    addFilesSurface,
-    addAgentsSurface,
-    addDataSurface,
-    addGitSurface,
-    addCodeChangesSurface,
-    addCrewSurface,
-    addVaultSurface,
-    addPersonaSurface,
-    addExpressSurface,
-  };
+  return { addFilesSurface, addCodeChangesSurface, ...plain };
 }

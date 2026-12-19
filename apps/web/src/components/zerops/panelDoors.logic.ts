@@ -26,6 +26,8 @@ const PANEL_DOORS = {
   // The project's values, read with the person's own Zerops session: Zerops hides secret values
   // from Read only itself.
   vault: "read",
+  // What Zerops shows Read only of the Mate's own project: its services, their use and cost.
+  services: "read",
   // The container's own: what Zerops gives Full access (its file browser, SSH terminal, code).
   files: "work",
   file: "work",

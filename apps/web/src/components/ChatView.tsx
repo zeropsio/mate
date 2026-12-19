@@ -489,6 +489,7 @@ import {
   ExpressPanel,
   MatePersonaPanel,
   VaultPanelContainer,
+  MateServicesTab,
   FilePreviewPanel,
 } from "./ConversationLazyPanels";
 import { Text } from "~/components/ui/text";
@@ -2865,6 +2866,7 @@ function ConversationView(props: ChatViewProps) {
     addCodeChangesSurface,
     addCrewSurface,
     addVaultSurface,
+    addServicesSurface,
     addPersonaSurface,
     addExpressSurface,
   } = useRightPanelSurfaceOpeners({ activeThreadRef, activeProject });
@@ -5303,6 +5305,9 @@ function ConversationView(props: ChatViewProps) {
       case "vault":
         addVaultSurface();
         return;
+      case "services":
+        addServicesSurface();
+        return;
       case "persona":
         addPersonaSurface();
         return;
@@ -5453,6 +5458,14 @@ function ConversationView(props: ChatViewProps) {
                 // One Mate's vault: another Mate's draws afresh, nothing open or half-typed carried over.
                 return (
                   <VaultPanelContainer
+                    environmentId={threadRef.environmentId}
+                    key={threadRef.environmentId}
+                  />
+                );
+              case "services":
+                // One Mate's own project: another Mate's draws its own list.
+                return (
+                  <MateServicesTab
                     environmentId={threadRef.environmentId}
                     key={threadRef.environmentId}
                   />

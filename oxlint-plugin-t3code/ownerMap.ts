@@ -386,6 +386,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`usePlacePage` for a project's addresses by key, `usePlaceWrites` for the Addresses page, `usePlaceAddresses` for the account's project, from `zerops/usePlaceAddresses.ts`",
   },
   {
+    // A Mate's own Zerops project's services with their use and cost: Mate settings › Services
+    // and the Services tab beside its conversation draw this one list.
+    concept: "a Mate's services",
+    owner: [`${WEB}/components/settingsNext/mates/MateServices.tsx`],
+    answer: ["useMateServices", "MateServiceList", "MateServicesPanel"],
+    derive: [],
+    read: "`useMateServices` and `MateServiceList`, or `MateServicesPanel` beside a conversation, from `components/settingsNext/mates/MateServices.tsx`",
+  },
+  {
     concept: "place rows",
     owner: [`${PROJECTIONS}/place/placeRows.ts`, `${WEB}/zerops/applicationFlow.ts`],
     answer: [

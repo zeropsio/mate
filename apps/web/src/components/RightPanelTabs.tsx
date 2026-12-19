@@ -18,6 +18,7 @@ import {
   Plug,
   Users,
   KeyRound,
+  Server,
   X,
 } from "lucide-react";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -135,6 +136,7 @@ const SURFACE_DISABLED_REASONS = {
   persona: "Update this Mate to give it a persona",
   express: "Adobe Express isn't set up in this build",
   vault: "Opens from a Mate's chat",
+  services: "Opens from a Mate's chat",
   overview: "Opens from the Chief's chat",
 } as const satisfies Record<RightPanelLauncherKind, string>;
 
@@ -297,6 +299,8 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
       return ExpressLauncherMark;
     case "vault":
       return KeyRound;
+    case "services":
+      return Server;
     case "overview":
       return LayersIcon;
   }
@@ -334,6 +338,7 @@ function surfaceMenuGroup(kind: SurfaceAction["kind"]): "show" | "work" | "mate"
     case "files":
     case "data":
     case "vault":
+    case "services":
     case "terminal":
       return "work";
     case "mcp":
@@ -671,6 +676,8 @@ function surfaceTitle(
       return "Adobe Express";
     case "vault":
       return "Vault";
+    case "services":
+      return "Services";
     case "overview":
       return "Overview";
     case "change":
@@ -724,6 +731,8 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <ExpressMark className="size-3.5 shrink-0 rounded-mark" />;
     case "vault":
       return <KeyRound className="size-3 shrink-0" />;
+    case "services":
+      return <Server className="size-3 shrink-0" />;
     case "overview":
       return <LayersIcon className="size-3 shrink-0" />;
     case "change":

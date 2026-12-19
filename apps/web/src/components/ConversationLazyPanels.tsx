@@ -41,4 +41,9 @@ export const VaultPanelContainer = appLazy(() =>
     default: module.VaultPanelContainer,
   })),
 );
+export const MateServicesTab = appLazy(() =>
+  import("./settingsNext/mates/MateServices").then((module) => ({
+    default: module.MateServicesPanel,
+  })),
+);
 export const FilePreviewPanel = appLazy(() => import("./files/FilePreviewPanel"));

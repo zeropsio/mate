@@ -171,6 +171,20 @@ const RIGHT_PANEL_KIND_META = {
     page: { title: "Vault", line: () => "Settings and secrets your apps read." },
     availability: (input) => input.zeropsProject,
   },
+  // What the Mate runs on Zerops: the same list as its settings' Services page (the owner, 12-19).
+  services: {
+    launcher: {
+      label: "Services",
+      description: "What this Mate runs on Zerops, and what it costs.",
+      shortcut: "S",
+      unavailableHint: "Available in a Zerops project.",
+    },
+    page: {
+      title: "Services",
+      line: (mate) => `What ${mate} runs on Zerops, and its last 30 days.`,
+    },
+    availability: (input) => input.zeropsProject,
+  },
   terminal: {
     launcher: {
       label: "Terminal",

@@ -342,6 +342,7 @@ const AVAILABILITY = {
   file: "available",
   data: "available",
   vault: "available",
+  services: "available",
   terminal: "available",
   mcp: "available",
   persona: "available",

@@ -44,9 +44,7 @@ import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { HAND_OVER_AGAIN } from "~/zerops/mateHandOver.logic";
 
 import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
-import { usePlaceFacts } from "../places/PlacePage";
-import { PlaceServiceList } from "../places/PlaceServiceList";
-import { bandServiceRows } from "../places/places.logic";
+import { MateServiceList, useMateServices } from "./MateServices";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
@@ -269,7 +267,6 @@ function ExistingMatePage({
   const { press, fixedBy } = matePageFix(state);
   const fixAction =
     press?.verb === "start" ? offers.start : press?.verb === "restart" ? offers.restart : undefined;
-  const facts = usePlaceFacts(reach.live ? projectId : undefined);
   const { version } = useProjection(
     matePage,
     orgId === null ? null : { orgId, projectId },
@@ -316,13 +313,7 @@ function ExistingMatePage({
   const pageLink = (page: MateSubPage) => (
     <MatePageLink groupId={groupId} mate={mateKey} sub={page} />
   );
-  const services =
-    facts.resources === undefined
-      ? undefined
-      : {
-          rows: bandServiceRows(facts.resources, facts.spend),
-          cents: facts.spend.kind === "read" ? facts.spend.totalCents : undefined,
-        };
+  const services = useMateServices(reach.live ? projectId : undefined);
   if (sub !== undefined) {
     const body =
       sub === "persona" ? (
@@ -361,12 +352,7 @@ function ExistingMatePage({
         ) : null
       ) : sub === "services" ? (
         services === undefined ? null : (
-          // The list's own columns, as wide as on a place's page.
-          <div className="@container/places min-w-0">
-            <Card size="rows">
-              <PlaceServiceList rows={services.rows} totalCents={services.cents} />
-            </Card>
-          </div>
+          <MateServiceList services={services} />
         )
       ) : platformAccess && orgId !== null ? (
         <ProjectVaultPanel

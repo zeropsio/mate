@@ -59,13 +59,22 @@ const offered = (reach: typeof READ_ONLY) =>
 it("MN515: The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files", () => {
   expect(panelLaunches(READ_ONLY)).toBe(true);
   expect(panelLaunches(BASIC_USER)).toBe(true);
-  expect(offered(READ_ONLY)).toEqual(["browser", "vault", "mcp", "persona", "agents", "crew"]);
+  expect(offered(READ_ONLY)).toEqual([
+    "browser",
+    "vault",
+    "services",
+    "mcp",
+    "persona",
+    "agents",
+    "crew",
+  ]);
   expect(offered(BASIC_USER)).toEqual([
     "browser",
     "git",
     "files",
     "data",
     "vault",
+    "services",
     "terminal",
     "mcp",
     "persona",
