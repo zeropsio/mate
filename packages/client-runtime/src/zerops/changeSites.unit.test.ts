@@ -104,21 +104,24 @@ const webUnaddressed = runs.map((run) =>
   run.slot === "preview" && run.part === "webstage" ? withoutAddress(run) : run,
 );
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |       parts: (linked.length > 0 ? linked : matched).map(({ said, run }) => →       parts: matched.map(({ said, run }) =>
-it("ZV-CARDLINKS: A change's card links every part of its open copy that has an address, in the report's order with its entry part first, each marked changed or unchanged; while none has one, each part in its state; while its preview builds, each part keeps its seat, building, with each part its build names; after a failed build each part of the build, the one that did not build saying so; none once merged; breaks: the card shows one link of several, a caller reads as changed, a part with no address takes a link's seat, or the tiles jump to one as the build starts", () => {
+// witness: packages/client-runtime/src/zerops/changeSites.ts |       parts: offers.flatMap((offer) => { →       parts: offers.slice(0, 1).flatMap((offer) => {
+it("ZV-CARDLINKS: A change's card offers every service a person opens of its open copy, those the change changed first, each marked changed or not, a Draft's beside the main's previews of the parts it did not change; a part with no address keeps its tile in its state; while its preview builds, each part keeps its seat, building, with each part its build names; after a failed build each part of the build, the one that did not build saying so; none once merged; breaks: the card shows one link of several, a caller reads as changed, a Draft hides the main's services it runs with, or the tiles jump to one as the build starts", () => {
   const open = "open" as const;
   expect(cardLinks({ state: open, open: offering("preview") })).toEqual([
     "copy",
     "preview",
     [
-      ["web", false, "running", "webc15-a001.prg1.zerops.app"],
       ["api", true, "running", "apic15-a001-3000.prg1.zerops.app"],
+      ["web", false, "running", "webc15-a001.prg1.zerops.app"],
     ],
   ]);
   expect(cardLinks({ state: open, open: offering("dev") })).toEqual([
     "copy",
     "draft",
-    [["web", true, "asleep", "webpool-a001-4003.prg1.zerops.app"]],
+    [
+      ["web", true, "asleep", "webpool-a001-4003.prg1.zerops.app"],
+      ["api", false, "running", "apistage-a001-3000.prg1.zerops.app"],
+    ],
   ]);
   expect(
     cardLinks(
@@ -131,7 +134,14 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
       },
       webUnaddressed,
     ),
-  ).toEqual(["copy", "preview", [["api", true, "running", "apic15-a001-3000.prg1.zerops.app"]]]);
+  ).toEqual([
+    "copy",
+    "preview",
+    [
+      ["api", true, "running", "apic15-a001-3000.prg1.zerops.app"],
+      ["web", false, "running", undefined],
+    ],
+  ]);
   const unaddressed = runs.map(withoutAddress);
   const ofChange = (of: ReadonlyArray<HqRun>) => of.filter((run) => run.change === change.number);
   expect(
@@ -140,8 +150,8 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
     "copy",
     "preview",
     [
-      ["web", false, "running", undefined],
       ["api", true, "running", undefined],
+      ["web", false, "running", undefined],
     ],
   ]);
   const quiet = quietOpen("preview", ofChange(runs));
@@ -149,8 +159,8 @@ it("ZV-CARDLINKS: A change's card links every part of its open copy that has an 
     "building",
     "preview",
     [
-      ["web", false, "busy", undefined],
       ["api", true, "busy", undefined],
+      ["web", false, "busy", undefined],
       ["app", true, "busy", undefined],
     ],
   ]);
@@ -767,7 +777,7 @@ it("ZV-COPYAT: Where a change's open copy runs is its runs' own slot in its Mate
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |   if (older) return { kind: "newer" }; → if (!older) return { kind: "newer" };
-it("ZV-PREVIEWOPENS: A change's Preview card opens the first part its copy opens, a changed part before one it only reaches; a copy with no public address says it runs; a build on its way or failed says so; an older version opens no newer copy; a merged change draws no card; breaks: a worker-only change reads as stopped, an older version opens newer code, or a Live change opens Production", () => {
+it("ZV-PREVIEWOPENS: A change's Preview card opens the first part its copy offers, by the name its tile reads, the changed ones standing first; a copy with no public address says it runs; a build on its way or failed says so; an older version opens no newer copy; a merged change draws no card; breaks: a worker-only change reads as stopped, an older version opens newer code, or a Live change opens Production", () => {
   const at = (host: string) => ({ url: `https://${host}`, host, groupId: "g" });
   const part = (name: string, changed: boolean, host?: string) => ({
     key: name,
@@ -777,9 +787,9 @@ it("ZV-PREVIEWOPENS: A change's Preview card opens the first part its copy opens
     ...(host === undefined ? {} : { address: at(host) }),
   });
   const parts = [
-    part("api", false, "api.example"),
-    part("web", true, "web.example"),
     part("db", true),
+    part("web", true, "web.example"),
+    part("api", false, "api.example"),
   ];
   expect([
     cardPreview({ kind: "copy", place: "preview", parts }, false),
@@ -791,8 +801,8 @@ it("ZV-PREVIEWOPENS: A change's Preview card opens the first part its copy opens
     cardPreview({ kind: "none" }, false),
     cardPreview(undefined, false),
   ]).toEqual([
-    { kind: "opens", url: "https://web.example", host: "web.example" },
-    { kind: "opens", url: "https://api.example", host: "api.example" },
+    { kind: "opens", url: "https://web.example", host: "web.example", name: "web" },
+    { kind: "opens", url: "https://api.example", host: "api.example", name: "api" },
     { kind: "runs" },
     { kind: "newer" },
     { kind: "building" },

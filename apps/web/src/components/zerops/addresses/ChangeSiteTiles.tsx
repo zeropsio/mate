@@ -20,7 +20,7 @@ import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { ADDRESS_LINK_WORDS, AddressRow, AddressTile } from "./AddressLink";
-import { type CopyStartView, PART_MARK, partTileWords, UNCHANGED_WORD } from "./partMark.logic";
+import { type CopyStartView, PART_MARK, partTileWords } from "./partMark.logic";
 import { useCopyStart } from "../mateBrowser/usePreviewWake";
 
 /**
@@ -159,9 +159,7 @@ function SiteTile({
   readonly said?: boolean | undefined;
 }) {
   const address = part.address === undefined ? undefined : { ...part.address, place };
-  // A part brought along unchanged stands back: no ground, its name in the line's ink.
-  const quiet = part.changed === false;
-  const saying = useSaying(part, partTileWords(part, said, quiet));
+  const saying = useSaying(part, partTileWords(part, said));
   // What it last said while it had nothing to open, whose room its words and ↗ take, folding.
   const waiting = address === undefined ? saying : undefined;
   const [room, setRoom] = useState(waiting);
@@ -180,7 +178,6 @@ function SiteTile({
       held={address === undefined || room === undefined ? undefined : <TileWords saying={room} />}
       name={part.name}
       opens={opens}
-      quiet={quiet}
       tip={
         address === undefined ? undefined : (
           <>
@@ -197,17 +194,18 @@ function SiteTile({
       }
     >
       <PartMark part={part} />
-      <span className={cn("truncate text-body", quiet ? "text-muted-foreground" : "font-medium")}>
-        {part.name}
-      </span>
+      <span className="truncate font-medium text-body">{part.name}</span>
       {waiting === undefined ? null : <TileWords saying={waiting} />}
     </AddressTile>
   );
   // Nothing to open: the disabled button takes no pointer, so its tooltip hangs on the tile.
-  if (address !== undefined || part.words === undefined) return tile;
+  if (address !== undefined || part.words === undefined)
+    return <Changed part={part}>{tile}</Changed>;
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="flex min-w-0" />}>{tile}</TooltipTrigger>
+      <TooltipTrigger render={<span className="flex min-w-0" />}>
+        <Changed part={part}>{tile}</Changed>
+      </TooltipTrigger>
       <TooltipPopup>
         <PartWords part={part} />
       </TooltipPopup>
@@ -217,6 +215,34 @@ function SiteTile({
 
 /** A part as its tile draws it: a change's says whether the change changed it. */
 type TilePart = ChangePart & { readonly changed?: boolean };
+
+/** What a changed part's dot says, for a reader who cannot see it. */
+export const CHANGED_HERE = "Changed here";
+
+/**
+ * A tile of a part the change changed, with a small dot on its corner (Karel's decision 1 of
+ * 2026-12-16): every service a person opens stands equal, the changed ones first, each so marked.
+ */
+function Changed({ part, children }: { readonly part: TilePart; readonly children: ReactNode }) {
+  if (part.changed !== true) return children;
+  return (
+    <span className="relative flex min-w-0" data-changed="">
+      {children}
+      <span className="pointer-events-none">
+        <Dot aria-label={CHANGED_HERE} corner="top-end" size="sm" tone="info" />
+      </span>
+    </span>
+  );
+}
+
+/** A changed part's row: the same small dot after its name. */
+function ChangedDot({ part }: { readonly part: TilePart }) {
+  return part.changed === true ? (
+    <span className="self-center">
+      <Dot aria-label={CHANGED_HERE} size="sm" tone="info" />
+    </span>
+  ) : null;
+}
 
 /** A stopped part's press, after its words: Start, in the press's ink, with its play mark. */
 function StartAction({ view }: { readonly view: CopyStartView }) {
@@ -256,26 +282,24 @@ function WithReason({
  */
 function StartTile({ part }: { readonly part: TilePart & Required<Pick<ChangePart, "start">> }) {
   const { view, press } = useCopyStart(part.start);
-  const quiet = part.changed === false;
   return (
     <WithReason view={view}>
-      <AddressTile
-        address={undefined}
-        data-change-site={part.name}
-        data-mark={view.mark}
-        name={part.name}
-        onPress={press}
-        opens={view.action ?? view.words}
-        quiet={quiet}
-        tip={undefined}
-      >
-        <PartMark part={{ ...part, mark: view.mark }} />
-        <span className={cn("truncate text-body", quiet ? "text-muted-foreground" : "font-medium")}>
-          {part.name}
-        </span>
-        <TileWords saying={{ words: view.words, progress: undefined, clock: undefined }} />
-        <StartAction view={view} />
-      </AddressTile>
+      <Changed part={part}>
+        <AddressTile
+          address={undefined}
+          data-change-site={part.name}
+          data-mark={view.mark}
+          name={part.name}
+          onPress={press}
+          opens={view.action ?? view.words}
+          tip={undefined}
+        >
+          <PartMark part={{ ...part, mark: view.mark }} />
+          <span className="truncate font-medium text-body">{part.name}</span>
+          <TileWords saying={{ words: view.words, progress: undefined, clock: undefined }} />
+          <StartAction view={view} />
+        </AddressTile>
+      </Changed>
     </WithReason>
   );
 }
@@ -296,11 +320,7 @@ function StartRow({ part }: { readonly part: TilePart & Required<Pick<ChangePart
         <PartMark part={{ ...part, mark: view.mark }} />
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           <span className="truncate font-medium text-body">{part.name}</span>
-          {part.changed === false ? (
-            <Text className="shrink-0" render={<span />} variant="meta">
-              {UNCHANGED_WORD}
-            </Text>
-          ) : null}
+          <ChangedDot part={part} />
         </span>
         <TileWords saying={{ words: view.words, progress: undefined, clock: undefined }} />
         <StartAction view={view} />
@@ -361,8 +381,8 @@ export function ChangeSiteTiles({
 }
 
 /**
- * One part as a row of a change's sheet: how it stands, its name (with "unchanged" on a part the
- * change brings along as on main), its words with its build's meter and clock while it builds, its
+ * One part as a row of a change's sheet: how it stands, its name (a small dot after it on a part
+ * the change changed), its words with its build's meter and clock while it builds, its
  * ↗ (`AddressRow`). Its words say what its tile's would, a part brought along included.
  */
 function PartRow({
@@ -386,11 +406,7 @@ function PartRow({
       <PartMark part={part} />
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         <span className="truncate font-medium text-body">{part.name}</span>
-        {part.changed === false ? (
-          <Text className="shrink-0" render={<span />} variant="meta">
-            {UNCHANGED_WORD}
-          </Text>
-        ) : null}
+        <ChangedDot part={part} />
       </span>
       {saying === undefined ? null : <TileWords saying={saying} />}
     </AddressRow>

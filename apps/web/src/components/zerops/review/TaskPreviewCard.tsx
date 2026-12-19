@@ -80,7 +80,7 @@ export function TaskPreviewCard({
       <div className="flex min-w-0 items-center gap-3 px-2 pt-2 pb-1.5">
         <div className="grid min-w-0 flex-1 gap-0.5">
           <Text className="truncate" render={<span />} variant="heading">
-            {address?.host ?? PREVIEW_CARD_WORDS.preview}
+            {address?.name ?? PREVIEW_CARD_WORDS.preview}
           </Text>
           <Text className="truncate" render={<span />} variant="meta">
             {preview.kind !== "opens"

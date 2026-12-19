@@ -22,6 +22,7 @@ import {
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
+import { linkOffers, type LinkOffer } from "./linkOffers.ts";
 import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 import { previewCheckRuns, previewFailureKept } from "./work/workStep.ts";
@@ -457,29 +458,69 @@ export function changeCardLinks(
   const build = change.previewBuild;
   const accepted = change.acceptedVersion?.number;
   const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
-  const tile = (run: HqRun, changed: boolean): CardPart => {
-    const shown = runPart(run, copyRunStanding(run), place, awaitsAddress);
+  // One tile per offer (`linkOffers`): its name and page, in its run's state. A main's preview
+  // beside a Draft is the Mate's, so it never starts with the change's copy.
+  const tile = (run: HqRun, changed: boolean, offer: LinkOffer): CardPart => {
+    const copyRun = run.slot !== "main";
+    const shown = runPart(
+      run,
+      copyRun ? copyRunStanding(run) : runStanding(run, false),
+      place,
+      awaitsAddress,
+    );
+    const { address, ...bare } = shown;
     return {
-      ...shown,
-      ...(shown.mark === "stopped"
+      ...bare,
+      key: offer.key,
+      name: offer.name,
+      ...(address === undefined || offer.url === undefined
+        ? {}
+        : { address: { ...address, url: offer.url } }),
+      ...(copyRun && shown.mark === "stopped"
         ? { start: { appId: change.appId, number: change.number } }
         : {}),
       changed,
     };
   };
-  // The copy that runs now (HQ's `open`), every part of it: those with an address where any has one.
+  // The copy that runs now (HQ's `open`), every service a person opens of it (Karel's decision 1):
+  // a Draft's beside the main's previews of the parts it did not change.
   const copy = (() => {
     const matched = change.open == null ? [] : openCopyRuns(change.open, runs);
     const at = copyPlace(matched);
     if (at === undefined) return undefined;
-    const linked = matched.filter(({ run }) => run.address !== undefined);
+    const own = matched.map(({ said, run }) => ({
+      run,
+      changed: changesIt(said, run),
+      beside: false,
+    }));
+    const ownParts = new Set(own.map(({ run }) => run.part));
+    const beside =
+      at === "draft"
+        ? (runs ?? [])
+            .filter((run) => run.slot === "main" && !ownParts.has(run.part))
+            .map((run) => ({ run, changed: false, beside: true }))
+        : [];
+    const services = [...own, ...beside];
+    const byKey = new Map(services.map((service) => [service.run.host, service]));
+    const offers = linkOffers(
+      services.map(({ run, changed, beside }) => ({
+        key: run.host,
+        part: run.part,
+        changed,
+        beside,
+        pages: run.pages,
+        http: run.address !== undefined || (run.listeners?.length ?? 0) > 0,
+        origin: run.address,
+      })),
+    );
     return {
       place: at,
       // HQ's `open` has an address where one of its runs has one.
       addressed: change.open?.address != null,
-      parts: (linked.length > 0 ? linked : matched).map(({ said, run }) =>
-        tile(run, changesIt(said, run)),
-      ),
+      parts: offers.flatMap((offer) => {
+        const service = byKey.get(offer.service);
+        return service === undefined ? [] : [tile(service.run, service.changed, offer)];
+      }),
     };
   })();
   const buildVersion = build?.version ?? accepted;
@@ -544,14 +585,14 @@ export function cardLinksLead(
 }
 
 /**
- * What a change's Preview card says of where it runs (`ChangeCardLinks`): the first part its copy
- * opens, a changed part before one it only reaches (`opens`); a copy that runs with no public
+ * What a change's Preview card says of where it runs (`ChangeCardLinks`): the first offer its copy
+ * opens, by the name its tile reads, the changed ones standing first (`linkOffers`) (`opens`); a copy that runs with no public
  * address, as a worker or an internal API does (`runs`); its build on its way (`building`) or
  * failed (`failed`); and, for a reader on a version older than the newest (`older`), that the copy
  * runs newer code (`newer`), opening nothing. None where nothing of it runs (a merged or Live change).
  */
 export type CardPreview =
-  | { readonly kind: "opens"; readonly url: string; readonly host: string }
+  | { readonly kind: "opens"; readonly url: string; readonly host: string; readonly name: string }
   | { readonly kind: "runs" | "building" | "failed" | "newer" };
 
 export function cardPreview(
@@ -561,12 +602,10 @@ export function cardPreview(
   if (links === undefined || links.kind === "none") return undefined;
   if (links.kind !== "copy") return { kind: links.kind };
   if (older) return { kind: "newer" };
-  const part =
-    links.parts.find((each) => each.changed && each.address !== undefined) ??
-    links.parts.find((each) => each.address !== undefined);
+  const part = links.parts.find((each) => each.address !== undefined);
   return part?.address === undefined
     ? { kind: "runs" }
-    : { kind: "opens", url: part.address.url, host: part.address.host };
+    : { kind: "opens", url: part.address.url, host: part.address.host, name: part.name };
 }
 
 /**
