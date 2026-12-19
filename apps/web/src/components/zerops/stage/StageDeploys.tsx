@@ -1,4 +1,5 @@
 import { Row } from "~/components/ui/row";
+import { Text } from "~/components/ui/text";
 import type { StageDeployRow } from "~/zerops/stage.logic";
 import { ChangeAge } from "../system/ChangeRow";
 
@@ -8,6 +9,12 @@ import { ChangeAge } from "../system/ChangeRow";
  * earlier ones.
  */
 export function StageDeploys({ rows }: { readonly rows: ReadonlyArray<StageDeployRow> }) {
+  if (rows.length === 0)
+    return (
+      <Text render={<p />} variant="description">
+        Nothing deployed here yet.
+      </Text>
+    );
   return (
     <ul data-zerops-surface="stage-deploys">
       {rows.map((row) => (
