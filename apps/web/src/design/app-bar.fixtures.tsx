@@ -972,7 +972,6 @@ export const appBarFixtures = {
         <ReleaseSaidCard
           detail="Your users reach the app once it has a production."
           head="No production yet"
-          setUp={{ label: "Put it live", onPress: nothing }}
         />
       ),
     },

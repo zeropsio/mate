@@ -15,6 +15,8 @@ import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import type { AppAddress } from "../../../zerops/placeAddresses.ts";
 import { GITHUB_DISCONNECTED } from "../../../zerops/standingTable.ts";
 import type { WorkStanding } from "../../../zerops/work/workCard.ts";
+import type { MateRowFacts } from "../mate/index.ts";
+import type { DraftMark } from "./index.ts";
 
 /** A state as a row says it (`StatusMark`): its word, its tone, whether work on it is under way. */
 export interface DevState {
@@ -88,6 +90,19 @@ const stateOf = (standing: WorkStanding | undefined): DevState | undefined =>
   standing === undefined
     ? undefined
     : { word: standing.word, tone: TONE[standing.tone], moving: standing.pulse };
+
+/**
+ * A Draft's standing in the word its card wears (`DraftMark.word`): "Waits for <Mate>" where no
+ * turn of its Mate is at work on it, never HQ's step word for a Draft nobody builds; breathing only
+ * while its Mate is at work on it. HQ's step stands where the card says it with a press alone.
+ */
+export function draftStandingOf(
+  standing: WorkStanding | undefined,
+  mark: Pick<DraftMark, "word" | "tone" | "atWork"> | undefined,
+): WorkStanding | undefined {
+  if (standing === undefined || mark?.word === undefined) return standing;
+  return { ...standing, word: mark.word, tone: mark.tone, pulse: mark.atWork === true };
+}
 
 /** A standing every Draft shares, as a list's head says it once. */
 function togetherWord(word: string) {

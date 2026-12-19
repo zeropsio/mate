@@ -2,6 +2,7 @@
 // `data/projections/services.ts` fill and the deployment rule reads.
 import type { ZeropsService } from "./api/service.ts";
 import type { ScopeFreshness } from "./scopeFreshness.ts";
+import { platformTone } from "./platformStatus.ts";
 
 /**
  * A service as its row says it, with the project it belongs to. A field the row states as `null`
@@ -17,4 +18,25 @@ export interface ServiceValue extends ZeropsService {
 export interface ProjectServices extends Omit<ScopeFreshness, "complete"> {
   /** The project's services by name; `undefined` until the organization's listing is read. */
   readonly services: ReadonlyArray<ServiceValue> | undefined;
+}
+
+/** A service Zerops says stopped, as against one never deployed or deleted (`off` too). */
+const STOPPED: ReadonlySet<string> = new Set(["STOPPED", "SERVICE_STOPPED"]);
+
+/**
+ * The services of a Mate's project that are not running, by name: those Zerops says failed or
+ * stopped, never a system service; none known (`undefined`) until its listing is read, so an
+ * unread project is never marked as down.
+ */
+export function servicesNotRunning(
+  services: ReadonlyArray<Pick<ZeropsService, "name" | "status" | "isSystem">> | undefined,
+): ReadonlyArray<string> | undefined {
+  if (services === undefined) return undefined;
+  return services
+    .filter(
+      ({ status, isSystem }) =>
+        isSystem !== true &&
+        (platformTone(status) === "failed" || (typeof status === "string" && STOPPED.has(status))),
+    )
+    .map(({ name }) => name);
 }

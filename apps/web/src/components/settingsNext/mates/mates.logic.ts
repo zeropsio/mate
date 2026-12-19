@@ -10,6 +10,9 @@ import type { AddMateDoor } from "~/zerops/addMateDoor";
 
 import type { MateSubPage } from "../settingsNext.logic";
 
+/** The id of a Mate's settings' Where it runs, which its app bar's menu opens at. */
+export const MATE_WHERE_IT_RUNS = "where-it-runs";
+
 export function mateSettingsLocation(groupId: string, mate: string, sub?: MateSubPage) {
   return {
     to: "/group/$groupId/settings",

@@ -83,7 +83,7 @@ import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
-import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
+import { draftStandingOf, type DevWorkFacts, type DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
@@ -928,11 +928,19 @@ export const devWork: Projection<DevWorkKey, DevWorkFacts | undefined> = {
           },
         ];
       }),
-      drafts: read.derived(openDrafts, { orgId, appId: groupId }),
+      // A Draft's word is its card's (`draftMark`): "Waits for <Mate>" where no turn of it is at
+      // work, never HQ's step word "Building" for a Draft nobody builds.
+      drafts: read.derived(openDrafts, { orgId, appId: groupId })?.map((draft) => {
+        const mark = read.derived(draftMark, { orgId, appId: groupId, number: draft.number });
+        return { ...draft, standing: draftStandingOf(draft.standing, mark) };
+      }),
     };
   },
   equals: sameValue,
-  demand: (read, { orgId, groupId }) => openDrafts.demand?.(read, { orgId, appId: groupId }) ?? [],
+  demand: (read, { orgId, groupId }) => [
+    ...(openDrafts.demand?.(read, { orgId, appId: groupId }) ?? []),
+    ...(draftMark.demand?.(read, { orgId, appId: groupId, number: 0 }) ?? []),
+  ],
 };
 
 /** The Mates of one application as cards, with what each cost where cost is the topic. */

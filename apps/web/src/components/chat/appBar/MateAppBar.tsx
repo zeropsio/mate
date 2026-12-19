@@ -13,13 +13,14 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { mateServicesDown } from "@t3tools/client-runtime/data/projections/mate";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
   mateBar,
-  mateBarRelease,  gateRuns,
+  mateBarRelease,
   mateBarSeats,
   type BarHere,
   type MateBarAct,
@@ -42,6 +43,7 @@ import {
 
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
+import { MATE_WHERE_IT_RUNS } from "~/components/settingsNext/mates/mates.logic";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
@@ -144,6 +146,8 @@ export interface AppBarSidePanel {
   readonly open: ReadonlySet<string>;
 }
 
+/** No Mate project to read: none of its services is known to be down. */
+const NO_SERVICES_READ = Atom.make<ReadonlyArray<string> | undefined>(undefined);
 /** A crew run that works now, or is getting ready to: its faces stand on the pill. */
 const AT_WORK = new Set([
   "starting",
@@ -287,7 +291,7 @@ function MateCrewPopover({
  */
 function useProjectParts(groupId: string | null, mate: string | null) {
   const navigate = useNavigate();
-  const { tasks, openWork, marks, unread } = useProjectTaskReads(groupId);
+  const { tasks, openWork, marks, unread, workFailed } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
   const nowMs = useNowMs(false);
@@ -306,10 +310,8 @@ function useProjectParts(groupId: string | null, mate: string | null) {
     openWork,
     marks,
     unread,
-    // What Production runs is the gate's, the one its popover says.
-    live: gateRuns(gate),
-    // HQ's open work did not answer: the list names that, never empty.
-    workFailed: groupId !== null && work.answer === undefined && work.unavailable,
+    live: productionChip?.version ?? null,
+    workFailed,
     // No application, nothing to release; otherwise none until its Merged gate is read.
     release:
       groupId === null
@@ -602,6 +604,13 @@ export function MateAppBar({
     restarting: face.restarting,
   };
   const settings = useMateSettingsLocation(groupId, mate.projectId);
+  const orgId = useAccountOrgId();
+  // Its project's services that are not running, marked on its chip (`mateServicesDown`).
+  const servicesDown = useProjection(
+    mateServicesDown,
+    orgId === null || mate.projectId == null ? null : { orgId, projectId: mate.projectId },
+    NO_SERVICES_READ,
+  );
   // In a crewmate's conversation, its seat in the crew whose conversation it is.
   const crewOfConversation =
     crewmateHandle === null
@@ -728,6 +737,14 @@ export function MateAppBar({
         }}
         mateFaceSlot={openingSlot}
         onSettings={settings === null ? null : () => void navigate(settings)}
+        whereItRuns={
+          settings === null
+            ? null
+            : {
+                onOpen: () => void navigate({ ...settings, hash: MATE_WHERE_IT_RUNS }),
+                down: servicesDown,
+              }
+        }
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
         // goes back to its own conversation.
         here={crewmateFace === null ? here : null}

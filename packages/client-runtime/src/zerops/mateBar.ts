@@ -180,25 +180,6 @@ export function mateBarRelease(
   }
 }
 
-/**
- * What Production runs, as the Merged gate names it: `null` where it names none, where Production
- * is hidden from the reader or runs outside Mate, and while a release is on its way.
- */
-export function gateRuns(gate: MergedGateState): string | null {
-  switch (gate.g) {
-    case "nothing":
-    case "reading":
-    case "unknown":
-    case "ready":
-    case "failed":
-      return gate.runs;
-    case "released":
-      return gate.version;
-    default:
-      return null;
-  }
-}
-
 /** The Board's count: the tasks its Backlog files (`taskNotStarted`); `null` until they are read. */
 export function boardCount(
   tasks: ReadonlyArray<Parameters<typeof taskNotStarted>[0]> | null,
@@ -828,6 +809,10 @@ export const MATE_BAR_WORDS = {
   },
   workspace: (mateName: string) => `${mateName}'s workspace`,
   settings: (mateName: string) => `${mateName}'s settings`,
+  /** The Mate's menu row to its settings' Where it runs. */
+  whereItRuns: (mateName: string) => `Where ${mateName} runs`,
+  /** Its project's services Zerops says failed or stopped, by name. */
+  notRunning: (names: ReadonlyArray<string>) => `${names.join(", ")} not running`,
   mateMenu: (mateName: string) => `${mateName}'s menu`,
   sidePanel: "Side panel",
   back: (mateName: string) => `Back to ${mateName}`,

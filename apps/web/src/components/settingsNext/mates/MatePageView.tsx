@@ -29,7 +29,7 @@ import { PlaceServiceList } from "../places/PlaceServiceList";
 import type { BandServiceRow } from "../places/places.logic";
 import type { MateSubPage } from "../settingsNext.logic";
 import type { MateVersionRow } from "./mateLead.logic";
-import type { MatePageMenuGroup } from "./mates.logic";
+import { MATE_WHERE_IT_RUNS, type MatePageMenuGroup } from "./mates.logic";
 import type { MateFaceReading } from "./MatesView";
 
 /** A Mate's pages below its own, as their rows and trails name them. */
@@ -210,7 +210,7 @@ export function MatePageView(props: MatePageViewProps) {
 
       {props.howItWorks}
 
-      <Section title="Where it runs">
+      <Section className="scroll-mt-4" id={MATE_WHERE_IT_RUNS} title="Where it runs">
         {whereItRuns.services === undefined ? null : (
           <Card size="rows">
             <PlaceServiceList

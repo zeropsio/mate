@@ -35,7 +35,7 @@ import { mateSignInWaitsOnViewer } from "../../../zerops/mateSignIn.ts";
 import { mateMomentOf } from "./mateMoment.ts";
 import { projectContainers, projectServices } from "../services.ts";
 import { PROJECT_SERVICES } from "../../families/service.ts";
-import type { ProjectServices } from "../../../zerops/projectServices.ts";
+import { servicesNotRunning, type ProjectServices } from "../../../zerops/projectServices.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
@@ -180,6 +180,20 @@ const unplaced = (
  * holds containers alone, until the project's own listing is read; whole from then on.
  */
 export const mateContainers: Projection<MateProjectKey, ProjectServices> = projectContainers;
+
+/**
+ * `Mate.servicesDown` · its project's whole service listing · the services Zerops says failed or
+ * stopped, by name (`servicesNotRunning`); none known while the listing is unread.
+ */
+export const mateServicesDown: Projection<MateProjectKey, ReadonlyArray<string> | undefined> = {
+  name: "mateServicesDown",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => servicesNotRunning(read.derived(projectServices, key).services),
+  equals: sameValue,
+  demand: (_read, { projectId }) => [
+    { family: "service", listing: PROJECT_SERVICES, ownerId: projectId },
+  ],
+};
 
 /**
  * `Mate.servicesRead` · whether its project's whole service listing has answered; reading it asks

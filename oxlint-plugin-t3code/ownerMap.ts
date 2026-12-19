@@ -549,12 +549,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "PutLiveShapeChoice",
       "PutLiveSheetView",
       "PutLiveStanding",
+      "useFirstProductionSlot",
       "useProductionSlot",
       "usePutLiveSheet",
       "usePutLiveStanding",
     ],
     derive: [],
-    read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar `usePutLiveStanding`",
+    read: "production's row reads `useProductionSlot`, the Release card with no production `useFirstProductionSlot`, the sheet `usePutLiveSheet`, and the app bar `usePutLiveStanding`",
   },
   {
     // The conversation's head: the button's count and the panel's groups come from one view of the

@@ -1,7 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
 import type { WorkStanding } from "../../zerops/work/workCard.ts";
-import { devWorkOf, type DevAddresses } from "./work/devWork.ts";
+import {
+  devWorkOf,
+  draftStandingOf,
+  type DevAddresses,
+  type DevWorkFacts,
+} from "./work/devWork.ts";
 
 const ann = { projectId: "mate-ann", readable: true };
 const bo = { projectId: "mate-bo", readable: true };
@@ -61,4 +66,28 @@ it("PJ326: Dev says no Draft is open only once HQ's Drafts are read, and no Mate
   expect(devWorkOf({ mates: [ann, bo], drafts: undefined }, ready([]))?.line).toBe("2 Mates");
   expect(devWorkOf({ mates: [ann], drafts: [] }, ready([]))?.line).toBe("1 Mate · No Draft open");
   expect(devWorkOf({ mates: [], drafts: [] }, ready([]))?.line).toBe("No Mates yet");
+});
+
+// witness: packages/client-runtime/src/data/projections/work/devWork.ts | if (standing === undefined || mark?.word === undefined) return standing; → return standing;
+it("PJ-DRAFTWORD: Mate settings words a Draft as its card does, Waits for its Mate where no turn of it is at work, and breathes only while its Mate works on it; breaks: an idle Mate's Draft reads Building on its settings while its card says Waits for Lux", () => {
+  const building: WorkStanding = {
+    stop: 1,
+    stopName: "In progress",
+    word: "Building",
+    tone: "busy",
+    pulse: true,
+    waits: false,
+  };
+  expect(draftStandingOf(building, { word: "Waits for Lux", tone: "attention" })).toEqual({
+    ...building,
+    word: "Waits for Lux",
+    tone: "attention",
+    pulse: false,
+  });
+  expect(draftStandingOf(building, { word: "Building", tone: "busy", atWork: true })?.pulse).toBe(
+    true,
+  );
+  // The card says it with a press alone: HQ's step stands.
+  expect(draftStandingOf(building, { tone: "attention" })).toBe(building);
+  expect(draftStandingOf(undefined, { word: "Waits for Lux", tone: "attention" })).toBeUndefined();
 });

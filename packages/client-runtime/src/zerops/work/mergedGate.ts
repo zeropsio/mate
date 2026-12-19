@@ -218,8 +218,11 @@ export function gateStepsView(
   return (steps ?? []).map(({ name, state }) => ({ word: STEP_WORDS[name], state }));
 }
 
-/** What the gate offers: the release's sheet, its log, setting up Production, or asking for a release. */
-export type MergedGatePress = "release" | "log" | "setUp" | "ask";
+/**
+ * What the gate offers: the release's sheet, its log, or asking for a release. Setting up
+ * Production is production's own slot (`productionSlotOf`), which the card draws itself.
+ */
+export type MergedGatePress = "release" | "log" | "ask";
 
 /**
  * The pill's Release segment: the gate's word for its state, its ink, whether it breathes while a
@@ -230,7 +233,7 @@ export interface MergedGatePill {
   readonly word: string;
   readonly tone: "neutral" | "info" | "danger";
   readonly pulse: boolean;
-  readonly press: Exclude<MergedGatePress, "setUp" | "ask">;
+  readonly press: Exclude<MergedGatePress, "ask">;
 }
 
 /**
@@ -443,7 +446,7 @@ export function mergedGateView(
         detail: "Production is made once, then each release goes there",
         tone: "neutral",
         pill: null,
-        presses: [{ press: "setUp", label: "Put it live", primary: true }],
+        presses: [],
       };
     case "outside":
       return {

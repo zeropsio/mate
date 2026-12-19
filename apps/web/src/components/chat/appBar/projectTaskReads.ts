@@ -60,7 +60,9 @@ export function useProjectTaskReads(groupId: string | null) {
       ALL_READ,
     ),
   );
-  return { tasks, openWork, marks, unread };
+  // HQ's open work did not answer: the list names that, never empty.
+  const workFailed = groupId !== null && work.answer === undefined && work.unavailable;
+  return { tasks, openWork, marks, unread, workFailed };
 }
 
 /**

@@ -8,7 +8,6 @@ import {
   mateBarLineUp,
   mateBarSeats,
   mateBarRelease,
-  gateRuns,
   mateTaskGroups,
   upNextOnMate,
   type MateBarRelease,
@@ -737,18 +736,6 @@ it("ZV-OWNRELEASED: A Mate's Release reads Released for a day only where the lan
     projectBar: "released",
     dayOver: "rest",
   });
-});
-
-// witness: packages/client-runtime/src/zerops/mateBar.ts | return gate.runs; → return null;
-it("ZV-GATERUNS: The head names what Production runs from the Merged gate, the version its popover says: the landed release's, the one before a failed release, none while Production is hidden, outside Mate or absent; breaks: the head names the version a release just put live as none", () => {
-  expect(gateRuns({ g: "released", version: "v0.1.22", count: 1, at: null })).toBe("v0.1.22");
-  expect(gateRuns({ g: "failed", version: "v0.1.23", runs: "v0.1.22", next: null, count: 1 })).toBe(
-    "v0.1.22",
-  );
-  expect(gateRuns({ g: "nothing", runs: "v0.1.22" })).toBe("v0.1.22");
-  expect(gateRuns({ g: "hidden", count: 2 })).toBeNull();
-  expect(gateRuns({ g: "outside" })).toBeNull();
-  expect(gateRuns({ g: "noProduction", count: 0 })).toBeNull();
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | : "you"; → : "merge";

@@ -108,7 +108,7 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
     noProduction: {
       head: "No Production yet",
       detail: "Production is made once, then each release goes there",
-      presses: ["Put it live"],
+      presses: [],
     },
   });
 });

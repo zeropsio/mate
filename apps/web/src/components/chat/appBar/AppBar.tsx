@@ -26,6 +26,7 @@ import {
   ChevronDownIcon,
   FolderIcon,
   RocketIcon,
+  ServerIcon,
   SettingsIcon,
   SquareKanbanIcon,
   TriangleAlertIcon,
@@ -35,6 +36,7 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
 import {
   Menu,
   MenuGroup,
@@ -91,6 +93,11 @@ export interface AppBarViewProps {
   readonly tasks: TasksPanelContent;
   /** The Mate's settings; `null` where its project's Mates do not list it. */
   readonly onSettings?: (() => void) | null | undefined;
+  /**
+   * Where the Mate runs, its settings' section: its menu's row, and the services of its project
+   * Zerops says failed or stopped, marked on its chip; `null` where its settings are not offered.
+   */
+  readonly whereItRuns?: WhereItRuns | null | undefined;
   /**
    * The crews' card: each of the Mate's crews and what it does; in a crewmate's conversation,
    * with that crewmate marked and its own presses.
@@ -164,6 +171,7 @@ function MatePlaceMenu({
   look,
   open,
   onSettings,
+  whereItRuns = null,
   panelMenu,
   panelSheet,
   launcher,
@@ -172,7 +180,7 @@ function MatePlaceMenu({
   readonly look: (chevron: boolean) => ReactNode;
   readonly open: boolean;
   readonly launcher?: string | undefined;
-} & Pick<AppBarViewProps, "onSettings" | "panelMenu" | "panelSheet">) {
+} & Pick<AppBarViewProps, "onSettings" | "whereItRuns" | "panelMenu" | "panelSheet">) {
   const phone = useMediaQuery("max-sm");
   const [sheetOpen, setSheetOpen] = useState(open);
   const label = launcher ?? MATE_BAR_WORDS.mateMenu(mate.name);
@@ -215,6 +223,20 @@ function MatePlaceMenu({
                 size="touch"
                 title={MATE_BAR_WORDS.settings(mate.name)}
               />
+              {whereItRuns === null ? null : (
+                <Row
+                  lead={<ServerIcon />}
+                  line={whereItRunsLine(whereItRuns)}
+                  onClick={() => {
+                    setSheetOpen(false);
+                    whereItRuns.onOpen();
+                  }}
+                  pressable
+                  render={<button type="button" />}
+                  size="touch"
+                  title={MATE_BAR_WORDS.whereItRuns(mate.name)}
+                />
+              )}
             </div>
           )}
           {panelMenu === null ? null : panelSheet(() => setSheetOpen(false))}
@@ -229,6 +251,19 @@ function MatePlaceMenu({
           <MenuItem density="roomy" onClick={settings}>
             <SettingsIcon />
             {MATE_BAR_WORDS.settings(mate.name)}
+          </MenuItem>
+        )}
+        {settings === null || whereItRuns === null ? null : (
+          <MenuItem density="roomy" onClick={whereItRuns.onOpen}>
+            <ServerIcon />
+            <span className="grid min-w-0">
+              {MATE_BAR_WORDS.whereItRuns(mate.name)}
+              {whereItRunsLine(whereItRuns) === undefined ? null : (
+                <Text className="text-status-attention-text" render={<span />} variant="note">
+                  {whereItRunsLine(whereItRuns)}
+                </Text>
+              )}
+            </span>
           </MenuItem>
         )}
         {panelMenu === null ? null : (
@@ -333,6 +368,7 @@ export function AppBarView({
   project,
   tasks,
   onSettings = null,
+  whereItRuns = null,
   crewPopover,
   panelMenu,
   panelSheet,
@@ -362,6 +398,8 @@ export function AppBarView({
   useEffect(() => {
     if (takesTasksAsk) onTasksAskTaken?.();
   }, [onTasksAskTaken, takesTasksAsk]);
+  // The services of the Mate's project that are not running, marked on its chip.
+  const downLine = whereItRuns === null ? undefined : whereItRunsLine(whereItRuns);
   const tasksView = tasksPanelView(bar);
   const { open: openTasks, waits } = tasksView;
 
@@ -506,6 +544,15 @@ export function AppBarView({
                 {mateLook(mate)}
                 {/* On the narrowest phone its face stands for it, so the chevron keeps its place. */}
                 <span className="hidden max-w-40 truncate @xs/app-bar:inline">{mate.name}</span>
+                {downLine === undefined ? null : (
+                  <Dot
+                    aria-label={downLine}
+                    className="shrink-0"
+                    data-app-bar-mate-down=""
+                    size="sm"
+                    tone="warning"
+                  />
+                )}
                 {chevron ? (
                   <ChevronDownIcon
                     aria-hidden="true"
@@ -517,6 +564,7 @@ export function AppBarView({
             mate={mate}
             onSettings={onSettings}
             open={open === "mate"}
+            whereItRuns={whereItRuns}
             panelMenu={panelMenu}
             panelSheet={panelSheet}
           />
@@ -641,4 +689,16 @@ export function AppBarView({
       </div>
     </div>
   );
+}
+
+/** Where the Mate runs, from its menu (`AppBarViewProps.whereItRuns`). */
+export interface WhereItRuns {
+  readonly onOpen: () => void;
+  /** Its project's services Zerops says failed or stopped; none known while unread. */
+  readonly down: ReadonlyArray<string> | undefined;
+}
+
+/** What the row and the chip's mark say of the services that are not running; none when all run. */
+function whereItRunsLine({ down }: WhereItRuns): string | undefined {
+  return down === undefined || down.length === 0 ? undefined : MATE_BAR_WORDS.notRunning(down);
 }

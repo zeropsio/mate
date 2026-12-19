@@ -4,13 +4,20 @@
  * (`productionSlotOf`), and where its presses go. Its sheet is asked for through `placeSheet.ts`.
  */
 import { useAtomValue } from "@effect/atom-react";
-import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
+import {
+  applicationEnvironments,
+  NO_PRODUCTION_OFFER,
+  type GroupFlowProduction,
+  type ProductionOffer,
+} from "@t3tools/client-runtime/zerops";
+import { useMemo } from "react";
 
 import { useAccountOrgId } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useOpenPutLive } from "./placeSheet";
 import { useProjectRelease } from "./projectDoor";
-import { useProductionPlace } from "./projectFlows";
+import { useProductionPlace, useProjectFlows } from "./projectFlows";
+import { useApplicationEnvironmentFacts } from "./useAddEnvironment";
 import {
   productionReleaseOf,
   productionSlotOf,
@@ -101,4 +108,22 @@ export function useOpenNextRelease(groupId: string): (from?: HTMLElement) => voi
     if (nextReleaseDoor(release) === "put-live") openPutLive(groupId);
     else openReview({ kind: "release", groupId }, { from });
   };
+}
+
+/** No production of the application's own, and none said to run outside Mate. */
+const NO_PRODUCTION: GroupFlowProduction = { kind: "absent" };
+
+/**
+ * Production's slot where the application has none yet (`useProductionSlot`), from what HQ offers
+ * the reader for it: the Release card's one door to *Put it live*, the same as production's row.
+ */
+export function useFirstProductionSlot(groupId: string) {
+  const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
+  const flow = flows.get(groupId);
+  const environmentFacts = useApplicationEnvironmentFacts();
+  const offer =
+    flow === undefined
+      ? NO_PRODUCTION_OFFER
+      : applicationEnvironments(environmentFacts(groupId, flow)).production;
+  return useProductionSlot(groupId, offer, NO_PRODUCTION);
 }

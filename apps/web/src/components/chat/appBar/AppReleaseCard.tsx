@@ -22,13 +22,13 @@ import {
 } from "~/components/zerops/review/ReleaseCard";
 import { ReleaseData } from "~/components/zerops/review/ZeropsReleaseReview";
 import { ReleaseSeatRead } from "~/components/zerops/review/ReleaseSeat";
-import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { useHourClock } from "~/hooks/useHourClock";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
-import { useOpenPutLive } from "~/zerops/placeSheet";
 import { useMergedGate } from "~/zerops/projectDoor";
+import { useFirstProductionSlot } from "~/zerops/putLive";
+import { ProductionRow } from "~/components/zerops/ProductionRow";
 import { useOpenReview } from "~/zerops/review";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useReleaseSheetProject, useReleaseSheetRead } from "~/zerops/useReleaseSheet";
@@ -50,14 +50,11 @@ const NO_ASKER = { kind: "none" } as const;
 export function ReleaseSaidCard({
   head,
   detail,
-  setUp,
   onAll,
   sites,
 }: {
   readonly head: string;
   readonly detail: string | null;
-  /** Makes Production, where there is none yet. */
-  readonly setUp?: { readonly label: string; readonly onPress: () => void } | undefined;
   /** Every release Production had; none where it had none. */
   readonly onAll?: (() => void) | undefined;
   readonly sites?: ReactNode;
@@ -74,16 +71,7 @@ export function ReleaseSaidCard({
       }
       title={head}
     >
-      {setUp === undefined && sites === undefined ? null : (
-        <div className="grid gap-4 px-5 pt-4 pb-5">
-          {sites}
-          {setUp === undefined ? null : (
-            <Button onClick={setUp.onPress} size="lg">
-              {setUp.label}
-            </Button>
-          )}
-        </div>
-      )}
+      {sites === undefined ? null : <div className="grid gap-4 px-5 pt-4 pb-5">{sites}</div>}
     </ReleaseCardFrame>
   );
 }
@@ -100,7 +88,6 @@ export function AppReleaseCard({
 }) {
   const navigate = useNavigate();
   const openReview = useOpenReview();
-  const openPutLive = useOpenPutLive();
   const gate = useMergedGate(groupId);
   const view = mergedGateView(gate, useNowMs(false), useHourClock());
   const { detail, flow } = useReleaseSheetRead(groupId);
@@ -122,7 +109,6 @@ export function AppReleaseCard({
     }),
     [groupId, navigate, onClose, production],
   );
-  const setUp = view?.presses.find((each) => each.press === "setUp");
   // What Production runs, where the card says nothing waits or is read yet.
   const runs =
     (gate.g === "nothing" || gate.g === "reading") && gate.runs !== null ? gate.runs : null;
@@ -133,19 +119,10 @@ export function AppReleaseCard({
           detail={view.detail}
           head={view.head}
           onAll={runs === null ? undefined : look.onAll}
-          setUp={
-            setUp === undefined
-              ? undefined
-              : {
-                  label: setUp.label,
-                  onPress: () => {
-                    onClose();
-                    openPutLive(groupId);
-                  },
-                }
-          }
           sites={
-            runs === null ? undefined : (
+            gate.g === "noProduction" ? (
+              <ProductionOffer groupId={groupId} onClose={onClose} />
+            ) : runs === null ? undefined : (
               <ReleaseSeatRead groupId={groupId} inProduction onLeave={onClose} tag={runs} />
             )
           }
@@ -178,5 +155,34 @@ export function AppReleaseCard({
         titleId={undefined}
       />
     </ReleaseLookContext>
+  );
+}
+
+/** No production yet: production's own slot (`ProductionRow`), the one door to *Put it live*. */
+function ProductionOffer({
+  groupId,
+  onClose,
+}: {
+  readonly groupId: string;
+  readonly onClose: () => void;
+}) {
+  const slot = useFirstProductionSlot(groupId);
+  return (
+    <ProductionRow
+      beside={false}
+      density="card"
+      slot={{
+        ...slot,
+        // The sheet and the review open over the bar, so the card closes first.
+        onOpen: () => {
+          onClose();
+          slot.onOpen();
+        },
+        onReview: (from) => {
+          onClose();
+          slot.onReview(from);
+        },
+      }}
+    />
   );
 }
