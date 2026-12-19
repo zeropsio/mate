@@ -181,7 +181,7 @@ it("CM45: A crewmate uses only zcp's read-only tools and the workflow's status: 
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (words === undefined || words[zcp ? 2 : 1] !== lane.host) return "refused"; → if (words === undefined) return "refused";
-it("CM46: A writer's command runs in its own copy on its own service through zcp run: a zcp run command to that service, an ssh one older guidance teaches or a plain command, its mount paths made the host's, is rewritten to zcp run in its copy; one to another host, with options, with no command, after a second command or through an unquoted expansion is refused, and a reader and the lead run no command; breaks: a crewmate's command runs over plain ssh, under the container's SSH task limit", () => {
+it("CM46: A writer's command runs in its own copy on its own service through zcp run: a zcp run command to that service, an ssh one older guidance teaches or a plain command, its mount paths made the host's, is rewritten to zcp run in its copy, and a zcp run to that service inside a longer line is taken off, as the line already runs there; one to another host, with options or with no command, anywhere in a line, and an ssh one after a second command or through an unquoted expansion is refused, and a reader and the lead run no command; breaks: a crewmate's command runs over plain ssh, under the container's SSH task limit, or its zcp run runs on the host, where zcp is not installed", () => {
   const laneNpmTest =
     "zcp run appdev sh -c 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''npm test'\\'''";
   const rewritten = (command: string) => {
@@ -194,6 +194,24 @@ it("CM46: A writer's command runs in its own copy on its own service through zcp
     rewritten("zcp run appdev sh -c 'cd /var/www && npm test'"),
     rewritten(laneNpmTest),
   ]).toEqual([laneNpmTest, laneNpmTest, laneNpmTest, laneNpmTest]);
+  // zcp's guidance teaches zcp run inside a longer line too: the line runs on the host, zcp's runs taken off.
+  expect([
+    rewritten(
+      "cd /var/www/appdev/.crew/main-backend && ls; zcp run appdev sh -c 'npm test'; sleep 2; zcp run appdev -- git status",
+    ),
+    rewritten("zcp run appdev npm test && zcp run appdev git status"),
+    rewritten("echo 'zcp run apidev ls'"),
+  ]).toEqual([
+    "zcp run appdev sh -c 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''cd /var/www/.crew/main-backend && ls; sh -c '\\''\\'\\'''\\''npm test'\\''\\'\\'''\\''; sleep 2; git status'\\'''",
+    "zcp run appdev sh -c 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''npm test && git status'\\'''",
+    "zcp run appdev sh -c 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''echo '\\''\\'\\'''\\''zcp run apidev ls'\\''\\'\\'''\\'''\\'''",
+  ]);
+  expect([
+    rewritten("ls; zcp run apidev npm test"),
+    rewritten("zcp run appdev ls; zcp run apidev ls"),
+    rewritten("cd /tmp && zcp run -q appdev ls"),
+    rewritten("ls && zcp run appdev"),
+  ]).toEqual(["deny", "deny", "deny", "deny"]);
   expect([
     rewritten("zcp run apidev npm test"),
     rewritten("zcp run appdev"),

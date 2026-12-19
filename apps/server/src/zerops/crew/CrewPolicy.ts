@@ -23,7 +23,9 @@
  *   docs/spec-mate.md §6.9a: a dev copy's commands run through `zcp run`, in
  *   a scope of their own, never under the container's SSH task limit), as an
  *   `ssh <host> <payload>` older project guidance still teaches, or as a plain
- *   command whose mount paths become the host's (`onTheHost`): a leading
+ *   command whose mount paths become the host's (`onTheHost`); a `zcp run <host>` that
+ *   starts any command of a line is taken off (`withoutZcpRun`), as the line already
+ *   runs on the host, where zcp is not installed, and one to another host is refused; a leading
  *   `cd <remoteRoot> &&` (or `;`) is dropped — the form the reloaded project
  *   guidance teaches — a payload changes only its copy or `/tmp` and names the
  *   rest of the service's tree only to read it (`laneEscape`), git runs only
@@ -742,6 +744,47 @@ const onTheHost = (command: string, lane: CrewLane): string =>
     lane.remoteRoot,
   );
 
+/**
+ * A command with each `zcp run <host> [--]` that starts one of its commands taken off: zcp's
+ * guidance teaches that form, and a payload already runs on the host in the copy, where zcp is
+ * not installed. Refused when one names another host, an option before the host or no command.
+ * Quoted text is left as it is.
+ */
+const withoutZcpRun = (command: string, lane: CrewLane): string | "refused" => {
+  let text = command;
+  let atStart = true;
+  for (let index = 0; index < text.length; index += 1) {
+    if (atStart && /^zcp[ \t]+run(?=\s|$|[;&|)])/u.test(text.slice(index))) {
+      const run = /^zcp[ \t]+run[ \t]+([^\s;&|()<>'"`$\\]+)(?:[ \t]+--)?[ \t]+(?=[^\s;&|)])/u.exec(
+        text.slice(index),
+      );
+      if (run === null || run[1] !== lane.host) return "refused";
+      text = text.slice(0, index) + text.slice(index + run[0].length);
+    }
+    const char = text[index]!;
+    if (char === "'") {
+      const end = text.indexOf("'", index + 1);
+      index = end < 0 ? text.length : end;
+      atStart = false;
+    } else if (char === '"') {
+      index += 1;
+      while (index < text.length && text[index] !== '"') index += text[index] === "\\" ? 2 : 1;
+      atStart = false;
+    } else if (char === "\\") {
+      index += 1;
+      atStart = false;
+    } else if (char === "$" && text[index + 1] === "(") {
+      index += 1;
+      atStart = true;
+    } else if (";&|(`\n".includes(char)) {
+      atStart = true;
+    } else if (!/\s/u.test(char)) {
+      atStart = false;
+    }
+  }
+  return text;
+};
+
 /** A payload's lane form: the one command the gate runs for it. */
 const laneCommand = (ctx: LiveGateContext, lane: CrewLane, payload: string): string =>
   zcpRunLine(lane.host, `${laneRunPrefix(ctx, lane)} ${singleQuoted(payload)}`);
@@ -818,8 +861,9 @@ const claimTurnPayload = (ctx: LiveGateContext): string | undefined => {
 /**
  * What a command addressed to a host runs there: `zcp run <host> <words>`, where a lone
  * `sh -c '<line>'` is its line and other words keep their quoting, or `ssh <host> <words>`, which
- * joins them with spaces as ssh does. None for a plain command; refused for another host, an option
- * before the host, no command, or a word the parse cannot read.
+ * joins them with spaces as ssh does. None for a plain command, a `zcp run` line with operators
+ * included; refused for another host, an option before the host, no command, or an ssh word the
+ * parse cannot read.
  */
 const addressedPayload = (
   command: string,
@@ -828,6 +872,8 @@ const addressedPayload = (
   const zcp = /^\s*zcp\s+run(?:\s|$)/u.test(command);
   if (!zcp && !/^\s*ssh(?:\s|$)/u.test(command)) return undefined;
   const words = shellWords(command);
+  // A zcp run line of more than plain words is a plain command: `withoutZcpRun` takes its runs off.
+  if (zcp && words === undefined) return undefined;
   if (words === undefined || words[zcp ? 2 : 1] !== lane.host) return "refused";
   if (!zcp) return words.length < 3 ? "refused" : { payload: words.slice(2).join(" ") };
   const rest = words[3] === "--" ? words.slice(4) : words.slice(3);
@@ -848,12 +894,14 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
   if (addressed === "refused") return deny(form);
   const laneForm =
     addressed?.rest === undefined ? undefined : lanePayload(ctx, lane, command, addressed.rest);
-  const payload =
+  const onHost =
     laneForm ??
-    (addressed === undefined ? onTheHost(command, lane) : addressed.payload).replace(
-      new RegExp(`^\\s*cd\\s+${escapeRegExp(lane.remoteRoot)}/?\\s*(?:&&|;)\\s*`, "u"),
-      "",
-    );
+    withoutZcpRun(addressed === undefined ? onTheHost(command, lane) : addressed.payload, lane);
+  if (onHost === "refused") return deny(form);
+  const payload = onHost.replace(
+    new RegExp(`^\\s*cd\\s+${escapeRegExp(lane.remoteRoot)}/?\\s*(?:&&|;)\\s*`, "u"),
+    "",
+  );
   // Its claim command in any wrapping: the gate runs the card's own command.
   if (claimCommand !== undefined && payload.trim() === claimTurnPayload(ctx)) {
     return { kind: "allow", updatedInput: { ...args, command: claimCommand } };
