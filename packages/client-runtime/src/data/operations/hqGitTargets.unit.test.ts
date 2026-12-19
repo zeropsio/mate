@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { liveProjects, ORG } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
-import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
+import { hqAppsScope, hqStructuresScope, placementsScope } from "../families/hqNavigation.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { makeOperations } from "./coordinator.ts";
@@ -40,7 +40,8 @@ function setup(
   } = {},
 ) {
   const store = makeAccountStore(AtomRegistry.make());
-  for (const key of [linkKeys.hq(ORG), hqAppsScope(ORG), placementsScope(ORG)]) {
+  const scopes = [hqAppsScope(ORG), hqStructuresScope(ORG), placementsScope(ORG)];
+  for (const key of [linkKeys.hq(ORG), ...scopes]) {
     store.dispatch({ kind: "stream", key, now: 0, event: { kind: "demand", demanded: true } });
     store.dispatch({ kind: "stream", key, now: 0, event: { kind: "attempt" } });
   }
@@ -51,7 +52,7 @@ function setup(
   store.dispatch({
     kind: "delivery",
     via: "hq-stream",
-    scopes: [hqAppsScope(ORG), placementsScope(ORG)].map((scope) => ({ scope, generation: 1 })),
+    scopes: scopes.map((scope) => ({ scope, generation: 1 })),
     reset: true,
     rows: [
       // A project the application develops in: who releases it is who develops in it.
@@ -73,13 +74,17 @@ function setup(
         family: "hqApp",
         id: "shop",
         revision: { kind: "hq", incarnation: "i", revision: 1 },
+        value: { id: "shop", name: "Shop", environments: [gitEnvironment] },
+      } as never,
+      {
+        family: "hqStructure",
+        id: "shop",
+        revision: { kind: "hq", incarnation: "i", revision: 1 },
         value: {
           id: "shop",
-          name: "Shop",
           contents: { empty: false, deletingProjectIds: [] },
           projectIds: ["dev"],
           births: [],
-          environments: [gitEnvironment],
         },
       } as never,
     ],

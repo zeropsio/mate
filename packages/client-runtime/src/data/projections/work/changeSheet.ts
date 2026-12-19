@@ -47,7 +47,7 @@ import { workDropConfirmation, type ChangeWrite } from "../../../zerops/work/wor
 import { workLine } from "../../../zerops/work/workLadder.ts";
 import { changeWorkStep } from "../../../zerops/work/workStep.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
-import { hqAppsScope } from "../../families/hqNavigation.ts";
+import { hqAppsScope, hqStructuresScope } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
@@ -374,6 +374,9 @@ export function changeSheetSourcesOf(
     ? read.fact("hqApp", appId)
     : undefined;
   const listed = app?.kind === "known" ? (app.value.changes ?? []) : [];
+  const structure = read.members(hqStructuresScope(orgId)).ids.includes(appId)
+    ? read.fact("hqStructure", appId)
+    : undefined;
   const crew = mateCrewsInDrafts(read, { orgId, mateProjectId }).get(number);
   const repo = detail.changes?.find((change) => change.number === number)?.repos[0]?.repo;
   const checkUsualMs = repo === undefined ? undefined : previewCheckUsualMs(detail.changes, repo);
@@ -405,6 +408,7 @@ export function changeSheetSourcesOf(
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],
     ),
     related,
-    dropDeletesBranch: app?.kind === "known" && app.value.dropDeletesBranch?.value === true,
+    dropDeletesBranch:
+      structure?.kind === "known" && structure.value.dropDeletesBranch?.value === true,
   };
 }

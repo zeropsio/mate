@@ -7,7 +7,7 @@
  * @module data/projections/project/projectRelease
  */
 import type { HqReleaseAsk } from "@t3tools/shared/hqRelease";
-import { hqAppsScope } from "../../families/hqNavigation.ts";
+import { hqAppsScope, knownStructure } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
@@ -87,7 +87,8 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   const rollout = read.derived(productionRollout, appId);
   const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
   const rolledOut = rollout !== undefined;
-  const { operation } = app.value;
+  const structure = knownStructure(read, appId);
+  const operation = structure?.operation;
   // A Put it live that runs: not stopped, waiting on its maker, or ended at a review.
   const putLiveBy =
     operation?.kind === "put_live" &&
@@ -96,7 +97,8 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
       ? (operation.madeBy ?? null)
       : null;
   const hidden =
-    app.value.hiddenEnvironments?.some((environment) => environment.tier === "production") ?? false;
+    structure?.hiddenEnvironments?.some((environment) => environment.tier === "production") ??
+    false;
   const offer = app.value.releaseOffer;
   if (offer == null)
     return failed === null && !rolledOut && putLiveBy === null && !hidden

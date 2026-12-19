@@ -14,7 +14,7 @@ import type { HqLinkRefusal } from "../../zerops/hq/client.ts";
 import { hqMatesScope } from "../families/hqMate.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
 import {
-  hqAppsScope,
+  hqStructuresScope,
   hqBirthsScope,
   placementsScope,
   type HqBirthValue,
@@ -122,10 +122,10 @@ function neverConnected(
   appId: string | null | undefined,
 ): boolean {
   if (appId == null) return false;
-  const app = read.fact("hqApp", appId);
+  const structure = read.fact("hqStructure", appId);
   return (
-    app.kind === "known" &&
-    (app.value.births ?? []).some(
+    structure.kind === "known" &&
+    (structure.value.births ?? []).some(
       (birth) => birth.projectId === projectId && birth.chief !== true && birth.adopted !== true,
     )
   );
@@ -207,10 +207,10 @@ function projectBirths(
   { orgId, projectId }: MateProjectKey,
 ): HqBirthValue[] {
   const births: HqBirthValue[] = [];
-  for (const id of read.members(hqAppsScope(orgId)).ids) {
-    const app = read.fact("hqApp", id);
-    if (app.kind !== "known") continue;
-    for (const birth of app.value.births ?? [])
+  for (const id of read.members(hqStructuresScope(orgId)).ids) {
+    const structure = read.fact("hqStructure", id);
+    if (structure.kind !== "known") continue;
+    for (const birth of structure.value.births ?? [])
       if (birth.projectId === projectId) births.push(birth);
   }
   for (const id of read.members(hqBirthsScope(orgId)).ids) {

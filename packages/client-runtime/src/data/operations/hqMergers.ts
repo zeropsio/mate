@@ -7,7 +7,7 @@
  * @module data/operations/hqMergers
  */
 import type { HqMergers } from "@t3tools/shared/hqMergers";
-import { hqAppsScope } from "../families/hqNavigation.ts";
+import { hqStructuresScope } from "../families/hqNavigation.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { OperationKind } from "./kind.ts";
 
@@ -34,10 +34,10 @@ function navigationMergers(
   orgId: string,
   appId: string,
 ): ReadonlyArray<string> | null | undefined {
-  const app = read.fact("hqApp", appId);
-  if (app.kind !== "known" || !read.members(hqAppsScope(orgId)).ids.includes(appId))
+  const structure = read.fact("hqStructure", appId);
+  if (structure.kind !== "known" || !read.members(hqStructuresScope(orgId)).ids.includes(appId))
     return undefined;
-  return app.value.mergers?.people ?? null;
+  return structure.value.mergers?.people ?? null;
 }
 
 /** The people a project names beside the Owner and Admins; `null`: it limits nothing. */

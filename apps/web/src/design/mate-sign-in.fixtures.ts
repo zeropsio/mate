@@ -80,6 +80,7 @@ function fixture(
             { family: "project", id: projectId, value: project, revision: zeropsRevision },
           ]),
           baseline(`hq:${orgId}:hq-apps`, []),
+          baseline(`hq:${orgId}:hq-structures`, []),
           baseline(`hq:${orgId}:hq-births`, []),
           baseline(`hq:${orgId}:hq-placements`, [
             {

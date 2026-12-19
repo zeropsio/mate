@@ -1345,7 +1345,18 @@ it.effect(
   "AD13: Each application, project and Mate summary of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope",
   () =>
     Effect.gen(function* () {
-      const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
+      const recordedFrame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
+      // The recording is older than `structure:<appId>`; HQ sends each application's structure
+      // under it beside `app:<appId>`, the same fields.
+      const frame = {
+        ...recordedFrame,
+        values: [
+          ...recordedFrame.values,
+          ...recordedFrame.values.flatMap(({ key, value }) =>
+            key.startsWith("app:") ? [{ key: `structure:${key.slice("app:".length)}`, value }] : [],
+          ),
+        ],
+      };
       const { store, fixture, link, fiber } = yield* opened("v265");
       yield* fixture.send(frame);
       // The applications carry their changes, so they are read once HQ has declared its Core.
@@ -1362,6 +1373,7 @@ it.effect(
       };
       const kinds: Readonly<Record<string, Family>> = {
         app: "hqApp",
+        structure: "hqStructure",
         project: "placement",
         mate: "hqMate",
       };
@@ -1373,14 +1385,14 @@ it.effect(
           kind === "mate" && typeof value === "object" && value !== null && !("presence" in value);
         return [partsAlone ? matePartsFamily.family : kinds[kind], id];
       });
-      expect(rows).toHaveLength(77);
+      expect(recordedFrame.values).toHaveLength(77);
       const reads = readsOfState(store.state());
       for (const [family, id] of rows) {
         expect.soft(family, id).toBeDefined();
         if (family !== undefined)
           expect.soft(reads.fact(family, id).kind, `${family} ${id}`).toBe("known");
       }
-      expect(reads.fact("hqApp", "v128")).toMatchObject({
+      expect(reads.fact("hqStructure", "v128")).toMatchObject({
         value: { projectIds: ["v176", "v130"] },
       });
       expect(reads.fact("placement", "v130")).toMatchObject({ value: { appId: "v128" } });

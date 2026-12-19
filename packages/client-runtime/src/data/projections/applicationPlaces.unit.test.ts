@@ -2,7 +2,12 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { liveZerops, ORG, zeropsVersion } from "../__fixtures__/account.ts";
-import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import {
+  hqAppsScope,
+  hqStructuresScope,
+  type HqAppValue,
+  type HqStructureValue,
+} from "../families/hqNavigation.ts";
 import { portRoutingsScope } from "../families/publicPortRouting.ts";
 import { routingsScope, type PublicRoutingValue } from "../families/publicRouting.ts";
 import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
@@ -47,12 +52,31 @@ const baselined = (
     kind: "baseline-commit",
     scope,
     generation: 1,
-    via: scope === hqAppsScope(ORG) ? "hq-stream" : "zerops-realtime",
+    via:
+      scope === hqAppsScope(ORG) || scope === hqStructuresScope(ORG)
+        ? "hq-stream"
+        : "zerops-realtime",
     members: rows.map(({ id }) => id),
     rows: rows.map((row) => ({ ...row, revision })),
   } as AccountInput,
   event(scope, { kind: "baseline-committed" }),
 ];
+
+/** An application as navigation sends it, its `app:` and its `structure:` record, baselined and live. */
+const navigated = (
+  app: HqAppValue & { readonly id: string },
+  structure: HqStructureValue,
+): ReadonlyArray<AccountInput> => {
+  const revision = { kind: "hq", incarnation: "test", revision: 1 };
+  return [
+    ...baselined(hqAppsScope(ORG), [{ family: "hqApp", id: app.id, value: app }], revision),
+    ...baselined(
+      hqStructuresScope(ORG),
+      [{ family: "hqStructure", id: app.id, value: { id: app.id, ...structure } }],
+      revision,
+    ),
+  ];
+};
 
 const routings = (byId: Readonly<Record<string, PublicRoutingValue>>) =>
   baselined(
@@ -476,9 +500,6 @@ const kanboard = (outside?: { readonly address: string | null }): ReadonlyArray<
   const app = {
     id: "kanboard",
     name: "Kanboard",
-    createdAt: "2026-12-01T23:28:00Z",
-    contents: { empty: false, deletingProjectIds: [] },
-    projectIds: ["prod", "stage", "europe"],
     environments: [
       ...(outside === undefined
         ? [environment("prod", "production", "production", ["release"], 1)]
@@ -522,10 +543,10 @@ const kanboard = (outside?: { readonly address: string | null }): ReadonlyArray<
       r1: serving("prod", "prod-kanboard", 4001, "kanboard-84d8-4001.prg1.zerops.app", false),
     }),
     ...baselined(portRoutingsScope(ORG), []),
-    ...baselined(hqAppsScope(ORG), [{ family: "hqApp", id: app.id, value: app }], {
-      kind: "hq",
-      incarnation: "test",
-      revision: 1,
+    ...navigated(app, {
+      createdAt: "2026-12-01T23:28:00Z",
+      contents: { empty: false, deletingProjectIds: [] },
+      projectIds: ["prod", "stage", "europe"],
     }),
   ];
 };
@@ -552,9 +573,6 @@ it("PJ285: A place and its pages open by its Zerops project, the id every door t
   const app = {
     id: "shop",
     name: "Shop",
-    createdAt: "2026-12-01T23:28:00Z",
-    contents: { empty: false, deletingProjectIds: [] },
-    projectIds: ["zerops-prod", "zerops-stage"],
     environments: [
       {
         ...environment("hq-env-prod", "production", "production", ["release"], 1),
@@ -569,10 +587,10 @@ it("PJ285: A place and its pages open by its Zerops project, the id every door t
   const linesOf = (inputs: ReadonlyArray<AccountInput>, appId: string) =>
     placeAnswers.derive(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, appId });
   const shop = linesOf(
-    baselined(hqAppsScope(ORG), [{ family: "hqApp", id: app.id, value: app }], {
-      kind: "hq",
-      incarnation: "test",
-      revision: 1,
+    navigated(app, {
+      createdAt: "2026-12-01T23:28:00Z",
+      contents: { empty: false, deletingProjectIds: [] },
+      projectIds: ["zerops-prod", "zerops-stage"],
     }),
     "shop",
   );
@@ -735,16 +753,18 @@ const shop = ({
   const app = {
     id: "shop",
     name: "Shop",
-    createdAt: "2026-12-01T23:28:00Z",
-    contents: { empty: false, deletingProjectIds: [] },
-    projectIds: ["shop-prod", "shop-stage"],
     environments: [
       environment("shop-prod", "production", "production", ["release"], 1),
       environment("shop-stage", "stage", "stage", ["main"], 2),
     ],
+  } satisfies HqAppValue;
+  const structure = {
+    createdAt: "2026-12-01T23:28:00Z",
+    contents: { empty: false, deletingProjectIds: [] },
+    projectIds: ["shop-prod", "shop-stage"],
     ...(frontDoor === undefined ? {} : { frontDoor }),
     ...(hidden.length === 0 ? {} : { hiddenEnvironments: hidden }),
-  } satisfies HqAppValue;
+  } satisfies HqStructureValue;
   const parts = (projectId: string, names: ReadonlyArray<string>) =>
     names.map((name) => ({
       id: `${projectId}-${name}`,
@@ -765,11 +785,7 @@ const shop = ({
     }),
     ...routings(serves),
     ...baselined(portRoutingsScope(ORG), []),
-    ...baselined(hqAppsScope(ORG), [{ family: "hqApp", id: app.id, value: app }], {
-      kind: "hq",
-      incarnation: "test",
-      revision: 1,
-    }),
+    ...navigated(app, structure),
   ];
 };
 const placeOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
@@ -889,7 +905,7 @@ it("PJ-DOORGONE: A front door the application names that no place runs, renamed 
   expect(placeOf(elsewhere, "shop-prod").unmarked).toEqual({ kind: "absent", part: "shop" });
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |         (app.value.hiddenEnvironments ?? []).length > 0, →         false,
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |         (structure?.hiddenEnvironments ?? []).length > 0, →         false,
 it("PJ-DOORGONEHIDDEN: A front door no place the reader is shown runs is never gone while HQ holds a place hidden from them: it may run there, and the places shown say only that it runs elsewhere; breaks: a reader who cannot see Production is told the shop's front door runs in no place and offered to have a Mate pick another for everyone", () => {
   const inputs = shop({
     frontDoor: "shop",

@@ -11,7 +11,7 @@ import { deriveZeropsCandidates, type ZeropsCandidate } from "../../zerops/candi
 import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
-import { hqAppFamily, hqAppsScope } from "../families/hqNavigation.ts";
+import { hqAppFamily, hqAppsScope, hqStructureFamily } from "../families/hqNavigation.ts";
 import { NOT_READ_PROCESSES } from "../reads.ts";
 import { makeAccountStore } from "../store.ts";
 import {
@@ -285,7 +285,10 @@ it("PJ190: A Mate reads as failed with Remove only when HQ's births and its buil
     if (appEntry === undefined) throw new Error("Missing HQ application");
     const appId = appEntry.key.slice("app:".length);
     const app = hqAppFamily.hq!.decode(appEntry.value, appId);
-    const birth = app?.births?.find((birth) => birth.projectId != null);
+    // The recording is older than `structure:<appId>`: its `app:` record holds the births.
+    const birth = hqStructureFamily
+      .hq!.decode(appEntry.value, appId)
+      ?.births?.find((birth) => birth.projectId != null);
     if (app?.name === undefined || birth?.projectId == null)
       throw new Error("Missing bound HQ birth");
     const listedApp = { id: appId, name: app.name, projects: [] };

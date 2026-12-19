@@ -323,9 +323,6 @@ const shop: Row = {
   value: {
     id: "shop",
     name: "Shop",
-    contents: { empty: false, deletingProjectIds: [] },
-    projectIds: [],
-    births: [],
     environments: [],
     changes: [],
     releaseOffer: null,

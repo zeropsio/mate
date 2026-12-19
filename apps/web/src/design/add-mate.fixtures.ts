@@ -1,6 +1,7 @@
 import { ZeropsUserId } from "@t3tools/contracts";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { navigationApps, type NavigationApp } from "./navigation-apps.fixtures";
 
 export type AddMateProps = Record<string, never>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
@@ -22,20 +23,16 @@ const baseline = (scope: Baseline["scope"], rows: ReadonlyArray<Row>): Baseline 
   rows,
 });
 
-const app = (id: string, name: string, projectIds: ReadonlyArray<string>): Row => ({
-  family: "hqApp",
+const app = (id: string, name: string, projectIds: ReadonlyArray<string>): NavigationApp => ({
   id,
-  value: {
-    name,
-    createdAt: at,
-    contents: { empty: projectIds.length === 0, deletingProjectIds: [] },
-    environments: [],
-    births: [],
-    changes: [],
-    releaseOffer: null,
-    projectIds,
-  },
-  revision: hqRevision,
+  name,
+  createdAt: at,
+  contents: { empty: projectIds.length === 0, deletingProjectIds: [] },
+  environments: [],
+  births: [],
+  changes: [],
+  releaseOffer: null,
+  projectIds,
 });
 
 const shopMate = {
@@ -101,7 +98,11 @@ const commits: ReadonlyArray<Commit> = [
       revision: hqRevision,
     },
   ]),
-  baseline(`hq:${orgId}:hq-apps`, [app("kept", "Billing", []), app("shop", "Shop", [shopMate.id])]),
+  ...navigationApps(
+    orgId,
+    [app("kept", "Billing", []), app("shop", "Shop", [shopMate.id])],
+    hqRevision,
+  ),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",

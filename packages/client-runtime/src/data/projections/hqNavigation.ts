@@ -24,7 +24,9 @@ import {
   hqAppsScope,
   hqStatusScope,
   placementsScope,
+  knownStructure,
   type HqAppValue,
+  type HqStructureValue,
   type HqOrganizationValue,
   type HqPersonFacts,
   type HqStatusValue,
@@ -101,13 +103,13 @@ export const hqAppMateWork: Projection<
   name: "hqAppMateWork",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { orgId, appId }) => {
-    const app = read.fact("hqApp", appId);
-    if (app.kind !== "known") return {};
-    const projects = new Set(app.value.projectIds);
+    const structure = read.fact("hqStructure", appId);
+    if (structure.kind !== "known") return {};
+    const { projectIds } = structure.value;
+    const projects = new Set(projectIds);
     return Object.fromEntries(
       listed(read, "placement", placementsScope(orgId)).flatMap(({ id, value }) => {
-        if (app.value.projectIds === undefined ? value.appId !== appId : !projects.has(id))
-          return [];
+        if (projectIds === undefined ? value.appId !== appId : !projects.has(id)) return [];
         const inventory = read.fact("mateInventory", id);
         if (inventory.kind !== "known" || inventory.value.work === null) return [];
         const { work } = inventory.value;
@@ -238,11 +240,11 @@ const offersSetUp = (placement: PlacementValue) =>
 /** The projects HQ places in an application, each with its placement and its kind there. */
 export function applicationPlacements(
   id: string,
-  app: HqAppValue,
+  structure: Pick<HqStructureValue, "projectIds"> | undefined,
   placements: ReadonlyMap<string, PlacementValue>,
 ) {
   return (
-    app.projectIds ??
+    structure?.projectIds ??
     [...placements].flatMap(([projectId, placed]) => (placed.appId === id ? [projectId] : []))
   ).flatMap((projectId) => {
     const placement = placements.get(projectId);
@@ -253,23 +255,27 @@ export function applicationPlacements(
 }
 
 /** The projects HQ places in one application, from the organization's placements as listed. */
-export function placedInApplication(
-  read: ProjectionReads,
-  orgId: string,
-  appId: string,
-  app: HqAppValue,
-) {
+export function placedInApplication(read: ProjectionReads, orgId: string, appId: string) {
   const placements = new Map(
     listed(read, "placement", placementsScope(orgId)).map(({ id, value }) => [id, value]),
   );
-  return applicationPlacements(appId, app, placements);
+  return applicationPlacements(appId, knownStructure(read, appId), placements);
 }
 
-/** What the person may do with an application (`applicationOffers`), once its projects are read. */
+/**
+ * What the person may do with an application (`applicationOffers`), once its inputs are read: its
+ * `structure:` record (the projects it holds, who merges) and those projects. `undefined` while any
+ * is awaited, so a verb not read yet is never drawn as refused; a record decided without a verb is
+ * HQ's settled omission.
+ */
 export const applicationCan = (
   facts: ReturnType<typeof livePermissionFacts>,
+  structure: HqStructureValue | undefined,
   appFacts: ApplicationFacts,
-) => decided(facts, applicationProjects(appFacts), (live) => applicationOffers(live, appFacts));
+) =>
+  structure === undefined
+    ? undefined
+    : decided(facts, applicationProjects(appFacts), (live) => applicationOffers(live, appFacts));
 
 function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
   if (
@@ -304,8 +310,11 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
           ),
         }),
     apps: listed(read, "hqApp", hqAppsScope(orgId)).map(({ id, value: app }) => {
-      const projects = applicationPlacements(id, app, placements);
-      const appFacts: ApplicationFacts = applicationFacts(app, projects);
+      // Its structure fields from its own `structure:<appId>`, absent until that is read.
+      const known = knownStructure(read, id);
+      const structure = known ?? {};
+      const projects = applicationPlacements(id, structure, placements);
+      const appFacts: ApplicationFacts = applicationFacts(app, structure, projects);
       // HQ's offer takes the place of Add only where no other Mate of the application needs it.
       const setUpOffered =
         projects.some((row) => offersSetUp(row.placement)) &&
@@ -314,18 +323,18 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
         id,
         name: app.name ?? "Unknown",
         ...(setUpOffered ? { setUpOffered: true as const } : {}),
-        ...offered(applicationCan(facts, appFacts)),
+        ...offered(applicationCan(facts, known, appFacts)),
         ...(app.problems === undefined ? {} : { problems: app.problems }),
-        ...(app.operation === undefined ? {} : { operation: app.operation }),
+        ...(structure.operation === undefined ? {} : { operation: structure.operation }),
         // Deleting: as HQ lists it, then each project the person's own Zerops list shows deleting.
-        ...(app.contents === undefined
+        ...(structure.contents === undefined
           ? {}
           : {
               contents: {
-                ...app.contents,
+                ...structure.contents,
                 deletingProjectIds: [
                   ...new Set([
-                    ...app.contents.deletingProjectIds,
+                    ...structure.contents.deletingProjectIds,
                     ...projects.flatMap(({ projectId }) => {
                       const roster = rosterOf(read, projectId);
                       return roster.kind === "known" && roster.value.status === "DELETING"
@@ -336,21 +345,24 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
                 ],
               },
             }),
-        ...(app.births === undefined ? {} : { births: app.births }),
+        ...(structure.births === undefined ? {} : { births: structure.births }),
         ...(app.asks === undefined ? {} : { asks: app.asks }),
         ...(app.releaseOffer === undefined ? {} : { releaseOffer: app.releaseOffer }),
         ...(app.intake === undefined ? {} : { intake: app.intake }),
-        ...(app.mergers == null ? {} : { mergers: app.mergers }),
-        ...(app.newWorkStart === undefined ? {} : { newWorkStart: app.newWorkStart }),
-        ...(app.dropDeletesBranch === undefined
+        ...(structure.mergers == null ? {} : { mergers: structure.mergers }),
+        ...(structure.newWorkStart === undefined ? {} : { newWorkStart: structure.newWorkStart }),
+        ...(structure.dropDeletesBranch === undefined
           ? {}
-          : { dropDeletesBranch: app.dropDeletesBranch }),
-        ...(app.hiddenEnvironments === undefined
+          : { dropDeletesBranch: structure.dropDeletesBranch }),
+        ...(structure.hiddenEnvironments === undefined
           ? {}
-          : { hiddenEnvironments: app.hiddenEnvironments }),
+          : { hiddenEnvironments: structure.hiddenEnvironments }),
+        // A production's deploy reads who merges: decided once the structure is read.
         ...environmentsOfApp(app.environments, (projectId, tier) =>
-          decided(facts, [projectId, ...appFacts.projectIds], (live) =>
-            environmentOffers(live, { projectId, tier }, appFacts),
+          decided(
+            known === undefined ? undefined : facts,
+            [projectId, ...appFacts.projectIds],
+            (live) => environmentOffers(live, { projectId, tier }, appFacts),
           ),
         ),
         projects: projects.map(({ projectId, placement, kind }) => ({

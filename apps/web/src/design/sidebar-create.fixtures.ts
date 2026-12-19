@@ -1,6 +1,7 @@
 import { ZeropsUserId } from "@t3tools/contracts";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { navigationApps, type NavigationApp } from "./navigation-apps.fixtures";
 import { projectFixtureEnvironment } from "./project-page.fixtures";
 
 export type SidebarCreateProps = Record<string, never>;
@@ -37,7 +38,9 @@ const listed = (value: typeof platform): Row => ({
 /** An organization with nothing in it. */
 const nothing: ReadonlyArray<Commit> = [
   baseline(`zerops:${orgId}:projects`, []),
-  ...["hq-apps", "hq-placements", "hq-births"].map((scope) => baseline(`hq:${orgId}:${scope}`, [])),
+  ...["hq-apps", "hq-structures", "hq-placements", "hq-births"].map((scope) =>
+    baseline(`hq:${orgId}:${scope}`, []),
+  ),
 ];
 
 /**
@@ -47,6 +50,7 @@ const nothing: ReadonlyArray<Commit> = [
 const noMate: ReadonlyArray<Commit> = [
   baseline(`zerops:${orgId}:projects`, [listed(platform), listed(chief)]),
   baseline(`hq:${orgId}:hq-apps`, []),
+  baseline(`hq:${orgId}:hq-structures`, []),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",
@@ -97,30 +101,30 @@ const sidebarProject = (
   id: string,
   name: string,
   projectId: string,
-  environments: Extract<Row, { family: "hqApp" }>["value"]["environments"] = [],
-): Row => ({
-  family: "hqApp",
+  environments: NavigationApp["environments"] = [],
+): NavigationApp => ({
   id,
-  revision: hqRevision,
-  value: {
-    name,
-    projectIds: [projectId],
-    environments,
-    births: [],
-    changes: [],
-    releaseOffer: null,
-  },
+  name,
+  projectIds: [projectId],
+  environments,
+  births: [],
+  changes: [],
+  releaseOffer: null,
 });
 
 // Billing has a place and no Mate. Shop's colleague-owned Mate disappears in Mine.
 const projectDoors: ReadonlyArray<Commit> = [
   baseline(`zerops:${orgId}:projects`, [listed(colleagueMate), listed(billingProduction)]),
-  baseline(`hq:${orgId}:hq-apps`, [
-    sidebarProject("billing", "Billing", billingProduction.id, [
-      projectFixtureEnvironment(billingProduction.id, "production", "Production"),
-    ]),
-    sidebarProject("shop", "Shop", colleagueMate.id),
-  ]),
+  ...navigationApps(
+    orgId,
+    [
+      sidebarProject("billing", "Billing", billingProduction.id, [
+        projectFixtureEnvironment(billingProduction.id, "production", "Production"),
+      ]),
+      sidebarProject("shop", "Shop", colleagueMate.id),
+    ],
+    hqRevision,
+  ),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",

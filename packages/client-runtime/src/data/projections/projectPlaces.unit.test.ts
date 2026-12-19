@@ -41,9 +41,6 @@ function placesOf(environments: NonNullable<HqAppValue["environments"]> | "untol
     const app = {
       id: appId,
       name: "Shop",
-      createdAt: "2026-12-08T08:00:00Z",
-      contents: { empty: false, deletingProjectIds: [] },
-      projectIds: [],
       environments,
     } satisfies HqAppValue;
     store.dispatch({

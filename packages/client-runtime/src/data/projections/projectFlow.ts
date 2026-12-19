@@ -16,7 +16,7 @@ import { hqRefusalWords } from "../../zerops/hq/index.ts";
 import { releaserOf } from "../../zerops/appOffers.ts";
 import type { GroupStopProject } from "../../zerops/groupDeploys.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
-import { hqAppsScope } from "../families/hqNavigation.ts";
+import { hqAppsScope, hqStructuresScope, knownStructure } from "../families/hqNavigation.ts";
 import { linkKeys } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
@@ -81,15 +81,15 @@ export const projectSummary: Projection<
   name: "projectSummary",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { orgId, appId }) => {
-    const app = read.fact("hqApp", appId);
-    const listed = read.members(hqAppsScope(orgId)).ids.includes(appId);
+    const structure = read.fact("hqStructure", appId);
+    const listed = read.members(hqStructuresScope(orgId)).ids.includes(appId);
     return {
-      contents: listed && app.kind === "known" ? app.value.contents : undefined,
+      contents: listed && structure.kind === "known" ? structure.value.contents : undefined,
       changesRefused:
         listed &&
-        app.kind === "known" &&
-        decided(livePermissionFacts(read, orgId), app.value.projectIds ?? [], (live) =>
-          changePermission(live, "read_change", app.value.projectIds ?? []),
+        structure.kind === "known" &&
+        decided(livePermissionFacts(read, orgId), structure.value.projectIds ?? [], (live) =>
+          changePermission(live, "read_change", structure.value.projectIds ?? []),
         )?.allow === false,
     };
   },
@@ -227,8 +227,9 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     // HQ's rule for this person releasing the application, in its words, with who merges by name
     // where its merge limit holds a release: on every flow, as each door to a release asks it.
     const people = zeropsPeople(read, orgId);
+    const structure = knownStructure(read, appId);
     const mergers = {
-      mergers: app.mergers ?? undefined,
+      mergers: structure?.mergers ?? undefined,
       nameOf: (userId: string) => people.get(userId)?.called,
     };
     const permission = releaserOf(app, mergers);
@@ -267,7 +268,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       outside,
       unread,
     });
-    const operation = app.operation;
+    const operation = structure?.operation;
     const stageSetup =
       operation?.kind === "environment" && operation.tier === "stage" ? operation : undefined;
     const inFlight = flow.release.inFlight;

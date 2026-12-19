@@ -20,6 +20,7 @@ import type { ConversationTranscript } from "~/components/chat/ConversationTrans
 import type { TimelineEntry } from "~/session-logic";
 import type { ChatMessage } from "~/types";
 import { fixtureMateLink, fixtureTimeline, type EvidenceFixture, type FlowEvidence } from "./mount";
+import { navigationApps } from "./navigation-apps.fixtures";
 
 const environmentId = EnvironmentId.make("design-conversation");
 const entries: TimelineEntry[] = [
@@ -381,19 +382,18 @@ function draftConversation(
           baseline(`zerops:${orgId}:projects`, [
             { family: "project", id: projectId, value: project, revision: zeropsRevision },
           ]),
-          baseline(`hq:${orgId}:hq-apps`, [
-            {
-              family: "hqApp",
-              id: appId,
-              revision: hqRevision,
-              value: {
+          ...navigationApps(
+            orgId,
+            [
+              {
                 id: appId,
                 name: activeOrganization.name,
                 projectIds: [projectId],
                 changes: recovered && turn.change !== null ? [turn.change] : [],
               },
-            },
-          ]),
+            ],
+            hqRevision,
+          ),
           ...(turn.detail === undefined
             ? []
             : [

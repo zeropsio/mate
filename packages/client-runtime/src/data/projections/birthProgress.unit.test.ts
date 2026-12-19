@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { AtomRegistry } from "effect/reactivity";
 import { HqBirthOffer, HqBirthOperation, type HqBirth } from "../../zerops/hq/client.ts";
 import { readBirthIntent } from "../../zerops/birthIntent.ts";
-import { hqAppFamily } from "../families/hqNavigation.ts";
+import { hqStructureFamily } from "../families/hqNavigation.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
 import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
@@ -453,7 +453,7 @@ it("PJ160: An application's cleanup and ordinary birth both decode for every cle
       };
       const ordinary = { ...running, id: "ordinary", startedAt: acceptedAt };
       const decode = (birth: unknown) =>
-        hqAppFamily.hq!.decode({ id: "app", name: "Shop", births: [birth, ordinary] }, "app");
+        hqStructureFamily.hq!.decode({ id: "app", births: [birth, ordinary] }, "structure:app");
       expect(
         decode(cleanup)?.births?.map(({ id }) => id),
         `${phase}/${step}`,

@@ -823,7 +823,7 @@ function placedProjects(read: ProjectionReads, orgId: string, appId: string) {
   return {
     appName: app.value.name,
     placements: new Map(
-      placedInApplication(read, orgId, appId, app.value).map(({ projectId, placement }) => [
+      placedInApplication(read, orgId, appId).map(({ projectId, placement }) => [
         projectId,
         placement,
       ]),

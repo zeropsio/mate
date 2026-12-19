@@ -436,9 +436,6 @@ function navigationStore() {
           value: {
             id: appId,
             name: "Shop",
-            createdAt: time,
-            contents: { empty: false, deletingProjectIds: [] },
-            projectIds: ["stage", "prod"],
             environments: [
               {
                 id: HqEnvironmentId.make("prod"),

@@ -6,10 +6,12 @@ import {
   hqBirthsScope,
   hqOrganizationScope,
   hqStatusScope,
+  hqStructuresScope,
   placementFamily,
   placementsScope,
   type HqAppValue,
   type HqPersonFacts,
+  type HqStructureValue,
 } from "../families/hqNavigation.ts";
 import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
@@ -35,6 +37,7 @@ const NAV: ReadonlyArray<ScopeKey> = [
   hqOrganizationScope(ORG),
   hqStatusScope(ORG),
   hqAppsScope(ORG),
+  hqStructuresScope(ORG),
   placementsScope(ORG),
   hqBirthsScope(ORG),
 ];
@@ -110,28 +113,35 @@ function org(ungroupedMates: ReadonlyArray<ReturnType<typeof listing>>): Row {
   };
 }
 
+/** An application as navigation sends it: its `app:` record and its `structure:` record, `structure` over the latter. */
 const app = (
   id: string,
   createdAt: string,
   environments: NonNullable<HqAppValue["environments"]> = [],
-  mates: NonNullable<HqAppValue["mates"]> = [],
-): Row => ({
-  family: "hqApp",
-  id,
-  revision,
-  value: {
+  mates: HqStructureValue["mates"] = [],
+  structure: object = {},
+): ReadonlyArray<Row> => [
+  {
+    family: "hqApp",
     id,
-    name: id,
-    createdAt,
-    contents: { empty: false, deletingProjectIds: [] },
-    projectIds: [],
-    births: [],
-    mates,
-    environments,
-    changes: [],
-    releaseOffer: null,
+    revision,
+    value: { id, name: id, environments, changes: [], releaseOffer: null },
   },
-});
+  {
+    family: "hqStructure",
+    id,
+    revision,
+    value: {
+      id,
+      createdAt,
+      contents: { empty: false, deletingProjectIds: [] },
+      projectIds: [],
+      births: [],
+      mates,
+      ...structure,
+    },
+  },
+];
 
 const placed = (
   projectId: string,
@@ -231,11 +241,9 @@ it("PJ277: A Mate HQ is still making goes by the name its birth asked for, read 
     "2026-10-01T00:00:00.000Z",
     [],
     [listing("b-quinn", null, "2026-11-01T10:00:00.000Z", { birthId: "b-quinn" })],
+    { births: [asked] },
   );
-  const records = [
-    { ...orchard, value: { ...(orchard.value as object), births: [asked] } },
-    { ...birth("b-quinn", null), value: asked },
-  ] as ReadonlyArray<Row>;
+  const records = [...orchard, { ...birth("b-quinn", null), value: asked }] as ReadonlyArray<Row>;
   const member = treeOf(records).groups[0]?.members[0];
   expect(member?.kind === "mate" ? member.name : undefined).toBe("Quinn");
 });
@@ -243,13 +251,13 @@ it("PJ277: A Mate HQ is still making goes by the name its birth asked for, read 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | (right.createdAt ?? "").localeCompare(left.createdAt ?? "") || → (left.createdAt ?? "").localeCompare(right.createdAt ?? "") ||
 it("PJ114: Groups are HQ's applications in their creation order and members keep HQ's order from the first frame; breaks: the menu reorders when the roster or a Mate arrives", () => {
   const records = [
-    app(
+    ...app(
       "alpha",
       "2026-10-02T00:00:00.000Z",
       [],
       [listing("bea", "bea", "2026-10-05T00:00:00.000Z")],
     ),
-    app(
+    ...app(
       "beta",
       "2026-10-01T00:00:00.000Z",
       [],
@@ -341,8 +349,8 @@ it("PJ275: The Mates in no application are those HQ lists there, but the reader'
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | !targets.has(projectId) && !held.has(projectId) && !listedUngrouped.has(projectId), → !targets.has(projectId) && !held.has(projectId),
 it("PJ280: The reader's own Chief that an application places is no member of that application's group: HQ lists it among the Mates in no application, marked, for the menu's header alone; breaks: the menu draws the Chief twice, its header and a row in its application's group", () => {
   const tree = treeOf([
-    app("chiefs", "2026-10-01T00:00:00.000Z"),
-    app(
+    ...app("chiefs", "2026-10-01T00:00:00.000Z"),
+    ...app(
       "work",
       "2026-10-02T00:00:00.000Z",
       [],
@@ -361,26 +369,22 @@ it("PJ280: The reader's own Chief that an application places is no member of tha
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | ? apps.flatMap(({ id }) => (drawn.has(id) ? [] : [id])) → ? apps.flatMap(({ id }) => (drawn.has(id) ? [id] : []))
 it("PJ118: An application HQ lists that the tree draws no group for is named undrawn, and a drawn one never is; breaks: a project page opened on it waits forever, or a drawn project's page says it is left out", () => {
   const tree = treeOf([
-    app("seen", "2026-10-02T00:00:00.000Z"),
-    app("nothing", "2026-10-01T00:00:00.000Z"),
+    ...app("seen", "2026-10-02T00:00:00.000Z"),
+    ...app("nothing", "2026-10-01T00:00:00.000Z"),
     placed("bea", "seen", "2026-10-05T00:00:00.000Z"),
   ]);
   expect(tree.groups.map((group) => group.id)).toEqual(["seen"]);
   expect(tree.undrawn).toEqual(["nothing"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | app.operation?.kind !== "app_deletion" → true
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | structure.operation?.kind !== "app_deletion" → true
 it("PJ155: An application is a group of the menu only when it has a member the person sees, an environment hidden from them, or a deletion of it that HQ still shows, whatever HQ says it holds; breaks: a project whose Mates were deleted stays in the menu as No Mate yet, or a project whose deletion stopped leaves the menu with its failure.", () => {
-  const setupOnly = app("A", "2026-10-04T00:00:00.000Z");
-  const hiddenOnly = app("D", "2026-10-01T00:00:00.000Z");
+  const setupOnly = (structure: object) => app("A", "2026-10-04T00:00:00.000Z", [], [], structure);
   const stage = placed("stage", "C", "2026-10-02T00:00:00.000Z");
   const tree = treeOf([
-    {
-      ...setupOnly,
-      value: { ...(setupOnly.value as object), contents: { empty: true, deletingProjectIds: [] } },
-    },
-    app("B", "2026-10-03T00:00:00.000Z"),
-    app("C", "2026-10-02T00:00:00.000Z", [
+    ...setupOnly({ contents: { empty: true, deletingProjectIds: [] } }),
+    ...app("B", "2026-10-03T00:00:00.000Z"),
+    ...app("C", "2026-10-02T00:00:00.000Z", [
       {
         id: HqEnvironmentId.make("env-stage"),
         target: { kind: "zerops", projectId: ProjectId.make("stage") },
@@ -395,13 +399,9 @@ it("PJ155: An application is a group of the menu only when it has a member the p
         birth: null,
       },
     ]),
-    {
-      ...hiddenOnly,
-      value: {
-        ...(hiddenOnly.value as object),
-        hiddenEnvironments: [{ id: "hidden-production", tier: "production" }],
-      },
-    },
+    ...app("D", "2026-10-01T00:00:00.000Z", [], [], {
+      hiddenEnvironments: [{ id: "hidden-production", tier: "production" }],
+    }),
     { ...stage, value: { ...(stage.value as object), kind: "plain", mate: null } },
   ] as ReadonlyArray<Row>);
   expect(tree.groups.map((group) => group.id)).toEqual(["C", "D"]);
@@ -422,8 +422,7 @@ it("PJ155: An application is a group of the menu only when it has a member the p
     [{ ...deletion, failure }, ["A"]],
     [{ ...deletion, kind: "environment" }, []],
   ] as const) {
-    const row = { ...setupOnly, value: { ...(setupOnly.value as object), operation } };
-    expect(treeOf([row] as ReadonlyArray<Row>).groups.map((group) => group.id)).toEqual(expected);
+    expect(treeOf(setupOnly({ operation })).groups.map((group) => group.id)).toEqual(expected);
   }
 });
 
@@ -510,11 +509,10 @@ it("PJ122: HQ listing nothing for the person is their first run, and it moves on
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | groups.length === 0 && → apps.length === 0 &&
 it("PJ174: An organization whose applications the tree draws none of is the person's first run, Platform projects or none, and a placement, an open birth, a hidden environment, a deletion HQ still shows or a list of applications not read whole makes it none; breaks: a person whose only project holds nothing finds an empty Overview with nothing to create, or the first run hides the menu of a person who has a Chief or a Mate on its way", () => {
   const empty = app("kept", "2026-10-01T00:00:00.000Z");
-  const holding = (value: Partial<HqAppValue>): Row =>
-    ({ ...empty, value: { ...(empty.value as object), ...value } }) as Row;
+  const holding = (structure: object) => app("kept", "2026-10-01T00:00:00.000Z", [], [], structure);
   const platform = [{ id: "platform-project" }];
   const at = "2026-11-23T10:00:00Z";
-  const openBirth = birth("b-open", null).value as NonNullable<HqAppValue["births"]>[number];
+  const openBirth = birth("b-open", null).value as NonNullable<HqStructureValue["births"]>[number];
   // A delivery that says it lists only part of the scope.
   const partOfIt: AccountInput = {
     kind: "delivery",
@@ -522,59 +520,55 @@ it("PJ174: An organization whose applications the tree draws none of is the pers
     scopes: generations,
     reset: false,
     partial: true,
-    rows: [{ ...empty, revision: { ...revision, revision: 2 } }],
+    rows: empty.map((row) => ({ ...row, revision: { ...revision, revision: 2 } })),
     removals: [],
   };
   const cases: ReadonlyArray<
     readonly [string, ReadonlyArray<Row>, ReadonlyArray<AccountInput>, boolean, number]
   > = [
-    ["an application with no member", [empty], [], true, 0],
+    ["an application with no member", empty, [], true, 0],
     [
       "the own Chief's placement",
-      [empty, placed("chief", null, "2026-10-01T00:00:00.000Z", undefined, "mine")],
+      [...empty, placed("chief", null, "2026-10-01T00:00:00.000Z", undefined, "mine")],
       [],
       false,
       0,
     ],
     [
       "an open birth in the application",
-      [
-        holding({
-          births: [openBirth],
-          mates: [listing("b-open", null, openBirth.startedAt, { birthId: "b-open" })],
-        }),
-      ],
+      holding({
+        births: [openBirth],
+        mates: [listing("b-open", null, openBirth.startedAt, { birthId: "b-open" })],
+      }),
       [],
       false,
       1,
     ],
-    ["an open birth in no application", [empty, birth("b-loose", null)], [], false, 0],
+    ["an open birth in no application", [...empty, birth("b-loose", null)], [], false, 0],
     [
       "the own Chief's birth in the application",
-      [holding({ births: [{ ...openBirth, chief: true, madeBy: "user" }] })],
+      holding({ births: [{ ...openBirth, chief: true, madeBy: "user" }] }),
       [],
       false,
       0,
     ],
     [
       "a hidden environment",
-      [holding({ hiddenEnvironments: [{ id: "hidden-production", tier: "production" }] })],
+      holding({ hiddenEnvironments: [{ id: "hidden-production", tier: "production" }] }),
       [],
       false,
       1,
     ],
     [
       "a deletion of it that HQ still shows",
-      [
-        holding({
-          operation: { id: "op", kind: "app_deletion", phase: "deleting", at, acceptedAt: at },
-        } as Partial<HqAppValue>),
-      ],
+      holding({
+        operation: { id: "op", kind: "app_deletion", phase: "deleting", at, acceptedAt: at },
+      }),
       [],
       false,
       1,
     ],
-    ["applications not read whole", [empty], [partOfIt], false, 0],
+    ["applications not read whole", empty, [partOfIt], false, 0],
   ];
   for (const [name, records, then, listsNothing, groups] of cases) {
     const tree = treeOf(records, platform, then);
@@ -689,17 +683,15 @@ it("PJ127: A Mate member of the menu opens when HQ's entry says the person opera
 
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | : (placements.find(({ id, value }) => id === mate.projectId && value.mate != null)?.value ?? → : (placements.find(({ id }) => id === mate.projectId)?.value ??
 it("PJ140: An open birth on a project HQ holds with no Mate is that project's member, drawn from its birth with no placement, and no plain row stands beside it; breaks: a setup stopped early reads as No Mate yet and its Continue and Delete cannot be reached", () => {
-  const shop = app("shop", "2026-10-01T00:00:00.000Z");
   const held = placed("plain", "shop", "2026-11-01T10:02:00.000Z");
   const records = [
-    {
-      ...shop,
-      value: {
-        ...(shop.value as object),
-        births: [birth("b1", "plain").value],
-        mates: [listing("b1", "plain", "2026-11-01T10:00:00.000Z", { birthId: "b1" })],
-      },
-    },
+    ...app(
+      "shop",
+      "2026-10-01T00:00:00.000Z",
+      [],
+      [listing("b1", "plain", "2026-11-01T10:00:00.000Z", { birthId: "b1" })],
+      { births: [birth("b1", "plain").value] },
+    ),
     { ...held, value: { ...(held.value as object), kind: "plain", mate: null } },
   ] as ReadonlyArray<Row>;
   const members = treeOf(records).groups[0]?.members ?? [];
@@ -711,7 +703,7 @@ it("PJ140: An open birth on a project HQ holds with no Mate is that project's me
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | automated: mate.automated, → automated: placement?.mate?.automated === true,
 it("PJ252: A project's Mates are HQ's list in HQ's order, a Mate still being made included, and its automated Mates are members, marked by HQ's mark; breaks: an automated Mate being made reads as a person's", () => {
   const records = [
-    app(
+    ...app(
       "orchard",
       "2026-10-01T00:00:00.000Z",
       [],

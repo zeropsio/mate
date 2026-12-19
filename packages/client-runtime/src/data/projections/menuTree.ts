@@ -26,6 +26,7 @@ import { readBirthIntent, type BirthIntent } from "../../zerops/birthIntent.ts";
 import { mateEntryVisibility, type MateVisibility } from "../../zerops/mateAccess.ts";
 import {
   hqAppsScope,
+  knownStructure,
   hqBirthsScope,
   placementsScope,
   type HqAppValue,
@@ -272,9 +273,12 @@ export const menuTree: Projection<string, MenuTree> = {
     // wherever it is placed: each is drawn there (or by the header), never as a plain member.
     const listedUngrouped = new Set(ungroupedMates.flatMap(({ projectId }) => projectId ?? []));
     const groups = apps.flatMap(({ id, value: app }): ReadonlyArray<MenuGroup> => {
+      // Its structure from its own `structure:<appId>`, absent until that is read.
+      const structure = knownStructure(read, id) ?? {};
       const inApp = placements.filter(({ value }) => value.appId === id);
-      for (const birth of app.births ?? []) if (birth.projectId != null) named.add(birth.projectId);
-      for (const hidden of app.hiddenEnvironments ?? []) named.add(hidden.id);
+      for (const birth of structure.births ?? [])
+        if (birth.projectId != null) named.add(birth.projectId);
+      for (const hidden of structure.hiddenEnvironments ?? []) named.add(hidden.id);
       const environments = (app.environments ?? [])
         .map((environment, index) => ({ environment, index }))
         .sort(
@@ -295,7 +299,13 @@ export const menuTree: Projection<string, MenuTree> = {
           };
         });
       const targets = new Set(environments.flatMap(({ projectId }) => projectId ?? []));
-      const mates = matesListed(app.mates ?? [], app.births ?? [], inApp, visibilityOf, app.name);
+      const mates = matesListed(
+        structure.mates ?? [],
+        structure.births ?? [],
+        inApp,
+        visibilityOf,
+        app.name,
+      );
       const held = new Set(mates.flatMap(({ projectId }) => projectId ?? []));
       const others = inApp
         .filter(
@@ -310,18 +320,18 @@ export const menuTree: Projection<string, MenuTree> = {
           placement: value,
         }));
       const members: ReadonlyArray<MenuMember> = [...environments, ...others, ...mates];
-      const hiddenEnvironments = app.hiddenEnvironments ?? [];
+      const hiddenEnvironments = structure.hiddenEnvironments ?? [];
       if (
         members.length === 0 &&
         hiddenEnvironments.length === 0 &&
-        app.operation?.kind !== "app_deletion"
+        structure.operation?.kind !== "app_deletion"
       )
         return [];
       return [
         {
           id,
           name: app.name,
-          createdAt: app.createdAt,
+          createdAt: structure.createdAt,
           hiddenEnvironments,
           members,
         },
@@ -373,7 +383,7 @@ export const menuTree: Projection<string, MenuTree> = {
         groups.length === 0 &&
         placements.length === 0 &&
         births.length === 0 &&
-        apps.every(({ value }) => (value.births ?? []).length === 0),
+        apps.every(({ id }) => (knownStructure(read, id)?.births ?? []).length === 0),
     });
   },
   equals: sameValue,

@@ -6,12 +6,13 @@ import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 
 import type states from "./git.states";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { navigationApps, type NavigationApp } from "./navigation-apps.fixtures";
 
 export type GitProps = Record<string, never>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
 type Row = Baseline["rows"][number];
-type HqApp = Extract<Row, { family: "hqApp" }>["value"] & { readonly id: string };
+type HqApp = NavigationApp;
 type HqDetail = Extract<Row, { family: "hqAppDetail" }>["value"];
 type GitChange = HqChange & Required<Pick<HqChange, "standing" | "may" | "asks">>;
 type Project = Extract<Row, { family: "project" }>["value"];
@@ -218,15 +219,7 @@ function fixture(
               revision: hqRevision,
             },
           ]),
-          baseline(
-            `hq:${orgId}:hq-apps`,
-            apps.map((value) => ({
-              family: "hqApp",
-              id: value.id,
-              value,
-              revision: hqRevision,
-            })),
-          ),
+          ...navigationApps(orgId, apps, hqRevision),
           baseline(
             `hq:${orgId}:hq-placements`,
             apps.flatMap((application) =>

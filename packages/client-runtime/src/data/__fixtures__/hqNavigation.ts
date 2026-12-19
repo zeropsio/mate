@@ -14,11 +14,13 @@ import { mateAttentionFamily } from "../families/mateAttention.ts";
 import { scopeOf } from "../families/spec.ts";
 import {
   hqAppsScope,
+  hqStructuresScope,
   hqOrganizationScope,
   hqStatusScope,
   matePartsFamily,
   placementsScope,
   type HqAppValue,
+  type HqStructureValue,
   type HqPersonFacts,
 } from "../families/hqNavigation.ts";
 import { linkKeys, type ScopeKey } from "../model.ts";
@@ -63,7 +65,7 @@ type SeededApp = NonNullable<SeededHq["structure"]>["apps"][number];
  * An application's `mates` as HQ lists them (spec/protocol.md): each open birth joined to the placed
  * Mate it makes, then each placed Mate no birth holds, oldest first. A seed holds no Chief.
  */
-function matesListed(app: SeededApp): HqAppValue["mates"] {
+function matesListed(app: SeededApp): HqStructureValue["mates"] {
   const placed = app.projects.filter(
     (project) => project.mate != null && project.kind !== "stage" && project.kind !== "production",
   );
@@ -120,6 +122,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     hqOrganizationScope(orgId),
     hqStatusScope(orgId),
     hqAppsScope(orgId),
+    hqStructuresScope(orgId),
     placementsScope(orgId),
     hqMatesScope(orgId),
     scopeOf(matePartsFamily, orgId),
@@ -211,18 +214,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         value: {
           id: app.id,
           name: app.name,
-          contents: app.contents ?? { empty: app.projects.length === 0, deletingProjectIds: [] },
-          projectIds: app.projects.map(({ projectId }) => projectId),
-          // HQ stamps each birth's start; a seed that names none started at the epoch.
-          births: (app.births ?? []).map((birth) => ({
-            startedAt: "1970-01-01T00:00:00.000Z",
-            ...birth,
-          })),
-          mates: matesListed(app),
-          ...(app.operation === undefined ? {} : { operation: app.operation }),
           ...(app.intake === undefined ? {} : { intake: app.intake }),
-          ...(app.mergers === undefined ? {} : { mergers: app.mergers }),
-          ...(app.operation === undefined ? {} : { operation: app.operation }),
           // The wire's environment schema leaves out the operation HQ shows on a production.
           environments: Schema.decodeUnknownSync(HqNavigationEnvironments)(
             app.environments ?? [],
@@ -234,6 +226,24 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
           }),
           changes: seed.changes?.[app.id] ?? [],
           releaseOffer: seed.releaseOffers?.[app.id] ?? null,
+        },
+      },
+      {
+        family: "hqStructure",
+        id: app.id,
+        revision,
+        value: {
+          id: app.id,
+          contents: app.contents ?? { empty: app.projects.length === 0, deletingProjectIds: [] },
+          projectIds: app.projects.map(({ projectId }) => projectId),
+          // HQ stamps each birth's start; a seed that names none started at the epoch.
+          births: (app.births ?? []).map((birth) => ({
+            startedAt: "1970-01-01T00:00:00.000Z",
+            ...birth,
+          })),
+          mates: matesListed(app),
+          ...(app.operation === undefined ? {} : { operation: app.operation }),
+          ...(app.mergers === undefined ? {} : { mergers: app.mergers }),
         },
       },
       ...app.projects.map((project): Row => ({

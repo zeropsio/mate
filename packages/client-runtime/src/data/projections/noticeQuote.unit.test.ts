@@ -60,9 +60,6 @@ function quoted(
         value: {
           id: appId,
           name: "Shop",
-          createdAt: "2026-12-01T08:00:00Z",
-          contents: { empty: false, deletingProjectIds: [] },
-          projectIds: ["mate"],
           environments: [],
           changes: [row],
         },

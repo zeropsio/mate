@@ -876,23 +876,46 @@ export const HqNavigationUngroupedMate = Schema.Struct({
 });
 export type HqNavigationUngroupedMate = typeof HqNavigationUngroupedMate.Type;
 
-export const HqNavigationApp = Schema.Struct({
-  problems: Schema.optionalKey(Schema.Array(HqProblem)),
+/**
+ * An application's structure as navigation's `structure:<appId>` carries it (spec/live.md), apart
+ * from its `app:<appId>`: the application fields structure owns, read from one snapshot per
+ * organisation version, served with its `app:<appId>` and withdrawn `no-access` with it.
+ */
+export const HqNavigationStructure = Schema.Struct({
   id: Schema.String,
-  name: Schema.String,
   /** When HQ created it, UTC at millisecond precision: the menu's order of applications. */
   createdAt: Schema.String,
   contents: Schema.Struct({
     empty: Schema.Boolean,
     deletingProjectIds: Schema.Array(Schema.String),
   }),
-  environments: HqNavigationEnvironments,
-  changes: HqNavigationChanges,
-  releaseOffer: HqNavigationRelease,
   projectIds: Schema.Array(Schema.String),
   births: Schema.Array(Schema.Unknown),
   /** Its Mates, once each, oldest first: every Mate HQ places in it and every Mate being made. */
   mates: Schema.Array(HqNavigationAppMate),
+  /**
+   * Who merges its changes, present only where it limits that (`HqMergers`): the organization's
+   * Owner and Admins, and the people it names. Absent, or null: whoever may push merges.
+   */
+  mergers: Schema.optionalKey(Schema.NullOr(HqMergers)),
+  /**
+   * The hostname of its front door, the service people open, as `front-door.yaml` on its recipe's
+   * `main` names it (mate-hq `spec/structure.md`). Absent: it names none.
+   */
+  frontDoor: Schema.optionalKey(Schema.String),
+  ...HqApplicationModes.fields,
+  /** Its stages and productions the person's token does not reach; absent: none. */
+  hiddenEnvironments: Schema.optionalKey(Schema.Array(HqHiddenEnvironment)),
+});
+export type HqNavigationStructure = typeof HqNavigationStructure.Type;
+
+export const HqNavigationApp = Schema.Struct({
+  problems: Schema.optionalKey(Schema.Array(HqProblem)),
+  id: Schema.String,
+  name: Schema.String,
+  environments: HqNavigationEnvironments,
+  changes: HqNavigationChanges,
+  releaseOffer: HqNavigationRelease,
   /**
    * Where the application's automated Mates take tasks from (`HqIntake`), and how many wait for
    * one of them to be free; null: nowhere.
@@ -907,11 +930,6 @@ export const HqNavigationApp = Schema.Struct({
   /** The reader's asks by Work key, each naming its work (`HqNavigationAsk`). */
   asks: Schema.optionalKey(HqNavigationAsks),
   /**
-   * Who merges its changes, present only where it limits that (`HqMergers`): the organization's
-   * Owner and Admins, and the people it names. Absent, or null: whoever may push merges.
-   */
-  mergers: Schema.optionalKey(Schema.NullOr(HqMergers)),
-  /**
    * Whether this reader may start Put it live, by the verdict its start is decided by: a closed
    * one's `reason` is the sentence a person reads (who can put it live, or that nothing is merged
    * yet) and its `code` the verdict's reason (`not_app_merger`, `nothing_merged`, …). Sent only
@@ -919,18 +937,10 @@ export const HqNavigationApp = Schema.Struct({
    */
   putLive: Schema.optionalKey(HqDecision),
   /**
-   * The hostname of its front door, the service people open, as `front-door.yaml` on its recipe's
-   * `main` names it (mate-hq `spec/structure.md`). Absent: it names none.
-   */
-  frontDoor: Schema.optionalKey(Schema.String),
-  ...HqApplicationModes.fields,
-  /**
    * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not
    * known, never planned.
    */
   rollouts: Schema.optionalKey(Schema.Array(HqNavigationRollout)),
-  /** Its stages and productions the person's token does not reach; absent: none. */
-  hiddenEnvironments: Schema.optionalKey(Schema.Array(HqHiddenEnvironment)),
 });
 export type HqNavigationApp = typeof HqNavigationApp.Type;
 export const HqNavigationProject = Schema.Struct({

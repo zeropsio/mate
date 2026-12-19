@@ -411,7 +411,7 @@ function hqSays(store: AccountStore, apps: readonly App[]) {
   seedHqNavigation(store, ORG, { structure: { apps, ungrouped: [] } });
 }
 
-// witness: packages/client-runtime/src/data/operations/hqWrites.ts | if (app?.operation?.id === intent.id) return [intent.id]; → if (app?.operation?.id === intent.id) return [intent.appId];
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts | if (structureOf(read, intent.appId)?.operation?.id === intent.id) return [intent.id]; → if (structureOf(read, intent.appId)?.operation?.id === intent.id) return [intent.appId];
 it.effect(
   "OP60: A same-name application rename with a lost answer adopts only its own new operation; breaks: a retry already accepted by HQ remains uncertain because the name was already current",
   () =>
@@ -643,7 +643,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/hqWrites.ts | (read, { appId, start }) => appOf(read, appId)?.operation?.id === start.id, → (read, { appId }) => appOf(read, appId)?.operation !== undefined,
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts | (read, { appId, start }) => structureOf(read, appId)?.operation?.id === start.id, → (read, { appId }) => structureOf(read, appId)?.operation !== undefined,
 it.effect(
   "OP59: After a lost answer an environment start is adopted only when HQ's navigation shows the application's operation under the id its press fixed, never another operation running there",
   () =>

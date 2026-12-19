@@ -23,6 +23,7 @@ import {
   type EngineRecords,
 } from "@t3tools/client-runtime/data/fixtures";
 import { engineFixtureTimeline, type EvidenceFixture, type FlowEvidence } from "./mount";
+import { navigationApps } from "./navigation-apps.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 type NoticeProps = ComponentProps<typeof MateMessageRow>;
@@ -214,6 +215,7 @@ function baseline(scope: Baseline["scope"], rows: Baseline["rows"]): Baseline {
 
 const names = [
   baseline(`hq:${orgId}:hq-apps`, []),
+  baseline(`hq:${orgId}:hq-structures`, []),
   baseline(`hq:${orgId}:hq-placements`, [
     {
       family: "placement",
@@ -334,12 +336,10 @@ export function noticeWithChange(
   if (ending !== undefined) entries.push(lifecycleEntry(ending));
   return timelineFixture(entries, [
     // The menu's list names the change for a notice that reads no detail of it.
-    baseline(`hq:${orgId}:hq-apps`, [
-      {
-        family: "hqApp",
-        id: appId,
-        revision: hqRevision,
-        value: {
+    ...navigationApps(
+      orgId,
+      [
+        {
           id: appId,
           name: "Web",
           projectIds: ["wren"],
@@ -350,8 +350,9 @@ export function noticeWithChange(
             },
           ],
         },
-      },
-    ]),
+      ],
+      hqRevision,
+    ),
     baseline(`hq:${orgId}:hq-app-detail:${appId}`, [
       {
         family: "hqAppDetail",

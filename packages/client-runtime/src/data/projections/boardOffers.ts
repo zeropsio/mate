@@ -25,7 +25,7 @@ import {
   type TaskWords,
 } from "@t3tools/shared/zeropsPermissions";
 
-import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
+import { hqAppsScope, knownStructure, placementsScope } from "../families/hqNavigation.ts";
 import { settingId } from "../families/hqTaskSources.ts";
 import type { Projection } from "../store.ts";
 import { mateTakers } from "./mate/index.ts";
@@ -85,8 +85,11 @@ export const boardOffers: Projection<
     const app = read.fact("hqApp", appId);
     if (app.kind !== "known" || !read.members(hqAppsScope(orgId)).ids.includes(appId))
       return undefined;
+    // Its offers wait for its `structure:<appId>`: the projects it holds decide them.
+    const structure = knownStructure(read, appId);
+    if (structure === undefined) return undefined;
     const projectIds =
-      app.value.projectIds ??
+      structure.projectIds ??
       read.members(placementsScope(orgId)).ids.filter((projectId) => {
         const placement = read.fact("placement", projectId);
         return placement.kind === "known" && placement.value.appId === appId;

@@ -2,7 +2,7 @@
 import { processStatusOf } from "../zerops/platformStatus.ts";
 import { expect, it } from "vite-plus/test";
 import { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
-import { HqNavigationApp, HqNavigationChange } from "@t3tools/shared/hqStream";
+import { HqNavigationChange, HqNavigationStructure } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import {
   liveProjects,
@@ -15,7 +15,7 @@ import { gitRemote } from "./__fixtures__/hqWire.ts";
 import { recordedValue } from "./__fixtures__/recorded.ts";
 import { detailScopeOf, zeropsNavigation } from "./demand.ts";
 import { hqAppDetailFamily } from "./families/hqAppDetail.ts";
-import { hqAppFamily } from "./families/hqNavigation.ts";
+import { hqAppFamily, hqStructureFamily } from "./families/hqNavigation.ts";
 import { hqMateFamily, mateSummaryKeyOf } from "./families/hqMate.ts";
 import { mateAttentionFamily } from "./families/mateAttention.ts";
 import { mateHealthFamily } from "./families/mateHealth.ts";
@@ -203,19 +203,15 @@ it("ST14: An adopted birth keeps its identity, so its existing project is protec
     state: "running",
     offers: ["delete"],
   };
-  const app = Schema.decodeUnknownSync(HqNavigationApp)({
+  const structure = Schema.decodeUnknownSync(HqNavigationStructure)({
     id: "shop",
-    name: "Shop",
     createdAt: "2026-10-06T09:00:00Z",
     contents: { empty: false, deletingProjectIds: [] },
-    environments: [],
-    changes: [],
-    releaseOffer: null,
     projectIds: ["ada"],
     births: [adopted],
     mates: [],
   });
-  expect(hqAppFamily.hq!.decode(app, "app:shop")?.births).toEqual([adopted]);
+  expect(hqStructureFamily.hq!.decode(structure, "structure:shop")?.births).toEqual([adopted]);
 });
 
 // witness: packages/client-runtime/src/data/families/project.ts | from === "push" && userRoles !== undefined → from === "push" && userRoles !== undefined && userRoles.length > 0

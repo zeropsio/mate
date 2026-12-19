@@ -19,7 +19,12 @@
  * @module data/placedRows
  */
 import type { DetailDemand } from "./demand.ts";
-import { hqAppsScope, hqBirthsScope, placementsScope } from "./families/hqNavigation.ts";
+import {
+  hqAppsScope,
+  hqBirthsScope,
+  hqStructuresScope,
+  placementsScope,
+} from "./families/hqNavigation.ts";
 import { projectsScope } from "./families/project.ts";
 import { platformMembership } from "./projections/platformCapabilities.ts";
 import { organizationProjects, ownRowWanted } from "./projections/projects.ts";
@@ -36,11 +41,15 @@ function namedProjects(read: ProjectionReads, orgId: string): ReadonlyArray<stri
     const birth = read.fact("hqBirth", id);
     if (birth.kind === "known" && birth.value.projectId != null) named.add(birth.value.projectId);
   }
+  for (const id of read.members(hqStructuresScope(orgId)).ids) {
+    const structure = read.fact("hqStructure", id);
+    if (structure.kind !== "known") continue;
+    for (const birth of structure.value.births ?? [])
+      if (birth.projectId != null) named.add(birth.projectId);
+  }
   for (const id of read.members(hqAppsScope(orgId)).ids) {
     const app = read.fact("hqApp", id);
     if (app.kind !== "known") continue;
-    for (const birth of app.value.births ?? [])
-      if (birth.projectId != null) named.add(birth.projectId);
     for (const environment of app.value.environments ?? [])
       if (environment.target.kind === "zerops") named.add(environment.target.projectId);
   }

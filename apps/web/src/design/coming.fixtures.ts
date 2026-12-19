@@ -2,6 +2,7 @@ import { ZeropsUserId } from "@t3tools/contracts";
 
 import { QUINN_STOPPED_APP } from "./comingMenuFixtures";
 import type { EvidenceFixture } from "./mount";
+import { navigationApps } from "./navigation-apps.fixtures";
 
 const orgId = "coming-fixture";
 const [birth] = QUINN_STOPPED_APP.births;
@@ -22,23 +23,11 @@ export const stopped: EvidenceFixture<{ readonly birthId: string }> = {
     },
     account: {
       orgId,
-      commits: [
-        {
-          kind: "baseline-commit",
-          scope: `hq:${orgId}:hq-apps`,
-          generation: 0,
-          via: "hq-stream",
-          members: [QUINN_STOPPED_APP.id],
-          rows: [
-            {
-              family: "hqApp",
-              id: QUINN_STOPPED_APP.id,
-              value: QUINN_STOPPED_APP,
-              revision: { kind: "hq", incarnation: "fixture", revision: 1 },
-            },
-          ],
-        },
-      ],
+      commits: navigationApps(orgId, [QUINN_STOPPED_APP], {
+        kind: "hq",
+        incarnation: "fixture",
+        revision: 1,
+      }),
     },
   },
 };

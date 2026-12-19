@@ -4,6 +4,8 @@ import { expect, it } from "vite-plus/test";
 import {
   hqAppFamily,
   hqAppsScope,
+  hqStructureFamily,
+  hqStructuresScope,
   hqOrganizationScope,
   hqStatusScope,
   mateInventoryFamily,
@@ -31,6 +33,7 @@ const NAV: ReadonlyArray<ScopeKey> = [
   hqOrganizationScope(ORG),
   hqStatusScope(ORG),
   hqAppsScope(ORG),
+  hqStructuresScope(ORG),
   placementsScope(ORG),
   scopeOf(mateInventoryFamily, ORG),
 ];
@@ -76,15 +79,17 @@ const rows: ReadonlyArray<Row> = [
     family: "hqApp",
     id: "shop",
     revision,
+    value: { id: "shop", name: "Shop", environments: [], changes: [CHANGE], releaseOffer: null },
+  },
+  {
+    family: "hqStructure",
+    id: "shop",
+    revision,
     value: {
       id: "shop",
-      name: "Shop",
       contents: { empty: false, deletingProjectIds: [] },
       projectIds: ["ada", "stage"],
       births: [],
-      environments: [],
-      changes: [CHANGE],
-      releaseOffer: null,
     },
   },
   {
@@ -151,33 +156,43 @@ const demanded = apply(emptyAccount, [
   ]),
 ]);
 
-const read = apply(demanded, [
-  stream(linkKeys.hq(ORG), { kind: "handshake" }),
-  stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
-  { kind: "delivery", via: "hq-stream", scopes: generations, reset: true, rows, removals: [] },
-  { kind: "hq-ready", scopes: generations },
-  ...NAV.map((scope) => stream(scope, { kind: "baseline-committed" })),
-  // The organization's member list names HQ's user ids (`GET /client/{id}/user/list`).
-  stream(membersScope(ORG), { kind: "demand", demanded: true }),
-  stream(membersScope(ORG), { kind: "attempt" }),
-  stream(membersScope(ORG), { kind: "handshake" }),
-  { kind: "baseline-begin", scope: membersScope(ORG), generation: 1 },
-  {
-    kind: "baseline-commit",
-    scope: membersScope(ORG),
-    generation: 1,
-    via: "zerops-read",
-    members: [ORG],
-    rows: [
-      {
-        family: "organizationMembers",
-        id: ORG,
-        value: [{ id: "cu1", userId: "u1", user: { id: "u1", fullName: "Jan" } }],
-        revision: { kind: "zerops", version: null },
-      },
-    ],
-  },
-]);
+/** Navigation read whole, these records its first delivery. */
+const readOf = (delivered: ReadonlyArray<Row>) =>
+  apply(demanded, [
+    stream(linkKeys.hq(ORG), { kind: "handshake" }),
+    stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
+    {
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: generations,
+      reset: true,
+      rows: delivered,
+      removals: [],
+    },
+    { kind: "hq-ready", scopes: generations },
+    ...NAV.map((scope) => stream(scope, { kind: "baseline-committed" })),
+    // The organization's member list names HQ's user ids (`GET /client/{id}/user/list`).
+    stream(membersScope(ORG), { kind: "demand", demanded: true }),
+    stream(membersScope(ORG), { kind: "attempt" }),
+    stream(membersScope(ORG), { kind: "handshake" }),
+    { kind: "baseline-begin", scope: membersScope(ORG), generation: 1 },
+    {
+      kind: "baseline-commit",
+      scope: membersScope(ORG),
+      generation: 1,
+      via: "zerops-read",
+      members: [ORG],
+      rows: [
+        {
+          family: "organizationMembers",
+          id: ORG,
+          value: [{ id: "cu1", userId: "u1", user: { id: "u1", fullName: "Jan" } }],
+          revision: { kind: "zerops", version: null },
+        },
+      ],
+    },
+  ]);
+const read = readOf(rows);
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
 
@@ -398,21 +413,17 @@ it("PJ200: A Mate's `mate:` record whose work inventory alone moved leaves its o
 
 /** The shop limiting who merges to `people`, read by a Basic user whose Zerops user id is `user`. */
 const shop = (people: ReadonlyArray<string> | undefined) => {
-  const app = hqAppFamily.hq!.decode(
+  const structure = hqStructureFamily.hq!.decode(
     {
       id: "shop",
-      name: "Shop",
       contents: { empty: false, deletingProjectIds: [] },
-      environments: [],
-      changes: [],
-      releaseOffer: null,
       projectIds: ["ada", "stage"],
       births: [],
       ...(people === undefined
         ? {}
         : { mergers: { people, setBy: "owner", setAt: "2026-11-12T09:00:00.000Z" } }),
     },
-    "app:shop",
+    "structure:shop",
   )!;
   return navigation(
     apply(read, [
@@ -423,14 +434,21 @@ const shop = (people: ReadonlyArray<string> | undefined) => {
         via: "hq-stream",
         scopes: generations,
         reset: false,
-        rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
+        rows: [
+          {
+            family: "hqStructure",
+            id: "shop",
+            value: structure,
+            revision: { ...revision, revision: 2 },
+          },
+        ],
         removals: [],
       },
     ]),
   ).structure?.apps[0];
 };
 
-// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | ...(app.mergers == null ? {} : { mergers: app.mergers }), →
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | ...(structure.mergers == null ? {} : { mergers: structure.mergers }), →
 it("PJ10: The people a project names reach its surfaces as HQ's navigation holds them", () => {
   expect(shop(["ada-k", "sam-r"])?.mergers?.people).toEqual(["ada-k", "sam-r"]);
   expect(shop(undefined)?.mergers).toBeUndefined();
@@ -503,18 +521,14 @@ it("PJ110: A held project HQ names no name for is named from the person's own Ze
         reset: false,
         rows: [
           {
-            family: "hqApp",
+            family: "hqStructure",
             id: "shop",
             revision: { ...revision, revision: 2 },
             value: {
               id: "shop",
-              name: "Shop",
               contents: { empty: false, deletingProjectIds: ["stage", "gone"] },
               projectIds: ["ada", "stage", "prod"],
               births: [],
-              environments: [],
-              changes: [],
-              releaseOffer: null,
             },
           },
           unnamed("stage", "shop", "stage"),
@@ -543,18 +557,14 @@ it("PJ110: A held project HQ names no name for is named from the person's own Ze
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | !projects.some((row) => row.placement.mate != null && !offersSetUp(row.placement)); → projects.some((row) => row.placement.mate != null && !offersSetUp(row.placement));
 it("PJ138: While HQ offers Set up Mate on a project and no other Mate stands in its application, the application names Set up as standing in for Add a Mate with its add_mate permission unchanged, and with another Mate there it does not; breaks: Add makes a second project beside the one to set up, a working project loses its Add, or another birth of the application loses its Delete", () => {
   const application = (projects: ReadonlyArray<readonly [string, string, boolean]>) => {
-    const app = hqAppFamily.hq!.decode(
+    const structure = hqStructureFamily.hq!.decode(
       {
         id: "shop",
-        name: "Shop",
         contents: { empty: false, deletingProjectIds: [] },
-        environments: [],
-        changes: [],
-        releaseOffer: null,
         projectIds: projects.map(([id]) => id),
         births: [],
       },
-      "app:shop",
+      "structure:shop",
     )!;
     const next = { ...revision, revision: 2 };
     return navigation(
@@ -570,7 +580,7 @@ it("PJ138: While HQ offers Set up Mate on a project and no other Mate stands in 
           scopes: generations,
           reset: false,
           rows: [
-            { family: "hqApp", id: "shop", value: app, revision: next },
+            { family: "hqStructure", id: "shop", value: structure, revision: next },
             ...projects.map(([id, kind, offered]) => ({
               family: "placement" as const,
               id,
@@ -670,13 +680,9 @@ it("PJ171: An application whose navigation record carries no change list this bu
       {
         id,
         name: id,
-        createdAt: "2026-11-01T00:00:00.000Z",
-        contents: { empty: false, deletingProjectIds: [] },
         environments: [],
         changes,
         releaseOffer: null,
-        projectIds: [],
-        births: [],
       },
       `app:${id}`,
     )!,
@@ -703,12 +709,9 @@ it("PJ171: An application whose navigation record carries no change list this bu
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     operation?.kind === "put_live" && →     operation?.kind === "environment" &&
 it("PJ370: A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped", () => {
   const putLive = (extra: Record<string, unknown>) =>
-    hqAppFamily.hq!.decode(
+    hqStructureFamily.hq!.decode(
       {
         id: "shop",
-        name: "Shop",
-        asks: {},
-        environments: [],
         operation: {
           id: "op",
           kind: "put_live",
@@ -719,7 +722,7 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
           ...extra,
         },
       },
-      "app:shop",
+      "structure:shop",
     )!;
   const of = (value: NonNullable<ReturnType<typeof putLive>>) =>
     projectRelease.derive(
@@ -731,7 +734,9 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
             via: "hq-stream",
             scopes: generations,
             reset: false,
-            rows: [{ family: "hqApp", id: "shop", value, revision: { ...revision, revision: 2 } }],
+            rows: [
+              { family: "hqStructure", id: "shop", value, revision: { ...revision, revision: 2 } },
+            ],
             removals: [],
           },
         ]),
@@ -804,4 +809,19 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
     code: "not_app_merger",
   };
   expect(waitsWith(1, refused)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | structure === undefined → false
+it("PJ-STRUCTURE-AWAITED: An application's offer record waits for its `structure:` record: an application HQ lists whose structure is not read yet offers and refuses nothing, and it is decided once that is read; breaks: Git says a person has no access to a project whose structure is still on its way", () => {
+  const offersOf = (delivered: ReadonlyArray<Row>) =>
+    navigation(
+      apply(readOf(delivered), [
+        ...liveProjects(ORG, [{ id: "ada" }, { id: "stage" }]),
+        ...membershipInputs("ADMIN"),
+      ]),
+    ).structure?.apps.find(({ id }) => id === "shop");
+  const awaiting = offersOf(rows.filter(({ family }) => family !== "hqStructure"));
+  expect(awaiting?.id).toBe("shop");
+  expect(awaiting?.can).toBeUndefined();
+  expect(offersOf(rows)?.can?.read_change).toEqual({ allow: true });
 });

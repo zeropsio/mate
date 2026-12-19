@@ -9,6 +9,7 @@ import type { HqWork } from "@t3tools/shared/hqWork";
 import { changeWorkKey } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { navigationApps, type NavigationApp } from "./navigation-apps.fixtures";
 
 interface ProjectPageProps {
   readonly groupId: string;
@@ -17,10 +18,7 @@ interface ProjectPageProps {
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
 type Row = Baseline["rows"][number];
-type App = Extract<Row, { family: "hqApp" }>["value"] & {
-  readonly id: string;
-  readonly name: string;
-};
+type App = NavigationApp & { readonly name: string };
 type Placement = Extract<Row, { family: "placement" }>["value"] & { readonly projectId: string };
 type MatePlacement = Placement & { readonly mate: NonNullable<Placement["mate"]> };
 type Project = Extract<Row, { family: "project" }>["value"];
@@ -278,17 +276,13 @@ export function projectEvidence({
         ...(apps === undefined
           ? []
           : [
-              projectFixtureBaseline(
-                `hq:${orgId}:hq-apps`,
+              ...navigationApps(
+                orgId,
                 apps.map((value) => ({
-                  family: "hqApp",
-                  id: value.id,
-                  value: {
-                    ...value,
-                    mates: value.mates ?? matesListed(value.id, value.births ?? [], placements),
-                  },
-                  revision: hqVersion,
+                  ...value,
+                  mates: value.mates ?? matesListed(value.id, value.births ?? [], placements),
                 })),
+                hqVersion,
               ),
               projectFixtureBaseline(
                 `hq:${orgId}:hq-placements`,

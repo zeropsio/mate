@@ -149,12 +149,10 @@ function platformOf(
 function placedStops(read: ProjectionReads, orgId: string, appId: string) {
   const app = read.fact("hqApp", appId);
   if (app.kind !== "known") return [];
-  return placedInApplication(read, orgId, appId, app.value).flatMap(
-    ({ projectId, placement, kind }) => {
-      const tier = STOP_TIER[kind];
-      return tier === undefined ? [] : [{ projectId, tier, hqName: placement.name }];
-    },
-  );
+  return placedInApplication(read, orgId, appId).flatMap(({ projectId, placement, kind }) => {
+    const tier = STOP_TIER[kind];
+    return tier === undefined ? [] : [{ projectId, tier, hqName: placement.name }];
+  });
 }
 
 /** Each stop the application's flow draws: HQ's environments, then projects placed alone. */

@@ -8,7 +8,11 @@
 import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 
 import { environmentOffersOf } from "../../../zerops/addEnvironment.ts";
-import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
+import {
+  knownStructure,
+  placementsScope,
+  type PlacementValue,
+} from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { applicationCan, applicationPlacements } from "../hqNavigation.ts";
@@ -85,8 +89,9 @@ export const offersOfProject = {
           return placement.kind === "known" ? [[id, placement.value] as const] : [];
         }),
       );
-      const projects = applicationPlacements(appId, app.value, placements);
-      can = applicationCan(facts, applicationFacts(app.value, projects));
+      const structure = knownStructure(read, appId);
+      const projects = applicationPlacements(appId, structure, placements);
+      can = applicationCan(facts, structure, applicationFacts(app.value, structure, projects));
     }
     const release = read.derived(releaseOfProject, { orgId, appId });
     return {

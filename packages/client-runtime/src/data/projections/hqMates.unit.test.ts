@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
-import { hqAppFamily, matePartsFamily } from "../families/hqNavigation.ts";
+import { hqStructureFamily, matePartsFamily } from "../families/hqNavigation.ts";
 import { makeAccountStore } from "../store.ts";
 import { hqMateLinkRefusal, hqMateRefusal } from "./hqMates.ts";
 
@@ -69,11 +69,16 @@ it("PJ41: A generic refusal or a transient error from HQ does not claim who owns
   }
 });
 
-/** The births HQ's recorded navigation shows on its application, read as the web reads them. */
+/**
+ * The births HQ's recorded navigation shows on its application, read as the web reads them. The
+ * recording is older than `structure:<appId>` and holds them on `app:<appId>`, the same fields.
+ */
 const recordedBirths = () =>
   recorded("scope-values", "mate-hq/navigation.birth.link-refused")
     .values.filter((v) => v.key.startsWith("app:"))
-    .flatMap((v) => hqAppFamily.hq!.decode(v.value, v.key.slice("app:".length))?.births ?? []);
+    .flatMap(
+      (v) => hqStructureFamily.hq!.decode(v.value, v.key.slice("app:".length))?.births ?? [],
+    );
 
 // witness: packages/client-runtime/src/data/projections/hqMates.ts | if (birth.projectId === projectId) births.push(birth); → births.push(birth);
 it("PJ154: A new Mate's refused link is what HQ put on its own project's open birth, and nothing where its birth carries none or only another project's does; breaks: a refused Mate's page waits as coming forever, or a Mate that is coming reads another Mate's refusal", () => {

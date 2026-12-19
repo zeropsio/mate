@@ -11,7 +11,7 @@ import { organizationOffers, type ApplicationFacts } from "@t3tools/shared/zerop
 import { operateMatePermission, type PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 
 import { viewerProjectGrant } from "../../zerops/mateAccess.ts";
-import type { HqAppValue } from "../families/hqNavigation.ts";
+import type { HqAppValue, HqStructureValue } from "../families/hqNavigation.ts";
 import { detailScopeOf } from "../demand.ts";
 import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -138,7 +138,8 @@ export function decided<T>(
  * who merges its changes where it limits that.
  */
 export function applicationFacts(
-  app: Pick<HqAppValue, "environments" | "mergers" | "putLive">,
+  app: Pick<HqAppValue, "environments" | "putLive">,
+  structure: Pick<HqStructureValue, "mergers"> | undefined,
   placements: ReadonlyArray<{ readonly projectId: string; readonly kind: string }>,
 ): ApplicationFacts {
   // An outside production is released to by nothing HQ runs: no offer reads it.
@@ -148,7 +149,7 @@ export function applicationFacts(
   return {
     projectIds: placements.map((row) => row.projectId),
     placements,
-    ...(app.mergers == null ? {} : { mergers: app.mergers }),
+    ...(structure?.mergers == null ? {} : { mergers: structure.mergers }),
     ...(app.putLive === undefined ? {} : { putLive: app.putLive }),
     production:
       production === undefined

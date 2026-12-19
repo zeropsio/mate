@@ -13,11 +13,15 @@ import { useCallback } from "react";
 import { useHqStructure } from "./useHqOffers";
 import { usePersonNames } from "./useZeropsMateOwners";
 
-/** The change offers of an application already listed in the structure. */
+/**
+ * The change offers of an application already listed in the structure. Its `can` record not read
+ * yet (`undefined`: its structure or the person's Zerops facts awaited) leaves `read` unsaid; a
+ * record that omits the verb is a settled no, drawn without a reason.
+ */
 export function changeOffers(can: HqOffers | undefined) {
   const read = hqOffer(can, "read_change");
   return {
-    read: read.kind === "allowed",
+    read: can === undefined ? undefined : read.kind === "allowed",
     comment: hqOffer(can, "comment_change").kind === "allowed",
     merge: hqOffer(can, "merge_change").kind === "allowed",
     why: { read: read.kind === "refused" ? hqOfferWords(read) : undefined },

@@ -7,7 +7,7 @@
  * @module data/operations/hqWrites
  */
 import type { HqAutoUpdatePolicy } from "@t3tools/shared/mateAutoUpdatePolicy";
-import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import { hqStructuresScope, knownStructure, type HqAppValue } from "../families/hqNavigation.ts";
 import type {
   HqCreateBirth,
   HqEnvironmentStart,
@@ -186,7 +186,8 @@ const placementOf = (read: ProjectionReads, projectId: string) => {
   const placement = read.fact("placement", projectId);
   return placement.kind === "known" ? placement.value : undefined;
 };
-const birthsOf = (read: ProjectionReads, appId: string) => appOf(read, appId)?.births ?? [];
+const structureOf = knownStructure;
+const birthsOf = (read: ProjectionReads, appId: string) => structureOf(read, appId)?.births ?? [];
 
 /** A kind whose effect a fact of HQ's navigation shows, and whose answer is its end. */
 function shown<Kind extends keyof import("../model.ts").OperationIntents & string>(
@@ -200,15 +201,15 @@ function shown<Kind extends keyof import("../model.ts").OperationIntents & strin
 /** The birth whose operation is `id`, in whichever application of the organization holds it. */
 const operationBirth = (read: ProjectionReads, orgId: string, id: string) =>
   read
-    .members(hqAppsScope(orgId))
+    .members(hqStructuresScope(orgId))
     .ids.flatMap((appId) => birthsOf(read, appId))
     .find((birth) => birth.id === id);
 
 /** The operation `id` as HQ shows it on the application or on one of its environments. */
-const appOperation = (app: Pick<HqAppValue, "operation" | "environments">, id: string) =>
+const appOperation = (read: ProjectionReads, appId: string, id: string) =>
   [
-    app.operation,
-    ...(app.environments ?? []).map((environment) =>
+    structureOf(read, appId)?.operation,
+    ...(appOf(read, appId)?.environments ?? []).map((environment) =>
       "operation" in environment ? environment.operation : undefined,
     ),
   ].find((shown) => shown?.id === id);
@@ -247,7 +248,7 @@ const continueOperation = shown(
       const app = read.fact("hqApp", intent.appId);
       if (removedForViewer(app)) return true;
       if (app.kind !== "known") return false;
-      return appOperation(app.value, intent.id)?.continueBy === undefined;
+      return appOperation(read, intent.appId, intent.id)?.continueBy === undefined;
     }
     if (intent.projectId === undefined) {
       const deletion = read.fact("hqBirthDeletion", intent.id);
@@ -293,7 +294,7 @@ const endOperation = shown(
       const app = read.fact("hqApp", intent.appId);
       if (removedForViewer(app)) return true;
       if (app.kind !== "known") return false;
-      return endedOn(appOperation(app.value, intent.id), intent.id);
+      return endedOn(appOperation(read, intent.appId, intent.id), intent.id);
     }
     const placement = read.fact("placement", intent.projectId);
     if (removedForViewer(placement)) return true;
@@ -371,8 +372,7 @@ const startAppDeletion = shown(
   (read, intent) => {
     const app = read.fact("hqApp", intent.appId);
     if (removedForViewer(app)) return true;
-    const operation = app.kind === "known" ? app.value.operation : undefined;
-    return operation?.id === intent.id;
+    return structureOf(read, intent.appId)?.operation?.id === intent.id;
   },
 );
 
@@ -384,19 +384,19 @@ const startAppDeletion = shown(
 const startEnvironment = shown(
   "start-environment",
   (intent) => intent.appId,
-  (read, { appId, start }) => appOf(read, appId)?.operation?.id === start.id,
+  (read, { appId, start }) => structureOf(read, appId)?.operation?.id === start.id,
 );
 
 const startDeployKey = shown(
   "start-deploy-key",
   (intent) => intent.appId,
-  (read, intent) => appOf(read, intent.appId)?.operation?.id === intent.id,
+  (read, intent) => structureOf(read, intent.appId)?.operation?.id === intent.id,
 );
 
 const startPutLive = shown(
   "start-put-live",
   (intent) => intent.appId,
-  (read, intent) => appOf(read, intent.appId)?.operation?.id === intent.start.id,
+  (read, intent) => structureOf(read, intent.appId)?.operation?.id === intent.start.id,
 );
 
 /**
@@ -429,14 +429,15 @@ const startAppRename: OperationKind<"start-app-rename"> = {
   ...shownInFacts<IntentOf<"start-app-rename">>(
     (intent) => intent.appId,
     (read, intent) => {
-      const app = appOf(read, intent.appId);
-      return app?.operation?.id === intent.id || app?.name === intent.name;
+      return (
+        structureOf(read, intent.appId)?.operation?.id === intent.id ||
+        appOf(read, intent.appId)?.name === intent.name
+      );
     },
   ),
   effectHandles: (read, intent) => {
-    const app = appOf(read, intent.appId);
-    if (app?.operation?.id === intent.id) return [intent.id];
-    return app?.name === intent.name ? [intent.appId] : [];
+    if (structureOf(read, intent.appId)?.operation?.id === intent.id) return [intent.id];
+    return appOf(read, intent.appId)?.name === intent.name ? [intent.appId] : [];
   },
 };
 

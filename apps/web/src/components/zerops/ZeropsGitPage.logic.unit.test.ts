@@ -167,15 +167,15 @@ const notOffered: GitPageApp = {
   readReason: hqRefusalWords({ code: "forbidden", reason: "changes_not_seen" }),
 };
 
-// witness: apps/web/src/zerops/useChangeOffers.ts | read: read.kind === "allowed", → read: read.kind === "allowed" ? true : read.kind === "refused" ? false : undefined,
-it("MN240: Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles", () => {
+// witness: apps/web/src/zerops/useChangeOffers.ts | read: can === undefined ? undefined : read.kind === "allowed", → read: read.kind === "allowed",
+it("MN240: Git settles and leaves out a listed project whose offer record HQ decided without its change offer, and waits, never saying no access, while the record is not read yet, settling on the read's failure; breaks: Git says a person has no access to a project whose structure or Zerops facts are still in flight, or never settles", () => {
   const refusal = { code: "forbidden", reason: "changes_not_seen" } as const;
   const reason = hqRefusalWords(refusal);
   const offers = [
     { can: { read_change: { allow: true } }, read: true, reason: undefined },
     { can: { read_change: { allow: false, reason: refusal.reason } }, read: false, reason },
     { can: {}, read: false, reason: undefined },
-    { can: undefined, read: false, reason: undefined },
+    { can: undefined, read: undefined, reason: undefined },
   ] as const;
   for (const answer of offers) {
     const { read, why } = changeOffers(answer.can);
@@ -196,6 +196,28 @@ it("MN240: Git settles and leaves out a listed project whose change offer is uns
     kind: "refused",
     reason,
   });
+
+  // Its record not read yet: the page waits, and says no refusal.
+  const awaiting: GitPageApp = {
+    ...pending,
+    appId: "awaiting",
+    read: changeOffers(undefined).read,
+  };
+  const waits = gitPageState({ appsKnown: true, apps: [awaiting], mateName: () => undefined });
+  expect(waits).toMatchObject({ kind: "unread", reading: true, failure: null });
+  expect(
+    gitPageState({ appsKnown: true, apps: [changed, awaiting], mateName: () => undefined }),
+  ).toMatchObject({ kind: "read", apps: [{ appId: changed.appId }], reading: true });
+  // The read it waits on failed: the page settles on that failure, still no refusal.
+  const unreadable = "Couldn't read your projects from Zerops.";
+  expect(
+    gitPageState({
+      appsKnown: true,
+      failure: unreadable,
+      apps: [awaiting],
+      mateName: () => undefined,
+    }),
+  ).toMatchObject({ kind: "unread", failure: unreadable });
 });
 
 const questions = [denied, forbidden].map(({ appId, name }) => ({ appId, appName: name }));

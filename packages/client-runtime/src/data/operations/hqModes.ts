@@ -27,8 +27,8 @@ const setNewWorkStart: OperationKind<"set-new-work-start"> = {
   executor: "hq",
   replayByRequestId: true,
   reflected: (read, intent) => {
-    const app = read.fact("hqApp", intent.appId);
-    return app.kind === "known" && app.value.newWorkStart?.value === intent.value;
+    const structure = read.fact("hqStructure", intent.appId);
+    return structure.kind === "known" && structure.value.newWorkStart?.value === intent.value;
   },
 };
 
@@ -37,8 +37,8 @@ const setDropDeletesBranch: OperationKind<"set-drop-deletes-branch"> = {
   executor: "hq",
   replayByRequestId: true,
   reflected: (read, intent) => {
-    const app = read.fact("hqApp", intent.appId);
-    return app.kind === "known" && app.value.dropDeletesBranch?.value === intent.value;
+    const structure = read.fact("hqStructure", intent.appId);
+    return structure.kind === "known" && structure.value.dropDeletesBranch?.value === intent.value;
   },
 };
 

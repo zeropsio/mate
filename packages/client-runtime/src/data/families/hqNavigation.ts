@@ -1,6 +1,6 @@
 /**
  * What HQ's one `navigation` scope holds of the organization, as fact families: the organization's
- * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), where HQ places each project and what
+ * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`) and each one's structure (`hqStructure`), where HQ places each project and what
  * it computed of the reader for it (`placement`), a Mate's work inventory (`mateInventory`: it moves
  * while the Mate works) and its other parts the reader may see (`mateParts`: who signs it in, what
  * runs for it), both on its `mate:<projectId>` apart from its placement, and its open births in
@@ -13,6 +13,7 @@
 import {
   HqNavigationApp,
   HqNavigationChange,
+  HqNavigationStructure,
   HqNavigationProject,
   HqNavigationStatus,
   HqPersonFacts as HqPersonFactsSchema,
@@ -40,6 +41,7 @@ import {
   type UnreadEnvironment,
 } from "../../zerops/hq/environments.ts";
 import type { ScopeKey } from "../model.ts";
+import type { ProjectionReads } from "../store.ts";
 import { keepUnreadParts, navigationRecord, readEach } from "./navigationRecord.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
@@ -94,6 +96,10 @@ const App = navigationRecord({
   ...HqNavigationApp.fields,
   environments: Schema.Array(Schema.Unknown),
   changes: Schema.Array(Schema.Unknown),
+});
+/** An application's structure (`structure:<appId>`), each field read on its own as the application's. */
+const Structure = navigationRecord({
+  ...HqNavigationStructure.fields,
   births: Schema.Array(NavigationBirth),
   /** The operation HQ runs on the application: its open one, or its newest that stopped. */
   operation: HqOperation,
@@ -125,6 +131,12 @@ export type HqAppValue = Omit<typeof App.Type, "environments" | "changes"> & {
   /** The environments HQ sent that this build cannot read; absent when none. */
   readonly unreadEnvironments?: ReadonlyArray<UnreadEnvironment>;
 };
+/**
+ * An application's structure as its `structure:<appId>` carries it: when HQ made it, what it holds,
+ * its projects, Mates and births, the operation running on it, who merges, its front door, its
+ * settings answers and the places the reader does not reach; each absent where HQ leaves it unsaid.
+ */
+export type HqStructureValue = typeof Structure.Type;
 export type PlacementValue = typeof Project.Type;
 /**
  * A Mate's work inventory as its `mate:<projectId>` carries it (`HqMateParts.inventoryWork`), held
@@ -151,6 +163,7 @@ declare module "../model.ts" {
     readonly hqOrganization: HqOrganizationValue;
     readonly hqStatus: HqStatusValue;
     readonly hqApp: HqAppValue;
+    readonly hqStructure: HqStructureValue;
     readonly placement: PlacementValue;
     readonly mateInventory: MateInventoryValue;
     readonly mateParts: MatePartsValue;
@@ -197,6 +210,7 @@ const decodeApp = (raw: unknown): Option.Option<HqAppValue> =>
       };
     },
   );
+const decodeStructure = Schema.decodeUnknownOption(Structure);
 const decodeProject = Schema.decodeUnknownOption(Project);
 const decodeInventory = Schema.decodeUnknownOption(Inventory);
 const decodeParts = Schema.decodeUnknownOption(Parts);
@@ -272,6 +286,17 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
   },
 };
 
+export const hqStructureFamily: FamilySpec<"hqStructure"> = {
+  family: "hqStructure",
+  authority: "hq",
+  scope: navigation("hq-structures"),
+  hq: {
+    scope: "navigation",
+    ...prefixed("structure"),
+    decode: (raw) => Option.getOrNull(decodeStructure(raw)),
+  },
+};
+
 export const placementFamily: FamilySpec<"placement"> = {
   family: "placement",
   authority: "hq",
@@ -328,10 +353,23 @@ export const hqBirthFamily: FamilySpec<"hqBirth"> = {
   },
 };
 
+/**
+ * An application's structure (`structure:<appId>`) once read; `undefined` while it is awaited
+ * (not read yet, withheld or withdrawn). Its readers draw `undefined` as awaited, never as an
+ * empty structure: offers wait for it (`applicationCan`, `boardOffers`), and operation
+ * predicates keep their receipts unresolved.
+ */
+export function knownStructure(read: ProjectionReads, appId: string): HqStructureValue | undefined {
+  const structure = read.fact("hqStructure", appId);
+  if (structure.kind !== "known") return undefined;
+  return structure.value;
+}
+
 export const hqOrganizationScope = (orgId: string): ScopeKey =>
   scopeOf(hqOrganizationFamily, orgId);
 export const hqStatusScope = (orgId: string): ScopeKey => scopeOf(hqStatusFamily, orgId);
 export const hqAppsScope = (orgId: string): ScopeKey => scopeOf(hqAppFamily, orgId);
+export const hqStructuresScope = (orgId: string): ScopeKey => scopeOf(hqStructureFamily, orgId);
 export const placementsScope = (orgId: string): ScopeKey => scopeOf(placementFamily, orgId);
 export const hqBirthsScope = (orgId: string): ScopeKey => scopeOf(hqBirthFamily, orgId);
 export const matePartsScope = (orgId: string): ScopeKey => scopeOf(matePartsFamily, orgId);

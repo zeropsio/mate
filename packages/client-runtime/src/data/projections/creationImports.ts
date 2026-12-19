@@ -1,5 +1,5 @@
 /** HQ's accepted setup identity: each birth's and each Mate's container import. */
-import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
+import { hqStructuresScope, placementsScope } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 
@@ -9,10 +9,10 @@ export const creationImports: Projection<string, Readonly<Record<string, string 
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
     const imports: Record<string, string | null> = {};
-    for (const id of read.members(hqAppsScope(orgId)).ids) {
-      const app = read.fact("hqApp", id);
-      if (app.kind !== "known") continue;
-      for (const birth of app.value.births ?? []) {
+    for (const id of read.members(hqStructuresScope(orgId)).ids) {
+      const structure = read.fact("hqStructure", id);
+      if (structure.kind !== "known") continue;
+      for (const birth of structure.value.births ?? []) {
         if (birth.projectId != null) imports[birth.projectId] = birth.importProcessId ?? null;
       }
     }
