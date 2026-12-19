@@ -28,6 +28,8 @@ interface RoutingInstallEvent extends ExtendableEvent {
 
 interface FetchEvent extends ExtendableEvent {
   readonly request: Request;
+  /** A navigation's request as navigation preload sent it, where the browser has it. */
+  readonly preloadResponse?: Promise<Response | undefined>;
   respondWith(response: Promise<Response>): void;
 }
 
@@ -68,12 +70,20 @@ worker.addEventListener("install", (event) => {
   event.waitUntil(Promise.all([routed, appShell.install()]).then(() => worker.skipWaiting()));
 });
 
+// A navigation's request leaves while the worker starts (`serveShell` answers with it).
 worker.addEventListener("activate", (event) => {
-  event.waitUntil(outcomeOf(appShell.activate()).then(() => worker.clients.claim()));
+  const preload = outcomeOf(worker.registration.navigationPreload?.enable() ?? Promise.resolve());
+  event.waitUntil(
+    Promise.all([preload, outcomeOf(appShell.activate())]).then(() => worker.clients.claim()),
+  );
 });
 
 worker.addEventListener("fetch", (event) => {
-  const answer = appShell.answer(event.request, (work) => event.waitUntil(work));
+  const answer = appShell.answer(
+    event.request,
+    (work) => event.waitUntil(work),
+    event.preloadResponse,
+  );
   if (answer !== undefined) event.respondWith(answer);
 });
 

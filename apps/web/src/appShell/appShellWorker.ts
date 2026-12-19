@@ -171,13 +171,19 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
 
   /**
    * The origin's page whenever it answers, so a load after a deploy runs the deploy; the kept page
-   * only when it cannot (offline, an error status). The answered page is kept behind it.
+   * only when it cannot (offline, an error status). The answered page is kept behind it. The
+   * browser's navigation preload is that same request, sent while the worker was starting (measured
+   * on production: the page took 550 ms through the worker against 120-440 ms for the origin).
    */
-  const serveShell = async (request: Request, keepAlive: KeepAlive) => {
+  const serveShell = async (
+    request: Request,
+    keepAlive: KeepAlive,
+    preloaded: Promise<Response | undefined> | undefined,
+  ) => {
     const shells = await host.caches.open(SHELL_CACHE);
     let response: Response;
     try {
-      response = await host.fetch(request);
+      response = (await preloaded) ?? (await host.fetch(request));
     } catch (error) {
       const kept = await shells.match(shellKey);
       if (kept !== undefined) return kept;
@@ -207,7 +213,11 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
      * The answer for a request, or `undefined` to leave it to the network. A failure anywhere in
      * the worker's own path answers with the request sent as it came.
      */
-    answer(request: Request, keepAlive: KeepAlive): Promise<Response> | undefined {
+    answer(
+      request: Request,
+      keepAlive: KeepAlive,
+      preloaded?: Promise<Response | undefined>,
+    ): Promise<Response> | undefined {
       const route = routeRequest({
         method: request.method,
         url: request.url,
@@ -218,7 +228,9 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
       });
       if (route === "pass") return undefined;
       const served =
-        route === "shell" ? serveShell(request, keepAlive) : serveAsset(request, keepAlive);
+        route === "shell"
+          ? serveShell(request, keepAlive, preloaded)
+          : serveAsset(request, keepAlive);
       return served.catch(() => host.fetch(request));
     },
     /**
