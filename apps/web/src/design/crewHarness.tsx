@@ -139,7 +139,8 @@ const STATE = params.get("state") ?? "idle";
 const TAB = CREW_TAB_STATES[STATE];
 const TAB_CREWS = TAB?.crews;
 /** The page's states the cards draw alone: Give it a task pressed, and the sheet of cases. */
-const TAB_VIEW = STATE === "give" || STATE === "states";
+const GIVE = STATE === "give" || STATE === "give-empty";
+const TAB_VIEW = GIVE || STATE === "states";
 /**
  * A crewmate per part (P47–P52): Lark's Parts crew, a builder pinned to each part of the plant
  * shop and nobody leading — `p47-parts` the crew with Lark's two free crews folded under it,
@@ -1743,7 +1744,8 @@ const DANA = { id: "dana", name: "Dana Novak", picture: null };
 
 /**
  * One crew's card as its host draws it, drawn alone: its line and its faces from the same logic,
- * every press a no-op; on `give`, Give it a task offers the Board's backlog.
+ * every press a no-op; on `give`, Give it a task offers the Board's backlog, on `give-empty` an
+ * empty Board and New task….
  */
 function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolean }) {
   const { snapshot } = crew;
@@ -1787,10 +1789,10 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
           busy: false,
           mateName: OPAL.name,
           give: {
-            tasks: give ? GIVE_TASKS : [],
+            tasks: give && STATE === "give" ? GIVE_TASKS : [],
             giving: false,
             onGive: noop,
-            onOpenBoard: noop,
+            onNewTask: noop,
             held: null,
           },
           work: atWork
@@ -1848,9 +1850,7 @@ function usePressOnce(selector: string | undefined) {
 
 /** The page of crews in the panel beside an empty conversation, as the board's crops frame it. */
 function TabPage() {
-  usePressOnce(
-    STATE === "give" ? '[data-crew-id="guestbook"] [data-crew-line="give"] button' : TAB?.press,
-  );
+  usePressOnce(GIVE ? '[data-crew-id="guestbook"] [data-crew-line="give"] button' : TAB?.press);
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />

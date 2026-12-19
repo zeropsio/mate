@@ -1298,6 +1298,7 @@ const STATES: ReadonlyArray<{
       "pictures",
       "pictures-too-long",
       "picture-refused",
+      "for-crew",
     ] as const
   ).map((state) => ({
     id: `new-task-${state}`,
@@ -1312,6 +1313,8 @@ const STATES: ReadonlyArray<{
       "pictures-too-long":
         "New task too long with its pictures: what each picture takes of the brief is said",
       "picture-refused": "New task whose second picture was not kept: said in place, nothing put",
+      "for-crew":
+        "New task from a crew's Give it a task: the same dialog, its press gives it to the crew",
     }[state],
     view: <NewTask state={state} />,
   })),
@@ -3284,7 +3287,8 @@ type NewTaskState =
   | "refused"
   | "pictures"
   | "pictures-too-long"
-  | "picture-refused";
+  | "picture-refused"
+  | "for-crew";
 const WITH_PICTURES: ReadonlySet<NewTaskState> = new Set([
   "pictures",
   "pictures-too-long",
@@ -3317,6 +3321,7 @@ function NewTask({ state }: { readonly state: NewTaskState }) {
       <Dialog onOpenChange={nothing} open>
         <NewBoardTaskView
           brief={brief}
+          givesTo={state === "for-crew" ? "Docs crew" : undefined}
           onBrief={setBrief}
           onCancel={nothing}
           onPut={nothing}

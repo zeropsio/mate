@@ -8,7 +8,8 @@
  * this crew's Up next, and holds the task as well. Where HQ refuses the take, or never answers it,
  * the crew lets the task go again: its Up next dropped, or the run it started stopped. Where the crew refuses the start,
  * the brief it had is written back, so it never names a task it was not given: the start cannot go
- * first, since the run's lead reads the brief as it starts.
+ * first, since the run's lead reads the brief as it starts. A task written for the crew is the
+ * Board's New task put for its Mate alone (`newTaskMate`), then given as any other.
  */
 import { crewHoldOf } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { BoardOffers } from "@t3tools/client-runtime/data";
@@ -67,6 +68,11 @@ export type CrewGiven =
 export interface CrewGive {
   /** The Board's tasks this Mate may take, in the Board's order. */
   readonly tasks: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  /**
+   * The Mate a New task written for the crew is put for, by project id; `null` where none may be
+   * put: the Board cannot be written, the reader may not put on it, or the Mate is not known.
+   */
+  readonly newTaskMate: string | null;
   /** Hands the task to the crew with `start`'s values. */
   readonly give: (
     taskId: string,
@@ -202,6 +208,8 @@ export function useCrewGive(
   );
   return {
     tasks: tasks.map((task) => ({ id: task.id, title: task.title })),
+    newTaskMate:
+      writes === null || offers?.put !== true || mateProjectId === undefined ? null : mateProjectId,
     give: (taskId, start) =>
       giveCrewTask(
         {

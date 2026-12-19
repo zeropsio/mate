@@ -1131,7 +1131,8 @@ export const CREW_WORDS = {
   giveOff: "Add a lead first",
   /** The Board has nothing untaken this crew could be given. */
   giveNone: "Nothing on the Board to give",
-  openBoard: "Open the Board",
+  /** Under Give it a task's tasks: the Board's New task, written for this crew and given it. */
+  newTask: "New task…",
   /** A standing crew's builders' copies are being made. */
   settingUp: "Setting up",
   /** The crew's name, edited in place. */

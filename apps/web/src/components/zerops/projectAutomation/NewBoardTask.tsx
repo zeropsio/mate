@@ -5,7 +5,10 @@
  * everyone who sees the application (`BoardOffers.put`). It is the composer's task as written put
  * from no conversation: the same check and write (`useManualTaskPut`), for any Mate, not urgent.
  *
- * The draft lives while the Board is drawn and nowhere else: each draft has its own id, the card
+ * A crew's *Give it a task* opens the same dialog written for the crew (`NewTaskFor`): its task is
+ * the crew's Mate's alone, its press says it goes to the crew, and the crew is given it once put.
+ *
+ * The draft lives while its press is drawn and nowhere else: each draft has its own id, the card
  * its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try again after
  * a lost answer is the same put and HQ makes one task. Its pictures wait in the composer's draft
  * store under that id (`useBriefPictures`), kept first at the put, each named in the brief where
@@ -20,14 +23,14 @@ import { BACKLOG_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
 import { DraftId } from "~/composerDraftId";
 import { picturesBlockReason } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
 import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
-import { ANY_MATE_NORMAL, manualTaskPut } from "~/zerops/composerTask";
+import { ANY_MATE_NORMAL, manualTaskPut, type ComposerTaskChoice } from "~/zerops/composerTask";
 import { useBoardOffers } from "~/zerops/useBoardTasks";
 import { useManualTaskPut } from "~/zerops/useComposerTask";
 
@@ -56,6 +59,9 @@ const draftPictures = (id: string): DraftId => DraftId.make(`board-task:${id}`);
 const dropPictures = (id: string) =>
   useComposerDraftStore.getState().clearComposerContent(draftPictures(id));
 
+/** A New task's press where it is written for a crew: it goes on the Board and to the crew. */
+const giveTo = (crewName: string) => `Give to ${crewName}`;
+
 /** Said to a screen reader once the Board holds the task a put made. */
 const PUT_SAID = "Put on the Board.";
 
@@ -67,29 +73,8 @@ const PUT_SAID = "Put on the Board.";
 export function NewBoardTask({ appId }: { readonly appId: string }) {
   const offers = useBoardOffers(appId);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Draft>(() => freshDraft());
   const [said, setSaid] = useState("");
-  const manual = useManualTaskPut(appId, draft.id);
-  const { put } = manual;
-  // A draft's pictures go with it — put, dropped, or the Board left: none waits in the store.
-  useEffect(() => () => dropPictures(draft.id), [draft.id]);
-  // Put, and the Board read after HQ's answer holds it: the dialog closes, a new draft waits.
-  if (put.kind === "done") {
-    setDraft(freshDraft());
-    setOpen(false);
-    setSaid(PUT_SAID);
-  }
   if (offers?.put === false) return null;
-  const putting = put.kind === "working";
-  // Esc or a press beside it: the draft waits for the next New task.
-  const close = () => {
-    if (!putting) setOpen(false);
-  };
-  const cancel = () => {
-    if (putting) return;
-    setDraft(freshDraft());
-    setOpen(false);
-  };
   return (
     <>
       <Button
@@ -106,47 +91,125 @@ export function NewBoardTask({ appId }: { readonly appId: string }) {
       <span aria-live="polite" className="sr-only">
         {said}
       </span>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) close();
+      <NewBoardTaskDialog
+        appId={appId}
+        onOpenChange={setOpen}
+        onPut={() => {
+          setSaid(PUT_SAID);
         }}
         open={open}
-      >
-        <NewBoardTaskView
-          brief={draft.brief}
-          onBrief={(brief) => {
-            setDraft((now) => ({ ...now, brief }));
-          }}
-          onCancel={cancel}
-          onPut={
-            manual.ready
-              ? () => {
-                  const images =
-                    useComposerDraftStore.getState().getComposerDraft(draftPictures(draft.id))
-                      ?.images ?? [];
-                  const checked = manual.check({
-                    title: draft.title,
-                    draft: draft.brief,
-                    pictures: images,
-                    choice: ANY_MATE_NORMAL,
-                  });
-                  if (checked.kind === "ready")
-                    void manual.send(
+      />
+    </>
+  );
+}
+
+/** Who a New task is written for, where it is not the Board at large: a crew, given it once put. */
+export interface NewTaskFor {
+  /** The crew's Mate, the only one that may take it, by project id. */
+  readonly mateProjectId: string;
+  /** The crew's name, as its press says where the task goes. */
+  readonly crewName: string;
+}
+
+/**
+ * The New task dialog over application `appId`, open while `open`. Its draft lives while this is
+ * drawn: Esc or a press beside it closes it and keeps the draft; Cancel drops it. Once the Board
+ * read after HQ's answer holds the task, it closes, a new draft waits, and `onPut` is told the
+ * task's id. Written `for` a crew, the task is its Mate's alone and its press says it goes to the
+ * crew; whoever opened it gives it.
+ */
+export function NewBoardTaskDialog({
+  appId,
+  open,
+  onOpenChange,
+  onPut,
+  for: forCrew,
+}: {
+  readonly appId: string;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  /** The task put and on the Board: its id, where HQ's answer named it. */
+  readonly onPut: (taskId: string | null) => void;
+  readonly for?: NewTaskFor | undefined;
+}) {
+  const [draft, setDraft] = useState<Draft>(() => freshDraft());
+  // HQ's answer names the task before the Board read holds it: its id, for whoever opened it.
+  const [putTask, setPutTask] = useState<{ readonly draft: string; readonly id: string } | null>(
+    null,
+  );
+  const manual = useManualTaskPut(appId, draft.id);
+  const { put } = manual;
+  // A draft's pictures go with it — put, dropped, or the dialog left: none waits in the store.
+  useEffect(() => () => dropPictures(draft.id), [draft.id]);
+  const putDone = useEffectEvent((draftId: string) => {
+    setDraft(freshDraft());
+    onOpenChange(false);
+    onPut(putTask?.draft === draftId ? putTask.id : null);
+  });
+  // Put, and the Board read after HQ's answer holds it: the dialog closes, a new draft waits.
+  useEffect(() => {
+    if (put.kind === "done") putDone(draft.id);
+  }, [draft.id, put.kind]);
+  const putting = put.kind === "working";
+  // Esc or a press beside it: the draft waits for the next New task.
+  const close = () => {
+    if (!putting) onOpenChange(false);
+  };
+  const cancel = () => {
+    if (putting) return;
+    setDraft(freshDraft());
+    onOpenChange(false);
+  };
+  const choice: ComposerTaskChoice =
+    forCrew === undefined ? ANY_MATE_NORMAL : { forMate: forCrew.mateProjectId, urgent: false };
+  return (
+    <Dialog
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+      open={open}
+    >
+      <NewBoardTaskView
+        brief={draft.brief}
+        givesTo={forCrew?.crewName}
+        onBrief={(brief) => {
+          setDraft((now) => ({ ...now, brief }));
+        }}
+        onCancel={cancel}
+        onPut={
+          manual.ready
+            ? () => {
+                const images =
+                  useComposerDraftStore.getState().getComposerDraft(draftPictures(draft.id))
+                    ?.images ?? [];
+                const checked = manual.check({
+                  title: draft.title,
+                  draft: draft.brief,
+                  pictures: images,
+                  choice,
+                });
+                if (checked.kind === "ready") {
+                  const sentFrom = draft.id;
+                  void manual
+                    .send(
                       checked.request,
                       images.map((image) => image.file),
-                    );
+                    )
+                    .then((task) => {
+                      if (task !== null) setPutTask({ draft: sentFrom, id: task.id });
+                    });
                 }
-              : undefined
-          }
-          pictures={draftPictures(draft.id)}
-          onTitle={(title) => {
-            setDraft((now) => ({ ...now, title }));
-          }}
-          put={put}
-          title={draft.title}
-        />
-      </Dialog>
-    </>
+              }
+            : undefined
+        }
+        pictures={draftPictures(draft.id)}
+        onTitle={(title) => {
+          setDraft((now) => ({ ...now, title }));
+        }}
+        put={put}
+        title={draft.title}
+      />
+    </Dialog>
   );
 }
 
@@ -157,12 +220,15 @@ export function NewBoardTask({ appId }: { readonly appId: string }) {
  */
 function StatusLine({
   put,
+  givesTo,
   over,
   pictures,
   refused,
   preparing,
 }: {
   readonly put: TaskWriteAction;
+  /** The crew it goes to once put, where it is written for one. */
+  readonly givesTo: string | undefined;
   readonly over: number;
   /** How many pictures the brief holds. */
   readonly pictures: number;
@@ -187,7 +253,12 @@ function StatusLine({
             {`${over.toLocaleString("en")} characters past the ${BOARD_BRIEF_MAX.toLocaleString("en")} a brief holds${pictures === 0 ? "." : `, each picture counted as ${String(BRIEF_PICTURE_CHARACTERS)}.`}`}
           </Text>
         );
-      return preparing ?? `It waits in ${BACKLOG_WORD} until someone takes it.`;
+      return (
+        preparing ??
+        (givesTo === undefined
+          ? `It waits in ${BACKLOG_WORD} until someone takes it.`
+          : `${givesTo} takes it once it's on the Board.`)
+      );
   }
 }
 
@@ -204,9 +275,12 @@ export function NewBoardTaskView({
   onBrief,
   onPut,
   pictures,
+  givesTo,
 }: {
   readonly title: string;
   readonly brief: string;
+  /** The crew it goes to once put (`NewTaskFor`): its press says so. */
+  readonly givesTo?: string | undefined;
   /** Where its pictures wait in the composer's draft store (`draftPictures`). */
   readonly pictures: DraftId;
   /** Where its put stands (`appTaskPut`). */
@@ -288,6 +362,7 @@ export function NewBoardTaskView({
             />
             <Text className="min-h-5 min-w-0 flex-1" render={<p />} truncate variant="description">
               <StatusLine
+                givesTo={givesTo}
                 over={over}
                 pictures={images.length}
                 preparing={preparing}
@@ -300,7 +375,7 @@ export function NewBoardTaskView({
             Cancel
           </Button>
           <Button disabled={!ready || putting} size="sm" type="submit" variant="primary">
-            {PUT_ON_BOARD}
+            {givesTo === undefined ? PUT_ON_BOARD : giveTo(givesTo)}
           </Button>
         </DialogFooter>
       </form>

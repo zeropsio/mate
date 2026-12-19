@@ -34,7 +34,7 @@ import {
   WORK_ENDED_WORD,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { CrewMemberKind } from "@t3tools/contracts";
-import { ChevronDownIcon, Trash2Icon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -76,8 +76,11 @@ export interface CrewCardPresses {
     readonly tasks: ReadonlyArray<CrewGiveTask>;
     readonly giving: boolean;
     readonly onGive: (taskId: string) => void;
-    /** The Mate's Board; `null` where its application is not known yet. */
-    readonly onOpenBoard: (() => void) | null;
+    /**
+     * The Board's New task, written for this crew and given it once put; `null` where none may be
+     * put (`CrewGive.newTaskMate`).
+     */
+    readonly onNewTask: (() => void) | null;
     /**
      * Why a start would be refused now, in the Mate's words (`snapshot.landing`), with the ask to
      * the Mate that clears it; `null` while a task may be given.
@@ -662,7 +665,8 @@ function Off({ tip, children }: { readonly tip: string; readonly children: React
 
 /**
  * *Give it a task* and its popover under it: what each task may use, then the Board's untaken
- * tasks as plain titles; picking one gives it.
+ * tasks as plain titles; picking one gives it. Under them *New task…* writes one in the Board's
+ * own dialog, given to the crew once it is on the Board.
  */
 function GivePress({ off, presses }: { readonly off: boolean; readonly presses: CrewCardPresses }) {
   const [open, setOpen] = useState(false);
@@ -709,16 +713,9 @@ function GivePress({ off, presses }: { readonly off: boolean; readonly presses: 
               </Text>
             )}
             {give.tasks.length === 0 ? (
-              <div className="flex flex-col items-start gap-1">
-                <Text className="px-2" variant="description">
-                  {CREW_WORDS.giveNone}
-                </Text>
-                {give.onOpenBoard === null ? null : (
-                  <Button onClick={give.onOpenBoard} size="sm" variant="ghost">
-                    {CREW_WORDS.openBoard}
-                  </Button>
-                )}
-              </div>
+              <Text className="px-2" variant="description">
+                {CREW_WORDS.giveNone}
+              </Text>
             ) : (
               <div className="flex flex-col">
                 {give.tasks.map((task) => (
@@ -737,6 +734,23 @@ function GivePress({ off, presses }: { readonly off: boolean; readonly presses: 
                     </span>
                   </Button>
                 ))}
+              </div>
+            )}
+            {/* A task not on the Board yet is written here, in the Board's own dialog. */}
+            {give.onNewTask === null ? null : (
+              <div className="flex">
+                <Button
+                  disabled={give.held !== null}
+                  onClick={() => {
+                    setOpen(false);
+                    give.onNewTask?.();
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <PlusIcon aria-hidden="true" />
+                  {CREW_WORDS.newTask}
+                </Button>
               </div>
             )}
           </div>

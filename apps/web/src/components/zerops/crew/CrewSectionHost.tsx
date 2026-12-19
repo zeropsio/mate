@@ -4,7 +4,7 @@
  * asks for one too), and the commands and confirmations behind every press, all at this crew.
  *
  * A standing crew's line follows `crewTabLine`: *Give it a task* hands it a Board task
- * (`useCrewGive`); while it works, its task and its meter; while its task waits for the Mate's other
+ * (`useCrewGive`), or one written there in the Board's New task dialog (`NewBoardTaskDialog`); while it works, its task and its meter; while its task waits for the Mate's other
  * crew, that task, Up next, and Put back (`useTaskPutBack`); while its copies are made, Setting up;
  * a copy that could not be made, *Ask <Mate> to fix it*; not at work, what waits on the reader opens
  * where it is answered (`crewSeatOpens`). Edited, its changes go in as they are
@@ -82,7 +82,7 @@ import {
 import { crewFromTemplate } from "@t3tools/shared/crewTemplates";
 import { useNavigate } from "@tanstack/react-router";
 import { LockIcon, PlusIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from "react";
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../../threadRoutes";
@@ -109,6 +109,7 @@ import { MateFace } from "../primitives";
 import { CREW_DEFAULT_LOGIN, crewmateSaveCommand } from "./CrewEditors.logic";
 import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN } from "./CrewRows.logic";
+import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
 import { CrewNoneCard, CrewSection, NeedPress } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 
@@ -542,6 +543,16 @@ export function CrewSectionHost({
     setGiving(false);
     if (!given.given) setFailure(crewGiveRefusalWords(given.why, mateName));
   };
+  // New task…: the Board's own dialog, written for this crew. The task it put is given once this
+  // host draws the Board read that holds it, so the Give reads it among the crew's tasks.
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [putToGive, setPutToGive] = useState<string | null>(null);
+  const givePut = useEffectEvent((taskId: string) => void giveTask(taskId));
+  useEffect(() => {
+    if (putToGive === null) return;
+    setPutToGive(null);
+    givePut(putToGive);
+  }, [putToGive]);
 
   // Put back on the task up next: the Board task goes back at HQ, whose word has the Mate's crew
   // let go of it; HQ's refusal is said on the line. It waits while the Board cannot be written yet.
@@ -745,10 +756,8 @@ export function CrewSectionHost({
             tasks: give.tasks,
             giving,
             onGive: (taskId) => void giveTask(taskId),
-            onOpenBoard:
-              appId === null
-                ? null
-                : () => void navigate({ to: "/group/$groupId/board", params: { groupId: appId } }),
+            onNewTask:
+              appId === null || give.newTaskMate === null ? null : () => setNewTaskOpen(true),
             // Where a start would land in an open Draft, the Mate's own refusal, before the press.
             held:
               landingRefusal == null
@@ -799,6 +808,17 @@ export function CrewSectionHost({
             : null,
         }}
       />
+      {appId === null || give.newTaskMate === null ? null : (
+        <NewBoardTaskDialog
+          appId={appId}
+          for={{ mateProjectId: give.newTaskMate, crewName: definition.name }}
+          onOpenChange={setNewTaskOpen}
+          onPut={(taskId) => {
+            if (taskId !== null) setPutToGive(taskId);
+          }}
+          open={newTaskOpen}
+        />
+      )}
     </div>
   );
 }
