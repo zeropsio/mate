@@ -30,7 +30,7 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { PersonAvatar, PersonAvatarStack } from "~/components/zerops/primitives/PersonAvatar";
-import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
+import { PageBody } from "~/components/ui/page";
 import { AddAccessPicker, type AccessPick } from "~/components/zerops/projects/ProjectAccessChips";
 import { cellKey, ProjectGrantCell } from "~/components/zerops/projects/ProjectAccessTable";
 import type { AccessRow, CellChoice } from "@t3tools/client-runtime/zerops/accessTable";
@@ -91,7 +91,7 @@ export function AccessView({
     );
 
   return (
-    <div className={PAGE_TAB_BODY} data-part="project-access">
+    <PageBody data-part="project-access">
       {access.requestFailure === undefined || requestActions === undefined ? null : (
         <Section title="Asks to read">
           <Failure
@@ -154,7 +154,7 @@ export function AccessView({
       ) : (
         grantDetails
       )}
-    </div>
+    </PageBody>
   );
 }
 

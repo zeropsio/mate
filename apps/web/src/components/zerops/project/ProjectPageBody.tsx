@@ -64,9 +64,10 @@ import { ProductionRow } from "../ProductionRow";
 import { MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { flowProjectIds } from "../projects/ProjectCards";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
-import { PAGE, PAGE_COLS, PAGE_GROUP, PAGE_MAIN, PAGE_SIDE, PAGE_WORDS } from "./pageLayout";
+import { PAGE_WORDS } from "./pageLayout";
+import { PageBody } from "~/components/ui/page";
 import { Text } from "~/components/ui/text";
-import { SectionHeader } from "~/components/ui/section";
+import { Section } from "~/components/ui/section";
 
 /** What the page reads beyond the overview's group: the project's environments and its release. */
 export interface ProjectPageFacts {
@@ -221,37 +222,34 @@ export function ProjectPageBody<T>({
   const hash = useRouterState({ select: (state) => state.location.hash });
   const [open, setOpen] = useState(() => ({ access: hash.startsWith("access-"), merging: false }));
   return (
-    <div className={PAGE} data-zerops-surface="project-page">
-      <div className={PAGE_COLS}>
-        <div className={PAGE_MAIN}>
-          {facts.readFailures}
-          {facts.accessAsks}
-          <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
-          <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
-          {mateLess ? general : null}
-          <ProjectMates
-            addMateHidden={addMateHidden}
-            addMateWhy={addMateWhy}
-            automated={automated}
-            entry={entry}
-            onAddAutomated={onAddAutomated}
-            onAddMate={onAddMate}
-            props={props}
-          />
-        </div>
-        <div className={PAGE_SIDE}>
-          <SetupCard>
-            {setup.rows({
-              access: () => {
-                setOpen((now) => ({ ...now, access: true }));
-              },
-              merging: () => {
-                setOpen((now) => ({ ...now, merging: true }));
-              },
-            })}
-          </SetupCard>
-        </div>
+    <PageBody data-zerops-surface="project-page">
+      {/* What needs the person, together: a read that failed, access asked, credit run out. */}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 empty:hidden">
+        {facts.readFailures}
+        {facts.accessAsks}
+        <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
       </div>
+      <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
+      {mateLess ? general : null}
+      <ProjectMates
+        addMateHidden={addMateHidden}
+        addMateWhy={addMateWhy}
+        automated={automated}
+        entry={entry}
+        onAddAutomated={onAddAutomated}
+        onAddMate={onAddMate}
+        props={props}
+      />
+      <SetupCard>
+        {setup.rows({
+          access: () => {
+            setOpen((now) => ({ ...now, access: true }));
+          },
+          merging: () => {
+            setOpen((now) => ({ ...now, merging: true }));
+          },
+        })}
+      </SetupCard>
       {mateLess ? null : general}
       <SetupDialog
         label="Who has access"
@@ -272,7 +270,7 @@ export function ProjectPageBody<T>({
       >
         {setup.merging}
       </SetupDialog>
-    </div>
+    </PageBody>
   );
 }
 
@@ -619,22 +617,17 @@ function ProjectPlaces<T>({
     );
   };
   return (
-    <section
-      aria-labelledby="pp-places"
-      className={PAGE_GROUP}
+    <Section
+      action={
+        facts.onAddAnotherStage === undefined ? undefined : (
+          <Button onClick={facts.onAddAnotherStage} size="sm" variant="secondary">
+            Add a Stage
+          </Button>
+        )
+      }
       data-zerops-surface="project-places"
+      title="Production and stage"
     >
-      <SectionHeader
-        action={
-          facts.onAddAnotherStage === undefined ? undefined : (
-            <Button onClick={facts.onAddAnotherStage} size="sm" variant="secondary">
-              Add a Stage
-            </Button>
-          )
-        }
-        id="pp-places"
-        title="Production and stage"
-      />
       <Card>
         {!facts.declared ? (
           lines.length === 0 ? (
@@ -664,7 +657,7 @@ function ProjectPlaces<T>({
           productionFirst(slots).map(placeCard)
         )}
       </Card>
-    </section>
+    </Section>
   );
 }
 
@@ -733,13 +726,12 @@ function ProjectMates<T>({
       </Fragment>
     );
   return (
-    <section aria-labelledby="pp-mates" className={PAGE_GROUP} data-zerops-step="mates">
-      <SectionHeader
-        count={mates.length > 1 ? mates.length : undefined}
-        id="pp-mates"
-        line={automated?.line}
-        title="Mates"
-      />
+    <Section
+      count={mates.length > 1 ? mates.length : undefined}
+      data-zerops-step="mates"
+      line={automated?.line}
+      title="Mates"
+    >
       <MateCards>
         {mates.map(draw)}
         {setUps.map((setUp) => (
@@ -760,7 +752,7 @@ function ProjectMates<T>({
           />
         )}
       </MateCards>
-    </section>
+    </Section>
   );
 }
 
@@ -848,8 +840,9 @@ function SetupDialog({
 /** The project's state beside its title, where it is not calm: "Not live yet" on a hollow dot. */
 
 /**
- * A place's card: its line, then what its release brought, then what goes to it next, 4 px under
- * the place before it. A phone gives its address the card's width, and a finger its line's height.
+ * A place's card: its line, then what its release brought, then what goes to it next, in a content
+ * card's room (16 px over and under, 20 px at its sides), a hairline from the place before it. A
+ * phone gives its address the card's width, and a finger its line's height.
  */
 function PlaceCard({
   children,
@@ -859,7 +852,7 @@ function PlaceCard({
 }) {
   return (
     <div {...data} className="group/place [[data-zerops-place]+&]:border-t">
-      <div className="grid gap-1.5 px-4 py-3 max-sm:px-3 pointer-coarse:[&_[data-zerops-place-line=row]]:min-h-10">
+      <div className="grid gap-2 px-5 py-4 max-sm:px-4 pointer-coarse:[&_[data-zerops-place-line=row]]:min-h-10">
         {children}
       </div>
     </div>

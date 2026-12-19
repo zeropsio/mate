@@ -23,7 +23,8 @@ import { cn } from "~/lib/utils";
  * (`default`, `flat`, `flush`, `sheet`) is the ground a corner mark inside it is cut out of
  * (`--mark-ground`).
  * `size` is its padding when its content is not rows that carry their own: `sm` for a card in a
- * list or a conversation, `md` for a card that stands alone on a page; `rows` is a card of rows
+ * list or a conversation, `md` for a card that holds a page's content (16 px over and under it,
+ * 20 px at its sides); `rows` is a card of rows
  * that light their own ground, 6 px around them so a lit row's corner sits inside the card's.
  * `pressable` makes the whole card one press. `picked` stands it on the picked ground, the ground its
  * corner marks are cut out of too: the one a side panel shows or a message is aimed at. `tone` is the state of what it holds, worn by its
@@ -57,7 +58,7 @@ const cardVariants = cva("", {
     size: {
       none: "",
       sm: "gap-2 px-3.5 py-3",
-      md: "gap-3 p-4",
+      md: "gap-3 px-5 py-4",
       rows: "p-1.5",
     },
     tone: {

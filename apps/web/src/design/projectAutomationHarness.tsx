@@ -93,7 +93,6 @@ import type { TakeCrew } from "~/zerops/crew/useBoardCrewGive";
 import { takeMenu } from "~/components/zerops/projectAutomation/takeMenu.logic";
 import { isModeState, MergingHarness } from "./projectMergingFixtures";
 import "../index.css";
-import { PAGE_GROUP } from "~/components/zerops/project/pageLayout";
 
 const params = new URLSearchParams(location.search);
 const SOURCE_FORM = params.get("source") as SourceKind | null;
@@ -3321,7 +3320,7 @@ function NewTask({ state }: { readonly state: NewTaskState }) {
 
 /** A state as the Board's page holds it: on the page's own ground. */
 function OnPage({ children }: { readonly children: ReactNode }) {
-  return <div className={PAGE_GROUP}>{children}</div>;
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">{children}</div>;
 }
 
 function Harness() {

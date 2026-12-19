@@ -33,8 +33,7 @@ import {
 
 import type { MergingPress } from "~/zerops/useAppMergers";
 import { Card } from "~/components/ui/card";
-import { PAGE_GROUP, PAGE_SIDE } from "~/components/zerops/project/pageLayout";
-import { SectionHeader } from "~/components/ui/section";
+import { Section } from "~/components/ui/section";
 
 const nothing = () => {};
 
@@ -208,14 +207,13 @@ const isMergingState = (name: string): name is MergingStateName =>
   Object.hasOwn(MERGING_STATES, name);
 
 /** The dialog's body, framed for the harness: its title, then what the dialog holds. */
-function Section({ children }: { readonly children: ReactNode }) {
+function MergingSection({ children }: { readonly children: ReactNode }) {
   return (
-    <section aria-label={MERGING_TITLE} className={PAGE_GROUP}>
-      <SectionHeader size="panel" title={MERGING_TITLE} />
+    <Section aria-label={MERGING_TITLE} size="panel" title={MERGING_TITLE}>
       <Card>
         <div className="p-3">{children}</div>
       </Card>
-    </section>
+    </Section>
   );
 }
 
@@ -296,10 +294,10 @@ function MergingStatePanel({ name }: { readonly name: MergingStateName | ModeSta
         {state.title}
       </h2>
       <div className="grid grid-cols-[minmax(0,700px)_minmax(0,360px)] items-start gap-10">
-        <Section>
+        <MergingSection>
           <MergingBody state={state} />
-        </Section>
-        <div className={PAGE_SIDE}>
+        </MergingSection>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
           <MergingRow state={state} />
         </div>
       </div>

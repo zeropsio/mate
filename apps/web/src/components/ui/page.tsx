@@ -21,15 +21,21 @@ const pageWidths = {
 } as const;
 
 /**
+ * A page's blocks, its header then its sections, 48 px apart: four times what a section's heading
+ * keeps to its rows and its cards to each other (`Section`), so each section reads as one group.
+ * The one distance between a page's sections: `Page` and `PageBody` both stand on it.
+ */
+const PAGE_BLOCKS = "flex min-w-0 flex-col gap-12";
+
+/**
  * The frame every page stands in, one on every page: its column centred at its width, the same
  * gutter at its sides (16 px on a phone, 24 beside), 24 px over its first block and 48 under its
- * last, and its blocks — its header, then its sections — 48 px apart: twice and more what a
- * section's heading keeps to its rows (`Section`), so each section reads as one group.
+ * last, and its blocks on the page's rhythm (`PAGE_BLOCKS`).
  * `inset="rows"` is a page whose rows carry their own 12 px inset (Settings): on a phone it gives
  * them only 4 px, so their words start 16 px in, where every page's do. `belowBar` is a page right
  * under a bar of its own on a phone: it starts 8 px under it.
  */
-const pageVariants = cva("mx-auto flex w-full min-w-0 flex-col gap-12 pb-12 sm:px-6", {
+const pageVariants = cva(cn(PAGE_BLOCKS, "mx-auto w-full pb-12 sm:px-6"), {
   defaultVariants: { width: "page", inset: "page", belowBar: false },
   variants: {
     width: pageWidths,
@@ -64,4 +70,21 @@ function Page({ className, render, width, inset, belowBar = false, ...props }: P
   });
 }
 
-export { Page, pageWidthClass, type PageWidth };
+/**
+ * A page drawn inside a frame that is another's (a project's tab under the project's head, a part
+ * of a page that holds sections of its own): its header and its sections on the page's rhythm, so
+ * no page keeps a distance of its own between them.
+ */
+function PageBody({ className, render, ...props }: useRender.ComponentProps<"div">) {
+  const defaultProps = {
+    className: cn(PAGE_BLOCKS, className),
+    "data-slot": "page-body",
+  };
+  return useRender({
+    defaultTagName: "div",
+    props: mergeProps<"div">(defaultProps, props),
+    render,
+  });
+}
+
+export { Page, PageBody, pageWidthClass, type PageWidth };

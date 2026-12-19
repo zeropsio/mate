@@ -7,7 +7,7 @@ import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
-import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
+import { PageBody } from "~/components/ui/page";
 import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
 import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
 
@@ -27,7 +27,7 @@ export function GeneralSection({
 }) {
   const [renaming, setRenaming] = useState(false);
   return (
-    <div className={PAGE_TAB_BODY} data-settings-general="">
+    <PageBody data-settings-general="">
       <FollowSettingsBlock advanced level={{ level: "application", appId: groupId }} />
       <Section title="Project">
         <Card size="rows">
@@ -89,6 +89,6 @@ export function GeneralSection({
       {renaming && name !== undefined ? (
         <ZeropsRenameProjectDialog groupId={groupId} onClose={() => setRenaming(false)} />
       ) : null}
-    </div>
+    </PageBody>
   );
 }

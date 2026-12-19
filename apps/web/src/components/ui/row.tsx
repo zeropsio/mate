@@ -18,7 +18,9 @@ import { cn } from "~/lib/utils";
  * - `xs` — a tree's or a dense list's row: no mark or a 16 px one, caption words, 24 px tall;
  * - `sm` — a setting, an address: no mark or a 20 px one, 14 px words;
  * - `touch` — a phone sheet's menu row: `sm`'s mark and words, 52 px tall with its line;
- * - `md` — a person, a service: a 32 px mark;
+ * - `md` — a person, a service: a 32 px mark, 12 px from its words; with a line under its title
+ *   the two stand 2 px apart and the mark is centred on them, however many lines follow, as is a
+ *   control that stays beside them, in a row at least 56 px tall;
  * - `lg` — the menu's Mates and projects: a 36 px face, 15 px names and 14 px lines;
  * - `lg-line` — a one-line row among them: their 36 px column and 15 px names, one line tall;
  * - `bar` — the run card's line: the card's 20 px mark column as its lead (kept with no lead),
@@ -35,7 +37,7 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
       xs: "min-h-6 gap-2 rounded-control px-1.5 py-0.5",
       sm: "min-h-11 rounded-control px-3 py-2.5",
       touch: "min-h-11 rounded-control px-3 py-2",
-      md: "min-h-12 rounded-card px-2.5 py-2 [--row-line-height:--spacing(5)]",
+      md: "min-h-12 rounded-card px-2.5 py-2 [--row-line-height:--spacing(5)] [--row-line-gap:--spacing(0.5)]",
       lg: "min-h-15.75 rounded-card px-2.5 py-2.75 [--row-head-height:--spacing(5.5)] [--row-line-height:--spacing(5.5)]",
       "lg-line":
         "min-h-12 rounded-card px-2.5 py-1.5 [--row-head-height:--spacing(5.5)] [--row-line-height:--spacing(5.5)]",
@@ -99,6 +101,12 @@ const HEAD_CLASS: Record<RowSize, string> = {
   "lg-line": "text-[15px] leading-5.25",
   bar: "text-body leading-5",
 };
+
+/** A row's title and the line under it, as a height: what a held line keeps, what a mark centres on. */
+const TWO_LINES_MIN =
+  "min-h-[calc(var(--row-head-height)+var(--row-line-height)+var(--row-line-gap))]";
+const TWO_LINES_TALL =
+  "h-[calc(var(--row-head-height)+var(--row-line-height)+var(--row-line-gap))]";
 
 /** The badges' line height plus the 6 px room above it (`pt-1.5`) a corner mark hangs into. */
 const BADGES_CLASS: Record<RowSize, string> = {
@@ -223,11 +231,14 @@ function RowSlots({
   // A bar keeps its lead column with nothing in it, so its words stand in the card's grid.
   const hasLead = (lead !== undefined && lead !== null) || rowSize === "bar";
   const lineExtends = lineUnderControl && hasEnd && !endWraps && !hasLead;
+  // A 32 px mark is centred on the title and the line under it: its slot is as tall as the two.
+  const leadOnTwoLines = hasLead && hasDetail && rowSize === "md";
   const defaultProps = {
     className: cn(
-      "[--row-head-height:--spacing(5)] [--row-line-height:--spacing(4)]",
+      "[--row-head-height:--spacing(5)] [--row-line-height:--spacing(4)] [--row-line-gap:0px]",
       rowVariants({ size: rowSize, pressable: external ? true : pressable, picked }),
-      // The mark stands on the title's line however many lines follow; a one-line row centres it.
+      // The mark stands on the title's line however many lines follow (an `md` row's on its two
+      // lines: `leadOnTwoLines`); a one-line row centres it.
       hasDetail || (rowSize === "lg" && !holdLine) ? "items-start" : "items-center",
       // A control that leaves the words less than 12rem goes under them, at the row's end.
       endWraps && "flex-wrap",
@@ -243,6 +254,7 @@ function RowSlots({
             className={cn(
               "relative flex shrink-0 items-center justify-center [&>svg:not([class*='text-'])]:text-muted-foreground",
               thumbnail ? "h-8 w-13" : LEAD_CLASS[rowSize],
+              leadOnTwoLines && TWO_LINES_TALL,
             )}
             data-slot="row-lead"
           >
@@ -251,9 +263,9 @@ function RowSlots({
         ) : null}
         <Body
           className={cn(
-            "flex min-w-0 flex-1 flex-col",
+            "flex min-w-0 flex-1 flex-col gap-y-(--row-line-gap)",
             endWraps && "basis-48",
-            holdLine && "min-h-[calc(var(--row-head-height)+var(--row-line-height))]",
+            holdLine && TWO_LINES_MIN,
             holdLine && !hasDetail && "justify-center",
             lineInSubgrid && "col-span-2 grid grid-cols-subgrid",
           )}
@@ -340,10 +352,13 @@ function RowSlots({
             className={cn(
               "ms-auto flex shrink-0 items-center gap-2",
               // Keep the control's natural height for wrapping. Its centre sits on the title
-              // line while there's room beside the words.
-              hasDetail
-                ? "self-start translate-y-[calc((var(--row-head-height)-100%)/2)]"
-                : "self-center",
+              // line while there's room beside the words; beside an `md` row's two lines, where
+              // it stays, on their middle, as the row's mark is.
+              !hasDetail
+                ? "self-center"
+                : rowSize === "md" && !endWraps
+                  ? "self-start translate-y-[calc((var(--row-head-height)+var(--row-line-height)+var(--row-line-gap)-100%)/2)]"
+                  : "self-start translate-y-[calc((var(--row-head-height)-100%)/2)]",
               fieldUnder &&
                 "max-sm:self-start max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:basis-full max-sm:has-[[data-slot=select-trigger],[data-slot=input-control],[data-slot=number-field],input[type=range]]:translate-y-0 max-sm:**:data-[slot=select-trigger]:min-h-9",
             )}

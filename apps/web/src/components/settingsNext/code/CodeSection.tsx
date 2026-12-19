@@ -29,7 +29,7 @@ import { StatusMark } from "~/components/ui/status-mark";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { GitMirrorDialog } from "~/components/zerops/GitMirrorDialog";
-import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
+import { PageBody } from "~/components/ui/page";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
@@ -158,7 +158,7 @@ export function CodeSection({
   }
 
   return (
-    <div className={PAGE_TAB_BODY}>
+    <PageBody>
       <Section
         aria-label="Repositories"
         {...(repos === undefined ? {} : { count: repos.length })}
@@ -202,7 +202,7 @@ export function CodeSection({
         </Card>
         {connectDialog}
       </Section>
-    </div>
+    </PageBody>
   );
 }
 

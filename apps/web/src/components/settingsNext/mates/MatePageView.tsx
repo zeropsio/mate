@@ -12,6 +12,7 @@ import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { MoneyRow } from "~/components/ui/money";
+import { PageBody } from "~/components/ui/page";
 import { PageHeader } from "~/components/ui/page-header";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
@@ -23,7 +24,6 @@ import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import type { MateOperationWord } from "~/components/zerops/mateActions/mateMenu.logic";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
-import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
 import { PlaceServiceList } from "../places/PlaceServiceList";
 import type { BandServiceRow } from "../places/places.logic";
@@ -137,7 +137,7 @@ export function MatePageView(props: MatePageViewProps) {
     .filter((part) => part !== undefined)
     .join(" · ");
   return (
-    <div className={PAGE_TAB_BODY} data-mate-page="">
+    <PageBody data-mate-page="">
       <PageHeader
         actions={
           <>
@@ -243,7 +243,7 @@ export function MatePageView(props: MatePageViewProps) {
         </Card>
       </Section>
       {props.dialogs}
-    </div>
+    </PageBody>
   );
 }
 
@@ -437,7 +437,7 @@ function MatePageMenu({
 /** The page while the Mate is read: its head's skeleton and its sections' place. */
 export function MatePageLoading() {
   return (
-    <div className={PAGE_TAB_BODY}>
+    <PageBody>
       <PageHeader
         actions={<Skeleton className="h-7 w-40" />}
         aria-busy="true"
@@ -451,7 +451,7 @@ export function MatePageLoading() {
         title={<Skeleton className="block h-4 w-24" />}
       />
       <Loading count={3} label="Reading the Mate" shape="rows" />
-    </div>
+    </PageBody>
   );
 }
 
@@ -466,10 +466,10 @@ export function MatePageUnavailable({
   readonly cause?: string | undefined;
 }) {
   return (
-    <div className={PAGE_TAB_BODY}>
+    <PageBody>
       <PageHeader line={line} placeholder title={title} />
       {cause === undefined ? null : <Failure cause={cause} size="line" />}
-    </div>
+    </PageBody>
   );
 }
 

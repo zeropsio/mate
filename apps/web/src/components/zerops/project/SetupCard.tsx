@@ -10,8 +10,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 import { Card } from "~/components/ui/card";
-import { PAGE_GROUP, PAGE_SIDE } from "./pageLayout";
-import { SectionHeader } from "~/components/ui/section";
+import { Section, SectionHeader } from "~/components/ui/section";
 
 const InSetupCard = createContext(false);
 
@@ -24,7 +23,7 @@ const SETUP_GRID =
 
 export function SetupCard({ children }: { readonly children: ReactNode }) {
   return (
-    <div aria-label="Setup" className={PAGE_SIDE} data-zerops-surface="project-setup" role="group">
+    <div aria-label="Setup" data-zerops-surface="project-setup" role="group">
       <Card>
         <div className={SETUP_GRID}>
           <InSetupCard.Provider value>{children}</InSetupCard.Provider>
@@ -36,7 +35,8 @@ export function SetupCard({ children }: { readonly children: ReactNode }) {
 
 /**
  * One setup: its quiet label, then what it says, its one action a secondary button. Inside the
- * setup card the action stands at the label's end; on its own, at its card's end. `rows`: it
+ * setup card it is a cell with a content card's room (16 px over and under, 20 px at its sides)
+ * and the action stands at the label's end; on its own, at its card's end. `rows`: it
  * holds rows with padding of their own. `empty`: nothing is set up yet — what it is for, its one
  * verb.
  */
@@ -73,8 +73,8 @@ export function SetupRow({
         aria-label={label}
         className={
           side
-            ? "flex min-w-0 flex-col gap-2 px-4 pt-3 pb-4"
-            : "grid min-w-0 content-start gap-2 px-4 pt-3 pb-4"
+            ? "flex min-w-0 flex-col gap-2 px-5 py-4"
+            : "grid min-w-0 content-start gap-2 px-5 py-4"
         }
         data-setup-side={side ? "" : undefined}
         data-setup-wide={wide ? "" : undefined}
@@ -97,17 +97,17 @@ export function SetupRow({
       </section>
     );
   return (
-    <section
+    <Section
       aria-busy={busy ? "true" : undefined}
       aria-label={label}
-      className={PAGE_GROUP}
       data-zerops-surface={surface}
+      size="panel"
+      title={label}
     >
-      <SectionHeader size="panel" title={label} />
       {empty ? (
         // A setup nobody made yet: a dashed slot saying what it is for, beside its one verb.
         <Card variant="slot">
-          <div className="flex items-center justify-between gap-3.5 px-4 py-3.5 [&>p]:text-line [&>p]:leading-5 [&>p]:text-muted-foreground">
+          <div className="flex items-center justify-between gap-4 px-5 py-4 [&>p]:text-line [&>p]:leading-5 [&>p]:text-muted-foreground">
             {children}
           </div>
         </Card>
@@ -116,7 +116,7 @@ export function SetupRow({
           {/* A card of rows (the code repositories): the rows' own padding stands in for its. */}
           <div
             className={
-              rows ? "flex items-center gap-3 px-2 py-1" : "flex items-center gap-3.5 px-4 py-3.5"
+              rows ? "flex items-center gap-3 px-2 py-1" : "flex items-center gap-4 px-5 py-4"
             }
           >
             <div className="grid min-w-0 flex-1 gap-3">{children}</div>
@@ -126,6 +126,6 @@ export function SetupRow({
           </div>
         </Card>
       )}
-    </section>
+    </Section>
   );
 }

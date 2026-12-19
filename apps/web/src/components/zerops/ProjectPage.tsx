@@ -80,7 +80,7 @@ import { HiddenEnvironmentAsks } from "./projects/ReadAccessRequests";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 import { PageHeader } from "../ui/page-header";
 import { ProjectReadFailures, useStageFirstDeploys, useWithheldStops } from "./projectStopReads";
-import { PAGE, PAGE_COLS, PAGE_MAIN, PAGE_SIDE } from "./project/pageLayout";
+import { PageBody } from "../ui/page";
 
 /**
  * A project's own page: its header, then what changes day to day — what waits on the person, its
@@ -395,30 +395,25 @@ function UnreadGroupDetail({
   // The page in its own boxes: its header, its main column's place, and its side column, where the
   // environments already read stand.
   return (
-    <div className={PAGE} data-zerops-surface="project-page">
+    <PageBody data-zerops-surface="project-page">
       <PageHeader title={groupName} />
-      <div className={PAGE_COLS}>
-        <div className={PAGE_MAIN}>
-          {undrawn ? (
-            <UndrawnGroupDetail groupId={groupId} />
-          ) : (
-            <UnreadDetail
-              groupId={groupId}
-              standIn={
-                <Loading label="This project">
-                  <div className={PAGE_MAIN}>
-                    <Skeleton className="h-24 w-full" />
-                    <Skeleton className="h-16 w-full" />
-                  </div>
-                </Loading>
-              }
-            />
-          )}
-        </div>
-        <div className={PAGE_SIDE} />
-      </div>
+      {undrawn ? (
+        <UndrawnGroupDetail groupId={groupId} />
+      ) : (
+        <UnreadDetail
+          groupId={groupId}
+          standIn={
+            <Loading label="This project">
+              <PageBody>
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-16 w-full" />
+              </PageBody>
+            </Loading>
+          }
+        />
+      )}
       {general}
-    </div>
+    </PageBody>
   );
 }
 

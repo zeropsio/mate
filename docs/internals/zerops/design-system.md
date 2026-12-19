@@ -315,7 +315,15 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   frame's gutter and top, its blocks 48 px apart. `PageHeader` heads it, its trail above the title;
   a section's heading is `SectionHeader`, in the foreground on a page's ground and quiet
   (`size="panel"`) over a group inside a card, a panel or the menu; a panel's or a pane's top strip
-  is `PanelBar`. Project tabs keep 32 px between sections.
+  is `PanelBar`.
+- A page keeps one rhythm, and the kit carries it; no page or component picks a distance of its
+  own. Its header and its sections stand 48 px apart: in `Page`, and in `PageBody` for a page drawn
+  inside another's frame (a project's tab, a Mate's page). What needs the person stands 32 px under
+  the header it explains. A `Section` keeps 12 px from its heading to its content and between its
+  cards. A card that holds a page's content has 16 px over and under it and 20 px at its sides
+  (`Card size="md"`). A two-line `Row` with a 32 px mark keeps 12 px from mark to words and 2 px
+  between its lines, its mark centred on the two; rows in one card are parted by a hairline
+  (`List`) or by spacing, never both.
 - A section links to another page with `SectionLink` and shows a numeric count only when it is
   nonzero. On a phone, `actionWraps` keeps the action at the end of the title row and puts the
   description below it.
