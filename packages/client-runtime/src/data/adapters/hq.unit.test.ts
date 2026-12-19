@@ -38,6 +38,7 @@ import { makeHqApi } from "../../zerops/hq/client.ts";
 import { makeOperations } from "../operations/coordinator.ts";
 import { makeHqExecutor } from "../operations/executors/hq.ts";
 import { waitForOperationApplied } from "../operations/applied.ts";
+import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
@@ -963,6 +964,79 @@ it.effect(
         .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
         .find(({ scope }) => scope.kind === "app-work");
       expect(asked?.position).toBe("0");
+
+      releaseWork();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/shared/src/hqWork.ts | inFlight: Schema.NullOr(Schema.String), → inFlight: Schema.NullOr(Schema.String), needs: Schema.optionalKey(Schema.Record(Schema.String, Keys)),
+it.effect(
+  "AD-WORK-INFLIGHT: A pushed Work answer for a release in flight, which leaves the carried changes' needs null, is applied as the application's Work; breaks: the answer reads as incomplete, so the release popover keeps the Work from before the release and offers nothing new until a reload",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("org");
+      const workScope = { kind: "app-work", appId: APPLICATION_DETAIL.appId } as const;
+      const releaseWork = link.demandDetail({ family: "hqAppWork", ownerId: workScope.appId });
+      yield* settle;
+      const ready = scopeReady(NAVIGATION);
+      yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1 } });
+      yield* settle;
+      const release = {
+        candidate: "k7",
+        carries: ["c:8"],
+        needs: { "c:8": [] },
+        gate: "open",
+        reason: null,
+        tag: "v0.1.3",
+        inFlight: null,
+        outside: 0,
+      };
+      const summary = {
+        phases: { making: [], checked: ["c:8"], live: [] },
+        notStarted: [],
+        release,
+        live: { tag: "v0.1.2", at: "2026-12-19T00:20:00Z" },
+      };
+      yield* fixture.send({
+        type: "scope-reset",
+        scope: workScope,
+        commitCursor: "41",
+        values: [{ key: "work", value: summary }],
+        removals: [],
+      });
+      yield* fixture.send({ ...ready, scope: workScope });
+      yield* settle;
+
+      yield* fixture.send({
+        type: "scope-values",
+        scope: workScope,
+        commitCursor: "42",
+        values: [
+          {
+            key: "work",
+            value: {
+              ...summary,
+              release: {
+                ...release,
+                needs: null,
+                gate: "closed",
+                reason: "in-flight",
+                tag: null,
+                inFlight: "v0.1.3",
+              },
+            },
+          },
+        ],
+        removals: [],
+      });
+      yield* settle;
+      expect(streamOf(store.state(), hqAppWorkScope("org", workScope.appId))?.fault).toBeNull();
+      expect(
+        appWork.derive(readsOfState(store.state()), { orgId: "org", appId: workScope.appId }).answer
+          ?.release,
+      ).toMatchObject({ reason: "in-flight", inFlight: "v0.1.3" });
 
       releaseWork();
       link.stop();
