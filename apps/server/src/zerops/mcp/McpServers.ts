@@ -370,6 +370,32 @@ export function mergeMcpServers(
     );
 }
 
+/**
+ * Whether an agent here already has a server named `name`: one the list shows (`listed`), or one
+ * it can't show, as Claude Code's WebSocket servers, that adding a server of that name would write
+ * over (`unlisted`); `undefined` when the name is free.
+ */
+export function mcpServerNameHeld(
+  agents: ReadonlyArray<{
+    readonly store: McpAgentStore;
+    readonly servers: ReadonlyArray<McpConfigServer>;
+  }>,
+  files: McpFiles,
+  name: string,
+): "listed" | "unlisted" | undefined {
+  if (agents.some(({ servers }) => servers.some((found) => found.name === name))) return "listed";
+  const unlisted = agents.some(({ store }) => {
+    // A config that does not parse holds nothing to keep; the add refuses its agent on its own.
+    try {
+      return store.stored(files, name) !== undefined;
+    } catch (cause) {
+      if (cause instanceof McpConfigParseError) return false;
+      throw cause;
+    }
+  });
+  return unlisted ? "unlisted" : undefined;
+}
+
 interface Loaded {
   readonly stores: ReadonlyArray<McpAgentStore>;
   readonly installed: ReadonlyArray<ProviderDriverKind>;
@@ -616,9 +642,15 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
           }
           // A later attempt finds the server its first one already wrote somewhere.
           if (index > 0) return;
-          const agents = yield* readAgents(loaded);
-          if (agents.some(({ servers }) => servers.some((found) => found.name === input.name))) {
+          const held = mcpServerNameHeld(yield* readAgents(loaded), loaded.files, input.name);
+          if (held === "listed") {
             return yield* fail(operation, `A server named ${input.name} is already set up.`);
+          }
+          if (held === "unlisted") {
+            return yield* fail(
+              operation,
+              `A server named ${input.name} is already set up in a way Mate can't show. Choose another name.`,
+            );
           }
         }),
       // An agent that can't use it is left out, and the list says why.
