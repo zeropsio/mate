@@ -626,9 +626,12 @@ const REVEALS: ReadonlyArray<{
   readonly phase: RevealPhase;
   readonly decided?: "revealed" | "notNow";
   readonly authority?: RevealAuthority;
+  /** The reveal has waited past a blip. */
+  readonly slow?: boolean;
 }> = [
   { name: "waiting", phase: { kind: "idle" } },
   { name: "revealing", phase: { kind: "revealing" } },
+  { name: "revealingSlow", phase: { kind: "revealing" }, slow: true },
   { name: "confirm", phase: { kind: "confirming" } },
   { name: "hidden", phase: { kind: "idle" }, decided: "revealed" },
   { name: "failed", phase: { kind: "failed", words: "Couldn't show it. Try again." } },
@@ -663,6 +666,7 @@ function Reveal(fixture: (typeof REVEALS)[number]) {
     by: decision === undefined ? null : "Ada",
     at: decision === undefined ? null : "15:32",
     authority: fixture.authority ?? MAY,
+    slow: fixture.slow === true && phase.kind === "revealing",
   });
   return (
     <RevealAskCard

@@ -262,6 +262,7 @@ export {
 } from "./projections/projects.ts";
 export type { UnavailableReason } from "../zerops/scopeFreshness.ts";
 export { HQ_SLOW } from "../zerops/hqSlow.ts";
+export { SLOW_AFTER_MS, STILL_WAITING } from "../zerops/personWait.ts";
 export { projectCreations } from "./projections/creation.ts";
 export { creationImports } from "./projections/creationImports.ts";
 export {

@@ -28,8 +28,10 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { SLOW_AFTER_MS, STILL_WAITING } from "@t3tools/client-runtime/data";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { useHeldFor } from "~/zerops/useHeldFor";
 
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
@@ -314,6 +316,7 @@ function RowBody(props: VaultRowProps) {
   const [revealed, setRevealed] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [revealRefusal, setRevealRefusal] = useState<string | null>(null);
+  const slow = useHeldFor(revealing, SLOW_AFTER_MS);
   /** The refusal asked for sudo mode: the person can confirm in Zerops, then it shows. */
   const [stepUp, setStepUp] = useState(false);
   const show = async () => {
@@ -448,6 +451,7 @@ function RowBody(props: VaultRowProps) {
               : `Hidden from everyone, ${props.mateName ?? "your Mate"} included. Your apps still get it.`}
           </p>
         ) : null}
+        {slow ? <p role="status">{STILL_WAITING}</p> : null}
         {revealRefusal === null ? null : <Failure cause={revealRefusal} role="alert" size="line" />}
         {stepUp ? <VaultStepUp onConfirmed={() => void show()} /> : null}
         <p>
@@ -612,10 +616,14 @@ export function VaultManagedRow({
   const [shown, setShown] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [stepUp, setStepUp] = useState(false);
+  const [revealing, setRevealing] = useState(false);
+  const slow = useHeldFor(revealing, SLOW_AFTER_MS);
   const show = async () => {
     if (!value.sensitive) return setShown(value.value ?? "");
     if (onReveal === undefined) return;
+    setRevealing(true);
     const answer = await onReveal(scope.ref, value.id);
+    setRevealing(false);
     setStepUp(!answer.ok && answer.code === SUDO_REFUSAL);
     if (answer.ok) {
       setShown(answer.value);
@@ -639,16 +647,22 @@ export function VaultManagedRow({
           <Tip tip={shown === null ? "Show it to you" : "Hide"}>
             <Button
               aria-label={shown === null ? "Show" : "Hide"}
+              disabled={revealing}
               onClick={() => (shown === null ? void show() : setShown(null))}
               size="icon-sm"
               variant="ghost"
             >
-              {shown === null ? <EyeIcon /> : <EyeOffIcon />}
+              {revealing ? <Spinner size="xs" /> : shown === null ? <EyeIcon /> : <EyeOffIcon />}
             </Button>
           </Tip>
         ) : null}
         <CopyReference text={reference} />
       </Text>
+      {slow ? (
+        <Text className="w-full pb-1.5" render={<p />} variant="remark" role="status">
+          {STILL_WAITING}
+        </Text>
+      ) : null}
       {refusal === null ? null : (
         <Text className="w-full pb-1.5" render={<p />} variant="error" role="alert">
           {refusal}

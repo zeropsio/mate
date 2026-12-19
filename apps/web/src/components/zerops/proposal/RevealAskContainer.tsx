@@ -9,6 +9,7 @@
  */
 import {
   NOT_READ_VAULT,
+  SLOW_AFTER_MS,
   accountReadsAtom,
   initialStream,
   REVEAL_UNRECORDABLE,
@@ -38,6 +39,7 @@ import {
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
+import { useHeldFor } from "~/zerops/useHeldFor";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { SUDO_REFUSAL, revealRefusalWords } from "../vault/vaultGroups.logic";
@@ -209,8 +211,10 @@ export function RevealAsk({
     setValue(null);
     setPhase({ kind: "idle" });
   };
+  const slow = useHeldFor(phase.kind === "revealing", SLOW_AFTER_MS);
   const state = revealAskState({
     phase,
+    slow,
     decision,
     by: decision?.by === undefined ? null : (nameOf(decision.by) ?? null),
     at: decision === undefined ? null : formatDayAwareTimestamp(decision.at, timestampFormat),

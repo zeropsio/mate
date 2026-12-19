@@ -8,7 +8,8 @@
  * waits), `apps` (two apps with values of their own), `mate` (the Mate's own vault holds values),
  * `composer` (the message box's key card over a message: *Add to message* puts the key in it).
  * `?actor=environment` draws it without a Mate (restart buttons). Writes answer after
- * 600 ms; `?fail=1` refuses each with `projectEnvDuplicateKey`. `?theme=dark` for dark.
+ * 600 ms; `?fail=1` refuses each with `projectEnvDuplicateKey`. `?reveal=slow` lets a hidden value's
+ * Show wait 30 s for its answer, so the row says it is slow. `?theme=dark` for dark.
  *
  * Served by the dev server at `/design-vault.html`. Fixtures only: nothing here ships, and no
  * route imports this module.
@@ -45,6 +46,7 @@ const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "ready";
 const ACTOR = params.get("actor") === "environment" ? "environment" : "mate";
 const FAIL = params.get("fail") === "1";
+const REVEAL_SLOW = new URLSearchParams(location.search).get("reveal") === "slow";
 const MENU = Number(params.get("menu") ?? 435);
 const noop = () => {};
 
@@ -197,6 +199,14 @@ function Harness() {
             actor={ACTOR}
             impactOf={(scope, write) => vaultFixtureImpact(VIEW, scope, write)}
             onRestart={() => new Promise((resolve) => setTimeout(resolve, 1200))}
+            {...(REVEAL_SLOW
+              ? {
+                  onReveal: () =>
+                    new Promise((resolve) =>
+                      setTimeout(() => resolve({ ok: true, value: "example-only" }), 30_000),
+                    ),
+                }
+              : {})}
             onRetry={noop}
             onWrite={async () => {
               await new Promise((resolve) => setTimeout(resolve, 600));

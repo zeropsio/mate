@@ -5,7 +5,12 @@
  * record (revealed to whom and when, Not now) and what happens on this screen now (revealing, a
  * confirmation in Zerops, shown). The value itself is in none of it.
  */
-import type { ProjectGrantsRead, VaultScopeRef, VaultView } from "@t3tools/client-runtime/data";
+import {
+  STILL_WAITING,
+  type ProjectGrantsRead,
+  type VaultScopeRef,
+  type VaultView,
+} from "@t3tools/client-runtime/data";
 import type { HqRevealRecord } from "@t3tools/client-runtime/zerops/hq";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
@@ -148,11 +153,13 @@ export function revealAskState(input: {
   readonly by: string | null;
   readonly at: string | null;
   readonly authority: RevealAuthority;
+  /** The reveal under way has waited past a blip (`SLOW_AFTER_MS`): it says so. */
+  readonly slow: boolean;
 }): AskState {
   const { phase, decision, by, at } = input;
   switch (phase.kind) {
     case "revealing":
-      return { kind: "working", words: "Revealing…", pressed: "main" };
+      return { kind: "working", words: input.slow ? STILL_WAITING : "Revealing…", pressed: "main" };
     case "confirming":
       return {
         kind: "working",
