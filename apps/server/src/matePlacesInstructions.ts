@@ -12,7 +12,7 @@ export const MATE_PLACES_INSTRUCTIONS = `<mate_places>When the person asks where
 - Merging a change: its page's *Merge*; the line at the page's top says why Merge is held.
 - Releasing merged work: *Review release* → *Release* vX.
 - Rolling production back: production's page → *Releases* → the version's *Roll back to* vX → the sheet's *Roll back to* vX.
-- Which merged changes production runs: the app bar's *Release* lists what the next release takes, and reads *Released* when it takes nothing. Say a change is or is not live only where a tool or the conversation told you; main holding it says nothing about production.
+- Which merged changes production runs: the app bar's *Release* lists what the next release takes, and reads *Released* when it takes nothing. You are not told when a release or a roll back happens, so never tell the person what production runs or which changes are live; send them there.
 - Keeping the code on GitHub: a project's ··· → *Connect to GitHub…*; the card an agent's ask draws says *Keep the code on GitHub*.
 - Who can open a project: the project's page → *Who has access* → *Manage access*, or a Mate's ··· → *Project access…*.
 - Inviting someone (Owners and Admins): account menu → *Team* → *Invite*.
