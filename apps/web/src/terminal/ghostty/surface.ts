@@ -1784,12 +1784,8 @@ export class GhosttyTerminalSurface {
 
   private scrollRows(rows: number, event: MouseEvent): void {
     if (rows === 0) return;
-    const magnitude = Math.abs(rows);
     if (shouldReportTerminalMouse(this.core.isMouseTracking(), event)) {
-      const button = rows < 0 ? 4 : 5;
-      for (let index = 0; index < magnitude; index += 1) {
-        this.sendMouse("press", button, event);
-      }
+      this.sendMouse("press", rows < 0 ? 4 : 5, event, Math.abs(rows));
       return;
     }
     if (this.core.isAlternateScreen()) {
@@ -2259,7 +2255,12 @@ export class GhosttyTerminalSurface {
     return terminalLinkAtPositionWithRange(this.snapshot.rowData, cell.y, cell.x);
   }
 
-  private sendMouse(action: TerminalMouseAction, button: number | null, event: MouseEvent): void {
+  private sendMouse(
+    action: TerminalMouseAction,
+    button: number | null,
+    event: MouseEvent,
+    count = 1,
+  ): void {
     const bounds = this.canvas.getBoundingClientRect();
     const data = this.core.encodeMouse({
       action,
@@ -2283,7 +2284,8 @@ export class GhosttyTerminalSurface {
     });
     const resolution = resolveTerminalMouseData(action, data, this.lastMouseMotionData);
     this.lastMouseMotionData = resolution.nextMotionData;
-    if (resolution.send) this.options.onData(data);
+    // Wheel rows share one report: one write carries them all, as the PTY reads the same bytes.
+    if (resolution.send) this.options.onData(data.repeat(count));
   }
 
   private synchronizeMouseTrackingState(): boolean {
