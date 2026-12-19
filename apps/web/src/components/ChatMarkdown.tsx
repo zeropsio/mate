@@ -119,6 +119,7 @@ import { useTheme } from "../hooks/useTheme";
 import { getClientSettings } from "../hooks/useSettings";
 import {
   chatMarkdownClipboardPayload,
+  markdownImage,
   serializeTableElementToCsv,
   serializeTableElementToMarkdown,
 } from "../markdown-clipboard";
@@ -1474,11 +1475,17 @@ function openMarkdownImage(button: HTMLElement, open: (preview: ExpandedImagePre
 /** A picture in a text that opens it large; a plain picture where nothing opens it. */
 function OpenableMarkdownImage({
   alt,
+  source,
   block = false,
   roomed,
   children,
 }: {
   readonly alt: string;
+  /**
+   * The picture's address as the message wrote it: a copy gives it back, never the drawn one (a
+   * `blob:` or asset address). The picture itself carries it too (`data-markdown-src`).
+   */
+  readonly source: string;
   readonly block?: boolean;
   /** It holds its picture's room (30rem at most) before it loads, when the picture cannot give it. */
   readonly roomed: boolean;
@@ -1498,6 +1505,7 @@ function OpenableMarkdownImage({
         // In a row the room is its own width, never the row's: the row's others stand beside it.
         roomed && (row ? "w-120" : "w-full max-w-[30rem]"),
       )}
+      data-markdown-copy={markdownImage(alt, source)}
       data-markdown-image-opener
       data-markdown-image-block={block || undefined}
       {...intent}
@@ -1514,6 +1522,7 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
   readonly threadRef: ScopedThreadRef;
   readonly path: string;
   readonly alt: string;
+  readonly source: string;
 }) {
   const assetUrl = useAssetUrlState(props.threadRef.environmentId, {
     _tag: "workspace-file",
@@ -1560,10 +1569,11 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
     );
   }
   return (
-    <OpenableMarkdownImage alt={props.alt} block roomed={room.openerRoomed}>
+    <OpenableMarkdownImage alt={props.alt} source={props.source} block roomed={room.openerRoomed}>
       <AssetImage
         src={assetUrl.url}
         alt={props.alt}
+        data-markdown-src={props.source}
         loading="lazy"
         decoding="async"
         draggable={false}
@@ -1582,11 +1592,13 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
 function DirectMarkdownImage({
   uri,
   alt,
+  source,
   className,
   ...props
 }: Omit<React.ComponentProps<"img">, "src" | "alt"> & {
   readonly uri: string;
   readonly alt: string;
+  readonly source: string;
 }) {
   // A picture from an address of its own is as often a badge as a
   // screenshot. Mate assets reserve a box; external badges keep their own size.
@@ -1599,11 +1611,12 @@ function DirectMarkdownImage({
     width > 0 && height > 0 ? { width, height } : undefined,
   );
   return (
-    <OpenableMarkdownImage alt={alt} block={mateAsset} roomed={room.openerRoomed}>
+    <OpenableMarkdownImage alt={alt} source={source} block={mateAsset} roomed={room.openerRoomed}>
       <AssetImage
         {...props}
         src={uri}
         alt={alt}
+        data-markdown-src={source}
         loading="lazy"
         decoding="async"
         className={cn(className, CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME, room.className)}
@@ -2717,7 +2730,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const imageSource = classifyMarkdownImageSource(srcString, cwd);
     if (imageSource._tag === "Direct") {
       return drawPicture === null ? (
-        <DirectMarkdownImage {...props} alt={altText} uri={imageSource.uri} />
+        <DirectMarkdownImage {...props} alt={altText} source={srcString} uri={imageSource.uri} />
       ) : (
         drawPicture({
           uri: imageSource.uri,
@@ -2729,7 +2742,12 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
     if (imageSource._tag === "WorkspaceFile" && threadRef) {
       return (
-        <ChatMarkdownWorkspaceImage threadRef={threadRef} path={imageSource.path} alt={altText} />
+        <ChatMarkdownWorkspaceImage
+          threadRef={threadRef}
+          path={imageSource.path}
+          alt={altText}
+          source={srcString}
+        />
       );
     }
     return <ChatMarkdownImageFallback alt={altText} />;

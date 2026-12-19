@@ -193,6 +193,13 @@ function serializeDetails(details: Element): string {
   return `<details${open}>\n<summary>${summary}</summary>${content ? `\n\n${content}` : ""}\n</details>\n\n`;
 }
 
+/** A picture as Markdown: `![alt](src)`, its words and address escaped as a link's are. */
+export function markdownImage(alt: string, src: string): string {
+  return alt && src
+    ? `![${alt.replace(/[\\[\]]/g, "\\$&")}](${src.replace(/[\\()]/g, "\\$&")})`
+    : "";
+}
+
 function serializeAnchor(anchor: Element): string {
   const markdownCopy = anchor.getAttribute("data-markdown-copy");
   if (markdownCopy !== null) return markdownCopy;
@@ -287,11 +294,8 @@ function serializeNode(node: Node): string {
       return wrapInlineMarker(serializeChildren(element), "~~");
     case "A":
       return serializeAnchor(element);
-    case "IMG": {
-      const alt = element.getAttribute("alt") ?? "";
-      const src = element.getAttribute("src") ?? "";
-      return alt && src ? `![${alt}](${src})` : "";
-    }
+    case "IMG":
+      return markdownImage(element.getAttribute("alt") ?? "", writtenImageSource(element));
     case "UL":
       return serializeList(element, false);
     case "OL":
@@ -363,14 +367,7 @@ function csvCellText(node: Node): string {
       }
       continue;
     }
-    // A picture that opens on a press stands in its opener, a button.
-    if (
-      isSkippedElement(element) &&
-      !element.hasAttribute("data-markdown-copy") &&
-      !element.hasAttribute("data-markdown-image-opener")
-    ) {
-      continue;
-    }
+    if (isSkippedElement(element) && !element.hasAttribute("data-markdown-copy")) continue;
     if (element.tagName === "BR") {
       text += " ";
       continue;
@@ -404,7 +401,16 @@ export function serializeTableElementToCsv(table: Element): string {
   return lines.join("\n");
 }
 
+/** A picture's address as the message wrote it: the drawn one may be a `blob:` or asset address. */
+function writtenImageSource(image: Element): string {
+  return image.getAttribute("data-markdown-src") ?? image.getAttribute("src") ?? "";
+}
+
 function sanitizedHtmlFrom(container: Element): string {
+  for (const image of container.querySelectorAll("img[data-markdown-src]")) {
+    image.setAttribute("src", writtenImageSource(image));
+    image.removeAttribute("srcset");
+  }
   for (const node of container.querySelectorAll(SANITIZED_HTML_SELECTOR)) {
     if (
       node.classList.contains("chat-markdown-file-link") ||
@@ -415,7 +421,9 @@ function sanitizedHtmlFrom(container: Element): string {
       }
       continue;
     }
-    node.remove();
+    // Content in a press (a picture in its opener) keeps its content; the press goes.
+    if (node.hasAttribute("data-markdown-copy")) node.replaceWith(...node.childNodes);
+    else node.remove();
   }
   return `<meta charset="utf-8">${container.innerHTML}`;
 }

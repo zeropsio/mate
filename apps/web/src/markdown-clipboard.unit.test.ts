@@ -41,7 +41,8 @@ it("RP-CSV-PICTURE-WORDS: Copy as CSV keeps the words of a picture in a cell, a 
   const table = document.createElement("table");
   table.innerHTML =
     "<thead><tr><th>Status</th></tr></thead><tbody><tr><td>" +
-    '<button type="button" data-markdown-image-opener><img src="status.svg" alt="passing"></button>' +
+    '<button type="button" data-markdown-copy="![passing](status.svg)" data-markdown-image-opener>' +
+    '<img src="status.svg" alt="passing"></button>' +
     '<img src="build.svg" alt="build"><img src="blank.svg" alt="">' +
     '<img src="secret.svg" alt="private" aria-hidden="true"><img src="hidden.svg" alt="private" hidden>' +
     "</td></tr></tbody>";
@@ -65,4 +66,29 @@ it("RP-COPY-SCRIPT-NUMBERS: A raised or lowered number copies as script digits, 
   expect(serializeRenderedMarkdownFragment(details)).toBe(
     "<details>\n<summary>10⁶ rows</summary>\n</details>",
   );
+});
+
+// witness: apps/web/src/markdown-clipboard.ts | if (node.hasAttribute("data-markdown-copy")) node.replaceWith(...node.childNodes); → if (node.hasAttribute("data-markdown-copy")) node.remove();
+it("RP-COPY-PICTURE: A copied message keeps its pictures, as Markdown and as a picture in the rich copy, both with the address it was written with, while a press beside them stays out; breaks: a picture in a copied message vanishes, leaving its words with a gap", () => {
+  const message = document.createElement("div");
+  message.innerHTML =
+    "<p>See " +
+    '<button type="button" aria-label="Open chart" data-markdown-copy="![chart](./chart.png)" data-markdown-image-opener>' +
+    '<img src="blob:drawn" alt="chart" data-markdown-src="./chart.png"></button> here</p>' +
+    '<p>After<button type="button">Copy</button></p>';
+  document.body.append(message);
+  const range = document.createRange();
+  range.selectNodeContents(message);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const payload = chatMarkdownClipboardPayload(selection);
+  expect(payload?.text).toBe("See ![chart](./chart.png) here\n\nAfter");
+  const rich = document.createElement("div");
+  rich.innerHTML = payload?.html ?? "";
+  expect(rich.querySelector("img")?.getAttribute("alt")).toBe("chart");
+  expect(rich.querySelector("img")?.getAttribute("src")).toBe("./chart.png");
+  expect(rich.querySelector("button")).toBeNull();
+  expect(rich.textContent).not.toContain("Copy");
+  message.remove();
 });
