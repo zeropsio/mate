@@ -77,7 +77,7 @@ export function StopTierStops({
         }}
         open={asking !== null}
         title={`Delete ${asking?.hostname}?`}
-        description={`Zerops deletes ${asking?.hostname} and everything it holds. You can’t undo this. Its tier no longer declares it; only a change that declares it again brings a new one back.`}
+        description={`Zerops deletes ${asking?.hostname} and everything it holds. You can’t undo this. The setup no longer lists it; only a change that adds it back creates it again, empty.`}
         confirm={`Delete ${asking?.hostname}`}
         tone="destructive"
         onConfirm={() => {

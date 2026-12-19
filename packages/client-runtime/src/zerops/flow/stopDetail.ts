@@ -596,7 +596,7 @@ export function stopTierStops(input: {
       rollbackTo === null
         ? {
             hostname: service,
-            line: "its tier no longer declares it",
+            line: "stopped, no longer in the setup",
             deletable: { serviceId: listed.service.serviceId },
           }
         : { hostname: service, line: `stopped by rollback to ${rollbackTo}`, deletable: undefined },
