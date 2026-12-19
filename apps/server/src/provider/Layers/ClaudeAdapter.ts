@@ -275,7 +275,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   );
   const systemMessages = makeClaudeSystemMessages(
     kit,
-    { resumeCursor, runtimeEmit, toolCalls, messages },
+    { resumeCursor, runtimeEmit, toolCalls, messages, modelCatalog: modelCatalogEffect },
     options,
   );
   const sessionStream = makeClaudeSessionStream(

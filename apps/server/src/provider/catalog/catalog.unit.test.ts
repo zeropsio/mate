@@ -17,6 +17,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ServerConfig from "../../config.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import {
+  claudeRefusalFallbackModel,
   formatClaudeVersionUpgradeMessage,
   normalizeClaudeCatalogEffort,
   resolveClaudeCatalogApiModelId,
@@ -226,6 +227,23 @@ it("MC-WINDOW: A Claude run compacts within the window the person chose when it 
     contextWindow: 1_000_000,
     autoCompactWindow: 300_000,
   });
+});
+
+// witness: apps/server/src/provider/ClaudeModelCatalog.ts | if (fallback.scope === "local" || currentApiModelId === undefined) return undefined; → if (currentApiModelId === undefined) return undefined;
+it("MC-FALLBACK: After Claude Code's safety fallback swaps the model of a session that runs the refused one, the session runs the fallback model under the id Claude Code named, the window marker aside and from a CLI that names no scope too; a helper's own fallback, or one from a model the session no longer runs, changes nothing; breaks: the screen names the refused model while another one answers, and picking it again does nothing", () => {
+  const catalog = resolveClaudeModelCatalog(BUNDLED_MODEL_MANIFEST);
+  const swap = { original_model: "claude-fable-5-2", fallback_model: "claude-opus-5-5" };
+  const follows = { model: "claude-opus-5-5", apiModelId: "claude-opus-5-5" };
+  assert.deepStrictEqual(
+    claudeRefusalFallbackModel(catalog, "claude-fable-5-2[1m]", { ...swap, scope: "session" }),
+    follows,
+  );
+  assert.deepStrictEqual(claudeRefusalFallbackModel(catalog, "claude-fable-5-2", swap), follows);
+  assert.strictEqual(
+    claudeRefusalFallbackModel(catalog, "claude-fable-5-2", { ...swap, scope: "local" }),
+    undefined,
+  );
+  assert.strictEqual(claudeRefusalFallbackModel(catalog, "claude-sonnet-5-5", swap), undefined);
 });
 
 // witness: apps/server/src/provider/ClaudeModelCatalog.ts | return effortMap[effort] ?? undefined; → return effort;

@@ -30,6 +30,7 @@ import {
   normalizeClaudeTaskProgressTokenUsage,
 } from "./ClaudeTokenUsage.ts";
 import { toMessage } from "./ClaudeFailures.ts";
+import { claudeRefusalFallbackModel, type ClaudeModelCatalog } from "../ClaudeModelCatalog.ts";
 import type { ClaudeAdapterLiveOptions } from "../Layers/ClaudeAdapter.ts";
 import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
@@ -44,6 +45,8 @@ export const makeClaudeSystemMessages = (
     readonly runtimeEmit: ClaudeRuntimeEmit;
     readonly toolCalls: ClaudeToolCalls;
     readonly messages: ClaudeMessages;
+    /** The instance's catalog, its custom models included. */
+    readonly modelCatalog: Effect.Effect<ClaudeModelCatalog>;
   },
   options: ClaudeAdapterLiveOptions | undefined,
 ) => {
@@ -571,14 +574,26 @@ export const makeClaudeSystemMessages = (
           yield* emitRuntimeWarning(context, message.text, message);
         }
         return;
-      case "model_refusal_fallback":
+      case "model_refusal_fallback": {
         // A safety fallback switched the model mid-session (e.g. Fable 5
         // retried on Opus 4.8 after a flagged request). The CLI ships the
         // user-facing notice in `content`; surface it like high-priority
-        // notifications so the rest of the session isn't silently served
-        // by a different model.
+        // notifications. The session follows the model that runs, its window
+        // Claude Code's own report of it, until a message asks for the
+        // person's model again.
+        const fallback = claudeRefusalFallbackModel(
+          yield* parts.modelCatalog,
+          context.currentApiModelId,
+          message,
+        );
+        if (fallback !== undefined) {
+          context.currentApiModelId = fallback.apiModelId;
+          context.session = { ...context.session, model: fallback.model };
+          context.selectedContextWindow = undefined;
+        }
         yield* emitRuntimeWarning(context, message.content, message);
         return;
+      }
       // Inner protocol/UX details with no T3 surface today — consumed
       // deliberately so they don't masquerade as unknown-subtype warnings.
       // `background_tasks_changed` is a roster snapshot ({tasks: [...]}); the

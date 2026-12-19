@@ -340,3 +340,29 @@ export function resolveClaudeRunWindows(
     autoCompactWindow: cappedAutoCompactWindow(configured, contextWindow) ?? configured,
   };
 }
+
+/**
+ * The model a Claude session runs after Claude Code's safety fallback swapped it
+ * (`model_refusal_fallback`, scope `session`, or absent from older CLIs): the fallback's slug and
+ * the API id Claude Code named. A helper's fallback (`local`) leaves the session's model as it was,
+ * as does one from a model the session does not run (undefined). The person's chosen model stays
+ * theirs: their next message asks Claude Code for it again.
+ */
+export function claudeRefusalFallbackModel(
+  catalog: ClaudeModelCatalog,
+  currentApiModelId: string | undefined,
+  fallback: {
+    readonly scope?: "session" | "local";
+    readonly original_model: string;
+    readonly fallback_model: string;
+  },
+): { readonly model: string; readonly apiModelId: string } | undefined {
+  if (fallback.scope === "local" || currentApiModelId === undefined) return undefined;
+  // A `[1m]` marker selects a window, never a model.
+  const slugOf = (id: string) =>
+    resolveClaudeModelSlug(catalog, id.trim().replace(/\[[^\]]*\]$/, ""));
+  const from = slugOf(fallback.original_model);
+  const to = slugOf(fallback.fallback_model);
+  if (from === to || from !== slugOf(currentApiModelId)) return undefined;
+  return { model: to, apiModelId: fallback.fallback_model.trim() };
+}
