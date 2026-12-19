@@ -47,3 +47,22 @@ it("RP-CSV-PICTURE-WORDS: Copy as CSV keeps the words of a picture in a cell, a 
     "</td></tr></tbody>";
   expect(serializeTableElementToCsv(table)).toBe("Status\npassing build");
 });
+
+// witness: apps/web/src/markdown-clipboard.ts | if (element.tagName !== "SUP" && element.tagName !== "SUB") return null; → if (element.tagName !== "SUP") return null;
+it("RP-COPY-SCRIPT-NUMBERS: A raised or lowered number copies as script digits, in text and in Copy as CSV, while a footnote's linked number copies as before; breaks: 10<sup>9</sup> pastes as 109 and H<sub>2</sub>O as H2O", () => {
+  const message = document.createElement("div");
+  message.innerHTML =
+    "<p>10<sup>9</sup> and 10<sup>-3</sup> of H<sub>2</sub>O" +
+    '<sup><a href="#fn-1" data-footnote-ref>1</a></sup></p>';
+  expect(serializeRenderedMarkdownFragment(message)).toBe("10⁹ and 10⁻³ of H₂O1");
+  const table = document.createElement("table");
+  table.innerHTML = "<tbody><tr><td>10<sup>9</sup></td><td>CO<sub>2</sub></td></tr></tbody>";
+  expect(serializeTableElementToCsv(table)).toBe("10⁹,CO₂");
+  const details = document.createElement("div");
+  details.innerHTML =
+    '<div data-markdown-details data-markdown-details-open="false">' +
+    "<button data-markdown-details-summary><span>10<sup>6</sup> rows</span></button></div>";
+  expect(serializeRenderedMarkdownFragment(details)).toBe(
+    "<details>\n<summary>10⁶ rows</summary>\n</details>",
+  );
+});

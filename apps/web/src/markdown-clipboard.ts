@@ -176,9 +176,16 @@ function serializeBlockquote(quote: Element): string {
   return `${quoted}\n\n`;
 }
 
+/** A summary's text, with `10<sup>6</sup>` kept apart from 106 as copied prose keeps it. */
+function summaryText(node: Node | null): string | undefined {
+  if (node?.nodeType !== Node.ELEMENT_NODE) return node?.textContent ?? undefined;
+  const text = [...node.childNodes].map((child) => summaryText(child) ?? "").join("");
+  return scriptNumber(node as Element, text) ?? text;
+}
+
 function serializeDetails(details: Element): string {
   const summary =
-    details.querySelector(":scope > [data-markdown-details-summary]")?.textContent?.trim() ??
+    summaryText(details.querySelector(":scope > [data-markdown-details-summary]"))?.trim() ??
     "Details";
   const contentNode = details.querySelector(":scope > * [data-markdown-details-content]");
   const content = contentNode ? serializeChildren(contentNode).trim() : "";
@@ -200,6 +207,21 @@ function serializeAnchor(anchor: Element): string {
     return label;
   }
   return `[${label}](${href.replace(/[\\()]/g, "\\$&")})`;
+}
+
+/**
+ * A plain number in `<sup>` or `<sub>` as Unicode script digits, so `10<sup>9</sup>` stays
+ * distinct from 109 in plain text. Linked footnotes and other markup are left alone.
+ */
+function scriptNumber(element: Element, text: string): string | null {
+  if (element.tagName !== "SUP" && element.tagName !== "SUB") return null;
+  if (element.children.length > 0 || !/^[+−-]?\d+$/.test(text)) return null;
+  const [digits, plus, minus] =
+    element.tagName === "SUP" ? ["⁰¹²³⁴⁵⁶⁷⁸⁹", "⁺", "⁻"] : ["₀₁₂₃₄₅₆₇₈₉", "₊", "₋"];
+  return text
+    .replace("+", plus)
+    .replace(/[−-]/, minus)
+    .replace(/\d/g, (digit) => digits[Number(digit)]!);
 }
 
 function serializeChildren(node: Node): string {
@@ -248,6 +270,11 @@ function serializeNode(node: Node): string {
       // A range ending just before inline code clones it empty: no stray "``".
       if (!content) return "";
       return isBlockCodeElement(element, content) ? content : wrapInlineCode(content);
+    }
+    case "SUP":
+    case "SUB": {
+      const content = serializeChildren(element);
+      return scriptNumber(element, content) ?? content;
     }
     case "STRONG":
     case "B":
@@ -346,6 +373,11 @@ function csvCellText(node: Node): string {
     }
     if (element.tagName === "BR") {
       text += " ";
+      continue;
+    }
+    const scripted = scriptNumber(element, element.textContent ?? "");
+    if (scripted !== null) {
+      text += scripted;
       continue;
     }
     const edge = CSV_CELL_BLOCK_TAGS.has(element.tagName) ? " " : "";
