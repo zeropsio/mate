@@ -666,7 +666,7 @@ function draftPresses(
       look: "secondary",
       tip: CHANGE_CARD_WORDS.tipTryAgain,
     });
-  if (reader.asks === false || process.maySendBack !== true) return presses;
+  if (!cardAsksToChange(process, reader)) return presses;
   // A builder's piece is asked of its builder, in whose conversation its card stands.
   presses.push({
     act: "ask-to-change",
@@ -678,10 +678,31 @@ function draftPresses(
 }
 
 /**
- * In review (its check running, failed or passed), "Ask ‹Mate› to change it" stands after the
- * stop's press wherever HQ offers the reader Send back: it withdraws the Accept and aims the
- * reader's next message at the change. It steps away while Merge runs.
+ * Whether the card stands "Ask ‹Mate› to change it" for the reader, the one way back HQ's Send back
+ * offers them (it withdraws the Accept and aims their next message at the change): only where HQ
+ * offers it and the reader can ask the Mate; on a Draft, beside the Accepts that are theirs while
+ * nothing holds it and its Mate is not at it; in review (its check running, failed or passed),
+ * after the stop's press, stepping away while Merge runs. The sheet stands no Send back where it does.
  */
+export function cardAsksToChange(process: WorkProcess, reader: ProcessReader): boolean {
+  if (process.maySendBack !== true || reader.asks === false) return false;
+  switch (process.at) {
+    case "draft":
+      return (
+        process.hold === undefined &&
+        process.changing !== true &&
+        draftAcceptor(process, reader).kind === "reader"
+      );
+    case "checking":
+      return true;
+    case "checked":
+      return process.merging !== true;
+    default:
+      return false;
+  }
+}
+
+/** In review, "Ask ‹Mate› to change it" (`cardAsksToChange`), once. */
 function reviewAsk(
   process: WorkProcess,
   reader: ProcessReader,
@@ -689,8 +710,7 @@ function reviewAsk(
   number: number | undefined,
 ): ChangeCardPress | undefined {
   if (process.at !== "checking" && process.at !== "checked") return undefined;
-  if (process.maySendBack !== true || reader.asks === false) return undefined;
-  if (process.at === "checked" && process.merging === true) return undefined;
+  if (!cardAsksToChange(process, reader)) return undefined;
   if (presses.some(({ act }) => act === "ask-to-change")) return undefined;
   return {
     act: "ask-to-change",

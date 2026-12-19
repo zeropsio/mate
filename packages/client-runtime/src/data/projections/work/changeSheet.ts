@@ -38,6 +38,7 @@ import {
   type ProcessPerson,
   type ProcessReader,
 } from "../../../zerops/work/processSteps.ts";
+import { cardAsksToChange } from "../../../zerops/work/changeCard.ts";
 import { sheetFootPresses } from "../../../zerops/work/sheetPresses.ts";
 import {
   changeWorkPeople,
@@ -308,6 +309,7 @@ export function changeSheetOf(
       unmapped,
       steps,
       crewAtWork: process?.crew?.run !== undefined,
+      cardAsks: process !== undefined && cardAsksToChange(process, reader),
     }),
     /** What its path says of the changes it was built on or clashes with, each once. */
     // Held, it is part of the Draft that holds it: HQ's `heldBy` on this record, or the fold's for
