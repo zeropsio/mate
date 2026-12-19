@@ -20,9 +20,18 @@ it("RP-TERMLINK-FOLDERS: A terminal path through a scoped package, a route folde
 });
 
 // witness: apps/web/src/terminal-links.ts | [...line.matchAll(REQUEST_ROUTE_PATTERN), ...schemes], → [...schemes],
-it("RP-TERMLINK-ROUTES: An HTTP request's target and the tail of a non-web URL in a terminal are no file links; breaks: `GET /api/users?id=1` opens a file named `/api/users?id=1`", () => {
+it("RP-TERMLINK-ROUTES: An HTTP request's target, a glob and the tail of a non-web URL in a terminal are no file links; breaks: `GET /api/users/42` opens a file named `/api/users/42`", () => {
+  expect(extractTerminalLinks("GET /api/users/42 200 12ms")).toEqual([]);
   expect(extractTerminalLinks("GET /api/users?id=1 200 12ms")).toEqual([]);
   expect(extractTerminalLinks("connecting to redis://cache:6379/0")).toEqual([]);
+  expect(extractTerminalLinks("eslint 'src/**/a.ts' /app/**/b.ts /app/c?.log")).toEqual([]);
+  expect(extractTerminalLinks("**/node_modules")).toEqual([]);
+  expect(extractTerminalLinks("ignore: **/dist/a.js")).toEqual([]);
+  expect(linkTexts("see **/app/src/a.ts** and *src/b.ts:3:1*")).toEqual([
+    "/app/src/a.ts",
+    "src/b.ts:3:1",
+  ]);
+  expect(linkTexts("(**/app/a.ts**).")).toEqual(["/app/a.ts"]);
 });
 
 // witness: apps/web/src/terminal-links.ts | schemes.filter((scheme) => /^file:\/\//iu.test(scheme[0])), → schemes.filter((scheme) => /^file:\/\/\//iu.test(scheme[0])),

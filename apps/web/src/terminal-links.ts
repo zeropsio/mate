@@ -78,6 +78,7 @@ const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
 // A trailing colon goes too: compilers end `file:line:col:` with one, and logs `GET <url>: 404`.
 // The lookbehind takes the whole run at once, so a long run is not rescanned at every suffix.
 const TRAILING_PUNCTUATION_PATTERN = /(?<![.,;:!?…])[.,;:!?…]+$/;
+const SENTENCE_PUNCTUATION_RUN = /[.,;:!?…]*/uy;
 // CJK Symbols and Punctuation, Halfwidth and Fullwidth Forms, and the Arabic-script comma,
 // semicolon, question mark and full stop.
 const SCRIPT_PUNCTUATION = /(?=[\u3000-\u303f\uff00-\uffef،؛؟۔])[\p{P}\p{S}]/u;
@@ -226,6 +227,16 @@ function collectMatches(
     );
     if (trimmed.length === 0) continue;
     if (kind === "path" && isTerminalUrl(trimmed)) continue;
+    // A glob names no file: `src/**/a.ts` and `**/dist/a.js` link neither `/a.ts` nor
+    // `/dist/a.js`, nor themselves.
+    if (
+      kind === "path" &&
+      (/[*?]/u.test(trimmed) ||
+        (emphasis.length > 0 &&
+          !wrapsInEmphasis(line, emphasisStart, start, start + trimmed.length)))
+    ) {
+      continue;
+    }
 
     const located =
       kind === "path"
@@ -266,6 +277,16 @@ function locatePath(line: string, start: number, path: string): { text: string; 
       ? WEBPACK_POSITION_AFTER_PATH_PATTERN.exec(line)?.[1]
       : undefined);
   return { text: row === undefined ? path : `${path}:${row}`, length: path.length };
+}
+
+// Marks right before a path are emphasis only when they open after a space or an opening bracket
+// and the same marks close right after the path, maybe past sentence punctuation, as in
+// `**/app/a.ts**` and `(**/app/a.ts**).`; otherwise they belong to a glob.
+function wrapsInEmphasis(line: string, emphasisStart: number, start: number, end: number): boolean {
+  if (!/^[\s([{]?$/u.test(line.charAt(emphasisStart - 1))) return false;
+  SENTENCE_PUNCTUATION_RUN.lastIndex = end;
+  const punctuation = SENTENCE_PUNCTUATION_RUN.exec(line)?.[0].length ?? 0;
+  return line.startsWith(line.slice(emphasisStart, start), end + punctuation);
 }
 
 function isWindowsAbsolutePath(value: string): boolean {
