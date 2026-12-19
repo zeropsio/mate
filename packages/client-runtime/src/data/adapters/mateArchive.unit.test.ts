@@ -91,6 +91,47 @@ it("AD23: A denial withholds the archive held before without claiming it was del
   registry.dispose();
 });
 
+// witness: packages/client-runtime/src/data/projections/mateArchive.ts | if (connected && stream.fault !== null) → if (stream.fault !== null)
+it("AD-ARCHIVE-EACH: A Mate not connected is no failure, even one refused before it went, and a connected Mate's refusal is its own while the others list; breaks: one unreachable Mate shows Settings › Archive as failed instead of the other Mates' archives", async () => {
+  const atoms = AtomRegistry.make();
+  const store = makeAccountStore(atoms);
+  const away = EnvironmentId.make("away");
+  const refused = EnvironmentId.make("refused");
+  const reads = makeArchiveReads(store, {
+    read: (environmentId) =>
+      environmentId === refused
+        ? Effect.fail({ outcome: "definitive-refusal", message: "Update this Mate." })
+        : Effect.succeed(empty),
+  });
+  const ids = [env, away, refused];
+  const connected = [env, refused];
+  try {
+    const settled = until(
+      store,
+      () =>
+        shown(store, ids, connected).snapshots.length === 1 &&
+        shown(store, ids, connected).failures.length > 0,
+    );
+    reads.demand(env);
+    const releaseRefused = reads.demand(refused);
+    await settled;
+    expect(shown(store, ids, connected)).toEqual({
+      snapshots: [{ environmentId: env, snapshot: empty }],
+      failures: [{ environmentId: refused, message: "Update this Mate." }],
+      isLoading: false,
+    });
+    releaseRefused();
+    expect(shown(store, ids, [env])).toEqual({
+      snapshots: [{ environmentId: env, snapshot: empty }],
+      failures: [],
+      isLoading: false,
+    });
+  } finally {
+    reads.close();
+    atoms.dispose();
+  }
+});
+
 function archiveRegistry(archived: OrchestrationShellSnapshot): EnvironmentRegistry["Service"] {
   return {
     run: (_id, effect) =>

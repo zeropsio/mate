@@ -1845,10 +1845,22 @@ export function ArchivedThreadsPanel() {
   );
   const {
     snapshots: archivedSnapshots,
-    error: archiveError,
+    failures: archiveFailures,
     isLoading: isLoadingArchive,
     refresh: refreshArchivedThreads,
   } = useArchivedThreadSnapshots(environmentIds);
+  // Each Mate whose archive could not be read gets its own row, titled like the archive's groups.
+  const failedArchives = useMemo(
+    () =>
+      archiveFailures.map((failure) => ({
+        ...failure,
+        name: projects
+          .filter((project) => project.environmentId === failure.environmentId)
+          .map((project) => project.title)
+          .join(", "),
+      })),
+    [archiveFailures, projects],
+  );
 
   const archivedGroups = useMemo(() => {
     const projectsByEnvironmentAndId = new Map(
@@ -1929,132 +1941,150 @@ export function ArchivedThreadsPanel() {
     },
     [refreshArchivedThreads, unarchiveThread],
   );
+  // Nothing read and some Mate refused: its row below says it, never an empty archive.
+  const onlyFailures = archivedSnapshots.length === 0 && failedArchives.length > 0;
 
   return (
     <SettingsPageContainer>
       <Text className="max-sm:px-3" render={<p />} variant="note">
         Only Mates the app is connected to.
       </Text>
-      {archivedGroups.length === 0 ? (
+      {archivedGroups.length === 0 && (isLoadingArchive || !onlyFailures) ? (
         <SettingsSection
           id={isLoadingArchive ? undefined : searchableSetting("archive").id}
           title={searchableSetting("archive").title}
         >
           {isLoadingArchive ? (
             <Loading count={2} label="Archived chats" shape="rows" />
-          ) : archiveError ? (
-            <SettingsRow
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <ArchiveIcon className="size-3.5 text-muted-foreground" />
-                  Could not load archived threads
-                </span>
-              }
-              description={archiveError}
-            />
-          ) : (
+          ) : archivedSnapshots.length > 0 || environmentIds.length === 0 ? (
             <EmptyState mark={<ArchiveIcon />} size="row">
               No archived chats. A chat you archive shows up here.
             </EmptyState>
+          ) : (
+            <EmptyState mark={<ArchiveIcon />} size="row">
+              Archived chats show here once a Mate connects.
+            </EmptyState>
           )}
         </SettingsSection>
-      ) : (
-        archivedGroups.map(({ project, threads: projectThreads }, index) => (
-          <SettingsSection
-            key={project.id}
-            id={index === 0 ? searchableSetting("archive").id : undefined}
-            title={project.name}
-            icon={
-              <ProjectFavicon
-                environmentId={project.environmentId}
-                cwd={project.cwd}
-                faviconPath={project.faviconPath}
-              />
-            }
-          >
-            {projectThreads.map((thread) => (
-              <SettingsRow
-                key={thread.id}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  void (async () => {
-                    const result = await settlePromise(() =>
-                      handleArchivedThreadContextMenu(
-                        scopeThreadRef(thread.environmentId, thread.id),
-                        {
-                          x: event.clientX,
-                          y: event.clientY,
-                        },
-                      ),
+      ) : null}
+      {archivedGroups.map(({ project, threads: projectThreads }, index) => (
+        <SettingsSection
+          key={project.id}
+          id={index === 0 ? searchableSetting("archive").id : undefined}
+          title={project.name}
+          icon={
+            <ProjectFavicon
+              environmentId={project.environmentId}
+              cwd={project.cwd}
+              faviconPath={project.faviconPath}
+            />
+          }
+        >
+          {projectThreads.map((thread) => (
+            <SettingsRow
+              key={thread.id}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                void (async () => {
+                  const result = await settlePromise(() =>
+                    handleArchivedThreadContextMenu(
+                      scopeThreadRef(thread.environmentId, thread.id),
+                      {
+                        x: event.clientX,
+                        y: event.clientY,
+                      },
+                    ),
+                  );
+                  if (result._tag === "Failure") {
+                    const error = squashAtomCommandFailure(result);
+                    noticeDoor.add(
+                      noticeDoor.stacked({
+                        type: "error",
+                        title: "Archived thread action failed",
+                        description: failureWords(error, "An error occurred."),
+                      }),
                     );
-                    if (result._tag === "Failure") {
-                      const error = squashAtomCommandFailure(result);
-                      noticeDoor.add(
-                        noticeDoor.stacked({
-                          type: "error",
-                          title: "Archived thread action failed",
-                          description: failureWords(error, "An error occurred."),
-                        }),
+                  }
+                })();
+              }}
+              title={
+                <Link
+                  to="/$environmentId/$threadId"
+                  params={buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id))}
+                  className="hover:underline"
+                >
+                  {thread.title}
+                </Link>
+              }
+              description={
+                <>
+                  Archived{" "}
+                  {agoWords(thread.archivedAt ?? thread.createdAt, Date.now(), {
+                    style: "compact",
+                  })}
+                  {" \u00b7 Created "}
+                  {agoWords(thread.createdAt, Date.now(), { style: "compact" })}
+                </>
+              }
+              control={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => {
+                    void (async () => {
+                      const result = await unarchiveThread(
+                        scopeThreadRef(thread.environmentId, thread.id),
                       );
-                    }
-                  })();
-                }}
-                title={
-                  <Link
-                    to="/$environmentId/$threadId"
-                    params={buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id))}
-                    className="hover:underline"
-                  >
-                    {thread.title}
-                  </Link>
-                }
-                description={
-                  <>
-                    Archived{" "}
-                    {agoWords(thread.archivedAt ?? thread.createdAt, Date.now(), {
-                      style: "compact",
-                    })}
-                    {" \u00b7 Created "}
-                    {agoWords(thread.createdAt, Date.now(), { style: "compact" })}
-                  </>
-                }
-                control={
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => {
-                      void (async () => {
-                        const result = await unarchiveThread(
-                          scopeThreadRef(thread.environmentId, thread.id),
+                      if (result._tag === "Success") {
+                        refreshArchivedThreads();
+                        return;
+                      }
+                      if (!isAtomCommandInterrupted(result)) {
+                        const error = squashAtomCommandFailure(result);
+                        noticeDoor.add(
+                          noticeDoor.stacked({
+                            type: "error",
+                            title: "Failed to unarchive thread",
+                            description: failureWords(error, "An error occurred."),
+                          }),
                         );
-                        if (result._tag === "Success") {
-                          refreshArchivedThreads();
-                          return;
-                        }
-                        if (!isAtomCommandInterrupted(result)) {
-                          const error = squashAtomCommandFailure(result);
-                          noticeDoor.add(
-                            noticeDoor.stacked({
-                              type: "error",
-                              title: "Failed to unarchive thread",
-                              description: failureWords(error, "An error occurred."),
-                            }),
-                          );
-                        }
-                      })();
-                    }}
-                  >
-                    <ArchiveX />
-                    <span>Unarchive</span>
-                  </Button>
-                }
-              />
-            ))}
-          </SettingsSection>
-        ))
-      )}
+                      }
+                    })();
+                  }}
+                >
+                  <ArchiveX />
+                  <span>Unarchive</span>
+                </Button>
+              }
+            />
+          ))}
+        </SettingsSection>
+      ))}
+      {failedArchives.length > 0 ? (
+        <SettingsSection
+          id={
+            archivedGroups.length === 0 && !isLoadingArchive && onlyFailures
+              ? searchableSetting("archive").id
+              : undefined
+          }
+          title="Could not read"
+        >
+          {failedArchives.map((failure) => (
+            <SettingsRow
+              key={failure.environmentId}
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <ArchiveIcon className="size-3.5 text-muted-foreground" />
+                  {failure.name}
+                </span>
+              }
+              description={failure.message}
+            />
+          ))}
+        </SettingsSection>
+      ) : null}
     </SettingsPageContainer>
   );
 }

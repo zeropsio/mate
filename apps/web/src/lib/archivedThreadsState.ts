@@ -29,13 +29,7 @@ const hostAtom = Atom.keepAlive(Atom.make<ArchiveHost | null>(null));
 const registryAtom = connectionAtomRuntime.atom(
   Effect.map(EnvironmentRegistry, (registry) => registry),
 );
-const UNREAD: ArchiveReading = {
-  snapshots: [],
-  failures: [],
-  coverage: [],
-  error: null,
-  isLoading: false,
-};
+const UNREAD: ArchiveReading = { snapshots: [], failures: [], isLoading: false };
 const unreadAtom = Atom.make(UNREAD);
 
 export function refreshArchivedThreadsForEnvironment(environmentId: EnvironmentId): void {
