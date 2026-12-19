@@ -922,8 +922,12 @@ export const WORK_CELLS = {
       reason === "ready" ? READY_TO_ACCEPT_WORD : working,
       owner === undefined ? `Work with ${mate}.` : `${owner}’s work with ${mate}.`,
     ),
+  // Nothing builds until its Mate hands the newer version over: it says whom it waits on.
   D10: ({ mate }) =>
-    quiet(working, `${mate} made a newer version. Accept appears when it’s ready.`),
+    quiet(
+      `waits for ${mate}`,
+      `${mate} made a newer version and hasn’t handed it over yet. Accept appears once it does.`,
+    ),
   // A Draft its Mate did not push: a person's push names them; a reason HQ adds later names nobody.
   D11: ({ mate, actor }) =>
     actor === undefined

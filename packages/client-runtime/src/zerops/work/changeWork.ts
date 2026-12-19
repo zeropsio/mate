@@ -186,15 +186,16 @@ export function changeWorkProcess(
   // A setup change waiting for the setup it builds on: the change HQ names as bringing it.
   const setupWaits = change.standing?.change;
   // Held only by its copy's conversation going on, or by its rework's usage limit: nothing else
-  // says its Mate is changing it now. A Draft HQ stands not handed over (D1) with no turn of its
-  // Mate known at work on it waits for its Mate to finish it: its turn may have ended without a
-  // handover, and only a known turn says its Mate is changing it now.
+  // says its Mate is changing it now. A Draft HQ stands not handed over (D1), or a newer version
+  // beside its accepted one not handed over (D10), with no turn of its Mate known at work on it
+  // waits for its Mate to finish it: its turn may have ended without a handover, and only a known
+  // turn says its Mate is changing it now.
   const atWork = local.atWork;
   const mateWait: ProcessMateWait | undefined =
     !changing || atWork === "changing"
       ? undefined
       : atWork === undefined || atWork === null
-        ? step.cell === "D1"
+        ? step.cell === "D1" || step.cell === "D10"
           ? { on: "finish" }
           : undefined
         : changeBeingChanged({ ...being, atWork: null })

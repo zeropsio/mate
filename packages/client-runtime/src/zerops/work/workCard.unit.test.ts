@@ -1463,6 +1463,41 @@ it("WSA-WAITSFINISH: A Draft HQ stands not handed over, with no turn of its Mate
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |         ? step.cell === "D1" || step.cell === "D10" →         ? step.cell === "D1"
+it("WSA-NEWERFINISH: An accepted change whose Mate pushed a newer version it never handed over, with no turn of its Mate known at work on it, reads that it waits for its Mate to finish it with nothing shown running; a turn known at work on it reads that its Mate is changing it; breaks: a repair its Mate pushed and stopped short of handing over spins as being changed for good, and nobody learns whom it waits on", () => {
+  const change = {
+    ...navigationStandingLiteral(38, "Footer contacts", standingLiterals.newerWorkAuthorWorking),
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const seen = (atWork: "changing" | null) => {
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: ["drop"] },
+      { ...standingReader, mate: lark },
+      { atWork },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = changeCard(process, reader(people.reader), {
+      number: 38,
+      app: "web",
+      production: false,
+    });
+    return { line: card.line?.said, working: card.word?.working === true };
+  };
+  expect([step.cell, seen(null), seen("changing")]).toEqual([
+    "D10",
+    { line: "Waits for Lark to finish it", working: false },
+    { line: "Lark is changing it", working: true },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |     ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }), →     ...(facts.links === undefined || facts.links.kind === "none" || process.changing === true ? {} : { links: facts.links }),
 it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its running copy's Open on its card for its author and a colleague alike and offers no Accept; once handed over it offers its author HQ's Accept beside Open; breaks: a working Draft can be accepted before its Mate hands it over, or the person cannot open what the Mate already shows", () => {
   const links = {
@@ -2407,7 +2442,7 @@ it("WSA-BEHIND-NEWER: A change behind main whose Mate holds newer work not hande
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     (change.step.readyDraft === true || record.standing?.change?.kind === "newer-work") && →     change.step.readyDraft === true &&
-it("WSA-NEWERBUILDING: A change HQ calls checked whose Mate is making a newer version stands at that Draft, not yet accepted, with no Merge; the earlier Accept is only its quiet line; breaks: Accepted and Checked stand ticked above Merge for a version no longer in review while the newer one builds", () => {
+it("WSA-NEWERBUILDING: A change HQ calls checked whose Mate is making a newer version stands at that Draft, not yet accepted, with no Merge; the earlier Accept is only its quiet line; breaks: Accepted and Checked stand ticked above Merge for a version no longer in review while the newer one is made", () => {
   const may = ["review", "send-back", "drop"] as const;
   const listed = navigationStandingLiteral(8, "Health", {
     standing: { draft: { kind: "working" }, change: { kind: "newer-work" } },
@@ -2451,7 +2486,7 @@ it("WSA-NEWERBUILDING: A change HQ calls checked whose Mate is making a newer ve
     "D10",
     "draft",
     [
-      ["build", "running"],
+      ["build", "waiting"],
       ["accept", "waiting"],
     ],
     "Accept",
