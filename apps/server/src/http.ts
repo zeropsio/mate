@@ -33,6 +33,7 @@ import * as ServerConfig from "./config.ts";
 import { resolveAssetContext } from "./engineSessionDirectory.ts";
 import { contentAssetsAt, ContentAssetError } from "./assets/ContentAssets.ts";
 import { contentAssetFailure, protectedContentAsset } from "./assets/ContentAssetHttp.ts";
+import { downloadContentDisposition } from "./assets/downloadDisposition.ts";
 import { ProjectionSnapshotQuery } from "./orchestration/Services/ProjectionSnapshotQuery.ts";
 import { ASSET_ROUTE_PREFIX, resolveAsset } from "./assets/AssetAccess.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
@@ -71,25 +72,6 @@ const isSafeDownloadMimeType = (mimeType: string): boolean =>
   !/(?:^text\/html$|\/xml(?:$|-)|\+xml$)/i.test(mimeType.trim().toLowerCase());
 const isSafeInlineVideoMimeType = (mimeType: string): boolean =>
   DOWNLOAD_MIME_TYPE_PATTERN.test(mimeType) && mimeType.toLowerCase().startsWith("video/");
-
-/** RFC 6266 disposition with an ASCII fallback name plus a UTF-8 `filename*`. */
-function downloadContentDisposition(fileName?: string): string {
-  if (fileName === undefined) {
-    return "attachment";
-  }
-  // toWellFormed: encodeURIComponent throws URIError on unpaired surrogates.
-  // eslint-disable-next-line no-control-regex -- Header filenames must strip ASCII controls.
-  const sanitized = fileName.toWellFormed().replace(/[\u0000-\u001f"\\]/g, "_");
-  const asciiFallback = sanitized.replace(/[^\u0020-\u007e]/g, "_");
-  const needsExtended = asciiFallback !== sanitized;
-  const extendedName = encodeURIComponent(sanitized).replace(
-    /['()*]/g,
-    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-  return `attachment; filename="${asciiFallback}"${
-    needsExtended ? `; filename*=UTF-8''${extendedName}` : ""
-  }`;
-}
 
 function assetResponseHeaders(
   filePath: string,
