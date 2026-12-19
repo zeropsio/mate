@@ -194,21 +194,25 @@ const readServiceEnv = Effect.fn("ZeropsAgentFlag.readEnv")(function* (input: {
   readonly serviceId: string;
 }) {
   const mateKey = yield* ZeropsMateKeyModule.ZeropsMateKey;
+  const failed = (why: string) =>
+    new ZeropsAgentFlagError({ reason: `Could not read the service's own environment: ${why}` });
+  // A person waits on their sign-in: each attempt has 3 s (the slowest measured took 0.45 s).
+  const call = { op: "the service env read", bound: "3 seconds" } as const;
   const { response } = yield* requestWithMateKey(mateKey, (token) =>
     zeropsGet({
       url: `${input.apiBaseUrl}/service-stack/${encodeURIComponent(input.serviceId)}/env`,
       token,
+      ...call,
     }),
-  ).pipe(
-    Effect.catchTags({
-      ZeropsApiUnavailableError: () => Effect.succeed({ token: undefined, response: undefined }),
-    }),
+  ).pipe(Effect.mapError((error) => failed(error.reason)));
+  if (response === undefined) return yield* failed("this Mate has no Zerops key.");
+  if (response.status !== 200) return yield* failed(`Zerops answered ${response.status}.`);
+  const body = yield* readJson(response, call).pipe(
+    Effect.mapError((error) => failed(error.reason)),
   );
-  if (response === undefined || response.status !== 200) return undefined;
-  const body = yield* readJson(response).pipe(
-    Effect.catchTags({ ZeropsApiUnavailableError: () => Effect.succeed(undefined) }),
-  );
-  return readServiceEnvRows(body);
+  const rows = readServiceEnvRows(body);
+  if (rows === undefined) return yield* failed("Zerops answered no list of rows.");
+  return rows;
 });
 
 /** Platform process messages are user-facing; cap them and remove control characters. */
@@ -233,21 +237,23 @@ const createUserDataRow = Effect.fn("ZeropsAgentFlag.createRow")(function* (inpu
   readonly content: string;
 }) {
   const mateKey = yield* ZeropsMateKeyModule.ZeropsMateKey;
+  const failed = (why: string) =>
+    new ZeropsAgentFlagError({ reason: `Could not write ${input.key}: ${why}` });
+  const call = { op: `the ${input.key} write` };
+  // Never sent again: a lost answer may hide a started process, and the next sign-in reads the
+  // service env before it writes.
   const { response } = yield* requestWithMateKey(mateKey, (token) =>
     zeropsPost({
       url: `${input.apiBaseUrl}/service-stack/${encodeURIComponent(input.serviceId)}/user-data`,
       token,
       body: { key: input.key, content: input.content, sensitive: false },
+      writes: true,
+      ...call,
     }),
-  ).pipe(
-    Effect.catchTags({
-      ZeropsApiUnavailableError: () => Effect.succeed({ token: undefined, response: undefined }),
-    }),
-  );
-  if (response === undefined || response.status !== 200) {
-    return yield* new ZeropsAgentFlagError({ reason: `Could not write ${input.key}.` });
-  }
-  const body = yield* readJson(response).pipe(
+  ).pipe(Effect.mapError((error) => failed(error.reason)));
+  if (response === undefined) return yield* failed("this Mate has no Zerops key.");
+  if (response.status !== 200) return yield* failed(`Zerops answered ${response.status}.`);
+  const body = yield* readJson(response, call).pipe(
     Effect.catchTags({ ZeropsApiUnavailableError: () => Effect.succeed(undefined) }),
   );
   if (
@@ -274,16 +280,17 @@ const deleteUserDataRow = Effect.fn("ZeropsAgentFlag.deleteRow")(function* (inpu
   readonly id: string;
 }) {
   const mateKey = yield* ZeropsMateKeyModule.ZeropsMateKey;
+  const failed = (why: string) =>
+    new ZeropsAgentFlagError({ reason: `Could not delete row ${input.id}: ${why}` });
   const { response } = yield* requestWithMateKey(mateKey, (token) =>
-    zeropsDelete({ url: `${input.apiBaseUrl}/user-data/${encodeURIComponent(input.id)}`, token }),
-  ).pipe(
-    Effect.catchTags({
-      ZeropsApiUnavailableError: () => Effect.succeed({ token: undefined, response: undefined }),
+    zeropsDelete({
+      url: `${input.apiBaseUrl}/user-data/${encodeURIComponent(input.id)}`,
+      token,
+      op: `the user-data ${input.id} delete`,
     }),
-  );
-  if (response === undefined || response.status !== 200) {
-    return yield* new ZeropsAgentFlagError({ reason: `Could not delete row ${input.id}.` });
-  }
+  ).pipe(Effect.mapError((error) => failed(error.reason)));
+  if (response === undefined) return yield* failed("this Mate has no Zerops key.");
+  if (response.status !== 200) return yield* failed(`Zerops answered ${response.status}.`);
 });
 
 const PROCESS_STATUSES = new Set([
@@ -328,22 +335,19 @@ const followRegistration = (
 ) =>
   Effect.gen(function* () {
     const mateKey = yield* ZeropsMateKeyModule.ZeropsMateKey;
+    // A person waits on their sign-in: each attempt has 3 s.
+    const call = { op: `process ${accepted.id} read`, bound: "3 seconds" } as const;
     const read = Effect.gen(function* () {
       const { response } = yield* requestWithMateKey(mateKey, (token) =>
         zeropsGet({
           url: `${apiBaseUrl}/process/${encodeURIComponent(accepted.id)}`,
           token,
+          ...call,
         }),
-      ).pipe(
-        Effect.timeout("5 seconds"),
-        Effect.catchCause(() => Effect.succeed({ response: undefined })),
-      );
+      ).pipe(Effect.catchCause(() => Effect.succeed({ response: undefined })));
       const body =
         response?.status === 200
-          ? yield* readJson(response).pipe(
-              Effect.timeout("5 seconds"),
-              Effect.orElseSucceed(() => undefined),
-            )
+          ? yield* readJson(response, call).pipe(Effect.orElseSucceed(() => undefined))
           : undefined;
       const process = registrationOf(accepted.id, body);
       if (process !== undefined) return process;
@@ -397,11 +401,6 @@ export const markSignedIn = Effect.fn("ZeropsAgentFlag.markSignedIn")(function* 
   }
   const { apiBaseUrl } = input.environment;
   const env = yield* readServiceEnv({ apiBaseUrl, serviceId: input.serviceId });
-  if (env === undefined) {
-    return yield* new ZeropsAgentFlagError({
-      reason: "Could not read the service's own environment.",
-    });
-  }
   const key = oauthFlagKey(input.agentId);
   const plan = planMarkSignedIn(env, input.agentId);
   if (plan.action === "recreate") {
@@ -441,11 +440,6 @@ const clearSignedIn = Effect.fn("ZeropsAgentFlag.clearSignedIn")(function* (inpu
   }
   const { apiBaseUrl } = input.environment;
   const env = yield* readServiceEnv({ apiBaseUrl, serviceId: input.serviceId });
-  if (env === undefined) {
-    return yield* new ZeropsAgentFlagError({
-      reason: "Could not read the service's own environment.",
-    });
-  }
   const plan = planClearSignedIn(env, input.agentId);
   if (plan.deleteOAuthId !== undefined) {
     yield* deleteUserDataRow({ apiBaseUrl, id: plan.deleteOAuthId });

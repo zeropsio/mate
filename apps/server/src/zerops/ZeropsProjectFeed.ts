@@ -13,7 +13,6 @@
  */
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -43,9 +42,6 @@ export interface OwnProject {
 export type OwnProjectRead =
   | { readonly kind: "read"; readonly project: OwnProject }
   | { readonly kind: "failed"; readonly reason: string };
-
-/** The longest one read waits on Zerops before it counts as failed. */
-const PROJECT_READ_BUDGET = Duration.seconds(15);
 
 /** A control process aimed at this Mate's own service, as the server writes it to its log. */
 export interface OwnServiceProcessRequest {
@@ -175,10 +171,6 @@ export const make = (own?: {
     const readOnce = (from: NonNullable<typeof own>) =>
       Effect.flatMap(revision, (mark) =>
         from.read.pipe(
-          Effect.timeoutOrElse({
-            duration: PROJECT_READ_BUDGET,
-            orElse: () => Effect.succeed<OwnProjectRead>({ kind: "failed", reason: "timeout" }),
-          }),
           Effect.flatMap((read) =>
             read.kind === "read"
               ? Effect.as(Ref.set(held, { project: read.project, revision: mark }), read.project)
@@ -249,10 +241,14 @@ export const layer = (
     Effect.gen(function* () {
       const httpClient = yield* HttpClient.HttpClient;
       const mateKey = yield* ZeropsMateKey;
+      // 4 s an attempt, so the read and its one retry end within 10 s (Zerops answers a read
+      // by id within 0.25 s at p99).
+      const call = { op: "the own project read", bound: "4 seconds" } as const;
       const read: Effect.Effect<OwnProjectRead> = requestWithMateKey(mateKey, (token) =>
         zeropsGet({
           url: `${environment.apiBaseUrl}/project/${encodeURIComponent(environment.projectId)}`,
           token,
+          ...call,
         }),
       ).pipe(
         Effect.flatMap(({ response }) => {
@@ -263,7 +259,7 @@ export const layer = (
               kind: "failed",
               reason: `status ${response.status}`,
             });
-          return Effect.map(readJson(response), (body): OwnProjectRead => {
+          return Effect.map(readJson(response, call), (body): OwnProjectRead => {
             const project = ownProjectOf(body);
             return project === undefined
               ? { kind: "failed", reason: "the project read names no organisation" }

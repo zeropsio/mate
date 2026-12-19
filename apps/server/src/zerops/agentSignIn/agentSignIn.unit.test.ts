@@ -11,6 +11,7 @@ import {
   zeropsSubjectOf,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
@@ -18,6 +19,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import * as TestClock from "effect/testing/TestClock";
 
 import {
   parseClaudeAuthStatus,
@@ -249,6 +251,57 @@ it.effect(
         sensitive: false,
       });
       assert.strictEqual(seen[1]?.url.endsWith(`/service-stack/${SERVICE_ID}/user-data`), true);
+    }),
+);
+
+// witness: apps/server/src/zerops/zeropsApiWrite.ts | return yield* answered(input, httpClient.execute(request)); → return yield* answered(input, httpClient.execute(request)).pipe(Effect.retry({ times: 1 }));
+it.effect(
+  "ZS-WRITEONCE: A signed-in flag write Zerops does not answer is sent once, and the sign-in fails after 10 s saying the write may have been made; breaks: a lost write is sent again and Zerops runs a second registration process for one sign-in",
+  () =>
+    Effect.gen(function* () {
+      const methods: Array<string> = [];
+      const layer = Layer.mergeAll(
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.suspend(() => {
+              methods.push(request.method);
+              return request.method === "GET"
+                ? Effect.succeed(
+                    HttpClientResponse.fromWeb(
+                      request,
+                      new Response(JSON.stringify({ items: [] }), {
+                        status: 200,
+                        headers: { "content-type": "application/json" },
+                      }),
+                    ),
+                  )
+                : Effect.never;
+            }),
+          ),
+        ),
+        Layer.succeed(
+          ZeropsMateKeyModule.ZeropsMateKey,
+          ZeropsMateKeyModule.snapshotOnlyReader("the-mates-own-zerops-key"),
+        ),
+      );
+      const fiber = yield* markSignedIn({
+        environment: resolveZeropsEnvironment({
+          projectId: "TEST000000000000000023",
+          apiHost: undefined,
+          apiToken: "the-mates-own-zerops-key",
+        })!,
+        serviceId: "Nq49woUlTBeFYdP0jg4DQA",
+        agentId: "claude-code",
+        processes: Effect.succeed(Stream.never),
+      }).pipe(Effect.provide(layer), Effect.flip, Effect.forkChild);
+      yield* TestClock.adjust("10 seconds");
+      yield* TestClock.adjust("1 minute");
+      const exit = fiber.pollUnsafe();
+      const reason = exit !== undefined && Exit.isSuccess(exit) ? exit.value.reason : "";
+      assert.include(reason, "the ZCP_AGENT_OAUTH_CLAUDE_CODE write within 10 s");
+      assert.include(reason, "It may have been made");
+      assert.deepStrictEqual(methods, ["GET", "POST"]);
     }),
 );
 

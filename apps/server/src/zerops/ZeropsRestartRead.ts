@@ -1,4 +1,4 @@
-/** Startup evidence, read once with this Mate's own key, never retried. */
+/** Startup evidence, read with this Mate's own key within 5 s. */
 import type { MateRestart } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -72,16 +72,18 @@ export const make = Effect.fnUntraced(function* (input: {
     // The direct endpoint carries finished processes too, without search-index lag. The key's
     // usual 401 retry is deliberately bypassed: startup makes one attempt and settles the turn.
     const admission = yield* key.refusal?.admission ?? Effect.undefined;
+    const call = { op: "the project's process list read" };
     const response = yield* zeropsGet({
       url: `${environment.apiBaseUrl}/project/${encodeURIComponent(environment.projectId)}/process?limit=1000`,
       token,
+      ...call,
     });
     if (response.status === 401 && key.refusal !== undefined) {
       yield* key.refusal.check(token, response.status, admission);
     }
     if (response.status !== 200)
       return yield* Effect.fail(unavailable("Zerops could not explain this restart."));
-    const body = yield* readJson(response);
+    const body = yield* readJson(response, call);
     const processes = record(body)?.["list"];
     if (!Array.isArray(processes))
       return yield* Effect.fail(unavailable("Zerops returned an unreadable process list."));

@@ -149,19 +149,24 @@ export const processEvents = (input: {
   Stream.callback<ProcessLiveEvent, never, HttpClient.HttpClient>((events) =>
     Effect.gen(function* () {
       const base = input.apiBaseUrl.replace(/\/+$/u, "");
-      /** A POST with the key; `body` is given the key the request goes with. */
-      const post = (path: string, body: (token: string) => unknown) =>
+      /**
+       * A POST with the key; `body` is given the key the request goes with. Sent once, bounded:
+       * the reconnect below is its one retry owner, and neither a login (a mint) nor a
+       * subscription (a search) changes anything when its answer is lost.
+       */
+      const post = (op: string, path: string, body: (token: string) => unknown) =>
         requestWithMateKey(input.mateKey, (token) =>
-          zeropsPost({ url: `${base}${path}`, token, body: body(token) }),
+          zeropsPost({ url: `${base}${path}`, token, body: body(token), op, writes: false }),
         ).pipe(Effect.map(({ response }) => response));
 
       /** One connection, until it closes: whether it got as far as its subscriptions. */
       const connection = Effect.gen(function* () {
         const clientId = yield* input.organisation;
         if (clientId === undefined) return false;
-        const login = yield* post("/web-socket/login", (token) => ({ token }));
+        const op = "the websocket login";
+        const login = yield* post(op, "/web-socket/login", (token) => ({ token }));
         if (login?.status !== 200) return false;
-        const webSocketToken = recordOf(yield* readJson(login))?.["webSocketToken"];
+        const webSocketToken = recordOf(yield* readJson(login, { op }))?.["webSocketToken"];
         if (typeof webSocketToken !== "string" || webSocketToken.length === 0) return false;
         const receiver = yield* receiverId;
         const inbound = yield* Queue.unbounded<Inbound>();
@@ -204,7 +209,11 @@ export const processEvents = (input: {
         )
           return false;
         const subscription = processSubscription({ clientId, receiverId: receiver });
-        if ((yield* post(subscription.path, () => subscription.body))?.status !== 200) return false;
+        if (
+          (yield* post("the process subscription", subscription.path, () => subscription.body))
+            ?.status !== 200
+        )
+          return false;
         yield* Effect.logInfo("zerops project feed: subscribed");
         Queue.offerUnsafe(events, { _tag: "connected" });
         // A socket that stops answering pings is closed even if it never says so.
