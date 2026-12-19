@@ -43,6 +43,10 @@ export type HqAppDetailValue =
       readonly value: typeof HqAppDetailFields.releaseChanges.Type;
     }
   | {
+      readonly kind: "releaseSummary";
+      readonly value: typeof HqAppDetailFields.releaseSummary.Type;
+    }
+  | {
       readonly kind: "releaseOutside";
       readonly value: typeof HqAppDetailFields.releaseOutside.Type;
     }
@@ -62,6 +66,7 @@ const readChanges = (raw: unknown) =>
   );
 const readReleaseChanges = Schema.decodeUnknownOption(HqAppDetailFields.releaseChanges);
 const readReleaseOutside = Schema.decodeUnknownOption(HqAppDetailFields.releaseOutside);
+const readReleaseSummary = Schema.decodeUnknownOption(HqAppDetailFields.releaseSummary);
 const readTier = Schema.decodeUnknownOption(HqAppDetailFields["recipe:stage"]);
 
 function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
@@ -95,6 +100,11 @@ function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
     return Option.match(readReleaseChanges(raw), {
       onNone: () => null,
       onSome: (value) => ({ kind: "releaseChanges", value }),
+    });
+  if (key === "releaseSummary")
+    return Option.match(readReleaseSummary(raw), {
+      onNone: () => null,
+      onSome: (value) => ({ kind: "releaseSummary", value }),
     });
   if (key === "releaseOutside")
     return Option.match(readReleaseOutside(raw), {

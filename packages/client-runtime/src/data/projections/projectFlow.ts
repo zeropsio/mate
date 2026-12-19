@@ -243,7 +243,9 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     const permission = releaserOf(releases, mergers);
     const flow = joinProjectFlows({
       groups: [{ groupId: appId }],
-      navigationOffers: { [appId]: releases?.releaseOffer },
+      navigationOffers: {
+        [appId]: withDetailTitles(releases?.releaseOffer, detail.releaseSummary),
+      },
       stops: new Map(stops === undefined ? [] : [[appId, stops]]),
       rolloutNotes: new Map(rollouts === undefined ? [] : [[appId, rollouts]]),
       releases: new Map(detail.releases === undefined ? [] : [[appId, detail.releases]]),
@@ -381,3 +383,17 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         },
       )),
 };
+
+/**
+ * The release offer with the titles it carries: navigation's own before wire 10, the application's
+ * detail's (`releaseSummary`) from it; none while the detail is unread.
+ */
+export function withDetailTitles<
+  O extends { readonly summary: { readonly subjects?: ReadonlyArray<string> } },
+>(
+  offer: O | null | undefined,
+  titles: { readonly subjects: ReadonlyArray<string>; readonly more: number } | undefined,
+): O | null | undefined {
+  if (offer == null || titles === undefined || offer.summary.subjects !== undefined) return offer;
+  return { ...offer, summary: { ...offer.summary, subjects: titles.subjects, more: titles.more } };
+}

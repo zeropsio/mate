@@ -29,7 +29,7 @@ import {
 import { withoutUnknownStandingOffers } from "@t3tools/shared/hqChanges";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { MateHealth } from "@t3tools/contracts";
-import { readHqMateSummary } from "@t3tools/shared/hqStream";
+import { HqMateStage, readHqMateSummary } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -296,7 +296,15 @@ export const decodeMateDetail = (raw: unknown) =>
       work: inventoryWork ?? null,
     })),
     health: Option.some(healthOf(raw)),
+    stage: Option.some(stageOf(raw)),
   });
+
+const decodeStage = Schema.decodeUnknownOption(HqMateStage);
+/** A Mate's stage whole as its `mate-detail` carries it (wire 10); none unsaid. */
+function stageOf(raw: unknown): HqMateStage | null {
+  if (typeof raw !== "object" || raw === null || !("stage" in raw)) return null;
+  return Option.getOrNull(decodeStage(raw.stage));
+}
 
 /** A Mate's health as its summary relays it, with whether HQ hears the Mate now; none unsaid. */
 function healthOf(raw: unknown): { readonly health: MateHealth; readonly live: boolean } | null {

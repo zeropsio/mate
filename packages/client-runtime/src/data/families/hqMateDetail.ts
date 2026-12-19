@@ -8,6 +8,7 @@
  * @module data/families/hqMateDetail
  */
 import type { MateHealth } from "@t3tools/contracts";
+import type { HqMateStage } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
 
 import type { ScopeKey } from "../model.ts";
@@ -20,6 +21,8 @@ interface HqMateDetailValue {
   readonly inventory: MateInventoryValue;
   /** Its health as its summary relays it, with whether HQ hears the Mate now; none unsaid. */
   readonly health: { readonly health: MateHealth; readonly live: boolean } | null;
+  /** Its stage whole (wire 10); none from an HQ before it, or for a Mate in no application. */
+  readonly stage: HqMateStage | null;
 }
 
 declare module "../model.ts" {

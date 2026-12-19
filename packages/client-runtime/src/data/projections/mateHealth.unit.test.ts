@@ -10,6 +10,7 @@ import { emptyAccount, linkKeys, type AccountState, type StreamKey } from "../mo
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
+import { mateStageOf } from "./mate/index.ts";
 import { mateHealth } from "./mateHealth.ts";
 
 const ORG = "org";
@@ -109,6 +110,7 @@ it("PJ-HEALTHDETAIL: A Mate's health is read from its mate-detail, where wire 9 
             parts: { everSignedIn: {} },
             inventory: { work: null },
             health: { health, live: true },
+            stage: null,
           },
         } as Row,
       ],
@@ -116,4 +118,41 @@ it("PJ-HEALTHDETAIL: A Mate's health is read from its mate-detail, where wire 9 
     },
   ]);
   expect(read(state)).toEqual({ health, live: true });
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts |     if (detail.kind === "known" && detail.value.stage !== null) { → if (false) {
+it("PJ-STAGEDETAIL: A Mate's stage, what its main's previews are held at, is read whole from its mate-detail, where wire 10 carries it; breaks: a held stage's preview reads as following main once navigation leaves its repositories out", () => {
+  const DETAIL = hqMateDetailScope(ORG, PROJECT);
+  const stage = {
+    follows: false,
+    may: ["follow"],
+    repos: [{ repo: "app", target: "abc123", behind: true }],
+  };
+  const state = apply(emptyAccount, [
+    stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
+    stream(linkKeys.hq(ORG), { kind: "handshake" }),
+    stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
+    stream(DETAIL, { kind: "demand", demanded: true }),
+    stream(DETAIL, { kind: "attempt" }),
+    stream(DETAIL, { kind: "handshake" }),
+    {
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: [{ scope: DETAIL, generation: 1 }],
+      reset: true,
+      rows: [
+        {
+          family: "hqMateDetail",
+          id: PROJECT,
+          revision: { kind: "hq", incarnation: "scope", revision: 1 },
+          value: { parts: { everSignedIn: {} }, inventory: { work: null }, health: null, stage },
+        } as Row,
+      ],
+      removals: [],
+    },
+  ]);
+  expect(mateStageOf.derive(readsOfState(state), { projectId: PROJECT })).toEqual({
+    follows: false,
+    repos: stage.repos,
+  });
 });

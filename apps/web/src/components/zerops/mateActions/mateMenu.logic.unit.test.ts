@@ -274,3 +274,15 @@ it("MMO-STAGE: A Mate's menu offers the stage presses HQ's stage names for the r
     ["Update main's preview (behind main)", "Keep main's preview on the latest main"],
   ]);
 });
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts |     const behind = stage.behind ?? stage.repos?.some((repo) => repo.behind) ?? false; → const behind = stage.repos?.some((repo) => repo.behind) ?? false;
+it("MMO-STAGESLIM: From wire 10 navigation names a Mate's stage without its repositories, saying in one word whether one is behind main, and the menu's Update says behind main from that word; breaks: Update stops saying behind main once HQ slims navigation's stage", () => {
+  const labels = (behind: boolean) =>
+    stageMenuOffers({ follows: false, may: ["update"], behind }, "mate", "org-1", "p-1", false).map(
+      (entry) => entry.label,
+    );
+  expect([labels(true), labels(false)]).toEqual([
+    ["Update main's preview (behind main)"],
+    ["Update main's preview"],
+  ]);
+});

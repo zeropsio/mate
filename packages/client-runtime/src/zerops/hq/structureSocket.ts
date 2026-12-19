@@ -19,9 +19,11 @@
  * rollouts from its `app-deploys` scope alone, navigation carrying the environment's brief;
  * generation 8 reads what runs for a Mate from its `mate-detail` scope alone, navigation's
  * `mate:<projectId>` leaving its runs out; generation 9 reads a Mate's health from its
- * `mate-detail` alone, navigation saying only its `healthState`.
+ * `mate-detail` alone, navigation saying only its `healthState`; generation 10 reads a Mate's
+ * stage whole from its `mate-detail` (navigation's saying only `follows`, `may` and `behind`) and
+ * the release offer's titles from the application's `app-detail` (`releaseSummary`).
  */
-const HQ_WIRE_GENERATION = 9;
+const HQ_WIRE_GENERATION = 10;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>

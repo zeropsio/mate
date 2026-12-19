@@ -1,4 +1,4 @@
-import type { HqMateStage } from "@t3tools/shared/hqStream";
+import type { HqNavigationMateStage } from "@t3tools/shared/hqStream";
 import {
   birthPresentation,
   mateHandOverOf,
@@ -98,7 +98,7 @@ const STAGE_MENU_WORDS = {
  * one, Update and Keep it on the latest main. Update says Behind main while a repository is.
  */
 export function stageMenuOffers(
-  stage: HqMateStage | undefined,
+  stage: HqNavigationMateStage | undefined,
   key: string,
   orgId: string | undefined,
   projectId: string,
@@ -114,7 +114,8 @@ export function stageMenuOffers(
   });
   const entries: MateMenuAction[] = [];
   if (stage.may.includes("update")) {
-    const behind = stage.repos.some((repo) => repo.behind);
+    // Navigation says it in one word from wire 10; before, by its repositories.
+    const behind = stage.behind ?? stage.repos?.some((repo) => repo.behind) ?? false;
     entries.push(offer("update", behind ? STAGE_MENU_WORDS.updateBehind : STAGE_MENU_WORDS.update));
   }
   if (stage.may.includes("follow")) entries.push(offer("follow", STAGE_MENU_WORDS.follow));

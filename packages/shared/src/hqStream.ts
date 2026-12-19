@@ -537,6 +537,21 @@ export const HqMateStage = Schema.Struct({
 });
 export type HqMateStage = typeof HqMateStage.Type;
 
+/**
+ * A Mate's stage as navigation names it: from wire 10 only what its menu presses read (`follows`,
+ * `may`, `behind`: whether one of its repositories is behind main); its repositories and who set it
+ * are in its `mate-detail`. An HQ before wire 10 sends it whole.
+ */
+export const HqNavigationMateStage = Schema.Struct({
+  follows: Schema.Boolean,
+  setBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  setAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  may: Schema.Array(Schema.String),
+  repos: Schema.optionalKey(HqMateStage.fields.repos),
+  behind: Schema.optionalKey(Schema.Boolean),
+});
+export type HqNavigationMateStage = typeof HqNavigationMateStage.Type;
+
 export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
@@ -572,7 +587,7 @@ export const HqNavigationMate = Schema.Struct({
    */
   state: Schema.optionalKey(Schema.String),
   /** Its stage (`HqMateStage`); absent from an HQ that names none, and for a Mate in no application. */
-  stage: Schema.optionalKey(HqMateStage),
+  stage: Schema.optionalKey(HqNavigationMateStage),
 });
 export type HqNavigationMate = typeof HqNavigationMate.Type;
 /** Bounded environment jobs, retaining the latest live job for each service too. */
@@ -816,11 +831,14 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   head: Schema.NullOr(Schema.String),
   suggestion: Schema.String,
   summary: Schema.Struct({
-    /** Titles of the carried changes. */
-    subjects: Schema.Array(Schema.String).check(Schema.isMaxLength(20)),
+    /**
+     * Titles of the carried changes; from wire 10 in the application's `app-detail`
+     * (`releaseSummary`), absent here.
+     */
+    subjects: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(20))),
     changeCount: Schema.Int,
     total: Schema.Int,
-    more: Schema.Int,
+    more: Schema.optionalKey(Schema.Int),
     atLeast: Schema.Boolean,
   }),
   /**
@@ -1092,6 +1110,14 @@ export const HqAppDetailFields = {
   "recipe:stage": RecipeTierResponse,
   "recipe:production": RecipeTierResponse,
   changes: Schema.Array(HqChange),
+  /**
+   * The titles of what the application's release offer carries (wire 10), as navigation's
+   * `releaseOffer.summary` carried them before: the first 20 and how many more.
+   */
+  releaseSummary: Schema.Struct({
+    subjects: Schema.Array(Schema.String).check(Schema.isMaxLength(20)),
+    more: Schema.Int,
+  }),
   /** Every change a release would put live now; `pending` while HQ has not recorded them. */
   releaseChanges: Schema.Union([
     Schema.Struct({ state: Schema.Literal("pending") }),

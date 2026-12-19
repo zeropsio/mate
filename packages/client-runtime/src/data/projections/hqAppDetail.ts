@@ -56,6 +56,8 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly releaseChanges?: HqReleaseChanges | undefined;
   /** The commits a release carries outside changes; absent where HQ does not say it. */
   readonly releaseOutside?: HqReleaseOutside | undefined;
+  /** The titles the release offer carries (wire 10); absent where HQ does not say them here. */
+  readonly releaseSummary?: HqReleaseSummary | undefined;
   /** Each tier HQ said; a tier it did not say is absent from here, never "no recipe". */
   readonly recipes: HqAppRecipes;
   /** Where the application's read stands: not asked for, its first catchup under way, or read. */
@@ -78,6 +80,8 @@ type HqReleaseChanges = (typeof HqAppDetailFields)["releaseChanges"]["Type"];
 
 type HqReleaseOutside = (typeof HqAppDetailFields)["releaseOutside"]["Type"];
 
+type HqReleaseSummary = (typeof HqAppDetailFields)["releaseSummary"]["Type"];
+
 export interface HqAppKey {
   readonly orgId: string;
   readonly appId: string;
@@ -98,6 +102,9 @@ const releaseChangesOf = (value: HqAppDetailValue | undefined): HqReleaseChanges
 
 const releaseOutsideOf = (value: HqAppDetailValue | undefined): HqReleaseOutside | undefined =>
   value?.kind === "releaseOutside" ? value.value : undefined;
+
+const releaseSummaryOf = (value: HqAppDetailValue | undefined): HqReleaseSummary | undefined =>
+  value?.kind === "releaseSummary" ? value.value : undefined;
 
 const tierOf = (value: HqAppDetailValue | undefined) =>
   value?.kind === "recipe" ? value.value : undefined;
@@ -169,6 +176,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
         })),
       releaseChanges: releaseChangesOf(records.get("releaseChanges")),
       releaseOutside: releaseOutsideOf(records.get("releaseOutside")),
+      releaseSummary: releaseSummaryOf(records.get("releaseSummary")),
       recipes,
       read: complete
         ? "read"
