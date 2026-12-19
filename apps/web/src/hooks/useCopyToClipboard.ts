@@ -41,7 +41,10 @@ class ClipboardReadError extends Schema.TaggedError<ClipboardReadError>()("Clipb
   }
 }
 
-/** Copy fallback for remote web pages served over plain HTTP. */
+/**
+ * Copy fallback for remote web pages served over plain HTTP, and for Safari, which rejects
+ * `navigator.clipboard.writeText` once the user gesture is lost behind an await.
+ */
 function writeTextWithExecCommand(value: string): boolean {
   if (typeof document === "undefined" || typeof document.execCommand !== "function") return false;
 
@@ -93,6 +96,7 @@ export async function writeTextToClipboard(value: string, target = "text") {
     await navigator.clipboard.writeText(value);
     return true;
   } catch (cause) {
+    if (writeTextWithExecCommand(value)) return true;
     throw new ClipboardWriteError({
       target,
       cause,
