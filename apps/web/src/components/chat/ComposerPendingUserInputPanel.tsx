@@ -2,6 +2,7 @@ import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { recommendedOption } from "./recommendedOption";
 import type { ApprovalRequestId } from "@t3tools/contracts";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { PendingUserInput } from "../../session-logic";
 import {
   derivePendingUserInputProgress,
@@ -170,6 +171,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   const activeQuestion = progress.activeQuestion;
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const onAdvanceRef = useRef(answer?.onAdvance);
+  const optionsRef = useRef<HTMLDivElement>(null);
   const [optimisticSingleSelect, setOptimisticSingleSelect] = useState<{
     questionId: string;
     optionValue: string;
@@ -248,7 +250,15 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       }
       autoAdvanceTimerRef.current = window.setTimeout(() => {
         autoAdvanceTimerRef.current = null;
-        onAdvanceRef.current?.();
+        const options = optionsRef.current;
+        const hadFocus = options?.contains(options.ownerDocument.activeElement) ?? false;
+        flushSync(() => onAdvanceRef.current?.());
+        // The next question's options replace the focused one, so focus would fall to <body>.
+        if (!hadFocus || !options || options.contains(options.ownerDocument.activeElement)) return;
+        (
+          options.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+          options.querySelector<HTMLElement>("button")
+        )?.focus();
       }, 200);
     },
     [activeQuestion, answer],
@@ -394,7 +404,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 Select one or more options.
               </p>
             ) : null}
-            <div className="space-y-0.5">
+            <div className="space-y-0.5" ref={optionsRef}>
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
                 // The Mate's recommendation is its pick, said beside the words it marks.
@@ -447,6 +457,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         <button
                           type="button"
                           aria-current={isHighlighted ? "true" : undefined}
+                          aria-pressed={isSelected}
                           disabled={isResponding}
                           onClick={() => {
                             handleOptionSelection(activeQuestion.id, optionValue);
