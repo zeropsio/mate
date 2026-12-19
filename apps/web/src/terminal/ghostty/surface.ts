@@ -808,6 +808,7 @@ export class GhosttyTerminalSurface {
     this.forceFullRender = true;
     this.scrollbarDirty = true;
     if (!visible) {
+      this.cancelPendingPaste();
       this.cancelRender();
       this.setSelectionAutoscroll(0);
       return;
@@ -1255,6 +1256,20 @@ export class GhosttyTerminalSurface {
     this.clearPrimedCopy();
     const data = this.core.encodeKey(event);
     if (data.length === 0) return;
+    // Clipboard text still being read must not land after an interrupt or end of input, where a
+    // shell without bracketed paste would run its last line. The Kitty keyboard protocol sends
+    // these keys as CSI u sequences rather than control bytes.
+    if (
+      data === "\x03" ||
+      data === "\x04" ||
+      (event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        /^[cd]$/i.test(event.key))
+    ) {
+      this.cancelPendingPaste();
+    }
     this.suppressedKeyCodes.delete(event.code);
     event.preventDefault();
     event.stopPropagation();
@@ -1292,7 +1307,7 @@ export class GhosttyTerminalSurface {
 
   private readonly onBlur = () => {
     this.setFocused(false);
-    this.pasteShortcutGesture = null;
+    this.cancelPendingPaste();
     this.refreshHoveredLink();
     // Suppressions survive blur deliberately: a shortcut that moves focus (for
     // example terminal-toggle) must still swallow its own keyup if focus comes
@@ -1352,6 +1367,12 @@ export class GhosttyTerminalSurface {
       }
     }
   };
+
+  /** A clipboard read still in flight is dropped when it lands. */
+  private cancelPendingPaste(): void {
+    this.pasteShortcutToken += 1;
+    this.pasteShortcutGesture = null;
+  }
 
   private readonly onPaste = (event: ClipboardEvent) => {
     // Always suppress the browser's default insertion: content the textarea
