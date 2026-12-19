@@ -1162,7 +1162,7 @@ const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string | nu
   browser: (count) =>
     oneOrMany(count, "1 page checked in the browser", `${count} pages checked in the browser`),
   workflow: () => null,
-  guides: () => "the Zerops guides read",
+  guides: () => "Zerops guides read",
   tool: (count) => oneOrMany(count, "1 tool used", `${count} tools used`),
   helpers: (count) => oneOrMany(count, "1 helper", `${count} helpers`),
 };
@@ -1215,7 +1215,7 @@ export function runEffortFacts(outcome: OutcomeModel | null | undefined): {
   readonly rest: ReadonlyArray<string>;
 } {
   const parts = effortParts(outcome);
-  // The Mate's own bookkeeping (its workflow calls, "the Zerops guides read") is never one of the
+  // The Mate's own bookkeeping (its workflow calls, "Zerops guides read") is never one of the
   // line's facts: it said nothing the reader acts on, on every line of a page of tasks.
   const first = [
     ...parts.filter((part) => part.changed),
