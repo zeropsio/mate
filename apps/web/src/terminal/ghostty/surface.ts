@@ -2190,6 +2190,11 @@ export class GhosttyTerminalSurface {
       originY: this.originY,
     });
     if (!cell) return null;
+    // The blank cell before a wide character wrapped to the next row holds no text, so it would
+    // read as that row's first character, and Ghostty gives it the character's OSC 8 link.
+    if (this.snapshot.rowData[cell.y]?.cells[cell.x]?.wide === GHOSTTY_CELL_WIDE.spacerHead) {
+      return null;
+    }
     const explicitHyperlink = this.core.hyperlinkAt(cell.x, cell.y);
     if (explicitHyperlink) {
       const start = { ...cell };
