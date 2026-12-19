@@ -40,6 +40,7 @@ import {
 } from "../providerMaintenance.ts";
 import {
   haveProviderSnapshotSettingsChanged,
+  makeLiveCustomModels,
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
 } from "../providerUpdateSettings.ts";
@@ -135,6 +136,7 @@ export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv> = {
         continuationGroupKey: continuationIdentity.continuationKey,
       });
       const effectiveConfig = { ...config, enabled } satisfies GrokSettings;
+      const liveConfig = yield* makeLiveCustomModels(effectiveConfig);
       const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
         resolveProviderMaintenanceCapabilitiesEffect(UPDATE, {
           binaryPath: effectiveConfig.binaryPath,
@@ -157,7 +159,8 @@ export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv> = {
         instanceId,
       });
 
-      const checkProvider = checkGrokProviderStatus(effectiveConfig, processEnv, cwd).pipe(
+      const checkProvider = liveConfig.settings.pipe(
+        Effect.flatMap((settings) => checkGrokProviderStatus(settings, processEnv, cwd)),
         Effect.filterOrElse(
           (snapshot) =>
             !(
@@ -183,7 +186,10 @@ export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv> = {
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       );
 
-      const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
+      const snapshotSettings = makeProviderSnapshotSettingsSource(
+        liveConfig.settings,
+        serverSettings,
+      );
       const files = yield* watchProviderFiles({
         binaryPath: effectiveConfig.binaryPath,
         environment: processEnv,
@@ -256,6 +262,10 @@ export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv> = {
         snapshot,
         snapshotForCwd,
         adapter,
+        setCustomModels: (customModels) =>
+          liveConfig
+            .set(customModels)
+            .pipe(Effect.andThen(snapshot.refresh), Effect.ignoreCause({ log: true })),
       } satisfies ProviderInstance;
     }),
 };

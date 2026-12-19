@@ -22,6 +22,7 @@
  * @module provider/ProviderDriver
  */
 import type {
+  CustomModelSetting,
   ProviderConsumeResetCreditOutcome,
   ProviderDriverKind,
   ProviderInstanceEnvironment,
@@ -92,6 +93,13 @@ export interface ProviderInstance {
     ProviderDriverError
   >;
   readonly adapter: ProviderAdapterShape<ProviderAdapterError>;
+  /**
+   * Takes a model-list edit (the config's `customModels`) while the instance runs: it lists the
+   * new models from now on, and its sessions go on. Every other config change replaces it.
+   */
+  readonly setCustomModels: (
+    customModels: ReadonlyArray<CustomModelSetting>,
+  ) => Effect.Effect<void>;
 }
 
 export interface ProviderContinuationIdentity {

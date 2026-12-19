@@ -33,6 +33,7 @@
  * @module provider/Layers/ProviderInstanceRegistryLive
  */
 import {
+  CustomModelSetting,
   providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
   type ProviderInstanceConfig,
@@ -103,6 +104,36 @@ const withoutPresentation = ({
 /** Display name and accent colour are only labels: changing them must not stop the instance's sessions. */
 const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(withoutPresentation(a), withoutPresentation(b));
+
+/**
+ * The config without its custom models: the one field of every driver's config schema that is
+ * the instance's catalog, never how its sessions run (`ProviderInstance.setCustomModels`).
+ * Absent config is the driver's default, which a first custom model makes explicit.
+ */
+const withoutCustomModels = (entry: ProviderInstanceConfig): ProviderInstanceConfig => {
+  const config = entry.config ?? {};
+  if (typeof config !== "object" || config === null || Array.isArray(config)) return entry;
+  const { customModels: _customModels, ...runtime } = config as Record<string, unknown>;
+  return { ...entry, config: runtime };
+};
+
+/** A model-list edit, perhaps with a new label: the live instance takes it and its sessions go on. */
+const catalogOnly = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
+  runtimeEqual(withoutCustomModels(a), withoutCustomModels(b));
+
+/** The custom models a config lists, as every driver's config schema reads them. */
+const decodeCustomModels = Schema.decodeUnknownEffect(
+  Schema.Struct({ customModels: Schema.optional(Schema.Array(CustomModelSetting)) }),
+);
+
+/** The custom models a config lists; none when they do not decode. */
+const customModelsOf = (
+  entry: ProviderInstanceConfig,
+): Effect.Effect<ReadonlyArray<CustomModelSetting> | undefined> =>
+  decodeCustomModels(entry.config ?? {}).pipe(
+    Effect.map((config) => config.customModels ?? []),
+    Effect.orElseSucceed(() => undefined),
+  );
 
 /**
  * Drivers stamp the label they were created with into every snapshot, so an instance kept live
@@ -314,15 +345,19 @@ const makeReconcile = <R>(input: {
       //    to live scopes at all times.
       const removedIds: Array<ProviderInstanceId> = [];
       const replacedIds = new Set<ProviderInstanceId>();
+      const catalogEdits = new Map<ProviderInstanceId, ReadonlyArray<CustomModelSetting>>();
       for (const [instanceId, live] of previousEntries) {
         if (!nextKeys.has(instanceId)) {
           removedIds.push(instanceId);
           continue;
         }
         const nextEntry = configMap[instanceId];
-        if (nextEntry !== undefined && !runtimeEqual(live.entry, nextEntry)) {
-          replacedIds.add(instanceId);
-        }
+        if (nextEntry === undefined || runtimeEqual(live.entry, nextEntry)) continue;
+        const customModels = catalogOnly(live.entry, nextEntry)
+          ? yield* customModelsOf(nextEntry)
+          : undefined;
+        if (customModels === undefined) replacedIds.add(instanceId);
+        else catalogEdits.set(instanceId, customModels);
       }
       for (const id of [...removedIds, ...replacedIds]) {
         const live = previousEntries.get(id);
@@ -346,7 +381,14 @@ const makeReconcile = <R>(input: {
 
         const existing = previousEntries.get(instanceId);
         if (existing !== undefined && !replacedIds.has(instanceId)) {
-          // Same runtime: keep the live entry and its scope; a new label only restamps it.
+          // Same runtime: keep the live entry and its scope; a new label only restamps it, a new
+          // model list reaches the instance.
+          const customModels = catalogEdits.get(instanceId);
+          // Its probe for the new list runs within the instance, never holding up the reconcile.
+          if (customModels !== undefined)
+            yield* existing.instance
+              .setCustomModels(customModels)
+              .pipe(Effect.forkIn(existing.scope), Effect.asVoid);
           if (entryEqual(existing.entry, entry)) {
             builtEntries.set(instanceId, existing);
           } else {

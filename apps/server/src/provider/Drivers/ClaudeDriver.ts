@@ -43,6 +43,7 @@ import {
 import { ProviderEventLoggers } from "../Layers/ProviderEventLoggers.ts";
 import {
   resolveClaudeModelCatalog,
+  scopeClaudeModelCatalog,
   scopeClaudeModelCatalogToVersion,
 } from "../ClaudeModelCatalog.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
@@ -66,6 +67,7 @@ import {
 } from "../providerMaintenance.ts";
 import {
   haveProviderSnapshotSettingsChanged,
+  makeLiveCustomModels,
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
 } from "../providerUpdateSettings.ts";
@@ -134,11 +136,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
       // The last probed Claude Code version: a typed bare alias resolves to the
       // newest model this CLI supports, as the picker offers.
       const probedVersion = yield* Ref.make<string | null>(null);
-      const modelCatalog = Effect.all([modelManifest.current, Ref.get(probedVersion)]).pipe(
-        Effect.map(([manifest, version]) =>
-          scopeClaudeModelCatalogToVersion(resolveClaudeModelCatalog(manifest), version),
-        ),
-      );
       const processEnv = mergeProviderInstanceEnvironment(environment);
       const fallbackContinuationIdentity = defaultProviderContinuationIdentity({
         driverKind: DRIVER_KIND,
@@ -149,6 +146,19 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         enabled,
         binaryPath: expandHomePath(config.binaryPath),
       } satisfies ClaudeSettings;
+      const liveConfig = yield* makeLiveCustomModels(effectiveConfig);
+      const modelCatalog = Effect.all([
+        modelManifest.current,
+        Ref.get(probedVersion),
+        liveConfig.settings,
+      ]).pipe(
+        Effect.map(([manifest, version, settings]) =>
+          scopeClaudeModelCatalog(
+            scopeClaudeModelCatalogToVersion(resolveClaudeModelCatalog(manifest), version),
+            settings.customModels,
+          ),
+        ),
+      );
       const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
         resolveProviderMaintenanceCapabilitiesEffect(UPDATE, {
           binaryPath: effectiveConfig.binaryPath,
@@ -204,10 +214,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
       // next check observes a remote manifest after the background fetch lands.
       const checkProvider = modelManifest.refreshInBackground.pipe(
         Effect.andThen(
-          modelManifest.current.pipe(
-            Effect.flatMap((manifest) =>
+          Effect.all([modelManifest.current, liveConfig.settings]).pipe(
+            Effect.flatMap(([manifest, settings]) =>
               checkClaudeProviderStatus(
-                effectiveConfig,
+                settings,
                 () => Cache.get(capabilitiesProbeCache, capabilitiesCacheKey),
                 processEnv,
                 cwd,
@@ -234,7 +244,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         Effect.provideService(Path.Path, path),
       );
 
-      const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
+      const snapshotSettings = makeProviderSnapshotSettingsSource(
+        liveConfig.settings,
+        serverSettings,
+      );
       const files = yield* watchProviderFiles({
         binaryPath: effectiveConfig.binaryPath,
         environment: processEnv,
@@ -393,6 +406,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         snapshotForCwd,
         adapter,
         consumeResetCredit,
+        setCustomModels: (customModels) =>
+          liveConfig
+            .set(customModels)
+            .pipe(Effect.andThen(snapshot.refresh), Effect.ignoreCause({ log: true })),
       } satisfies ProviderInstance;
     }),
 };

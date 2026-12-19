@@ -49,6 +49,9 @@ import {
   verifyOpenCodeServerVersion,
 } from "../opencodeRuntime.ts";
 import { pendingWorkspaceRescans, workspaceScanWanted } from "../workspaceSnapshots.ts";
+import { ProviderInstanceRegistryMutableLayer } from "../Layers/ProviderInstanceRegistryLive.ts";
+import type { AnyProviderDriver, ProviderInstance } from "../ProviderDriver.ts";
+import { ProviderInstanceRegistryMutator } from "../Services/ProviderInstanceRegistryMutator.ts";
 
 function actionFor(
   runtimeMode: Parameters<typeof buildOpenCodePermissionRules>[0],
@@ -778,4 +781,60 @@ it.effect(
         ).toEqual(new Error("the agent stopped"));
       }),
     ),
+);
+
+const decodeDefaultClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
+// witness: apps/server/src/provider/Layers/ProviderInstanceRegistryLive.ts | const customModels = catalogOnly(live.entry, nextEntry) → const customModels = false && catalogOnly(live.entry, nextEntry)
+it.effect(
+  "PA-MODELLIST: A model-list edit in an agent's settings, its first custom model included, reaches the live instance, whose sessions go on, while a change to how its sessions run (its binary) still replaces the instance; breaks: adding a custom model stops every running session of that agent, crewmates included",
+  () =>
+    Effect.gen(function* () {
+      const driverKind = ProviderDriverKind.make("claudeAgent");
+      const instanceId = ProviderInstanceId.make("claudeAgent");
+      let created = 0;
+      const listed = yield* Queue.unbounded<ReadonlyArray<unknown>>();
+      const driver: AnyProviderDriver = {
+        driverKind,
+        metadata: { displayName: "Claude" } as never,
+        configSchema: ClaudeSettings,
+        defaultConfig: () => decodeDefaultClaudeSettings({}),
+        create: () =>
+          Effect.sync(() => {
+            created += 1;
+            return {
+              instanceId,
+              driverKind,
+              continuationIdentity: { driverKind, continuationKey: "claude" },
+              displayName: undefined,
+              enabled: true,
+              snapshot: {
+                getSnapshot: Effect.never,
+                refresh: Effect.never,
+                streamChanges: Stream.empty,
+              } as never,
+              adapter: { capabilities: {} } as never,
+              setCustomModels: (customModels) =>
+                Queue.offer(listed, customModels).pipe(Effect.asVoid),
+            } satisfies ProviderInstance;
+          }),
+      };
+      yield* Effect.gen(function* () {
+        const mutator = yield* ProviderInstanceRegistryMutator;
+        const reconcile = (config?: unknown) =>
+          mutator.reconcile({
+            [instanceId]: { driver: driverKind, ...(config === undefined ? {} : { config }) },
+          });
+        yield* reconcile();
+        yield* reconcile({ customModels: ["my-model"] });
+        yield* reconcile({ customModels: ["my-model", "other-model"] });
+        expect(created).toBe(1);
+        expect(yield* Queue.take(listed)).toEqual(["my-model"]);
+        expect(yield* Queue.take(listed)).toEqual(["my-model", "other-model"]);
+
+        yield* reconcile({ customModels: ["my-model"], binaryPath: "/opt/claude" });
+        expect(created).toBe(2);
+      }).pipe(
+        Effect.provide(ProviderInstanceRegistryMutableLayer({ drivers: [driver], configMap: {} })),
+      );
+    }),
 );

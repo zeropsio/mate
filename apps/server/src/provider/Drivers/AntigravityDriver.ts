@@ -343,6 +343,8 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
               ),
         adapter,
         refreshModels,
+        // agy lists the models its own account offers; nothing here reads custom models.
+        setCustomModels: () => Effect.void,
       } satisfies ProviderInstance;
     }),
 };
