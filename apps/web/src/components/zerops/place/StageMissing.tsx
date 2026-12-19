@@ -31,14 +31,17 @@ export function stageMissingSaid(project: string): string {
 function StageMissingExplained({
   project,
   add,
+  reading,
   sending,
   refused,
   onOptions,
   blocked,
 }: {
   readonly project: string;
-  /** None where it can't be sent at once (its recipe or people still read): the press opens the sheet, which says why. */
+  /** None where it can't be sent at once: while its reads are under way it waits, else it opens the sheet, which says why. */
   readonly add: (() => void) | undefined;
+  /** Its project's setup files or people are still read: the press waits for them. */
+  readonly reading: boolean;
   readonly sending: boolean;
   readonly refused: string | undefined;
   readonly onOptions: (() => void) | undefined;
@@ -61,7 +64,8 @@ function StageMissingExplained({
       </Text>
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          disabled={sending || blocked}
+          aria-busy={reading}
+          disabled={sending || blocked || reading}
           onClick={add ?? onOptions}
           size="sm"
           variant="primary"
@@ -101,6 +105,7 @@ export function StageMissing({
     | {
         readonly project: string;
         readonly add: (() => void) | undefined;
+        readonly reading: boolean;
         readonly sending: boolean;
         readonly refused: string | undefined;
       }

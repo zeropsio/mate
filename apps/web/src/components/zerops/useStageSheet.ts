@@ -90,6 +90,8 @@ export function useAddStageNow(groupId: string) {
   };
   return {
     add: ready ? () => void add() : undefined,
+    // Its reads are still under way: the press waits for them rather than opening the sheet.
+    reading: !ready && (entry === undefined || recipe.loading || people.kind === "reading"),
     sending,
     refused,
   };

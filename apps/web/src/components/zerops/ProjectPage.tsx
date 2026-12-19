@@ -359,7 +359,12 @@ function useProjectPageFacts(
     addingBlocked: creationsBlocked.has(groupId),
     addingStage: adding.get(groupId) === "stage",
     onAddStage: () => openAddStage(groupId),
-    stageNow: { add: stageNow.add, sending: stageNow.sending, refused: stageNow.refused },
+    stageNow: {
+      add: stageNow.add,
+      reading: stageNow.reading,
+      sending: stageNow.sending,
+      refused: stageNow.refused,
+    },
     // Another Stage, its own Zerops project, where HQ offers one and one already stands.
     onAddAnotherStage:
       offers.addStage && environments.some((entry) => entry.tier === "stage")

@@ -90,6 +90,7 @@ export interface ProjectPageFacts {
   readonly stageNow?:
     | {
         readonly add: (() => void) | undefined;
+        readonly reading: boolean;
         readonly sending: boolean;
         readonly refused: string | undefined;
       }
