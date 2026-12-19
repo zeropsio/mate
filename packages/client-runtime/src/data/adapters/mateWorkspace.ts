@@ -98,8 +98,17 @@ interface Entry {
   wake?: () => void;
   /** Asked to read again before `wake` was there: woken as it arrives. */
   wakeAsked?: boolean;
-  /** The read under way: since when, and how to give it up for a fresh one. */
-  reading?: { readonly since: number; readonly restart: Deferred.Deferred<void> };
+  /** The read under way: since when, whether it rescans, and how to give it up for a fresh one. */
+  reading?: {
+    readonly since: number;
+    readonly rescan: boolean;
+    readonly restart: Deferred.Deferred<void>;
+  };
+  /**
+   * The person asked to read this listing again: its reads ask the Mate to rescan first until one
+   * answers, so a rescan that failed or ran past its deadline is asked again on the retry.
+   */
+  rescan?: true;
   supervisor?: LinkSupervisor;
   fiber?: Fiber.Fiber<never>;
   expiry?: Fiber.Fiber<void>;
@@ -263,9 +272,13 @@ export function makeWorkspaceReads(
                     yield* signal(scope, { kind: "handshake" });
                     const generation = streamOf(store.state(), scope).generation;
                     const restart = yield* Deferred.make<void>();
-                    made.reading = { since: yield* Clock.currentTimeMillis, restart };
+                    const rescan = made.rescan === true;
+                    made.reading = { since: yield* Clock.currentTimeMillis, rescan, restart };
+                    const asked = rescan
+                      ? ({ ...target, input: { ...target.input, rescan } } as WorkspaceTarget<K>)
+                      : target;
                     const answer = yield* Effect.raceFirst(
-                      Effect.result(wire.read(kind, target)),
+                      Effect.result(wire.read(kind, asked)),
                       Deferred.await(restart).pipe(Effect.as(RESTARTED)),
                     ).pipe(Effect.ensuring(Effect.sync(() => delete made.reading)));
                     if (closed || active.get(scope) !== made) return yield* Effect.never;
@@ -280,6 +293,7 @@ export function makeWorkspaceReads(
                       return yield* Effect.fail(answer.failure);
                     }
                     const value = answer.success;
+                    if (rescan) delete made.rescan;
                     if (made.expiry) {
                       yield* Fiber.interrupt(made.expiry);
                       delete made.expiry;
@@ -460,11 +474,17 @@ export function makeWorkspaceReads(
   const refresh = <K extends WorkspaceRead>(kind: K, target: WorkspaceTarget<K>) => {
     const entry = closed ? undefined : active.get(workspaceScope(kind, target));
     if (entry === undefined) return;
+    // Only the person's Refresh of a listing rescans: a look or a turn's end reads the index.
+    const rescan = kind === "entries";
     if (entry.reading !== undefined) {
       const age = Effect.runSync(Clock.currentTimeMillis) - entry.reading.since;
-      if (age >= SHARED_READ_MS) Deferred.doneUnsafe(entry.reading.restart, Effect.void);
+      // A rescan under way answers every Refresh pressed meanwhile: one walk of the folder.
+      if (rescan ? entry.reading.rescan : age < SHARED_READ_MS) return;
+      if (rescan) entry.rescan = true;
+      Deferred.doneUnsafe(entry.reading.restart, Effect.void);
       return;
     }
+    if (rescan) entry.rescan = true;
     if (entry.wake === undefined) entry.wakeAsked = true;
     else entry.wake();
   };

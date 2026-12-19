@@ -72,6 +72,11 @@ export type ProjectSearchContentsResult = typeof ProjectSearchContentsResult.Typ
 
 export const ProjectListEntriesInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
+  /**
+   * The person asked to read the listing again: the Mate rescans the folder before answering, so a
+   * change its watcher missed shows. A server that predates the field lists from its index.
+   */
+  rescan: Schema.optional(Schema.Boolean),
 });
 export type ProjectListEntriesInput = typeof ProjectListEntriesInput.Type;
 

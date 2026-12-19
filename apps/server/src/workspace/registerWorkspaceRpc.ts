@@ -210,7 +210,7 @@ export const registerWorkspaceRpc = ({
         Effect.mapError(
           (cause) =>
             new ProjectListEntriesError({
-              ...input,
+              cwd: input.cwd,
               ...projectEntriesFailureContext(cause),
               cause,
             }),

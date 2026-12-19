@@ -508,3 +508,30 @@ it("AD-FILESTURN: A turn ending on a Mate reads that Mate's open Files listing a
     registry.dispose();
   }
 });
+
+// witness: packages/client-runtime/src/data/adapters/mateWorkspace.ts | const rescan = kind === "entries"; → const rescan = false;
+it("AD-RESCAN: The person's Refresh of a Files listing asks the Mate to rescan the folder first, and the next read asked again after the rescan answered does not; breaks: Refresh keeps listing a file the Mate's watcher missed, or every later read rescans the whole folder", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const asked: unknown[] = [];
+  const reads = makeWorkspaceReads(store, {
+    read: (_kind: string, target: { input: unknown }) => {
+      asked.push(target.input);
+      return Effect.succeed({ entries: [], truncated: false });
+    },
+  } as unknown as WorkspaceWire);
+  const listing = { environmentId: file.environmentId, input: { cwd: "/repo" } };
+  const release = reads.demand("entries", listing);
+  try {
+    await waitFor(store, () => asked.length === 1);
+    reads.refresh("entries", listing);
+    await waitFor(store, () => asked.length === 2);
+    reads.again("entries", listing);
+    await waitFor(store, () => asked.length === 3);
+    expect(asked).toEqual([{ cwd: "/repo" }, { cwd: "/repo", rescan: true }, { cwd: "/repo" }]);
+  } finally {
+    release();
+    reads.close();
+    registry.dispose();
+  }
+});
