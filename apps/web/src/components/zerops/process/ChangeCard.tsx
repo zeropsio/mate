@@ -1032,11 +1032,23 @@ function OpenCard({
         {turn && !lined ? yours : null}
         {/* Where it runs, a group of its own: its tiles, its front door first. */}
         {/* At its merge the group folds away, the card's one change of height; its gap folds with it. */}
-        <div className={cn("min-w-0", hasNext && "-mb-5")}>
+        {/* The panel clips what leaves its box, and a changed tile's dot stands over its corner: the
+            panel starts 6 px higher and its tiles 6 px lower, so the dot is inside and the tiles stay
+            where they were; folded, the 6 px fold away with the panel. */}
+        <div
+          className={cn(
+            "min-w-0 transition-[margin] duration-200 motion-reduce:transition-none",
+            hasNext && "-mb-5",
+            model.links !== undefined && "-mt-1.5",
+          )}
+        >
           <Collapsible open={model.links !== undefined}>
             {place === undefined ? null : (
               <CollapsiblePanel>
-                <div className={cn("min-w-0", hasNext && "pb-5")} data-change-place={place.kind}>
+                <div
+                  className={cn("min-w-0 pt-1.5", hasNext && "pb-5")}
+                  data-change-place={place.kind}
+                >
                   <ChangeTiles links={place} />
                 </div>
               </CollapsiblePanel>
