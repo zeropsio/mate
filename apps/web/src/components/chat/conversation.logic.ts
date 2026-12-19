@@ -1475,6 +1475,10 @@ export function browserCheckFailure(operation: ZeropsOperation): string | null {
     // error ("Other") tells a person nothing. Only zcp's own `open` loads the
     // page; any later step that timed out waited for something on a loaded one.
     const note = step.note?.trim() && !/^other$/i.test(step.note.trim()) ? step.note.trim() : null;
+    // A step zcp did not run says why ("not run: the page answered 502"): that cause is the
+    // failure, and the browser command it skipped ("get text body") is nothing a person reads.
+    const skipped = note?.match(/^not run:\s*(.+)$/is)?.[1]?.trim();
+    if (skipped !== undefined && skipped.length > 0) return skipped.replace(/\.$/, "");
     const label = step.label?.trim() ?? "";
     if (label.startsWith("open ") && /timeout|timed out/i.test(note ?? ""))
       return "timed out, the page never loaded";

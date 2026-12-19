@@ -151,6 +151,31 @@ const CHECK: ZeropsOperation = {
   hasResult: true,
 };
 
+/**
+ * The same check, failed with no picture: zcp did not run its read of the page, because the page
+ * answered with an error.
+ */
+const CHECK_FAILED: ZeropsOperation = {
+  ...CHECK,
+  key: "op:status-check-failed",
+  anchorActivityId: "status-check-failed",
+  callIds: ["status-check-failed"],
+  statusWord: "Failed",
+  browserSummary: {
+    stepCount: 2,
+    failedStep: {
+      id: "get-text",
+      label: "get text body",
+      state: "failed",
+      stateLabel: "Failed",
+      note: "not run: the page answered 502 Bad Gateway",
+    },
+    errorCount: 0,
+    failedRequestCount: 0,
+    line: "2 steps",
+  },
+};
+
 /** What the build printed: past twelve lines, its output folds. */
 const BUILD_LOG = [
   "> app@0.2.0 build /var/www/app",
@@ -915,6 +940,26 @@ export function CardStates() {
         <Turn
           row={record("status-failed", {
             items: [...upTo("step:w3"), step(FAILED, 30)],
+            now: null,
+            status: status({ startedAt: ago(40) }),
+          })}
+        />
+      </CardState>
+      <CardState
+        label="A browser check that failed with no picture"
+        note="Its frame outlined red with its mark; why it failed, in plain words, a line under it."
+      >
+        <Turn
+          row={record("status-check-failed", {
+            items: [
+              ...upTo("operation:op:status-check"),
+              {
+                kind: "strip",
+                key: "operation:op:status-check-failed",
+                at: ago(6),
+                strip: checksStrip([CHECK_FAILED], false),
+              },
+            ],
             now: null,
             status: status({ startedAt: ago(40) }),
           })}

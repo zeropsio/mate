@@ -594,59 +594,93 @@ export function BrowserTakes({
     take.screenshot === undefined && browserTakeState(take, takes) === "failed";
   if (shots.length === 0 && !takes.some((take) => take.phase === "running" || failedBare(take)))
     return null;
+  // Each take that failed with no picture: what it checked, and why it failed. Why stands as a
+  // line under the row: a frame is no room for a sentence (a 128 px box cut "couldn't get text
+  // body: not run: the page answ…").
+  const bare = new Map(
+    takes.flatMap((take) =>
+      failedBare(take)
+        ? [
+            [
+              take.key,
+              { caption: browserCheckCaption(take), reason: browserCheckFailure(take) },
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+  const reasons = [...bare].flatMap(([key, { caption, reason }]) =>
+    reason === null ? [] : [{ key, words: takes.length > 1 ? `${caption}: ${reason}` : reason }],
+  );
   return (
-    // The first take on the text edge: the room its scroller keeps for a
-    // take's ring and the focus ring hangs outside it.
-    <div
-      className="-m-1 flex min-w-0 items-end gap-2 overflow-x-auto p-1 scrollbar-none"
-      data-report-takes
-    >
-      {takes.map((take) => {
-        if (take.phase === "running") {
+    <div className="grid min-w-0 gap-1.5">
+      {/* The first take on the text edge: the room its scroller keeps for a
+        take's ring and the focus ring hangs outside it. */}
+      <div
+        className="-m-1 flex min-w-0 items-end gap-2 overflow-x-auto p-1 scrollbar-none"
+        data-report-takes
+      >
+        {takes.map((take) => {
+          if (take.phase === "running") {
+            return (
+              <LiveTake
+                key={take.key}
+                environmentId={environmentId}
+                threadRef={threadRef}
+                take={take}
+              />
+            );
+          }
+          const failed = bare.get(take.key);
+          if (failed !== undefined)
+            return (
+              <FailedTake
+                key={take.key}
+                caption={failed.caption}
+                reason={failed.reason}
+                take={take}
+              />
+            );
+          const src = takeSource(take.screenshot?.src, threadRef);
+          if (src === undefined) return null;
+          const state = browserTakeState(take, takes);
+          const device = browserCheckDevice(take);
+          const index = shots.findIndex((shot) => shot.key === take.key);
           return (
-            <LiveTake
+            <Button
               key={take.key}
-              environmentId={environmentId}
-              threadRef={threadRef}
-              take={take}
-            />
-          );
-        }
-        if (failedBare(take)) return <FailedTake key={take.key} take={take} />;
-        const src = takeSource(take.screenshot?.src, threadRef);
-        if (src === undefined) return null;
-        const state = browserTakeState(take, takes);
-        const device = browserCheckDevice(take);
-        const index = shots.findIndex((shot) => shot.key === take.key);
-        return (
-          <Button
-            key={take.key}
-            aria-label={`${browserCheckCaption(take)}${take.deviceName ? ` on ${take.deviceName}` : ""}${state === "failed" ? ", failed" : state === "retried" ? ", retried" : state === "unfinished" ? ", not finished" : ""}. Open the screenshot`}
-            className="h-20 shrink-0 cursor-zoom-in"
-            {...intent}
-            data-report-take={device}
-            onClick={() =>
-              onOpenImage({ images: shots.map(({ src, name }) => ({ src, name })), index })
-            }
-            variant="bare"
-          >
-            <PictureFrame
-              // A take among a run's pictures, in the shape of the device it was taken on.
-              className={
-                device === "desktop"
-                  ? "h-full w-32"
-                  : device === "tablet"
-                    ? "h-full w-15"
-                    : "h-full w-9"
+              aria-label={`${browserCheckCaption(take)}${take.deviceName ? ` on ${take.deviceName}` : ""}${state === "failed" ? ", failed" : state === "retried" ? ", retried" : state === "unfinished" ? ", not finished" : ""}. Open the screenshot`}
+              className="h-20 shrink-0 cursor-zoom-in"
+              {...intent}
+              data-report-take={device}
+              onClick={() =>
+                onOpenImage({ images: shots.map(({ src, name }) => ({ src, name })), index })
               }
-              size="control"
-              tone={state === "failed" ? "failed" : state === "retried" ? "attention" : "default"}
+              variant="bare"
             >
-              <TakeThumbnail aspect={TAKE_ASPECT[device]} src={src} />
-            </PictureFrame>
-          </Button>
-        );
-      })}
+              <PictureFrame
+                // A take among a run's pictures, in the shape of the device it was taken on.
+                className={
+                  device === "desktop"
+                    ? "h-full w-32"
+                    : device === "tablet"
+                      ? "h-full w-15"
+                      : "h-full w-9"
+                }
+                size="control"
+                tone={state === "failed" ? "failed" : state === "retried" ? "attention" : "default"}
+              >
+                <TakeThumbnail aspect={TAKE_ASPECT[device]} src={src} />
+              </PictureFrame>
+            </Button>
+          );
+        })}
+      </div>
+      {reasons.map((reason) => (
+        <Text key={reason.key} data-report-take-reason="" render={<p />} variant="error">
+          {reason.words}
+        </Text>
+      ))}
     </div>
   );
 }
@@ -743,17 +777,23 @@ function TakeOpening({ device }: { readonly device: BrowserDevice }) {
 
 /**
  * A take that failed and took no picture: its frame all the same, outlined red
- * as a failed picture is, with what went wrong — so a row saying a check
- * failed shows which (Nova, 2026-09-28: port 9 refused, and the row's only
- * picture was of the page that passed). A phone's frame is too narrow for
- * words: its mark says it.
+ * as a failed picture is, its mark in it — so a row saying a check failed
+ * shows which (Nova, 2026-09-28: port 9 refused, and the row's only picture
+ * was of the page that passed). What went wrong is the line under the row.
  */
-function FailedTake({ take }: { readonly take: ZeropsOperation }) {
+function FailedTake({
+  take,
+  caption,
+  reason,
+}: {
+  readonly take: ZeropsOperation;
+  readonly caption: string;
+  readonly reason: string | null;
+}) {
   const device = browserCheckDevice(take);
-  const reason = browserCheckFailure(take);
   return (
     <PictureFrame
-      aria-label={`${browserCheckCaption(take)} failed${reason === null ? "" : `: ${reason}`}`}
+      aria-label={`${caption} failed${reason === null ? "" : `: ${reason}`}`}
       className={
         device === "desktop"
           ? "h-20 shrink-0 w-32"
@@ -767,13 +807,8 @@ function FailedTake({ take }: { readonly take: ZeropsOperation }) {
       size="control"
       tone="failed"
     >
-      <span className="flex size-full flex-col items-center justify-center gap-1 px-2 text-center">
+      <span className="flex size-full items-center justify-center">
         <XIcon aria-hidden="true" className="size-3.5 shrink-0 text-status-failed-text" />
-        {device === "desktop" && reason !== null ? (
-          <span className="line-clamp-3 break-words text-status-failed-text text-caption leading-4">
-            {reason}
-          </span>
-        ) : null}
       </span>
     </PictureFrame>
   );
