@@ -190,6 +190,9 @@ const TerminalExitedEvent = Schema.Struct({
 const TerminalClosedEvent = Schema.Struct({
   ...TerminalEventBaseSchema.fields,
   type: Schema.Literal("closed"),
+  // The connection that opened the shell ended, so the shell ended with it; absent when it was
+  // closed on request. A viewer still attached opens a new shell in its place.
+  reason: Schema.optional(Schema.Literal("openerLeft")),
 });
 
 const TerminalErrorEvent = Schema.Struct({

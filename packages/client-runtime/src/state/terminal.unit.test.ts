@@ -42,6 +42,12 @@ const snapshot = (pid: number): TerminalAttachStreamEvent => ({
   },
 });
 
+const closed = (reason?: "openerLeft"): TerminalAttachStreamEvent => ({
+  type: "closed",
+  ...terminal,
+  ...(reason === undefined ? {} : { reason }),
+});
+
 /** An attach that sends these events and stays open. */
 const sends = (...events: ReadonlyArray<TerminalAttachStreamEvent>) =>
   Stream.concat(Stream.fromIterable(events), Stream.never);
@@ -135,6 +141,24 @@ it.effect(
       expect(Exit.hasInterrupts(typed)).toBe(true);
       const attached = yield* until((state) => state.pid === 200);
       expect(attached.at(-1)).toMatchObject({ status: "running", pid: 200, newShell: true });
+    }),
+);
+
+// witness: packages/client-runtime/src/state/terminal.ts | event.reason === "openerLeft" → event.reason !== "openerLeft"
+it.effect(
+  "CF-OPENERLEFT: A shell closed because its opener's connection ended opens a new shell in its place and the terminal stays, while a shell closed on request ends the terminal; breaks: a reconnect's late cleanup of the old socket closes the tab and deletes its scrollback",
+  () =>
+    Effect.gen(function* () {
+      const { answering, until } = yield* link;
+      yield* answering((call) =>
+        call === 0 ? sends(snapshot(100), closed("openerLeft")) : sends(snapshot(200), closed()),
+      );
+      const states = yield* until((state) => state.status === "closed");
+      const newShell = states.findIndex((state) => state.pid === 200);
+      expect(newShell).toBeGreaterThan(1);
+      expect(states[newShell]).toMatchObject({ status: "running", newShell: true });
+      expect(states.slice(1, newShell).map((state) => state.status)).not.toContain("closed");
+      expect(states.at(-1)).toMatchObject({ status: "closed" });
     }),
 );
 

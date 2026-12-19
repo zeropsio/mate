@@ -2395,6 +2395,8 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
     threadId: string,
     terminalId: string,
     deleteHistoryOnClose: boolean,
+    // Its opener's connection ended: viewers still attached open a new shell instead of closing.
+    reason?: "openerLeft",
   ) {
     const key = toSessionKey(threadId, terminalId);
     const session = yield* getSession(threadId, terminalId);
@@ -2423,6 +2425,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
         threadId,
         terminalId,
         sequence: closedEventSequence,
+        ...(reason === undefined ? {} : { reason }),
       });
     }
 
@@ -3346,7 +3349,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
           Effect.gen(function* () {
             const current = yield* getSession(threadId, terminalId);
             if (Option.isNone(current) || current.value.openedBy !== sessionId) return false;
-            yield* closeSession(threadId, terminalId, false);
+            yield* closeSession(threadId, terminalId, false, "openerLeft");
             return true;
           }),
         ).pipe(

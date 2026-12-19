@@ -96,7 +96,8 @@ export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze<TerminalSessionState>(
 });
 
 /**
- * What wakes a terminal's attachments: `gone`, its shell is gone (a write found none); `wrote`, a write reached its shell.
+ * What wakes a terminal's attachments: `gone`, its shell is gone (a write found none, or it closed
+ * because its opener left); `wrote`, a write reached its shell.
  */
 export type TerminalWake = "gone" | "wrote";
 

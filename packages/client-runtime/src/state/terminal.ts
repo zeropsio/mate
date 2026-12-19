@@ -80,12 +80,16 @@ const refusalWords = (cause: Cause.Cause<unknown>) => {
     : failureWords(error, "The terminal could not attach.");
 };
 
+const isOpenerLeft = (event: TerminalAttachStreamEvent) =>
+  event.type === "closed" && event.reason === "openerLeft";
+
 /**
  * A terminal's buffer across its Mate's link. Each new session of the link attaches again, and an
  * attach opens the shell anew in its launch folder, with the scrollback the Mate kept, when the
- * Mate no longer holds it. An attach the Mate refuses shows why, as the terminal's error, and one
- * the Mate ends (it stops for an update) shows nothing; either waits for the link's next session
- * or a wake (`wakesAttachment`).
+ * Mate no longer holds it. A shell closed because its opener's connection ended is lost, never
+ * closed here: the attachment attaches again at once and the terminal stays. An attach the Mate
+ * refuses shows why, as the terminal's error, and one the Mate ends (it stops for an update) shows
+ * nothing; either waits for the link's next session or a wake (`wakesAttachment`).
  */
 export const terminalAttachStates = (input: TerminalAttachInput) =>
   Stream.suspend(() =>
@@ -93,6 +97,7 @@ export const terminalAttachStates = (input: TerminalAttachInput) =>
       Effect.gen(function* () {
         const supervisor = yield* EnvironmentSupervisor;
         const refusals = yield* Queue.unbounded<TerminalAttachStreamEvent>();
+        const lost = yield* Queue.unbounded<TerminalWake>();
         // A wake asked of an attach that has not answered is not asked again, so a burst of keys
         // asks once; the attach's next answer lets the next ask through. The first attach is
         // already on its way.
@@ -103,7 +108,10 @@ export const terminalAttachStates = (input: TerminalAttachInput) =>
             asked = false;
             live = isLive;
           });
-        const asks = reattachRequests(terminalKey(supervisor.target.environmentId, input)).pipe(
+        const asks = Stream.merge(
+          reattachRequests(terminalKey(supervisor.target.environmentId, input)),
+          Stream.fromQueue(lost),
+        ).pipe(
           Stream.filter((wake) => wakesAttachment({ asked, live }, wake)),
           Stream.tap(() =>
             Effect.sync(() => {
@@ -126,7 +134,8 @@ export const terminalAttachStates = (input: TerminalAttachInput) =>
           onInterrupted: answered(false),
           resubscribe: asks,
         }).pipe(
-          Stream.tap(() => answered(true)),
+          Stream.tap((event) => (isOpenerLeft(event) ? Queue.offer(lost, "gone") : answered(true))),
+          Stream.filter((event) => !isOpenerLeft(event)),
           Stream.merge(Stream.fromQueue(refusals)),
         );
       }),
