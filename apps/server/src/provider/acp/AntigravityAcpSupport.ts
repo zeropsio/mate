@@ -5,6 +5,7 @@ import {
   type ProviderSendTurnInput,
   type RuntimeMode,
 } from "@t3tools/contracts";
+import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import {
   ATTACHED_FILE_UNREADABLE,
   ATTACHED_PICTURE_UNREADABLE,
@@ -103,6 +104,26 @@ export function buildAntigravityAcpSpawnInput(input: {
         ? input.environment
         : { ...input.environment, TMPDIR: input.temporaryDirectory },
   };
+}
+
+/**
+ * From agy 1.5.26 a session's MCP servers reach the model only through agy's `call_mcp_tool`,
+ * found on demand, unless the session's `_meta.antigravity.eagerMcpServers` names them.
+ */
+const EAGER_MCP_SERVERS_RELEASE = "1.5.26";
+
+/**
+ * The `_meta` a conversation's agy session opens with: an agy that loads servers lazily is told
+ * to load every server the session hands it (the thread's own tools) up front, so the model sees
+ * their tools as its own. An older or unknown agy, or a session without servers, gets none.
+ */
+export function antigravitySessionMeta(
+  version: string | null,
+  mcpServers: ReadonlyArray<EffectAcpSchema.McpServer>,
+): EffectAcpSchema.NewSessionRequest["_meta"] | undefined {
+  if (mcpServers.length === 0 || version === null || parseSemver(version) === null) return;
+  if (compareSemverVersions(version, EAGER_MCP_SERVERS_RELEASE) < 0) return;
+  return { antigravity: { eagerMcpServers: mcpServers.map((server) => server.name) } };
 }
 
 export const ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE = "Sign in to Antigravity before you continue.";

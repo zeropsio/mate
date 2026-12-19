@@ -161,6 +161,8 @@ export interface AcpSessionRuntimeOptions {
   readonly mcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
   /** Extra workspace roots the agent may read and write besides `cwd`. */
   readonly additionalDirectories?: ReadonlyArray<string>;
+  /** The session's `_meta`, sent with `session/new`, `session/load` and `session/resume`. */
+  readonly sessionMeta?: EffectAcpSchema.NewSessionRequest["_meta"];
   /** Transforms provider stdout before protocol parsing and protocol logging. */
   readonly transformStdout?: EffectAcpClient.AcpClientOptions["transformStdout"];
   /** Normalizes provider-specific fields before notification queues or runtime state retain them. */
@@ -859,6 +861,7 @@ export const make = (
               .pipe(answeredWithin("authenticate", authenticateTimeout)),
           );
 
+    const sessionMetaField = options.sessionMeta == null ? {} : { _meta: options.sessionMeta };
     const setupSession = (initializeResult: EffectAcpSchema.InitializeResponse) =>
       Effect.gen(function* () {
         let sessionId: string;
@@ -881,6 +884,7 @@ export const make = (
             ...(options.additionalDirectories && options.additionalDirectories.length > 0
               ? { additionalDirectories: options.additionalDirectories }
               : {}),
+            ...sessionMetaField,
           } satisfies EffectAcpSchema.ResumeSessionRequest;
           sessionId = options.resumeSessionId;
           sessionSetupResult = yield* runLoggedRequest(
@@ -900,6 +904,7 @@ export const make = (
             sessionId: options.resumeSessionId,
             cwd: options.cwd,
             mcpServers: options.mcpServers ?? [],
+            ...sessionMetaField,
           } satisfies EffectAcpSchema.LoadSessionRequest;
           const sessionLoadTimeout = Duration.fromInputUnsafe(
             options.sessionLoadTimeout ?? defaultSessionLoadTimeout,
@@ -973,6 +978,7 @@ export const make = (
             ...(options.additionalDirectories && options.additionalDirectories.length > 0
               ? { additionalDirectories: options.additionalDirectories }
               : {}),
+            ...sessionMetaField,
           } satisfies EffectAcpSchema.NewSessionRequest;
           const created = yield* runLoggedRequest(
             "session/new",

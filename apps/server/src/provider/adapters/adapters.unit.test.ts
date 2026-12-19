@@ -15,6 +15,7 @@ import { assert, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -30,6 +31,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { makeAntigravityProvider } from "../Layers/AntigravityProvider.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
 
@@ -483,6 +485,40 @@ it.effect(
 
         yield* TestClock.adjust("1 hour");
         assert.equal(yield* Ref.get(probes), 2);
+      }).pipe(
+        Effect.provide(
+          BackgroundPolicy.layer.pipe(Layer.provide(ServerSettingsService.layerTest())),
+        ),
+      ),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/AntigravityProvider.ts | Stream.filter((state) => state.draft.version !== null || state.draft.status === "error"), → Stream.filter(() => true),
+it.effect(
+  "PA-AGYVERSION: A conversation's agy that starts while Antigravity's first health check is still out waits for the version it reads, so what depends on agy's release (loading the thread's tools up front, its log) is decided on that release, never on a version not yet read. Breaks: a session resumed right after a Mate restarts runs its whole life without its tools loaded up front",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const answer = yield* Deferred.make<void>();
+        const provider = yield* makeAntigravityProvider(
+          { enabled: true, binaryPath: "agy", customModels: [] },
+          {
+            stampIdentity: (draft) => Effect.succeed(draft as ServerProvider),
+            probe: Deferred.await(answer).pipe(
+              Effect.as({
+                _tag: "Installed" as const,
+                version: "1.5.30",
+                auth: "authenticated" as const,
+              }),
+            ),
+            fetchCatalog: Effect.void,
+          },
+        );
+        const asked = yield* provider.checkedVersion.pipe(Effect.forkChild);
+        // The check is still out well within the wait's bound.
+        yield* TestClock.adjust("30 seconds");
+        yield* Deferred.succeed(answer, undefined);
+        assert.equal(yield* Fiber.join(asked), "1.5.30");
       }).pipe(
         Effect.provide(
           BackgroundPolicy.layer.pipe(Layer.provide(ServerSettingsService.layerTest())),

@@ -13,6 +13,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import {
+  antigravitySessionMeta,
   applyAntigravityAcpModelSelection,
   buildAntigravityAcpSpawnInput,
   buildAntigravityPrompt,
@@ -207,6 +208,26 @@ it.effect(
       });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+// witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | const EAGER_MCP_SERVERS_RELEASE = "1.5.26"; → const EAGER_MCP_SERVERS_RELEASE = "1.5.31";
+it("AP-EAGERMCP: A conversation's agy from 1.5.26, which offers a session's tool servers only on demand, is told to load each of them up front, so the model sees the thread's own tools; an older or unknown agy, or a session without servers, is told nothing", () => {
+  const crew = { type: "http", name: "crew", url: "http://127.0.0.1:1/mcp", headers: [] } as const;
+  expect({
+    current: antigravitySessionMeta("1.5.30", [crew]),
+    first: antigravitySessionMeta("1.5.26", [crew]),
+    older: antigravitySessionMeta("1.5.25", [crew]),
+    unknown: antigravitySessionMeta(null, [crew]),
+    unreadable: antigravitySessionMeta("nightly", [crew]),
+    noServers: antigravitySessionMeta("1.5.30", []),
+  }).toEqual({
+    current: { antigravity: { eagerMcpServers: ["crew"] } },
+    first: { antigravity: { eagerMcpServers: ["crew"] } },
+    older: undefined,
+    unknown: undefined,
+    unreadable: undefined,
+    noServers: undefined,
+  });
+});
 
 // witness: apps/server/src/provider/acp/AntigravityProfileMcp.ts | "MCP_SERVER_STATUS_READY", → "MCP_SERVER_STATUS_READY", "MCP_SERVER_STATUS_PENDING",
 it("AP-MCPREADY: A new Antigravity session's first prompt waits until agy reports each of its profile's MCP servers ready, failed or turned off by an admin; one still pending or not yet reported holds it, so the first turn never runs without the Zerops tools; a server agy reports that the profile does not list, such as the session's own, is ignored", () => {

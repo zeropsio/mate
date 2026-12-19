@@ -43,6 +43,8 @@ const MINIMUM_AGY_VERSION = "1.5.0";
 const VERSION_PROBE_TIMEOUT = "10 seconds";
 /** `agy models` asks Google before it answers. */
 const AUTH_PROBE_TIMEOUT = "30 seconds";
+/** The health check's own bounds, `agy --version` then `agy models`: it has answered by then. */
+const CHECKED_VERSION_WAIT = "40 seconds";
 const MISSING_MESSAGE = "Antigravity (`agy`) is not installed or not on PATH.";
 const SIGN_IN_MESSAGE = "Sign in with Google to use Antigravity.";
 const AUTH_UNCHECKED_MESSAGE =
@@ -512,8 +514,20 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       : { ...snapshot, skills: resolvedSkills };
   });
 
+  /**
+   * agy's version as the health check read it, or the kept answer gave it; a session starting
+   * before either waits for it, at most {@link CHECKED_VERSION_WAIT}, then counts it unknown.
+   */
+  const checkedVersion = SubscriptionRef.changes(metadata).pipe(
+    Stream.filter((state) => state.draft.version !== null || state.draft.status === "error"),
+    Stream.runHead,
+    Effect.timeoutOption(CHECKED_VERSION_WAIT),
+    Effect.map((state) => Option.getOrNull(Option.flatten(state))?.draft.version ?? null),
+  );
+
   return {
     snapshot: { ...managed, getSnapshot },
+    checkedVersion,
     onSessionStarted,
     onConfigOptionsUpdated,
     onAvailableCommands,

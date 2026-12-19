@@ -18,6 +18,7 @@ import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import {
+  antigravitySessionMeta,
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
   makeAntigravityAcpRuntime,
@@ -265,14 +266,18 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
         Effect.map((manifest) => ModelManifest.manifestDefaultModel(manifest, DRIVER)),
       );
       /**
-       * A conversation's agy, in the user's Gemini folder: once it has a session, it waits for
-       * the profile's MCP servers, so its first prompt has their tools (`AntigravityProfileMcp.ts`).
+       * A conversation's agy, in the user's Gemini folder: it loads the session's own tools up
+       * front, and once it has a session it waits for the profile's MCP servers, so its first
+       * prompt has their tools (`AntigravityProfileMcp.ts`).
        */
       const makeSessionRuntime: AntigravityAdapterOptions["makeRuntime"] = Effect.fn(
         "AntigravityDriver.makeSessionRuntime",
-      )(function* (input) {
+      )(function* (sessionInput) {
+        const version = yield* provider.checkedVersion;
+        const sessionMeta = antigravitySessionMeta(version, sessionInput.mcpServers ?? []);
+        const input = sessionMeta === undefined ? sessionInput : { ...sessionInput, sessionMeta };
         const profileMcp = yield* Effect.gen(function* () {
-          if (!antigravityTakesLogFile((yield* provider.snapshot.getSnapshot).version)) return;
+          if (!antigravityTakesLogFile(version)) return;
           const names = yield* readAntigravityProfileMcpNames(geminiHome);
           if (names.length === 0) return;
           const logFile = antigravityProfileMcpLogFile(path, geminiHome, yield* crypto.uuidV4());
