@@ -431,10 +431,14 @@ const SAVE_SCRIPT =
   "  ) || { printf 'crew: %s could not be saved before the deploy\\n' \"$copy\" >&2; exit 1; }\n" +
   "done\n";
 
-/** Idempotent: the crew's {@link SAVE_SCRIPT} where zcp looks for it. */
-const SAVE_LINE = script(
+/**
+ * Idempotent: the crew's {@link SAVE_SCRIPT} where zcp looks for it, written through a temp file of
+ * its own, so sweeps and creates on one service that run at once never move each other's away.
+ */
+export const SAVE_LINE = script(
   `save=$(${git("integration", ["rev-parse", "--git-common-dir"])})/t3-crew-save || exit 1\n` +
-    `printf '%s' ${shellQuote(SAVE_SCRIPT)} > "$save.tmp" && chmod 755 "$save.tmp" && mv -f "$save.tmp" "$save" || exit 1\n`,
+    `tmp=$(mktemp "$save.XXXXXX") || exit 1\n` +
+    `printf '%s' ${shellQuote(SAVE_SCRIPT)} > "$tmp" && chmod 755 "$tmp" && mv -f "$tmp" "$save" || { rm -f "$tmp"; exit 1; }\n`,
 );
 
 /**
