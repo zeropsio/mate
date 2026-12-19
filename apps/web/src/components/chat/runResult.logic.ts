@@ -1109,8 +1109,9 @@ export function replyPictures<Picture extends { readonly kind: "check" | "file" 
 /**
  * A run's report still reads a fact it draws from outside the run, so it is not drawn at its own
  * height yet: the services, where it lists one left running (a service since deleted goes); HQ's
- * changes, where the run recorded a change (its card comes with them); the Mate's runs report,
- * where it draws part tiles (their states come with it). Outside a Zerops project it reads nothing.
+ * changes, where the run recorded a change (its card comes with them, and holds its conversation
+ * itself while its tiles' runs are read, `ChatChangeCard`); the Mate's runs report, where it draws
+ * part tiles (their states come with it). Outside a Zerops project it reads nothing.
  */
 export function resultReading(
   /** What the run left, as its outcome records it (`OutcomeModel`). */
