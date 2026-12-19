@@ -38,8 +38,8 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import { agentNotesFor } from "@t3tools/client-runtime/zerops";
 import { createModelSelection } from "@t3tools/shared/model";
-import { truncate } from "@t3tools/shared/String";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
+import { conversationTitle } from "./conversationTitle";
 import {
   collapseExpandedComposerCursor,
   PUT_ON_BOARD_NOTE,
@@ -915,7 +915,7 @@ export function useConversationSend(input: ConversationSendInput) {
           titleSeed = "New thread";
         }
       }
-      const title = truncate(titleSeed);
+      const title = conversationTitle(titleSeed);
       const threadCreateModelSelection = createModelSelection(
         ctxSelectedModelSelection.instanceId,
         ctxSelectedModel || activeProjectDefaultModelSelection?.model || DEFAULT_MODEL,
