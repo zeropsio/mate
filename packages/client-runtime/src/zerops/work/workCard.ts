@@ -1005,20 +1005,23 @@ export function openedPullRequest(
 }
 
 /**
- * The check that runs: its build's start, whether HQ builds it again because main moved, and
- * whether its build still waits queued.
+ * The check that runs: its build's start, whether HQ builds it again because main moved, whether
+ * its build still waits queued, and whether its Mate waits to try its build again.
  */
 function runningCheck(change: WorkChangeRecord): {
   checkFrom?: string;
   rebuilding?: true;
   queued?: true;
+  retry?: { at?: string };
 } {
   const build = change.previewBuild;
+  const open = build !== undefined && (build.state === "queued" || build.state === "building");
   return {
-    ...(build !== undefined && (build.state === "queued" || build.state === "building")
-      ? { checkFrom: build.at }
-      : {}),
+    ...(open ? { checkFrom: build.at } : {}),
     ...(build?.state === "queued" ? { queued: true as const } : {}),
+    ...(open && build.wait === "unavailable"
+      ? { retry: build.retryAt === undefined ? {} : { at: build.retryAt } }
+      : {}),
     ...(change.standing?.change?.kind === "rebuilding" ? { rebuilding: true as const } : {}),
   };
 }

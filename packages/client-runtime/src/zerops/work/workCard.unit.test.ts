@@ -624,6 +624,47 @@ it("WSA177: A running Preview check names each part as people read it, its stage
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(open && build.wait === "unavailable" →     ...(false && build.wait === "unavailable"
+it("WSA-CHECKRETRY: A Preview build whose Mate waits to try again, as a preview did not answer, says so and when, with no meter filling; one that builds says it builds; breaks: a build nothing runs for reads Building the Preview for twenty minutes, its bar filling as if it built", () => {
+  const runOf = (wait: { readonly wait?: "unavailable"; readonly retryAt?: string }) => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },
+      previewBuild: {
+        id: "b",
+        number: 7,
+        repos: [{ repo: "shop", head: "a".repeat(40) }],
+        origin: "accept",
+        at: "2026-12-09T21:45:16Z",
+        state: "building",
+        steps: [{ part: "pressstage", phase: "build", state: "started" }],
+        ...wait,
+      },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 7,
+        step: hq("checked"),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = changeCard(process, reader(dana), { number: 7, app: "shop", production: true });
+    return { steps: card.run?.steps, meter: card.run?.meter };
+  };
+  expect([
+    runOf({ wait: "unavailable", retryAt: "2026-12-09T22:07:00Z" }),
+    runOf({ wait: "unavailable" }),
+    runOf({}),
+  ]).toEqual([
+    { steps: ["A preview didn’t answer · Lark tries again at 22:07"], meter: false },
+    { steps: ["A preview didn’t answer"], meter: false },
+    { steps: ["Building the Preview"], meter: false },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | const merges = process.step.cell === "C2"; → const merges = false;
 it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and merge started says the merge that follows on each step; one with no merge after it says none; breaks: Accept and merge reads Building the Preview and the person cannot tell it merges on its own", () => {
   const runOf = (

@@ -220,6 +220,11 @@ type WorkMoment =
       readonly rebuilding?: true | undefined;
       /** Its build waits queued at HQ: no Mate took it yet, so nothing of it builds. */
       readonly queued?: true | undefined;
+      /**
+       * Zerops or one of its previews did not answer its build: its Mate tries again at `at`
+       * (HQ's `retryAt`), nothing of it building meanwhile.
+       */
+      readonly retry?: { readonly at?: string | undefined } | undefined;
       /** HQ offers the reader Stop on its open build: the running check offers it, quiet. */
       readonly mayStop?: true | undefined;
       readonly hold?: ProcessHold | undefined;

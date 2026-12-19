@@ -257,6 +257,11 @@ export const CHANGE_CARD_WORDS = {
    * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
    * build main before it (zcp takes a build after a merge only then), else to be taken.
    */
+  /** Zerops or a preview did not answer its build: its Mate tries again, at `at` where known. */
+  checkRetry: (mate: string, at: string | undefined) =>
+    at === undefined
+      ? "A preview didn’t answer"
+      : `A preview didn’t answer · ${mate} tries again at ${at}`,
   checkWaits: (mainBuilds: boolean) =>
     mainBuilds
       ? `Waits for ${LINK_WORDS.next} to build`
@@ -895,6 +900,26 @@ export function changeCard(
         // Queued, nothing of it builds: it says what it waits for, with no usual time to overrun.
         if (process.queued === true) {
           const waits = CHANGE_CARD_WORDS.checkWaits(facts.mainBuilding === true);
+          return own(
+            { word: { said: waits } },
+            {
+              run: {
+                label: CHANGE_CARD_WORDS.checkingLabel,
+                steps: [waits],
+                at: 0,
+                ...(from === undefined ? {} : { startedAt: from }),
+                meter: false,
+              },
+            },
+          );
+        }
+        // Nothing of it builds until its Mate tries again: it says so, and when, with no meter.
+        if (process.retry !== undefined) {
+          const at = process.retry.at;
+          const waits = CHANGE_CARD_WORDS.checkRetry(
+            mate,
+            at === undefined ? undefined : reader.clock(at),
+          );
           return own(
             { word: { said: waits } },
             {
