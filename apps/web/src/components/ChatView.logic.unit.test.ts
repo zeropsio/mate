@@ -4,7 +4,11 @@ import { expect, it } from "vite-plus/test";
 
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 
-import { queuedSendOutcome, wordsBackHere } from "./ChatView.logic";
+import {
+  queuedSendOutcome,
+  shouldRefocusComposerOnWindowFocus,
+  wordsBackHere,
+} from "./ChatView.logic";
 import { draftWordsBack } from "../composerWordsBack";
 
 const wordsOf = (items: ReadonlyArray<EngineWordsBack>) =>
@@ -82,4 +86,21 @@ it("RPB-STOP-ORDER: Two messages a Stop took back return to the composer oldest 
   expect(refusedHere?.withdrawn).toBe(false);
   expect(refusedHere?.aim).toBeUndefined();
   expect(wordsOf(refusedHere?.items ?? [])).toBe("Start work");
+});
+
+/** A focused button, drawn with a keyboard focus ring or without one. */
+const button = (focusRing: boolean) => ({
+  tagName: "BUTTON",
+  closest: () => null,
+  getAttribute: () => null,
+  matches: (selector: string) => focusRing && selector === ":focus-visible",
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts | if (activeElement !== focusedOnLeave && activeElement.matches(":focus-visible")) return false; → if (activeElement === focusedOnLeave && activeElement.matches(":focus-visible")) return false;
+it("RPB-TAB-IN: Tabbing into the app from the browser's toolbar keeps focus on the control it reaches, while a button that held focus when the window was left still yields to the composer; breaks: the composer steals the keyboard from the first Tab", () => {
+  const tabbedTo = button(true);
+  expect(shouldRefocusComposerOnWindowFocus(tabbedTo, null, null)).toBe(false);
+  const restored = button(true);
+  expect(shouldRefocusComposerOnWindowFocus(restored, null, restored)).toBe(true);
+  expect(shouldRefocusComposerOnWindowFocus(button(false), null, null)).toBe(true);
 });

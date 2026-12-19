@@ -3732,6 +3732,12 @@ function ConversationView(props: ChatViewProps) {
   useEffect(() => {
     if (!activeThread?.id || terminalUiState.terminalOpen || isMobileViewport) return;
     let frame: number | null = null;
+    // What held focus when the window was left: switching back restores it, while tabbing in
+    // from the browser's toolbar lands on a new control.
+    let focusedOnLeave = document.activeElement;
+    const onWindowBlur = () => {
+      focusedOnLeave = document.activeElement;
+    };
     const onWindowFocus = () => {
       if (frame !== null) window.cancelAnimationFrame(frame);
       // The element that held focus receives it again after the window's own event, and the
@@ -3740,14 +3746,22 @@ function ConversationView(props: ChatViewProps) {
       frame = window.requestAnimationFrame(() => {
         frame = window.requestAnimationFrame(() => {
           frame = null;
-          if (shouldRefocusComposerOnWindowFocus(document.activeElement, document.getSelection())) {
+          if (
+            shouldRefocusComposerOnWindowFocus(
+              document.activeElement,
+              document.getSelection(),
+              focusedOnLeave,
+            )
+          ) {
             focusComposer();
           }
         });
       });
     };
+    window.addEventListener("blur", onWindowBlur);
     window.addEventListener("focus", onWindowFocus);
     return () => {
+      window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("focus", onWindowFocus);
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
