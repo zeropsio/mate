@@ -72,10 +72,10 @@ export function buildThreadActionMenuItems(
       ],
     },
     // Archive removes the thread from the sidebar while keeping its
-    // conversation under Settings > Archived threads, where Restore brings it back.
+    // conversation under Settings > Archived chats, where Restore brings it back.
     {
       id: "archive",
-      label: "Archive thread",
+      label: "Archive chat",
       icon: "archive",
       separatorBefore: true,
     },
