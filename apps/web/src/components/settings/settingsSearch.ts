@@ -275,6 +275,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/zerops",
   },
   {
+    id: "zerops-tier-tags",
+    title: "Tag new stage and production projects",
+    to: "/settings/zerops",
+    searchTerms: ["tier tags stage production prod zerops project tag"],
+  },
+  {
     id: "zerops-organizations",
     title: "Zerops organizations",
     to: "/settings/zerops",

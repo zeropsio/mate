@@ -18,6 +18,7 @@ import { mateArchiveFamily } from "./mateArchive.ts";
 import { mateVcsFamily } from "./mateVcs.ts";
 import { hqGitCredentialsFamily, hqGitCredentialRequestFamily } from "./hqGitCredentials.ts";
 import { hqAiKeyRequestFamily, hqAiKeysFamily, hqIntakeRevealFamily } from "./hqAutomation.ts";
+import { hqTierTagsFamily, hqTierTagsRequestFamily } from "./hqTierTags.ts";
 import { hqActivityFamily } from "./hqActivity.ts";
 import { hqTakeOverFamily, hqTakeOverRequestFamily } from "./hqTakeOver.ts";
 import { hqRepoGovernanceFamily } from "./hqRepoGovernance.ts";
@@ -165,6 +166,8 @@ export const FAMILIES = defineFamilies([
   hqGitCredentialRequestFamily,
   hqAiKeysFamily,
   hqAiKeyRequestFamily,
+  hqTierTagsFamily,
+  hqTierTagsRequestFamily,
   hqActivityFamily,
   hqTakeOverFamily,
   hqTakeOverRequestFamily,

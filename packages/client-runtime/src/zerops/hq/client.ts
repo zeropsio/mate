@@ -15,6 +15,7 @@ import {
 import { HqRemoteRefusal } from "@t3tools/shared/hqGitTargets";
 import { HqGitOperationReceipt, type HqGitTargetIntent } from "@t3tools/shared/hqGitTargets";
 import { HqAutoUpdatePolicy } from "@t3tools/shared/mateAutoUpdatePolicy";
+import { HqTierTags, type HqTierTagsRequest } from "@t3tools/shared/hqTierTags";
 import { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import { PersonaTemplate, type SavePersonaTemplate } from "@t3tools/shared/personaTemplates";
 import { HqActivityPage } from "@t3tools/shared/hqActivity";
@@ -1022,6 +1023,10 @@ export interface HqApi {
   readonly stopIntake: (appId: string) => Promise<void>;
   /** The organization's API keys, by provider, as set or not, never their values. */
   readonly aiKeys: () => Promise<ReadonlyArray<HqAiKeyView>>;
+  /** The organization's tier tags (`GET /api/org/tier-tags`). */
+  readonly tierTags: (signal?: AbortSignal) => Promise<HqTierTags>;
+  /** Keeps them, for an Owner or Admin (`PUT /api/org/tier-tags`): HQ answers them as kept. */
+  readonly setTierTags: (request: HqTierTagsRequest) => Promise<HqTierTags>;
   /** A page of the organization's activity, newest first, before the entry `before` names (`GET /api/activity`). */
   readonly activity: (before: string | null) => Promise<HqActivityPage>;
   /** Keeps the organization's key for a provider, sealed (`PUT /api/org/ai-keys/:provider`). */
@@ -1705,6 +1710,7 @@ const readIntakeView = decoded(HqIntakeView, "GitHub issues as tasks");
 const readAiKeys = decoded(Schema.Array(HqAiKeyView), "the organization's AI keys");
 const readActivity = decoded(HqActivityPage, "the organization's activity");
 const readAiKey = decoded(HqAiKeyView, "an AI key");
+const readTierTags = decoded(HqTierTags, "the organization's tier tags");
 const readTakeOverList = decoded(HqTakeOverList, "a member's tokens to take over");
 const readTakeOverStarted = decoded(HqTakeOverStarted, "a token's take-over");
 const readChatLink = decoded(HqChatLink, "a chat account link");
@@ -2765,6 +2771,21 @@ export function makeHqApi(input: {
       );
     },
     aiKeys: async () => readAiKeys(await authorized("/api/org/ai-keys")),
+    tierTags: async (signal) =>
+      readTierTags(await authorized("/api/org/tier-tags", signal === undefined ? {} : { signal })),
+    setTierTags: async (request) => {
+      const response = await authorized(
+        "/api/org/tier-tags",
+        { method: "PUT", body: JSON.stringify(request) },
+        true,
+      );
+      try {
+        return await readTierTags(response);
+      } catch {
+        // An answer this version cannot read still followed a write HQ made.
+        throw uncertain();
+      }
+    },
     activity: async (before) =>
       readActivity(
         await authorized(

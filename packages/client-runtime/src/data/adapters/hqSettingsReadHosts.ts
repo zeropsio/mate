@@ -9,6 +9,7 @@ import { makeSettingsAccess } from "./hqSettingsAccess.ts";
 import { makeSettingsReadHosts, type SettingsReadScope } from "./hqSettingsReads.ts";
 import { makeTakeOver } from "./hqTakeOver.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
+import { makeTierTags } from "./hqTierTags.ts";
 
 const factories = {
   activity: makeActivity,
@@ -20,6 +21,7 @@ const factories = {
   access: makeSettingsAccess,
   takeOver: makeTakeOver,
   taskSources: makeTaskSourceSettings,
+  tierTags: makeTierTags,
 };
 
 export type SettingsReadKind = keyof typeof factories;

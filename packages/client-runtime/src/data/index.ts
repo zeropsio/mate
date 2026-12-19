@@ -551,6 +551,7 @@ export {
   type SettingsReadKind,
 } from "./adapters/hqSettingsReadHosts.ts";
 export { activityPage, type ActivityPageRead } from "./projections/hqActivity.ts";
+export { orgTierTags, type OrgTierTagsRead } from "./projections/hqTierTags.ts";
 export { memberTakeOver, type MemberTakeOverRead } from "./projections/hqTakeOver.ts";
 export { sameMergers, shownMergers, type MergersPeople } from "./operations/hqMergers.ts";
 export {

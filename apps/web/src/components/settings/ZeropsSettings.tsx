@@ -28,6 +28,7 @@ import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
+import { TierTagsSetting } from "./TierTagsSetting";
 import { Text } from "~/components/ui/text";
 
 export function ZeropsSettings() {
@@ -205,6 +206,7 @@ export function ZeropsSettings() {
             }
           />
         ) : null}
+        {activeOrganization ? <TierTagsSetting admin={admin} /> : null}
       </SettingsSection>
       {activeOrganization ? (
         <SettingsSection {...searchableSetting("zerops-hq")} title="HQ">

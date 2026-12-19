@@ -589,6 +589,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "what a picture ask has had answered comes from `pictureAnswersOf`, each step's picture as the person's message carries it (`PictureAnswer`)",
   },
   {
+    // The organization's tier tags (`@t3tools/shared/hqTierTags`, Karel #1096): HQ's setting, read
+    // while Settings → Zerops shows it; what the row shows and offers by the reader's role.
+    concept: "organization tier tags",
+    owner: [`${WEB}/zerops/useOrgTierTags.ts`, `${WEB}/zerops/tierTags.logic.ts`],
+    answer: ["useOrgTierTags", "TierTagsRow", "TierTagsShown", "TIER_TAGS_NOT_ADMIN"],
+    derive: [],
+    read: "the organization's tier tags row comes from `useOrgTierTags`",
+  },
+  {
     // Whether a Draft's or Preview's page lets Mate's pane frame it: the page's own Mate reads its
     // headers when the pane opens it (`zerops.frame.check`, Karel 12-17 #904); the pane draws it.
     concept: "page framing refusal",
