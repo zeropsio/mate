@@ -268,7 +268,10 @@ export type ReleaseGate =
       readonly reason: string;
       /** Set where HQ's own rule said no — not where it could not be asked. */
       readonly refusedBy?: "hq";
-      /** Under {@link RELEASE_CHECKING}: the input the release is still read from, in words. */
+      /**
+       * Under {@link RELEASE_CHECKING}: the input the release is still read from, for the tab's
+       * diagnostics (`release-waiting`); never a person's words.
+       */
       readonly waitingOn?: string;
     };
 

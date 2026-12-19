@@ -36,7 +36,6 @@ import {
   RELEASE_READING,
   RELEASE_READING_LATE,
   RELEASE_READING_WORKING,
-  releaseReadingWords,
   type ReleaseGate,
   type ReleaseOutcome,
   type ReleaseReplaces,
@@ -392,7 +391,7 @@ export interface ReleaseReviewViewProps {
   readonly servicePlanPending?: boolean | undefined;
   /** How long that read has been waited for, as the person saw it wait; just begun where unsaid. */
   readonly servicePlanWait?: ReleaseSheetPlanWait | undefined;
-  /** The input the release still waits on, in words; named while its wait has just begun. */
+  /** The input the release still waits on, for the tab's diagnostics alone: never said to a person. */
   readonly waitingOn?: string | undefined;
   readonly servicePlanFailure?: string | undefined;
   readonly servicePlanProblems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
@@ -800,7 +799,7 @@ function PlanWait({
       variant="remark"
     >
       <Spinner aria-hidden="true" size="xs" tone="muted" />
-      {wait === "started" ? releaseReadingWords(waitingOn) : WAIT_WORDS[wait]}
+      {WAIT_WORDS[wait]}
       {wait === "late" && onAgain !== undefined ? (
         <InlineButton data-release-plan-again="" onClick={onAgain}>
           {TRY_AGAIN}

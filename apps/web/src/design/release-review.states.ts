@@ -25,10 +25,6 @@ export default {
       label: "Release · the plan is still read, the changes are listed",
     },
     {
-      id: "release-reading-waiting-on",
-      label: "Release · the plan not asked yet: the input it waits on",
-    },
-    {
       id: "release-reading-working",
       label: "Release · the plan read for 4 s: what HQ's review reads",
     },

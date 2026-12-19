@@ -303,7 +303,7 @@ export type MovedCommits =
   | { readonly state: "failed"; readonly reason: string }
   | {
       readonly state: "reading";
-      /** What it waits on, in words the release sheet says (`releaseReadingWords`). */
+      /** What it waits on, as the tab's diagnostics keep it (`release-waiting`). */
       readonly waitingOn?: string;
     };
 
