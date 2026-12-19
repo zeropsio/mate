@@ -1,8 +1,8 @@
 /**
- * The Mate's tasks, as the panel its button in the head opens: the way every task goes, with how
- * many stand at each step, then the tasks by their step (`mateTaskGroups`) — Drafts to approve,
- * accepted ones to merge, what else waits on the reader; a task still worked on stands in its
- * step with its progress where its press would be. A row's one press (Accept, Merge) sends it
+ * The Mate's work in progress, as the panel its button in the head opens: the way every task
+ * goes, with how many stand at each step, then the tasks by their step (`mateTaskGroups`) —
+ * Drafts to accept, accepted ones to merge, what else waits on the reader, what the Mate and its
+ * crew still work on; while a read it needs has not answered it says so, never that nothing is open. A row's one press (Accept, Merge) sends it
  * from here; the row itself opens its task in the same
  * panel, with the way back (`useReleaseSteps`). It floats over the page's right edge as the
  * review's dialog does, and moves nothing behind it.
@@ -212,6 +212,7 @@ export function TasksList({
   view,
   mateName,
   face,
+  crew,
   content,
   titleId,
   onBoard,
@@ -221,13 +222,15 @@ export function TasksList({
   readonly view: TasksPanelView;
   readonly mateName: string;
   readonly face: ReactNode;
+  /** The Mate's crews' faces, beside its own in the drawing. */
+  readonly crew?: ReactNode;
   readonly content: TasksPanelContent;
   readonly titleId: string | undefined;
   readonly onBoard: () => void;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
 }) {
-  const { groups, drafts, ready, queued, unread } = view;
+  const { state, groups, atWork, drafts, ready, queued, unread } = view;
   const way = useTasksWay(groups);
   const { hold } = content;
   return (
@@ -240,7 +243,7 @@ export function TasksList({
           truncate
           variant="title"
         >
-          {MATE_BAR_WORDS.tasksTitle}
+          {MATE_BAR_WORDS.mateSaid(mateName)}
         </Text>
         <Button
           onClick={() => {
@@ -261,7 +264,15 @@ export function TasksList({
         className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 *:shrink-0"
         data-review-body=""
       >
-        <TasksWay drafts={drafts} face={face} mateName={mateName} ready={ready} shown={way.shown} />
+        <TasksWay
+          atWork={atWork}
+          crew={crew}
+          drafts={drafts}
+          face={face}
+          mateName={mateName}
+          ready={ready}
+          shown={way.shown}
+        />
         {hold === undefined ? null : (
           <p className="flex items-center justify-between gap-3 px-2">
             <Text render={<span />} variant="remark">
@@ -300,7 +311,18 @@ export function TasksList({
             </ul>
           </section>
         ))}
-        {groups.length === 0 ? (
+        {state === "reading" ? (
+          <Text
+            className="flex items-center gap-2 px-2"
+            render={<p />}
+            role="status"
+            variant="note"
+          >
+            <Spinner aria-hidden="true" size="xs" tone="busy" />
+            {MATE_BAR_WORDS.readingTasks(mateName)}
+          </Text>
+        ) : null}
+        {state === "empty" || state === "queued" ? (
           <Empty size="compact">
             <EmptyMedia>
               <CircleCheckIcon

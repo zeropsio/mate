@@ -681,15 +681,16 @@ export function mateBar(input: MateBarInput): MateBar {
 
 /** A group of the Mate's tasks, by the step it stands at or what waits on the reader. */
 export interface MateTaskGroup {
-  readonly id: "accept" | "merge" | "you";
+  readonly id: "accept" | "merge" | "you" | "progress";
   readonly rows: ReadonlyArray<MateBarRow>;
 }
 
 /**
- * The Mate's work as its tasks panel lists it: its Drafts, then what is accepted on its way to
- * main, then whatever else waits on the reader (a failed check, a question, a lost connection). A
- * task still worked on stands in its step's group with its progress where a press would be, after
- * those that wait on the reader. A group with no row is left out.
+ * The Mate's work as its tasks panel lists it: its Drafts to accept, then what is accepted on its
+ * way to main (its checks still running, with their progress where the press would be), then
+ * whatever else waits on the reader (a failed check, a question, a lost connection), then what the
+ * Mate and its crew still work on with nothing asked of the reader: a crew's run, a builder's
+ * piece, a task with no Draft yet, a Draft still being built. A group with no row is left out.
  */
 export function mateTaskGroups(
   bar: Pick<MateBar, "inProgress" | "inReview">,
@@ -699,13 +700,13 @@ export function mateTaskGroups(
     !row.waits
       ? row.stop === 2
         ? "merge"
-        : "accept"
+        : "progress"
       : row.held === true || row.failed === true || row.act === undefined
         ? "you"
         : row.act.press === "accept" || row.act.press === "accept-merge"
           ? "accept"
           : "merge";
-  return (["accept", "merge", "you"] as const)
+  return (["accept", "merge", "you", "progress"] as const)
     .map((id) => {
       const its = rows.filter((row) => groupOf(row) === id);
       return { id, rows: [...its.filter((row) => row.waits), ...its.filter((row) => !row.waits)] };
@@ -736,19 +737,25 @@ export const MATE_BAR_WORDS = {
   tasks: (mateName: string) => `${mateName}'s tasks`,
   tasksSaid: (mateName: string, count: number, waits: boolean) =>
     `${mateName}'s tasks, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
-  tasksTitle: "Tasks to review",
   /** The way back from a task to the panel's list. */
   tasksBack: "Tasks",
   taskBoard: "Task Board",
   taskGroup: {
-    accept: "Drafts to approve",
+    accept: "Drafts to accept",
     merge: "Ready to merge",
     you: "Waiting for you",
+    progress: "In progress",
   },
-  noTasks: "Nothing to review",
+  /** The panel's list once every read is whole and nothing of the Mate's is open. */
+  noTasks: "Nothing in progress",
+  /** The panel's list while a read it needs has not answered: nothing is known to be open or not. */
+  readingTasks: (mateName: string) => `Reading ${mateName}'s work…`,
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
+    /** The Mate's step with what it and its crew work on now (the In progress group). */
+    atWork: (mateName: string, count: number) =>
+      `${countWords(count, "task", "tasks")} in progress with ${mateName} and its crew; each row says where it stands.`,
     drafts: "Drafts of changes waiting for you to accept or edit.",
     /** Its step's name, the one place that calls accepted changes PRs (design-system.md §2). */
     readyName: "PRs",

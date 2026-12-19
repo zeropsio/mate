@@ -592,6 +592,16 @@ export function AppBarView({
             <TasksPanel
               view={tasksView}
               content={tasks}
+              crew={
+                crews === null ? undefined : (
+                  <FaceCluster
+                    corner={crews.cluster.corner === "asks" ? "asks" : null}
+                    faces={crews.cluster.faces}
+                    ground="popover"
+                    size={16}
+                  />
+                )
+              }
               face={<BarMateFace face={mate} size={20} />}
               from={tasksFrom}
               mateName={mate.name}

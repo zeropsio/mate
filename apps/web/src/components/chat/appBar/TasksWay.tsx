@@ -236,14 +236,20 @@ function WayStep({
 
 export function TasksWay({
   face,
+  crew,
   mateName,
+  atWork,
   drafts,
   ready,
   shown,
 }: {
   /** The Mate's face, 20 px. */
   readonly face: ReactNode;
+  /** The Mate's crews' faces, 16 px, beside its own while it has crews. */
+  readonly crew?: ReactNode;
   readonly mateName: string;
+  /** What the Mate and its crew work on now, with nothing asked of the reader. */
+  readonly atWork: number;
   readonly drafts: number;
   readonly ready: number;
   readonly shown: WayShown;
@@ -277,6 +283,19 @@ export function TasksWay({
             x={192}
           />
           <BranchTag number={shown.number} />
+          {atWork === 0 ? null : (
+            <g>
+              <circle className="fill-popover stroke-(--way-line)" cx="58" cy="70" r="9" />
+              <text
+                className="fill-foreground text-2xs font-semibold tabular-nums"
+                textAnchor="middle"
+                x="58"
+                y="73.5"
+              >
+                {atWork}
+              </text>
+            </g>
+          )}
           <g
             className={flight?.route === "merge" ? BUMP : undefined}
             key={flight?.route === "merge" ? `main-${String(flight.id)}` : "main"}
@@ -359,10 +378,23 @@ export function TasksWay({
           </span>
         )}
         <ol className="absolute inset-0 m-0 list-none p-0">
-          <WayStep box={[17, 68, 40, 50]} name={mateName} said={words.works(mateName)} side="top">
+          <WayStep
+            box={[17, 68, 40, 50]}
+            name={atWork === 0 ? mateName : `${mateName}, ${String(atWork)} in progress`}
+            said={atWork === 0 ? words.works(mateName) : words.atWork(mateName, atWork)}
+            side="top"
+          >
             <span aria-hidden="true" className="absolute start-1/2 top-[32%] flex -translate-1/2">
               {face}
             </span>
+            {crew === undefined || crew === null ? null : (
+              <span
+                aria-hidden="true"
+                className="absolute end-full top-[32%] flex -translate-y-1/2"
+              >
+                {crew}
+              </span>
+            )}
           </WayStep>
           <WayStep
             box={[98, 10, 44, 58]}

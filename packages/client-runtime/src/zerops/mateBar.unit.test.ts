@@ -739,7 +739,7 @@ it("ZV-OWNRELEASED: A Mate's Release reads Released for a day only where the lan
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | row.held === true || row.failed === true || row.act === undefined → row.act === undefined
-it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what the reader does with it: Drafts to accept, accepted ones to merge, what waits on them with no such press (a question, a held or failed one); a work still worked on stands in its step's group after those that wait on the reader, and a group with nothing in it stands nowhere; breaks: a Draft whose check failed offers Merge among the ready ones, or a work shows in two groups", () => {
+it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what the reader does with it: Drafts to accept, accepted ones to merge (an accepted one whose checks still run after those that wait), what waits on them with no such press (a question, a held or failed one), and last what the Mate still works on with nothing asked (a Draft being built, a crew's run, a task with no Draft yet); a group with nothing in it stands nowhere; breaks: a Draft still being built counts among the Drafts to accept, a Draft whose check failed offers Merge among the ready ones, or a work shows in two groups", () => {
   const row = (key: string, extra: Partial<MateBarRow>): MateBarRow => ({
     key,
     title: key,
@@ -753,18 +753,25 @@ it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what th
       row("draft", { act: { press: "accept", word: "Accept" } }),
       row("question", {}),
       row("building", { waits: false }),
+      row("crew:run", {
+        waits: false,
+        knownBy: "request",
+        open: { kind: "crew-run", crewId: "c" },
+      }),
     ],
     inReview: [
       row("checked", { stop: 2, act: { press: "merge", word: "Merge" } }),
       row("stale", { stop: 2, act: { press: "rebuild", word: "Update Preview" } }),
       row("red", { stop: 2, act: { press: "merge", word: "Merge" }, failed: true }),
       row("held", { stop: 2, act: { press: "merge", word: "Merge" }, held: true }),
+      row("checking", { stop: 2, waits: false }),
     ],
   });
   expect(groups.map((group) => [group.id, group.rows.map(({ key }) => key)])).toEqual([
-    ["accept", ["draft", "building"]],
-    ["merge", ["checked", "stale"]],
+    ["accept", ["draft"]],
+    ["merge", ["checked", "stale", "checking"]],
     ["you", ["question", "red", "held"]],
+    ["progress", ["building", "crew:run"]],
   ]);
   expect(mateTaskGroups({ inProgress: null, inReview: null })).toEqual([]);
 });
