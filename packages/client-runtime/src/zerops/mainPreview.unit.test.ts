@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
 import {
+  MAIN_PREVIEW_WORDS,
   mainPreviewBehindBy,
   mainPreviewFailure,
   mainPreviewReport,
@@ -144,4 +145,18 @@ it("ZV-MAINBEHINDBY: A held main preview counts the changes merged after the one
     mainPreviewBehindBy(["app"], [main("app", "born")], changes),
     mainPreviewBehindBy([], [main("app", "a6")], changes),
   ]).toEqual([2, 2, undefined, undefined, undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |     standing === "behind" →     standing === "none"
+it("ZV-MAINIS: A Mate's main preview says it runs everything merged so far only where it is not held behind main; held behind it says it is held at an earlier main, beside its Behind main badge (#1214); breaks: the line claims everything merged next to Behind main · N changes since", () => {
+  expect(
+    (["current", "building", "failed", "behind"] as const).map((standing) =>
+      MAIN_PREVIEW_WORDS.is("Kit", standing),
+    ),
+  ).toEqual([
+    "Kit's copy of the app, with everything merged so far.",
+    "Kit's copy of the app, with everything merged so far.",
+    "Kit's copy of the app, with everything merged so far.",
+    "Kit's copy of the app, held at an earlier main.",
+  ]);
 });

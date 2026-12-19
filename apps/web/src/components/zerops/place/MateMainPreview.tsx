@@ -108,7 +108,7 @@ function MainPreviewBody({
   return (
     <div className="grid min-w-0 gap-3" data-main-preview={read.standing}>
       <Text render={<p />} variant="description">
-        {MAIN_PREVIEW_WORDS.is(read.name)}
+        {MAIN_PREVIEW_WORDS.is(read.name, read.standing)}
       </Text>
       {trouble === null ? null : <Failure cause={trouble} size="line" />}
       {read.standing === "none" || read.sites === undefined ? (

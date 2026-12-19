@@ -30,9 +30,9 @@ function Surface({ title, children }: { readonly title: string; readonly childre
  */
 function MateLinks() {
   return (
-    <div className="grid grid-cols-2 items-start gap-10 p-8">
+    <div className="grid items-start gap-10 p-4 md:grid-cols-2 md:p-8">
       <Surface title="Project page · its card and its door's pop">
-        <ul className="grid w-96">
+        <ul className="grid w-96 max-w-full">
           <OverviewMateCard
             doors={<PlaceDoors look="card" name={name} sites={{ groupId, mateProjectId }} />}
             face={<MateFace size={32} state="idle" tint="violet" />}

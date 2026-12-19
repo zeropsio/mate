@@ -113,8 +113,14 @@ export const MAIN_PREVIEW_WORDS = {
   title: (mate: string) => `${mate}'s main preview`,
   /** The section's title on the Mate's own page, where the page names the Mate. */
   section: "Main preview",
-  /** What it is, in one line, said where it appears. */
-  is: (mate: string) => `${mate}'s copy of the app, with everything merged so far.`,
+  /**
+   * What it is, in one line, said where it appears, from the verdict its badge reads: a copy held
+   * behind main never claims everything merged (#1214).
+   */
+  is: (mate: string, standing: MainPreviewStanding) =>
+    standing === "behind"
+      ? `${mate}'s copy of the app, held at an earlier main.`
+      : `${mate}'s copy of the app, with everything merged so far.`,
   current: "Up to date",
   behind: "Behind main",
   /** Behind main with the merged changes it lacks (`mainPreviewBehindBy`). */
