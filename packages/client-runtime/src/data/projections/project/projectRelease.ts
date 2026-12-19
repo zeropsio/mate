@@ -15,7 +15,7 @@ import {
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
-import { releaseOfferWords } from "../../../zerops/appOffers.ts";
+import { openGateHalves, releaseOfferWords } from "../../../zerops/appOffers.ts";
 import { RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
 
 export interface ProjectReleaseRead {
@@ -43,10 +43,15 @@ export interface ProjectReleaseRead {
    */
   readonly rolledOut: boolean;
   /**
-   * HQ's gate in words (`releaseOfferWords`): why it is closed, or what an open one is read with
-   * where HQ counts from the root (a release taking all of main); `null` otherwise.
+   * HQ's gate in words (`releaseOfferWords`): why it is closed, or what an open one is read with:
+   * where HQ counts from the root, a release taking all of main, then its `halves`; `null` otherwise.
    */
   readonly says: string | null;
+  /**
+   * HQ's open gate's words on each change it carries merged in only some of its repositories
+   * (`openGateHalves`): "#5 merged in web, not in api"; `null` where it names none.
+   */
+  readonly halves: string | null;
   /**
    * Who may release now where the application limits who merges and releases (HQ's `releasers`,
    * Zerops user ids); `[]`: nobody; `null`: HQ names nobody, as no limit holds.
@@ -77,6 +82,7 @@ const UNREAD: ProjectReleaseRead = {
   failed: null,
   rolledOut: false,
   says: null,
+  halves: null,
   releasers: null,
   asked: null,
   putLiveBy: null,
@@ -110,6 +116,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     return failed === null && !rolledOut && putLiveBy === null && !hidden
       ? UNREAD
       : { ...UNREAD, failed, rolledOut, putLiveBy, hidden };
+  const halves = openGateHalves(offer);
   return {
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
@@ -122,10 +129,11 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     failed,
     rolledOut,
     says: offer.gate.allow
-      ? offer.fromRoot === true
-        ? RELEASE_FROM_ROOT
-        : null
+      ? [offer.fromRoot === true ? RELEASE_FROM_ROOT : undefined, halves]
+          .filter((words) => words !== undefined)
+          .join(" · ") || null
       : (releaseOfferWords(offer) ?? null),
+    halves: halves ?? null,
     releasers: offer.releasers ?? null,
     asked: offer.asked ?? null,
     putLiveBy,

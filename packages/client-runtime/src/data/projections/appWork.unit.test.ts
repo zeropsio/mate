@@ -7,6 +7,7 @@ import { expect, it } from "@effect/vitest";
 
 import { liveProjects, ORG } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
+import { RELEASE_FROM_ROOT } from "../../zerops/release.ts";
 import { workStep } from "../../zerops/work/workStep.ts";
 import { makeHqPictureReads } from "../adapters/hqPictures.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
@@ -499,6 +500,30 @@ it("PJ306: The release offer says its gate in the web's words from HQ's codes: a
   });
   app(releaseOffer, 9);
   expect(read()).toMatchObject({ offered: true, says: null });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     halves: halves ?? null, →     halves: null,
+it("PJ-HALVES: An open gate's HQ words on a change merged in only some of its repositories are read as its halves, past HQ's from-root note, and said after the web's from-root words; breaks: \"#2 merged in dakar, not in firma\" is dropped where HQ counts from the root, or read as the from-root note", () => {
+  const { store, app } = navigationStore();
+  const read = () => projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
+  const half = "#2 merged in dakar, not in firma";
+  app(
+    {
+      ...releaseOffer,
+      fromRoot: true,
+      gate: { allow: true, reason: `${RELEASE_FROM_ROOT} · ${half}` },
+    },
+    1,
+  );
+  expect(read()).toMatchObject({
+    offered: true,
+    halves: half,
+    says: `${RELEASE_FROM_ROOT} · ${half}`,
+  });
+  app({ ...releaseOffer, gate: { allow: true, reason: half } }, 2);
+  expect(read()).toMatchObject({ offered: true, halves: half, says: half });
+  app({ ...releaseOffer, fromRoot: true, gate: { allow: true, reason: RELEASE_FROM_ROOT } }, 3);
+  expect(read()).toMatchObject({ halves: null, says: RELEASE_FROM_ROOT });
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | if (change === null || detail.read !== "read") continue; → if (change === null || detail.read === "read") continue;

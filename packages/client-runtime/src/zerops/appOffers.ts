@@ -3,7 +3,12 @@
  * navigation `releaseOffer`. Drawn, never decided here; HQ decides the write again at the press.
  */
 import { listWords } from "@t3tools/shared/listWords";
-import { RELEASE_OTHER_TIERS, releaseInFlightReason, type ReleaseGate } from "./release.ts";
+import {
+  RELEASE_FROM_ROOT,
+  RELEASE_OTHER_TIERS,
+  releaseInFlightReason,
+  type ReleaseGate,
+} from "./release.ts";
 import {
   knownRefusalWords,
   mergeLimitWords,
@@ -82,6 +87,21 @@ export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): 
       : `Production runs only ${listWords(runs)} · the merged changes are in ${elsewhere}, which it does not run.`;
   }
   return decisionWords(gate, mergers);
+}
+
+/**
+ * What HQ's open gate says beside its from-root note, which `fromRoot` carries as a fact: each change
+ * it carries merged in only some of its repositories ("#5 merged in web, not in api"), joined by
+ * " · ", in HQ's words, which no code names; `undefined` for a closed gate or one that says no more.
+ */
+export function openGateHalves(offer: GatedOffer): string | undefined {
+  const { gate } = offer;
+  if (!gate.allow) return undefined;
+  const said = gate.reason?.trim() ?? "";
+  const rest = said.startsWith(RELEASE_FROM_ROOT)
+    ? said.slice(RELEASE_FROM_ROOT.length).replace(/^\s*·\s*/u, "")
+    : said;
+  return rest === "" ? undefined : rest;
 }
 
 /** A closed gate or releaser in words: by its code where the web words it, else HQ's sentence. */

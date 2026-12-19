@@ -466,6 +466,11 @@ export interface ReleaseReviewViewProps {
       }
     | undefined;
   readonly gate: ReleaseGate;
+  /**
+   * HQ's open gate's words on each change the release carries merged in only some of its
+   * repositories ("#5 merged in web, not in api"), said under an offered release's steps.
+   */
+  readonly halves?: string | undefined;
   /** HQ's rule for this person, its refusal in words; `undefined` while it cannot be asked. */
   readonly permission: ReleaseGate | undefined;
   readonly rows: ReadonlyArray<ReviewReleaseRow>;
@@ -1559,6 +1564,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       <>
         <HqProblems asked={asksMate} problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
+        {!offered || props.halves === undefined ? null : <SheetLine words={props.halves} />}
         {effects.map(({ key, words }) => (
           <SheetLine key={key} words={words} />
         ))}
@@ -1843,6 +1849,9 @@ function GitReleaseView(
       foot={
         <>
           <HqProblems asked={asksMate} problems={problems} />
+          {props.outcome.kind !== "offered" || props.halves === undefined ? null : (
+            <SheetLine words={props.halves} />
+          )}
           {refused === undefined || found ? null : (
             <SheetLine
               tone="failed"

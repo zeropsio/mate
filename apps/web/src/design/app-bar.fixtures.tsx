@@ -946,6 +946,7 @@ export const appBarFixtures = {
     stage(WIDE, BAR, { open: "release", releaseCard: card("stageFailed") }),
   ),
   "release-many": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("many") })),
+  "release-halves": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("halves") })),
   "release-nothing": stage(
     WIDE,
     { ...BAR, release: NO_RELEASE },

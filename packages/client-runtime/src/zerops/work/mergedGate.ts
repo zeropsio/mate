@@ -20,6 +20,8 @@ export interface MergedGateRelease {
   readonly suggestion: string | null;
   readonly failed: string | null;
   readonly says: string | null;
+  /** HQ's open gate's words on each change it carries merged in only some of its repositories. */
+  readonly halves: string | null;
   /** Who may release now under the application's limit, by Zerops user id; `null`: HQ names nobody. */
   readonly releasers: ReadonlyArray<string> | null;
   /** The ask that the releasers release this candidate. */
@@ -74,27 +76,29 @@ export type MergedGateState =
     }
   /**
    * The reader may release `next` now, and nobody can tell which of the merged changes Production
-   * already has: a release takes all of main.
+   * already has: a release takes all of main. `halves`: HQ's words on each change it carries
+   * merged in only some of its repositories.
    */
   | {
       readonly g: "unknown";
       readonly next: string | null;
       readonly count: number;
       readonly runs: string | null;
+      readonly halves: string | null;
       readonly asked: GatePerson | null;
     }
   /** Production is hidden from the reader: what it runs, and whether merged work went out. */
   | { readonly g: "hidden"; readonly count: number }
   /**
-   * The reader may release `next` now; `says`: HQ's words on its open gate; `asked`: who asked for
-   * this release.
+   * The reader may release `next` now; `halves`: HQ's words on each change it carries merged in
+   * only some of its repositories; `asked`: who asked for this release.
    */
   | {
       readonly g: "ready";
       readonly next: string | null;
       readonly count: number;
       readonly runs: string | null;
-      readonly says: string | null;
+      readonly halves: string | null;
       readonly asked: GatePerson | null;
     }
   /**
@@ -193,9 +197,9 @@ export function mergedGateOf(
       break;
   }
   if (release.offered && release.fromRoot)
-    return { g: "unknown", next: release.suggestion, count, runs, asked };
+    return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves, asked };
   if (release.offered)
-    return { g: "ready", next: release.suggestion, count, runs, says: release.says, asked };
+    return { g: "ready", next: release.suggestion, count, runs, halves: release.halves, asked };
   if (!release.refused || count === 0) return { g: "nothing", runs };
   const releasers = release.releasers?.map(person) ?? null;
   if (releasers?.length === 0) return { g: "noReleaser", count };
@@ -272,6 +276,10 @@ const named = (people: ReadonlyArray<GatePerson> | null): string | null =>
         "or",
       );
 
+/** A gate's line with HQ's words on what merged in only some repositories after it, where it names any. */
+const withHalves = (line: string, halves: string | null): string =>
+  halves === null ? line : `${line} · ${halves}`;
+
 /** What merged work waiting for someone else's release says. */
 const waiting = (count: number): string => `${changes(count)} in main wait for a release`;
 
@@ -333,10 +341,12 @@ export function mergedGateView(
       const next = gate.next ?? "the next version";
       return {
         head: `You can release ${next} · it takes all of main`,
-        detail:
+        detail: withHalves(
           gate.asked === null
             ? `Mate can't tell which of these ${changes(gate.count)} Production already has${gate.runs === null ? "" : ` · it runs ${gate.runs}`}`
             : `${who(gate.asked, "You")} asked for this release`,
+          gate.halves,
+        ),
         tone: "neutral",
         pill: releasePill(next),
         presses: [{ press: "release", label: `Release ${next}…`, primary: true }],
@@ -359,8 +369,8 @@ export function mergedGateView(
         head: `You can release ${next} · ${changes(gate.count)}`,
         detail:
           gate.asked === null
-            ? (gate.says ?? toProduction(gate.runs))
-            : `${who(gate.asked, "You")} asked for this release`,
+            ? (gate.halves ?? toProduction(gate.runs))
+            : withHalves(`${who(gate.asked, "You")} asked for this release`, gate.halves),
         tone: "neutral",
         pill: releasePill(next),
         presses: [{ press: "release", label: `Release ${next}…`, primary: true }],

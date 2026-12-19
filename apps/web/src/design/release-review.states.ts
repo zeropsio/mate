@@ -10,6 +10,10 @@ export default {
       label:
         "Production's api runs a version no release made: what goes out says this release puts main on it",
     },
+    {
+      id: "release-halves",
+      label: "Release · a change merged on GitHub in web alone: HQ's words under the steps",
+    },
     { id: "p66-releasing", label: "P66 · Releasing v0.4.2: web deployed, api deploying" },
     { id: "p98-failed", label: "P98 · v0.4.2 failed at api: Release again, or ask Lark" },
     { id: "release-reading", label: "Release · reading what goes out and what production needs" },

@@ -21,6 +21,7 @@ const open: MergedGateRelease = {
   suggestion: "v0.4.2",
   failed: null,
   says: null,
+  halves: null,
   releasers: null,
   asked: null,
   fromRoot: false,
@@ -233,6 +234,23 @@ it("WSA202: Where HQ records nothing some Production part runs, the gate says a 
         "What it runs and whether these 3 changes went out are hidden from you · an Owner can give you access",
       presses: [],
     },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves, asked }; →     return { g: "unknown", next: release.suggestion, count, runs, halves: null, asked };
+it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside Mate can't tell what Production has, beside who asked for the release, and alone on a plain open gate; breaks: an unknown Production or a standing ask drops \"#5 merged in web, not in api\"", () => {
+  const halves = "#5 merged in web, not in api";
+  const asked = { by: "u-ana", at: "2026-12-09T17:00:00.000Z" };
+  expect({
+    unknown: gate({ fromRoot: true, halves })?.detail,
+    unknownAsked: gate({ fromRoot: true, halves, asked })?.detail,
+    ready: gate({ halves })?.detail,
+    readyAsked: gate({ halves, asked })?.detail,
+  }).toEqual({
+    unknown: `Mate can't tell which of these 3 changes Production already has · it runs v0.4.1 · ${halves}`,
+    unknownAsked: `Someone asked for this release · ${halves}`,
+    ready: halves,
+    readyAsked: `Someone asked for this release · ${halves}`,
   });
 });
 

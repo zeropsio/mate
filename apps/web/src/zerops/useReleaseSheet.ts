@@ -548,7 +548,7 @@ export function useReleaseSheetData({
 }: ReleaseSheetDataProps) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
-  const { offered } = useProjectRelease(flow.groupId);
+  const { offered, halves } = useProjectRelease(flow.groupId);
   const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
   const [askRefused, setAskRefused] = useState<string>();
   const { ask } = flow.release;
@@ -1107,6 +1107,7 @@ export function useReleaseSheetData({
     comparisonFailure: flow.release.comparisonFailure,
     fixer: fixer?.name,
     gate: releaseGate,
+    halves: halves ?? undefined,
     production: {
       ...productionBefore({
         replaces: facts.replaces,

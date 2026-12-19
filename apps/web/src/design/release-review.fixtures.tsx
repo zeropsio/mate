@@ -407,6 +407,9 @@ const PLANT_ROWS = [
     sub: "Merged on GitHub by Rhea",
   },
 ];
+/** HQ's open gate on a change of Plant shop's release merged on GitHub in web alone. */
+const PLANT_HALVES = "#5 merged in web, not in api";
+
 const PLANT = {
   project: PLANT_SHOP,
   tag: "v0.4.2",
@@ -666,7 +669,8 @@ export type PlantRelease =
   | "value"
   | "noStage"
   | "stageFailed"
-  | "many";
+  | "many"
+  | "halves";
 
 const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = {
   offered: () => ({ over: PLANT }),
@@ -688,6 +692,7 @@ const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = 
   noStage: () => ({ over: { ...PLANT, seat: NO_STAGE } }),
   stageFailed: () => ({ over: { ...PLANT, seat: FERNWOOD_STAGE_FAILED } }),
   many: () => ({ over: { ...PLANT, rows: MANY_ROWS, seat: STAGE_TWELVE } }),
+  halves: () => ({ over: { ...PLANT, halves: PLANT_HALVES } }),
 };
 
 export function PlantReleaseCard({
@@ -904,6 +909,7 @@ const RELEASE_SHEETS = [
   { id: "release-reading-project", props: {} },
   { id: "p65-ready", props: { over: PLANT } },
   { id: "untold-part", props: { over: { ...PLANT, untold: ["api"] } } },
+  { id: "release-halves", props: { over: { ...PLANT, halves: PLANT_HALVES } } },
   { id: "p66-releasing", props: PLANT_RELEASING },
   { id: "p98-failed", props: PLANT_FAILED },
   {
