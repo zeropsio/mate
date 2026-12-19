@@ -265,6 +265,8 @@ function bundledDevRefreshGlobalsPlugin(): Plugin {
 /** The imports from the workspace packages the app's sources make, as they make them. */
 const WORKSPACE_IMPORT = /(?:from|import\(?)\s*["'](@t3tools\/[^"']+)["']/gu;
 const sourceFile = (name: string) => /\.tsx?$/u.test(name) && !/\.test\.tsx?$/u.test(name);
+/** A workspace package's file the bundle can hold: every one but its tests. */
+const bundledSource = (name: string) => !/\.test\.tsx?$/u.test(name);
 
 /**
  * The workspace packages the app imports (`@t3tools/client-runtime/data`, ...), for the dev server to
@@ -272,7 +274,8 @@ const sourceFile = (name: string) => /\.tsx?$/u.test(name) && !/\.test\.tsx?$/u.
  * while the hosting balancer closes an HTTP/2 connection after 1,000 requests and fails those still
  * queued on it; and they cost a third of the dev server's CPU for a first load. `fingerprint` is their
  * sources' content: Vite keeps a bundle across starts while its config is the same, so the fingerprint
- * goes into that config, and a start after an edit made while no server ran bundles them again.
+ * goes into that config, and a start after an edit made while no server ran bundles them again. Test
+ * files are left out: no bundle holds them.
  */
 interface WorkspacePackages {
   readonly specifiers: ReadonlySet<string>;
@@ -294,7 +297,8 @@ function workspacePackages(appSources: string, packages: string): WorkspacePacka
     .filter((entry) => entry.isDirectory())
     .map((entry) => NodePath.join(packages, entry.name, "src"))
     .filter((directory) => NodeFS.existsSync(directory))
-    .flatMap(filesUnder);
+    .flatMap(filesUnder)
+    .filter(bundledSource);
   const hash = NodeCrypto.createHash("sha256");
   for (const path of sources) hash.update(path).update("\0").update(NodeFS.readFileSync(path));
   return { specifiers, sources, fingerprint: hash.digest("hex").slice(0, 16) };
@@ -304,7 +308,10 @@ function workspacePackages(appSources: string, packages: string): WorkspacePacka
  * The dev server bundles the workspace packages once (`workspacePackages`), so an edit to one has no
  * module to update: the server bundles them again and the page reloads. So does an app file that
  * starts importing a part of a package the bundle lacks, which as source would be a second copy of
- * modules the bundle holds. The app's own files keep HMR.
+ * modules the bundle holds. The app's own files keep HMR. A bundle again costs a restart that
+ * rebuilds every dependency (`server.restart(true)`, about 15 s of all cores and up to 1 GB), so it
+ * runs only when the fingerprint or the imported specifiers moved: a script rewriting files with
+ * the bytes they had (a recordings sync, a formatter) or a test edit restarts nothing.
  */
 function workspacePackagesPlugin(workspace: WorkspacePackages, packages: string): Plugin {
   const appSources = NodePath.join(import.meta.dirname, "src") + NodePath.sep;
@@ -316,14 +323,21 @@ function workspacePackagesPlugin(workspace: WorkspacePackages, packages: string)
       // A checkout or a formatter writes many files at once: one bundle after the last.
       const rebundle = () => {
         clearTimeout(pending);
-        pending = setTimeout(() => void server.restart(true), 300);
+        pending = setTimeout(() => {
+          const now = workspacePackages(NodePath.join(import.meta.dirname, "src"), packages);
+          if (
+            now.fingerprint !== workspace.fingerprint ||
+            [...now.specifiers].some((specifier) => !workspace.specifiers.has(specifier))
+          )
+            void server.restart(true);
+        }, 300);
       };
       const changed = (file: string) => {
         if (
           file.startsWith(packages + NodePath.sep) &&
           file.includes(`${NodePath.sep}src${NodePath.sep}`)
         )
-          return rebundle();
+          return bundledSource(file) ? rebundle() : undefined;
         if (!file.startsWith(appSources) || !sourceFile(file)) return;
         const text = NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8") : "";
         for (const match of text.matchAll(WORKSPACE_IMPORT))
@@ -338,7 +352,7 @@ function workspacePackagesPlugin(workspace: WorkspacePackages, packages: string)
         .on("change", changed)
         .on("add", changed)
         .on("unlink", (file) => {
-          if (file.startsWith(packages + NodePath.sep)) rebundle();
+          if (file.startsWith(packages + NodePath.sep) && bundledSource(file)) rebundle();
         });
     },
   };

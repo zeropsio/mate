@@ -62,10 +62,19 @@ function syncRecordings(checkout: string, names: string[]) {
     return { name, bytes };
   });
 
+  // Only a copy whose bytes moved is written: a rewrite with the same bytes still reads as a change
+  // to every watcher, and the dev server rebuilds its bundle for it (apps/web/vite.config.ts).
   NodeFS.mkdirSync(directory, { recursive: true });
-  for (const { name, bytes } of recordings)
-    NodeFS.writeFileSync(NodePath.join(directory, name), bytes);
-  console.log(`mate-hq: ${files.length} recordings copied (${files.join(", ")})`);
+  const copied = recordings.filter(({ name, bytes }) => {
+    const path = NodePath.join(directory, name);
+    if (NodeFS.existsSync(path) && bytes.equals(NodeFS.readFileSync(path))) return false;
+    NodeFS.writeFileSync(path, bytes);
+    return true;
+  });
+  console.log(
+    `mate-hq: ${copied.length} of ${files.length} recordings copied` +
+      (copied.length === 0 ? "" : ` (${copied.map(({ name }) => name).join(", ")})`),
+  );
 }
 
 if (import.meta.main) {
