@@ -3,7 +3,9 @@
  * (`stack.updateProjectEnvs`), or a service's own (`stack.updateUserData`). The vault's own
  * variables are its evidence: the write is reflected once they show it — an added key there, a
  * removed row gone, an update's value (or, sensitive, its row written since the send) — and done
- * once its process has finished and they show it, or failed as its process failed. A lost answer
+ * once its process has finished and they show it, or failed as its process failed. They are held
+ * while it is open, whoever draws them: their showing it is the moment its end is read afresh,
+ * since that end's push can come tens of seconds after it (measured 2026-12-19). A lost answer
  * is resolved from that same evidence, never by adopting a process: a variables write runs ~1.5 s
  * and anyone's (zcp's, another tab's) looks alike. A write's value is never put in a reason, a
  * receipt, a handle or a log.
@@ -144,14 +146,18 @@ function shown(read: ProjectionReads, intent: Intent, receipt: OperationReceipt)
   return effectsOf(read, intent)?.some((handle) => !(before ?? []).includes(handle)) ?? false;
 }
 
-/** Whether a screen still observes the vault the write goes to. */
-function observed(read: ProjectionReads, { orgId, projectId, scope }: Intent): boolean {
-  const listing =
-    scope.kind === "shared"
-      ? projectVariablesScope(orgId, projectId)
-      : serviceVariablesScope(orgId, projectId);
-  return read.demanded(listing);
+/** Whether the vault, as read now, can show the write at all: read, and not withheld. */
+function readable(read: ProjectionReads, intent: Intent): boolean {
+  return intent.write.kind === "remove"
+    ? removalEvidence(read, intent, intent.write.id) !== null
+    : heldIn(read, intent) !== null;
 }
+
+/** The vault the write goes to, as its operation holds it: its project's Shared or app values. */
+const vaultDetail = ({ projectId, scope }: Intent) =>
+  scope.kind === "shared"
+    ? { family: "projectVariables" as const, ownerId: projectId }
+    : { family: "serviceVariable" as const, ownerId: projectId };
 
 const FAILED_STATUSES: ReadonlySet<ProcessStatus> = new Set(["FAILED", "CANCELED"]);
 
@@ -171,8 +177,8 @@ function settled(
       reason: `Saving ${intent.write.key} ended ${platformWord(process.value.status)}.`,
     };
   if (process.value.status !== "FINISHED") return null;
-  // Done once the vault shows it — or where no screen observes the vault any more, by its process.
-  return shown(read, intent, receipt) || !observed(read, intent) ? { kind: "succeeded" } : null;
+  // Done once the vault shows it — or, where the vault cannot be read, by its process.
+  return shown(read, intent, receipt) || !readable(read, intent) ? { kind: "succeeded" } : null;
 }
 
 export const vaultWrite: OperationKind<"vault-write"> = {
@@ -181,5 +187,7 @@ export const vaultWrite: OperationKind<"vault-write"> = {
   reflected: shown,
   settledBy: settled,
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),
+  reflectedIn: (intent, receipt) =>
+    historyHolding(intent.projectId, receipt) === null ? null : vaultDetail(intent),
   effectHandles: effectsOf,
 };

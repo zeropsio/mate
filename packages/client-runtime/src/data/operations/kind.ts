@@ -59,6 +59,13 @@ export interface OperationKind<Kind extends keyof OperationIntents & string> {
    */
   readonly observedIn?: (intent: IntentOf<Kind>, receipt: OperationReceipt) => DetailDemand | null;
   /**
+   * The detail that shows the write itself, where that is not `observedIn` (a vault's own rows):
+   * held beside it while the operation is open, whoever draws it. Once it shows the write before
+   * the owner's facts say its end, `observedIn` is read afresh, once: that end is due, and its push
+   * may come tens of seconds after it.
+   */
+  readonly reflectedIn?: (intent: IntentOf<Kind>, receipt: OperationReceipt) => DetailDemand | null;
+  /**
    * For an owner that keeps no request ids (Zerops, a Mate): the handles in its facts that would
    * show this intent's effect (the processes running for the service). After a lost answer, the
    * coordinator adopts exactly one that was absent at the send and no other operation holds.
@@ -114,5 +121,6 @@ export interface RegisteredOperationKind {
     before?: ReadonlyArray<string>,
   ): ReadonlyArray<string> | null;
   observedIn?(intent: OperationIntent, receipt: OperationReceipt): DetailDemand | null;
+  reflectedIn?(intent: OperationIntent, receipt: OperationReceipt): DetailDemand | null;
   adoptedResult?(handle: string): OperationResult;
 }

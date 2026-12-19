@@ -1,8 +1,14 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { liveZerops, ORG } from "../__fixtures__/account.ts";
+import { liveZerops, ORG, processValue } from "../__fixtures__/account.ts";
 import { accountOf, progressOf, zeropsOperations } from "../__fixtures__/operations.ts";
+import type { DetailDemand } from "../demand.ts";
+import { historyScope } from "../families/process.ts";
+import { projectVariablesScope } from "../families/projectVariables.ts";
+import type { ScopeKey } from "../model.ts";
+import type { AccountInput, Row } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
+import { holdStandingDemands } from "./standing.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
 import type { IntentOf } from "./kind.ts";
 import { vaultWriteExecutor, type VaultPlatform } from "./executors/vaultWrites.ts";
@@ -110,4 +116,105 @@ it.effect("OP24: A refusal that echoes a secret's value says none of it", () =>
       code: "contentInvalid",
     });
   }),
+);
+
+/** A demanded scope answered once with these rows, committed whole. */
+const committed = (scope: ScopeKey, rows: ReadonlyArray<Row>): ReadonlyArray<AccountInput> => {
+  const event = (streamEvent: object) =>
+    ({ kind: "stream", key: scope, now: 0, event: streamEvent }) as AccountInput;
+  return [
+    event({ kind: "demand", demanded: true }),
+    event({ kind: "attempt" }),
+    event({ kind: "handshake" }),
+    { kind: "baseline-begin", scope, generation: 1 },
+    {
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "zerops-realtime",
+      members: rows.map((row) => row.id),
+      rows,
+    },
+    event({ kind: "baseline-committed" }),
+  ];
+};
+
+/** The project's Shared values as Zerops lists them: these keys, each sensitive. */
+const sharedVault = (keys: ReadonlyArray<string>): Row => ({
+  family: "projectVariables",
+  id: "p1",
+  revision: { kind: "zerops", version: null },
+  value: {
+    complete: true,
+    rows: keys.map((key) => ({
+      id: `e-${key}`,
+      key,
+      type: "USER",
+      editable: true,
+      sensitive: true,
+      value: null,
+      created: null,
+      lastUpdate: null,
+    })),
+  },
+});
+
+/** The vault's frame listing the project again. */
+const vaultFrame = (keys: ReadonlyArray<string>): AccountInput => ({
+  kind: "rows",
+  scope: projectVariablesScope(ORG, "p1"),
+  generation: 1,
+  method: "push",
+  via: "zerops-realtime",
+  rows: [sharedVault(keys)],
+});
+
+// witness: packages/client-runtime/src/data/operations/standing.ts | stage === "reflected" && → stage === "accepted" &&
+it.effect(
+  "OP-VAULTSHOWN: A Shared value's save holds its vault whoever draws it, and the vault showing the value before its process's end is known reads the project's history afresh, once; breaks: a save Zerops finished in a second stays Saving until something else reads that history, tens of seconds later",
+  () =>
+    Effect.gen(function* () {
+      const store = account();
+      const held: Array<DetailDemand> = [];
+      const asked: Array<DetailDemand> = [];
+      const stop = holdStandingDemands({
+        store,
+        demandDetail: (demand) => {
+          held.push(demand);
+          return () => {};
+        },
+        revalidate: (demand) => asked.push(demand),
+      });
+      const { operations } = operationsOf(store, async () => ({ processId: "proc" }));
+      yield* operations.submit(ADD_SHARED);
+      const history = { family: "process", listing: "history", ownerId: "p1" };
+      const historyReads = () =>
+        asked.filter((demand) => JSON.stringify(demand) === JSON.stringify(history)).length;
+      expect(held).toContainEqual({ family: "projectVariables", ownerId: "p1" });
+
+      // The history lists the save running; the vault does not show it yet.
+      for (const input of [
+        ...committed(historyScope(ORG, "p1"), [
+          {
+            family: "process",
+            id: "proc",
+            revision: { kind: "zerops", version: null },
+            value: processValue({
+              id: "proc",
+              projectId: "p1",
+              actionName: "stack.updateProjectEnvs",
+            }),
+          },
+        ]),
+        ...committed(projectVariablesScope(ORG, "p1"), [sharedVault([])]),
+      ])
+        store.dispatch(input);
+      expect(historyReads()).toBe(0);
+
+      // The vault shows it, and shows it again: the history is read once.
+      store.dispatch(vaultFrame(["STRIPE_KEY"]));
+      store.dispatch(vaultFrame(["STRIPE_KEY", "B"]));
+      expect(historyReads()).toBe(1);
+      stop();
+    }),
 );
