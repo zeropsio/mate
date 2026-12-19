@@ -406,7 +406,11 @@ import {
 } from "./chat/draftHeroTransition";
 import { useDraftHeroLayoutTransition } from "./useDraftHeroLayoutTransition";
 import { ScrollToEndButton } from "./chat/ScrollToEndButton";
-import { ConversationWaitingPointer } from "./chat/ConversationWaitingPointer";
+import {
+  ConversationWaitingPointer,
+  WAITING_POINTER_ROOM,
+} from "./chat/ConversationWaitingPointer";
+import { useWaitingCards } from "./chat/conversationCards";
 import { WorkspaceFileDropOverlay } from "./chat/WorkspaceFileDropOverlay";
 import { ConversationTitlebarControls } from "./chat/ConversationTitlebarControls";
 import { releaseChatTimelineAnchor } from "./chat/conversationScroll";
@@ -2264,6 +2268,17 @@ function ConversationView(props: ChatViewProps) {
     reason: admission.sendBlockReason,
   });
   const readAlong = watching || colleagueReadOnly !== null;
+  // The vault values that wait on the reader here: the pointer over the composer names them, and
+  // the conversation's end keeps its room while one waits (`WAITING_POINTER_ROOM`).
+  const waitingCards = useWaitingCards({
+    threadKey: routeThreadKey,
+    activities: threadActivities,
+    answers: !readAlong,
+  });
+  const waitingPointerRoom =
+    admissionMate.kind === "mate" && !isDraftHeroState && waitingCards.length > 0
+      ? WAITING_POINTER_ROOM
+      : 0;
   // Who a waiting helper waits on, for every helpers line, record and card: a watcher reads
   // the owner, or "a person" on an automated Mate.
   const helpersWaitOn = readAlong
@@ -5749,7 +5764,7 @@ function ConversationView(props: ChatViewProps) {
                           : roomOverEnd({
                               asking: composerAskingHeight,
                               inset: composerOverlayHeight,
-                            }),
+                            }) + waitingPointerRoom,
                       askInComposer: composerAsks,
                       footReading: zeropsFooter === "held",
                       liveFollowEnabled: timelineLiveFollowEnabled,
@@ -5867,11 +5882,10 @@ function ConversationView(props: ChatViewProps) {
                       />
                       {admissionMate.kind === "mate" && !isDraftHeroState ? (
                         <ConversationWaitingPointer
-                          activities={threadActivities}
-                          answers={!readAlong}
                           bottom={
                             watching ? 0 : Math.max(composerOverlayHeight, composerAskingHeight)
                           }
+                          cards={waitingCards}
                           listRef={legendListRef}
                           threadKey={routeThreadKey}
                         />
