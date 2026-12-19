@@ -1813,9 +1813,6 @@ export const OrchestrationEvent = Schema.Union([
 ]);
 export type OrchestrationEvent = typeof OrchestrationEvent.Type;
 
-export const OrchestrationCommandReceiptStatus = Schema.Literals(["accepted", "rejected"]);
-export type OrchestrationCommandReceiptStatus = typeof OrchestrationCommandReceiptStatus.Type;
-
 export const ProviderSessionRuntimeStatus = Schema.Literals([
   "starting",
   "running",

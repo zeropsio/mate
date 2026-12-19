@@ -248,7 +248,6 @@ const pruneEngineSnapshot = Effect.fn("pruneDevDbEngineSnapshot")(function* (
       yield* sql`DELETE FROM orchestration_events
         WHERE aggregate_kind = 'project'
           AND stream_id NOT IN (SELECT project_id FROM projection_projects)`;
-      yield* sql`DELETE FROM orchestration_command_receipts`;
       yield* sql`DELETE FROM provider_session_runtime`;
       yield* sql`DELETE FROM auth_sessions`;
       yield* sql`DELETE FROM auth_pairing_links`;
@@ -347,7 +346,6 @@ const pruneSnapshot = Effect.fn("pruneDevDbSnapshot")(function* (input: RunMigra
             AND stream_id NOT IN (SELECT thread_id FROM kept_threads))
            OR (aggregate_kind = 'project'
             AND stream_id NOT IN (SELECT project_id FROM kept_projects))`;
-      yield* sql`DELETE FROM orchestration_command_receipts`;
       yield* sql`DELETE FROM provider_session_runtime`;
       yield* sql`DELETE FROM auth_sessions`;
       yield* sql`DELETE FROM auth_pairing_links`;
