@@ -22,24 +22,40 @@ import { gitCommandContext } from "./gitFailure.ts";
 /** A worktree's upstream, and the cached remote refresh behind status: fetch it when stale, backing off a remote that keeps failing. */
 export const makeGitUpstreams = Effect.fnUntraced(function* (git: GitProcess) {
   const { executeGit, fileSystem, path, resolveRepositoryPaths, runGitStdout } = git;
+  // Reads origin/HEAD in the same spawn, so remote status sees it as it is now without a second
+  // one. Git stops at the first argument it cannot resolve, so `originDefault` is known (a branch,
+  // or null) only once the upstream resolved.
   const readCurrentUpstreamRef = Effect.fn("readCurrentUpstreamRef")(function* (cwd: string) {
-    const upstreamRef = yield* runGitStdout(
+    const result = yield* executeGit(
       "GitVcsDriver.resolveCurrentUpstream",
       cwd,
-      ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"],
-      true,
-    ).pipe(Effect.map((stdout) => stdout.trim()));
-
+      [
+        "rev-parse",
+        "--abbrev-ref",
+        "--symbolic-full-name",
+        "@{upstream}",
+        "refs/remotes/origin/HEAD",
+      ],
+      { allowNonZeroExit: true },
+    );
+    const [upstreamLine = "", originHeadLine = ""] = result.stdout.split("\n");
+    const upstreamRef = upstreamLine.trim();
     if (upstreamRef.length === 0 || upstreamRef === "@{upstream}") {
-      return null;
+      return { upstreamRef: null, originDefault: undefined };
     }
-    return upstreamRef;
+    // `--abbrev-ref` names origin/HEAD's branch `origin/<branch>`, or `remotes/origin/<branch>`
+    // while a local branch or tag is named `origin/<branch>`.
+    const originHead = /^(?:remotes\/)?origin\/(.+)$/.exec(originHeadLine.trim());
+    return {
+      upstreamRef,
+      originDefault: result.exitCode === 0 && originHead ? originHead[1]! : null,
+    };
   });
   const resolveCurrentUpstream = Effect.fn("resolveCurrentUpstream")(function* (
     cwd: string,
     knownUpstreamRef?: string,
   ) {
-    const upstreamRef = knownUpstreamRef ?? (yield* readCurrentUpstreamRef(cwd));
+    const upstreamRef = knownUpstreamRef ?? (yield* readCurrentUpstreamRef(cwd)).upstreamRef;
     if (upstreamRef === null) {
       return null;
     }

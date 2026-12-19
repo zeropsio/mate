@@ -78,7 +78,7 @@ export const makeGitStatus = (git: GitProcess & GitRemotes) => {
     }
     // The status needs only the full upstream ref, so the remote list is read only when the
     // ref cannot be split at its first separator.
-    const currentUpstreamRef = yield* readCurrentUpstreamRef(cwd);
+    const { upstreamRef: currentUpstreamRef, originDefault } = yield* readCurrentUpstreamRef(cwd);
     let upstreamRef =
       currentUpstreamRef === null
         ? null
@@ -112,7 +112,9 @@ export const makeGitStatus = (git: GitProcess & GitRemotes) => {
 
     // Asked of git on every poll, never of the local status's cache: an agent that moves
     // `origin/HEAD` from its shell invalidates nothing, and this answer names the pull request's base.
-    const defaultBranch = yield* resolveDefaultBranchName(cwd, "origin");
+    // The upstream's read answers it, unless the branch has no upstream.
+    const defaultBranch =
+      originDefault === undefined ? yield* resolveDefaultBranchName(cwd, "origin") : originDefault;
     const isDefaultBranch = isDefaultBranchName(branch, defaultBranch);
     const aheadOfDefaultCount =
       branch && !isDefaultBranch && includeAheadOfDefault
