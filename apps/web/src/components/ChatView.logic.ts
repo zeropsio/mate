@@ -54,6 +54,7 @@ import {
 import type { ComposerSubmissionIntent } from "../composer-logic";
 import type { TimelineEntry } from "../session-logic";
 import type { QueuedSendInFlight } from "../queuedMessageStore";
+import { agentInstall } from "./settings/providerStatus";
 import {
   NO_PROVIDER_MODEL_SELECTION,
   resolveSelectableProviderInstanceEntry,
@@ -458,13 +459,14 @@ export function getProviderCatalogSendBlockReason(
 /** Why Antigravity cannot take a turn on `model` now; a `null` model is its login's default. */
 export function getAntigravitySendBlockReason(
   provider:
-    | Pick<ServerProvider, "driver" | "installed" | "auth" | "models" | "status">
+    | Pick<ServerProvider, "driver" | "installed" | "inventory" | "auth" | "models" | "status">
     | null
     | undefined,
   model: string | null,
 ): string | null {
   if (provider?.driver !== "antigravity") return null;
-  if (!provider.installed) {
+  // Before its first check answers, the session's own start checks it, as for an unknown sign-in.
+  if (agentInstall(provider) === "missing") {
     return "Install Antigravity in provider settings before sending.";
   }
   if (provider.auth.status === "unauthenticated") {

@@ -19,6 +19,21 @@ export const PROVIDER_STATUS_TONE = {
 
 export type ProviderStatusKey = keyof typeof PROVIDER_STATUS_TONE;
 
+/**
+ * Whether an agent's CLI is there: `checking` until its first check answers, whatever its snapshot
+ * says (a Mate reports an enabled agent as not installed until then), then `installed` or
+ * `missing`. The one answer for its settings card, the model picker and Send.
+ */
+export type AgentInstall = "checking" | "installed" | "missing";
+
+export function agentInstall(provider: {
+  readonly installed: boolean;
+  readonly inventory?: "pending" | "unreachable";
+}): AgentInstall {
+  if (provider.inventory === "pending") return "checking";
+  return provider.installed ? "installed" : "missing";
+}
+
 const CHECKING = {
   headline: "Checking",
   detail: "Finding out whether it is installed and signed in.",
@@ -41,9 +56,9 @@ export function getProviderSummary(provider: ServerProvider | undefined) {
         "This provider is installed but disabled for new sessions in Zerops Mate.",
     };
   }
-  // Until its first check answers, an enabled provider's snapshot says "not installed": no answer yet.
-  if (provider.inventory === "pending") return CHECKING;
-  if (!provider.installed) {
+  const install = agentInstall(provider);
+  if (install === "checking") return CHECKING;
+  if (install === "missing") {
     return {
       headline: "Not found",
       detail: provider.message ?? "CLI not detected on PATH.",

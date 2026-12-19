@@ -1,10 +1,16 @@
 import { EngineOperationFailed } from "@t3tools/client-runtime/data/fixtures";
-import { OrchestrationDispatchCommandError } from "@t3tools/contracts";
+import {
+  OrchestrationDispatchCommandError,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 
 import {
+  getAntigravitySendBlockReason,
   queuedSendOutcome,
   shouldRefocusComposerOnWindowFocus,
   wordsBackHere,
@@ -103,4 +109,27 @@ it("RPB-TAB-IN: Tabbing into the app from the browser's toolbar keeps focus on t
   const restored = button(true);
   expect(shouldRefocusComposerOnWindowFocus(restored, null, restored)).toBe(true);
   expect(shouldRefocusComposerOnWindowFocus(button(false), null, null)).toBe(true);
+});
+
+// The snapshot a Mate reports for an enabled Antigravity before its first check answers.
+const beforeFirstCheck: ServerProvider = {
+  instanceId: ProviderInstanceId.make("antigravity"),
+  driver: ProviderDriverKind.make("antigravity"),
+  enabled: true,
+  installed: false,
+  version: null,
+  status: "warning",
+  auth: { status: "unknown" },
+  checkedAt: "2026-12-11T09:00:00.000Z",
+  models: [],
+  inventory: "pending",
+  slashCommands: [],
+  skills: [],
+};
+
+// witness: apps/web/src/components/ChatView.logic.ts | if (agentInstall(provider) === "missing") { → if (!provider.installed) {
+it("RPB-AGY-CHECKING: Send never asks to install Antigravity while its first check has not answered, and does once it is checked as not installed; breaks: a just-started Mate tells the person to install an agent it has", () => {
+  expect(getAntigravitySendBlockReason(beforeFirstCheck, null)).toBeNull();
+  const { inventory: _answered, ...checkedMissing } = beforeFirstCheck;
+  expect(getAntigravitySendBlockReason(checkedMissing, null)).toContain("Install Antigravity");
 });

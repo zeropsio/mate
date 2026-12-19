@@ -20,7 +20,7 @@ const beforeFirstCheck: ServerProvider = {
   skills: [],
 };
 
-// witness: apps/web/src/components/settings/providerStatus.ts | if (provider.inventory === "pending") return CHECKING; → if (provider.inventory === "unreachable") return CHECKING;
+// witness: apps/web/src/components/settings/providerStatus.ts | if (install === "checking") return CHECKING; → if (install === "installed") return CHECKING;
 it("TI-AGENT-CHECKING: An agent whose first check has not answered reads as being checked, never as not installed, and once checked as not installed it says so; breaks: every agent's card says Not found while its Mate starts", () => {
   const checking = getProviderSummary(undefined);
   expect(getProviderSummary(beforeFirstCheck)).toEqual(checking);

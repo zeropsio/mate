@@ -75,3 +75,33 @@ it("CS-MODELSUSABLE: Both model pickers and the agent's settings row call an age
   expect(agentModels(unreachable)).toBe("unreachable");
   expect(agentModels({ ...reachable, enabled: false, status: "disabled" })).toBeNull();
 });
+
+// witness: apps/web/src/components/chat/modelListState.ts | if (!status.enabled || agentInstall(status) === "missing") return null; → if (!status.enabled || !status.installed) return null;
+it("CS-CHECKING-LOADS: An agent whose first check has not answered says its models are loading, though its snapshot says not installed until then, and one checked as not installed shows nothing; breaks: the picker shows a just-started Mate's Claude with no models and no word why", () => {
+  const beforeFirstCheck: ServerProvider = {
+    ...reachable,
+    installed: false,
+    status: "warning",
+    auth: { status: "unknown" },
+    models: [],
+    inventory: "pending",
+  };
+  expect(modelListState(beforeFirstCheck)).toBe("loading");
+  const { inventory: _answered, ...checkedMissing } = beforeFirstCheck;
+  expect(modelListState(checkedMissing)).toBeNull();
+});
+
+// witness: apps/web/src/components/chat/modelListState.ts | if (agentInstall(status) === "missing" || !status.enabled) return null; → if (!status.installed || !status.enabled) return null;
+it("CS-CHECKING-ROW: An agent's settings row reads its models as loading while its first check has not answered, never as an agent that is not there", () => {
+  const beforeFirstCheck: ServerProvider = {
+    ...reachable,
+    installed: false,
+    status: "warning",
+    auth: { status: "unknown" },
+    models: [],
+    inventory: "pending",
+  };
+  expect(agentModels(beforeFirstCheck)).toBe("loading");
+  const { inventory: _answered, ...checkedMissing } = beforeFirstCheck;
+  expect(agentModels(checkedMissing)).toBeNull();
+});
