@@ -635,7 +635,8 @@ export class GhosttyTerminalCore {
       ghosttyUnshiftedCodepoint(event, ghosttyKeyboardLayoutMap()),
     );
 
-    const text = event.key.length === 1 ? event.key : "";
+    // One character, which may be a surrogate pair; a longer key is a name ("Enter", "Unidentified").
+    const text = [...event.key].length === 1 ? event.key : "";
     const textBytes = encoder.encode(text);
     const textPointer = textBytes.length === 0 ? 0 : this.runtime.alloc(textBytes.length);
     if (textPointer !== 0) this.runtime.bytes(textPointer, textBytes.length).set(textBytes);
