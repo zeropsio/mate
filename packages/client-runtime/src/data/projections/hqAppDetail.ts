@@ -21,6 +21,7 @@ import { sameValue } from "./equal.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { accessEnded, APP_DENIED_WORDS } from "../../zerops/hq/accessEnded.ts";
+import { recipeTierServices } from "../../zerops/recipeTier.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 import type { RosterRead } from "./projects.ts";
 
@@ -189,6 +190,19 @@ export const mainHeadsOf = (detail: Pick<HqAppDetailRead, "repos">): ReadonlyMap
       mainHead === null ? [] : [[name, mainHead] as const],
     ),
   );
+
+/**
+ * The services the Mate tier on `main` declares, by hostname (`recipeTierServices`): which of a
+ * Mate's stages are main's previews (`mainPreviewRuns`). None while HQ has not said that tier, or
+ * says main has none, which tells nothing of a Mate's parts.
+ */
+export const mateTierHosts = (
+  detail: Pick<HqAppDetailRead, "recipes">,
+): ReadonlySet<string> | undefined => {
+  const tier = detail.recipes.mate;
+  const services = tier?.state === "present" ? recipeTierServices(tier.importYaml) : undefined;
+  return services === undefined ? undefined : new Set(services.map(({ hostname }) => hostname));
+};
 
 /** Each named application's detail, by its id: what a surface over several applications reads. */
 export const hqAppDetails: Projection<

@@ -214,6 +214,23 @@ export type AwaitsAddress = (host: string) => boolean;
 const AWAITS_NONE: AwaitsAddress = () => false;
 
 /**
+ * A Mate's main's previews: its main runs whose stage the Mate tier on `main` declares
+ * (`declared`, by hostname), every main run while that tier is unread. zcp reports a main run for
+ * every stage service with code in the Mate's project; one main no longer declares (a part a merged
+ * change took out, its services waiting for the person's word to delete them) is none of main's
+ * parts, and judged against main's head it would read as building main forever. The one answer of
+ * which parts main's preview has, which its next release's tiles and its building mark read.
+ */
+export function mainPreviewRuns(
+  runs: ReadonlyArray<HqRun> | undefined,
+  declared: ReadonlySet<string> | undefined,
+): ReadonlyArray<HqRun> {
+  return (runs ?? []).filter(
+    (run) => run.slot === "main" && (declared === undefined || declared.has(run.host)),
+  );
+}
+
+/**
  * Whether one of a Mate's main's previews builds main now, as its tile's building mark says
  * (`mainRunStanding`): a build, or one still on an older main than main's head, which zcp builds.
  * After a merge, a Preview build waits queued until they run the moved main (zcp B1).

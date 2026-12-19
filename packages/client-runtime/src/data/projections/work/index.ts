@@ -11,6 +11,7 @@ import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
   calledParts,
   changeCardLinks,
+  mainPreviewRuns,
   openCopyAt,
   placeSites,
   releaseEffectParts,
@@ -56,7 +57,7 @@ import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
-import { hqAppDetail, mainHeadsOf } from "../hqAppDetail.ts";
+import { hqAppDetail, mainHeadsOf, mateTierHosts } from "../hqAppDetail.ts";
 import {
   mateRow,
   mateStageOf,
@@ -505,6 +506,7 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
           ];
     const detail = read.derived(hqAppDetail, { orgId, appId });
     const heads = mainHeadsOf(detail);
+    const declared = mateTierHosts(detail);
     // Unread until HQ's list of runs reports is whole: a Mate it lists none for has no main's preview.
     const whole = read.coverage(matePartsScope(orgId)) === "complete";
     let reading = false;
@@ -517,7 +519,7 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
       }
       const runs = parts.value.runs?.runs;
       const part = mateNextRelease(
-        runs,
+        mainPreviewRuns(runs, declared),
         heads,
         { groupId: appId, mateProjectId: projectId },
         appCalledParts(read, orgId, appId),

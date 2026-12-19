@@ -10,6 +10,7 @@ import {
   changeCardLinks,
   openCopyAt,
   mainPreviewBuilds,
+  mainPreviewRuns,
   mateMainSites,
   partBuilds,
   placeSites,
@@ -555,6 +556,33 @@ it("ZV-MAINBUILDS: A Mate's main's previews build main while one builds or still
       [asDev],
     ].map((one) => mainPreviewBuilds(one, heads)),
   ).toEqual([true, true, true, false, false, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | (run) => run.slot === "main" && (declared === undefined || declared.has(run.host)), → (run) => run.slot === "main",
+it("ZV-MAINDECLARED: A Mate's main's previews are the stages the Mate tier on main declares, so a stage service of a part a merged change took out, still on the older main and waiting to be deleted, is no tile of its next release and never builds main, while every main run stands as long as that tier is unread; breaks: the next release row says a removed part is Building while no build of it runs", () => {
+  const heads = new Map([["app", later]]);
+  const leftover = { ...mainRun(older, "running"), part: "workerstage", host: "workerstage" };
+  const runs = [mainRun(later, "running"), leftover];
+  const seen = (declared: ReadonlySet<string> | undefined) => {
+    const main = mainPreviewRuns(runs, declared);
+    return [
+      mateMainSites(main, heads, mate, NONE_CALLED)?.changed.map(({ name, words }) => [
+        name,
+        words,
+      ]),
+      mainPreviewBuilds(main, heads),
+    ];
+  };
+  expect([seen(new Set(["appdev", "appstage", "apppool"])), seen(undefined)]).toEqual([
+    [[["app", "Running"]], false],
+    [
+      [
+        ["app", "Running"],
+        ["worker", "Building"],
+      ],
+      true,
+    ],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | const at = copyPlace(matched); → const at = copyPlace(matched.filter(({ run }) => run.state !== "unknown"));
