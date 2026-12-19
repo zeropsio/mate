@@ -123,7 +123,7 @@ const report = {
 
 // witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | const isPathOnly = attachment.type === "file" && (isPastedText || (!pdf && !textFile)); → const isPathOnly = isPastedText || (!pdf && !textFile);
 it.effect(
-  "AP18: An Antigravity prompt that cannot carry an attachment (a missing upload, an image over its own size limit or past the message's native budget) is refused whole, never sent without it",
+  "AP18: An Antigravity prompt that cannot carry an attachment (a missing upload, an image over its own size limit) is refused whole, never sent without it",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -146,17 +146,65 @@ it.effect(
       yield* sized(oversizedDir, picture, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);
       const oversized = yield* prompt(oversizedDir, [picture]);
 
-      // The report fills the message's native budget exactly; the small picture overflows it.
-      const budgetDir = yield* fs.makeTempDirectoryScoped();
-      yield* sized(budgetDir, report, PROVIDER_SEND_TURN_MAX_FILE_BYTES);
-      yield* sized(budgetDir, picture, 1);
-      const overBudget = yield* prompt(budgetDir, [report, picture]);
-
       expect({
         missing: Exit.isFailure(missing),
         oversized: Exit.isFailure(oversized),
-        overBudget: Exit.isFailure(overBudget),
-      }).toEqual({ missing: true, oversized: true, overBudget: true });
+      }).toEqual({ missing: true, oversized: true });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | const ANTIGRAVITY_MAX_INLINE_IMAGE_BYTES = 30 * 1024 * 1024; → const ANTIGRAVITY_MAX_INLINE_IMAGE_BYTES = 50 * 1024 * 1024;
+it.effect(
+  "AP-IMAGEBUDGET: An Antigravity message whose pictures together pass agy's 30 MiB image limit, or whose attachments pass the message's 50 MiB, sends what fits natively and the other pictures by their saved path, never refused whole",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const attachmentsDir = yield* fs.makeTempDirectoryScoped();
+      // Four 9 MiB pictures: each under the 10 MiB picture limit, 36 MiB together.
+      const pictures = [1, 2, 3, 4].map(
+        (n) =>
+          ({
+            ...picture,
+            id: `thread-1-picture-${n}`,
+            name: `screen-${n}.png`,
+          }) satisfies ChatAttachment,
+      );
+      for (const attachment of pictures) {
+        const filePath = resolveAttachmentPath({ attachmentsDir, attachment });
+        expect(filePath).not.toBeNull();
+        yield* fs.writeFile(filePath!, new Uint8Array());
+        yield* fs.truncate(filePath!, 9 * 1024 * 1024);
+      }
+      const blocks = yield* buildAntigravityPrompt({
+        input: "Look at these.",
+        attachments: pictures,
+        attachmentsDir,
+      });
+
+      // The report fills the message's 50 MiB exactly; the small picture overflows it.
+      const fullDir = yield* fs.makeTempDirectoryScoped();
+      for (const [attachment, bytes] of [
+        [report, PROVIDER_SEND_TURN_MAX_FILE_BYTES],
+        [picture, 1],
+      ] as const) {
+        const filePath = resolveAttachmentPath({ attachmentsDir: fullDir, attachment });
+        expect(filePath).not.toBeNull();
+        yield* fs.writeFile(filePath!, new Uint8Array());
+        yield* fs.truncate(filePath!, bytes);
+      }
+      const full = yield* buildAntigravityPrompt({
+        input: "Look at these.",
+        attachments: [report, picture],
+        attachmentsDir: fullDir,
+      });
+
+      expect({
+        pastImageLimit: blocks.map((block) => block.type),
+        pastMessageLimit: full.map((block) => block.type),
+      }).toEqual({
+        pastImageLimit: ["text", "image", "image", "image"],
+        pastMessageLimit: ["text", "resource_link"],
+      });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

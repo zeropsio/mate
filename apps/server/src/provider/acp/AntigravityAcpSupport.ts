@@ -300,6 +300,8 @@ const TEXT_FILE_EXTENSIONS = new Set([
 ]);
 const ANTIGRAVITY_MAX_TEXT_ATTACHMENT_BYTES = 1024 * 1024;
 const MAX_TOTAL_ATTACHMENT_BYTES = PROVIDER_SEND_TURN_MAX_FILE_BYTES;
+// agy refuses a whole prompt whose decoded images exceed 30 MiB (-32602).
+const ANTIGRAVITY_MAX_INLINE_IMAGE_BYTES = 30 * 1024 * 1024;
 
 /**
  * Sends supported uploads as native ACP content. Other files, and native
@@ -321,6 +323,7 @@ export const buildAntigravityPrompt = Effect.fn("buildAntigravityPrompt")(functi
   const text = input.input?.trim();
   if (text) blocks.push({ type: "text", text });
   let totalBytes = 0;
+  let inlineImageBytes = 0;
 
   for (const attachment of withoutPictureOriginals(input.input ?? "", input.attachments ?? [])) {
     const isPastedText =
@@ -367,18 +370,22 @@ export const buildAntigravityPrompt = Effect.fn("buildAntigravityPrompt")(functi
       : pdf
         ? MAX_TOTAL_ATTACHMENT_BYTES
         : ANTIGRAVITY_MAX_TEXT_ATTACHMENT_BYTES;
+    if (attachment.type === "file" && size > limit) continue;
+    // Past the message's budget, or a picture past agy's image budget, an attachment goes by the
+    // path already in the prompt's text.
     if (
-      attachment.type === "file" &&
-      (size > limit || totalBytes + size > MAX_TOTAL_ATTACHMENT_BYTES)
+      size <= limit &&
+      (totalBytes + size > MAX_TOTAL_ATTACHMENT_BYTES ||
+        (image && inlineImageBytes + size > ANTIGRAVITY_MAX_INLINE_IMAGE_BYTES))
     ) {
       continue;
     }
-    totalBytes += size;
-    if (size > limit || totalBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+    if (size > limit) {
       return yield* EffectAcpErrors.AcpRequestError.invalidParams(
-        `Image '${attachment.name}' is too large. Antigravity accepts images up to 10 MiB and 50 MiB of native attachments per message.`,
+        `Image '${attachment.name}' is too large. Antigravity accepts images up to 10 MiB.`,
       );
     }
+    totalBytes += size;
     const uri = yield* path.toFileUrl(attachmentPath).pipe(
       Effect.map((url) => url.href),
       Effect.mapError(() => EffectAcpErrors.AcpRequestError.invalidParams(unreadable)),
@@ -393,7 +400,12 @@ export const buildAntigravityPrompt = Effect.fn("buildAntigravityPrompt")(functi
       Effect.mapError(() => EffectAcpErrors.AcpRequestError.invalidParams(unreadable)),
     );
     totalBytes += bytes.length - size;
-    if (bytes.length > limit || totalBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+    if (image) inlineImageBytes += bytes.length;
+    if (
+      bytes.length > limit ||
+      totalBytes > MAX_TOTAL_ATTACHMENT_BYTES ||
+      inlineImageBytes > ANTIGRAVITY_MAX_INLINE_IMAGE_BYTES
+    ) {
       return yield* EffectAcpErrors.AcpRequestError.invalidParams(
         `Attachment '${attachment.name}' changed while being read and is too large.`,
       );
