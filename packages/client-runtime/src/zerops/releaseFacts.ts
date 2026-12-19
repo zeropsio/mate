@@ -268,10 +268,18 @@ export function releaseOutcomeOf(input: {
    * while HQ deploys and checks them, and it is released only once HQ says so.
    */
   readonly rolling?: boolean | undefined;
+  /**
+   * HQ's rollout of it went live in production (`ProjectFlowRelease.landed`): delivered, though
+   * production's read of its versions may not name it (a version name it cannot read, a service
+   * it does not see).
+   */
+  readonly landed?: boolean | undefined;
 }): ReleaseOutcome {
   const { tagged } = input;
   const failure = tagged === undefined ? undefined : releaseFailure(tagged, input.reads);
-  if (tagged?.standing === "live" && input.deploying !== true && input.rolling !== true)
+  const live =
+    tagged?.standing === "live" || (input.landed === true && tagged?.standing === undefined);
+  if (tagged !== undefined && live && input.deploying !== true && input.rolling !== true)
     return { kind: "released", at: tagged.taggedAt };
   if (tagged !== undefined && failure !== undefined && failure.kind !== "stalled") {
     const { services } = failure;
@@ -471,6 +479,8 @@ export function releaseStep(input: {
   readonly reads: ReleaseFailureReads;
   /** HQ's deploys of it still run, as the press's answer follows them (`releaseOutcomeOf`). */
   readonly deploying?: boolean | undefined;
+  /** The release HQ's rollout delivered to production (`releaseOutcomeOf`). */
+  readonly landed?: string | undefined;
 }): {
   readonly outcome: ReleaseOutcome;
   readonly held: ReleaseFacts | undefined;
@@ -490,6 +500,7 @@ export function releaseStep(input: {
     clockMs: input.clockMs,
     deploying: input.deploying,
     rolling: follows.rolling,
+    landed: input.landed !== undefined && input.landed === follows.tag,
   });
   const current = input.read(follows.tag);
   const held = holdReleaseFacts({ held: input.held, current, press, outcome });

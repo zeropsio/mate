@@ -651,6 +651,7 @@ export function useReleaseSheetData({
     clockMs,
     reads: { environmentInputs: flow.environmentInputs, stalled: flow.release.stalled },
     deploying: followed?.jobs.some(jobInFlight) === true,
+    landed: flow.release.landed,
     read: (tag) =>
       releaseFacts({
         tag,

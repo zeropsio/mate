@@ -103,6 +103,12 @@ export interface ZeropsReleaseOffer {
   readonly entries: ReadonlyArray<ReleaseEntry>;
   /** The release tag on its way to production (`productionRolloutOf`); Release waits for it. */
   readonly inFlight: string | undefined;
+  /**
+   * The newest release once HQ's rollout of it went live in production (`productionRolloutOf`):
+   * HQ's word that it was delivered, which ends its review's follow whatever production's own read
+   * of its versions names yet.
+   */
+  readonly landed?: string | undefined;
   /** The newest release, once HQ ended its deploy with some of it not live, and HQ's words for why. */
   readonly stalled: ReleaseStall | undefined;
   /**
@@ -391,6 +397,7 @@ export function joinProjectFlows(input: {
     const deploy = {
       // HQ's word alone: its rollout of the newest release while it is open (`rolloutOpen`).
       inFlight: rollout !== undefined && rolloutOpen(rollout.state) ? rollout.tag : undefined,
+      landed: rollout?.state === "live" ? rollout.tag : undefined,
       stalled: releaseStalled({
         rollout,
         jobs,
@@ -415,6 +422,7 @@ export function joinProjectFlows(input: {
       input.review,
       group.groupId,
       deploy.inFlight ?? null,
+      deploy.landed ?? null,
       deploy.stalled ?? null,
       changes === undefined ? (changesFailure ?? null) : null,
       [...withheld],
@@ -507,7 +515,11 @@ function projectFlow(
     readonly navigationOffer?: HqNavigationAppReleases["releaseOffer"] | undefined;
   },
   /** The newest release on its way to production, or stalled there (`productionRolloutOf`, `releaseStalled`). */
-  deploy: { readonly inFlight: string | undefined; readonly stalled: ReleaseStall | undefined },
+  deploy: {
+    readonly inFlight: string | undefined;
+    readonly landed: string | undefined;
+    readonly stalled: ReleaseStall | undefined;
+  },
   /** Why the grant withholds each of the group's environments it withholds alone, by environment id. */
   withheld: ReadonlyMap<string, string>,
 ): ZeropsProjectFlow {

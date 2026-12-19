@@ -259,7 +259,7 @@ it("ZV-BACK-ACROSS: A roll back across an earlier roll back and the release that
   });
 });
 
-// witness: packages/client-runtime/src/zerops/releaseFacts.ts |   if (tagged?.standing === "live" && input.deploying !== true && input.rolling !== true) →   if (tagged?.standing === "live" && input.deploying !== true)
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts |   if (tagged !== undefined && live && input.deploying !== true && input.rolling !== true) →   if (tagged !== undefined && live && input.deploying !== true)
 it("ZV-ROLLING-NOT-OUT: A release HQ still rolls out reads on its way, even where production already names its commits, and released once HQ's rollout of it ends; breaks: a sheet opened on a deploying release offers Roll back and says What went out", () => {
   const follows = (inFlight: string | undefined) =>
     releaseFollows({
@@ -359,4 +359,34 @@ it("ZV-BUILT-PARTS: A release names a change by the production runtimes its buil
     builtServices({}, { repositories, setups }),
     builtServices(withCaller, { repositories, setups: undefined }),
   ]).toEqual([["app"], undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | tagged?.standing === "live" || (input.landed === true && tagged?.standing === undefined); → tagged?.standing === "live";
+it("ZV-LANDED: A release opened from its door after a reload, whose rollout HQ says went live while production's read of its versions does not name it, reads released, never Releasing… with every step checked; breaks: Releasing… after a reload on a release live for an hour", () => {
+  const follows = releaseFollows({
+    made: "v0.1.22",
+    held: { tag: "v0.1.22" },
+    press: { kind: "idle" },
+    inFlight: undefined,
+    stalled: undefined,
+    suggestion: "v0.1.23",
+    releases: [row("v0.1.22", undefined), row("v0.1.21", undefined)],
+  });
+  const outcome = (landed: boolean) =>
+    releaseOutcomeOf({
+      tagged: follows.tagged,
+      releasing: follows.releasing,
+      stalled: follows.stalled,
+      superseded: follows.superseded,
+      reads: { environmentInputs: [], stalled: undefined },
+      pressing: false,
+      tag: follows.tag,
+      clockMs: Date.parse(TAGGED) + 3_600_000,
+      rolling: follows.rolling,
+      landed,
+    }).kind;
+  expect({ landed: outcome(true), unsaid: outcome(false) }).toEqual({
+    landed: "released",
+    unsaid: "releasing",
+  });
 });
