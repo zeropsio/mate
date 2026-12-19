@@ -124,7 +124,7 @@ it("WSA101: Merged work ends in a link to the release that will carry it, carryi
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | press: { act: "open-release", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" }, → press: { act: "open-log", ...PROCESS_PRESS.openRelease(release.tag), look: "quiet" },
-it("WSA-GOESOUT: Merged work's line to the release that carries it (In the next release while that release is only offered) is the press to its application's next release, the one the card and the sheet open through the next release's door; breaks: the underlined line looks pressable and does nothing, or opens the change again", () => {
+it("WSA-GOESOUT: Merged work's line to the release that carries it (Waits for a release while its version is unread) is the press to its application's next release, the one the card and the sheet open through the next release's door; breaks: the underlined line looks pressable and does nothing, or opens the change again", () => {
   const link = processSteps(
     {
       process: "work",
@@ -138,7 +138,7 @@ it("WSA-GOESOUT: Merged work's line to the release that carries it (In the next 
     reader(dana),
   ).steps.at(-1);
   if (link?.kind !== "link") throw new Error("no release link");
-  expect([link.title, link.press.act]).toEqual(["In the next release", "open-release"]);
+  expect([link.title, link.press.act]).toEqual(["Waits for a release", "open-release"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (release.failedYours === true) →       if (release.released !== undefined)

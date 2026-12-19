@@ -4,7 +4,6 @@
  * next release, how many changes and who made them. No change's title stands on either: the
  * release's sheet lists them.
  */
-import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import { Badge } from "~/components/ui/badge";
 import { InlineButton } from "~/components/ui/button";
@@ -80,8 +79,9 @@ export function LiveSays({
 }
 
 /**
- * Stage's words: *Next release* (the press that opens its sheet), how many changes and who made
- * them; Same as Live where it runs what Production runs. Nothing while unread.
+ * Stage's words: the release that waits by its name (the press that opens its sheet), how many
+ * changes and who made them; Same as Live, with no press, where it runs what Production runs.
+ * Nothing while unread.
  */
 export function NextReleaseSays({
   groupId,
@@ -94,6 +94,9 @@ export function NextReleaseSays({
 }) {
   const openNextRelease = useOpenNextRelease(groupId);
   if (summary.kind === "reading") return null;
+  // Nothing waits: its words alone, no door to a release with nothing in it.
+  if (summary.kind === "idle")
+    return <span className="min-w-0 truncate text-muted-foreground">{summary.words}</span>;
   return (
     <>
       <InlineButton
@@ -103,13 +106,9 @@ export function NextReleaseSays({
         }}
         tone="muted"
       >
-        {summary.kind === "waits" ? summary.name : LINK_WORDS.next}
+        {summary.name}
       </InlineButton>
-      {summary.kind === "idle" ? (
-        <span className="min-w-0 truncate text-muted-foreground">{summary.words}</span>
-      ) : (
-        <ReleaseCount count={summary.count} faces={faces} />
-      )}
+      <ReleaseCount count={summary.count} faces={faces} />
     </>
   );
 }

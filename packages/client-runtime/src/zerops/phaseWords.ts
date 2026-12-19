@@ -160,16 +160,27 @@ export const UNTOLD_WORDS = {
 
 /**
  * What a link to the running app opens, in a person's words: a change's own tiles carry no word
- * (its card's lit stop says where it is), everything merged and not live is the next release, and
- * what users have is Live, by its version. The place words above stay where places are managed.
+ * (its card's lit stop says where it is), everything merged and not live is a release named by the
+ * version it would make, and what users have is Live, by its version. The place words above stay
+ * where places are managed.
  */
 export const LINK_WORDS = {
-  next: "Next release",
-  /** A merged change's card: it goes out with the next release, beside the others it holds. */
-  inNext: (others: number | undefined) =>
-    others === undefined || others === 0
-      ? "In the next release"
-      : `In the next release with ${String(others)} ${oneOrMany(others, "other", "others")}`,
+  /**
+   * A release by the version its slide makes (HQ's suggestion while it is offered, the one on its
+   * way after), as the Board's Merged lane and its sheet name it; plain words while that is unread.
+   */
+  release: (tag: string | undefined) => (tag === undefined ? "Release" : `Release ${tag}`),
+  /**
+   * A merged change's card: the release that carries it, by that version, beside the others it
+   * holds; while the version is unread, that it waits for a release.
+   */
+  inRelease: (tag: string | undefined, others: number | undefined) =>
+    [
+      tag === undefined ? "Waits for a release" : `In ${tag}`,
+      ...(others === undefined || others === 0
+        ? []
+        : [`with ${String(others)} ${oneOrMany(others, "other", "others")}`]),
+    ].join(" "),
   /** A merged change's card where something else deploys Production: Mate releases nothing. */
   outside: "Goes live with your own deploy",
   /** The parts that did not build: of the next release on Stage, or of a Mate's main preview. */

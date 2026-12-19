@@ -111,7 +111,11 @@ export default {
     },
     { id: "failed", label: "Its check failed: Ask to fix" },
     { id: "failed-told", label: "Its check failed, its Mate told: no press" },
-    { id: "merged", label: "Merged, HQ counts nothing beside it: in the next release" },
+    {
+      id: "merged",
+      label: "Merged, HQ counts nothing beside it: In v0.2.1, the version its slide makes",
+    },
+    { id: "merged-unread", label: "Merged, the release's version unread: Waits for a release" },
     {
       id: "merged-main-failed",
       label: "Merged, no Production: the next release didn't build, Ask to fix it",
@@ -120,7 +124,7 @@ export default {
       id: "merged-outside",
       label: "Merged, Production deployed outside Mate: goes live with your own deploy",
     },
-    { id: "merged-next", label: "Merged: in the next release with 2 others" },
+    { id: "merged-next", label: "Merged: In v0.2.1 with 2 others" },
     { id: "live", label: "Live: the version it runs in" },
     { id: "stops-progress-one", label: "Its tiles at In progress: one service" },
     { id: "stops-progress-three", label: "Its tiles at In progress: three services" },

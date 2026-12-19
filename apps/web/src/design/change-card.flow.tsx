@@ -711,6 +711,9 @@ export default defineFlow(states, {
       },
     },
     merged: {
+      process: { ...mergedWith, release: { tag: "v0.2.1", state: "ready" } },
+    },
+    "merged-unread": {
       process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
     },
     "merged-main-failed": {
@@ -724,7 +727,7 @@ export default defineFlow(states, {
       facts: facts({ production: true }),
     },
     "merged-next": {
-      process: { ...mergedWith, others: 2 },
+      process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
     },
     live: {
       process: {

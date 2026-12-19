@@ -89,7 +89,7 @@ One word for each thing:
   Mate it is. Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
-- **Next release**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
+- **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
   running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its part's
   mark, name and ↗, with words only where it does not simply run (Building with its meter and clock, Asleep,
   Stopped, Didn't build). The front door leads, then at most three tiles (two at a phone's width or in a pop), then
@@ -101,16 +101,18 @@ One word for each thing:
   overview card, the project page, the Places page, a place's own page): Production's and Stage's **Sites** and a
   Mate's **Main preview** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
   tiles and one row to its full home, **Domains and addresses**.
-  **Next release** is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
+  The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
   quiet line no taller than Production's stands in its place (a hollow dot, **Stage · Optional**, **Add stage**,
   whose tooltip says what Stage is for), and no row of the project page's places stands for a release nothing runs: the
   app bar's **Release** carries it. A Mate's card counts none of its changes; its **Main preview** pop leads to its
   tasks. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.
-  It has no version until the slide names one. Production's page says its live release once, on its Releases row;
-  a roll back says **Rolled back to** the version, and who. A merged change's card says **In the next release with
-  N others**; once live, its rule **Merged #N · Live in** the version opens that release. One owner of the words:
+  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card **In v0.1.27 with N
+  others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
+  **Waits for a release**) only while that version is unread, never **Next release**. Production's page says its
+  live release once, on its Releases row; a roll back says **Rolled back to** the version, and who. Once live, a
+  change's rule **Merged #N · Live in** the version opens that release. One owner of the words:
   `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`, the tiles' `CHANGE_SITES_WORDS` in `zerops/changeSites.ts`.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
@@ -211,9 +213,10 @@ Source words and the product words that replace them:
   **{Mate}'s vault**, "only {Mate} can read", a name never said of Shared or of an app's vault
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
-- stage half of a dev/stage pair, appstage → a Mate's **main preview**, never **Next release**
-- Draft, Preview, Stage, Production as a link's word → the service's name on a change's tile; **Next release**;
-  **Live**
+- stage half of a dev/stage pair, appstage → a Mate's **main preview**, never the next release
+- Draft, Preview, Stage, Production as a link's word → the service's name on a change's tile; **Release
+  ‹version›**; **Live**
+- Next release (as a name) → **Release ‹version›**; a merged change's **In ‹version›**
 - deploying a crewmate's work → **Deploy to {host}**
 - group stage project → **Stage**
 - a Mate's recipe proposal, recipe, import files → **setup files**

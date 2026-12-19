@@ -1,7 +1,7 @@
 /**
  * The next release as every place sums it up (`nextReleaseSummary`): where it runs
- * (`nextReleaseLinksOf`), how many changes HQ's offer carries (`releaseOfferRows`) and the faces of
- * the Mates who made them. The project page and Production's page read this one answer.
+ * (`nextReleaseLinksOf`), the version its slide makes, how many changes HQ's offer carries
+ * (`releaseOfferRows`) and the faces of the Mates who made them. The project page and Production's page read this one answer.
  */
 import {
   nextReleaseLinksOf,
@@ -11,6 +11,7 @@ import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useProjectRelease } from "~/zerops/projectDoor";
 import { useMakerFaces } from "~/zerops/releaseMakers";
 import { useAppWork } from "~/zerops/useAppWork";
 import { releaseOfferRows } from "~/zerops/useReleaseSheet";
@@ -41,12 +42,14 @@ export function useNextReleaseSummary(groupId: string): NextReleaseSummed {
   );
   const { standing, where } = useProjection(nextReleaseLinksOf, key, READING);
   const work = useAppWork(groupId);
+  const tag = useProjectRelease(groupId).suggestion ?? undefined;
   const faces = useMakerFaces(groupId);
   return useMemo(() => {
     const summary = nextReleaseSummary({
       standing,
       carries: releaseOfferRows(work) ?? [],
+      tag,
     });
     return { where, summary, faces: faces(summary.kind === "waits" ? summary.makers : []) };
-  }, [faces, standing, where, work]);
+  }, [faces, standing, tag, where, work]);
 }

@@ -22,8 +22,8 @@ import { ReleaseCount } from "./ReleaseSummary";
 const NO_FACTS: ReadonlyArray<string | undefined> = [];
 
 /**
- * Production's next release as a card; nothing where nothing waits. Named Next release, never by
- * a version it does not have yet: how many changes and who made them, where it can be opened
+ * Production's next release as a card; nothing where nothing waits. Named by the version its slide
+ * makes (`LINK_WORDS.release`): how many changes and who made them, where it can be opened
  * (`seat`: Stage's tiles, or the missing Stage), and its one press, *Review release*. A release on
  * its way says so with its progress; one that did not go live, its pill.
  */
@@ -55,7 +55,7 @@ export function PlaceNextRelease({
         seat={seat}
         state="waiting"
         summary={summary}
-        title={LINK_WORDS.next}
+        title={LINK_WORDS.release(release.tag)}
       />
     );
   const view = nextReleaseView({ release, ready });
@@ -68,7 +68,7 @@ export function PlaceNextRelease({
       seat={releasing ? undefined : seat}
       state={view.kind}
       summary={releasing ? undefined : summary}
-      title={releasing ? view.title : LINK_WORDS.next}
+      title={releasing ? view.title : LINK_WORDS.release(release.tag)}
       verb={
         <Button
           data-zerops-primary-action={REVIEW_RELEASE_LABEL}

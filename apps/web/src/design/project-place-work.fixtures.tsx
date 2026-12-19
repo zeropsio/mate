@@ -132,7 +132,7 @@ const nextRelease = (stage: boolean) => (
     }
     state="ready"
     summary={<ReleaseCount count={stage ? 15 : 3} faces={stage ? MATES : MATES.slice(0, 2)} />}
-    title="Next release"
+    title="Release v0.1.5"
     verb={
       <Button size="md" variant="primary">
         Review release

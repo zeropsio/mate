@@ -324,8 +324,8 @@ type WorkMoment =
       /** The release that carries it next, where the application's releases say it. */
       readonly release?: {
         /**
-         * Its version once a release carrying it is in flight; none while it is only offered: the
-         * person names the version as they release it, so no number stands before it is real.
+         * Its version: the one in flight, or while it is only offered the one its slide makes, the
+         * version every surface names it by; none while that is unread.
          */
         readonly tag?: string | undefined;
         readonly state: "ready" | "running" | "failed";
@@ -1279,8 +1279,8 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           kind: "link",
           key: "goes-out",
           title:
-            release.tag === undefined
-              ? LINK_WORDS.inNext(work.others)
+            release.state === "ready" || release.tag === undefined
+              ? LINK_WORDS.inRelease(release.tag, work.others)
               : PROCESS_STEP.goesOut(release.tag),
           meter:
             release.state === "running" && release.total !== undefined

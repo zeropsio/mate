@@ -1822,7 +1822,7 @@ it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card'
 });
 
 // witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |   return carries.filter((carried) => carried !== key).length; →   return carries.length;
-it("WSA-NEXTRELEASE: A merged change's card says it goes out in the next release with the other merged changes HQ's Work says that release carries, only that it is in the next release where HQ names no other or does not say, Production or not, and a live one names the version it runs in; breaks: the card counts the change among its own others, or promises users a release where nothing is counted", () => {
+it("WSA-NEXTRELEASE: A merged change's card says the release it waits for with the other merged changes HQ's Work says that release carries, only the release where HQ names no other or does not say, Production or not, and a live one names the version it runs in; breaks: the card counts the change among its own others, or promises users a release where nothing is counted", () => {
   const said = (carries: ReadonlyArray<string> | null | undefined, noProduction = false) => {
     const process = workMoment(
       { mate: lark, owner: dana },
@@ -1866,17 +1866,17 @@ it("WSA-NEXTRELEASE: A merged change's card says it goes out in the next release
     said(undefined),
     changeCard(live, reader(dana), { number: 7, app: "web", production: true }).line?.version,
   ]).toEqual([
-    "In the next release with 2 others",
-    "In the next release with 1 other",
-    "In the next release",
-    "In the next release",
-    "In the next release",
+    "Waits for a release with 2 others",
+    "Waits for a release with 1 other",
+    "Waits for a release",
+    "Waits for a release",
+    "Waits for a release",
     { tag: "v1.3.0" },
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const tag = release.inFlight; →   const tag = release.inFlight ?? release.tag;
-it("WSA-NEXTNONUMBER: A merged change's way out names the next release by no version while that release is only offered, since the person names its version as they release it, and by its version once it is in flight; breaks: the change's sheet promises Goes out in v0.1.5 and Open the release v0.1.5 while the release sheet still lets the person pick another version", () => {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | release.tag == null ? { state: "ready" } : { tag: release.tag, state: "ready" }; → { state: "ready" };
+it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries it by the version its slide makes while it is only offered, as the Board's Merged lane and the release's sheet do, and says it goes out in its version once it is in flight; breaks: the change says In the next release while the Board and the sheet say Release v0.1.5", () => {
   const goesOut = (inFlight: string | null) => {
     const process = workMoment(
       { mate: lark, owner: dana },
@@ -1897,7 +1897,7 @@ it("WSA-NEXTNONUMBER: A merged change's way out names the next release by no ver
     return link?.kind === "link" ? [link.title, link.press.label] : undefined;
   };
   expect([goesOut(null), goesOut("v0.1.5")]).toEqual([
-    ["In the next release with 1 other", "Open the next release"],
+    ["In v0.1.5 with 1 other", "Open the release v0.1.5"],
     ["Goes out in v0.1.5", "Open the release v0.1.5"],
   ]);
 });

@@ -1025,13 +1025,13 @@ export function changeCard(
           return own(
             said(
               CHANGE_CARD_WORDS.setupMerged(facts.appProduction, process.setupVerdict),
-              LINK_WORDS.inNext(undefined),
+              LINK_WORDS.inRelease(process.release?.tag, undefined),
             ),
           );
         const words =
           process.outsideProduction === true
             ? LINK_WORDS.outside
-            : LINK_WORDS.inNext(process.others);
+            : LINK_WORDS.inRelease(process.release?.tag, process.others);
         // Its way to its users: the release sheet, a first Production's or the next release's.
         const release: ReadonlyArray<ChangeCardPress> =
           process.outsideProduction === true

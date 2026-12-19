@@ -44,8 +44,9 @@ const RELEASE_SUMMARY_WORDS = {
 
 /**
  * The next release as Stage's row says it: unread; nothing waits (before anything is live, that it
- * is not live yet; after, that Stage runs the same as Live); or what waits — named First release before anything is live — with how many changes (none where HQ
- * does not count them) and who made them.
+ * is not live yet; after, that Stage runs the same as Live); or what waits — named by the version
+ * its slide makes, or while that is unread First release before anything is live — with how many
+ * changes (none where HQ does not count them) and who made them.
  */
 export type NextReleaseSummary =
   | { readonly kind: "reading" }
@@ -62,8 +63,10 @@ export function nextReleaseSummary(input: {
   readonly standing: NextReleaseStanding | undefined;
   /** Each change it carries once, by its Mate (`releaseOfferRows`). */
   readonly carries: ReadonlyArray<{ readonly mateProjectId: string | undefined }>;
+  /** The version its slide makes, HQ's suggestion; none while unread. */
+  readonly tag: string | undefined;
 }): NextReleaseSummary {
-  const { standing, carries } = input;
+  const { standing, carries, tag } = input;
   if (standing === undefined) return { kind: "reading" };
   const count = carries.length > 0 ? carries.length : standing.kind === "same" ? 0 : standing.count;
   if (count === 0)
@@ -73,7 +76,10 @@ export function nextReleaseSummary(input: {
     };
   return {
     kind: "waits",
-    name: standing.kind === "first" ? RELEASE_SUMMARY_WORDS.first : LINK_WORDS.next,
+    name:
+      tag === undefined && standing.kind === "first"
+        ? RELEASE_SUMMARY_WORDS.first
+        : LINK_WORDS.release(tag),
     count,
     makers: makersOf(carries),
   };

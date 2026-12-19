@@ -27,6 +27,7 @@ import type {
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
   creationSaid,
+  LINK_WORDS,
   notCarriedLines,
   owedSettingsSaid,
   settingsChangeSaid,
@@ -475,9 +476,7 @@ export const RELEASE_SHEET_WORDS = {
    */
   title: (kind: "release" | "rollback", tag?: string, outcome?: ReleaseOutcome) =>
     kind === "release"
-      ? tag === undefined
-        ? "Release"
-        : `Release ${tag}`
+      ? LINK_WORDS.release(tag)
       : tag === undefined
         ? "Roll back"
         : outcome !== undefined && wentOut(outcome)
