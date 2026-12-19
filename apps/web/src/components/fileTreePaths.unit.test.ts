@@ -1,7 +1,7 @@
 import { FileTree } from "@pierre/trees";
 import { expect, it } from "vite-plus/test";
 
-import { replaceTreePaths } from "./files/fileTreePaths";
+import { FILES_TREE_OPEN_DEPTH, replaceTreePaths } from "./files/fileTreePaths";
 
 const LISTING = [
   "AGENTS.md",
@@ -17,7 +17,7 @@ function filesTree() {
   return new FileTree({
     paths: [],
     flattenEmptyDirectories: true,
-    initialExpansion: 1,
+    initialExpansion: FILES_TREE_OPEN_DEPTH,
     fileTreeSearchMode: "hide-non-matches",
   });
 }
@@ -25,6 +25,12 @@ function filesTree() {
 function isOpen(tree: FileTree, folder: string): boolean {
   const item = tree.getItem(folder);
   return item !== null && "isExpanded" in item && item.isExpanded();
+}
+
+function folder(tree: FileTree, path: string) {
+  const item = tree.getItem(path);
+  if (item === null || !("expand" in item)) throw new Error(`${path} is a listed folder`);
+  return item;
 }
 
 // witness: apps/web/src/components/files/fileTreePaths.ts | const search = tree.isSearchOpen() ? tree.getSearchValue() : null; → const search = false ? tree.getSearchValue() : null;
@@ -40,19 +46,43 @@ it("RPB-SEARCHLISTING: A search typed before the workspace listing arrives stays
 });
 
 // witness: apps/web/src/components/files/fileTreePaths.ts | tree.resetPaths(next, { initialExpandedPaths: open }); → tree.resetPaths(next, { initialExpandedPaths: [] });
-it("RPB-LISTINGOPEN: A new workspace listing keeps open the folders the person opened, and closed the top folder they closed; breaks: every Files refresh folds the tree back to its first look", () => {
+it("RPB-LISTINGOPEN: A new workspace listing keeps open a folder the person opened; breaks: every Files refresh closes the folders the person was working in", () => {
   const tree = filesTree();
   replaceTreePaths(tree, [], LISTING);
-  const folder = tree.getItem("appdev/src/");
-  if (folder === null || !("expand" in folder)) throw new Error("appdev/src/ is listed");
-  folder.expand();
-  const refreshed = LISTING.filter((path) => path !== "appdev/src/b.ts");
-  replaceTreePaths(tree, LISTING, refreshed);
+  folder(tree, "appdev/src/").expand();
+  replaceTreePaths(
+    tree,
+    LISTING,
+    LISTING.filter((path) => path !== "appdev/src/b.ts"),
+  );
   expect(isOpen(tree, "appdev/src/")).toBe(true);
+});
 
-  const top = tree.getItem("appdev/");
-  if (top === null || !("collapse" in top)) throw new Error("appdev/ is listed");
-  top.collapse();
-  replaceTreePaths(tree, refreshed, LISTING);
+// witness: apps/web/src/components/files/fileTreePaths.ts | else if (depthOf(folder) <= FILES_TREE_OPEN_DEPTH) closedByDefault.push(folder); → else if (depthOf(folder) < FILES_TREE_OPEN_DEPTH) closedByDefault.push(folder);
+it("RPB-LISTINGCLOSED: A new workspace listing keeps closed a top folder the person closed, though the tree opens top folders by itself; breaks: every Files refresh reopens a folder the person put away", () => {
+  const tree = filesTree();
+  replaceTreePaths(tree, [], LISTING);
+  folder(tree, "appdev/").collapse();
+  replaceTreePaths(tree, LISTING, [...LISTING, "appdev/src/c.ts"]);
   expect(isOpen(tree, "appdev/")).toBe(false);
+});
+
+// witness: apps/web/src/components/files/fileTreePaths.ts | let end = path.endsWith("/") ? path.length - 1 : path.lastIndexOf("/"); → let end = path.endsWith("/") ? path.length - 1 : -1;
+it("RPB-LISTINGPARENT: A folder a cut-short listing knows only as the parent of its files keeps its state too; breaks: a large repository's Files tree closes its deeper folders on every refresh", () => {
+  const listing = ["notes/", "notes/deep/a.md", "notes/deep/b.md"];
+  const tree = filesTree();
+  replaceTreePaths(tree, [], listing);
+  folder(tree, "notes/deep/").expand();
+  replaceTreePaths(tree, listing, [...listing, "notes/deep/c.md"]);
+  expect(isOpen(tree, "notes/deep/")).toBe(true);
+});
+
+// witness: apps/web/src/components/files/fileTreePaths.ts | tree.focusPath(focused); → tree.focusPath(previous[0] ?? focused);
+it("RPB-LISTINGFOCUS: A new workspace listing under an open search keeps the row the person focused, not the search's first match; breaks: the Files tree jumps to the first match each time the listing is read again", () => {
+  const tree = filesTree();
+  replaceTreePaths(tree, [], LISTING);
+  tree.setSearch(".ts");
+  tree.focusPath("appdev/src/b.ts");
+  replaceTreePaths(tree, LISTING, [...LISTING, "appdev/src/c.ts"]);
+  expect(tree.getFocusedPath()).toBe("appdev/src/b.ts");
 });

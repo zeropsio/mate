@@ -21,7 +21,7 @@ import { T3_PIERRE_ICONS } from "~/pierre-icons";
 
 import { createFileTreeDragMentionController } from "./fileTreeDragMention";
 import { FileBrowserPanelState } from "./FileBrowserPanelState";
-import { replaceTreePaths } from "./fileTreePaths";
+import { FILES_TREE_OPEN_DEPTH, replaceTreePaths } from "./fileTreePaths";
 import { TREE_UNSAFE_CSS } from "./treeStyle";
 import { useProjectEntriesQuery } from "./projectFilesQueryState";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -228,7 +228,7 @@ export default function FileBrowserPanel({
     density: "compact",
     fileTreeSearchMode: "hide-non-matches",
     flattenEmptyDirectories: true,
-    initialExpansion: 1,
+    initialExpansion: FILES_TREE_OPEN_DEPTH,
     icons: T3_PIERRE_ICONS,
     onSelectionChange: (selectedPaths) => {
       // The drag controller's selection cache must track every change,
