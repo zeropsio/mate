@@ -915,6 +915,7 @@ export function runsMainSince(
 export const HqOpenRun = Schema.Struct({
   repo: HqRun.fields.repo,
   part: HqRun.fields.part,
+  setup: HqRun.fields.setup,
   host: HqRun.fields.host,
   branch: HqRun.fields.branch,
   change: HqRun.fields.change,

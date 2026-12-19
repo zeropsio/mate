@@ -494,7 +494,9 @@ export function changeCardLinks(
     const at = copyPlace(matched);
     if (at === undefined) return undefined;
     const own = matched.map(({ said, run }) => ({
-      run,
+      // The setup HQ's open copy names, where the run's own report does not.
+      run:
+        run.setup === undefined && said.setup !== undefined ? { ...run, setup: said.setup } : run,
       changed: changesIt(said, run),
       beside: false,
     }));
