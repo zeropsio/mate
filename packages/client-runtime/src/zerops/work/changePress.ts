@@ -85,9 +85,32 @@ const held = (cause: ChangePressHeld, why: string): ChangePressState => ({
 });
 
 /**
+ * What of a change's presses the tab has on their way: this surface's own (`sent`, by its press,
+ * `askAgain` once HQ may not have received it), one made on another of the change's surfaces
+ * (`elsewhere`), or a press asked again or its record read again after one (`settling`).
+ */
+export interface ChangePressesSent {
+  readonly sent: { readonly press: string; readonly askAgain: boolean } | null;
+  readonly elsewhere: boolean;
+  readonly settling: boolean;
+}
+
+/**
+ * Whether a press of `press` (one not named: any act but the one sent) waits on one already on its
+ * way. A press HQ may not have received holds every act but its own: pressing that one again asks
+ * HQ again, so it stands free.
+ */
+export function changePressUnderWay(sent: ChangePressesSent, press?: string): boolean {
+  if (sent.elsewhere || sent.settling) return true;
+  if (sent.sent === null) return false;
+  return !sent.sent.askAgain || press !== sent.sent.press;
+}
+
+/**
  * Whether a press of one act can be sent now. `connected`: the tab can send on the account;
  * `hqAway`: the link to HQ is lost, so a write would be answered unsent; `underWay`: a press of
- * this change is on its way; `offered`: the change's record holds a write for the act.
+ * this change is on its way (`changePressUnderWay`); `offered`: the change's record holds a write
+ * for the act.
  */
 export function changePressState(
   read: ChangePressRead,

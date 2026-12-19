@@ -514,7 +514,7 @@ export function useChangeAskPress(
     );
     return action !== undefined && "write" in action ? action : undefined;
   }, [press, read, work]);
-  const state = operation.stateOf(offered !== undefined);
+  const state = operation.stateOf(offered !== undefined, offered?.press);
   return {
     ready: offered !== undefined && state.kind === "ready",
     pending: state.kind === "on-its-way",

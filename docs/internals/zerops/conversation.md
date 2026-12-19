@@ -39,7 +39,7 @@ where a test sentence names that row, and updates the row in the same commit.
   never opens the sheet instead, and a request HQ accepted is never said as failed. _Why:_ Presses did nothing, or only opened the sheet, while the record was still read, a
   request that went through read "HQ could not complete the request.", and "Reconnecting to HQ…"
   flashed under the steps, pushing them down, each time the record was read again. _Held by:_
-  WSA-PRESSREADY, WSA-PRESSONITSWAY, WSA-PRESSSAID
+  WSA-PRESSREADY, WSA-PRESSONITSWAY, WSA-PRESSASKAGAIN, WSA-PRESSSETTLING, WSA-PRESSSAID
 - Whether a release is on its way, on the change card, the Board, the project page and the release
   sheet, is HQ's word alone: its release offer's and Work's `inFlight` and its production rollout.
   The web keeps no copy of it from its own request's receipt, nor infers it from what production's

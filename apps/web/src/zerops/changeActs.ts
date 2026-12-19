@@ -13,6 +13,8 @@ import {
 import { changeReviewReceipt, type ReviewAction } from "@t3tools/client-runtime/zerops";
 import {
   changePressState,
+  changePressUnderWay,
+  type ChangePressesSent,
   type ChangePressOutcome,
 } from "@t3tools/client-runtime/zerops/work/changePress";
 import { useAtomValue } from "@effect/atom-react";
@@ -199,10 +201,26 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     }
   };
 
+  // What is on its way, read by every press and every surface of it alike (`changePressUnderWay`):
+  // a press HQ may not have received stands free for its own act, so pressing it again asks again.
+  const sent: ChangePressesSent = {
+    sent: request === null ? null : { press: request.action.press, askAgain: answer === "retry" },
+    elsewhere: pressedElsewhere,
+    settling: starting || readingFrom !== undefined,
+  };
+
   const press = async (next: ReviewWriteAction) => {
     // A press HQ may not have received is asked again under its own id, never sent twice.
     if (answer === "retry" && request?.action.press === next.press) return retry();
-    if (operations === null || orgId == null || sending.current || request !== null) return;
+    // The press's own guard is the answer its button is drawn by; `sending` only holds a second
+    // press in the frame before the first one draws.
+    if (
+      operations === null ||
+      orgId == null ||
+      sending.current ||
+      changePressUnderWay(sent, next.press)
+    )
+      return;
     sending.current = true;
     if (next.press === "merge") {
       const intent = { ...next.write, orgId };
@@ -226,12 +244,8 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     }
   };
 
-  // A press waiting to be asked again stands free: pressing it again asks again.
-  const underWay =
-    starting ||
-    pressedElsewhere ||
-    readingFrom !== undefined ||
-    (request !== null && answer !== "retry");
+  // On its way, not merely waiting to be asked again: every act holds and the stop breathes.
+  const busy = sent.elsewhere || sent.settling || (sent.sent !== null && !sent.sent.askAgain);
   const outcome: ChangePressOutcome | undefined =
     last?.outcome ??
     (answer === "retry" ? { kind: "unanswered", reason: answerReason } : undefined);
@@ -241,15 +255,21 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     acknowledged,
     press,
     /** The press on its way: this surface's, or a Merge another surface of the change made. */
-    pressing: request?.action.press ?? (pressedElsewhere && elsewhereMerges ? "merge" : undefined),
-    /** A press of the change is on its way, made here or on another of its surfaces. */
-    busy: request !== null || pressedElsewhere,
-    /** Whether a press of an act the change's record does or does not offer can be sent now. */
-    stateOf: (offered: boolean) =>
+    pressing: busy
+      ? (request?.action.press ?? (pressedElsewhere && elsewhereMerges ? "merge" : undefined))
+      : undefined,
+    /** A press of the change is on its way, made here or on another of its surfaces: every act holds. */
+    busy,
+    /**
+     * Whether a press the change's record does or does not offer can be sent now: the one answer
+     * its button is drawn by and `press` acts on. A press waiting to be asked again stands free
+     * only where its own `press` is named.
+     */
+    stateOf: (offered: boolean, press?: ReviewWriteAction["press"]) =>
       changePressState(read, {
         connected: operations !== null && orgId != null,
         hqAway,
-        underWay,
+        underWay: changePressUnderWay(sent, press),
         offered,
       }),
     outcome,

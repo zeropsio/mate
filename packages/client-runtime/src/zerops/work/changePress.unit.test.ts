@@ -1,6 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
-import { changePressSaid, changePressState, type ChangePressRead } from "./changePress.ts";
+import {
+  changePressSaid,
+  changePressState,
+  changePressUnderWay,
+  type ChangePressesSent,
+  type ChangePressRead,
+} from "./changePress.ts";
 
 const settled: ChangePressRead = { kind: "read", unavailable: false };
 const idle = { connected: true, hqAway: false, underWay: false, offered: true };
@@ -47,6 +53,27 @@ it("WSA-PRESSONITSWAY: A press on its way shows as on its way whatever its recor
     kindOf({ kind: "read", unavailable: true }, { underWay: true }),
     kindOf({ kind: "reading" }, { underWay: true }),
   ]).toEqual(["on-its-way", "on-its-way", "on-its-way"]);
+});
+
+const nothingSent: ChangePressesSent = { sent: null, elsewhere: false, settling: false };
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |   return !sent.sent.askAgain || press !== sent.sent.press; →   return !sent.sent.askAgain;
+it("WSA-PRESSASKAGAIN: A press HQ may not have received stands free for its own act, so pressing it again asks again, and holds every other act; breaks: Accept and merge drawn enabled beside an unconfirmed Accept, pressed, and nothing sent", () => {
+  const unconfirmed = { ...nothingSent, sent: { press: "accept", askAgain: true } };
+  expect([
+    changePressUnderWay(unconfirmed, "accept"),
+    changePressUnderWay(unconfirmed, "accept-merge"),
+    changePressUnderWay(unconfirmed),
+    changePressUnderWay({ ...nothingSent, sent: { press: "accept", askAgain: false } }, "accept"),
+  ]).toEqual([false, true, true, true]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |   if (sent.elsewhere || sent.settling) return true; →   if (sent.elsewhere) return true;
+it("WSA-PRESSSETTLING: While a press is asked again, or the change's record is read again after one, every act holds; breaks: Accept drawn enabled while its record is read again after it moved, pressed, and nothing sent", () => {
+  expect([
+    changePressUnderWay({ ...nothingSent, settling: true }, "accept"),
+    changePressUnderWay(nothingSent, "accept"),
+  ]).toEqual([true, false]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { line: CHANGE_PRESS_WORDS.notSent(outcome.reason), failed: true }; →       return { line: CHANGE_PRESS_WORDS.refused(outcome.reason), failed: true };

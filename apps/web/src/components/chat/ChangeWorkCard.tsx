@@ -277,15 +277,20 @@ function useChangePresses({
     );
     return action !== undefined && "write" in action ? action : undefined;
   };
-  // An HQ act's press is enabled exactly when it can be sent (`changePressState`): held, it
-  // stands disabled with its reason, never a press that opens the sheet instead or does nothing.
-  const heldOf = (act: ProcessPress["act"]) =>
-    CARD_PRESSES[act] !== undefined &&
-    operation.stateOf(writeOf(act) !== undefined).kind === "held";
-  const write = (act: ProcessPress["act"]) => {
+  // An HQ act's press is enabled exactly when it can be sent (`changePressState`), the one answer
+  // its press acts on: held or another press on its way, it stands disabled, never a press that
+  // opens the sheet instead or does nothing.
+  const readyOf = (act: ProcessPress["act"]) => {
     const action = writeOf(act);
-    if (action === undefined || operation.stateOf(true).kind !== "ready") return;
-    void operation.press(action);
+    return operation.stateOf(action !== undefined, action?.press).kind === "ready"
+      ? action
+      : undefined;
+  };
+  const heldOf = (act: ProcessPress["act"]) =>
+    CARD_PRESSES[act] !== undefined && readyOf(act) === undefined;
+  const write = (act: ProcessPress["act"]) => {
+    const action = readyOf(act);
+    if (action !== undefined) void operation.press(action);
   };
   // The live site is Production: it opens at its own address in a new tab, never beside the chat
   // (`framedPlace`); its review while it is not known.
