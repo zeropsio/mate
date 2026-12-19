@@ -6,8 +6,7 @@
  *
  * - Coming up: one line that names the step it is on ("Preparing Wren's tools & services…"), its
  *   clock and a bar paced by time; the line under the bar never changes (the owner's design,
- *   2026-12-16). Then "Your project workspace is ready!", until its person
- *   presses on to the sign-in (`mateReadyStep.ts`).
+ *   2026-12-16). Up, it goes straight to its sign-in.
  * - Signing in: awake, "Connect your AI provider", and the sign-in itself
  *   (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in sees the same screen;
  *   only the sentence says who added it and that signing it in makes it theirs. A watcher, whom HQ

@@ -39,8 +39,7 @@ openAccountLifetime("harness-person");
 const params = new URLSearchParams(location.search);
 const FAIL = params.get("fail");
 /** The step after coming up the page opens on (`?state=`). */
-const STEP =
-  ["ready", "connect", "connect-open"].find((step) => step === params.get("state")) ?? null;
+const STEP = ["connect", "connect-open"].find((step) => step === params.get("state")) ?? null;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -222,18 +221,11 @@ function HarnessMatePage({
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, []);
   useEffect(() => {
-    if (at !== "sign-in" || (STEP !== "connect" && STEP !== "connect-open")) return;
-    const press = window.setTimeout(() => {
-      document.querySelector<HTMLElement>("[data-mate-ready]")?.click();
-    }, 100);
+    if (at !== "sign-in" || STEP !== "connect-open") return;
     const open = window.setTimeout(() => {
-      if (STEP === "connect-open")
-        document.querySelector<HTMLElement>('[data-agent-id="claude-code"] button')?.click();
+      document.querySelector<HTMLElement>('[data-agent-id="claude-code"] button')?.click();
     }, 900);
-    return () => {
-      window.clearTimeout(press);
-      window.clearTimeout(open);
-    };
+    return () => window.clearTimeout(open);
   }, [at]);
   const mate = { ...mateOf(made), connected: at !== "coming" };
   // A Mate added to a project stands up its development; a new project's is asked none, so its

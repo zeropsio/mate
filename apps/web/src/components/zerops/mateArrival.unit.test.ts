@@ -6,7 +6,6 @@ import {
   mateArrivalKind,
   LINK_REFUSAL_WORDS,
 } from "../../zerops/mateArrival.ts";
-import { mateHasReadyStep } from "../../zerops/mateReadyStep.ts";
 
 const mate = { name: "Wren", project: "Shop" };
 const NOW = Date.parse("2026-11-24T10:00:00.000Z");
@@ -145,22 +144,4 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
   expect(named).toBe("Only Mira can sign it in. You can watch.");
   expect(unnamed).toBe("Someone who works on its project can sign it in. You can watch.");
   for (const said of [named, unnamed]) expect(said).not.toContain("yours");
-});
-
-// witness: apps/web/src/zerops/mateReadyStep.ts | (kind === "sign-in" || kind === "sign-in-plain") && → kind === "sign-in" &&
-it("MN-READYSTEP: A new Mate's ready step stands before its person's first sign-in, whether it was asked to stand up development or is a new project's; breaks: a new project goes straight to its providers", () => {
-  const standing = {
-    kind: "needs-sign-in",
-    canSignIn: true,
-    waitsOnViewer: true,
-    need: "first-sign-in",
-  } as const;
-  const kindOf = (phase: "sign-in" | null, addedBy?: string) =>
-    mateArrivalKind({ coming: null, phase, signIn: standing, addedBy });
-  expect(mateHasReadyStep({}, kindOf("sign-in"), standing)).toBe(true);
-  expect(mateHasReadyStep({}, kindOf(null), standing)).toBe(true);
-  expect(mateHasReadyStep({}, kindOf(null, "Ada"), standing)).toBe(false);
-  expect(mateHasReadyStep({ chief: true }, kindOf(null), standing)).toBe(false);
-  const again = { ...standing, need: "sign-in-again" } as const;
-  expect(mateHasReadyStep({}, kindOf(null), again)).toBe(false);
 });

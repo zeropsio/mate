@@ -79,8 +79,6 @@ import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { restartLine } from "~/zerops/restartLine";
 
-import { useMateReadyStep } from "~/zerops/mateReadyStep";
-
 import { Progress } from "../ui/progress";
 import { ArrivalSwap } from "./ArrivalSwap";
 import { ArrivalRuntimesLine } from "./ZeropsArrivalSteps";
@@ -449,18 +447,8 @@ export function MateEmptyStateView({
                     retry: standUpFailure?.state,
                   }),
           };
-  // It just came up, and its person has yet to press on to its first sign-in.
-  const [ready, pressOn] = useMateReadyStep(mate, kind, signInStanding);
-  const slot = ready
-    ? {
-        id: "ready",
-        node: (
-          <Button data-mate-ready="" onClick={pressOn} size="lg" variant="primary">
-            Let's start building
-          </Button>
-        ),
-      }
-    : kind === "setup-stopped" && standUpFailure?.retry !== undefined
+  const slot =
+    kind === "setup-stopped" && standUpFailure?.retry !== undefined
       ? setupRetrySlot(standUpFailure.state, standUpFailure.retry)
       : arrivalSlot({ kind, coming, signIn, unknown, runtimes });
 
@@ -474,7 +462,7 @@ export function MateEmptyStateView({
       faceSlot={faceSlot === null && slot.id === "sign-in" ? undefined : faceSlot}
       notice={notice}
       bottomInset={bottomInset}
-      clauses={ready ? ["Your project workspace is ready!"] : clauses}
+      clauses={clauses}
       headline={headline}
       kind={kind}
       progress={
@@ -486,7 +474,7 @@ export function MateEmptyStateView({
             slot={coming.below}
             step={coming.step ?? "preparing"}
           />
-        ) : kind === "standing-up" && !ready ? (
+        ) : kind === "standing-up" ? (
           // Signed in, it stands its development up: the same bar as its coming up.
           <SetupProgress
             at={0}
@@ -502,7 +490,7 @@ export function MateEmptyStateView({
       pressed={pressed}
       restarting={coming?.restarting === true}
       restartLines={coming?.restartLines}
-      sentence={ready ? "" : sentence}
+      sentence={sentence}
       severity={coming?.severity}
       slot={slot}
       state={

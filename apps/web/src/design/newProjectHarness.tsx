@@ -16,7 +16,7 @@ open; `found` — "ka" typed there; `ticked` — the first found given Full; `ro
  * `closed` — the person may not add projects
  * here, the reason in the form's place; `pressing` — the press made: the page gives way to
  * the first Mate's page at once, the steps this tab runs advancing under the project's row
- * (`pressPage.tsx`, `&fail=` stops one); `ready`, `connect`, `connect-open` — that page once the
+ * (`pressPage.tsx`, `&fail=` stops one); `connect`, `connect-open` — that page once the
  * Mate is up, at its sign-in, and with Claude Code open; `&locations=1` offers one region, which is then no
  * choice; `&unverified=<n>` says Zerops' project limit under the press, for an unverified
  * organization holding n projects). Its *Project access* lists eighteen people of twenty-one, the rest
@@ -142,16 +142,9 @@ function Harness() {
       steps.push(() => click('[data-zerops-new-project="create"]'));
     }
     if (
-      [
-        "style",
-        "picked",
-        "creating",
-        "refused",
-        "pressing",
-        "ready",
-        "connect",
-        "connect-open",
-      ].includes(STATE)
+      ["style", "picked", "creating", "refused", "pressing", "connect", "connect-open"].includes(
+        STATE,
+      )
     ) {
       steps.push(() => typeInto("#zerops-new-project", "Acme CRM"));
     }
@@ -162,7 +155,7 @@ function Harness() {
       steps.push(() => click('[role="radio"][aria-label="Seal"]'));
       steps.push(() => click('[data-zerops-surface="new-project-form"] [type="submit"]'));
     }
-    if (["pressing", "ready", "connect", "connect-open"].includes(STATE))
+    if (["pressing", "connect", "connect-open"].includes(STATE))
       steps.push(() => click('[data-zerops-new-project="create"]'));
     const timers = steps.map((run, index) => window.setTimeout(run, 150 + index * 250));
     return () => {
