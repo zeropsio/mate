@@ -1163,12 +1163,17 @@ function ReleaseSheet(props: {
         props.outcome,
       );
   const foot = typeof props.foot === "function" ? props.foot(stopped) : props.foot;
+  // Release, offered, is a slide in the card and the sheet alike; any other press stands on its step.
+  const slides =
+    props.outcome.kind === "offered" && presses.some((press) => press.act === "release");
+  const release = () => {
+    const press = presses.find((candidate) => candidate.act === "release");
+    if (press !== undefined) onPress(press);
+  };
+  const stepPresses = slides ? presses.filter((press) => press.act !== "release") : presses;
   if (look.kind === "card") {
     const { outcome } = props;
-    const offered = outcome.kind === "offered";
     const live = outcome.kind === "released";
-    // The one press the card makes a slide of; any other stands on its step, as in the sheet.
-    const slides = offered && presses.some((press) => press.act === "release");
     // The steps lead, the changes under them past a rule (the card's failed release, 2026-12-18).
     const stepsShown = props.alone === undefined && !live && !slides;
     const changesShown = outcome.kind !== "releasing" && props.children !== undefined;
@@ -1242,10 +1247,7 @@ function ReleaseSheet(props: {
               beside={slides ? props.beside : null}
               busy={!slides || props.pressing === true}
               held={props.writing}
-              onRelease={() => {
-                const release = presses.find((press) => press.act === "release");
-                if (release !== undefined) onPress(release);
-              }}
+              onRelease={release}
               tag={props.tag}
             />
           ) : null}
@@ -1266,7 +1268,7 @@ function ReleaseSheet(props: {
       sites={props.sites}
       card={
         props.alone !== undefined ? undefined : (
-          <div className="grid min-w-0 pt-2">
+          <div className="grid min-w-0 gap-4 pt-2">
             <ProcessLine
               needs={props.needs}
               onPress={onPress}
@@ -1274,20 +1276,29 @@ function ReleaseSheet(props: {
               reader={reader}
               writing={props.writing}
               yours={
-                presses.length === 0 ? null : (
+                stepPresses.length === 0 ? null : (
                   <>
-                    {presses.map((press) => (
+                    {stepPresses.map((press) => (
                       <StepPress
                         key={`${press.act}:${press.target ?? ""}`}
                         onPress={onPress}
                         press={press}
                       />
                     ))}
-                    {props.beside}
+                    {slides ? null : props.beside}
                   </>
                 )
               }
             />
+            {slides ? (
+              <ReleaseSlide
+                beside={props.beside}
+                busy={props.pressing === true}
+                held={props.writing}
+                onRelease={release}
+                tag={props.tag}
+              />
+            ) : null}
           </div>
         )
       }
@@ -1314,8 +1325,8 @@ function ReleaseSheet(props: {
 
 /**
  * A release to a Zerops production, from its offer to live, as a change's sheet is drawn: its
- * title, then its steps in the card's line (`ProcessLine`) — the reader's face with Release where
- * the step is theirs, whoever may release where it is not, then HQ's steps of it in production
+ * title, then its steps in the card's line (`ProcessLine`) — the reader's face where the step is
+ * theirs, with the slide that releases under the line, whoever may release where it is not, then HQ's steps of it in production
  * (build, deploy, check, live) — ticking in place once pressed, and ending live or stopped at the step that failed
  * with its way out; one line under them says why the press is held or what stopped. Under the
  * rule, What goes out, open. The sheet holds its ready size while it reads: the press stands
