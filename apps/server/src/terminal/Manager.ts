@@ -1167,6 +1167,10 @@ function findEscapeSequenceEndIndex(input: string, start: number): number | null
 // eslint-disable-next-line no-control-regex -- Terminal sequence introducers must reach the parser.
 const HISTORY_SEQUENCE_START = /\u001b/;
 const NEXT_HISTORY_SEQUENCE_START = new RegExp(HISTORY_SEQUENCE_START.source, "g");
+// Most output only colours text: a chunk whose every sequence is a whole CSI history keeps (its
+// final byte none of those `shouldStripCsiSequence` may strip) passes through as it came.
+// eslint-disable-next-line no-control-regex -- Terminal sequence introducers must reach the parser.
+const UNKEPT_SEQUENCE_START = /\u001b(?!\[[\x20-\x3f]*[\x40-\x7e](?<![nRcpyqu]))/;
 
 // A client keeps this much output, so a longer string or CSI reaches none of them whole.
 const MAX_HELD_SEQUENCE_LENGTH = DEFAULT_MAX_TERMINAL_BUFFER_BYTES;
@@ -1213,9 +1217,9 @@ function sanitizeTerminalHistoryChunk(
   pendingControlSequence: string,
   data: string,
 ): { visibleText: string; pendingControlSequence: string } {
-  // Plain output has nothing to filter. A pending sequence still needs the parser
-  // even when this chunk only contains its final bytes.
-  if (pendingControlSequence.length === 0 && !HISTORY_SEQUENCE_START.test(data)) {
+  // Plain or only coloured output has nothing to filter. A pending sequence still needs the
+  // parser even when this chunk only contains its final bytes.
+  if (pendingControlSequence.length === 0 && !UNKEPT_SEQUENCE_START.test(data)) {
     return { visibleText: data, pendingControlSequence: "" };
   }
 
