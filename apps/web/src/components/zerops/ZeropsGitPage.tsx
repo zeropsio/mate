@@ -263,7 +263,7 @@ function ZeropsGitOverview(props: OverviewProps) {
             <TabStrip activeId={tab} items={tabs} onSelect={selectTab}>
               {tabs.map((item) => (
                 <Tab key={item.id} tabId={item.id} active={tab === item.id} size="md">
-                  <TabPress onClick={() => selectTab(item.id)} aria-pressed={tab === item.id}>
+                  <TabPress onClick={() => selectTab(item.id)}>
                     <TabLabel>{item.label}</TabLabel>
                     {item.count === undefined || item.count === 0 ? null : (
                       <Badge count tone={item.id === "open" ? "info" : "neutral"}>

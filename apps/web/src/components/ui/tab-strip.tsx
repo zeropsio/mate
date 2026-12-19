@@ -51,6 +51,9 @@ const TabStripCompactContext = createContext(false);
 /** Whether this tab shows only its icon: the strip folds, and it is not the open one. */
 const TabFoldedContext = createContext(false);
 
+/** Whether this tab is the open one, which its `TabPress` says to a screen reader. */
+const TabActiveContext = createContext(false);
+
 /**
  * Inside a `Tab`: whether it shows only its icon, its name left to a tooltip or a screen reader.
  * A face that draws itself differently when folded reads it; `TabLabel` follows it by itself.
@@ -266,6 +269,9 @@ function Tab({
           ? "bg-item-picked text-foreground"
           : "font-medium text-foreground"
         : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+      // Forced colours drop the picked ground and the underline, so the open tab keeps an outline.
+      active &&
+        "forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid",
       className,
     ),
     "data-slot": "tab",
@@ -277,12 +283,14 @@ function Tab({
         ? style
         : ({ ...style, "--tab-underline": underline } as CSSProperties),
     children: (
-      <TabFoldedContext value={folded}>
-        {children}
-        {mark === undefined ? null : (
-          <Dot aria-label={mark.label} role="img" size="sm" tone={mark.tone} />
-        )}
-      </TabFoldedContext>
+      <TabActiveContext value={active}>
+        <TabFoldedContext value={folded}>
+          {children}
+          {mark === undefined ? null : (
+            <Dot aria-label={mark.label} role="img" size="sm" tone={mark.tone} />
+          )}
+        </TabFoldedContext>
+      </TabActiveContext>
     ),
   };
   return useRender({
@@ -299,10 +307,12 @@ function TabLabel({ children }: { readonly children: ReactNode }) {
 
 /**
  * A tab's activate target: a bare press inside its `Tab`, which draws the look; the Tab's ring
- * shows while it has the keyboard's focus.
+ * shows while it has the keyboard's focus. It is pressed while its tab is the open one.
  */
 function TabPress({ className, render, ...props }: useRender.ComponentProps<"button">) {
+  const active = useContext(TabActiveContext);
   const defaultProps = {
+    "aria-pressed": active,
     className: cn(
       "flex min-w-0 cursor-pointer items-center gap-1 text-start outline-none",
       className,
