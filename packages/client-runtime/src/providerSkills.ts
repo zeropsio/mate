@@ -29,9 +29,14 @@ export function formatProviderSkillDisplayName(
   return titleCaseWords(skill.name);
 }
 
-/** One name however it is cased, padded or Unicode-composed (`é` as one character or two). */
+/** Text as skills are compared and searched: lowercased, `é` as one character however typed. */
+export function providerSkillSearchText(value: string): string {
+  return value.toLowerCase().normalize("NFC");
+}
+
+/** One name however it is cased, padded or Unicode-composed. */
 function skillNameKey({ name }: { readonly name: string }): string {
-  return name.trim().toLowerCase().normalize("NFC");
+  return providerSkillSearchText(name.trim());
 }
 
 export function dedupeProviderSkillsByName(
