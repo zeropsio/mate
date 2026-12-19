@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ClipboardEvent, ComponentProps } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -28,6 +28,7 @@ export function MiddleTruncate({
   const split = splitForMiddleTruncate(value, tail);
   return (
     <span
+      onCopy={(event) => copyValueSlice(event, value)}
       {...(showTitle ? { title: value } : {})}
       className={cn("inline-flex min-w-0 max-w-full overflow-hidden whitespace-nowrap", className)}
       {...props}
@@ -42,6 +43,33 @@ export function MiddleTruncate({
       )}
     </span>
   );
+}
+
+/**
+ * The head and tail are flex items, so Chromium copies a line break between them, and their
+ * edge spaces are no-break spaces. A selection wholly inside the value copies that slice of
+ * the value itself. The rendered text is the value char for char (`kept` swaps one unit for
+ * one), so a boundary's text offset is its offset in the value.
+ */
+function copyValueSlice(event: ClipboardEvent<HTMLElement>, value: string) {
+  const root = event.currentTarget;
+  const selection = root.ownerDocument.getSelection();
+  if (selection?.rangeCount !== 1) return;
+  const range = selection.getRangeAt(0);
+  if (range.collapsed || !root.contains(range.commonAncestorContainer)) return;
+  const offsetOf = (node: Node, offset: number) => {
+    const before = root.ownerDocument.createRange();
+    before.selectNodeContents(root);
+    before.setEnd(node, offset);
+    return before.toString().length;
+  };
+  const text = value.slice(
+    offsetOf(range.startContainer, range.startOffset),
+    offsetOf(range.endContainer, range.endOffset),
+  );
+  if (!text) return;
+  event.clipboardData.setData("text/plain", text);
+  event.preventDefault();
 }
 
 const DEFAULT_TAIL = 10;
