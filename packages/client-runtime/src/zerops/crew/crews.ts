@@ -9,14 +9,17 @@
 import {
   CREW_FINISHED_TASK_STATES,
   type CrewMemberKind,
+  type CrewRun,
   type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewTask,
 } from "@t3tools/contracts";
 
+import type { ProcessCrew } from "../work/processSteps.ts";
 import { crewRunActive } from "./crewRunStanding.ts";
-import { crewNeedOf } from "./crewTabLine.ts";
-import { crewDefaultName } from "./phrases.ts";
+import { crewNeedActOf, crewNeedOf } from "./crewTabLine.ts";
+import { crewOf } from "./crewWork.ts";
+import { crewDefaultName, type crewNeedAct } from "./phrases.ts";
 
 /**
  * How a crew holds a Board task, as its snapshot says: its start waits up next for it, which
@@ -74,6 +77,35 @@ export function crewOnTask(
       kind: "up-next",
       crew: nameOf(crew),
       after: working === undefined ? null : nameOf(working),
+    };
+  }
+  return null;
+}
+
+/**
+ * The crew that holds a Board task (`crewHoldOf`), as the task's sheet draws it: who works it (its
+ * lead and builders, faces first), and, while its run works it, the run whose card in its
+ * conversation answers what waits, and the first thing that waits on the reader as its act.
+ * `null` where none of them holds it.
+ */
+export interface CrewOnTaskSheet {
+  readonly crew: ProcessCrew;
+  readonly run: Pick<CrewRun, "id" | "ask" | "from"> | null;
+  readonly need: ReturnType<typeof crewNeedAct> | null;
+}
+
+export function crewOnTaskSheet(
+  crews: ReadonlyArray<CrewOnTaskInput>,
+  taskId: string,
+): CrewOnTaskSheet | null {
+  for (const crew of crews) {
+    const held = crewHoldOf(crew, taskId);
+    if (held === null) continue;
+    const works = held.kind === "run" ? crew.run : null;
+    return {
+      crew: { ...crewOf(crew), name: crew.crew?.name || crewDefaultName(1) },
+      run: works,
+      need: works === null ? null : crewNeedActOf(crew.attention, crew.crewmates),
     };
   }
   return null;

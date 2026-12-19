@@ -218,6 +218,8 @@ export interface SheetFacts {
   readonly holder: {
     readonly kind: "mate" | "crew";
     readonly words: string;
+    /** Its Mate as a sentence names it, whoever works it there: "your Lark", "Rhea’s Moss". */
+    readonly who: string;
     readonly opens: string | null;
   } | null;
   /** Its change in Mate, as its card tags it ("#20"); `null` where it made none. */
@@ -265,12 +267,13 @@ export function sheetFacts(
   subject: SheetSubject,
   names: { readonly mate: string | null; readonly crew: string | null },
 ): SheetFacts {
-  const holding = (holder: NamedHolder | null, opens: string | null): SheetFacts["holder"] =>
-    holder === null
-      ? null
-      : names.crew === null
-        ? { kind: "mate", words: capital(whose(holder, names.mate) ?? "its Mate"), opens }
-        : { kind: "crew", words: names.crew, opens };
+  const holding = (holder: NamedHolder | null, opens: string | null): SheetFacts["holder"] => {
+    if (holder === null) return null;
+    const who = whose(holder, names.mate) ?? "its Mate";
+    return names.crew === null
+      ? { kind: "mate", words: capital(who), who, opens }
+      : { kind: "crew", words: names.crew, who, opens };
+  };
   if (subject.kind === "change") {
     const { owner } = subject;
     return {

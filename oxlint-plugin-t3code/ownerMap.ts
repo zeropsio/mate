@@ -1219,9 +1219,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "crew on a Board task",
     owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useBoardCrewGive.ts`],
-    answer: ["useCrewOnTask", "CrewOnTask"],
+    answer: ["useCrewOnTask", "CrewOnTask", "useCrewOnTaskSheet", "CrewOnTaskSheetHeld"],
     derive: [],
-    read: "`useCrewOnTask` from `zerops/crew/useBoardCrewGive.ts`: the crew that holds a task, for its Board row, its sheet and its folded Up next row",
+    read: "`useCrewOnTask` from `zerops/crew/useBoardCrewGive.ts`: the crew that holds a task, for its Board row, its sheet and its folded Up next row; `useCrewOnTaskSheet`: that crew on the task's sheet, with what of its run waits on the reader",
   },
   {
     concept: "the crew a crew-run card is for",

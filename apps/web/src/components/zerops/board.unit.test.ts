@@ -537,14 +537,14 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
   }).toEqual({
     mirrored: {
       work: { number: 20, appId: "a-shop" },
-      holder: { kind: "mate", words: "Sol", opens: "/mate/p-sol" },
+      holder: { kind: "mate", words: "Sol", who: "Sol", opens: "/mate/p-sol" },
       change: "#20",
       pullRequest: pr.url,
       put: null,
     },
     prOnly: {
       work: null,
-      holder: { kind: "mate", words: "Sol", opens: "/mate/p-sol" },
+      holder: { kind: "mate", words: "Sol", who: "Sol", opens: "/mate/p-sol" },
       change: null,
       pullRequest: pr.url,
       put: null,
@@ -563,16 +563,16 @@ it("MN490: A change's sheet with no task behind it says under its stops, in word
       { kind: "change", number: 20, pullRequest: pr, owner },
       { mate: "Lark", crew: null },
     );
-  const line = (holder: string) => ({
-    holder: { kind: "mate", words: holder, opens: null },
+  const line = (holder: string, who: string) => ({
+    holder: { kind: "mate", words: holder, who, opens: null },
     change: "#20",
     pullRequest: { label: "PR #386", href: pr.url },
     put: null,
   });
   expect({ reader: facts("you"), colleague: facts("Rhea"), unnamed: facts(null) }).toEqual({
-    reader: line("Your Lark"),
-    colleague: line("Rhea’s Lark"),
-    unnamed: line("Lark"),
+    reader: line("Your Lark", "your Lark"),
+    colleague: line("Rhea’s Lark", "Rhea’s Lark"),
+    unnamed: line("Lark", "Lark"),
   });
 });
 

@@ -63,7 +63,9 @@ export function WorkSheetFacts({
           tone="plain"
         >
           <span className="me-1 flex">{mark}</span>
-          {TAKEN_TASK_PRESSES.conversation(holder.words)}
+          {holder.kind === "crew"
+            ? TAKEN_TASK_PRESSES.crewConversation(holder.words, holder.who)
+            : TAKEN_TASK_PRESSES.conversation(holder.who)}
         </InlineButton>
       )}
       {facts.change === null ? null : <Badge>{facts.change}</Badge>}

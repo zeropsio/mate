@@ -11,7 +11,12 @@ import {
   crewTabLine,
   type CrewTabLine,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { crewOnTask, type CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
+import {
+  crewOnTask,
+  crewOnTaskSheet,
+  type CrewOnTask,
+  type CrewOnTaskSheet,
+} from "@t3tools/client-runtime/zerops/crew/crews";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -136,6 +141,33 @@ export function useCrewOnTask(
 }) => CrewOnTask | null {
   const held = useMateCrewsHeld(projectIds);
   return useMemo(() => crewOnTaskOf(held), [held]);
+}
+
+/** A task's crew on its sheet, with the environment its Mate's conversations are in. */
+export type CrewOnTaskSheetHeld = CrewOnTaskSheet & { readonly environmentId: EnvironmentId };
+
+/**
+ * The crew of a task's Mate that holds it, as the task's sheet draws it (`crewOnTaskSheet`), with
+ * the Mate's environment its run's card stands in; `null` where none does or none is read.
+ */
+export function useCrewOnTaskSheet(task: {
+  readonly id: string;
+  readonly holder: { readonly projectId: string } | null;
+}): CrewOnTaskSheetHeld | null {
+  const projectId = task.holder?.projectId ?? null;
+  const projectIds = useMemo(() => (projectId === null ? [] : [projectId]), [projectId]);
+  const held = useMateCrewsHeld(projectIds);
+  return useMemo(() => {
+    const mate = projectId === null ? undefined : held.get(projectId);
+    if (mate === undefined) return null;
+    const sheet = crewOnTaskSheet(
+      mate.crews.flatMap(({ crew }) =>
+        crew.snapshot?.status === "applied" ? [crew.snapshot] : [],
+      ),
+      task.id,
+    );
+    return sheet === null ? null : { ...sheet, environmentId: mate.environmentId };
+  }, [held, projectId, task.id]);
 }
 
 function crewOnTaskOf(held: ReadonlyMap<string, MateCrewsHeld>) {

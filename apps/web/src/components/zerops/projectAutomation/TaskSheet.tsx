@@ -30,6 +30,7 @@ import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3too
 import { SquareKanbanIcon } from "lucide-react";
 import { useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
+import { type CrewOnTaskSheetHeld, useCrewOnTaskSheet } from "~/zerops/crew/useBoardCrewGive";
 import { useOpenReview } from "~/zerops/review";
 
 import { Button } from "../../ui/button";
@@ -59,6 +60,8 @@ import {
 import { WorkSheetFacts } from "../review/WorkSheetFacts";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { TaskBrief } from "../TaskBrief";
+import { crewTaskCardOf } from "../../chat/conversationCards.logic";
+import { useShowCrewTask } from "../crew/useShowCrewTask";
 import type { BoardVerbs, BoardView } from "./boardView";
 import { faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
 import { useTaskSheetWork } from "./useTaskSheetWork";
@@ -130,6 +133,8 @@ export function TaskSheet({
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press });
   const { life, holder } = useTaskLife(row, face, null, undefined, board.crewOnOf?.(row));
+  // A crew of its Mate that works it: who it is, and what of its run waits on the reader.
+  const crewOn = useCrewOnTaskSheet(row);
   const asker = holder ?? "Its Mate";
   const question = row.asks === null ? null : row.question;
   const editing = words.kind === "editing" && verbs !== undefined && offer?.words === "edit";
@@ -201,6 +206,8 @@ export function TaskSheet({
           it goes on without it, or stop this task.
         </Text>
       </Card>
+    ) : life.yours && crewOn?.need != null ? (
+      <CrewNeedCard crewOn={crewOn} />
     ) : null;
   const briefEditor = editing ? (
     <>
@@ -240,7 +247,7 @@ export function TaskSheet({
   const history = taskHistory(row);
   const untaken = row.holder === null;
   const process = work.process?.process === "work" ? work.process : undefined;
-  const crew = process?.crew;
+  const crew = process?.crew ?? crewOn?.crew;
   // What ends or hands back the work, in the head's ···.
   const menu =
     verbs === undefined
@@ -850,4 +857,29 @@ function stopQuestion(row: BoardRow, holder: string | null): string {
     return "Stop this task? Nobody has taken it yet.";
   if (row.holder?.kind === "person") return "Stop this task? It moves to Stopped.";
   return `Stop this task? ${holder ?? "Its Mate"} stops where it got to.`;
+}
+
+/**
+ * What a task's crew waits on the reader for, by its act; its press lands on the run's card, where
+ * it is answered.
+ */
+function CrewNeedCard({ crewOn }: { crewOn: CrewOnTaskSheetHeld }) {
+  const showCrewTask = useShowCrewTask(crewOn.environmentId);
+  const { need } = crewOn;
+  if (need === null) return null;
+  const card = crewOn.run === null ? null : crewTaskCardOf(crewOn.run);
+  return (
+    <Card size="sm" tone="attention" variant="wash">
+      <div className="flex min-w-0 items-center gap-3">
+        <Text className="min-w-0 flex-1" render={<p />} variant="description">
+          <span className="text-foreground">{need.phrase}</span>
+        </Text>
+        {card === null ? null : (
+          <Button onClick={() => showCrewTask(card)} size="sm">
+            {need.word}
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
 }

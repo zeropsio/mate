@@ -1562,8 +1562,10 @@ export const TAKEN_TASK_PRESSES = {
   release: "Put back",
   /** Put back's accessible name: where it goes. */
   releaseName: "Put back on the Board",
-  /** A task's holder on its sheet, pressed to open its chat: "Your Lark’s chat". */
-  conversation: (holder: string) => `${holder}’s chat`,
+  /** A task's holder on its sheet, pressed to open its chat: "Chat with your Lark". */
+  conversation: (who: string) => `Chat with ${who}`,
+  /** A crew that works it, pressed to open the chat its card stands in: "Signup crew in your Lark’s chat". */
+  crewConversation: (crew: string, who: string) => `${crew} in ${who}’s chat`,
   /** The way to what its Mate answered, in its chat at the task: the Mate by name where known. */
   reply: (mate: string | null) => (mate === null ? "Read the reply" : `Read ${mate}’s reply`),
 } as const;

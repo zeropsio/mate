@@ -14,7 +14,7 @@ const processMate = (crewmate: Pick<Crewmate, "handle" | "displayName" | "tint">
 });
 
 /** The crew as a work's card heads it: its name, its lead and its builders. */
-function crewOf(snapshot: CrewSnapshot): ProcessCrew {
+export function crewOf(snapshot: Pick<CrewSnapshot, "crew" | "crewmates">): ProcessCrew {
   const lead = snapshot.crewmates.find((row) => row.kind === "lead");
   return {
     name: snapshot.crew?.name ?? "",
