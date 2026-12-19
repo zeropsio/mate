@@ -11,6 +11,7 @@
  * @module crewPieceDiff
  */
 import type { CrewDiffFile, CrewDiffHunk, CrewPieceDiff } from "@t3tools/contracts";
+import { unquoteGitPath } from "@t3tools/shared/git";
 
 /** The most of a patch the read takes. */
 export const PIECE_DIFF_MAX_BYTES = 256 * 1024;
@@ -25,9 +26,13 @@ type File = {
   -readonly [K in keyof CrewDiffFile]: K extends "hunks" ? Hunk[] : CrewDiffFile[K];
 };
 
-/** A `---`/`+++` side's path: `null` for `/dev/null`, its `a/`/`b/` and git's trailing tab gone. */
+/**
+ * A `---`/`+++` side's path as it is on disk: `null` for `/dev/null`, git's trailing tab, its
+ * quotes and escapes (a name holding a quote, a backslash or a control character) and its
+ * `a/`/`b/` gone.
+ */
 const sidePath = (rest: string): string | null => {
-  const path = rest.replace(/\t$/u, "");
+  const path = unquoteGitPath(rest.replace(/\t$/u, ""));
   return path === "/dev/null" ? null : path.replace(/^[ab]\//u, "");
 };
 
@@ -68,8 +73,9 @@ export const parsePieceDiff = (patch: string, cut: boolean): CrewPieceDiff => {
     else if (line.startsWith("deleted file mode")) file.status = "deleted";
     else if (line.startsWith("rename from ")) {
       file.status = "renamed";
-      file.oldPath = line.slice("rename from ".length);
-    } else if (line.startsWith("rename to ")) file.path = line.slice("rename to ".length);
+      file.oldPath = unquoteGitPath(line.slice("rename from ".length));
+    } else if (line.startsWith("rename to "))
+      file.path = unquoteGitPath(line.slice("rename to ".length));
     else if (line.startsWith("--- ")) {
       const old = sidePath(line.slice(4));
       if (old !== null) file.path = old;

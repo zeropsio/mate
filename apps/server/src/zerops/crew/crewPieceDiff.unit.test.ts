@@ -87,3 +87,33 @@ it("CM-PIECECUT: A diff cut at its limit leaves out its last file, which may sto
     ["added.txt", "gone.txt", "logo.bin", "new.md"],
   ]);
 });
+
+/**
+ * Recorded from git 2.50: a repo whose base holds `say "hi".md` and `back\slash.md`; branch
+ * crew/main-backend edits the first and renames the second to `přehled "nový".md`;
+ * `git -c core.quotePath=false diff --no-color --no-ext-diff -M main...refs/heads/crew/main-backend`,
+ * as the crew's shell runs git.
+ */
+const RECORDED_QUOTED = [
+  'diff --git "a/back\\\\slash.md" "b/přehled \\"nový\\".md"',
+  "similarity index 100%",
+  'rename from "back\\\\slash.md"',
+  'rename to "přehled \\"nový\\".md"',
+  'diff --git "a/say \\"hi\\".md" "b/say \\"hi\\".md"',
+  "index 5626abf..f719efd 100644",
+  '--- "a/say \\"hi\\".md"\t',
+  '+++ "b/say \\"hi\\".md"\t',
+  "@@ -1 +1 @@",
+  "-one",
+  "+two",
+  "",
+].join("\n");
+
+// witness: apps/server/src/zerops/crew/crewPieceDiff.ts | const path = unquoteGitPath(rest.replace(/\t$/u, "")); → const path = rest.replace(/\t$/u, "");
+it("CM-QUOTEDNAMES: A file whose name git quotes, holding a quote or a backslash, reads by its name on disk, edited or renamed; breaks: Review lists it as git writes it, quotes and escapes and all", () => {
+  const diff = parsePieceDiff(RECORDED_QUOTED, false);
+  expect(diff.files.map((file) => [file.path, file.oldPath, file.status])).toEqual([
+    ['přehled "nový".md', "back\\slash.md", "renamed"],
+    ['say "hi".md', null, "modified"],
+  ]);
+});
