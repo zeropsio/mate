@@ -1,44 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import {
-  environmentSheetSubmit,
-  newProjectMateName,
-  offeredBotName,
-  type RecipeOption,
-} from "./ZeropsEnvironmentCreationDialog.logic.ts";
-
-const empty: RecipeOption = {
-  id: "none",
-  label: "Empty",
-  detail: "Nothing yet",
-  choice: { kind: "none" },
-};
-const seeing = [
-  { clientUserId: "member-ada", roleCode: "DEVELOPER" },
-  { clientUserId: "member-bo", roleCode: "GUEST" },
-];
-
-// witness: apps/web/src/components/zerops/ZeropsEnvironmentCreationDialog.logic.ts | ...(userRoles.length === 0 ? {} : { userRoles }), → ...(userRoles.length === 0 ? { userRoles } : {}),
-it("MN9: A new stage keeps the people who could see its project", () => {
-  const sent = environmentSheetSubmit({
-    name: "bakery-stage",
-    withAgent: true,
-    options: [empty],
-    recipe: "present",
-    people: { kind: "ready", userRoles: seeing },
-  });
-  expect(sent.kind).toBe("create");
-  expect(sent.kind === "create" ? sent.choice.userRoles : undefined).toEqual(seeing);
-
-  expect(
-    environmentSheetSubmit({
-      name: "bakery-stage",
-      withAgent: true,
-      options: [empty],
-      recipe: "present",
-      people: { kind: "reading" },
-    }).kind,
-  ).toBe("held");
-});
+import { newProjectMateName, offeredBotName } from "./ZeropsEnvironmentCreationDialog.logic.ts";
 
 // witness: apps/web/src/components/zerops/ZeropsEnvironmentCreationDialog.logic.ts | judge(proposal).kind === "refuse" ? another?.(proposal) : proposal → proposal
 it("MN69: New project offers a Mate name only once every name is read and the refusal would take it; breaks: the form proposes a taken name, refuses it, and Create sends nothing", () => {

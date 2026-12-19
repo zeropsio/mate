@@ -38,7 +38,6 @@ import type { AutomatedSources } from "~/components/zerops/addAutomatedMates.log
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import { ZeropsEnvironmentCreationDialog } from "~/components/zerops/ZeropsEnvironmentCreationDialog";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
-import { proposedEnvironmentName } from "~/components/zerops/ZeropsEnvironmentCreationDialog.logic";
 import { newMateDoor } from "@t3tools/client-runtime/zerops/newMateDoor";
 import "../index.css";
 
@@ -77,7 +76,6 @@ const TIER = {
   tier: "mate" as const,
   yaml: "services:\n  - hostname: app\n    startWithoutCode: true\n",
 };
-const SERVICES = ["db", "redis", "storage", "search", "mailpit", "appdev"];
 
 function mate(bot: string): ZeropsCandidate {
   const id = `acme-docs-${bot.toLowerCase()}`;
@@ -141,7 +139,6 @@ function Harness() {
     const timer = setTimeout(() => setSources(NAMED), 1000);
     return () => clearTimeout(timer);
   }, []);
-  const role = STATE === "stage" ? "stage" : "dev";
   const [read, setRead] = useState(STATE !== "reading");
   // Add pressed: the dialog gives way to the new Mate's page, at once.
   const [page, setPage] = useState<string | null>(null);
@@ -221,13 +218,8 @@ function Harness() {
           />
         )}
         closed={read && SHUTS?.kind === "closed" ? SHUTS : undefined}
-        defaultName={
-          role === "dev"
-            ? NAME
-            : proposedEnvironmentName({ groupName: "Acme Docs", roleLabel: role, taken: TAKEN })
-        }
+        defaultName={NAME}
         defaultTintFor={(name) => newMateTint(MATES, name)}
-        defaultWithAgent={role === "dev"}
         forecast={
           // As the projection answers: only at the limit (`creditForecast`).
           UNVERIFIED === null || Number(UNVERIFIED) < 2 ? undefined : (
@@ -262,11 +254,9 @@ function Harness() {
         onOpenChange={setOpen}
         open={open}
         proposeAnotherName={(current) => ROLLS.find((name) => name !== current) ?? current}
-        role={role}
         takenBotNames={{ names: ["Fen", "Ada", "Nova"], complete: true }}
         tier={loaded ? TIER : undefined}
         recipe={!read ? "reading" : loaded ? "present" : "absent"}
-        tierServices={loaded ? SERVICES : []}
       />
     </div>
   );

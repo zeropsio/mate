@@ -1,85 +1,43 @@
 /**
- * Adding an environment to a group, as a short form.
+ * Adding a Mate to a group, as a short form.
  *
  * A Mate is somebody: its dialog asks who — a name, a colour, a shape — and
  * decides the rest (`ZeropsNewMateForm`), its project named in full after its application. A
- * stage can choose its name, agent and published recipe. Production is put live from its own row
- * (`PutLiveSheet`), never added here.
+ * Stage is added from its one sheet (`StageSheet`); production is put live from its own row
+ * (`PutLiveSheet`). Neither is added here.
  */
-import type {
-  EnvironmentRecipeChoice,
-  ZeropsEnvironmentRole,
-} from "@t3tools/client-runtime/zerops";
-import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
+import type { EnvironmentRecipeChoice } from "@t3tools/client-runtime/zerops";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { GitEnvironmentForm, type GitEnvironmentFormProps } from "./GitEnvironmentForm";
+import { useRef, type ReactNode } from "react";
 
-import { Button } from "../ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "../ui/dialog";
-import { FieldError } from "../ui/field";
-import { Input } from "../ui/input";
-import { Label } from "../ui/label";
-import { RadioCard, RadioGroup } from "../ui/radio-group";
-import { Switch } from "../ui/switch";
-import { environmentRoleLabel } from "./ZeropsGroupTree.logic";
-import {
-  creationRecipeHold,
-  environmentSheetSubmit,
-  hasCreationErrors,
-  recipeOptions,
-  validateCreationForm,
-  type CreationFormErrors,
-  type CreationRecipe,
-} from "./ZeropsEnvironmentCreationDialog.logic";
+import { Dialog, DialogPopup } from "../ui/dialog";
+import type { CreationRecipe } from "./ZeropsEnvironmentCreationDialog.logic";
 import type {
   NewMateDoorAction,
   NewMateDoorClosed,
 } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { ZeropsNewMateForm } from "./ZeropsNewMateForm";
 import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
-import type { DraftPeople } from "./projects/accessDraft.logic";
 import type { EnvironmentCreationChoice } from "~/zerops/useEnvironmentCreation";
-import { Text } from "~/components/ui/text";
 
 interface ZeropsEnvironmentCreationFormProps {
   readonly groupName: string;
-  /** A Mate, or a stage. */
-  readonly role: Extract<ZeropsEnvironmentRole, "dev" | "stage">;
-  /**
-   * The name the form starts with: a Mate's own, or a stage's suggested after its project
-   * (`proposedEnvironmentName`).
-   */
+  /** The name the form starts with: the Mate's own. */
   readonly defaultName: string;
   /** The name an Add started over was asked with (`ZeropsNewMateForm`). */
   readonly askedName?: string | undefined;
   /** Another name free on the account, for a Mate's die (`ZeropsNewMateForm`). */
   readonly proposeAnotherName?: ((current: string) => string) | undefined;
-  readonly defaultWithAgent: boolean;
   /** The account's Mates' names, and whether the listing read them all (`takenBotNames`). */
   readonly takenBotNames: TakenBotNames;
   /** The tier read from the group repo's `main`, when one is merged. */
   readonly tier: Extract<EnvironmentRecipeChoice, { kind: "tier" }> | undefined;
-  /** The services that tier declares, for the line under the option. */
-  readonly tierServices: ReadonlyArray<string>;
   /**
    * Where the project's recipe stands (`creationRecipe`): being read, or what HQ answered — a
    * recipe, none on `main`, or a read that failed. Only "none" says there is no recipe.
    */
   readonly recipe: CreationRecipe;
-  /** A recipe that could not be read is being read again (`useZeropsGroupRecipe`). */
-  readonly recipeRereading?: boolean | undefined;
-  /** Reads a recipe that could not be read again: *Try again*. */
-  readonly onRecipeRetry?: (() => void) | undefined;
   /** The tint the account gives a new Mate of this name (`newMateTint`). */
   readonly defaultTintFor: (name: string) => MateTintId;
   /** The shape a name was asked with before (an Add started over); its tint's where none. */
@@ -92,18 +50,8 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly onCreate: (choice: EnvironmentCreationChoice) => void;
   /** Who will reach the new project, as people chips; absent, the form says nothing of access. */
   readonly access?: ProjectAccessSlot | undefined;
-  /**
-   * The project's people, which the one sheet gives the new environment at their level there
-   * without asking (`useDraftPeople`); absent, it sends none.
-   */
-  readonly people?: DraftPeople | undefined;
-  /** Opens the change that adds the project's setup files, where one waits to be merged. */
-  readonly onSetupChange?: (() => void) | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
-  readonly git?:
-    | Omit<GitEnvironmentFormProps, "groupName" | "tier" | "defaultName" | "onCancel" | "onBack">
-    | undefined;
 }
 
 /** The form on its own, so it can be rendered and read without a portal. */
@@ -112,7 +60,6 @@ export function ZeropsEnvironmentCreationForm(props: ZeropsEnvironmentCreationFo
 }
 
 function CreationForm(props: ZeropsEnvironmentCreationFormProps) {
-  if (props.role !== "dev") return <EnvironmentDestinationForm {...props} />;
   const { groupName, defaultName, takenBotNames, tier, recipe } = props;
   const { defaultTintFor, defaultShapeFor, closed, onDoorAction, onCancel, onCreate } = props;
   return (
@@ -145,305 +92,6 @@ function CreationForm(props: ZeropsEnvironmentCreationFormProps) {
   );
 }
 
-/**
- * A stage, as one sheet: what it is for in one line, where it goes, one button — asking nothing
- * the project already says, its recipe its own. Its own form and a branch of the person's Git
- * repository are the sheet's quiet ways out (the owner delegated the call on 2026-10-15: adding an
- * environment is one sheet, like putting it live).
- */
-function EnvironmentDestinationForm(props: ZeropsEnvironmentCreationFormProps) {
-  const [view, setView] = useState<"sheet" | "form" | "git">("sheet");
-  if (view === "git" && props.git !== undefined)
-    return (
-      <GitEnvironmentForm
-        {...props.git}
-        groupName={props.groupName}
-        defaultName={props.defaultName}
-        tier="stage"
-        onBack={() => setView("sheet")}
-        onCancel={props.onCancel}
-      />
-    );
-  if (view === "form") return <EnvironmentForm {...props} onBack={() => setView("sheet")} />;
-  return (
-    <EnvironmentSheet {...props} onGit={() => setView("git")} onYourself={() => setView("form")} />
-  );
-}
-
-/** The sheet's quiet ways out: blue words, their text on the words' edge. */
-/** A quiet way out of the sheet: a link Button, its text on the words' edge. */
-const SHEET_LINK = "-ms-2 self-start";
-
-function EnvironmentSheet(
-  props: ZeropsEnvironmentCreationFormProps & {
-    readonly onYourself: () => void;
-    readonly onGit: () => void;
-  },
-) {
-  const { groupName, role, defaultName, tier, tierServices, recipe } = props;
-  const what = environmentWord(role);
-  const options = recipeOptions({ roleLabel: what, tier, services: tierServices, recipe });
-  const submit = environmentSheetSubmit({
-    name: defaultName,
-    withAgent: props.defaultWithAgent,
-    options,
-    recipe,
-    people: props.people,
-  });
-  const held = submit.kind === "held" ? submit.reason : undefined;
-  const limited = (props.forecast ?? null) !== null;
-  const gitOffered = props.git?.offered.add === true;
-  return (
-    <form
-      className="flex min-h-0 flex-col"
-      data-zerops-surface="environment-destination-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (submit.kind === "create" && !limited) props.onCreate(submit.choice);
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{`Add a stage to ${groupName}`}</DialogTitle>
-        <DialogDescription>
-          A place to try merged changes before releasing them to Production.
-        </DialogDescription>
-      </DialogHeader>
-      <DialogPanel>
-        <div className="flex flex-col gap-6">
-          <section aria-label="Where" className="flex flex-col gap-1">
-            <Text render={<h3 />} variant="label">
-              Where
-            </Text>
-            <Text render={<p />} variant="heading">
-              {defaultName}
-            </Text>
-            <Text render={<p />} variant="description">
-              {/* The person's project is the application: this is a copy of it, never a second
-                  project (the run's owner read "a new Zerops project" as another in the menu). */}
-              {`A separate copy of ${groupName} with its own address, ready in a few minutes.`}
-            </Text>
-          </section>
-          <div className="flex flex-col gap-1">
-            <Button className={SHEET_LINK} onClick={props.onYourself} size="sm" variant="link">
-              Change its name or services…
-            </Button>
-            {props.git === undefined ? null : (
-              <>
-                <Button
-                  className={SHEET_LINK}
-                  disabled={!gitOffered}
-                  onClick={props.onGit}
-                  size="sm"
-                  variant="link"
-                >
-                  Deploy through your own Git and CI instead…
-                </Button>
-                {gitOffered ? null : (
-                  <Text render={<p />} variant="note">
-                    {props.git.unavailableReason ?? "HQ has not said yet."}
-                  </Text>
-                )}
-              </>
-            )}
-          </div>
-          {props.forecast}
-        </div>
-      </DialogPanel>
-      <DialogFooter>
-        {held === undefined ? null : (
-          <div className="me-auto flex flex-col items-start self-center" role="status">
-            <Text render={<p />} variant="description">
-              {held}
-            </Text>
-            {submit.kind === "held" &&
-            submit.action === "setup-change" &&
-            props.onSetupChange !== undefined ? (
-              <Button className={SHEET_LINK} onClick={props.onSetupChange} size="sm" variant="link">
-                Review the setup change
-              </Button>
-            ) : null}
-          </div>
-        )}
-        <Button disabled={held !== undefined || limited} type="submit">
-          Add stage
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-/** Its name and access; a stage can also choose its agent and application. */
-function EnvironmentForm({
-  groupName,
-  role,
-  defaultName,
-  defaultWithAgent,
-  tier,
-  tierServices,
-  recipe,
-  recipeRereading,
-  onRecipeRetry,
-  onCancel,
-  onCreate,
-  onBack,
-  access,
-  forecast,
-}: ZeropsEnvironmentCreationFormProps & { readonly onBack?: (() => void) | undefined }) {
-  const id = useId();
-  const [userRoles, setUserRoles] = useState<ReadonlyArray<ProjectGrant>>([]);
-  const what = environmentWord(role);
-  const options = useMemo(
-    () => recipeOptions({ roleLabel: what, tier, services: tierServices, recipe }),
-    [what, tier, tierServices, recipe],
-  );
-  const held = creationRecipeHold(recipe);
-  const limited = (forecast ?? null) !== null;
-  const [name, setName] = useState(defaultName);
-  const [withAgent, setWithAgent] = useState(defaultWithAgent);
-  // The best option on offer is the default, and it improves the moment the
-  // group repo answers; a choice the person made sticks.
-  const [chosenRecipeId, setChosenRecipeId] = useState<string | null>(null);
-  const recipeId = chosenRecipeId ?? options[0]?.id ?? "none";
-  const [submitted, setSubmitted] = useState(false);
-
-  const errors: CreationFormErrors = validateCreationForm(
-    { name, withAgent, recipeId },
-    { options, recipe },
-  );
-  const showErrors = submitted;
-
-  return (
-    <form
-      className="flex min-h-0 flex-col"
-      data-zerops-surface="environment-creation-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setSubmitted(true);
-        if (hasCreationErrors(errors) || limited) return;
-        const option = options.find((entry) => entry.id === recipeId);
-        if (option === undefined) return;
-        onCreate({
-          name: name.trim(),
-          withAgent,
-          recipe: option.choice,
-          ...(userRoles.length === 0 ? {} : { userRoles }),
-        });
-      }}
-    >
-      <DialogHeader>
-        {/* The title names the thing, the button names what happens to it.
-            Carrying one string in both said nothing twice. */}
-        <DialogTitle>{`New ${what} environment`}</DialogTitle>
-        <DialogDescription>
-          {`A separate copy of ${groupName}. It takes a few minutes to come up.`}
-        </DialogDescription>
-      </DialogHeader>
-      <DialogPanel>
-        <div className="flex flex-col gap-5">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-name`}>Environment</Label>
-            <Input
-              aria-invalid={showErrors && errors.name !== undefined ? true : undefined}
-              id={`${id}-name`}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-              value={name}
-            />
-            {showErrors && errors.name !== undefined ? (
-              <FieldError match role="alert">
-                {errors.name}
-              </FieldError>
-            ) : null}
-          </div>
-
-          <div className="space-y-3">
-            <label
-              className="flex items-center justify-between gap-3 text-body"
-              htmlFor={`${id}-agent`}
-            >
-              <span className="flex flex-col gap-0.5">
-                <span>Has its own Mate</span>
-                <Text variant="note">{agentSwitchNote(role)}</Text>
-              </span>
-              <Switch
-                checked={withAgent}
-                id={`${id}-agent`}
-                onCheckedChange={(checked) => {
-                  setWithAgent(checked);
-                }}
-              />
-            </label>
-          </div>
-
-          <div className="space-y-2">
-            <span className="text-body">Starts with</span>
-            <RadioGroup
-              aria-label="Starts with"
-              onValueChange={(value) => {
-                setChosenRecipeId(String(value));
-              }}
-              value={recipeId}
-            >
-              {options.map((option) => (
-                <RadioCard key={option.id} title={option.label} value={option.id}>
-                  {option.detail}
-                </RadioCard>
-              ))}
-              {held === undefined ? null : (
-                <div className="flex items-center justify-between gap-3 px-3 py-2.5" role="status">
-                  <Text variant="note">{held}</Text>
-                  {recipe === "unreadable" && onRecipeRetry !== undefined ? (
-                    <Button
-                      aria-busy={recipeRereading === true || undefined}
-                      disabled={recipeRereading === true}
-                      onClick={onRecipeRetry}
-                      type="button"
-                      variant="secondary"
-                    >
-                      Try again
-                    </Button>
-                  ) : null}
-                </div>
-              )}
-            </RadioGroup>
-            {showErrors && held === undefined && errors.recipe !== undefined ? (
-              <FieldError match role="alert">
-                {errors.recipe}
-              </FieldError>
-            ) : null}
-          </div>
-
-          {access === undefined ? null : access(setUserRoles)}
-          {forecast}
-        </div>
-      </DialogPanel>
-
-      <DialogFooter>
-        <Button onClick={onBack ?? onCancel} type="button" variant="ghost">
-          {onBack === undefined ? "Cancel" : "Back"}
-        </Button>
-        <Button disabled={held !== undefined || limited} type="submit">
-          Add {what} to {groupName}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-/** What the dialog calls the environment it adds: its role. A Mate has a form of its own. */
-function environmentWord(role: ZeropsEnvironmentRole): string {
-  return (environmentRoleLabel(role) ?? role).toLowerCase();
-}
-
-/** Why a stage's optional Mate is off by default. */
-function agentSwitchNote(role: ZeropsEnvironmentRole): string {
-  if (role === "stage") {
-    return "Only if someone will build directly in stage.";
-  }
-  return "A Mate you can talk to, with a workspace of its own.";
-}
-
 export function ZeropsEnvironmentCreationDialog({
   open,
   onOpenChange,
@@ -464,9 +112,9 @@ export function ZeropsEnvironmentCreationDialog({
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogPopup
         // The add-Mate form is a narrow one: 400 px wide, its header the small dialog's.
-        className={form.role === "dev" ? "max-w-100" : "max-w-lg"}
+        className="max-w-100"
         placement="center"
-        size={form.role === "dev" ? "sm" : "default"}
+        size="sm"
         // Refused, the footer's Close is its one way out: never a second one in its corner.
         showCloseButton={form.closed === undefined}
         finalFocus={() => !added.current}

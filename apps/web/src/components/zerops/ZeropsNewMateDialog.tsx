@@ -285,7 +285,6 @@ export function NewMateDialog({
           defaultShapeFor={(name) =>
             again?.botName !== undefined && name === again.botName ? again.shape : undefined
           }
-          defaultWithAgent
           groupName={group.name}
           // Add lands on the new Mate's page, which takes the focus.
           landsElsewhere
@@ -304,11 +303,9 @@ export function NewMateDialog({
           proposeAnotherName={(current) =>
             generateBotName([...taken.names, current], (bytes) => crypto.getRandomValues(bytes))
           }
-          role="dev"
           takenBotNames={taken}
           tier={recipe.tier}
           recipe={creationRecipe(recipe)}
-          tierServices={recipe.services}
         />
       )}
     </ProjectLimit>
