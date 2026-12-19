@@ -262,6 +262,8 @@ export const CHANGE_CARD_WORDS = {
       ? `Waits for ${LINK_WORDS.next} to build`
       : `Waits to build the ${PLACE_WORDS.preview}`,
   changing: (mate: string) => ({ line: `${mate} is changing it`, word: `${mate} is changing it` }),
+  /** Only HQ says its Mate has yet to finish it: no turn of its Mate is known at work on it. */
+  finish: (mate: string) => ({ line: `Waits for ${mate} to finish it`, word: `Waits for ${mate}` }),
   /** Its copy's conversation goes on: true without claiming the change. */
   waitsWhile: (mate: string) => ({
     line: `Waits while ${mate} works`,
@@ -827,6 +829,11 @@ export function changeCard(
         if (process.changing === true) {
           // A crew's run in it: the crew says it, its lead's face leading.
           const crew = process.crew?.run === undefined ? undefined : process.crew;
+          // Nothing known runs: it says whom it waits for, still, with nothing to press yet.
+          if (crew === undefined && process.mateWait?.on === "finish") {
+            const words = CHANGE_CARD_WORDS.finish(mate);
+            return own(said(words.line, words.word));
+          }
           const words =
             crew !== undefined
               ? CHANGE_CARD_WORDS.crewWorking(crew.name)
@@ -1039,7 +1046,10 @@ export function changeCard(
     tips: phaseTips(process, at, facts, shown.presses),
     // Its Mate changes it, or repairs its clash with main as HQ's next move: HQ's ask waits for it.
     mateAtIt:
-      (process.at === "draft" && process.changing === true && process.hold === undefined) ||
+      (process.at === "draft" &&
+        process.changing === true &&
+        process.hold === undefined &&
+        process.mateWait?.on !== "finish") ||
       ((process.clashes === "mate" || process.clashes === "mate-away") &&
         (process.at === "draft" || process.at === "checking" || process.at === "checked")),
   };

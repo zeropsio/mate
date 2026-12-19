@@ -81,12 +81,15 @@ export interface ProcessCrew {
 
 /**
  * What a Draft's Accept waits on where nothing says its Mate is changing it now: its copy's
- * conversation at work (`work`, any edit it makes lands there), or the usage limit the rework
- * known to work on it is paused for, until `at` (`resume`; `null`: no time known).
+ * conversation at work (`work`, any edit it makes lands there), the usage limit the rework
+ * known to work on it is paused for, until `at` (`resume`; `null`: no time known), or only HQ's
+ * word that its Mate has not handed it over, no turn of its Mate known at work on it (`finish`:
+ * its turn may have ended, or the reader cannot see it).
  */
 export type ProcessMateWait =
   | { readonly on: "work" }
-  | { readonly on: "resume"; readonly at: number | null };
+  | { readonly on: "resume"; readonly at: number | null }
+  | { readonly on: "finish" };
 
 /** Who reads the block, the time it is read at, and how a clock time is written for them. */
 export interface ProcessReader {
@@ -1066,6 +1069,13 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                   ]
                 : [],
           }),
+        ];
+      // Only HQ says its Mate has yet to finish it: its Work waits, nothing shown running.
+      if (work.mateWait?.on === "finish")
+        return [
+          ...crewBuilt,
+          step("build", "waiting", PROCESS_STEP.build, { actor: builder }),
+          step("accept", "waiting", changePressWords("accept").label),
         ];
       // Its copy's conversation goes on, or its rework waits out a usage limit: its Work stands as
       // built, and its Accept waits with no press until it stops.

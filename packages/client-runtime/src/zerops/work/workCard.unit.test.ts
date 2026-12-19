@@ -1363,6 +1363,65 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |           ? { on: "finish" } →           ? undefined
+it("WSA-WAITSFINISH: A Draft HQ stands not handed over, with no turn of its Mate known at work on it, reads that it waits for its Mate to finish it, In progress with nothing shown running, its Work step waiting and nothing to accept; a turn known at work on it reads that its Mate is changing it; breaks: a Draft whose Mate stopped short of handing it over says its Mate is changing it, spinning for good", () => {
+  const change = {
+    ...navigationStandingLiteral(19, "Add press", standingLiterals.working),
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: true, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const seen = (atWork: "changing" | null) => {
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: ["drop"] },
+      { ...standingReader, mate: lark },
+      { atWork },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = changeCard(process, reader(people.reader), {
+      number: 19,
+      app: "web",
+      production: false,
+    });
+    const { tone, pulse } = cardStanding(process);
+    const work = processSteps(process, reader(people.reader)).steps.find(
+      (item) => item.kind === "step" && item.key === "build",
+    );
+    return {
+      line: card.line?.said,
+      working: card.word?.working === true,
+      tone,
+      pulse,
+      work: work?.kind === "step" ? work.mark : undefined,
+      presses: card.presses.map(({ act }) => act),
+    };
+  };
+  expect([seen(null), seen("changing")]).toEqual([
+    {
+      line: "Waits for Lark to finish it",
+      working: false,
+      tone: "busy",
+      pulse: false,
+      work: "waiting",
+      presses: [],
+    },
+    {
+      line: "Lark is changing it",
+      working: true,
+      tone: "busy",
+      pulse: true,
+      work: "running",
+      presses: [],
+    },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |     ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }), →     ...(facts.links === undefined || facts.links.kind === "none" || process.changing === true ? {} : { links: facts.links }),
 it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its running copy's Open on its card for its author and a colleague alike and offers no Accept; once handed over it offers its author HQ's Accept beside Open; breaks: a working Draft can be accepted before its Mate hands it over, or the person cannot open what the Mate already shows", () => {
   const links = {

@@ -878,7 +878,8 @@ export const WORK_CELLS = {
   T12: () => quiet("stopped"),
   T13: () => running("starting", "The Mate is starting the task."),
   T14: () => running("stopping", "The Mate is stopping the task."),
-  D1: ({ mate }) => quiet(working, `${mate} is still changing it. Accept appears when it’s ready.`),
+  D1: ({ mate }) =>
+    quiet(working, `${mate} hasn’t finished it yet. Accept appears when it’s ready.`),
   D3: tryFirst,
   D4: () =>
     quiet(

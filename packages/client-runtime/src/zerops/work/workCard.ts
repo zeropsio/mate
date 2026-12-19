@@ -129,7 +129,9 @@ export function cardStanding(process: WorkProcess): WorkStanding {
       return standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
     // Its Mate at it again: In progress and busy, nobody's turn until it stops.
     case "draft":
-      return process.changing === true && process.hold === undefined
+      return process.changing === true &&
+        process.hold === undefined &&
+        process.mateWait?.on !== "finish"
         ? standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true })
         : stepStanding(process.step);
     case "checked":
