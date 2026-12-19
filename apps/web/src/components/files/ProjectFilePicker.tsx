@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { useActiveProjectTarget, type ActiveProjectTarget } from "~/hooks/useActiveProjectTarget";
+import { useDelayedStatus } from "~/hooks/useDelayedStatus";
 import { useTheme } from "~/hooks/useTheme";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { primaryServerKeybindingsAtom } from "~/state/server";
@@ -9,6 +10,7 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
 import { CommandPaletteContent } from "../CommandPaletteContent";
 import { EmptyState } from "../ui/empty";
+import { Spinner } from "../ui/spinner";
 import type { CommandPaletteActionItem } from "../CommandPalette.logic";
 import { CommandPaletteResults } from "../CommandPaletteResults";
 import {
@@ -44,11 +46,14 @@ function HighlightedFuzzyText(props: {
   return <span className="text-muted-foreground">{parts}</span>;
 }
 
+function getPendingMessage(query: string): string {
+  return query.trim().length > 0 ? "Searching workspace files…" : "Indexing workspace files…";
+}
+
 function getEmptyStateMessage(query: string, error: string | null, isPending: boolean): string {
   if (error) return error;
-  const isSearching = query.trim().length > 0;
-  if (isPending) return isSearching ? "Searching workspace files…" : "Indexing workspace files…";
-  return isSearching ? "No matching files." : "No files found.";
+  if (isPending) return getPendingMessage(query);
+  return query.trim().length > 0 ? "No matching files." : "No files found.";
 }
 
 function EmptyProjectFilePicker() {
@@ -112,10 +117,18 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     [hasMatchedQuery, matches, resolvedTheme, target.threadRef],
   );
 
+  // Rows kept from the earlier query open nothing while the new one runs: once that lasts, the
+  // footer says so in place of Enter's action, and no row is highlighted to look pressable.
+  const pendingKeptRows = result.isPending && items.length > 0;
+  const searchingKeptRows =
+    useDelayedStatus("project-file-picker", pendingKeptRows ? true : null) !== null &&
+    pendingKeptRows;
   // Kept rows never re-trigger the primitive's auto-highlight event, so default to the first row.
-  const activeItemValue = items.some((item) => item.value === highlightedItemValue)
-    ? highlightedItemValue
-    : (items[0]?.value ?? null);
+  const activeItemValue = searchingKeptRows
+    ? null
+    : items.some((item) => item.value === highlightedItemValue)
+      ? highlightedItemValue
+      : (items[0]?.value ?? null);
 
   const emptyStateMessage = getEmptyStateMessage(query, result.error, result.isPending);
 
@@ -124,7 +137,15 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
       aria-label="File picker"
       autoHighlight="always"
       escapeLabel="Back"
-      footerActionLabel="Open file"
+      footerActionLabel={searchingKeptRows ? undefined : "Open file"}
+      footerTrailing={
+        searchingKeptRows ? (
+          <span className="flex items-center gap-1.5">
+            <Spinner size="xs" tone="muted" />
+            {getPendingMessage(query)}
+          </span>
+        ) : null
+      }
       inputProps={{ placeholder: "Search files…" }}
       mode="none"
       items={items.map((item) => item.value)}

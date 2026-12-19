@@ -253,9 +253,11 @@ function OpenContentSearchDialog(props: {
           render={<div />}
           variant="description"
         >
-          {search.hasQuery && !search.isPending && !search.error
-            ? "No results found."
-            : "Type to search across your project."}
+          {!search.hasQuery
+            ? "Type to search across your project."
+            : !search.isPending && !search.error && !search.invalidRegex
+              ? "No results found."
+              : null}
         </Text>
       ) : (
         <ScrollArea className="min-h-0 flex-1" scrollFade>
