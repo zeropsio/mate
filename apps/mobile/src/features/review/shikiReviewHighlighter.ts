@@ -22,7 +22,7 @@ import { applyDiffRangesToTokens, computeWordAltDiffRanges } from "./reviewWordD
 
 export type ReviewDiffTheme = "light" | "dark";
 
-export class ReviewHighlighterEngineInitializationError extends Schema.TaggedError<ReviewHighlighterEngineInitializationError>()(
+class ReviewHighlighterEngineInitializationError extends Schema.TaggedError<ReviewHighlighterEngineInitializationError>()(
   "ReviewHighlighterEngineInitializationError",
   {
     preferredEngine: Schema.Literals(["native", "javascript"]),

@@ -32,7 +32,7 @@ const IncomingShareDestinationSchema = Schema.Struct({
   projectId: Schema.String,
 });
 
-export const IncomingShareDraftSchema = Schema.Struct({
+const IncomingShareDraftSchema = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   id: Schema.String,
   createdAt: Schema.String,

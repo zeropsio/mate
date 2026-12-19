@@ -20,7 +20,7 @@ interface OptimisticPreferences {
  * Optimistic patches are kept separately so writes made while persistence is
  * still loading cannot be replaced by the eventual read result.
  */
-export function createMobilePreferencesState(runtime: Atom.AtomRuntime<MobilePreferencesStore>) {
+function createMobilePreferencesState(runtime: Atom.AtomRuntime<MobilePreferencesStore>) {
   const storedPreferencesAtom = runtime
     .atom(
       MobilePreferencesStore.pipe(
@@ -118,7 +118,7 @@ export function createMobilePreferencesState(runtime: Atom.AtomRuntime<MobilePre
 }
 
 const mobilePreferencesRuntime = Atom.runtime(Runtime.runtimeContextLayer);
-export const mobilePreferencesState = createMobilePreferencesState(mobilePreferencesRuntime);
+const mobilePreferencesState = createMobilePreferencesState(mobilePreferencesRuntime);
 
 export const mobilePreferencesAtom = mobilePreferencesState.preferencesAtom;
 export const updateMobilePreferencesAtom = mobilePreferencesState.updatePreferencesAtom;

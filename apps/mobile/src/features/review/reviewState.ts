@@ -99,7 +99,7 @@ export interface ReviewCacheForThread {
   readonly viewedFileIdsBySection: Readonly<Record<string, ReadonlyArray<string> | undefined>>;
 }
 
-export interface ReviewAsyncState {
+interface ReviewAsyncState {
   readonly error: string | null;
 }
 

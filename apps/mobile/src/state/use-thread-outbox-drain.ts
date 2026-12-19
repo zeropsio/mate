@@ -204,7 +204,7 @@ function settingsCommandId(message: QueuedThreadMessage, setting: string): Comma
  * `deliveryRevision` is the revision of the payload this attempt will send,
  * used for the delivery removal's compare-and-set.
  */
-export async function prepareQueuedMessageAttachments(queuedMessage: QueuedThreadMessage): Promise<
+async function prepareQueuedMessageAttachments(queuedMessage: QueuedThreadMessage): Promise<
   | {
       readonly status: "ready";
       readonly prepared: PreparedTurnAttachments;
@@ -265,7 +265,7 @@ function isQueuedMessagePayloadCurrent(
  * The outcome tells the caller whether removal completed, ownership changed,
  * or storage cleanup failed. Exported for tests.
  */
-export async function completeQueuedMessageDelivery(
+async function completeQueuedMessageDelivery(
   queuedMessage: QueuedThreadMessage,
   deliveryRevision: number,
 ): Promise<"removed" | "edited" | "failed"> {
@@ -314,7 +314,7 @@ export async function completeQueuedMessageDelivery(
 }
 
 /** Retries local cleanup for an existing-thread send acknowledged in this drain lifetime. */
-export async function removeAcknowledgedExistingThreadMessage(
+async function removeAcknowledgedExistingThreadMessage(
   queuedMessage: QueuedThreadMessage,
   acknowledgedMessageIds: Set<MessageId>,
 ): Promise<boolean> {
@@ -344,7 +344,7 @@ export async function removeAcknowledgedExistingThreadMessage(
  * action, and false when the drain should retry with backoff.
  * Exported for tests; the drain is the only production caller.
  */
-export async function recoverEditedCreationAfterDelivery(
+async function recoverEditedCreationAfterDelivery(
   queuedMessage: QueuedThreadMessage,
 ): Promise<boolean> {
   const kept = Object.values(appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom))
@@ -410,7 +410,7 @@ export async function recoverEditedCreationAfterDelivery(
 }
 
 /** Exported for tests; the drain is the only production caller. */
-export async function restoreRejectedQueuedMessage(
+async function restoreRejectedQueuedMessage(
   queuedMessage: QueuedThreadMessage,
   message: string,
 ): Promise<"restored" | "deferred" | "blocked" | "retry"> {

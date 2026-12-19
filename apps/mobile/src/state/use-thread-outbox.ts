@@ -64,7 +64,7 @@ export function useThreadOutboxMessages() {
  * and surface as pending tasks instead. Derived once so list builders and
  * reorder planners agree on which settled threads are pulled back to active.
  */
-export const queuedThreadKeysAtom = Atom.make((get): ReadonlySet<string> => {
+const queuedThreadKeysAtom = Atom.make((get): ReadonlySet<string> => {
   const keys = new Set<string>();
   for (const [threadKey, queue] of Object.entries(
     get(threadOutboxManager.queuedMessagesByThreadKeyAtom),

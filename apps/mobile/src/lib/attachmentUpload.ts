@@ -46,7 +46,7 @@ export function validateDraftFileAttachments(
 }
 
 /** Keep uploaded ids alongside the local bytes so a later send can reuse them. */
-export function withUploadedMobileAttachmentReferences(input: {
+function withUploadedMobileAttachmentReferences(input: {
   readonly environmentId: EnvironmentId;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly uploadedAttachments: ReadonlyArray<UploadedMobileAttachment>;

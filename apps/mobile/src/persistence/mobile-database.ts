@@ -82,7 +82,7 @@ function objectRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
 }
 
-export function decodeLegacyCacheRecord(
+function decodeLegacyCacheRecord(
   directoryName: (typeof LEGACY_CACHE_DIRECTORIES)[number],
   payload: string,
 ): LegacyCacheRecord | null {

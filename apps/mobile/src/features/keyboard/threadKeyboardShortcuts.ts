@@ -15,7 +15,7 @@ export function threadJumpIndex(command: HardwareKeyboardCommand) {
 }
 
 /** Uses the rendered list so filters, collapsed groups and shelves keep their order. */
-export function threadJumpTarget(
+function threadJumpTarget(
   items: ReadonlyArray<ThreadShortcutListItem>,
   command: HardwareKeyboardCommand,
 ) {

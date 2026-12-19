@@ -20,11 +20,11 @@ export interface PageTouchPoint {
 }
 
 /** The longest a tap lasts: a finger held longer is a press, not a tap. */
-export const PAGE_TAP_MAX_MS = 300;
+const PAGE_TAP_MAX_MS = 300;
 /** The farthest a tapping finger moves: one that moved farther scrolled the conversation. */
-export const PAGE_TAP_SLOP_PX = 10;
+const PAGE_TAP_SLOP_PX = 10;
 /** How long after a tap a link the page asks to open is still the person's. */
-export const PAGE_TAP_WINDOW_MS = 500;
+const PAGE_TAP_WINDOW_MS = 500;
 
 /**
  * When the person tapped the page, if the finger that just left it tapped: it lifted soon after it

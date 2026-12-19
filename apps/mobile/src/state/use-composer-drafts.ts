@@ -38,7 +38,7 @@ const COMPOSER_DRAFTS_DIRECTORY = "composer-drafts";
 const COMPOSER_DRAFTS_FILE = "drafts.json";
 const PERSIST_DEBOUNCE_MS = 200;
 
-export class ComposerDraftPersistenceError extends Schema.TaggedError<ComposerDraftPersistenceError>()(
+class ComposerDraftPersistenceError extends Schema.TaggedError<ComposerDraftPersistenceError>()(
   "ComposerDraftPersistenceError",
   {
     operation: Schema.Literals(["open", "read", "decode", "encode", "write", "hydrate"]),
@@ -68,7 +68,7 @@ export interface ComposerDraft {
   readonly project?: ComposerDraftProject;
 }
 
-export interface ComposerDraftProject {
+interface ComposerDraftProject {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly createdAt: string;
@@ -80,7 +80,7 @@ export interface ComposerDraftContent {
   readonly sourceShareId?: string;
 }
 
-export interface ComposerDraftWorkspaceSelection {
+interface ComposerDraftWorkspaceSelection {
   readonly branch: string | null;
   readonly worktreePath: string | null;
 }
@@ -132,7 +132,7 @@ export const composerDraftsAtom = Atom.make<Record<string, ComposerDraft>>({}).p
   Atom.withLabel("mobile:composer-drafts"),
 );
 
-export const stickyComposerModelSelectionAtom = Atom.make<ModelSelection | null>(null).pipe(
+const stickyComposerModelSelectionAtom = Atom.make<ModelSelection | null>(null).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:sticky-composer-model-selection"),
 );
@@ -141,12 +141,6 @@ let loadPromise: Promise<void> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let persistRetryNeeded = false;
 const persistenceQueue = new SerializedAsyncQueue();
-
-/** Resets module-level state between test runs. */
-export function resetComposerDraftsLoadState(): void {
-  loadPromise = null;
-  persistRetryNeeded = false;
-}
 
 function normalizeDraft(draft: ComposerDraft | undefined): ComposerDraft {
   if (!draft) {
@@ -212,7 +206,7 @@ function newDraftId(): string {
  * id-keyed drafts with the project stamped in, so existing drafts survive the
  * switch to many-per-project.
  */
-export function migrateLegacyNewTaskDraft(
+function migrateLegacyNewTaskDraft(
   key: string,
   draft: ComposerDraft,
   now: string,
@@ -234,7 +228,7 @@ export function migrateLegacyNewTaskDraft(
   ];
 }
 
-export function decodePersistedComposerState(value: unknown): {
+function decodePersistedComposerState(value: unknown): {
   readonly drafts: Record<string, ComposerDraft>;
   readonly stickyModelSelection: ModelSelection | null;
 } {
@@ -769,7 +763,7 @@ export function updateComposerDraftSettings(
   });
 }
 
-export function clearComposerDraftContentState(
+function clearComposerDraftContentState(
   current: Record<string, ComposerDraft>,
   draftKey: string,
   options?: {
@@ -811,7 +805,7 @@ export function clearComposerDraftContentState(
   };
 }
 
-export function restoreComposerDraftSnapshotState(
+function restoreComposerDraftSnapshotState(
   current: Record<string, ComposerDraft>,
   draftKey: string,
   snapshot: ComposerDraft,
@@ -847,7 +841,7 @@ function mergeComposerDraftText(existing: string, incoming: string): string {
   return `${existing}\n\n${incoming}`;
 }
 
-export function mergeComposerDraftContentState(
+function mergeComposerDraftContentState(
   current: Record<string, ComposerDraft>,
   draftKey: string,
   content: ComposerDraftContent,
@@ -973,7 +967,7 @@ export function sameComposerDraftState(a: ComposerDraft, b: ComposerDraft): bool
  * merge's awaits, only what the merge inserted (the appended text and the new
  * attachments) is taken back out, so the user's edits survive the rollback.
  */
-export function undoComposerDraftMergeState(
+function undoComposerDraftMergeState(
   current: Record<string, ComposerDraft>,
   draftKey: string,
   snapshot: ComposerDraft,
@@ -1083,7 +1077,7 @@ export function clearComposerDraft(
   }
 }
 
-export function removeComposerDraftsForEnvironment(
+function removeComposerDraftsForEnvironment(
   drafts: Record<string, ComposerDraft>,
   environmentId: EnvironmentId,
 ): Record<string, ComposerDraft> {
@@ -1162,24 +1156,6 @@ export function retargetNewTaskDraft(
       },
     };
   });
-}
-
-/** New-task drafts for a project, newest first. */
-export function findNewTaskDraftKeys(
-  drafts: Readonly<Record<string, ComposerDraft>>,
-  project: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId },
-): ReadonlyArray<string> {
-  return Object.entries(drafts)
-    .filter(
-      ([key, draft]) =>
-        isNewTaskDraftKey(key) &&
-        draft.project?.environmentId === project.environmentId &&
-        draft.project.projectId === project.projectId,
-    )
-    .sort(([, left], [, right]) =>
-      (right.project?.createdAt ?? "").localeCompare(left.project?.createdAt ?? ""),
-    )
-    .map(([key]) => key);
 }
 
 export async function clearComposerDraftsEnvironment(environmentId: EnvironmentId): Promise<void> {

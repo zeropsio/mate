@@ -1,7 +1,7 @@
 import type { EnvironmentShellSummary } from "@t3tools/client-runtime/state/shell";
 import type { NetworkStatus } from "@t3tools/client-runtime/connection";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { EnvironmentPresentation } from "./environments";
 
@@ -101,5 +101,3 @@ export function projectWorkspaceState(input: {
     networkStatus: input.networkStatus,
   };
 }
-
-export type ServerConfigByEnvironmentId = ReadonlyMap<EnvironmentId, ServerConfig>;

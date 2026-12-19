@@ -8,7 +8,7 @@ type ImagePrefetch = (uri: string) => Promise<boolean>;
 
 class WorkspaceImageCacheKey extends Data.Class<{ readonly uri: string }> {}
 
-export class WorkspaceImagePrefetchError extends Data.TaggedError("WorkspaceImagePrefetchError")<{
+class WorkspaceImagePrefetchError extends Data.TaggedError("WorkspaceImagePrefetchError")<{
   readonly cause?: unknown;
   readonly uri: string;
 }> {}

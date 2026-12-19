@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { EnvironmentId } from "@t3tools/contracts";
 
-export const DraftComposerImageAttachmentSchema = Schema.Struct({
+const DraftComposerImageAttachmentSchema = Schema.Struct({
   id: Schema.String,
   previewUri: Schema.String,
   type: Schema.Literal("image"),
@@ -22,7 +22,7 @@ export const DraftComposerImageAttachmentSchema = Schema.Struct({
   ),
 );
 
-export const DraftComposerFileAttachmentSchema = Schema.Struct({
+const DraftComposerFileAttachmentSchema = Schema.Struct({
   id: Schema.String,
   type: Schema.Literal("file"),
   name: Schema.String,

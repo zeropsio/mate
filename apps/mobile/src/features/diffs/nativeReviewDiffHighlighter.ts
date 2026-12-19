@@ -16,7 +16,7 @@ import type { NativeReviewDiffRow, NativeReviewDiffToken } from "./nativeReviewD
 export type NativeReviewDiffHighlightScheme = "light" | "dark";
 export type NativeReviewDiffHighlightEngine = "native" | "javascript";
 
-export class NativeReviewDiffHighlighterUnavailableError extends Schema.TaggedError<NativeReviewDiffHighlighterUnavailableError>()(
+class NativeReviewDiffHighlighterUnavailableError extends Schema.TaggedError<NativeReviewDiffHighlighterUnavailableError>()(
   "NativeReviewDiffHighlighterUnavailableError",
   {},
 ) {
@@ -25,11 +25,11 @@ export class NativeReviewDiffHighlighterUnavailableError extends Schema.TaggedEr
   }
 }
 
-export const isNativeReviewDiffHighlighterUnavailableError = Schema.is(
+const isNativeReviewDiffHighlighterUnavailableError = Schema.is(
   NativeReviewDiffHighlighterUnavailableError,
 );
 
-export class NativeReviewDiffHighlighterInitializationError extends Schema.TaggedError<NativeReviewDiffHighlighterInitializationError>()(
+class NativeReviewDiffHighlighterInitializationError extends Schema.TaggedError<NativeReviewDiffHighlighterInitializationError>()(
   "NativeReviewDiffHighlighterInitializationError",
   {
     requestedEngine: Schema.Literals(["native", "javascript"]),
@@ -42,7 +42,7 @@ export class NativeReviewDiffHighlighterInitializationError extends Schema.Tagge
   }
 }
 
-export interface NativeReviewDiffHighlighterHandle {
+interface NativeReviewDiffHighlighterHandle {
   readonly engine: NativeReviewDiffHighlightEngine;
   readonly tokenize: (
     code: string,
@@ -294,7 +294,7 @@ async function createJavascriptReviewDiffHighlighter(): Promise<NativeReviewDiff
   return createHighlighterHandle(highlighter, "javascript");
 }
 
-export async function getNativeReviewDiffHighlighter(
+async function getNativeReviewDiffHighlighter(
   engine: NativeReviewDiffHighlightEngine = "native",
 ): Promise<NativeReviewDiffHighlighterHandle> {
   if (engine === "javascript") {

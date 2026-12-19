@@ -43,7 +43,7 @@ export function threadListV2FailureDetail(
  * top instead of sinking back to its creation-order slot. Mirrors web's
  * sortThreadsForSidebar.
  */
-export function sortThreadsForListV2<
+function sortThreadsForListV2<
   T extends {
     readonly id: string;
     readonly createdAt: string;
@@ -68,7 +68,7 @@ export interface ThreadListV2Layout {
   readonly items: ThreadListV2Item[];
 }
 
-export interface ThreadListV2ThreadListItem {
+interface ThreadListV2ThreadListItem {
   readonly type: "v2-thread";
   readonly key: string;
   readonly item: ThreadListV2Item;
@@ -86,7 +86,7 @@ export interface ThreadListV2ThreadListItem {
   readonly hasQueuedMessages: boolean;
 }
 
-export interface ThreadListV2PendingListItem {
+interface ThreadListV2PendingListItem {
   readonly type: "v2-pending";
   readonly key: string;
   readonly pendingTask: PendingNewTask;

@@ -33,7 +33,7 @@ export interface AppUpdateClient {
  * The pieces of the app the update flow has to coordinate with before it may
  * tear down the JavaScript runtime. Injectable so the flow stays unit-testable.
  */
-export interface AppUpdateEnvironment {
+interface AppUpdateEnvironment {
   /** Asks the user to install the waiting update now; `false` keeps it deferred. */
   readonly confirmInstallNow: () => Promise<boolean>;
   /**
@@ -66,7 +66,7 @@ export interface AppUpdateEnvironment {
 }
 
 /** Tracks a downloaded update waiting for a safe moment to install. */
-export interface AppUpdateDeferral {
+interface AppUpdateDeferral {
   pendingInstall: boolean;
   /**
    * Claimed by whichever restart sequence (deferred backgrounding, foreground
@@ -76,7 +76,7 @@ export interface AppUpdateDeferral {
   installInProgress: boolean;
 }
 
-export function createAppUpdateDeferral(): AppUpdateDeferral {
+function createAppUpdateDeferral(): AppUpdateDeferral {
   return { pendingInstall: false, installInProgress: false };
 }
 
@@ -501,7 +501,7 @@ function defaultOnNextBackground(apply: () => void, includeCurrent: boolean): vo
  * install prompt appears. Long enough that most sessions background naturally
  * and install silently instead.
  */
-export const DEFERRED_INSTALL_PROMPT_AFTER_MS = 30 * 60 * 1000;
+const DEFERRED_INSTALL_PROMPT_AFTER_MS = 30 * 60 * 1000;
 
 /**
  * The window resets on every backgrounding because that is exactly when the
@@ -557,7 +557,7 @@ function isAppUpdateUnavailableError(error: unknown): boolean {
   return typeof code === "string" && UPDATE_CHECK_UNAVAILABLE_ERROR_CODES.has(code);
 }
 
-export function createAppUpdateLaunchCheck(
+function createAppUpdateLaunchCheck(
   client: AppUpdateClient = Updates,
 ): () => Promise<void> | undefined {
   let started = false;
@@ -576,9 +576,9 @@ export const checkForAppUpdateOnLaunch = createAppUpdateLaunchCheck();
  * published while it was in memory. Anything shorter reads as noise: brief
  * app switches should not trigger network checks or an install prompt.
  */
-export const FOREGROUND_APP_UPDATE_RECHECK_AFTER_MS = 15 * 60 * 1000;
+const FOREGROUND_APP_UPDATE_RECHECK_AFTER_MS = 15 * 60 * 1000;
 
-export function shouldRecheckAppUpdateOnForeground(
+function shouldRecheckAppUpdateOnForeground(
   backgroundedAtMs: number | null,
   activeAtMs: number,
   pendingInstall: boolean,
@@ -590,7 +590,7 @@ export function shouldRecheckAppUpdateOnForeground(
   );
 }
 
-export function createAppUpdateForegroundRecheck(
+function createAppUpdateForegroundRecheck(
   client: AppUpdateClient = Updates,
   deferral: AppUpdateDeferral = appUpdateDeferral,
 ): () => void {

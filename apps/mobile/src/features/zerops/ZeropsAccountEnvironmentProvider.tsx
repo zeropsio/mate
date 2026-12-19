@@ -42,7 +42,7 @@ export interface MobileZeropsDataAccount {
   readonly userId: string;
 }
 
-export interface ZeropsDataBinding {
+interface ZeropsDataBinding {
   readonly account: AccountScope;
   readonly registry: AtomRegistry.AtomRegistry;
   /**

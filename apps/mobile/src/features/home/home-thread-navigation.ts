@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 type ThreadSelection = Pick<EnvironmentThreadShell, "environmentId" | "id">;
 
-export function createHomeThreadNavigationAction(input: {
+function createHomeThreadNavigationAction(input: {
   readonly state: Pick<NavigationState, "index" | "routes">;
   readonly dismissingRouteKey: string | null;
   readonly thread: ThreadSelection;

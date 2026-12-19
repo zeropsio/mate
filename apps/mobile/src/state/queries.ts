@@ -25,7 +25,7 @@ const VCS_REF_LIST_LIMIT = 100;
 const EMPTY_REFS: ReadonlyArray<VcsRef> = [];
 const INITIAL_BRANCH_CURSORS = [undefined] as const;
 
-export interface ThreadDetailView {
+interface ThreadDetailView {
   readonly data: OrchestrationThread | null;
   readonly error: string | null;
   readonly isPending: boolean;
@@ -64,26 +64,6 @@ export function useThreadDetail(
     isPending: state.status === "synchronizing",
     isDeleted: state.status === "deleted",
   };
-}
-
-export function useBranches(input: {
-  readonly environmentId: EnvironmentId | null;
-  readonly cwd: string | null;
-  readonly query?: string | null;
-}) {
-  const query = input.query?.trim() ?? "";
-  return useEnvironmentQuery(
-    input.environmentId !== null && input.cwd !== null
-      ? vcsEnvironment.listRefs({
-          environmentId: input.environmentId,
-          input: {
-            cwd: input.cwd,
-            ...(query.length > 0 ? { query } : {}),
-            limit: VCS_REF_LIST_LIMIT,
-          },
-        })
-      : null,
-  );
 }
 
 export function usePaginatedBranches(target: VcsRefTarget) {

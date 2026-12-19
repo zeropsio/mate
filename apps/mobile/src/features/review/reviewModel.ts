@@ -19,7 +19,7 @@ export interface ReviewSectionItem {
   readonly isLoading: boolean;
 }
 
-export interface ReviewRenderableHunkRow {
+interface ReviewRenderableHunkRow {
   readonly kind: "hunk";
   readonly id: string;
   readonly header: string;
@@ -41,7 +41,7 @@ export interface ReviewRenderableLineRow {
   } | null;
 }
 
-export type ReviewRenderableRow = ReviewRenderableHunkRow | ReviewRenderableLineRow;
+type ReviewRenderableRow = ReviewRenderableHunkRow | ReviewRenderableLineRow;
 
 export interface ReviewRenderableFile {
   readonly id: string;

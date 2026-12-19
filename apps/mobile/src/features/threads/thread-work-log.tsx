@@ -164,7 +164,7 @@ function ShimmerWorkContent(props: {
   );
 }
 
-export function ShimmeringWorkContent(props: {
+function ShimmeringWorkContent(props: {
   /** Secondary line: no icon slot, caption size. */
   readonly compact?: boolean;
   readonly icon: WorkContentIcon;

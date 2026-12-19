@@ -10,7 +10,7 @@ import {
 
 const SOURCE_HIGHLIGHT_IDLE_TTL_MS = 5 * 60_000;
 
-export interface SourceHighlightInput {
+interface SourceHighlightInput {
   readonly path: string;
   readonly contents: string;
   readonly theme: ReviewDiffTheme;

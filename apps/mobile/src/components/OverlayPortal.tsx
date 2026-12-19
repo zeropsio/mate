@@ -1,5 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { type ReactNode, useEffect, useRef } from "react";
 
 // Minimal in-tree portal for Android overlays. AndroidAnchoredMenu projects
 // its dropdown here instead of into an RN Modal: a Modal is a separate native
@@ -41,29 +40,4 @@ export function OverlayPortal(props: { readonly children: ReactNode }) {
   );
 
   return null;
-}
-
-/** Mounted once at the app root, above the navigation container. */
-export function OverlayPortalHost() {
-  const [current, setCurrent] = useState<Entries>(() => new Map());
-
-  useEffect(() => {
-    listeners.add(setCurrent);
-    return () => {
-      listeners.delete(setCurrent);
-    };
-  }, []);
-
-  if (current.size === 0) {
-    return null;
-  }
-  return (
-    <View pointerEvents="box-none" className="absolute inset-0">
-      {[...current.entries()].map(([key, node]) => (
-        <View key={key} pointerEvents="box-none" className="absolute inset-0">
-          {node}
-        </View>
-      ))}
-    </View>
-  );
 }

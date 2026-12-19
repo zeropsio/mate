@@ -4,7 +4,7 @@ import { useReducedMotion, useSharedValue } from "react-native-reanimated";
 const DEFAULT_DURATION = 1_100;
 const DEFAULT_FRAME_COUNT = 3;
 
-export function dutyCyclePresentation(props: {
+function dutyCyclePresentation(props: {
   readonly active: boolean;
   readonly reducedMotion: boolean;
   readonly duration: number;
@@ -29,7 +29,7 @@ export function dutyCyclePresentation(props: {
   } as const;
 }
 
-export function startDutyCycleFrameDriver(
+function startDutyCycleFrameDriver(
   options: {
     readonly duration: number;
     readonly frameCount: number;

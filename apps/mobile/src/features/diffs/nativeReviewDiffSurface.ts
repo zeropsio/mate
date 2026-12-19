@@ -46,7 +46,7 @@ export interface NativeReviewDiffRow {
   readonly commentSectionTitle?: string;
 }
 
-export interface NativeReviewDiffWordDiffRange {
+interface NativeReviewDiffWordDiffRange {
   readonly start: number;
   readonly end: number;
 }
@@ -169,7 +169,7 @@ let nativeReviewDiffViewResolutionFailed = false;
 
 type NativeReviewDiffPayloadMethod = "setRowsJson" | "setTokensJson" | "setTokensPatchJson";
 
-export function isPendingNativeViewRegistration(error: unknown): boolean {
+function isPendingNativeViewRegistration(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return (
     error.message.includes(`Unable to find the '${NATIVE_REVIEW_DIFF_MODULE_NAME}' view`) ||

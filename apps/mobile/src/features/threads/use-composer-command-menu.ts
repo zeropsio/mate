@@ -32,7 +32,7 @@ function composerSelectionAtEnd(draftMessage: string): ComposerEditorSelection {
   return { start: draftMessage.length, end: draftMessage.length };
 }
 
-export function buildComposerSlashCommandItems(input: {
+function buildComposerSlashCommandItems(input: {
   readonly query: string;
   readonly atMessageStart: boolean;
   readonly hasThread: boolean;
@@ -104,7 +104,7 @@ export function buildComposerSlashCommandItems(input: {
   return items;
 }
 
-export function resolveComposerCommandSelection(input: {
+function resolveComposerCommandSelection(input: {
   readonly draftMessage: string;
   readonly trigger: Pick<ComposerTrigger, "rangeStart" | "rangeEnd">;
   readonly item: ComposerCommandItem;
