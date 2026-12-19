@@ -54,6 +54,7 @@ import {
   bareStatus,
   platformLabel,
   platformTone,
+  poolAsleep,
   serviceStatusIn,
   type BareServiceWord,
   type ServiceStatus,
@@ -366,8 +367,6 @@ function textSub(text: string | null): ResultSub | null {
 
 const NOT_RUNNING_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "READY_TO_DEPLOY"]);
 const GONE_STATUSES: ReadonlySet<BareServiceWord> = new Set(["DELETED", "DELETING"]);
-/** A pool stopped or on its way there: asleep until a press or a turn wakes it (§2.8f). */
-const ASLEEP_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "STOPPING"]);
 
 /** Later than `than`, both read as times; false where either is unknown. */
 function after(at: string | null, than: string): boolean {
@@ -444,7 +443,7 @@ function serviceRow(
     url: service.url ?? pages[0]?.url ?? null,
   };
   // A dev pool asleep was put to sleep, unused for an hour: asleep, with nothing to fix or open.
-  if (now?.pool === true && status !== null && serviceStatusIn(status, ASLEEP_STATUSES)) {
+  if (now !== undefined && status !== null && poolAsleep(status, now.pool)) {
     return {
       ...base,
       group: "running",

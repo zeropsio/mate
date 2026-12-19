@@ -245,6 +245,18 @@ export function serviceStatusIn(
   return typeof bare === "string" && words.has(bare);
 }
 
+/** A pool stopped or on its way there: asleep until a press or a turn wakes it (zcp `docs/spec-mate.md` §2.8f). */
+const POOL_ASLEEP: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "STOPPING"]);
+
+/**
+ * Whether a service is a dev pool asleep: a pool unused for an hour is put to sleep and woken by a
+ * press or a turn, so stopped it is asleep, never broken. Every reader that words a stopped service
+ * (a run's report, a Mate's chip) asks here.
+ */
+export function poolAsleep(status: ServiceStatus, pool: boolean): boolean {
+  return pool && serviceStatusIn(status, POOL_ASLEEP);
+}
+
 /** Whether two reads say the same word: an unknown word equals the same unknown word. */
 export function sameStatus(
   left: PlatformStatusOfAnyKind | null,
