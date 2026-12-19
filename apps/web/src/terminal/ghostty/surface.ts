@@ -1232,18 +1232,32 @@ export class GhosttyTerminalSurface {
         // Keep native paste available if the read is denied. The token drops
         // a late read; the gesture drops a native duplicate when the read wins.
         const token = ++this.pasteShortcutToken;
-        void clipboard.readText().then(
-          (text) => {
-            if (this.disposed || this.pasteShortcutToken !== token) return;
-            this.pasteShortcutToken += 1;
-            if (text.length === 0) return;
-            if (this.pasteShortcutGesture === gesture) gesture.readText = text;
-            this.options.onData(this.core.encodePaste(text));
-          },
-          () => {
-            // Clipboard read denied; the native paste event remains the path.
-          },
-        );
+        void (async () => {
+          // Firefox and Safari know no clipboard-read permission and show a Paste prompt on every
+          // read, even when the native paste event follows; only a browser that answers the
+          // query reads ahead of that event.
+          try {
+            const permission = await navigator.permissions.query({
+              name: "clipboard-read" as PermissionName,
+            });
+            if (permission.state === "denied") return;
+          } catch {
+            return;
+          }
+          if (this.disposed || this.pasteShortcutToken !== token) return;
+          void clipboard.readText().then(
+            (text) => {
+              if (this.disposed || this.pasteShortcutToken !== token) return;
+              this.pasteShortcutToken += 1;
+              if (text.length === 0) return;
+              if (this.pasteShortcutGesture === gesture) gesture.readText = text;
+              this.options.onData(this.core.encodePaste(text));
+            },
+            () => {
+              // Clipboard read denied; the native paste event remains the path.
+            },
+          );
+        })();
       }
       return;
     }
