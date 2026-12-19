@@ -706,15 +706,16 @@ export function mateBar(input: MateBarInput): MateBar {
 
 /** A group of the Mate's tasks, by the step it stands at or what waits on the reader. */
 export interface MateTaskGroup {
-  readonly id: "accept" | "merge" | "you" | "with";
+  readonly id: "accept" | "merge" | "you" | "onWay" | "with";
   readonly rows: ReadonlyArray<MateBarRow>;
 }
 
 /**
- * The Mate's work as its tasks panel lists it: its Drafts to accept, then what is accepted on its
- * way to main (those the reader merges first, then those whose checks run or that wait on someone
- * else), then whatever else waits on the reader (a failed check, a question, Update Preview, a
- * lost connection), then what is with the Mate and its crew, nothing asked of the reader: a
+ * The Mate's work as its tasks panel lists it: its Drafts to accept, then the accepted ones the
+ * reader merges, then whatever else waits on the reader (a failed check, a question, Update
+ * Preview, a lost connection), then the accepted ones on their way to main that wait on no one
+ * reading (their checks run, or the code they build on merges first), then what is with the Mate
+ * and its crew, nothing asked of the reader: a
  * crew's run, a builder's piece, a task with no Draft yet, a Draft it has not handed over (its row
  * says whether it is at work or waits for it). A group with no row is left out.
  */
@@ -724,9 +725,11 @@ export function mateTaskGroups(
   const rows = [...(bar.inProgress ?? []), ...(bar.inReview ?? [])];
   const groupOf = (row: MateBarRow): MateTaskGroup["id"] =>
     !row.waits
-      ? row.stop === 2
-        ? "merge"
-        : "with"
+      ? row.failed === true
+        ? "you"
+        : row.stop === 2
+          ? "onWay"
+          : "with"
       : row.held === true || row.failed === true || row.act === undefined
         ? "you"
         : row.act.press === "accept" || row.act.press === "accept-merge"
@@ -734,7 +737,7 @@ export function mateTaskGroups(
           : row.act.press === "merge"
             ? "merge"
             : "you";
-  return (["accept", "merge", "you", "with"] as const)
+  return (["accept", "merge", "you", "onWay", "with"] as const)
     .map((id) => {
       const its = rows.filter((row) => groupOf(row) === id);
       return { id, rows: [...its.filter((row) => row.waits), ...its.filter((row) => !row.waits)] };
@@ -775,6 +778,8 @@ export const MATE_BAR_WORDS = {
     accept: "Drafts to accept",
     merge: "Ready to merge",
     you: "Waiting for you",
+    /** Accepted, waiting on no one reading: its checks run, or the code it builds on merges first. */
+    onWay: "On the way",
   },
   /** The group of what is with the Mate and its crew, nothing asked of the reader. */
   withMate: (mateName: string) => `With ${mateName}`,

@@ -38,7 +38,7 @@ it("AB-TASKSSTATE: The tasks panel says it reads while a read its list needs has
   expect(tasksPanelView(bar([row("piece:1")])).state).toBe("rows");
 });
 
-// witness: apps/web/src/components/chat/appBar/tasksPanel.logic.ts | rowsOf("merge").filter((row) => row.waits && row.act !== undefined).length → rowsOf("merge").length
+// witness: packages/client-runtime/src/zerops/mateBar.ts | ? "onWay" → ? "merge"
 it("AB-TASKSCOUNT: The tasks' drawing counts at the Mate only what it or its crew is known at work on, at Drafts the Drafts the reader accepts and at PRs only those the reader merges; a Draft its Mate has not handed over, or an accepted one whose checks run or that waits on someone else, stands listed and uncounted; breaks: an idle Mate's Draft counts as at work, or a PR waiting on GitHub counts as one to merge", () => {
   const view = tasksPanelView(
     bar(
@@ -58,7 +58,8 @@ it("AB-TASKSCOUNT: The tasks' drawing counts at the Mate only what it or its cre
   expect([view.atWork, view.drafts, view.ready, view.open]).toEqual([2, 1, 1, 6]);
   expect(view.groups.map((group) => [group.id, group.rows.map((each) => each.key)])).toEqual([
     ["accept", ["c:1"]],
-    ["merge", ["c:3", "c:5"]],
+    ["merge", ["c:3"]],
+    ["onWay", ["c:5"]],
     ["with", ["c:2", "c:4", "crew:run"]],
   ]);
 });

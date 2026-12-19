@@ -201,8 +201,10 @@ function GroupName({
 }) {
   return (
     <Text className="flex items-center gap-1.5 px-2" render={<h3 />} variant="heading">
-      {id === "merge" ? `${groupNameOf(id, mateName)} to` : groupNameOf(id, mateName)}
-      {id === "merge" ? (
+      {id === "merge" || id === "onWay"
+        ? `${groupNameOf(id, mateName)} to`
+        : groupNameOf(id, mateName)}
+      {id === "merge" || id === "onWay" ? (
         <>
           <span className="inline-flex items-center gap-1">
             <GitBranchIcon aria-hidden="true" className="size-3.5" />

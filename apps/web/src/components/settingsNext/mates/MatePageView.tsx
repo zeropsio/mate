@@ -24,6 +24,7 @@ import type { MateOperationWord } from "~/components/zerops/mateActions/mateMenu
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
+import { scrollToSettingsTarget } from "~/components/settings/settingsLayout";
 
 import { PlaceServiceList } from "../places/PlaceServiceList";
 import type { BandServiceRow } from "../places/places.logic";
@@ -131,6 +132,13 @@ export interface MatePageViewProps {
  * and ⋯, why it cannot work with its fix or who may fix it, its main preview, Agents, How it works
  * and Where it runs. Pure, so the design flow draws it with fixtures.
  */
+/** The Mate's bar opens its settings at Where it runs (`#where-it-runs`): the page lands there. */
+function landOnWhereItRuns(section: HTMLElement | null): void {
+  if (section !== null && window.location.hash === `#${MATE_WHERE_IT_RUNS}`) {
+    scrollToSettingsTarget(MATE_WHERE_IT_RUNS);
+  }
+}
+
 export function MatePageView(props: MatePageViewProps) {
   const { state, fix, whereItRuns } = props;
   const whose = [props.whose, props.readsConversation ? "you can read its conversation" : undefined]
@@ -210,7 +218,12 @@ export function MatePageView(props: MatePageViewProps) {
 
       {props.howItWorks}
 
-      <Section className="scroll-mt-4" id={MATE_WHERE_IT_RUNS} title="Where it runs">
+      <Section
+        className="scroll-mt-4"
+        id={MATE_WHERE_IT_RUNS}
+        ref={landOnWhereItRuns}
+        title="Where it runs"
+      >
         {whereItRuns.services === undefined ? null : (
           <Card size="rows">
             <PlaceServiceList
