@@ -524,3 +524,80 @@ it.effect(
       ).toEqual([{ instanceId: codexLogin, signIn: "signed-in" }]);
     }),
 );
+
+/**
+ * The service over a login whose sign-in redirects to its agent's own listener, which turns every
+ * landing away; asked why, the agent says `reason`. Answers the refusal a pasted landing hears.
+ */
+const listenerRefusal = (reason: string | undefined) =>
+  Effect.gen(function* () {
+    const login = ProviderInstanceId.make("opencode");
+    const authorize = new URL("https://figma.example/oauth/authorize");
+    authorize.searchParams.set("redirect_uri", "http://127.0.0.1:40125/callback");
+    authorize.searchParams.set("state", "s1");
+    const live = yield* McpLive.pipe(
+      Effect.provide(
+        Layer.mock(McpLive)({
+          signIn: () =>
+            Effect.succeed({
+              instanceId: login,
+              started: {
+                kind: "open" as const,
+                url: authorize.href,
+                listener: new URL("http://127.0.0.1:40125/callback"),
+                finish: () => Effect.void,
+                refused: Effect.succeed(reason),
+                live: Effect.succeed(true),
+                refresh: Effect.void,
+                settled: Effect.void,
+              },
+            }),
+        }),
+      ),
+    );
+    const mcp = yield* McpServers.make({
+      files: {
+        read: () => Effect.succeed(undefined),
+        write: () => Effect.die("nothing is written here"),
+        locked: (_paths, effect) => effect,
+      },
+      live,
+      signInPage: page,
+      relay: () => Effect.fail("the agent's sign-in listener answered 400"),
+      newId: Effect.succeed("flow-1"),
+      paths: Effect.succeed({
+        cwd: "/work",
+        claudeConfigs: ["/home/.claude.json"],
+        codexConfigs: [codexConfig],
+        grokConfig: "/home/.grok/config.toml",
+        antigravityConfig: "/home/.gemini/config/mcp_config.json",
+        openCodeConfig: "/home/.config/opencode/opencode.json",
+      }),
+    }).pipe(
+      Effect.provide(
+        Layer.succeed(MateEngine, { ...inertMateEngine, generation: () => Effect.succeed(1) }),
+      ),
+    );
+    const started = yield* mcp.signIn({ name, instanceId: login });
+    if (started.kind !== "open") return yield* Effect.die("the sign-in didn't open");
+    const landed = new URL("http://127.0.0.1:40125/callback?code=c1&state=s1");
+    const refused = yield* Effect.flip(
+      mcp.finishSignIn({ name, flow: started.flow, landed: landed.href }),
+    );
+    return refused.detail;
+  });
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | (flow.start.refused ?? Effect.undefined).pipe( → Effect.undefined.pipe(
+it.effect(
+  "RH-LISTENERREFUSED: A landing the agent's own sign-in listener turns away ends the sign-in with the agent's reason where it says one, and with the listener's answer where it doesn't; breaks: an OpenCode sign-in whose code the provider refused tells the person only that a listener answered 400",
+  () =>
+    Effect.gen(function* () {
+      expect([
+        yield* listenerRefusal("Invalid authorization code format"),
+        yield* listenerRefusal(undefined),
+      ]).toEqual([
+        "figma didn't sign in: Invalid authorization code format.",
+        "figma didn't sign in: the agent's sign-in listener answered 400.",
+      ]);
+    }),
+);

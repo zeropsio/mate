@@ -12,9 +12,11 @@ import {
   loopbackRedirect,
   makeCodexMcpReadiness,
   mcpSessionId,
+  openCodeMcpControl,
   signingLogin,
   type ClaudeMcpQuery,
   type CodexMcpRuntime,
+  type OpenCodeMcpClient,
   type ProviderAdapterMcp,
 } from "./mcpLive.ts";
 
@@ -168,6 +170,169 @@ it.effect(
       });
       yield* signInAndRefresh(control, mine.threadId);
       expect(running.map((each) => each.seen.reconnects)).toEqual([0, 1, 0]);
+    }),
+);
+
+/**
+ * A running OpenCode conversation on `server`, reporting the server in `status` (OpenCode's own
+ * word), its sign-in's attempt as `attempt`, and counting its connects and dropped sign-ins. As the
+ * adapter does, it hands out a new client each time its session is read. A read that waits on a
+ * change notes whether its first answer ends the wait: nothing changes after, so else it fails.
+ */
+const openCodeSession = (
+  threadId: string,
+  profiled: boolean,
+  status: string,
+  server: string = threadId,
+  attempt: unknown = { status: "complete" },
+) => {
+  const seen = { connects: 0, removed: 0, waits: [] as boolean[] };
+  const client = (): OpenCodeMcpClient => ({
+    status: async () => [{ name: "figma", status: { status } }],
+    connect: async () => {
+      seen.connects += 1;
+    },
+    disconnect: async () => undefined,
+    add: async () => undefined,
+    startAuth: async () => ({
+      integrationID: "mcp_figma",
+      attemptID: "con_1",
+      url: signIn("http://127.0.0.1:40125/callback"),
+    }),
+    authStatus: async () => attempt,
+    removeAuth: async () => {
+      seen.removed += 1;
+    },
+    whenRead: async (read, done) => {
+      const answer = await read();
+      seen.waits.push(done(answer));
+      if (!done(answer)) throw new Error("nothing more changes");
+      return answer;
+    },
+  });
+  return {
+    threadId: ThreadId.make(threadId),
+    get session() {
+      return { id: threadId, runtime: client(), profiled, shareKey: server };
+    },
+    seen,
+  };
+};
+
+const openCodeControl = (running: ReadonlyArray<ReturnType<typeof openCodeSession>>) =>
+  openCodeMcpControl({
+    get: (threadId) => running.find((each) => each.threadId === threadId)?.session,
+    all: () => running.map((each) => each.session),
+  });
+
+// witness: apps/server/src/spi/mcpControl.ts | openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ASKING), → openCodeRefreshOthers(unprofiled(sessions.all()), name, ASKING),
+it.effect(
+  "SP-OPENCODEREFRESH: A sign-in finished on one OpenCode server connects the server again on every other server of that login that still asks for one, a crewmate's included, and leaves one turned off alone; breaks: the crew's OpenCode keeps asking to sign in after the person did",
+  () =>
+    Effect.gen(function* () {
+      const mine = openCodeSession("mine", false, "needs_auth");
+      const crew = openCodeSession("crew-1", true, "needs_auth");
+      const off = openCodeSession("off", false, "disabled");
+      const running = [mine, crew, off];
+      yield* signInAndRefresh(openCodeControl(running), mine.threadId);
+      expect(running.map((each) => each.seen.connects)).toEqual([0, 1, 0]);
+    }),
+);
+
+// witness: apps/server/src/spi/mcpControl.ts | Effect.sync(() => sessions().some((session) => session.id === signing.id)); → Effect.sync(() => sessions().some((session) => session.runtime === signing.runtime));
+it.effect(
+  "SP-OPENCODEJOIN: An OpenCode sign-in counts as running while its conversation runs, though each read of the conversation hands out a new client, and stops once the conversation ends; breaks: every second press on OpenCode starts a sign-in anew and the first page's landing is refused",
+  () =>
+    Effect.gen(function* () {
+      const mine = openCodeSession("mine", false, "needs_auth");
+      const running = [mine];
+      const started = yield* openCodeControl(running).signIn!(mine.threadId, "figma", undefined);
+      if (started.kind !== "open") return yield* Effect.die("the sign-in didn't open");
+      const whileRunning = yield* started.live;
+      running.pop();
+      expect([whileRunning, yield* started.live]).toEqual([true, false]);
+    }),
+);
+
+// witness: apps/server/src/spi/mcpControl.ts | everyConnection(sessions.filter((session) => connectionOf(session) !== connectionOf(signing))); → everyConnection(sessions.filter((session) => session.id !== signing.id));
+it.effect(
+  "SP-OPENCODESERVER: A sign-in on one OpenCode server leaves the other conversations on that server alone, since they share its connection, and connects the server again on another server; breaks: the server that just signed in is disconnected and connected again",
+  () =>
+    Effect.gen(function* () {
+      const mine = openCodeSession("mine", false, "needs_auth", "server-1");
+      const beside = openCodeSession("beside", false, "needs_auth", "server-1");
+      const elsewhere = openCodeSession("elsewhere", false, "needs_auth", "server-2");
+      const running = [mine, beside, elsewhere];
+      yield* signInAndRefresh(openCodeControl(running), mine.threadId);
+      expect(running.map((each) => each.seen.connects)).toEqual([0, 0, 1]);
+    }),
+);
+
+// witness: apps/server/src/spi/mcpControl.ts | if (status !== "failed") return { state: "pending" }; → if (status !== "expired") return { state: "pending" };
+it.effect(
+  "SP-OPENCODEFINISH: An OpenCode sign-in finishes once its attempt stored the token, and fails with OpenCode's own reason when it refused the code or expired; breaks: a refused code reads as signed in, or a stored one as failed",
+  () =>
+    Effect.gen(function* () {
+      const finished = (attempt: unknown) =>
+        Effect.gen(function* () {
+          const mine = openCodeSession("mine", false, "needs_auth", "mine", attempt);
+          const started = yield* openCodeControl([mine]).signIn!(mine.threadId, "figma", undefined);
+          if (started.kind !== "open") return yield* Effect.die("the sign-in didn't open");
+          return yield* started.finish(landedAt).pipe(
+            Effect.as("signed in"),
+            Effect.catch((refused) => Effect.succeed(refused.detail)),
+          );
+        });
+      expect([
+        yield* finished({ status: "complete" }),
+        yield* finished({ status: "failed", message: "Invalid authorization code format." }),
+        yield* finished({ status: "expired" }),
+      ]).toEqual(["signed in", "Invalid authorization code format", "the sign-in expired"]);
+    }),
+);
+
+// witness: apps/server/src/spi/mcpControl.ts | return status !== "needs_auth" && status !== "pending"; → return status !== "needs_auth";
+it.effect(
+  "SP-OPENCODESETTLED: An OpenCode server came back from a sign-in only once the server neither asks for one nor still connects; one connected, failed on something else or turned off came back; breaks: the list after a sign-in is read while OpenCode still reconnects, and the card offers Sign in again",
+  () =>
+    Effect.gen(function* () {
+      const rows: ReadonlyArray<readonly [string, boolean]> = [
+        ["needs_auth", false],
+        ["pending", false],
+        ["connected", true],
+        ["failed", true],
+        ["disabled", true],
+      ];
+      const cameBack = (status: string) =>
+        Effect.gen(function* () {
+          const mine = openCodeSession("mine", false, status);
+          const started = yield* openCodeControl([mine]).signIn!(mine.threadId, "figma", undefined);
+          if (started.kind !== "open") return yield* Effect.die("the sign-in didn't open");
+          yield* started.settled;
+          return [status, mine.seen.waits[0] ?? null] as const;
+        });
+      expect(yield* Effect.forEach(rows, ([status]) => cameBack(status))).toEqual(rows);
+    }),
+);
+
+// witness: apps/server/src/spi/mcpControl.ts | openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ["connected"]), → openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ASKING),
+it.effect(
+  "SP-OPENCODESIGNOUT: A sign-out through one OpenCode server drops the login's sign-in once and connects the server again on every other server where it is connected, so none keeps using it; breaks: a crewmate's OpenCode goes on working as the person after they signed out",
+  () =>
+    Effect.gen(function* () {
+      const mine = openCodeSession("mine", false, "connected");
+      const crew = openCodeSession("crew-1", true, "connected");
+      const asking = openCodeSession("asking", false, "needs_auth");
+      const running = [mine, crew, asking];
+      const refresh = yield* openCodeControl(running).signOut!(mine.threadId, "figma");
+      yield* refresh;
+      expect([
+        running.map((each) => each.seen.removed),
+        running.map((each) => each.seen.connects),
+      ]).toEqual([
+        [1, 0, 0],
+        [0, 1, 0],
+      ]);
     }),
 );
 

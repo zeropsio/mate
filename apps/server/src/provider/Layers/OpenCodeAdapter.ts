@@ -461,18 +461,78 @@ function openCodeMcpAddConfig(entry: Readonly<Record<string, unknown>>): McpAddC
   } as unknown as McpAddConfig;
 }
 
+/** What OpenCode announces that a sign-in's reads wait on: its integrations, credentials and servers. */
+const OPENCODE_SIGN_IN_CHANGES = [
+  "integration.updated",
+  "credential.updated",
+  "credential.switched",
+  "mcp.status.changed",
+] as const;
+
 /** The MCP calls of a session's OpenCode server, in its directory, for the MCP tab. */
-const openCodeMcpClient = (client: OpenCodeClient, directory: string): OpenCodeMcpClient => ({
-  status: () => client.mcp.list(openCodeLocation(directory)).then((result) => result.data),
-  connect: (name) => client.mcp.connect({ server: name, ...openCodeLocation(directory) }),
-  disconnect: (name) => client.mcp.disconnect({ server: name, ...openCodeLocation(directory) }),
-  add: (name, config) =>
-    client.mcp.add({
-      server: name,
-      ...openCodeLocation(directory),
-      config: openCodeMcpAddConfig(config),
-    }),
-});
+const openCodeMcpClient = (client: OpenCodeClient, directory: string): OpenCodeMcpClient => {
+  const location = openCodeLocation(directory);
+  const integrationOf = async (name: string) =>
+    (await client.mcp.list(location)).data.find((server) => server.name === name)?.integrationID;
+  return {
+    status: () => client.mcp.list(location).then((result) => result.data),
+    connect: (name) => client.mcp.connect({ server: name, ...location }),
+    disconnect: (name) => client.mcp.disconnect({ server: name, ...location }),
+    add: (name, config) =>
+      client.mcp.add({ server: name, ...location, config: openCodeMcpAddConfig(config) }),
+    startAuth: async (name) => {
+      const integrationID = await integrationOf(name);
+      if (integrationID === undefined) return undefined;
+      const { data } = await client.integration.get({ integrationID, ...location });
+      const method = data.methods.find((each) => each.type === "oauth");
+      if (method?.type !== "oauth") return undefined;
+      const { data: attempt } = await client.integration.oauth.connect({
+        integrationID,
+        methodID: method.id,
+        ...location,
+      });
+      return { integrationID, attemptID: attempt.attemptID, url: attempt.url };
+    },
+    authStatus: (signIn) =>
+      client.integration.oauth
+        .status({ integrationID: signIn.integrationID, attemptID: signIn.attemptID, ...location })
+        .then((result) => result.data),
+    removeAuth: async (name) => {
+      const integrationID = await integrationOf(name);
+      if (integrationID === undefined) return;
+      const { data } = await client.integration.get({ integrationID, ...location });
+      // A credential lent by another integration (`experimental.identity`) is that one's to drop.
+      for (const connection of data.connections) {
+        if (connection.type === "credential" && connection.experimental?.identity === undefined) {
+          await client.credential.remove({ credentialID: connection.id });
+        }
+      }
+    },
+    whenRead: async (read, done, signal) => {
+      // Its own, so the subscription ends with the read whichever way the read ends.
+      const subscription = new AbortController();
+      const stop = () => subscription.abort();
+      signal.addEventListener("abort", stop, { once: true });
+      try {
+        const changes = client.event.subscribe({
+          types: OPENCODE_SIGN_IN_CHANGES,
+          signal: subscription.signal,
+        });
+        const events = changes[Symbol.asyncIterator]();
+        // Its first event says the stream is open: a change from here on is heard.
+        await events.next();
+        for (;;) {
+          const answer = await read();
+          if (done(answer)) return answer;
+          if ((await events.next()).done === true) throw new Error("OpenCode's events ended.");
+        }
+      } finally {
+        signal.removeEventListener("abort", stop);
+        subscription.abort();
+      }
+    },
+  };
+};
 
 const ensureSessionContext = Effect.fn("ensureSessionContext")(function* (
   sessions: ReadonlyMap<ThreadId, OpenCodeSessionContext>,

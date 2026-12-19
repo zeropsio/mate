@@ -885,9 +885,16 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       const listener = flow.start.listener;
       if (listener !== undefined) {
         if (options.relay === undefined) return yield* refuse("this Mate can't reach the agent.");
+        // A listener that turned the landing away leaves the agent's own reason, where it says one.
         yield* options
           .relay(relayedLanding(listener, landed))
-          .pipe(Effect.mapError((detail) => refuse(`${detail}.`)));
+          .pipe(
+            Effect.catch((detail) =>
+              (flow.start.refused ?? Effect.undefined).pipe(
+                Effect.flatMap((reason) => Effect.fail(refuse(`${reason ?? detail}.`))),
+              ),
+            ),
+          );
       }
       yield* flow.start.finish(landed).pipe(
         Effect.timeoutOrElse({

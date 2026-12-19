@@ -9,14 +9,14 @@
  *   since it started (the next one reads them from its config).
  * - Codex: the app-server's `mcpServerStatus/list` for the thread and
  *   `config/mcpServer/reload`, which re-reads `config.toml`.
- * - OpenCode: its server's `/mcp` status, `connect`, `disconnect`, and `add`
- *   for a server added while it runs.
+ * - OpenCode: its server's `mcp.list`, `connect`, `disconnect`, and `add`
+ *   for a server added while it runs; a sign-in is its integration's OAuth.
  * - The ACP agents (Grok Build, Antigravity) carry no hook: `configured`.
  *
  * Signing in to a remote server is each agent's own OAuth flow, started here
  * and finished with the address the person's browser landed on: Claude Code's
  * `mcp_authenticate` takes the Mate's public sign-in page as its redirect;
- * Codex (`mcpServer/oauth/login`) and OpenCode (`/mcp/{name}/auth`) redirect
+ * Codex (`mcpServer/oauth/login`) and OpenCode (`integration.oauth.connect`) redirect
  * to their own listener inside the container, which the landing is relayed to.
  * Each hook is one provider instance's (one login's): its token store is that
  * login's own. A sign-in runs through one running session of the instance,
@@ -80,6 +80,12 @@ export interface McpSignInStart {
   readonly url: string;
   readonly listener?: URL;
   readonly finish: (landed: URL) => Effect.Effect<void, ProviderMcpError>;
+  /**
+   * Why the agent refused a landing its `listener` turned away, as the agent tells it, on the
+   * hook's own bound; read only then, `undefined` where it can't say. Absent: the listener's
+   * answer is all there is.
+   */
+  readonly refused?: Effect.Effect<string | undefined>;
   /** Whether the session it runs through still runs: a second press joins it only then. */
   readonly live: Effect.Effect<boolean>;
   /** Refreshes the instance's other running sessions, once `finish` stored the token. */
@@ -975,17 +981,70 @@ export function openCodeMcpLiveServers(servers: unknown): McpLiveServer[] {
   });
 }
 
-/**
- * The calls of a running OpenCode server the hook uses, in the session's directory (results
- * unwrapped). OpenCode 2 signs in to a server through its integrations, which Mate does not
- * drive: the hook has no sign-in.
- */
+/** An OAuth sign-in an OpenCode server started for one of its servers: its integration's attempt. */
+export interface OpenCodeSignIn {
+  readonly integrationID: string;
+  readonly attemptID: string;
+  /** The authorization URL; it redirects to the OpenCode server's own listener. */
+  readonly url: string;
+}
+
+/** The calls of a running OpenCode server the hook uses, in the session's directory (results unwrapped). */
 export interface OpenCodeMcpClient {
+  /** `mcp.list`'s servers. */
   readonly status: () => Promise<unknown>;
   readonly connect: (name: string) => Promise<unknown>;
   readonly disconnect: (name: string) => Promise<unknown>;
   readonly add: (name: string, config: Readonly<Record<string, unknown>>) => Promise<unknown>;
+  /**
+   * `integration.oauth.connect` for the server's integration, by its OAuth method; `undefined`
+   * where the server signs in no such way.
+   */
+  readonly startAuth: (name: string) => Promise<OpenCodeSignIn | undefined>;
+  /** `integration.oauth.status`: the attempt as it stands. */
+  readonly authStatus: (signIn: OpenCodeSignIn) => Promise<unknown>;
+  /** Removes the server's integration's own credentials: every OpenCode server of the login shares them. */
+  readonly removeAuth: (name: string) => Promise<unknown>;
+  /**
+   * `read`'s answer once `done` takes it: read at once and again on each change of the server's
+   * integrations, credentials or MCP servers OpenCode announces, subscribed before the first read.
+   */
+  readonly whenRead: <A>(
+    read: () => Promise<A>,
+    done: (answer: A) => boolean,
+    signal: AbortSignal,
+  ) => Promise<A>;
 }
+
+/**
+ * How a sign-in's attempt stands (`integration.oauth.status`): still pending, the token stored, or
+ * refused for OpenCode's own reason. Its listener answers once the code is exchanged, and the
+ * token is stored just after (opencode 2.6.4 `Integration.oauth.connect`'s callback).
+ */
+const openCodeAttempt = (
+  attempt: unknown,
+):
+  | { readonly state: "pending" | "stored" }
+  | { readonly state: "refused"; readonly reason: string } => {
+  const status = isRecord(attempt) ? attempt["status"] : undefined;
+  if (status === "complete") return { state: "stored" };
+  if (status === "expired") return { state: "refused", reason: "the sign-in expired" };
+  if (status !== "failed") return { state: "pending" };
+  const message = isRecord(attempt) ? optionalString(attempt["message"]) : undefined;
+  return { state: "refused", reason: message?.trim().replace(/\.$/, "") ?? "OpenCode refused it" };
+};
+
+/**
+ * Whether a server came back from a sign-in on an OpenCode server (`mcp.list`): it asks for none
+ * and is not starting. The server reconnects by itself once its integration's credential changes.
+ */
+const openCodeSignInSettled = (servers: unknown, name: string): boolean => {
+  const server = Array.isArray(servers)
+    ? servers.find((each: unknown) => isRecord(each) && each["name"] === name)
+    : undefined;
+  const status = isRecord(server) && isRecord(server["status"]) ? server["status"]["status"] : "";
+  return status !== "needs_auth" && status !== "pending";
+};
 
 /** A running server's servers; `undefined` when it can't say in time. */
 const openCodeStatus = (
@@ -999,6 +1058,34 @@ const openCodeStatus = (
   );
 };
 
+/**
+ * After a sign-in or sign-out through one OpenCode server, each other server that lists the server
+ * in one of `states` connects it again: every OpenCode server of a login reads one credential
+ * store, but a server reads it only when it connects (measured on 2.6.4). The one that signed in
+ * reconnects by itself. `connect` also turns it on, so one turned off is left alone.
+ */
+const openCodeRefreshOthers = (
+  others: ReadonlyArray<OpenCodeMcpClient>,
+  name: string,
+  states: ReadonlyArray<McpServerState>,
+): McpRefresh =>
+  refreshEach(
+    others,
+    (client) =>
+      openCodeStatus(client).pipe(
+        Effect.flatMap((servers) => {
+          const server = servers?.find((candidate) => candidate.name === name);
+          return server === undefined || !states.includes(server.state)
+            ? Effect.void
+            : fromPromise(async () => {
+                await client.disconnect(name).catch(() => undefined);
+                await client.connect(name);
+              });
+        }),
+      ),
+    { agent: "opencode", server: name },
+  );
+
 export function openCodeMcpControl(sessions: {
   readonly get: (threadId: ThreadId) => McpSession<OpenCodeMcpClient> | undefined;
   /** Sessions on one server (one `shareKey`) share its MCP connections. */
@@ -1011,6 +1098,69 @@ export function openCodeMcpControl(sessions: {
   return {
     status: (threadId) => openCodeStatus(sessions.get(threadId)?.runtime),
     statusAll: Effect.suspend(() => statusOfAll(sessions.all(), openCodeStatus)),
+    signIn: (threadId, name) =>
+      Effect.flatMap(signingSession(sessions, threadId), (signing) => {
+        const client = signing.runtime;
+        return fromPromise(() => client.startAuth(name)).pipe(
+          Effect.flatMap((started) => {
+            const listener = started === undefined ? undefined : loopbackRedirect(started.url);
+            if (started === undefined || listener === undefined) return Effect.fail(NO_SIGN_IN);
+            const attempt = fromPromise(() => client.authStatus(started)).pipe(
+              Effect.map(openCodeAttempt),
+            );
+            return Effect.succeed({
+              kind: "open",
+              url: started.url,
+              listener,
+              // The listener answered once the code was exchanged: the token is stored at once.
+              finish: () =>
+                Effect.tryPromise({
+                  try: (signal) =>
+                    client.whenRead(
+                      () => client.authStatus(started),
+                      (status) => openCodeAttempt(status).state !== "pending",
+                      signal,
+                    ),
+                  catch: (cause) => new ProviderMcpError({ detail: detailOf(cause) }),
+                }).pipe(
+                  Effect.flatMap((status) => {
+                    const ended = openCodeAttempt(status);
+                    return ended.state === "refused"
+                      ? Effect.fail(new ProviderMcpError({ detail: ended.reason }))
+                      : Effect.void;
+                  }),
+                ),
+              refused: attempt.pipe(
+                Effect.map((ended) => (ended.state === "refused" ? ended.reason : undefined)),
+                Effect.timeout(ALL_LIVE_TIMEOUT),
+                Effect.catch(() => Effect.undefined),
+              ),
+              live: stillRuns(sessions.all, signing),
+              refresh: Effect.suspend(() =>
+                openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ASKING),
+              ),
+              settled: Effect.tryPromise((signal) =>
+                client.whenRead(
+                  () => client.status(),
+                  (servers) => openCodeSignInSettled(servers, name),
+                  signal,
+                ),
+              ).pipe(Effect.ignore),
+            } satisfies McpSignInStart);
+          }),
+        );
+      }),
+    signOut: (threadId, name) =>
+      Effect.flatMap(signingSession(sessions, threadId), (signing) =>
+        // The signing server reconnects without the credential by itself; the others hold it open.
+        fromPromise(() => signing.runtime.removeAuth(name)).pipe(
+          Effect.as(
+            Effect.suspend(() =>
+              openCodeRefreshOthers(othersThan(sessions.all(), signing), name, ["connected"]),
+            ),
+          ),
+        ),
+      ),
     reconnect: (threadId, name) =>
       withClient(threadId, async (client) => {
         await client.disconnect(name).catch(() => undefined);
