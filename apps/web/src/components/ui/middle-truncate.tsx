@@ -69,5 +69,9 @@ function splitForMiddleTruncate(
   }
   if (keep <= 0 || chars.length <= keep + 4) return null;
   const cut = chars.length - keep;
-  return { head: chars.slice(0, cut).join(""), tail: chars.slice(cut).join("") };
+  // Each half is its own flex item, whose edge drops a plain space: "go out" would read "goout".
+  const kept = (text: string) => text.replace(/^ | $/gu, NBSP);
+  return { head: kept(chars.slice(0, cut).join("")), tail: kept(chars.slice(cut).join("")) };
 }
+
+const NBSP = "\u00a0";
