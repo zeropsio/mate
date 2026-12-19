@@ -121,7 +121,7 @@ it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview sta
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/mainPreview.ts |       if (change.mergedAt !== null && Date.parse(change.mergedAt) > since) lacking.add(change.number); →       if (change.mergedAt !== null) lacking.add(change.number);
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |       if (change.mergedAt !== null && Date.parse(change.mergedAt) > since) →       if (change.mergedAt !== null)
 it("ZV-MAINBEHINDBY: A held main preview counts the changes merged after the one whose merge its main run serves, across the repositories HQ holds behind, each change once; a run naming no commit or a commit that is no change's merge gives no count; breaks: Behind main · N counts changes the preview already runs", () => {
   const merged = (number: number, at: string, ...repos: Array<[string, string]>) => ({
     number,
