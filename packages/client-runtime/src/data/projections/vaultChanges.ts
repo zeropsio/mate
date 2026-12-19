@@ -120,12 +120,13 @@ const throughEntry = (view: VaultView, reader: VaultReader) =>
   reader.via.some((key) => isEntryOf(scopeIn(view, serviceRef(reader.serviceId)), key));
 
 /**
- * The runtimes a write to `ref` restarts. Those whose zerops.yml entries reference the value, else
- * — nothing referencing it, and `byName` — every one that has it by its own name, as the platform
- * hands a Shared value to every service and a service's own to that service, unless an entry, or
- * the service's own value over Shared, of that name shadows it. A removal restarts no reader that
- * references it through an entry — it would start on the literal `${KEY}` — unless a service's own
- * value gives way to Shared's of that key. A write to the Mate's own vault restarts nothing.
+ * The runtimes a write to `ref` restarts: every one that has the value, the same the vault says run
+ * it — those whose zerops.yml entries reference it and, with `byName`, those that have it by its
+ * own name, as the platform hands a Shared value to every service and a service's own to that
+ * service, unless an entry, or the service's own value over Shared, of that name shadows it. A
+ * removal restarts no reader that references it through an entry — it would start on the literal
+ * `${KEY}` — unless a service's own value gives way to Shared's of that key. A write to the Mate's
+ * own vault restarts nothing.
  */
 function readersToRestart(
   view: VaultView,
@@ -142,8 +143,7 @@ function readersToRestart(
   if (held !== undefined) {
     const referencing = held.readers.filter((reader) => throughEntry(view, reader));
     const named = byName ? held.readers.filter((reader) => !throughEntry(view, reader)) : [];
-    if (write.kind !== "remove")
-      return servicesOf(referencing.length > 0 || !byName ? referencing : held.readers);
+    if (write.kind !== "remove") return servicesOf([...referencing, ...named]);
     const fallsBack =
       ref.kind === "service" &&
       (scopeIn(view, { kind: "shared" })?.values.some((each) => each.key === write.key) ?? false);
@@ -151,9 +151,10 @@ function readersToRestart(
   }
   if (write.kind === "remove") return [];
   const referencing = wouldRead(view, ref, write.key);
-  if (referencing.length > 0 || !byName) return referencing;
-  return servicesOf(
-    view.scopes
+  if (!byName) return referencing;
+  return servicesOf([
+    ...referencing,
+    ...view.scopes
       .filter(
         (each) =>
           each.kind === "runtime" &&
@@ -163,7 +164,7 @@ function readersToRestart(
           !(ref.kind === "shared" && each.values.some((value) => value.key === write.key)),
       )
       .map((each) => ({ serviceId: each.id, hostname: each.hostname ?? each.id })),
-  );
+  ]);
 }
 
 const serviceRef = (serviceId: string): VaultScopeRef => ({ kind: "service", serviceId });

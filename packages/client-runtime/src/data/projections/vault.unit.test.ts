@@ -310,6 +310,34 @@ it("PJ79: A write to a Mate's own vault restarts no app, though an app's deploy 
   ).toEqual({ restart: [], notRunning: [], deploying: [] });
 });
 
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | if (write.kind !== "remove") return servicesOf([...referencing, ...named]); → if (write.kind !== "remove") return servicesOf(referencing.length > 0 ? referencing : named);
+it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config references restarts every running app that has it, so none is left running the old value", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...SERVICE_ROWS,
+      entry("s-app", "FLAG", "${OLD_FLAG}"),
+    ]),
+  );
+  const { id } = valueOf(view, "shared", "OLD_FLAG");
+  expect(
+    vaultRestarts(view, [
+      {
+        scope: { kind: "shared" },
+        write: { kind: "update", id, key: "OLD_FLAG", value: "2", sensitive: false },
+      },
+    ]),
+  ).toEqual({
+    restart: [
+      { serviceId: "s-app", hostname: "appdev" },
+      { serviceId: "s-stage", hostname: "appstage" },
+    ],
+    notRunning: [],
+    deploying: [],
+  });
+});
+
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | if (change.impact.mateOnly === true) → if (change.impact.mateOnly === false)
 it("PJ80: A change in a Mate's own vault is told as the Mate's alone, never as waiting on a reference, a deploy or a restart", () => {
   const view = viewOf(
