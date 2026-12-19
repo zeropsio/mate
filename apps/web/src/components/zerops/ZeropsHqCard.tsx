@@ -42,7 +42,7 @@ const hqOnlineMatesAtom = Atom.family((organizationId: string) =>
 );
 
 export function ZeropsHqCard() {
-  const { activeOrganization, user } = useZeropsSession();
+  const { activeOrganization, user, signOut } = useZeropsSession();
   const organizationId = activeOrganization?.id;
   const standing = useAtomValue(hqStandingAtom);
   // Who looks after HQ — its Core, its backups — is who bears it (`mayBearHq`).
@@ -66,7 +66,11 @@ export function ZeropsHqCard() {
     resolvedView.state !== null || navigation.read === "read" || trouble === null
       ? resolvedView
       : { ...resolvedView, troubles: [...resolvedView.troubles, trouble] };
-  return <ZeropsHqCardView onOpenChange={openCard} open={open} view={view} />;
+  // Signing out forgets the stored sign-in HQ refused; the sign-in it lands on starts a fresh one.
+  const signInAgain = useCallback(() => void signOut(), [signOut]);
+  return (
+    <ZeropsHqCardView onOpenChange={openCard} onSignInAgain={signInAgain} open={open} view={view} />
+  );
 }
 
 /** One of the opened card's rows: its `MicroLabel`, then what it says. */
@@ -83,10 +87,12 @@ function ZeropsHqCardView({
   view,
   open,
   onOpenChange,
+  onSignInAgain,
 }: {
   readonly view: HqCardView;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly onSignInAgain: () => void;
 }) {
   return (
     // One quiet line at the overview's end, no card around it (round 5).
@@ -121,6 +127,11 @@ function ZeropsHqCardView({
             {view.state.word}
           </Badge>
         )}
+        {view.press === "sign-in-again" ? (
+          <Button onClick={onSignInAgain} size="xs" variant="secondary">
+            Sign in again
+          </Button>
+        ) : null}
         {[view.coreDay, view.backup, view.counts].map((fact) =>
           fact === null ? null : (
             <span className="text-muted-foreground" key={fact}>

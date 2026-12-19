@@ -11,6 +11,7 @@ import type {
   HqParts,
   HqStructure,
 } from "@t3tools/client-runtime/zerops/hq";
+import type { UnavailableReason } from "@t3tools/client-runtime/data";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { HqStanding } from "~/zerops/accountHq";
@@ -76,7 +77,19 @@ export interface HqCardView {
   readonly backup: string | null;
   /** What is wrong, a line each: an admin's to act on, so nobody else's to read. */
   readonly troubles: ReadonlyArray<string>;
+  /**
+   * The card's one press: *Sign in again* where HQ refused the person's sign-in, the stored one
+   * signed out for a fresh one; `null` where signing in again changes nothing.
+   */
+  readonly press: "sign-in-again" | null;
 }
+
+/** HQ refusing this person, by why (`HqStanding`): a reload, say, is no sign-in matter. */
+const REFUSED_WORDS: Readonly<Record<UnavailableReason, string>> = {
+  "expired-session": "Refused your sign-in",
+  forbidden: "Refused your access",
+  refused: "Not read",
+};
 
 /**
  * A repository as HQ names it, `<appId>/<repo>`, as a person reads it: its project's name and its
@@ -249,7 +262,7 @@ function headline(input: HqCardInput, troubles: ReadonlyArray<string>): HqCardVi
     case "unknown":
       return null;
     case "refused":
-      return { kind: "down", tone: "failed", word: "Refused your sign-in" };
+      return { kind: "down", tone: "failed", word: REFUSED_WORDS[standing.reason] };
     case "healthy":
       // Running, the glossary's word for healthy, to everybody (design system copy glossary).
       if (!input.admin) return { kind: "healthy", tone: "ok", word: "Running" };
@@ -276,6 +289,8 @@ export function hqCardView(input: HqCardInput): HqCardView {
     core: build === undefined ? null : coreLabel(build),
     backup: serving ? lastBackup(standing.parts?.backup, input.time) : null,
     troubles,
+    press:
+      standing.kind === "refused" && standing.reason === "expired-session" ? "sign-in-again" : null,
   };
 }
 

@@ -484,6 +484,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   draft_not_ready: "The Draft is not ready yet.",
   invalid: "HQ could not read this request, so nothing was done.",
   session_required: "Your sign-in ran out. Sign in again.",
+  zerops_person_required: "HQ refused your sign-in. Sign in again.",
   app_not_found: "This project is gone, or you can no longer reach it.",
   change_not_found: "This change is gone, or you can no longer reach it.",
   branch_protected:

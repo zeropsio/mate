@@ -89,7 +89,9 @@ const HQ_STANDING_UNKNOWN: HqStanding = { kind: "unknown" };
  */
 export const hqStandingAtom = Atom.make((get): HqStanding => {
   const navigation = get(shownHqNavigationAtom);
-  if (navigation.refusal !== null) return { kind: "refused" };
+  // Refused exactly when the navigation's refusal is set: both read its link, then its scope.
+  if (navigation.unavailableReason !== undefined)
+    return { kind: "refused", reason: navigation.unavailableReason };
   const organization = navigation.organization;
   const status = get(shownHqStatusAtom);
   if (organization === null || status === null) return HQ_STANDING_UNKNOWN;

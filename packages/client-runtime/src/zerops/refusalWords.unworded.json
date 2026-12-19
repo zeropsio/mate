@@ -1205,11 +1205,6 @@
     "expires": "refusal-words"
   },
   {
-    "code": "zerops_person_required",
-    "reason": "",
-    "expires": "refusal-words"
-  },
-  {
     "code": "zerops_read_only",
     "reason": "",
     "expires": "refusal-words"

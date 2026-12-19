@@ -24,7 +24,11 @@ import {
   type HqEndpoint,
   type HqParts,
 } from "@t3tools/client-runtime/zerops/hq";
-import { makeBrowserHqApi, zeropsAccessToken } from "@t3tools/client-runtime/data";
+import {
+  makeBrowserHqApi,
+  zeropsAccessToken,
+  type UnavailableReason,
+} from "@t3tools/client-runtime/data";
 import type { ZeropsApiClient } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
@@ -161,7 +165,8 @@ export type HqStanding =
       readonly parts?: HqParts;
     }
   /**
-   * Answering, and refusing this person's sign-in: no outage anybody else shares, so no time it
-   * began; the menu's outage line carries HQ's own reason.
+   * Answering, and refusing this person: no outage anybody else shares, so no time it began; the
+   * menu's outage line carries HQ's own reason. `reason` is why, as the refused stream says it
+   * (`refusalReason`): their sign-in, their access, or neither (a reload).
    */
-  | { readonly kind: "refused" };
+  | { readonly kind: "refused"; readonly reason: UnavailableReason };
