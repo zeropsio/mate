@@ -103,8 +103,20 @@ const UPDATE = makePackageManagedProviderMaintenanceResolver({
   nativeUpdate: {
     args: ["upgrade"],
     isCommandPath: isOpenCodeNativeCommandPath,
-    // The installer's upgrade takes a version, OpenCode 1's included: a 1.x install upgrades to 2.
-    pin: (version) => ({ args: ["upgrade", version] }),
+    // One version comes from OpenCode's installer, the one the image runs: it puts exactly that
+    // version in `~/.opencode/bin` whatever is there. `opencode upgrade <version>` cannot: a late
+    // OpenCode 1 (1.19.3) refuses to cross to 2 and exits 0, asking for `--major`, which installs
+    // the latest instead, which 1.14.19 does not know and which OpenCode 2 rejects.
+    pin: (version) => ({
+      executable: "bash",
+      args: [
+        "-c",
+        // A failed download fails the update, never an empty script run as a success.
+        'set -o pipefail; curl -fsSL https://opencode.ai/install | bash -s -- --version "$1" --no-modify-path',
+        "opencode-install",
+        version,
+      ],
+    }),
   },
 });
 
