@@ -41,9 +41,13 @@ export const ModelListRow = memo(function ModelListRow(props: {
   onToggleFavorite: () => void;
 }) {
   const ProviderIcon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
-  const providerLabel = props.model.subProvider
-    ? `${props.providerDisplayName} · ${props.model.subProvider}`
-    : props.providerDisplayName;
+  // Where the model's source is the coding agent's own (OpenCode's own models), it is said once.
+  const { subProvider } = props.model;
+  const providerLabel =
+    !subProvider ||
+    subProvider.localeCompare(props.providerDisplayName, undefined, { sensitivity: "base" }) === 0
+      ? props.providerDisplayName
+      : `${props.providerDisplayName} · ${subProvider}`;
 
   const row = (
     <ComboboxItem

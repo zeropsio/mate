@@ -8,7 +8,8 @@
  *
  * Served by the dev server at `/design-picker.html` (`?theme=dark`,
  * `?instance=codex` for a model with no traits, whose column holds only the
- * access and fits). Open it at the owner's 1786 × 1000 and at a short window
+ * access and fits; `?instance=opencode` for models from OpenCode's own source and
+ * another's, each source said once on its row). Open it at the owner's 1786 × 1000 and at a short window
  * (1786 × 700): the room above the composer is what the menu must fit in from
  * its first frame.
  * `window.__pickerHarness.sample("model")` opens a menu from a script and
@@ -56,8 +57,10 @@ const params = new URLSearchParams(location.search);
 
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const CODEX = ProviderDriverKind.make("codex");
+const OPENCODE = ProviderDriverKind.make("opencode");
 const CLAUDE_ID = ProviderInstanceId.make("claudeAgent");
 const CODEX_ID = ProviderInstanceId.make("codex");
+const OPENCODE_ID = ProviderInstanceId.make("opencode");
 
 const CLAUDE_TRAITS: ReadonlyArray<ProviderOptionDescriptor> = [
   {
@@ -150,6 +153,19 @@ const CODEX_MODELS: ReadonlyArray<ServerProviderModel> = [
   })),
 ];
 
+/** OpenCode's models: its own source's, named as the agent is, and another source's. */
+const OPENCODE_MODELS: ReadonlyArray<ServerProviderModel> = [
+  ["opencode/swift-1", "Swift 1", "OpenCode"],
+  ["opencode/swift-1-mini", "Swift 1 Mini", "OpenCode"],
+  ["anthropic/claude-opus-5-5", "Claude Opus 5.5", "Anthropic"],
+].map(([slug, name, subProvider]) => ({
+  slug: slug!,
+  name: name!,
+  subProvider: subProvider!,
+  isCustom: false,
+  capabilities: null,
+}));
+
 function provider(
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
@@ -173,6 +189,7 @@ function provider(
 const INSTANCE_ENTRIES = deriveProviderInstanceEntries([
   provider(CLAUDE_ID, CLAUDE, CLAUDE_MODELS),
   provider(CODEX_ID, CODEX, CODEX_MODELS),
+  provider(OPENCODE_ID, OPENCODE, OPENCODE_MODELS),
 ]);
 
 const toOptions = (models: ReadonlyArray<ServerProviderModel>): ReadonlyArray<ModelEsque> =>
@@ -181,22 +198,30 @@ const toOptions = (models: ReadonlyArray<ServerProviderModel>): ReadonlyArray<Mo
     name: model.name,
     ...(model.badge ? { badge: model.badge } : {}),
     ...(model.isLegacy ? { isLegacy: true } : {}),
+    ...(model.subProvider ? { subProvider: model.subProvider } : {}),
   }));
 
 const MODEL_OPTIONS = new Map<ProviderInstanceId, ReadonlyArray<ModelEsque>>([
   [CLAUDE_ID, toOptions(CLAUDE_MODELS)],
   [CODEX_ID, toOptions(CODEX_MODELS)],
+  [OPENCODE_ID, toOptions(OPENCODE_MODELS)],
 ]);
 
-/** Each agent's driver and models; `?instance=codex` starts on a model with no traits. */
+/**
+ * Each agent's driver and models; `?instance=codex` starts on a model with no traits,
+ * `?instance=opencode` on OpenCode's own.
+ */
 const CATALOG = new Map([
   [CLAUDE_ID, { driver: CLAUDE, models: CLAUDE_MODELS }],
   [CODEX_ID, { driver: CODEX, models: CODEX_MODELS }],
+  [OPENCODE_ID, { driver: OPENCODE, models: OPENCODE_MODELS }],
 ]);
 const START =
   params.get("instance") === "codex"
     ? { instanceId: CODEX_ID, model: "gpt-6-sol" }
-    : { instanceId: CLAUDE_ID, model: "claude-opus-5-5" };
+    : params.get("instance") === "opencode"
+      ? { instanceId: OPENCODE_ID, model: "opencode/swift-1" }
+      : { instanceId: CLAUDE_ID, model: "claude-opus-5-5" };
 
 /** The context window the meter beside the controls reads: 412k of 1M used. */
 const USAGE = deriveLatestContextWindowSnapshot([
