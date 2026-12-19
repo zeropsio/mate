@@ -329,7 +329,21 @@ function csvCellText(node: Node): string {
     }
     if (child.nodeType !== Node.ELEMENT_NODE) continue;
     const element = child as Element;
-    if (isSkippedElement(element) && !element.hasAttribute("data-markdown-copy")) continue;
+    // A picture's words: a badge's `passing`, a chart's title. A decorative or hidden one has none.
+    if (element.tagName === "IMG") {
+      if (!isSkippedElement(element) && !element.hasAttribute("hidden")) {
+        text += ` ${element.getAttribute("alt") ?? ""} `;
+      }
+      continue;
+    }
+    // A picture that opens on a press stands in its opener, a button.
+    if (
+      isSkippedElement(element) &&
+      !element.hasAttribute("data-markdown-copy") &&
+      !element.hasAttribute("data-markdown-image-opener")
+    ) {
+      continue;
+    }
     if (element.tagName === "BR") {
       text += " ";
       continue;

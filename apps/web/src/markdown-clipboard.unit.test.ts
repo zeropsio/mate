@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 import {
   chatMarkdownClipboardPayload,
   serializeRenderedMarkdownFragment,
+  serializeTableElementToCsv,
 } from "./markdown-clipboard";
 
 // witness: apps/web/src/markdown-clipboard.ts | if (node.previousSibling?.nodeName === "BR") → if (node.previousSibling?.nodeName === "br")
@@ -33,4 +34,16 @@ it("RP-COPY-TRIPLE-CLICK: A triple-clicked paragraph copies as its own words, wi
     expect(chatMarkdownClipboardPayload(selection)?.text).toBe("Intro words here");
     message.remove();
   }
+});
+
+// witness: apps/web/src/markdown-clipboard.ts | text += ` ${element.getAttribute("alt") ?? ""} `; → text += "";
+it("RP-CSV-PICTURE-WORDS: Copy as CSV keeps the words of a picture in a cell, a badge's or a chart's, and leaves out decorative and hidden pictures; breaks: a status column of badges copies as empty cells", () => {
+  const table = document.createElement("table");
+  table.innerHTML =
+    "<thead><tr><th>Status</th></tr></thead><tbody><tr><td>" +
+    '<button type="button" data-markdown-image-opener><img src="status.svg" alt="passing"></button>' +
+    '<img src="build.svg" alt="build"><img src="blank.svg" alt="">' +
+    '<img src="secret.svg" alt="private" aria-hidden="true"><img src="hidden.svg" alt="private" hidden>' +
+    "</td></tr></tbody>";
+  expect(serializeTableElementToCsv(table)).toBe("Status\npassing build");
 });
