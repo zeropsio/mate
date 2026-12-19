@@ -253,7 +253,13 @@ function ZeropsGitOverview(props: OverviewProps) {
         </EmptyState>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div
+            className={
+              inBar
+                ? "flex flex-col items-stretch gap-2"
+                : "flex items-center justify-between gap-4"
+            }
+          >
             <TabStrip activeId={tab} items={tabs} onSelect={selectTab}>
               {tabs.map((item) => (
                 <Tab key={item.id} tabId={item.id} active={tab === item.id} size="md">
