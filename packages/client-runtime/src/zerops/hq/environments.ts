@@ -1,7 +1,10 @@
 import {
   HqGitNavigationEnvironment,
   HqNavigationEnvironment,
+  HqNavigationJobsSummary,
   type HqNavigationJob,
+  type HqNavigationCreationFailed,
+  type HqNavigationServiceJobs,
 } from "@t3tools/shared/hqStream";
 /**
  * An application's stage and production as HQ's structure carries them (SPEC §3.2b): each
@@ -84,6 +87,147 @@ const readDeliveryEnvironment = Schema.decodeUnknownOption(
 
 const readOutsideEnvironment = Schema.decodeUnknownOption(HqOutsideEnvironment);
 
+const { jobs: _zeropsJobs, ...zeropsSummaryFields } = HqNavigationEnvironment.fields;
+const { jobs: _gitJobs, ...gitSummaryFields } = HqGitNavigationEnvironment.fields;
+/** An environment as navigation carries it once its jobs are read on demand: their brief. */
+const readSummaryEnvironment = Schema.decodeUnknownOption(
+  Schema.Union([
+    Schema.Struct({ ...gitSummaryFields, ...HqNavigationJobsSummary.fields }),
+    Schema.Struct({ ...zeropsSummaryFields, ...HqNavigationJobsSummary.fields }).check(
+      Schema.makeFilter((environment) =>
+        environment.target.kind === "zerops" ? undefined : "Expected a Zerops environment",
+      ),
+    ),
+  ]),
+);
+
+/**
+ * What navigation says of an environment's jobs (`HqNavigationJobsSummary`, HQ's brief), each part
+ * told: what the menu, the cards and the stage marks draw without the application's deploys.
+ */
+export interface EnvironmentJobsSummary {
+  /** Each service's newest job and the deploy it runs (`null`: none live), by service name. */
+  readonly services: ReadonlyArray<HqNavigationServiceJobs>;
+  /** Its newest creation of services (`kind: "delta"`); `null`: none. */
+  readonly delta: HqNavigationJob | null;
+  /** Some job of it has not ended. */
+  readonly inFlight: boolean;
+  /** Each release's creation of services here that ended failed, refused or unresolved, newest first. */
+  readonly creationsFailed: ReadonlyArray<HqNavigationCreationFailed>;
+}
+
+type WithoutJobs<T> = T extends unknown ? Omit<T, "jobs"> : never;
+
+/** A Zerops environment as navigation carries it (`HqNavigationDeliveryEnvironment`). */
+export type NavigationEnvironment = WithoutJobs<
+  CanonicalHqEnvironment & { readonly operation?: HqOperation }
+> &
+  EnvironmentJobsSummary;
+
+/**
+ * An environment as navigation carries it: its record and its jobs' brief, never the jobs
+ * themselves, which only the application's `app-deploys` carries (`knownAppDeliveries`).
+ */
+export type HqNavigationDeliveryEnvironment = WithoutJobs<HqDeliveryEnvironment> &
+  EnvironmentJobsSummary & {
+    /** A Git environment's push jobs, which navigation keeps whole: it has no brief of them. */
+    readonly jobs?: HqDeliveryEnvironment["jobs"];
+  };
+
+/** The newer of two jobs: the higher id, as HQ numbers them. */
+const newerJob = (left: { readonly id: string }, right: { readonly id: string }) =>
+  left.id.length !== right.id.length ? left.id.length > right.id.length : left.id > right.id;
+
+/**
+ * HQ's brief as HQ said it, each part it did not say read from the jobs it sent, as HQ reads it
+ * (mate-hq `deploys/view.Summary`): an HQ before the brief still sends the jobs whole.
+ */
+function summaryOf(
+  said: Partial<EnvironmentJobsSummary>,
+  jobs: ReadonlyArray<HqNavigationJob> | undefined,
+): EnvironmentJobsSummary {
+  const all = jobs ?? [];
+  const services = new Map<string, { latest: HqNavigationJob; live: HqNavigationJob | null }>();
+  let delta: HqNavigationJob | null = null;
+  const creationsFailed: Array<HqNavigationCreationFailed> = [];
+  for (const job of all) {
+    if (job.kind === "delta") {
+      if (delta === null || newerJob(job, delta)) delta = job;
+      if (
+        job.cause === "release" &&
+        job.ref !== null &&
+        (job.state === "failed" || job.state === "refused" || job.state === "unresolved")
+      )
+        creationsFailed.push({ tag: job.ref, services: job.services ?? [], endedAt: job.endedAt });
+      continue;
+    }
+    if (job.service === null) continue;
+    const held = services.get(job.service);
+    const latest = held === undefined || newerJob(job, held.latest) ? job : held.latest;
+    const runs =
+      job.kind === "deploy" &&
+      job.state === "live" &&
+      (held?.live == null ||
+        (job.endedAt ?? "") > (held.live.endedAt ?? "") ||
+        ((job.endedAt ?? "") === (held.live.endedAt ?? "") && newerJob(job, held.live)));
+    services.set(job.service, { latest, live: runs ? job : (held?.live ?? null) });
+  }
+  creationsFailed.sort((left, right) => (right.endedAt ?? "").localeCompare(left.endedAt ?? ""));
+  return {
+    services:
+      said.services ??
+      [...services]
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+        .map(([service, { latest, live }]) => ({ service, latest, live })),
+    delta: said.delta ?? delta,
+    inFlight: said.inFlight ?? all.some((job) => job.endedAt === null),
+    creationsFailed: said.creationsFailed ?? creationsFailed,
+  };
+}
+
+/**
+ * Each environment as navigation reads it: whole as HQ before wire 7 still sends it, its jobs left
+ * out, so no reader of navigation draws jobs it may not hold.
+ */
+export function readNavigationEnvironments(value: unknown): {
+  readonly environments: ReadonlyArray<HqNavigationDeliveryEnvironment>;
+  readonly unread: ReadonlyArray<UnreadEnvironment>;
+  readonly outside?: HqOutsideEnvironment;
+} {
+  return readEnvironmentsWith(value, (sent) => {
+    const said = Option.getOrElse(
+      readJobsSummary(sent),
+      (): Partial<EnvironmentJobsSummary> => ({}),
+    );
+    const whole = readDeliveryEnvironment(sent);
+    if (Option.isSome(whole)) {
+      const { jobs, ...environment } = whole.value;
+      // A Git environment keeps its push jobs (HQ keeps them at wire 7); a Zerops one its brief.
+      if (environment.target.kind !== "zerops")
+        return Option.some({
+          ...whole.value,
+          ...summaryOf(said, []),
+        } as HqNavigationDeliveryEnvironment);
+      return Option.some({
+        ...environment,
+        ...summaryOf(said, jobs as ReadonlyArray<HqNavigationJob>),
+      } as HqNavigationDeliveryEnvironment);
+    }
+    return Option.map(
+      readSummaryEnvironment(sent),
+      ({
+        services: _services,
+        delta: _delta,
+        inFlight: _inFlight,
+        creationsFailed: _failed,
+        ...environment
+      }) => ({ ...environment, ...summaryOf(said, undefined) }) as HqNavigationDeliveryEnvironment,
+    );
+  });
+}
+
+const readJobsSummary = Schema.decodeUnknownOption(HqNavigationJobsSummary);
+
 /** An environment HQ sent that this build cannot read: what is still legible of it, to name it. */
 export interface UnreadEnvironment {
   readonly id: string | null;
@@ -117,11 +261,22 @@ export function readDeliveryEnvironments(value: unknown): {
   readonly unread: ReadonlyArray<UnreadEnvironment>;
   readonly outside?: HqOutsideEnvironment;
 } {
-  const environments: HqDeliveryEnvironment[] = [];
+  return readEnvironmentsWith(value, readDeliveryEnvironment);
+}
+
+function readEnvironmentsWith<E extends { readonly id: string }>(
+  value: unknown,
+  readEnvironment: (sent: unknown) => Option.Option<E>,
+): {
+  readonly environments: ReadonlyArray<E & { readonly operation?: HqOperation }>;
+  readonly unread: ReadonlyArray<UnreadEnvironment>;
+  readonly outside?: HqOutsideEnvironment;
+} {
+  const environments: Array<E & { readonly operation?: HqOperation }> = [];
   const unread: UnreadEnvironment[] = [];
   let outside: HqOutsideEnvironment | undefined;
   for (const sent of Array.isArray(value) ? value : []) {
-    const read = readDeliveryEnvironment(sent);
+    const read = readEnvironment(sent);
     if (Option.isSome(read)) {
       const operation = Option.getOrUndefined(readOperation(Reflect.get(sent, "operation")));
       environments.push(operation === undefined ? read.value : { ...read.value, operation });

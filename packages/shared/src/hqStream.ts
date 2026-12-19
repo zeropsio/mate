@@ -86,6 +86,11 @@ export type HqNavigationStatus = typeof HqNavigationStatus.Type;
 const NavigationScope = Schema.Struct({ kind: Schema.Literal("navigation") });
 const AppDetailScope = Schema.Struct({ kind: Schema.Literal("app-detail"), appId: Schema.String });
 const AppWorkScope = Schema.Struct({ kind: Schema.Literal("app-work"), appId: Schema.String });
+/** One application's `deploys:<appId>` whole: environments with their jobs, and its rollouts. */
+const AppDeploysScope = Schema.Struct({
+  kind: Schema.Literal("app-deploys"),
+  appId: Schema.String,
+});
 
 const DiscussionScope = Schema.Struct({
   kind: Schema.Literal("discussion"),
@@ -110,6 +115,7 @@ export const HqScope = Schema.Union([
   NavigationScope,
   AppDetailScope,
   AppWorkScope,
+  AppDeploysScope,
   DiscussionScope,
   AttentionScope,
 ]);
@@ -117,11 +123,19 @@ export type HqScope = typeof HqScope.Type;
 /** An organisation's commit position, shared across HQ instances. */
 const HqCommitCursor = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,18}$/u));
 export type HqCommitCursor = typeof HqCommitCursor.Type;
-const HqCommitScope = Schema.Union([NavigationScope, AppDetailScope, AppWorkScope]);
+const HqCommitScope = Schema.Union([
+  NavigationScope,
+  AppDetailScope,
+  AppWorkScope,
+  AppDeploysScope,
+]);
 export type HqCommitScope = typeof HqCommitScope.Type;
 /** The scopes HQ records commit positions for: a subscription of one follows scope positions. */
 export const hasScopePosition = (scope: HqScope): scope is HqCommitScope =>
-  scope.kind === "navigation" || scope.kind === "app-detail" || scope.kind === "app-work";
+  scope.kind === "navigation" ||
+  scope.kind === "app-detail" ||
+  scope.kind === "app-work" ||
+  scope.kind === "app-deploys";
 
 /**
  * A subscription's scope position (`zeropsio/mate-hq:spec/protocol.md` "Scope positions"): the
@@ -327,6 +341,7 @@ export const hqScopeKey = (scope: HqScope): string => {
     case "app-detail":
       return JSON.stringify([scope.kind, scope.appId]);
     case "app-work":
+    case "app-deploys":
       return JSON.stringify([scope.kind, scope.appId]);
     case "discussion":
       return JSON.stringify([
@@ -672,6 +687,35 @@ export const HqGitNavigationEnvironment = Schema.Struct({
   jobs: Schema.Array(HqPushNavigationJob),
 });
 export type HqGitNavigationEnvironment = typeof HqGitNavigationEnvironment.Type;
+/**
+ * A service's newest job in an environment, and its newest one that went live (`null`: none did),
+ * as navigation's environment summary carries them: without evidence, steps or Zerops' answer.
+ */
+export const HqNavigationServiceJobs = Schema.Struct({
+  service: Schema.String,
+  latest: HqNavigationJob,
+  live: Schema.NullOr(HqNavigationJob),
+});
+export type HqNavigationServiceJobs = typeof HqNavigationServiceJobs.Type;
+/** A release's creation of services that ended failed, refused or unresolved (`creationsFailed`). */
+export const HqNavigationCreationFailed = Schema.Struct({
+  tag: Schema.String,
+  services: Schema.Array(Schema.String),
+  endedAt: Schema.NullOr(Schema.String),
+});
+export type HqNavigationCreationFailed = typeof HqNavigationCreationFailed.Type;
+/**
+ * What navigation's `deploys:<appId>` says of a Zerops environment's jobs in brief (spec/live.md,
+ * Environment `services`), which only the `app-deploys` scope carries whole: each service's newest
+ * job and the deploy it runs, its newest creation, whether any job has not ended and its failed
+ * release creations. Absent from an HQ before it; its jobs are whole there.
+ */
+export const HqNavigationJobsSummary = Schema.Struct({
+  services: Schema.optionalKey(Schema.Array(HqNavigationServiceJobs)),
+  delta: Schema.optionalKey(HqNavigationJob),
+  inFlight: Schema.optionalKey(Schema.Boolean),
+  creationsFailed: Schema.optionalKey(Schema.Array(HqNavigationCreationFailed)),
+});
 /** Only what the menu draws and orders; commit contents, history and Work belong to detail scopes. */
 const NavigationChangeRecord = Schema.Struct({
   ...HqChangeLifecycleFields,

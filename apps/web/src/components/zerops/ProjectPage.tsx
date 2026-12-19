@@ -531,6 +531,7 @@ const NO_ROUTE_NAVIGATION = Atom.make<HqNavigationRead>({
 const NO_ROUTE_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({
   environments: undefined,
   unread: [],
+  jobsWhole: false,
 });
 
 function Note({ children }: { readonly children: React.ReactNode }) {

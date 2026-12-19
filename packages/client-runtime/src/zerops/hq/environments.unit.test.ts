@@ -1,0 +1,76 @@
+import { expect, it } from "vite-plus/test";
+
+import { gitEnvironment } from "../../data/__fixtures__/hqWire.ts";
+import { briefJobs } from "../../data/families/hqAppDeliveries.ts";
+import { readNavigationEnvironments } from "./environments.ts";
+
+const job = {
+  kind: "deploy",
+  sha: "b".repeat(40),
+  ref: null,
+  cause: "merge",
+  reason: null,
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at: "2026-12-19T10:00:00Z",
+  supersededBy: null,
+} as const;
+const { projectId: _projectId, jobs: _gitJobs, ...record } = gitEnvironment;
+const stage = {
+  ...record,
+  id: "stage",
+  tier: "stage",
+  name: "Stage",
+  target: { kind: "zerops", projectId: "project-stage" },
+  jobs: [
+    { ...job, id: "4", service: "web", state: "building", endedAt: null },
+    { ...job, id: "3", service: "web", state: "live", endedAt: "2026-12-19T09:00:00Z" },
+    { ...job, id: "2", service: "api", state: "live", endedAt: "2026-12-19T08:00:00Z" },
+    { ...job, id: "1", service: "web", state: "live", endedAt: "2026-12-19T07:00:00Z" },
+  ],
+};
+
+it("Navigation keeps a Zerops environment's jobs in brief and a Git environment's push jobs whole", () => {
+  const { environments, unread } = readNavigationEnvironments([stage, gitEnvironment]);
+  expect(unread).toEqual([]);
+  const [zerops, git] = environments;
+  expect(zerops).not.toHaveProperty("jobs");
+  expect(zerops).toMatchObject({
+    services: [
+      { service: "api", latest: { id: "2" }, live: { id: "2" } },
+      { service: "web", latest: { id: "4" }, live: { id: "3" } },
+    ],
+    delta: null,
+    inFlight: true,
+    creationsFailed: [],
+  });
+  // Each service's newest and live job, newest first: true, but not the history (job 1).
+  expect(briefJobs(zerops!).map(({ id }) => id)).toEqual(["4", "3", "2"]);
+  expect(git?.jobs).toEqual(gitEnvironment.jobs);
+  expect(briefJobs(git!)).toEqual(gitEnvironment.jobs);
+});
+
+it("Navigation reads HQ's brief as it says it once a Zerops environment's jobs are cut", () => {
+  const { jobs: _jobs, ...cut } = stage;
+  const latest = {
+    ...job,
+    id: "9",
+    service: "web",
+    state: "failed",
+    endedAt: "2026-12-19T11:00:00Z",
+  };
+  const { environments } = readNavigationEnvironments([
+    { ...cut, services: [{ service: "web", latest, live: null }] },
+  ]);
+  expect(environments).toMatchObject([
+    {
+      id: "stage",
+      services: [{ latest: { id: "9" } }],
+      delta: null,
+      inFlight: false,
+      creationsFailed: [],
+    },
+  ]);
+  expect(briefJobs(environments[0]!).map(({ id }) => id)).toEqual(["9"]);
+});

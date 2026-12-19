@@ -38,6 +38,7 @@ import {
   knownAppBoard,
   type HqAppDeploysValue,
 } from "../families/hqNavigation.ts";
+import { environmentsWithJobs, type EnvironmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { hqProtocolOf, supportsHqCore } from "../families/hqProtocol.ts";
 import { projectsScope } from "../families/project.ts";
 import { linkKeys } from "../model.ts";
@@ -97,7 +98,7 @@ export interface HqNavigationRead extends Pick<ScopeFreshness, "unavailableReaso
 export interface HqDeliveryNavigationRead extends HqNavigationRead {
   /** Additive delivery reader; protected facts, including Git, without invented project addresses. */
   readonly deliveryEnvironments: Readonly<
-    Record<string, NonNullable<HqAppDeploysValue["environments"]>>
+    Record<string, NonNullable<EnvironmentsWithJobs["environments"]>>
   >;
 }
 
@@ -204,7 +205,7 @@ function mateOf(
  * do with it; none where HQ sent none this build can read.
  */
 function environmentsOfApp(
-  environments: HqAppDeploysValue["environments"],
+  environments: EnvironmentsWithJobs["environments"],
   offers: (projectId: string, tier: "stage" | "production") => HqOffers | undefined,
 ): Pick<HqStructure["apps"][number], "environments"> {
   if (environments === undefined) return {};
@@ -373,7 +374,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
           ? {}
           : { hiddenEnvironments: structure.hiddenEnvironments }),
         // A production's deploy reads who merges: decided once the structure is read.
-        ...environmentsOfApp(deploys?.environments, (projectId, tier) =>
+        ...environmentsOfApp(environmentsWithJobs(read, id)?.environments, (projectId, tier) =>
           decided(
             known === undefined ? undefined : facts,
             [projectId, ...appFacts.projectIds],
@@ -427,7 +428,7 @@ function navigationOf(
     structure: structureOf(read, orgId),
     deliveryEnvironments: Object.fromEntries(
       listed(read, "hqApp", scope).flatMap(({ id }) => {
-        const environments = knownAppDeploys(read, id)?.environments;
+        const environments = environmentsWithJobs(read, id)?.environments;
         return environments === undefined ? [] : [[id, environments]];
       }),
     ),

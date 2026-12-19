@@ -45,7 +45,8 @@ import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import { jobsByService } from "../../zerops/hq/environments.ts";
 import { committedReached, hqDeliveryKey } from "./committed.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
-import { knownAppChanges, knownAppReleases, knownAppDeploys } from "../families/hqNavigation.ts";
+import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeliveries.ts";
+import { knownAppChanges, knownAppReleases } from "../families/hqNavigation.ts";
 import { navigationRowDrawn } from "../projections/work/changeRecordDrawn.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
@@ -178,9 +179,12 @@ const releasesOf = (read: ProjectionReads, appId: string): ReadonlyArray<Release
   return fact.kind === "known" && fact.value.kind === "releases" ? fact.value.value : [];
 };
 
-/** The jobs HQ's navigation lists for one of the application's environments. */
+/**
+ * The jobs HQ lists for one of the application's environments: whole while the write's observation
+ * holds its `app-deploys`, else navigation's brief (each service's newest job among them).
+ */
 const jobsOf = (read: ProjectionReads, appId: string, projectId: ProjectId) => {
-  return knownAppDeploys(read, appId)?.environments?.find(
+  return environmentsWithJobs(read, appId)?.environments?.find(
     (entry): entry is HqNavigationEnvironment =>
       entry.target.kind === "zerops" && entry.target.projectId === projectId,
   );
@@ -320,6 +324,7 @@ const redeployWrite: OperationKind<"redeploy"> = {
   reflected: (read, intent) => askedAgain(read, intent),
   settledBy: (read, intent) => (askedAgain(read, intent) ? { kind: "succeeded" } : null),
   effectHandles: (read, intent) => (askedAgain(read, intent) ? [environmentHandle(intent)] : []),
+  observedIn: (intent) => appDeliveriesDemand(intent.appId),
 };
 
 /** Whether HQ's navigation lists a job adding the service to the environment. */
@@ -334,6 +339,7 @@ const addServiceWrite: OperationKind<"add-service"> = {
   reflected: (read, intent) => added(read, intent),
   settledBy: (read, intent) => (added(read, intent) ? { kind: "succeeded" } : null),
   effectHandles: (read, intent) => (added(read, intent) ? [environmentHandle(intent)] : []),
+  observedIn: (intent) => appDeliveriesDemand(intent.appId),
 };
 
 /** Whether HQ's navigation carries an ask to release the application's offered candidate. */

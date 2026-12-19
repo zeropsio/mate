@@ -159,6 +159,7 @@ function GitEnvironmentRemoval({
 const UNTOLD = Atom.make<AppEnvironmentsRead>({
   environments: undefined,
   unread: [],
+  jobsWhole: false,
 });
 
 /** Menu and Settings read the same authoritative environment and its removal verdict. */

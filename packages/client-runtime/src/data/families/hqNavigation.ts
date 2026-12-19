@@ -41,7 +41,9 @@ import {
 } from "../../zerops/hq/client.ts";
 import {
   readDeliveryEnvironments,
+  readNavigationEnvironments,
   type HqDeliveryEnvironment,
+  type HqNavigationDeliveryEnvironment,
   type UnreadEnvironment,
 } from "../../zerops/hq/environments.ts";
 import type { ScopeKey } from "../model.ts";
@@ -136,7 +138,20 @@ export type HqAppValue = typeof App.Type;
  * An application's environments and recent rollouts, as its `deploys:<appId>` carries them; each
  * absent while unsaid.
  */
-export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments"> & {
+export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments" | "rollouts"> & {
+  /**
+   * The readable environments in HQ's order, the outside production among them, each with its
+   * jobs' summary and never its jobs (`knownAppDeliveries` holds those); absent while unsaid.
+   */
+  readonly environments?: ReadonlyArray<HqNavigationDeliveryEnvironment | HqOutsideEnvironment>;
+  /** The environments HQ sent that this build cannot read; absent when none. */
+  readonly unreadEnvironments?: ReadonlyArray<UnreadEnvironment>;
+};
+/**
+ * An application's `deploys:<appId>` whole, as its `app-deploys` scope carries it: each
+ * environment with its jobs, and its recent rollouts; each absent while unsaid.
+ */
+export type HqAppDeliveriesValue = Omit<typeof AppDeploys.Type, "environments"> & {
   /** The readable environments in HQ's order, the outside production among them; absent while unsaid. */
   readonly environments?: ReadonlyArray<HqDeliveryEnvironment | HqOutsideEnvironment>;
   /** The environments HQ sent that this build cannot read; absent when none. */
@@ -218,20 +233,41 @@ const readChanges = readEach(HqNavigationChange.from.fields, {
 });
 const idOfSent = (row: unknown): unknown =>
   typeof row === "object" && row !== null ? Reflect.get(row, "id") : undefined;
+/** Navigation's `deploys:<appId>`: each environment with its jobs' summary, no rollouts. */
 const decodeAppDeploys = (raw: unknown): Option.Option<HqAppDeploysValue> =>
-  Option.map(decodeAppDeploysRecord(raw), ({ environments, ...app }): HqAppDeploysValue => {
-    if (environments === undefined) return app;
-    const sent = readDeliveryEnvironments(environments);
-    const order = environments.map(idOfSent);
-    const readable = [...sent.environments, ...(sent.outside === undefined ? [] : [sent.outside])];
-    // The outside production is read apart: put back in HQ's order.
-    readable.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-    return {
-      ...app,
-      environments: readable,
-      ...(sent.unread.length === 0 ? {} : { unreadEnvironments: sent.unread }),
-    };
-  });
+  Option.map(decodeAppDeploysRecord(raw), ({ environments, rollouts: _rollouts, ...app }) =>
+    environments === undefined
+      ? app
+      : { ...app, ...inOrder(environments, readNavigationEnvironments) },
+  );
+/** The `app-deploys` scope's `deploys:<appId>`: each environment with its jobs, and its rollouts. */
+export const decodeAppDeliveries = (raw: unknown): Option.Option<HqAppDeliveriesValue> =>
+  Option.map(decodeAppDeploysRecord(raw), ({ environments, ...app }) =>
+    environments === undefined
+      ? app
+      : { ...app, ...inOrder(environments, readDeliveryEnvironments) },
+  );
+function inOrder<E extends { readonly id: string }>(
+  environments: ReadonlyArray<unknown>,
+  readAll: (value: unknown) => {
+    readonly environments: ReadonlyArray<E>;
+    readonly unread: ReadonlyArray<UnreadEnvironment>;
+    readonly outside?: HqOutsideEnvironment;
+  },
+): {
+  readonly environments: ReadonlyArray<E | HqOutsideEnvironment>;
+  readonly unreadEnvironments?: ReadonlyArray<UnreadEnvironment>;
+} {
+  const sent = readAll(environments);
+  const order = environments.map(idOfSent);
+  const readable = [...sent.environments, ...(sent.outside === undefined ? [] : [sent.outside])];
+  // The outside production is read apart: put back in HQ's order.
+  readable.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  return {
+    environments: readable,
+    ...(sent.unread.length === 0 ? {} : { unreadEnvironments: sent.unread }),
+  };
+}
 const decodeAppChangesRecord = Schema.decodeUnknownOption(AppChanges);
 const decodeAppChanges = (raw: unknown): Option.Option<HqAppChangesValue> =>
   Option.map(decodeAppChangesRecord(raw), ({ changes: sentChanges, ...record }) => {
@@ -306,8 +342,19 @@ export const hqAppDeploysFamily: FamilySpec<"hqAppDeploys"> = {
   family: "hqAppDeploys",
   authority: "hq",
   scope: navigation("hq-app-deploys"),
-  // HQ leaves unread fields unsaid.
-  keepUnsaid: (held, row) => ({
+  keepUnsaid: keepUnsaidDeploys,
+  hq: {
+    scope: "navigation",
+    ...prefixed("deploys"),
+    decode: (raw) => Option.getOrNull(decodeAppDeploys(raw)),
+  },
+};
+
+/** HQ leaves unread fields unsaid: environments not said keep the ones read before. */
+export function keepUnsaidDeploys<
+  T extends { readonly environments?: unknown; readonly unreadEnvironments?: unknown },
+>(held: T | undefined, row: T): T {
+  return {
     ...row,
     ...(row.environments === undefined && held?.environments !== undefined
       ? {
@@ -317,13 +364,8 @@ export const hqAppDeploysFamily: FamilySpec<"hqAppDeploys"> = {
             : { unreadEnvironments: held.unreadEnvironments }),
         }
       : {}),
-  }),
-  hq: {
-    scope: "navigation",
-    ...prefixed("deploys"),
-    decode: (raw) => Option.getOrNull(decodeAppDeploys(raw)),
-  },
-};
+  };
+}
 
 export const hqAppBoardFamily: FamilySpec<"hqAppBoard"> = {
   family: "hqAppBoard",

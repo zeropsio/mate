@@ -273,7 +273,11 @@ function faceWords(progress: RepositoryPressRead | null): DialogPress {
       return { pending: false, error: null };
   }
 }
-const EMPTY_ENVIRONMENTS: AppEnvironmentsRead = { environments: undefined, unread: [] };
+const EMPTY_ENVIRONMENTS: AppEnvironmentsRead = {
+  environments: undefined,
+  unread: [],
+  jobsWhole: false,
+};
 const NO_DELETE_ENVIRONMENTS = Atom.make(EMPTY_ENVIRONMENTS);
 const UNPRESSED: DialogPress = { pending: false, error: null };
 const UNREAD_MEMBERS = Atom.make<MembersRead>({

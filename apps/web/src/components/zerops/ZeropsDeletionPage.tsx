@@ -95,7 +95,11 @@ const PART_STEP: Readonly<Record<DeletionPart["state"], StepNumberState>> = {
   stopped: "attention",
   here: "todo",
 };
-const NO_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({ environments: undefined, unread: [] });
+const NO_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({
+  environments: undefined,
+  unread: [],
+  jobsWhole: false,
+});
 const SERVICES_UNREAD = Atom.make(false);
 
 const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({

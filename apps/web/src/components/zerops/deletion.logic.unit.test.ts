@@ -51,7 +51,11 @@ it("MN111: a finished deletion lands where what stays lives: kept code in Git, a
 
 const AT = "2026-11-25T10:00:00.000Z";
 const MATE = { projectId: "Z_RYE", name: "Rye" };
-const NO_ENVIRONMENTS: AppEnvironmentsRead = { environments: undefined, unread: [] };
+const NO_ENVIRONMENTS: AppEnvironmentsRead = {
+  environments: undefined,
+  unread: [],
+  jobsWhole: false,
+};
 const stage = (
   projectId: string,
   deletable = true,
@@ -912,6 +916,7 @@ it("MN112: an unreadable Stage keeps the project in the menu, as does an unreada
       {
         environments: [],
         unread: [{ id: "environment", name: "unread", tier }],
+        jobsWhole: false,
       },
       [],
     )!;

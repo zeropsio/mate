@@ -2,9 +2,12 @@
  * Applications' detail as HQ says it (`hqAppDetail`): held for each application a detail surface
  * draws while it draws it, and let go when it goes. What reads every application at once — the
  * flows the menu draws — reads only what those surfaces hold, and holds nothing. Nothing here reads
- * HQ on its own; the account's HQ link subscribes each held application's `app-detail` scope.
+ * HQ on its own; the account's HQ link subscribes each held application's `app-detail` scope, and
+ * its `app-deploys` one: each environment's jobs whole and its rollouts, which navigation says
+ * only in brief.
  */
 import {
+  appDeliveriesDemand,
   hqAppDetail,
   hqAppDetails,
   type DetailDemand,
@@ -43,6 +46,7 @@ const NONE_ATOM = Atom.make(NONE);
  */
 export function useHqAppDetailHold(appIds: ReadonlyArray<string>): void {
   useDetailHolds(appIds, appDetailDemand);
+  useDetailHolds(appIds, appDeliveriesDemand);
 }
 
 const appDetailDemand = (ownerId: string): DetailDemand => ({ family: "hqAppDetail", ownerId });

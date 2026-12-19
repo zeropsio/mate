@@ -108,7 +108,9 @@ export {
 } from "./projections/mate/agentActivity.ts";
 export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
+export { appDeliveriesDemand } from "./families/hqAppDeliveries.ts";
 export {
+  appDeliveries,
   appEnvironments,
   environmentById,
   type AppEnvironmentsRead,

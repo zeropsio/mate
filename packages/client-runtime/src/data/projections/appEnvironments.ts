@@ -1,8 +1,10 @@
 /**
- * An application's stage and production as HQ's navigation says them — tier, deploy key, jobs,
- * birth and release standing, and its recent rollouts — for the surfaces that draw them. Kept as
- * last told through an outage and past a value this build cannot read; gone once HQ removed the
- * application.
+ * An application's stage and production as HQ says them — tier, deploy key, birth, release
+ * standing and their jobs — for the surfaces that draw them. The jobs are HQ's whole list while a
+ * surface holds the application's `app-deploys` (`appDeliveries` holds it, with its recent
+ * rollouts), else navigation's brief of them: each service's newest and live job and its newest
+ * creation. Kept as last told through an outage and past a value this build cannot read; gone once
+ * HQ removed the application.
  *
  * @module data/projections/appEnvironments
  */
@@ -12,43 +14,41 @@ import type { HqNavigationRollout } from "@t3tools/shared/hqStream";
 import type { UnreadEnvironment, HqDeliveryEnvironment } from "../../zerops/hq/environments.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import { knownAppDeploys } from "../families/hqNavigation.ts";
+import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 
 export interface AppEnvironmentsRead {
   /** `undefined` until HQ told them. */
   readonly environments: ReadonlyArray<HqDeliveryEnvironment> | undefined;
   /** Environments HQ sent that this build cannot read: present, never an application without them. */
   readonly unread: ReadonlyArray<UnreadEnvironment>;
-  /** Its recent rollouts, with the environments. */
-  readonly rollouts?: ReadonlyArray<HqNavigationRollout>;
   /** Its production where it is deployed outside Mate; absent where none stands, or while untold. */
   readonly outside?: HqOutsideEnvironment;
+  /** Its recent rollouts, while its `app-deploys` is held and read; `undefined` otherwise. */
+  readonly rollouts?: ReadonlyArray<HqNavigationRollout>;
+  /**
+   * Each environment's `jobs` are HQ's whole list (its `app-deploys` held and read); `false`:
+   * navigation's brief of them, true but not their history, so a list of jobs waits for the whole.
+   */
+  readonly jobsWhole: boolean;
 }
 
-const UNTOLD: AppEnvironmentsRead = {
-  environments: undefined,
-  unread: [],
-};
-
-const isOutside = (
-  environment: HqDeliveryEnvironment | HqOutsideEnvironment,
-): environment is HqOutsideEnvironment => environment.target.kind === "outside";
+const UNTOLD: AppEnvironmentsRead = { environments: undefined, unread: [], jobsWhole: false };
 
 function environmentsRead(read: ProjectionReads, appId: string): AppEnvironmentsRead {
-  const deploys = knownAppDeploys(read, appId);
-  if (deploys?.environments === undefined) return UNTOLD;
-  const { environments, unreadEnvironments, rollouts } = deploys;
+  const told = environmentsWithJobs(read, appId);
+  if (told?.environments === undefined) return UNTOLD;
   const delivered: HqDeliveryEnvironment[] = [];
   let outside: HqOutsideEnvironment | undefined;
-  for (const environment of environments) {
-    if (isOutside(environment)) outside = environment;
-    else delivered.push(environment);
+  for (const environment of told.environments) {
+    if (environment.target.kind === "outside") outside = environment as HqOutsideEnvironment;
+    else delivered.push(environment as HqDeliveryEnvironment);
   }
   return {
     environments: delivered,
-    unread: unreadEnvironments ?? [],
+    unread: told.unreadEnvironments ?? [],
     ...(outside === undefined ? {} : { outside }),
-    ...(rollouts === undefined ? {} : { rollouts }),
+    ...(told.rollouts === undefined ? {} : { rollouts: told.rollouts }),
+    jobsWhole: told.whole,
   };
 }
 
@@ -58,6 +58,22 @@ export const appEnvironments: Projection<
 > = {
   name: "appEnvironments",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { appId }) => environmentsRead(read, appId),
+  equals: sameValue,
+};
+
+/**
+ * `appEnvironments` for a surface that draws jobs or rollouts (Sites, Activity, the project page, a
+ * release or stage sheet): it holds the application's `app-deploys` while drawn, so its jobs are
+ * whole once HQ answered (`jobsWhole`) and its rollouts read.
+ */
+export const appDeliveries: Projection<
+  { readonly orgId: string; readonly appId: string },
+  AppEnvironmentsRead
+> = {
+  name: "appDeliveries",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  demand: (_read, { appId }) => [appDeliveriesDemand(appId)],
   derive: (read, { appId }) => environmentsRead(read, appId),
   equals: sameValue,
 };

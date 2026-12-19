@@ -1,3 +1,5 @@
+import { readNavigationEnvironments } from "@t3tools/client-runtime/zerops/hq";
+
 import type { FlowEvidence } from "./mount";
 
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
@@ -7,7 +9,9 @@ type AppRecord = Extract<Row, { family: "hqApp" }>["value"];
 type StructureRecord = Extract<Row, { family: "hqStructure" }>["value"];
 type ChangesRecord = Extract<Row, { family: "hqAppChanges" }>["value"];
 type ReleasesRecord = Extract<Row, { family: "hqAppReleases" }>["value"];
-type DeploysRecord = Extract<Row, { family: "hqAppDeploys" }>["value"];
+type NavigationDeploys = Extract<Row, { family: "hqAppDeploys" }>["value"];
+// An application's deploys whole, as its `app-deploys` carries them: navigation keeps their brief.
+type DeploysRecord = Extract<Row, { family: "hqAppDeliveries" }>["value"];
 type BoardRecord = Extract<Row, { family: "hqAppBoard" }>["value"];
 
 /**
@@ -70,12 +74,13 @@ const boardFields: ReadonlySet<string> = new Set(Object.keys(boardRecordFields))
 
 /**
  * The application's six navigation records as HQ sends them, `app:<id>`, `structure:<id>`,
- * `changes:<id>`, `releases:<id>`, `deploys:<id>` and `tasks:<id>`.
+ * `changes:<id>`, `releases:<id>`, `deploys:<id>` (its environments' brief) and `tasks:<id>`; then
+ * its `app-deploys` scope's `deploys:<id>` whole, as a screen that holds it reads it.
  */
 export function navigationAppRows(
   app: NavigationApp,
   revision: Row["revision"],
-): readonly [Row, Row, Row, Row, Row, Row] {
+): readonly [Row, Row, Row, Row, Row, Row, Row] {
   const own: Record<string, unknown> = { id: app.id };
   const structure: Record<string, unknown> = { id: app.id };
   const changes: Record<string, unknown> = { id: app.id };
@@ -102,9 +107,21 @@ export function navigationAppRows(
     { family: "hqStructure", id: app.id, value: structure as StructureRecord, revision },
     { family: "hqAppChanges", id: app.id, value: changes as ChangesRecord, revision },
     { family: "hqAppReleases", id: app.id, value: releases as ReleasesRecord, revision },
-    { family: "hqAppDeploys", id: app.id, value: deploys as DeploysRecord, revision },
+    { family: "hqAppDeploys", id: app.id, value: briefOf(deploys as DeploysRecord), revision },
     { family: "hqAppBoard", id: app.id, value: board as BoardRecord, revision },
+    { family: "hqAppDeliveries", id: app.id, value: deploys as DeploysRecord, revision },
   ];
+}
+
+/** Navigation's `deploys:<id>` of a whole one: each environment's jobs in brief, no rollouts. */
+function briefOf({
+  rollouts: _rollouts,
+  environments,
+  ...deploys
+}: DeploysRecord): NavigationDeploys {
+  if (environments === undefined) return deploys;
+  const { environments: brief, outside } = readNavigationEnvironments(environments);
+  return { ...deploys, environments: [...brief, ...(outside === undefined ? [] : [outside])] };
 }
 
 /**
@@ -150,6 +167,9 @@ export function navigationApps(
     baseline(
       `hq:${orgId}:hq-app-board`,
       rows.map(([, , , , , board]) => board),
+    ),
+    ...rows.map(([, , , , , , deliveries]) =>
+      baseline(`hq:${orgId}:hq-app-deliveries:${deliveries.id}`, [deliveries]),
     ),
   ];
 }

@@ -7,7 +7,7 @@ import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { OperationReceipt } from "../model.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
-import { knownAppDeploys } from "../families/hqNavigation.ts";
+import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 
 type GitInputs = {
   [K in SharedGitIntent["kind"]]: Omit<Extract<SharedGitIntent, { readonly kind: K }>, "kind">;
@@ -63,7 +63,11 @@ const kind = <K extends HqGitTargetKind>(name: K): OperationKind<K> => ({
   reflected: (read, intent, receipt) =>
     receipt.outcome.kind !== "pending" || gitSettled(read, intent, receipt) !== null,
   settledBy: gitSettled,
-  observedIn: (intent: HqGitTargetIntent) => ({ family: "hqAppDetail", ownerId: intent.appId }),
+  // Running a delivery again is settled by its pushes, which only the application's deploys list.
+  observedIn: (intent: HqGitTargetIntent) =>
+    intent.kind === "run-git-again"
+      ? appDeliveriesDemand(intent.appId)
+      : { family: "hqAppDetail", ownerId: intent.appId },
 });
 export const HQ_GIT_TARGET_KINDS = [
   kind("probe-git-remote"),
@@ -88,7 +92,7 @@ function gitSettled(
   const result = receipt.acceptance.result;
   if (result === undefined || typeof result !== "object" || result === null || !("jobs" in result))
     return null;
-  const environments = knownAppDeploys(read, intent.appId)?.environments;
+  const environments = environmentsWithJobs(read, intent.appId)?.environments;
   if (environments === undefined) return null;
   const environment = environments.find(
     (entry): entry is Extract<typeof entry, { readonly target: { readonly kind: "git" } }> =>

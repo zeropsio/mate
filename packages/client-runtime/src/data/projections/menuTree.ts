@@ -31,9 +31,8 @@ import {
   placementsScope,
   type HqBirthValue,
   type PlacementValue,
-  knownAppDeploys,
-  type HqAppDeploysValue,
 } from "../families/hqNavigation.ts";
+import { environmentsWithJobs, type EnvironmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { projectsScope, type ProjectValue } from "../families/project.ts";
 import { linkKeys, type FamilyValues } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -73,7 +72,7 @@ export interface MenuEnvironment {
   readonly kind: "environment";
   /** Its environment id. */
   readonly key: string;
-  readonly environment: NonNullable<HqAppDeploysValue["environments"]>[number];
+  readonly environment: NonNullable<EnvironmentsWithJobs["environments"]>[number];
   /** Its Zerops project; `null` for a Git or outside one. */
   readonly projectId: string | null;
   readonly placement: PlacementValue | null;
@@ -270,7 +269,8 @@ export const menuTree: Projection<string, MenuTree> = {
     // wherever it is placed: each is drawn there (or by the header), never as a plain member.
     const listedUngrouped = new Set(ungroupedMates.flatMap(({ projectId }) => projectId ?? []));
     const groups = apps.flatMap(({ id, value: app }): ReadonlyArray<MenuGroup> => {
-      const deploys = knownAppDeploys(read, id);
+      // Each environment's jobs in brief (navigation's), whole while a screen holds the application.
+      const deploys = environmentsWithJobs(read, id);
       // Its structure from its own `structure:<appId>`, absent until that is read.
       const structure = knownStructure(read, id) ?? {};
       const inApp = placements.filter(({ value }) => value.appId === id);
