@@ -87,7 +87,7 @@ import {
 } from "~/components/ui/menu";
 import { Progress } from "~/components/ui/progress";
 import { Spinner } from "~/components/ui/spinner";
-import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/stops";
+import { PASSED_STOP, StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
@@ -674,11 +674,12 @@ function EndedCrewTask({
   return (
     <Card data-change-card="ended" variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
-        {/* Its work in a Draft is not off the path: this stretch of it is passed, and goes on there. */}
-        {crew.draft === null ? (
+        {/* Its work in a Draft, or a run that finished, is not off the path: this stretch of it is
+            passed. Only a run stopped or put off wears the struck glyph. */}
+        {crew.draft === null && !crew.finished ? (
           <StopGlyph ended label={word} stop={0} />
         ) : (
-          <StopGlyph label={word} stop={DONE_STOP} tone="muted" />
+          <StopGlyph label={word} stop={PASSED_STOP} tone="muted" />
         )}
         <HeadPress align="center" number={number} onOpen={onOpen}>
           <Text className="min-w-0 flex-1" truncate variant="heading">
@@ -1424,9 +1425,6 @@ const MOVE = "transition duration-120 ease-out motion-reduce:transition-none";
 const BAND =
   "data-band:bg-primary/10 data-band:duration-200 data-[band=start]:rounded-e-none data-[band=end]:rounded-s-none data-[band=mid]:rounded-none";
 
-/** A passed stop's glyph: the full circle, done. */
-const DONE_STOP = 3;
-
 interface StopMark {
   readonly stop: StopIndex;
   readonly tone: StopGlyphTone;
@@ -1441,7 +1439,7 @@ interface StopMark {
 function stopMark(tip: PhaseTip, tone: ChangeCardModel["tone"], waits: boolean): StopMark {
   switch (tip.standing) {
     case "passed":
-      return { stop: DONE_STOP, tone: "muted", waits: false };
+      return { stop: PASSED_STOP, tone: "muted", waits: false };
     case "here":
       return { stop: (tip.stop + 1) as StopIndex, tone: glyphTone(tone), waits };
     case "ahead":

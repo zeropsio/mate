@@ -324,6 +324,9 @@ function LabelledStops({
 /** A work's stop: Backlog, In progress, In review, Merged, Live. */
 export type StopIndex = 0 | 1 | 2 | 3 | 4;
 
+/** A passed stretch's glyph, muted: the full circle, done (a run that finished, work a Draft took). */
+export const PASSED_STOP: StopIndex = 3;
+
 /**
  * Whose ink a stop glyph takes: its stop's own, the failed ink where the work failed, or muted where
  * it stopped. That it waits on the reader never recolours it: the glyph's `waits` mark says that.

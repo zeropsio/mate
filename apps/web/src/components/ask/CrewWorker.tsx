@@ -30,7 +30,7 @@ import { Dot } from "../ui/dot";
 import { Input } from "../ui/input";
 import { Kbd } from "../ui/kbd";
 import { Spinner } from "../ui/spinner";
-import { StopGlyph, WaitsOnYou } from "../ui/stops";
+import { PASSED_STOP, StopGlyph, WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
@@ -279,8 +279,11 @@ const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
 export const crewHasWords = (crew: CrewOnCard): boolean =>
   crew.notes.length > 0 || (!crew.waits && (crew.over !== null || crew.notice !== null));
 
-/** How its run ended, behind the struck glyph a task nobody has wears. */
-function CrewOver({ over }: { readonly over: string }) {
+/**
+ * How its run ended, behind the struck glyph a task nobody has wears; a run that finished wears
+ * the passed one, since its stretch is done, never struck as though it stopped.
+ */
+function CrewOver({ over, finished }: { readonly over: string; readonly finished: boolean }) {
   return (
     <Text
       className="flex min-w-0 items-center gap-1.5"
@@ -288,7 +291,11 @@ function CrewOver({ over }: { readonly over: string }) {
       render={<p />}
       variant="remark"
     >
-      <StopGlyph ended label={over} stop={0} />
+      {finished ? (
+        <StopGlyph label={over} stop={PASSED_STOP} tone="muted" />
+      ) : (
+        <StopGlyph ended label={over} stop={0} />
+      )}
       <span className="min-w-0 truncate">{over}</span>
     </Text>
   );
@@ -304,7 +311,7 @@ export function CrewWords({ crew }: { readonly crew: CrewOnCard }) {
   const { over, notice } = crew.waits ? { over: null, notice: null } : crew;
   return (
     <div className="grid min-w-0 gap-1">
-      {over === null ? null : <CrewOver over={over} />}
+      {over === null ? null : <CrewOver finished={crew.finished} over={over} />}
       {notice === null ? null : (
         <p
           className={cn("line-clamp-3 min-w-0 text-body", NOTICE_INK[notice.tone])}
@@ -654,7 +661,7 @@ export function CrewTurn({
   const { notice } = crew;
   return (
     <div className="grid min-w-0 gap-2.5" data-crew-turn="">
-      {crew.over === null ? null : <CrewOver over={crew.over} />}
+      {crew.over === null ? null : <CrewOver finished={crew.finished} over={crew.over} />}
       <Card size="sm" tone={crew.failed ? "failed" : "attention"} variant="wash">
         <div className="grid min-w-0 gap-2.5">
           {notice === null ? null : (

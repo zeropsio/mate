@@ -366,6 +366,8 @@ export interface CrewOnCard {
    * path behind the struck glyph.
    */
   readonly over: string | null;
+  /** Over because its run finished: a passed stretch, never drawn as stopped. */
+  readonly finished: boolean;
   /**
    * Over with nothing left for the reader: the card is its ended row, saying `over` (Stopped,
    * Finished, Crew removed, Not now).
@@ -451,6 +453,7 @@ const base = (name: string): CrewOnCard => ({
   report: null,
   word: null,
   over: null,
+  finished: false,
   ended: null,
   gone: false,
   draft: null,
@@ -665,6 +668,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       end: run?.meter == null ? null : { kind: "meter", meter: run.meter },
       report: run?.end ?? null,
       over: ended,
+      finished: run?.phase === "ended",
       ended,
       word: ended,
       draft: over ? run.draft : null,
@@ -938,6 +942,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     unfolds: run.unfolds,
     word: rowWord(run, notice),
     over: ended,
+    finished: over && run.phase === "ended",
     // Over with nothing left for the reader: the task's ended row, numbered where a Draft holds its
     // work.
     ended: run.row ? ended : null,

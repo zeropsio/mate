@@ -108,6 +108,27 @@ it("AK-DRAFTCARD: A task's card whose run is over with its work in a Draft is th
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |     finished: over && run.phase === "ended", →     finished: over && run.phase === "stopped",
+it("AK-FINISHEDPASSED: A task's card whose run finished with no Draft is over as finished, a passed stretch, while one the person stopped is over as stopped; breaks: a finished run's row wears the struck glyph and reads as stopped", () => {
+  const over = (state: CrewRun["state"]) => {
+    const card = crewOnCard({
+      proposal: null,
+      pressed: false,
+      copies: null,
+      run: runOf({ state }, null),
+      short: null,
+      removed: false,
+      endedWhen: "11:42 AM",
+      mateName: "Fen",
+    });
+    return [card?.over !== null, card?.finished];
+  };
+  expect([over("finished"), over("stopped")]).toEqual([
+    [true, true],
+    [true, false],
+  ]);
+});
+
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |       task.done && bare →       task.done
 it("AK-TASKWAYS: A crew's card that is its Board task's one card in its chapter carries the task's ways behind ···, and Mark done as its press only where the task is done by hand and the card offers nothing else, else behind ···; breaks: Mark done stands beside the plan's Accept as a second press, or the chapter's ways vanish with its heading", () => {
   const ended = runOf({ state: "finished" }, null);
