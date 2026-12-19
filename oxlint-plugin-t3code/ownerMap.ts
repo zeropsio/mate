@@ -199,9 +199,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // and Mate settings read its answer here, with the logins that name it, and never from the
     // agents' states.
     concept: "a Mate's MCP servers and each login's sign-in",
-    owner: [`${WEB}/components/mcp/useMcpServers.ts`, `${WEB}/components/mcp/mcpSignIns.ts`],
+    owner: [
+      `${WEB}/components/mcp/useMcpServers.ts`,
+      `${WEB}/components/mcp/mcpSignIns.ts`,
+      `${WEB}/components/mcp/mcpPluginRows.ts`,
+    ],
     answer: [
       "useMcpServers",
+      "mcpPluginRows",
+      "McpPluginRow",
       "McpSigner",
       "McpSignInVerdict",
       "McpAgentSignIn",
@@ -210,6 +216,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "mcpSignInWaits",
       "McpLogins",
     ],
+    derive: [],
+  },
+  {
+    // Whether GitHub shows an origin's repository to anyone, read once with no sign-in, and what
+    // the waiting origin card says each choice means for it: the card and its container read these
+    // answers, never GitHub's answer itself.
+    concept: "an origin repository's visibility on GitHub",
+    owner: [`${WEB}/components/zerops/origin/originVisibility.ts`],
+    answer: ["useGithubVisibility", "OriginVisibility", "originAskDetails", "githubVisibilityUrl"],
     derive: [],
   },
   {

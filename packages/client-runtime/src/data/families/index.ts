@@ -56,6 +56,7 @@ import { MATE_FEED_FAMILIES } from "./mateFeeds.ts";
 import { mateUpdateAvailabilityFamily, mateUpdateRequestFamily } from "./mateUpdate.ts";
 import { mateSetupFamily } from "./mateSetup.ts";
 import { locationLatencyFamily } from "./locationLatency.ts";
+import { githubVisibilityFamily } from "./githubVisibility.ts";
 import { hqAccessOperationFamily } from "./hqAccessOperation.ts";
 import { hqBirthDeletionFamily } from "./hqBirthDeletion.ts";
 import { mateImageFamily } from "./mateImage.ts";
@@ -248,6 +249,7 @@ export const FAMILIES = defineFamilies([
   pipelineConfigFamily,
   projectSpendFamily,
   locationLatencyFamily,
+  githubVisibilityFamily,
   serviceAgentsFamily,
   publicRoutingFamily,
   publicPortRoutingFamily,

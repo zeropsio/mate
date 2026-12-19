@@ -156,43 +156,6 @@ export function originAskAnswer(
 }
 
 /**
- * Whether GitHub shows a repository to anyone, from its public API's answer to a reader with no
- * sign-in: `public` (200), `hidden` (404: private, or no repository at that address), `unknown`
- * otherwise (a limit, no answer). A private one Mate reaches only through the organization's
- * GitHub app, so the card leads with that way.
- */
-export type GithubVisibility = "public" | "hidden" | "unknown";
-
-export function githubVisibilityOf(status: number | null): GithubVisibility {
-  if (status === 200) return "public";
-  if (status === 404) return "hidden";
-  return "unknown";
-}
-
-/** The GitHub API address a repository's visibility is read at; `null` off GitHub. */
-export function githubVisibilityUrl(url: string): string | null {
-  const name = githubName(url);
-  return name === null ? null : `https://api.github.com/repos/${name}`;
-}
-
-/**
- * What the waiting card says each choice means: for a repository GitHub hides, that Mate gets to
- * it only by keeping it on GitHub, where the sheet gives the organization's GitHub app access.
- */
-export function originAskDetails(input: {
-  readonly url: string;
-  readonly mateName: string;
-  readonly visibility: GithubVisibility;
-}): string {
-  const repository = githubName(input.url);
-  if (repository === null)
-    return `${originAddress(input.url)} isn't on GitHub, so ${input.mateName} keeps the code in Mate and only reads from it.`;
-  if (input.visibility === "hidden")
-    return `${repository} is private, so ${input.mateName} can't read it yet. Keep the code on GitHub to give it access: you pick the repository for your organization's GitHub app, and ${input.mateName} pushes its branches there.`;
-  return `On GitHub, ${input.mateName} pushes its branches there and its changes open there for review. In Mate, it keeps the code here and only reads from GitHub.`;
-}
-
-/**
  * Keeping the asked origin's code in Mate: HQ follows a GitHub repository first, for every Mate of
  * the application, and the engine hears the pick once HQ did; a refusal is the person's to read,
  * and the ask stays open. A follow HQ leaves to an owner or admin (`owner-or-admin`) does not hold

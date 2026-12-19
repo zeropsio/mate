@@ -32,7 +32,7 @@ import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useGithubVisibility } from "~/zerops/useGithubVisibility";
+import { useGithubVisibility } from "./originVisibility";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { OriginAskCard } from "./OriginAskCard";

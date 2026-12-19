@@ -15,12 +15,8 @@ import { Button } from "../../ui/button";
 import { Dialog, DialogPopup } from "../../ui/dialog";
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { OriginGithubSheet, type OriginGithubProps } from "./OriginGithubSheet";
-import {
-  type GithubVisibility,
-  type OriginAskSaid,
-  originAskDetails,
-  originAskQuestion,
-} from "./originAsk.logic";
+import { type OriginAskSaid, originAskQuestion } from "./originAsk.logic";
+import { type OriginVisibility, originAskDetails } from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
 
@@ -37,7 +33,7 @@ export interface OriginAskCardProps {
   /** Tells the engine the pick; `null` once it took it, else why not. */
   readonly onAnswer: (outcome: OriginAskSaid) => Promise<string | null>;
   /** Whether GitHub shows the repository to anyone: a private one is given access on GitHub. */
-  readonly visibility?: GithubVisibility | undefined;
+  readonly visibility?: OriginVisibility | undefined;
 }
 
 export function OriginAskCard({

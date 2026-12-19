@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
-import { githubVisibilityOf, githubVisibilityUrl, originAskDetails } from "./originAsk.logic";
+import { githubVisibilityOf } from "@t3tools/client-runtime/data";
+
+import { githubVisibilityUrl, originAskDetails } from "./originVisibility";
 
 describe("origin ask, a private repository", () => {
-  // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (input.visibility === "hidden") → if (false)
-  it("RH-ORIGINPRIVATE: A GitHub repository GitHub hides from a reader with no sign-in reads as private on the waiting origin card, whose words lead to keeping it on GitHub for access, while a public or unread one keeps both ways' words; breaks: a person importing a private repository waits at the card with no word that Mate can't read it", () => {
+  // witness: apps/web/src/components/zerops/origin/originVisibility.ts | if (input.visibility === "hidden") → if (false)
+  it("OASK-PRIVATE: A GitHub repository GitHub hides from a reader with no sign-in reads as private on the waiting origin card, whose words lead to keeping it on GitHub for access, while a public or unread one keeps both ways' words; breaks: a person importing a private repository waits at the card with no word that Mate can't read it", () => {
     const url = "https://github.com/acme/shop";
     expect([200, 404, 403, null].map(githubVisibilityOf)).toEqual([
       "public",

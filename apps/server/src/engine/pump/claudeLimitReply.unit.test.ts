@@ -2,7 +2,7 @@ import * as NodeOS from "node:os";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { Options as ClaudeQueryOptions, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { expect, it } from "@effect/vitest";
 import { ClaudeSettings, ThreadId, type ProviderRuntimeEvent } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -85,7 +85,7 @@ it.live(
       yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
       yield* adapter.sendTurn({ threadId, input: "redo the homepage", attachments: [] });
       yield* settle;
-      const resetsAt = Math.floor(Date.now() / 1000) + 3 * 24 * 3600;
+      const resetsAt = 1_900_000_000;
       const limitInfo = {
         status: "rejected",
         overageDisabledReason: "org_level_disabled_until",

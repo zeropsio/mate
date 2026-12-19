@@ -55,10 +55,10 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { STATUS_BADGE_TONE } from "../zerops/primitives";
 import { McpProposalCardContainer } from "../zerops/proposal/McpProposalCardContainer";
 import type { McpProposal } from "../zerops/proposal/mcpProposal.logic";
+import { mcpPluginRows, type McpPluginRow } from "./mcpPluginRows";
 import {
   agentDisplayName,
   BLANK_SIGN_IN,
-  buildMcpPluginRows,
   buildMcpRows,
   groupMcpRows,
   MCP_SECRET_MASK,
@@ -75,7 +75,6 @@ import {
   type McpAddFormErrors,
   type McpEditSecrets,
   type McpRowGroup,
-  type McpPluginRow,
   type McpServerRow,
   type McpSignInChoice,
   type McpSignInFields,
@@ -293,10 +292,7 @@ export function McpPanelBody(props: {
     (proposal) => !listed.has(proposal.name.toLowerCase()),
   );
   const groups = groupMcpRows(rows);
-  const pluginRows = useMemo(
-    () => (state.list === null ? [] : buildMcpPluginRows(state.list)),
-    [state.list],
-  );
+  const pluginRows = useMemo(() => mcpPluginRows(state.list), [state.list]);
   // A press elsewhere (a proposal's card, the palette) opens Tools on one tool: that row opens.
   const [open, setOpen] = useState(() => ({
     focus,
@@ -527,9 +523,9 @@ function PluginRow({ row }: { readonly row: McpPluginRow }) {
       <Tile letters={mcpTileInitials(row.name, false)} />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="min-w-0 truncate font-medium text-body">{row.name}</span>
-        <Text className="line-clamp-2 break-words" title={row.meta} variant="meta">
-          {row.meta}
-        </Text>
+        <span className="line-clamp-2 break-words leading-none">
+          <Text variant="meta">{row.meta}</Text>
+        </span>
       </span>
       <Badge dot tone={STATUS_BADGE_TONE[row.tone]}>
         <Text variant="meta" data-mcp-state-words>

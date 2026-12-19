@@ -635,6 +635,12 @@ export {
 } from "./adapters/mateTransport.ts";
 
 export { demandLocationLatency } from "./adapters/locationLatency.ts";
+export { demandGithubVisibility } from "./adapters/githubVisibility.ts";
+export {
+  githubVisibility,
+  githubVisibilityOf,
+  type GithubVisibility,
+} from "./projections/githubVisibility.ts";
 export { regionRecommendation } from "./projections/regionRecommendation.ts";
 export { locationChoices, type LocationChoice } from "./projections/locationChoices.ts";
 
