@@ -41,7 +41,7 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     readyAfterFailure: ["D9", "Ready to accept"],
     readyStopped: ["D9", "Ready to accept"],
     readyCouldNotBuild: ["D9", "Ready to accept"],
-    newerWorkMerger: ["D10", "Building"],
+    newerWorkMerger: ["D10", "Waits for Wren"],
     mergedInMate: ["M15", "Not live yet"],
     mergedOnGitHub: ["M15", "Not live yet"],
     mergedAsPartOf: ["M15", "Not live yet"],
