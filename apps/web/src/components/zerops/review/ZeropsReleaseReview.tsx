@@ -1148,7 +1148,6 @@ function ReleaseSheet(props: {
         props.rollback === true ? "rollback" : "release",
         props.tag,
         props.outcome,
-        props.replaces.kind === "first",
       );
   const foot = typeof props.foot === "function" ? props.foot(stopped) : props.foot;
   // Release, offered, is a slide in the card and the sheet alike; any other press stands on its step.

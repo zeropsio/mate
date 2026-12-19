@@ -27,7 +27,6 @@ import type {
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
   creationSaid,
-  LINK_WORDS,
   notCarriedLines,
   owedSettingsSaid,
   settingsChangeSaid,
@@ -470,20 +469,15 @@ export const untoldSaid = (outcome: ReleaseOutcome["kind"]): boolean =>
 /** The release sheet's own words: its title and its folds' names. */
 export const RELEASE_SHEET_WORDS = {
   /**
-   * The sheet's title: a release offered by what it is, Next release or the First release, as its
-   * version is no fact before the press (only the slide names the one it makes); once pressed, by
-   * its version. A roll back by the version production goes back to, said done once production
-   * runs it. While that is not read, what it is.
+   * The sheet's title: a release by the version it makes, the one its slide names, in the same
+   * words before the press and after it. A roll back by the version production goes back to, said
+   * done once production runs it. While that is not read, what it is.
    */
-  title: (kind: "release" | "rollback", tag?: string, outcome?: ReleaseOutcome, first = false) =>
+  title: (kind: "release" | "rollback", tag?: string, outcome?: ReleaseOutcome) =>
     kind === "release"
-      ? outcome?.kind === "offered"
-        ? first
-          ? "First release"
-          : LINK_WORDS.next
-        : tag === undefined
-          ? "Release"
-          : `Release ${tag}`
+      ? tag === undefined
+        ? "Release"
+        : `Release ${tag}`
       : tag === undefined
         ? "Roll back"
         : outcome !== undefined && wentOut(outcome)
