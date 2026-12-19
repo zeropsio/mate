@@ -19,7 +19,7 @@ import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding"
 import {
   MATE_BAR_WORDS,
   mateBar,
-  mateBarRelease,
+  mateBarRelease,  gateRuns,
   mateBarSeats,
   type BarHere,
   type MateBarAct,
@@ -306,7 +306,10 @@ function useProjectParts(groupId: string | null, mate: string | null) {
     openWork,
     marks,
     unread,
-    live: productionChip?.version ?? null,
+    // What Production runs is the gate's, the one its popover says.
+    live: gateRuns(gate),
+    // HQ's open work did not answer: the list names that, never empty.
+    workFailed: groupId !== null && work.answer === undefined && work.unavailable,
     // No application, nothing to release; otherwise none until its Merged gate is read.
     release:
       groupId === null
@@ -585,6 +588,7 @@ export function MateAppBar({
     crews: crewsInput,
     live: projectParts.live,
     release: projectParts.release,
+    ...(projectParts.workFailed ? { failedRead: MATE_BAR_WORDS.workUnread(mate.name) } : {}),
   });
 
   const opened = useMateHeaderCues({ environmentId, currentThreadId: threadId });
@@ -704,7 +708,7 @@ export function MateAppBar({
           detail: ({ number, titleId, onBack, onClose }) =>
             groupId === null ? null : (
               <ZeropsChangeReview
-                back={{ label: MATE_BAR_WORDS.tasksBack, onPress: onBack }}
+                back={{ label: MATE_BAR_WORDS.tasksBack(mate.name), onPress: onBack }}
                 onClose={onClose}
                 target={{ kind: "change", groupId, number }}
                 titleId={titleId}

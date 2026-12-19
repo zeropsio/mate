@@ -443,7 +443,7 @@ export function mergedGateView(
         detail: "Production is made once, then each release goes there",
         tone: "neutral",
         pill: null,
-        presses: [{ press: "setUp", label: "Set up Production", primary: true }],
+        presses: [{ press: "setUp", label: "Put it live", primary: true }],
       };
     case "outside":
       return {

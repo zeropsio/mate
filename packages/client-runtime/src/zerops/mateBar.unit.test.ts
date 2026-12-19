@@ -8,6 +8,7 @@ import {
   mateBarLineUp,
   mateBarSeats,
   mateBarRelease,
+  gateRuns,
   mateTaskGroups,
   upNextOnMate,
   type MateBarRelease,
@@ -615,7 +616,7 @@ describe("mateBar", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | tasks !== null && input.openWork !== null && crews !== null && input.release !== null; → true;
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | const listWhole = tasks !== null && input.openWork !== null && crews !== null; → const listWhole = true;
   it("ZV541: A Mate's app bar counts its stops only once its tasks, HQ's open Work and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
     const started = task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" });
     expect(mateBar(input({ tasks: [started], crews: null }))).toMatchObject({
@@ -738,8 +739,20 @@ it("ZV-OWNRELEASED: A Mate's Release reads Released for a day only where the lan
   });
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts | row.held === true || row.failed === true || row.act === undefined → row.act === undefined
-it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what the reader does with it: Drafts to accept, accepted ones to merge (an accepted one whose checks still run after those that wait), what waits on them with no such press (a question, a held or failed one), and last what the Mate still works on with nothing asked (a Draft being built, a crew's run, a task with no Draft yet); a group with nothing in it stands nowhere; breaks: a Draft still being built counts among the Drafts to accept, a Draft whose check failed offers Merge among the ready ones, or a work shows in two groups", () => {
+// witness: packages/client-runtime/src/zerops/mateBar.ts | return gate.runs; → return null;
+it("ZV-GATERUNS: The head names what Production runs from the Merged gate, the version its popover says: the landed release's, the one before a failed release, none while Production is hidden, outside Mate or absent; breaks: the head names the version a release just put live as none", () => {
+  expect(gateRuns({ g: "released", version: "v0.1.22", count: 1, at: null })).toBe("v0.1.22");
+  expect(gateRuns({ g: "failed", version: "v0.1.23", runs: "v0.1.22", next: null, count: 1 })).toBe(
+    "v0.1.22",
+  );
+  expect(gateRuns({ g: "nothing", runs: "v0.1.22" })).toBe("v0.1.22");
+  expect(gateRuns({ g: "hidden", count: 2 })).toBeNull();
+  expect(gateRuns({ g: "outside" })).toBeNull();
+  expect(gateRuns({ g: "noProduction", count: 0 })).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts | : "you"; → : "merge";
+it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what the reader does with it: Drafts to accept, accepted ones to merge (one whose checks still run, or that waits on someone else, after those the reader merges), what waits on them with no such press (a question, Update Preview, a held or failed one), and last what is with the Mate and its crew with nothing asked (a Draft not handed over, a crew's run, a task with no Draft yet); a group with nothing in it stands nowhere; breaks: a Draft not handed over counts among the Drafts to accept, Update Preview stands among the ones to merge, a Draft whose check failed offers Merge among the ready ones, or a work shows in two groups", () => {
   const row = (key: string, extra: Partial<MateBarRow>): MateBarRow => ({
     key,
     title: key,
@@ -769,9 +782,9 @@ it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what th
   });
   expect(groups.map((group) => [group.id, group.rows.map(({ key }) => key)])).toEqual([
     ["accept", ["draft"]],
-    ["merge", ["checked", "stale", "checking"]],
-    ["you", ["question", "red", "held"]],
-    ["progress", ["building", "crew:run"]],
+    ["merge", ["checked", "checking"]],
+    ["you", ["question", "stale", "red", "held"]],
+    ["with", ["building", "crew:run"]],
   ]);
   expect(mateTaskGroups({ inProgress: null, inReview: null })).toEqual([]);
 });

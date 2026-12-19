@@ -59,7 +59,8 @@ function CountStep({
   bump,
 }: {
   readonly x: number;
-  readonly count: number;
+  /** `null` while the reads it counts from have not all answered: no digit stands. */
+  readonly count: number | null;
   readonly lit: boolean;
   readonly bump: boolean;
 }) {
@@ -94,7 +95,7 @@ function CountStep({
         x={x}
         y="49"
       >
-        {count}
+        {count ?? ""}
       </text>
     </g>
   );
@@ -248,10 +249,10 @@ export function TasksWay({
   /** The Mate's crews' faces, 16 px, beside its own while it has crews. */
   readonly crew?: ReactNode;
   readonly mateName: string;
-  /** What the Mate and its crew work on now, with nothing asked of the reader. */
-  readonly atWork: number;
-  readonly drafts: number;
-  readonly ready: number;
+  /** How many the Mate or its crew is known at work on now; `null` while not all is read. */
+  readonly atWork: number | null;
+  readonly drafts: number | null;
+  readonly ready: number | null;
   readonly shown: WayShown;
 }) {
   const words = MATE_BAR_WORDS.way;
@@ -283,13 +284,13 @@ export function TasksWay({
             x={192}
           />
           <BranchTag number={shown.number} />
-          {atWork === 0 ? null : (
+          {atWork === null || atWork === 0 ? null : (
             <g>
-              <circle className="fill-popover stroke-(--way-line)" cx="58" cy="70" r="9" />
+              <circle className="fill-popover stroke-(--way-line)" cx="19" cy="70" r="8" />
               <text
                 className="fill-foreground text-2xs font-semibold tabular-nums"
                 textAnchor="middle"
-                x="58"
+                x="19"
                 y="73.5"
               >
                 {atWork}
@@ -380,8 +381,14 @@ export function TasksWay({
         <ol className="absolute inset-0 m-0 list-none p-0">
           <WayStep
             box={[17, 68, 40, 50]}
-            name={atWork === 0 ? mateName : `${mateName}, ${String(atWork)} in progress`}
-            said={atWork === 0 ? words.works(mateName) : words.atWork(mateName, atWork)}
+            name={
+              atWork === null || atWork === 0 ? mateName : `${mateName}, ${String(atWork)} at work`
+            }
+            said={
+              atWork === null || atWork === 0
+                ? words.works(mateName)
+                : words.atWork(mateName, atWork)
+            }
             side="top"
           >
             <span aria-hidden="true" className="absolute start-1/2 top-[32%] flex -translate-1/2">
@@ -398,13 +405,13 @@ export function TasksWay({
           </WayStep>
           <WayStep
             box={[98, 10, 44, 58]}
-            name={`${String(drafts)} Drafts`}
+            name={drafts === null ? "Drafts" : `${String(drafts)} Drafts`}
             said={words.drafts}
             side="bottom"
           />
           <WayStep
             box={[170, 10, 44, 58]}
-            name={`${String(ready)} ${words.readyName}`}
+            name={ready === null ? words.readyName : `${String(ready)} ${words.readyName}`}
             said={words.ready}
             side="bottom"
           />

@@ -275,16 +275,17 @@ function ReleasePart({
   const [open, setOpen] = useState(defaultOpen);
   const { opens } = release;
   const mark = RELEASE_MARK[release.look];
+  const label = MATE_BAR_WORDS.release[release.look];
   const words = (
     <>
       {mark ?? <RocketIcon aria-hidden="true" className="@md/app-bar:hidden" />}
-      <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
+      <span className="hidden @md/app-bar:inline">{label}</span>
     </>
   );
   const press = (
     <Button
       aria-description={release.said}
-      aria-label={MATE_BAR_WORDS.release[release.look]}
+      aria-label={label}
       className="group/release"
       variant="secondary"
     />
@@ -293,7 +294,7 @@ function ReleasePart({
     return (
       <Button
         aria-description={release.said}
-        aria-label={MATE_BAR_WORDS.release[release.look]}
+        aria-label={label}
         onClick={(event) => onReleaseSheet?.(opens, event.currentTarget)}
         variant="secondary"
       >
@@ -439,13 +440,20 @@ export function AppBarView({
   const boardPress = (
     <Button
       aria-current={here === "board" ? "page" : undefined}
-      aria-label={MATE_BAR_WORDS.taskBoard}
+      aria-label={
+        bar.board === null ? MATE_BAR_WORDS.taskBoard : MATE_BAR_WORDS.taskBoardSaid(bar.board)
+      }
       data-pressed={here === "board" ? "" : undefined}
       onClick={onBoard}
       variant="secondary"
     >
       <SquareKanbanIcon aria-hidden="true" />
       <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.taskBoard}</span>
+      {bar.board === null || bar.board === 0 ? null : (
+        <Badge count tone="neutral">
+          {String(bar.board)}
+        </Badge>
+      )}
     </Button>
   );
 
@@ -478,6 +486,16 @@ export function AppBarView({
               >
                 {project.name}
               </span>
+              {bar.version === null ? null : (
+                <Text
+                  aria-hidden="true"
+                  className="shrink-0 tabular-nums"
+                  render={<span />}
+                  variant="note"
+                >
+                  {bar.version}
+                </Text>
+              )}
             </PlaceSwitchItem>
           </Button>
         )}

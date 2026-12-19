@@ -24,7 +24,7 @@ import {
   type CrewLineUpReader,
   type MateCrewsSeat,
 } from "./crew/crewLineUp.ts";
-import { WORK_CARD_WORDS } from "./phaseWords.ts";
+import { BACKLOG_WORD, WORK_CARD_WORDS } from "./phaseWords.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
@@ -171,12 +171,31 @@ export function mateBarRelease(
       // otherwise nothing new to release.
       return view.tone === "ok" && (mate === null || gate.mates.includes(mate))
         ? { look: "released", said, opens: { kind: "card", tag: gate.version } }
-        : { look: "rest", said, opens: { kind: "card" } };
+        : { look: "rest", said, opens: { kind: "card", tag: gate.version } };
     case "ready":
     case "unknown":
       return { look: "offered", said, opens: { kind: "card" } };
     default:
       return { look: "rest", said, opens: { kind: "card" } };
+  }
+}
+
+/**
+ * What Production runs, as the Merged gate names it: `null` where it names none, where Production
+ * is hidden from the reader or runs outside Mate, and while a release is on its way.
+ */
+export function gateRuns(gate: MergedGateState): string | null {
+  switch (gate.g) {
+    case "nothing":
+    case "reading":
+    case "unknown":
+    case "ready":
+    case "failed":
+      return gate.runs;
+    case "released":
+      return gate.version;
+    default:
+      return null;
   }
 }
 
@@ -226,6 +245,8 @@ export interface MateBarInput {
    * it (`unreadChangesWords`): the stops' counts are not whole. None where all were read.
    */
   readonly unread?: string | undefined;
+  /** A read the work list needs failed, in words naming it; none while each answered or reads on. */
+  readonly failedRead?: string | undefined;
 }
 
 /** Where a row of the Mate's popover goes when pressed. */
@@ -275,6 +296,11 @@ export interface MateBarRow {
   readonly word?: string | undefined;
   /** The crew's run works it: its row ends in the run, as the run's card counts it. */
   readonly crewRun?: true | undefined;
+  /**
+   * Someone is known at work on it now: its Mate's turn on its Draft (the mark's `atWork`), the
+   * crew's run, or its builder working. A row with nothing asked and none of these is not.
+   */
+  readonly busy?: true | undefined;
   readonly failed?: boolean | undefined;
   readonly number?: number | undefined;
   /**
@@ -323,11 +349,23 @@ export interface MateBar {
    * count and the release's mark join the pill in one step.
    */
   readonly crew: MateBarCrews | null;
+  /**
+   * The Mate's work as its tasks panel lists it, once its tasks, HQ's open Work and every crew's
+   * feed are read, whatever the Merged gate's read: the list never waits on the release. `mateBar`
+   * always says it; a bar drawn by hand (a design harness) may leave it out for the stops' own.
+   */
+  readonly list?: {
+    readonly inProgress: ReadonlyArray<MateBarRow>;
+    readonly inReview: ReadonlyArray<MateBarRow>;
+    readonly crew: MateBarCrews | null;
+  } | null;
   readonly version: string | null;
   /** None until the stops are counted, as the crews. */
   readonly release: MateBarRelease | null;
   /** The stops' counts are not whole: HQ's changes this build could not read, in words; none: all read. */
   readonly unread?: string | undefined;
+  /** A read the work list needs failed, in words naming it (`MateBarInput.failedRead`). */
+  readonly failedRead?: string | undefined;
   /**
    * What holds two or more of the Mate's Drafts where the reader's one press frees them all
    * (`SharedHold`, as each Draft's mark says it): its list says the cause and the press once.
@@ -516,6 +554,7 @@ export function mateBar(input: MateBarInput): MateBar {
   const runRow = (row: Omit<MateBarRow, "waits">, waits: boolean): MateBarRow => ({
     ...row,
     crewRun: true,
+    busy: true,
     waits: waits || (runDoing !== null && runAsks),
   });
   const mine = (tasks ?? []).filter((task) => task.taker?.mateProjectId === mateProjectId);
@@ -539,6 +578,7 @@ export function mateBar(input: MateBarInput): MateBar {
       number: change,
       ...(act === undefined ? {} : { act }),
       ...(failed ? { failed: true } : {}),
+      ...(mark?.atWork === true ? { busy: true as const } : {}),
       open: { kind: "change", number: change },
     } as const;
     if (runDraft === change) return [runRow(row, waits)];
@@ -626,6 +666,7 @@ export function mateBar(input: MateBarInput): MateBar {
             stop: 1,
             waits: false,
             knownBy: "request",
+            ...(builderPieceSeat(piece).working ? { busy: true as const } : {}),
             builder: {
               name: piece.builder.displayName,
               tint: piece.builder.tint,
@@ -636,9 +677,10 @@ export function mateBar(input: MateBarInput): MateBar {
         ]
       : [],
   );
-  // Every read the pill's late parts draw from has answered: they join it together.
-  const whole =
-    tasks !== null && input.openWork !== null && crews !== null && input.release !== null;
+  // Every read the work list draws from has answered (`list`); the pill's crews, count and Release
+  // also wait on the Merged gate, to join it in one step.
+  const listWhole = tasks !== null && input.openWork !== null && crews !== null;
+  const whole = listWhole && input.release !== null;
   // The row the crew's run works leads In progress.
   const runKey = runAlone[0]?.key ?? runCarrier;
   const atStop1 = [
@@ -672,6 +714,8 @@ export function mateBar(input: MateBarInput): MateBar {
     inReview: whole ? inReview : null,
     queued: upNext.length,
     crew: whole ? crew : null,
+    list: listWhole ? { inProgress, inReview, crew } : null,
+    ...(input.failedRead === undefined ? {} : { failedRead: input.failedRead }),
     version: input.live,
     ...(input.unread === undefined ? {} : { unread: input.unread }),
     ...(whole && hold !== undefined ? { hold } : {}),
@@ -681,16 +725,17 @@ export function mateBar(input: MateBarInput): MateBar {
 
 /** A group of the Mate's tasks, by the step it stands at or what waits on the reader. */
 export interface MateTaskGroup {
-  readonly id: "accept" | "merge" | "you" | "progress";
+  readonly id: "accept" | "merge" | "you" | "with";
   readonly rows: ReadonlyArray<MateBarRow>;
 }
 
 /**
  * The Mate's work as its tasks panel lists it: its Drafts to accept, then what is accepted on its
- * way to main (its checks still running, with their progress where the press would be), then
- * whatever else waits on the reader (a failed check, a question, a lost connection), then what the
- * Mate and its crew still work on with nothing asked of the reader: a crew's run, a builder's
- * piece, a task with no Draft yet, a Draft still being built. A group with no row is left out.
+ * way to main (those the reader merges first, then those whose checks run or that wait on someone
+ * else), then whatever else waits on the reader (a failed check, a question, Update Preview, a
+ * lost connection), then what is with the Mate and its crew, nothing asked of the reader: a
+ * crew's run, a builder's piece, a task with no Draft yet, a Draft it has not handed over (its row
+ * says whether it is at work or waits for it). A group with no row is left out.
  */
 export function mateTaskGroups(
   bar: Pick<MateBar, "inProgress" | "inReview">,
@@ -700,13 +745,15 @@ export function mateTaskGroups(
     !row.waits
       ? row.stop === 2
         ? "merge"
-        : "progress"
+        : "with"
       : row.held === true || row.failed === true || row.act === undefined
         ? "you"
         : row.act.press === "accept" || row.act.press === "accept-merge"
           ? "accept"
-          : "merge";
-  return (["accept", "merge", "you", "progress"] as const)
+          : row.act.press === "merge"
+            ? "merge"
+            : "you";
+  return (["accept", "merge", "you", "with"] as const)
     .map((id) => {
       const its = rows.filter((row) => groupOf(row) === id);
       return { id, rows: [...its.filter((row) => row.waits), ...its.filter((row) => !row.waits)] };
@@ -734,28 +781,37 @@ export const MATE_BAR_WORDS = {
    */
   projectSaid: (projectName: string, version: string | null) =>
     version === null ? `${projectName} settings` : `${projectName} settings, ${version} is live`,
-  tasks: (mateName: string) => `${mateName}'s tasks`,
+  /** The panel's button, its title and the way back to its list all name it the Mate's work. */
+  tasks: (mateName: string) => `${mateName}'s work`,
   tasksSaid: (mateName: string, count: number, waits: boolean) =>
-    `${mateName}'s tasks, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
+    `${mateName}'s work, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
   /** The way back from a task to the panel's list. */
-  tasksBack: "Tasks",
+  tasksBack: (mateName: string) => `${mateName}'s work`,
   taskBoard: "Task Board",
+  /** The Task Board press with what its Backlog holds (`boardCount`): tasks nobody has started. */
+  taskBoardSaid: (count: number) => `Task Board, ${String(count)} in ${BACKLOG_WORD}`,
   taskGroup: {
     accept: "Drafts to accept",
     merge: "Ready to merge",
     you: "Waiting for you",
-    progress: "In progress",
   },
+  /** The group of what is with the Mate and its crew, nothing asked of the reader. */
+  withMate: (mateName: string) => `With ${mateName}`,
   /** The panel's list once every read is whole and nothing of the Mate's is open. */
-  noTasks: "Nothing in progress",
+  noTasks: "No open work",
+  /** HQ's open work did not answer: the list is not known, never empty. */
+  workUnread: (mateName: string) =>
+    `HQ did not answer for ${mateName}'s work, so the list is not known yet.`,
+  /** A crew of the Mate's sets up, with no task yet: the list is not empty. */
+  crewSettingUp: (mateName: string) => `${mateName}'s crew is setting up`,
   /** The panel's list while a read it needs has not answered: nothing is known to be open or not. */
   readingTasks: (mateName: string) => `Reading ${mateName}'s work…`,
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
-    /** The Mate's step with what it and its crew work on now (the In progress group). */
+    /** The Mate's step with how many it or its crew is known at work on now. */
     atWork: (mateName: string, count: number) =>
-      `${countWords(count, "task", "tasks")} in progress with ${mateName} and its crew; each row says where it stands.`,
+      `${mateName} and its crew are at work on ${countWords(count, "task", "tasks")} now.`,
     drafts: "Drafts of changes waiting for you to accept or edit.",
     /** Its step's name, the one place that calls accepted changes PRs (design-system.md §2). */
     readyName: "PRs",

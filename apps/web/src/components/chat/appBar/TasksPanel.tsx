@@ -34,11 +34,12 @@ import { Button } from "~/components/ui/button";
 import { Empty, EmptyHeader, EmptyMedia } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
+import { Badge } from "~/components/ui/badge";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
-import type { TasksPanelView } from "./tasksPanel.logic";
+import { groupNameOf, type TasksPanelView } from "./tasksPanel.logic";
 import { TasksWay } from "./TasksWay";
 import { useTasksWay } from "./useTasksWay";
 import { WorkLead, WorkRowEnd, type MatePopoverRow } from "./AppBarPopovers";
@@ -191,10 +192,16 @@ function TaskRow({
 }
 
 /** A group's name; what is ready names where its Merge takes it. */
-function GroupName({ id }: { readonly id: MateTaskGroup["id"] }) {
+function GroupName({
+  id,
+  mateName,
+}: {
+  readonly id: MateTaskGroup["id"];
+  readonly mateName: string;
+}) {
   return (
     <Text className="flex items-center gap-1.5 px-2" render={<h3 />} variant="heading">
-      {id === "merge" ? `${MATE_BAR_WORDS.taskGroup[id]} to` : MATE_BAR_WORDS.taskGroup[id]}
+      {id === "merge" ? `${groupNameOf(id, mateName)} to` : groupNameOf(id, mateName)}
       {id === "merge" ? (
         <>
           <span className="inline-flex items-center gap-1">
@@ -230,7 +237,8 @@ export function TasksList({
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
 }) {
-  const { state, groups, atWork, drafts, ready, queued, unread } = view;
+  const { state, groups, atWork, drafts, ready, queued, settingUp, unread, failedRead, board } =
+    view;
   const way = useTasksWay(groups);
   const { hold } = content;
   return (
@@ -250,11 +258,17 @@ export function TasksList({
             onClose();
             onBoard();
           }}
+          aria-label={board === null ? undefined : MATE_BAR_WORDS.taskBoardSaid(board)}
           size="sm"
           variant="secondary"
         >
           <SquareKanbanIcon aria-hidden="true" />
           {MATE_BAR_WORDS.taskBoard}
+          {board === null || board === 0 ? null : (
+            <Badge count tone="neutral">
+              {String(board)}
+            </Badge>
+          )}
         </Button>
         <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost-muted">
           <XIcon aria-hidden="true" />
@@ -285,7 +299,7 @@ export function TasksList({
         )}
         {groups.map((group) => (
           <section className="grid min-w-0 gap-1" key={group.id}>
-            <GroupName id={group.id} />
+            <GroupName id={group.id} mateName={mateName} />
             <ul className="m-0 grid list-none p-0">
               {group.rows.map((each) => {
                 const row = content.rowOf(each);
@@ -322,6 +336,11 @@ export function TasksList({
             {MATE_BAR_WORDS.readingTasks(mateName)}
           </Text>
         ) : null}
+        {state === "unavailable" ? (
+          <Text className="px-2" render={<p />} role="status" variant="note">
+            {failedRead}
+          </Text>
+        ) : null}
         {state === "empty" || state === "queued" ? (
           <Empty size="compact">
             <EmptyMedia>
@@ -340,6 +359,12 @@ export function TasksList({
             </EmptyHeader>
           </Empty>
         ) : null}
+        {settingUp === 0 ? null : (
+          <Text className="flex items-center gap-2 px-2" render={<p />} variant="note">
+            <Spinner aria-hidden="true" size="xs" tone="busy" />
+            {MATE_BAR_WORDS.crewSettingUp(mateName)}
+          </Text>
+        )}
         {queued === 0 ? null : (
           <Text className="px-2" render={<p />} variant="note">
             {MATE_BAR_WORDS.queuedSaid(queued)}
