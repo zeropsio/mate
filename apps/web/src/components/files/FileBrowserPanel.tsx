@@ -21,6 +21,7 @@ import { T3_PIERRE_ICONS } from "~/pierre-icons";
 
 import { createFileTreeDragMentionController } from "./fileTreeDragMention";
 import { FileBrowserPanelState } from "./FileBrowserPanelState";
+import { replaceTreePaths } from "./fileTreePaths";
 import { TREE_UNSAFE_CSS } from "./treeStyle";
 import { useProjectEntriesQuery } from "./projectFilesQueryState";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -267,8 +268,8 @@ export default function FileBrowserPanel({
   useEffect(() => {
     if (previousTreePathsRef.current === treePaths) return;
     entryKindsRef.current = entryKinds;
+    replaceTreePaths(model, previousTreePathsRef.current, treePaths);
     previousTreePathsRef.current = treePaths;
-    model.resetPaths(treePaths);
   }, [entryKinds, model, treePaths]);
 
   useEffect(() => {
