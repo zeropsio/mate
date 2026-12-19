@@ -1,0 +1,173 @@
+/**
+ * A Stage's own facts in the words its row, its Add a Stage sheet and its settings say them: what it
+ * builds from, when it builds, whether it runs its source's head, and what a form sends HQ. A Stage
+ * is its own Zerops project; each one has its source (`main` or a branch people push to) and its
+ * After merge rule, every push by default (Karel, 2026-12-19). A Mate's main preview is no Stage.
+ *
+ * Pure.
+ */
+import type { StageOfRow } from "@t3tools/client-runtime/zerops";
+import type { HqFollowSetting, HqFollowValue } from "@t3tools/shared/hqFollow";
+import {
+  stageRuleSaid,
+  stageSourceName,
+  type HqStage,
+  type HqStageSource,
+} from "@t3tools/shared/hqStage";
+
+/** A Stage as its row carries it: HQ's record and its environment's name, which writes take. */
+export type StageRecord = StageOfRow;
+
+/** The branch a Stage builds from, by name. */
+export const sourceNameOf = (source: HqStageSource): string => stageSourceName(source);
+
+/** The rules a Stage offers: HQ's own two, its default first. A tag rule waits for HQ's offer. */
+export type StageRule = "every-push" | "manual";
+const STAGE_RULES: ReadonlyArray<StageRule> = ["every-push", "manual"];
+
+const isStageRule = (value: HqFollowValue): value is StageRule =>
+  (STAGE_RULES as ReadonlyArray<HqFollowValue>).includes(value);
+
+/** A Stage row's facts. */
+export interface StageRowFacts {
+  /** The branch it builds from, by name. */
+  readonly source: string;
+  /** `every push`, `manually`: the row's short word for its rule. */
+  readonly rule: string;
+  /** Whether its source moved past what it runs in any repository. */
+  readonly behind: boolean;
+  /** Whether the reader may press *Update* on it now: HQ offers it while it is behind. */
+  readonly update: boolean;
+}
+
+/** `every push`, `manually`; a value HQ adds later is said as HQ names it. */
+export function stageRuleWord(value: HqFollowValue | string): string {
+  return stageRuleSaid(value);
+}
+
+export function stageRowOf(stage: HqStage | undefined): StageRowFacts | undefined {
+  if (stage === undefined) return undefined;
+  const behind = stage.selection.some((entry) => entry.behind);
+  return {
+    source: stageSourceName(stage.source),
+    rule: stageRuleWord(stage.follow.afterMerge),
+    behind,
+    update: behind && stage.may.includes("update"),
+  };
+}
+
+/**
+ * The rules a Stage's form offers, in HQ's order: those HQ lists in `choices` that this build
+ * knows. A rule HQ does not offer (a tag, until it does) is not drawn; none read, HQ's two.
+ */
+export function stageRuleChoices(
+  setting: Pick<HqFollowSetting, "choices"> | undefined,
+): ReadonlyArray<StageRule> {
+  if (setting === undefined) return STAGE_RULES;
+  return setting.choices.filter(isStageRule);
+}
+
+/** What a choice is called and what it says, where `source` is the branch it builds from. */
+export function stageRuleChoiceWords(
+  rule: StageRule,
+  source: string,
+  name: string,
+): { readonly title: string; readonly line: string } {
+  return rule === "every-push"
+    ? { title: "Every push", line: `Right away, each time ${source} moves. Built-in.` }
+    : {
+        title: "Only manually",
+        line: `It stays on what it runs and shows Behind ${source} until someone presses Update ${name}.`,
+      };
+}
+
+/**
+ * Why Git would not take `branch` as a branch's name (`git check-ref-format --branch`'s rules a
+ * person meets), or `undefined` for a name it takes. HQ checks it again (`bad_branch`).
+ */
+export function branchProblem(branch: string): string | undefined {
+  const name = branch.trim();
+  if (name.length === 0) return "Name the branch.";
+  if (name === "main") return "That is main: choose main above.";
+  if (
+    [...name].some((char) => char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f) ||
+    /[\s~^:?*[\\]/.test(name) ||
+    name.includes("..") ||
+    name.includes("@{") ||
+    name.includes("//") ||
+    name === "@" ||
+    name.startsWith("-") ||
+    name.startsWith("/") ||
+    name.endsWith("/") ||
+    name.endsWith(".") ||
+    name.endsWith(".lock") ||
+    name.split("/").some((part) => part.startsWith("."))
+  )
+    return "Git does not take this as a branch name.";
+  return undefined;
+}
+
+/** A Stage form's choices as typed. */
+export interface StageDraft {
+  readonly name: string;
+  readonly source: HqStageSource["kind"];
+  readonly branch: string;
+  readonly rule: StageRule;
+}
+
+export const NEW_STAGE_DRAFT: StageDraft = {
+  name: "",
+  source: "main",
+  branch: "",
+  rule: "every-push",
+};
+
+/** The source a draft names. */
+export function draftSource(draft: Pick<StageDraft, "source" | "branch">): HqStageSource {
+  return draft.source === "main"
+    ? { kind: "main" }
+    : { kind: "branch", branch: draft.branch.trim() };
+}
+
+/**
+ * The name HQ records for a Stage typed as `name`: lower case, words joined by `-`, starting with a
+ * letter, at most 63 characters (HQ's `^[a-z][a-z0-9-]{0,62}$`); empty where nothing of it is left.
+ */
+export function stageSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 63)
+    .replace(/-+$/, "");
+}
+
+/**
+ * Why a new Stage's form cannot be sent, or `undefined`: it needs a name no environment of the
+ * application holds (`taken`, HQ's `environment_name_taken`) and a branch Git takes.
+ */
+export function stageDraftProblem(
+  draft: StageDraft,
+  taken: ReadonlyArray<string>,
+): string | undefined {
+  const name = draft.name.trim();
+  if (name.length === 0) return "Name the Stage.";
+  const slug = stageSlug(name);
+  if (slug.length === 0) return "Start the name with a letter.";
+  if (taken.some((other) => stageSlug(other) === slug)) return `This project already has ${name}.`;
+  return draft.source === "branch" ? branchProblem(draft.branch) : undefined;
+}
+
+/** What a new Stage's start sends HQ beside its project: its name, source and rule. */
+export function stageStartOf(draft: StageDraft): {
+  readonly environment: { readonly name: string };
+  readonly source?: { readonly branch: string };
+  readonly afterMerge: StageRule;
+} {
+  const source = draftSource(draft);
+  return {
+    environment: { name: stageSlug(draft.name) },
+    ...(source.kind === "branch" ? { source: { branch: source.branch } } : {}),
+    afterMerge: draft.rule,
+  };
+}

@@ -236,7 +236,7 @@ function EnvironmentSheet(
                   size="sm"
                   variant="link"
                 >
-                  Use a branch in your Git repository instead…
+                  Deploy through your own Git and CI instead…
                 </Button>
                 {gitOffered ? null : (
                   <Text render={<p />} variant="note">

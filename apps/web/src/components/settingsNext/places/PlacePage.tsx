@@ -34,6 +34,8 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { usePlaceResources } from "~/zerops/usePlaceResources";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
+import { useStageRecord } from "~/zerops/useStageSettings";
+import { StageBuildSettings } from "~/components/zerops/stage/StageBuildSettings";
 
 import { PlacePageLink } from "../SettingsSubPage";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
@@ -115,9 +117,16 @@ function PlaceFacts({
 }) {
   const { opens, resources, spend, vault } = usePlaceFacts(projectId);
   const addresses = usePlaceAddresses(projectId);
+  // A Zerops Stage's own source and rule, as HQ carries them on its environment.
+  const stage = useStageRecord(groupId, row?.kind === "stage" ? projectId : undefined);
   return (
     <PlacePageView
       addresses={projectId === undefined ? undefined : addresses}
+      building={
+        stage === undefined || row === undefined ? undefined : (
+          <StageBuildSettings appId={groupId} name={row.name} stage={stage} />
+        )
+      }
       addressesLink={
         opens && projectId !== undefined ? (
           <PlacePageLink groupId={groupId} place={projectId} sub="addresses" />
@@ -185,9 +194,12 @@ export function PlacePageView({
   vault,
   when,
   work,
+  building,
 }: {
   readonly groupId: string;
   readonly read: "reading" | "known";
+  /** A Stage's *How it builds* (`StageBuildSettings`): its source and rule. */
+  readonly building?: ReactNode;
   readonly row: PlaceRowRead | undefined;
   /** Its project on Zerops; none on a Git Stage or a place outside Mate. */
   readonly platformHref: string | undefined;
@@ -276,6 +288,8 @@ export function PlacePageView({
           {work.history}
         </div>
       )}
+
+      {building}
 
       {addresses === undefined ? null : (
         <PlaceAddressesSection

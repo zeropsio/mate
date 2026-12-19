@@ -1,0 +1,284 @@
+/**
+ * A Stage's form, the same in *Add a Stage* and in a Stage's settings: cards of the settings form,
+ * each its heading, the line under it and its fields on the card's one left edge; inputs as wide as
+ * their card; a choice's extra field under its words. What it says is `stage.logic.ts`'s.
+ */
+import type { ReactNode } from "react";
+
+import { Card } from "~/components/ui/card";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
+import { Radio, RadioGroup } from "~/components/ui/radio-group";
+import { Text } from "~/components/ui/text";
+import {
+  branchProblem,
+  draftSource,
+  sourceNameOf,
+  stageRuleChoices,
+  stageRuleChoiceWords,
+  type StageDraft,
+  type StageRule,
+} from "~/zerops/stage.logic";
+
+/** A card of the form: its heading, the line under it, then its fields. */
+export function StageFormCard({
+  title,
+  line,
+  children,
+}: {
+  readonly title: string;
+  readonly line: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Card data-stage-form-card="" size="md">
+      <div className="flex flex-col gap-0.5">
+        <Text render={<h3 />} variant="heading">
+          {title}
+        </Text>
+        <Text render={<p />} variant="note">
+          {line}
+        </Text>
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+/** A text field: its label over its input, the input as wide as its card, what is wrong under it. */
+export function StageTextField({
+  id,
+  label,
+  labelShown = true,
+  value,
+  onChange,
+  placeholder,
+  problem,
+  disabled,
+}: {
+  readonly id: string;
+  readonly label: string;
+  /** False where the card's heading already names its one field. */
+  readonly labelShown?: boolean;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly placeholder?: string;
+  readonly problem?: string | undefined;
+  readonly disabled?: boolean | undefined;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      {labelShown ? <Label htmlFor={id}>{label}</Label> : null}
+      <Input
+        aria-describedby={problem === undefined ? undefined : `${id}-problem`}
+        aria-invalid={problem === undefined ? undefined : true}
+        aria-label={labelShown ? undefined : label}
+        autoComplete="off"
+        disabled={disabled}
+        id={id}
+        onChange={(event) => onChange(event.currentTarget.value)}
+        placeholder={placeholder}
+        spellCheck={false}
+        value={value}
+      />
+      {problem === undefined ? null : (
+        <Text id={`${id}-problem`} render={<p />} variant="note">
+          {problem}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+/** One choice: its radio, its name and the line under it; what it asks more sits under its words. */
+export function StageChoice({
+  value,
+  title,
+  line,
+  children,
+}: {
+  readonly value: string;
+  readonly title: string;
+  readonly line: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="flex cursor-pointer items-start gap-2 text-body">
+        <Radio className="mt-px" value={value} />
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium">{title}</span>
+          <Text render={<span />} variant="note">
+            {line}
+          </Text>
+        </span>
+      </label>
+      {/* Under the choice's words: the radio's width and the label's gap. */}
+      {children === undefined ? null : <div className="ps-6.5 sm:ps-6">{children}</div>}
+    </div>
+  );
+}
+
+/** *Source*: main, or a branch people push to, its name under its words. */
+export function StageSourceCard({
+  source,
+  branch,
+  onSource,
+  onBranch,
+  problem,
+  from,
+  disabled,
+}: {
+  readonly source: "main" | "branch";
+  readonly branch: string;
+  readonly onSource: (source: "main" | "branch") => void;
+  readonly onBranch: (branch: string) => void;
+  readonly problem?: string | undefined;
+  /** Where its value comes from, after the question. */
+  readonly from: string;
+  readonly disabled?: boolean | undefined;
+}) {
+  return (
+    <StageFormCard line={`What does this Stage build? ${from}`} title="Source">
+      <RadioGroup
+        aria-label="Source"
+        disabled={disabled}
+        onValueChange={(value) => onSource(value === "branch" ? "branch" : "main")}
+        value={source}
+      >
+        <StageChoice
+          line="The integrated work: every change after it merges in Mate. Built-in."
+          title="main"
+          value="main"
+        />
+        <StageChoice
+          line="A branch people push to outside Mate's changes, such as release. Its changes have no review in Mate."
+          title="A branch"
+          value="branch"
+        >
+          {source === "branch" ? (
+            <StageTextField
+              disabled={disabled}
+              id="stage-branch"
+              label="Branch"
+              onChange={onBranch}
+              placeholder="release"
+              problem={problem}
+              value={branch}
+            />
+          ) : null}
+        </StageChoice>
+      </RadioGroup>
+    </StageFormCard>
+  );
+}
+
+/** *When it builds*: the rules HQ offers (`stageRuleChoices`), each with what it does. */
+export function StageRuleCard({
+  rule,
+  rules,
+  onRule,
+  source,
+  name,
+  from,
+  disabled,
+}: {
+  readonly rule: StageRule;
+  readonly rules: ReadonlyArray<StageRule>;
+  readonly onRule: (rule: StageRule) => void;
+  /** The branch it builds from, by name. */
+  readonly source: string;
+  /** The Stage's name, its Update's. */
+  readonly name: string;
+  readonly from: ReactNode;
+  readonly disabled?: boolean | undefined;
+}) {
+  return (
+    <StageFormCard
+      line={
+        <>
+          {`When ${source} moves, when does this Stage get it? `}
+          {from}
+        </>
+      }
+      title="When it builds"
+    >
+      <RadioGroup
+        aria-label="When it builds"
+        disabled={disabled}
+        onValueChange={(value) => {
+          const next = rules.find((each) => each === value);
+          if (next !== undefined) onRule(next);
+        }}
+        value={rule}
+      >
+        {rules.map((each) => {
+          const words = stageRuleChoiceWords(each, source, name);
+          return <StageChoice key={each} line={words.line} title={words.title} value={each} />;
+        })}
+      </RadioGroup>
+    </StageFormCard>
+  );
+}
+
+/** *Add a Stage*'s form: its name, then its source and rule, each saved with the Stage. */
+export function StageDraftForm({
+  draft,
+  onDraft,
+  problem,
+  disabled,
+}: {
+  readonly draft: StageDraft;
+  readonly onDraft: (draft: StageDraft) => void;
+  /** What keeps it from being sent (`stageDraftProblem`), once Add was pressed. */
+  readonly problem: string | undefined;
+  readonly disabled?: boolean | undefined;
+}) {
+  const branch =
+    problem !== undefined && draft.source === "branch" && problem === branchProblem(draft.branch)
+      ? problem
+      : undefined;
+  const name = branch === undefined ? problem : undefined;
+  const saved = "Saved with the Stage when you add it.";
+  return (
+    <div className="flex flex-col gap-4" data-stage-draft="">
+      <StageFormCard
+        line="Its row, its Update and its Zerops project carry this name."
+        title="Name"
+      >
+        <StageTextField
+          disabled={disabled}
+          id="stage-name"
+          label="Name"
+          labelShown={false}
+          onChange={(value) => onDraft({ ...draft, name: value })}
+          placeholder="QA"
+          problem={name}
+          value={draft.name}
+        />
+      </StageFormCard>
+      <StageSourceCard
+        branch={draft.branch}
+        disabled={disabled}
+        from={saved}
+        onBranch={(value) => onDraft({ ...draft, branch: value })}
+        onSource={(value) => onDraft({ ...draft, source: value })}
+        problem={branch}
+        source={draft.source}
+      />
+      <StageRuleCard
+        disabled={disabled}
+        from={saved}
+        name={draft.name.trim() === "" ? "on its row" : draft.name.trim()}
+        onRule={(value) => onDraft({ ...draft, rule: value })}
+        rule={draft.rule}
+        rules={stageRuleChoices(undefined)}
+        source={
+          draft.source === "branch" && draft.branch.trim() === ""
+            ? "the branch"
+            : sourceNameOf(draftSource(draft))
+        }
+      />
+    </div>
+  );
+}

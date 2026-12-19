@@ -31,7 +31,7 @@ import {
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useOpenAddStage } from "~/zerops/placeSheet";
-import { useProjectName } from "~/zerops/projectDoor";
+import { useProjectName, useProjectOffers } from "~/zerops/projectDoor";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
 import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
@@ -294,6 +294,7 @@ function useProjectPageFacts(
   const firstDeployOf = useStageFirstDeploys(flow);
   const environmentFacts = useApplicationEnvironmentFacts();
   const openAddStage = useOpenAddStage();
+  const offers = useProjectOffers(groupId);
   const { blocked: creationsBlocked, adding } = useEnvironmentCreationActivity();
   const { listing } = useZeropsCandidates();
   const { halfMade, finishing } = useEnvironmentSetup(
@@ -357,6 +358,11 @@ function useProjectPageFacts(
     addingBlocked: creationsBlocked.has(groupId),
     addingStage: adding.get(groupId) === "stage",
     onAddStage: () => openAddStage(groupId),
+    // Another Stage, its own Zerops project, where HQ offers one and one already stands.
+    onAddAnotherStage:
+      offers.addStage && environments.some((entry) => entry.tier === "stage")
+        ? () => openAddStage(groupId)
+        : undefined,
     productionOffer,
     onFinish: (projectId) => {
       const entry = halfMadeHere.find((candidate) => candidate.projectId === projectId);

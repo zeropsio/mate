@@ -22,6 +22,7 @@
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { ReleaseRollout } from "@t3tools/shared/hqRelease";
+import type { HqStage } from "@t3tools/shared/hqStage";
 
 import type { GroupEnvironmentTier } from "./groupEnvironments.ts";
 import type { HqJob, ServiceJobs } from "./hq/environments.ts";
@@ -66,7 +67,15 @@ export interface EnvironmentRow {
   readonly keyGap: boolean;
   /** HQ bringing it up (`HqEnvironment.birth`); absent where nothing told. */
   readonly birth?: EnvironmentBirth | null;
+  /**
+   * A Zerops Stage's own source, rule and what it runs (`HqEnvironment.stage`), with HQ's name
+   * for the environment, which its writes take; absent before HQ carries it.
+   */
+  readonly stage?: StageOfRow;
 }
+
+/** A Stage's facts as its row carries them: HQ's record and the environment's name there. */
+export type StageOfRow = HqStage & { readonly environment: string };
 
 /**
  * The commit an app version was built from, as its name spells it
@@ -263,6 +272,9 @@ export function environmentRowDisplay(input: {
   readonly birth?: EnvironmentBirth | null | undefined;
   /** A production's newest release rollout: the parts it stopped (`ReleaseRollout.leftOut`). */
   readonly release?: ReleaseRollout | null | undefined;
+  /** A Zerops Stage's record, and HQ's name for its environment. */
+  readonly stage?: HqStage | undefined;
+  readonly environment?: string | undefined;
 }): EnvironmentRow {
   const source = input.sources === "release" ? "release" : input.sources.join(" + ") || "—";
   const stopped = new Map(
@@ -324,6 +336,9 @@ export function environmentRowDisplay(input: {
     deploys: input.services.flatMap(({ deploy }) => (deploy === undefined ? [] : [deploy.latest])),
     keyGap: input.keyHeld === false || input.keyInvalid === true,
     ...(input.birth === undefined ? {} : { birth: input.birth }),
+    ...(input.stage === undefined
+      ? {}
+      : { stage: { ...input.stage, environment: input.environment ?? input.name } }),
   };
 }
 

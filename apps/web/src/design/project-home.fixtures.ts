@@ -3,6 +3,7 @@ import { draftSettingLiterals } from "@t3tools/client-runtime/zerops/__fixtures_
 import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqStage } from "@t3tools/shared/hqStage";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 
@@ -1082,8 +1083,35 @@ const NEXT_CHANGES = [
   { change: 27, title: "Pollen count beside the forecast" },
 ];
 
+/**
+ * A Stage as HQ carries it on navigation: QA builds main on every push and runs its head; Demo
+ * builds the release branch only manually and is behind it, its Update offered.
+ */
+function fixtureStage(source: string, head: string): HqStage {
+  const main = source === "main";
+  return {
+    source: main ? { kind: "main" } : { kind: "branch", branch: source },
+    follow: {
+      afterMerge: main ? "every-push" : "manual",
+      may: ["set"],
+    },
+    selection: [
+      {
+        repo: "almanac",
+        sha: main ? head : "4f2a91c".padEnd(40, "0"),
+        cause: main ? "merge" : "update",
+        by: main ? null : "user-cleo",
+        at: minutesAgo(main ? 40 : 3 * 24 * 60),
+        sourceSha: main ? head : "9b13e07".padEnd(40, "0"),
+        behind: !main,
+      },
+    ],
+    may: main ? [] : ["update"],
+  };
+}
+
 function almanac(
-  variant: "stage" | "mate" | "mates" | "first" | "first-many",
+  variant: "stage" | "stages" | "mate" | "mates" | "first" | "first-many",
 ): EvidenceFixture<HomeProps> {
   const id = "almanac";
   const name = "Almanac";
@@ -1095,6 +1123,15 @@ function almanac(
   const first = variant === "first" || variant === "first-many";
   const withStage = variant === "stage" || first;
   const withProduction = !first;
+  // Several Stages, each its own project, source and rule (the `stages` proposal): qa follows
+  // main, demo the release branch.
+  const stages: ReadonlyArray<readonly [string, string, string]> =
+    variant === "stages"
+      ? [
+          ["almanac-qa", "QA", "main"],
+          ["almanac-demo", "Demo", "release"],
+        ]
+      : [];
   // The changes the first release carries: one, or as many as the line can hold and more.
   const waiting = (variant === "first-many" ? FIRST_MANY : FIRST_ONE).map((title, index) => ({
     change: 5 + index,
@@ -1139,6 +1176,12 @@ function almanac(
           ["api", "api-616b-8080.prg1.zerops.app"],
         ])
       : []),
+    ...stages.flatMap(([projectId, stageName]) =>
+      services(projectId, [
+        ["app", `app-${stageName.toLowerCase()}-3000.prg1.zerops.app`],
+        ["api", `api-${stageName.toLowerCase()}-8080.prg1.zerops.app`],
+      ]),
+    ),
   ];
   const listing = (projectId: string) =>
     projectFixtureBaseline(
@@ -1175,12 +1218,22 @@ function almanac(
         projectApp(id, name, {
           // People open the app part: Production's own domain stands on it.
           frontDoor: "app",
-          projectIds: [...mates, ...(withProduction ? [prod] : []), ...(withStage ? [stage] : [])],
+          projectIds: [
+            ...mates,
+            ...(withProduction ? [prod] : []),
+            ...(withStage ? [stage] : []),
+            ...stages.map(([projectId]) => projectId),
+          ],
           environments: [
             ...(withProduction
               ? [projectFixtureEnvironment(prod, "production", "Production")]
               : []),
             ...(withStage ? [projectFixtureEnvironment(stage, "stage", "Stage")] : []),
+            ...stages.map(([projectId, stageName, source], at) => ({
+              ...projectFixtureEnvironment(projectId, "stage", stageName, at + 1),
+              sources: [source],
+              stage: fixtureStage(source, head),
+            })),
           ],
         }),
       ],
@@ -1189,12 +1242,27 @@ function almanac(
         ...mates.map((mate) => zeropsProject(mate, mateName(mate), ["mate"])),
         ...(withProduction ? [zeropsProject(prod, "almanac-production")] : []),
         ...(withStage ? [zeropsProject(stage, "almanac-stage")] : []),
+        ...stages.map(([projectId, stageName]) => zeropsProject(projectId, stageName)),
       ],
       services: places.map(({ service }) => service),
       routings: places.map(({ routing }) => routing),
       commits: [
         ...(withProduction ? [listing(prod)] : []),
         ...(withStage ? [listing(stage)] : []),
+        ...stages.map(([projectId]) => listing(projectId)),
+        // Its access and spend cards drawn whole, as the page reads them.
+        ...(stages.length === 0
+          ? []
+          : [
+              peopleEvidence(["ada", "ben", "cleo"], []),
+              ...spendEvidence({
+                [prod]: 48.2,
+                [lark]: 6.4,
+                ...Object.fromEntries(
+                  stages.map(([projectId], at) => [projectId, at === 0 ? 14.3 : 9.8]),
+                ),
+              }),
+            ]),
         projectDetail(id, [
           {
             kind: "repos",
@@ -1279,6 +1347,17 @@ function almanac(
             ),
           ]
         : []),
+      ...stages.map(([projectId, stageName]) =>
+        overviewStop(
+          projectId,
+          stageName,
+          "stage",
+          [`app-${stageName.toLowerCase()}-3000.prg1.zerops.app`],
+          "ACTIVE",
+          id,
+          name,
+        ),
+      ),
     ],
     {},
     withProduction
@@ -1323,6 +1402,9 @@ function almanac(
     })),
   );
 }
+
+/** The project page with two Stages, qa and demo (the `stages` proposal). */
+export const projectHomeStages = almanac("stages");
 
 export const projectHomeFixtures = {
   "names-stage": almanac("stage"),

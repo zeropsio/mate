@@ -1,0 +1,137 @@
+import { expect, it } from "vite-plus/test";
+
+import { HqStage } from "@t3tools/shared/hqStage";
+import * as Schema from "effect/Schema";
+
+import {
+  branchProblem,
+  NEW_STAGE_DRAFT,
+  stageDraftProblem,
+  stageRowOf,
+  stageRuleChoices,
+  stageStartOf,
+} from "./stage.logic";
+
+const demo: HqStage = {
+  source: { kind: "branch", branch: "release" },
+  follow: {
+    afterMerge: "manual",
+    may: ["set"],
+  },
+  selection: [
+    {
+      repo: "almanac",
+      sha: "4f2a91c",
+      cause: "update",
+      by: "user-cleo",
+      at: "2026-12-16T10:00:00.000Z",
+      sourceSha: "9b13e07",
+      behind: true,
+    },
+  ],
+  may: ["update"],
+};
+
+// witness: apps/web/src/zerops/stage.logic.ts |     update: behind && stage.may.includes("update"), →     update: behind,
+it("CDS-STAGE-ROW: A Stage's row says its source and rule, and offers Update only where it is behind and HQ lets the reader update it; breaks: a reader HQ refuses gets an Update button that 403s", () => {
+  const refused = { ...demo, may: [] };
+  const onHead = {
+    ...demo,
+    selection: demo.selection.map((entry) => ({ ...entry, behind: false })),
+  };
+  expect([
+    stageRowOf(demo),
+    stageRowOf(refused)?.update,
+    stageRowOf(onHead)?.update,
+    stageRowOf(undefined),
+  ]).toEqual([
+    { source: "release", rule: "manually", behind: true, update: true },
+    false,
+    false,
+    undefined,
+  ]);
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   return setting.choices.filter(isStageRule); →   return setting.choices as ReadonlyArray<StageRule>;
+it("CDS-STAGE-RULES: A Stage's form draws only the rules HQ offers that this build knows, so On a new tag stays hidden until HQ lists it and the build learns it; breaks: a value the web cannot word becomes a radio", () => {
+  expect([
+    stageRuleChoices({ choices: ["every-push", "build-once", "manual"] }),
+    stageRuleChoices({ choices: ["manual"] }),
+    stageRuleChoices(undefined),
+  ]).toEqual([["every-push", "manual"], ["manual"], ["every-push", "manual"]]);
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |     name.includes("..") || →     false ||
+it("CDS-STAGE-BRANCH: A branch name is refused where Git would refuse it, and main points back to the main choice; breaks: HQ answers bad_branch only after the press", () => {
+  expect(
+    ["release", "feature/a-1", "", "main", "a..b", "-x", "a b", "x.lock", "a/.b"].map(
+      branchProblem,
+    ),
+  ).toEqual([
+    undefined,
+    undefined,
+    "Name the branch.",
+    "That is main: choose main above.",
+    "Git does not take this as a branch name.",
+    "Git does not take this as a branch name.",
+    "Git does not take this as a branch name.",
+    "Git does not take this as a branch name.",
+    "Git does not take this as a branch name.",
+  ]);
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   if (taken.some((other) => stageSlug(other) === slug)) return `This project already has ${name}.`; →   if (false) return `This project already has ${name}.`;
+it("CDS-STAGE-DRAFT: A new Stage needs a name no environment of the project holds, whatever its case, and a branch Git takes; breaks: a second Stage named like the first is refused by HQ as environment_name_taken", () => {
+  const taken = ["Production", "QA"];
+  expect([
+    stageDraftProblem(NEW_STAGE_DRAFT, taken),
+    stageDraftProblem({ ...NEW_STAGE_DRAFT, name: " qa " }, taken),
+    stageDraftProblem({ ...NEW_STAGE_DRAFT, name: "Demo", source: "branch", branch: "" }, taken),
+    stageDraftProblem({ ...NEW_STAGE_DRAFT, name: "Demo" }, taken),
+    stageDraftProblem({ ...NEW_STAGE_DRAFT, name: "2024" }, taken),
+  ]).toEqual([
+    "Name the Stage.",
+    "This project already has qa.",
+    "Name the branch.",
+    undefined,
+    "Start the name with a letter.",
+  ]);
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |     ...(source.kind === "branch" ? { source: { branch: source.branch } } : {}), →     ...{},
+it("CDS-STAGE-START: Adding a Stage sends HQ its name as HQ's slug, its branch only when it builds from one, and its rule; breaks: a Stage from release is made following main", () => {
+  expect([
+    stageStartOf({ name: " Demo ", source: "branch", branch: " release ", rule: "manual" }),
+    stageStartOf({ ...NEW_STAGE_DRAFT, name: "Client demo #2!" }),
+  ]).toEqual([
+    { environment: { name: "demo" }, source: { branch: "release" }, afterMerge: "manual" },
+    { environment: { name: "client-demo-2" }, afterMerge: "every-push" },
+  ]);
+});
+
+// witness: packages/shared/src/hqStage.ts |   afterMerge: Schema.String, →   afterMerge: HqFollowSetting,
+it("CDS-STAGE-WIRE: A Stage reads as HQ's navigation sends it, its After merge a bare value and a commit's time unknown, so its row and settings draw; breaks: the place page loses every Stage", () => {
+  const sent = {
+    source: { kind: "main" },
+    follow: { afterMerge: "every-push", may: ["set"] },
+    selection: [
+      {
+        repo: "web",
+        sha: "cccc",
+        cause: "migrated",
+        by: null,
+        at: null,
+        sourceSha: "dddd",
+        behind: true,
+      },
+    ],
+    may: ["update"],
+  };
+  expect(Schema.is(HqStage)(sent)).toBe(true);
+  expect(stageRowOf(sent as HqStage)).toEqual({
+    source: "main",
+    rule: "every push",
+    behind: true,
+    update: true,
+  });
+});

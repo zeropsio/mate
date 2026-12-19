@@ -869,7 +869,9 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
     untold: input.release.untold,
     ended: read.derived(releasesEnded, { orgId, appId, viewer }),
   });
-  return { flow, projectOf, itemOf, line };
+  // A Zerops Stage's own source and rule, as HQ carries them on its environment.
+  const stageOf = (stopId: string) => stops.get(stopId)?.row?.stage;
+  return { flow, projectOf, itemOf, line, stageOf };
 }
 
 /**

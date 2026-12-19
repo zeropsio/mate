@@ -528,6 +528,7 @@ export {
   type EnvironmentRow,
   type EnvironmentServiceState,
   type GroupRowTone,
+  type StageOfRow,
   productionProjectOf,
   zeropsProjectOf,
 } from "./groupRows.ts";

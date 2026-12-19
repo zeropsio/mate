@@ -12,6 +12,12 @@ import { useMemo, useState } from "react";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import {
+  NEW_STAGE_DRAFT,
+  stageDraftProblem,
+  stageStartOf,
+  type StageDraft,
+} from "~/zerops/stage.logic";
 import { makerOf } from "~/zerops/putLive.logic";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
@@ -85,6 +91,11 @@ export function useStageSheet(groupId: string) {
   const [asker] = useFixMates({ projectId: groupId, groupId });
   const askMateToFix = useAskMateToFix();
   const [press, setPress] = useState<StagePress>({ kind: "idle" });
+  // Its name, source and rule as typed; what is wrong with them is said once Add was pressed.
+  const [draft, setDraft] = useState<StageDraft>(NEW_STAGE_DRAFT);
+  const [tried, setTried] = useState(false);
+  const taken = flow?.environmentInputs.map(({ environment }) => environment) ?? [];
+  const problem = stageDraftProblem(draft, taken);
   const orgId = useAccountOrgId();
   const operations = useAccountOperations();
   // The Stage's set-up as HQ shows it to every device, whoever pressed it.
@@ -137,6 +148,8 @@ export function useStageSheet(groupId: string) {
   const add = async () => {
     if (press.kind === "sending" || entry === undefined || recipe.tier === undefined) return;
     if (people.kind !== "ready") return;
+    setTried(true);
+    if (problem !== undefined) return;
     const { group, environments } = entry;
     const before = standing.kind === "failed" ? standing.id : undefined;
     setPress({ kind: "sending", at: now, before });
@@ -147,7 +160,7 @@ export function useStageSheet(groupId: string) {
       choice: {
         name: proposedEnvironmentName({
           groupName: group.name,
-          roleLabel: "stage",
+          roleLabel: draft.name.trim(),
           taken: environments.flatMap(({ item }) =>
             item === undefined ? [] : [item.project.name],
           ),
@@ -155,6 +168,7 @@ export function useStageSheet(groupId: string) {
         withAgent: false,
         recipe: recipe.tier,
         userRoles: people.userRoles,
+        stage: stageStartOf(draft),
       },
     });
     setPress(
@@ -214,5 +228,12 @@ export function useStageSheet(groupId: string) {
       : () => {
           void operations.submit(endIntent);
         };
-  return { sheet, project, process, reader, findings, add, askToFix, proceed, end };
+  const form = {
+    draft,
+    onDraft: setDraft,
+    problem: tried ? problem : undefined,
+    // Sent: what was asked stays as it was asked.
+    disabled: pressed && stopped === undefined,
+  };
+  return { sheet, project, process, reader, findings, add, askToFix, proceed, end, form };
 }

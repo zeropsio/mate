@@ -127,6 +127,9 @@ export type HqWrites = Pick<
   | "gitTargetReceipt"
   | "updateMate"
   | "updateMateStage"
+  | "setStageRule"
+  | "setStageSource"
+  | "updateStage"
   | "setAutoUpdatePolicy"
   | "savePersonaTemplate"
   | "deletePersonaTemplate"
@@ -725,6 +728,21 @@ export function makeHqExecutor(ports: {
         return Effect.as(
           write(() => api.updateMateStage(intent.projectId)),
           answered(requestId, intent.projectId),
+        );
+      case "set-stage-rule":
+        return Effect.as(
+          write(() => api.setStageRule(intent.appId, intent.name, intent.value)),
+          answered(requestId, intent.name),
+        );
+      case "set-stage-source":
+        return Effect.as(
+          write(() => api.setStageSource(intent.appId, intent.name, intent.branch)),
+          answered(requestId, intent.name),
+        );
+      case "update-stage":
+        return Effect.as(
+          write(() => api.updateStage(intent.appId, intent.name)),
+          answered(requestId, intent.name),
         );
       case "update-mate-face":
         return Effect.as(

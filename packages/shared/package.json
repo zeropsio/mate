@@ -151,6 +151,10 @@
       "types": "./src/hqFollow.ts",
       "import": "./src/hqFollow.ts"
     },
+    "./hqStage": {
+      "types": "./src/hqStage.ts",
+      "import": "./src/hqStage.ts"
+    },
     "./hqTierTags": {
       "types": "./src/hqTierTags.ts",
       "import": "./src/hqTierTags.ts"

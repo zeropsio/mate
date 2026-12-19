@@ -51,3 +51,23 @@ it("ZV-OPENREMOTEREASON: A remote or probe refusal whose reason HQ added after t
   });
   expect(Schema.decodeUnknownSync(HqGitProbeRefusalReason)("sso")).toBe("sso");
 });
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts |   not_behind: "This Stage → not_behind_unsaid: "This Stage
+it("ZV-STAGEREFUSALS: A Stage's Update, source or rule HQ refuses is said in words, an Update with nothing new as already up to date; breaks: Update Demo answers a bare not_behind", () => {
+  expect(
+    ["not_behind", "change_half_merged", "after_merge", "not_stage"].map((reason) =>
+      hqRefusalWords({
+        code: reason === "not_behind" || reason === "change_half_merged" ? "conflict" : "invalid",
+        reason,
+      }),
+    ),
+  ).toEqual([
+    "This Stage already runs its source's newest commit. There is nothing to update.",
+    "A change is merged in only some of its repositories. Update this Stage once it is merged in all of them.",
+    "HQ does not accept this rule for a Stage. Reload the page and pick again.",
+    "Only a Stage builds from a source by its own rule. Reload the page.",
+  ]);
+  expect(hqRefusalWords({ code: "invalid", reason: "bad_branch" })).toBe(
+    "Git does not accept this branch name. Enter another one.",
+  );
+});

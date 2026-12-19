@@ -29,6 +29,7 @@ import { ProjectId } from "@t3tools/contracts";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { ReleaseRollout, TierStop } from "@t3tools/shared/hqRelease";
+import type { HqStage } from "@t3tools/shared/hqStage";
 import type { HqGitNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import type { GroupEnvironment, GroupEnvironmentTier } from "./groupEnvironments.ts";
@@ -133,6 +134,8 @@ export interface GroupEnvironmentRowInput {
   readonly birth?: EnvironmentBirth | null | undefined;
   /** The services HQ stopped because its tier no longer declares them (`HqEnvironment.tierStops`). */
   readonly tierStops?: ReadonlyArray<TierStop> | undefined;
+  /** A Zerops Stage's own source, rule and what it runs of each repository (`HqEnvironment.stage`). */
+  readonly stage?: HqStage | undefined;
 }
 
 export type CanonicalGroupEnvironmentRowInput = GroupEnvironmentRowInput & HqEnvironmentIdentity;
@@ -366,6 +369,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
         ...(creationFailures.length === 0 ? {} : { creationFailures }),
         ...(releaseCreations.length === 0 ? {} : { releaseCreations }),
         ...(environment.tierStops === undefined ? {} : { tierStops: environment.tierStops }),
+        ...(environment.stage === undefined ? {} : { stage: environment.stage }),
         birth: environment.birth,
       };
     });

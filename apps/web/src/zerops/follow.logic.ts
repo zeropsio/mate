@@ -126,6 +126,7 @@ const FROM: { readonly [F in Exclude<HqFollowFrom, "default">]: string } = {
   organisation: "the organization",
   application: "the project",
   mate: "this Mate",
+  environment: "this Stage",
 };
 
 export const FOLLOW_NOT_WRITER: { readonly [L in FollowLevelName]: string } = {

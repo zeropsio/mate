@@ -11,6 +11,8 @@
  *
  * @module data/projections/place/placeRows
  */
+import { stageFollowWords, type HqStage } from "@t3tools/shared/hqStage";
+
 import type { GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { UnmarkedDoor } from "../../../zerops/placeAddresses.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
@@ -219,6 +221,11 @@ export interface PlaceRowFacts {
   readonly unmarked?: UnmarkedDoor | undefined;
   /** Whether the reader may work in it (`platformCapabilities`' `operate`); none while unread. */
   readonly operates?: boolean | undefined;
+  /**
+   * A Stage's own source and rule as its row says them ("release · manually", `stageFollowWords`),
+   * where HQ carries them: it then says those, not that it runs what is merged.
+   */
+  readonly follows?: string | undefined;
 }
 
 export interface PlaceRowsFacts {
@@ -299,6 +306,9 @@ function stateOf(
   }
 }
 
+const followsOf = (stage: HqStage | undefined) =>
+  stage === undefined ? {} : { follows: stageFollowWords(stage) };
+
 /** One Stage's or the Production's row. */
 function placeRow(
   facts: PlaceRowFacts,
@@ -328,9 +338,11 @@ function placeRow(
     why:
       back !== undefined
         ? rolledBackDescription(back)
-        : !production && calm && facts.chip?.git === undefined
-          ? PLACE_ROW_WORDS.runsMerged
-          : undefined,
+        : !production && facts.follows !== undefined
+          ? facts.follows
+          : !production && calm && facts.chip?.git === undefined
+            ? PLACE_ROW_WORDS.runsMerged
+            : undefined,
     cause,
     raw,
     addresses: (open ?? []).slice(0, PLACE_ROW_ADDRESSES),
@@ -539,7 +551,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   const orgId = key.organization.organizationId;
   const { appId, hqAddress, viewer } = key;
   const app = { orgId, appId };
-  const { flow, projectOf, line } = applicationPlaceRead(read, key);
+  const { flow, projectOf, line, stageOf } = applicationPlaceRead(read, key);
   const releases = read.derived(projectFlow, { orgId, appId, hqAddress, viewer });
   const answers = placeAnswersOf(read, app);
   const requests = read.derived(orgReadAccessRequests, { orgId });
@@ -598,6 +610,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
       shut: shutOf(stop),
       unmarked: unmarkedOf(stop),
       operates: operatesIn(projectOf(stop.id), unmarkedOf(stop)),
+      ...followsOf(production ? undefined : stageOf(stop.id)),
     };
   };
   const production = flow.production;

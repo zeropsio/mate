@@ -25,6 +25,14 @@ import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
 import { shownInFacts } from "./shownInFacts.ts";
 import { birthDeletionAcknowledgementId } from "../projections/birthDeletion.ts";
 import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
+import type { HqFollowValue } from "@t3tools/shared/hqFollow";
+
+/** A Stage of an application, by its environment's name. */
+interface StageTarget {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly name: string;
+}
 
 interface MateOperationStart {
   readonly orgId: string;
@@ -48,6 +56,12 @@ declare module "../model.ts" {
     };
     /** Today's main on the Mate's held stage (HQ's Update). */
     readonly "update-mate-stage": { readonly orgId: string; readonly projectId: string };
+    /** A Stage's own After merge rule, `null` for as its application's. */
+    readonly "set-stage-rule": StageTarget & { readonly value: HqFollowValue | null };
+    /** What a Stage builds from: a branch, or `null` for `main`. */
+    readonly "set-stage-source": StageTarget & { readonly branch: string | null };
+    /** A Stage built from its source's head now (HQ's Update of that Stage). */
+    readonly "update-stage": StageTarget;
     readonly "create-birth": HqCreateBirth & { readonly orgId: string };
     /**
      * An operation waiting for its maker (a birth's: its id), given their current access token;
@@ -517,6 +531,15 @@ const startMateHandover = shown(
   },
 );
 
+/** HQ's answer is a Stage write's end: navigation carries the Stage as it then stands. */
+const answeredByHq = <Kind extends "set-stage-rule" | "set-stage-source" | "update-stage">(
+  kind: Kind,
+): OperationKind<Kind> => ({
+  kind,
+  executor: "hq",
+  reflected: (_read, _intent, receipt) => receipt.outcome.kind === "succeeded",
+});
+
 /** Each HQ write's kind. */
 const setAutoUpdatePolicy: OperationKind<"set-auto-update-policy"> = {
   kind: "set-auto-update-policy",
@@ -538,6 +561,9 @@ export const HQ_WRITE_KINDS = [
   updateMateFace,
   setMateStageFollows,
   updateMateStage,
+  answeredByHq("set-stage-rule"),
+  answeredByHq("set-stage-source"),
+  answeredByHq("update-stage"),
   createBirth,
   continueOperation,
   endOperation,

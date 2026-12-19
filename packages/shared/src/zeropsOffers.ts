@@ -57,28 +57,20 @@ export interface ApplicationFacts {
   readonly putLive?: HqDecision | undefined;
 }
 
-/** Whether the stage's place is taken: by a stage or a Mate serving as one that Zerops lists. */
-function stageTaken(facts: PermissionFacts, app: ApplicationFacts): boolean {
-  return app.placements.some(
-    (row) =>
-      (row.kind === "stage" || row.kind === "devstage") &&
-      facts.project(row.projectId) !== undefined,
-  );
-}
-
-/** Adding a stage the person makes: only an empty place is offered. */
+/**
+ * Adding a Stage the person makes: an application holds any number, each its own Zerops project
+ * (mate-hq `spec/structure.md` Stage), so one already there takes no place from another.
+ */
 function newStageOffer(facts: PermissionFacts, app: ApplicationFacts): HqDecision {
-  const taken = stageTaken(facts, app);
   const creator = createAppPermission(facts);
   if (!creator.allow) return creator;
-  const decision = attachPermission(facts, {
+  return attachPermission(facts, {
     projectId: null,
     projectIds: app.placements.map((row) => row.projectId),
     kind: "stage",
     held: "none",
-    slotTaken: taken,
+    slotTaken: false,
   });
-  return decision.allow && taken ? { allow: false, reason: "slot_taken" } : decision;
 }
 
 /**

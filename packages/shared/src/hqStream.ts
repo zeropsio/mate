@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
+import { HqStage } from "./hqStage.ts";
 import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { usageCanonical } from "./agentUsage.ts";
 import { MatePresence, MateSummaryIdentity, NavigationConversations } from "./hqMates.ts";
@@ -609,6 +610,9 @@ export const HqNavigationJob = Schema.Struct({
     "key_kept",
     "import",
     "migrated",
+    /** A Stage's Update, and a push to the branch a Stage builds from. */
+    "update",
+    "push",
   ]),
   /** What the event names: a merge's squash commit on main, a release's tag; none else. */
   ref: Schema.NullOr(Schema.String),
@@ -713,6 +717,8 @@ export const HqNavigationEnvironment = Schema.Struct({
   birth: Schema.NullOr(EnvironmentBirth),
   /** The services HQ stopped because its tier no longer declares them (`TierStop`); absent: none known. */
   tierStops: Schema.optionalKey(Schema.Array(TierStop)),
+  /** A Zerops Stage's own source, rule and selection (`hqStage`); absent on a production. */
+  stage: Schema.optionalKey(HqStage),
 });
 export type HqNavigationEnvironment = typeof HqNavigationEnvironment.Type;
 export const HqNavigationEnvironments = Schema.Array(HqNavigationEnvironment);

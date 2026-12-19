@@ -29,6 +29,7 @@ import { ReleaseSeatRead } from "./review/ReleaseSeat";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { creationRecipe, proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { noticeDoor } from "~/lib/notices";
+import { StageDraftForm } from "./stage/StageForm";
 
 /**
  * The project's own form for a Stage and its one creation, over the page the sheet stood on: what
@@ -240,7 +241,7 @@ export function StageSheetContainer({
   const close = usePlaceSheet((state) => state.close);
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
-  const { sheet, project, process, reader, findings, add, askToFix, proceed, end } =
+  const { sheet, project, process, reader, findings, add, askToFix, proceed, end, form } =
     useStageSheet(groupId);
   return (
     <DialogPopup
@@ -252,6 +253,7 @@ export function StageSheetContainer({
     >
       <StageSheet
         findings={findings}
+        form={<StageDraftForm {...form} />}
         headingRef={heading}
         model={sheet}
         onClose={close}

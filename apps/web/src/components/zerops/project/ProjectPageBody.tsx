@@ -54,6 +54,9 @@ import { StageMissing } from "../place/StageMissing";
 import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { LiveSays, NextReleaseSays, type LiveRelease } from "./PlaceSays";
 import { SetupCard } from "./SetupCard";
+import { StageFollowSays, StageUpdate } from "./StageFollow";
+import { stageRowOf } from "~/zerops/stage.logic";
+import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useOpenLiveElsewhere } from "~/zerops/placeSheet";
 import { useProductionSlot } from "~/zerops/putLive";
@@ -83,6 +86,8 @@ export interface ProjectPageFacts {
   readonly addingStage?: boolean | undefined;
   /** *Add stage*, pressed on a missing stage. */
   readonly onAddStage: () => void;
+  /** *Add a Stage* at the head of the places, where one stands and HQ offers another. */
+  readonly onAddAnotherStage?: (() => void) | undefined;
   /** What production's slot offers the reader (`ProductionOffer`): its one row draws it. */
   readonly productionOffer: ProductionOffer;
   /** *Finish setup*, pressed on a half-made environment, by its project. */
@@ -302,6 +307,14 @@ function ProjectPlaces<T>({
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
   const { where, summary, faces: summaryFaces } = facts.next;
+  // Each Stage's own source and rule, and its Update, as HQ carries them (`environment.stage`).
+  const stageOf = (projectId: string | undefined) =>
+    projectId === undefined
+      ? undefined
+      : environments.find(
+          (row) => row.target.kind === "zerops" && row.target.projectId === projectId,
+        )?.stage;
+  const stageUpdates = useStageUpdate(groupId);
   /**
    * What a calm place holds, in the words every release surface uses: Production, Live and its
    * version (or the roll back it runs) and when; the Stage that follows main, the next release,
@@ -313,6 +326,8 @@ function ProjectPlaces<T>({
       return facts.live === undefined ? undefined : (
         <LiveSays groupId={groupId} live={facts.live} />
       );
+    const follow = line.kind === "stage" ? stageRowOf(stageOf(projectId)) : undefined;
+    if (follow !== undefined) return <StageFollowSays facts={follow} />;
     return where.kind !== "stage" || where.projectId !== projectId ? undefined : (
       <NextReleaseSays faces={summaryFaces} groupId={groupId} summary={summary} />
     );
@@ -368,8 +383,26 @@ function ProjectPlaces<T>({
         {view.verb}
       </Button>
     );
-  /** A place row's verb before its doors: its fix where it is not well, or the release's progress. */
-  const placeVerb = (line: PlaceLineData) => fixVerb(line) ?? progressVerb(line);
+  /** *Update <name>* on a Stage whose source moved past what it runs. */
+  const updateVerb = (line: PlaceLineData, projectId: string | undefined) => {
+    const stage = line.kind === "stage" ? stageOf(projectId) : undefined;
+    if (stage === undefined || stageRowOf(stage)?.update !== true) return undefined;
+    return (
+      <StageUpdate
+        name={line.name}
+        onUpdate={() => {
+          stageUpdates.update(stage.environment);
+        }}
+        updating={stageUpdates.updating === stage.environment}
+      />
+    );
+  };
+  /**
+   * A place row's verb before its doors: its fix where it is not well, the release's progress, or
+   * a behind Stage's Update.
+   */
+  const placeVerb = (line: PlaceLineData, projectId?: string) =>
+    fixVerb(line) ?? progressVerb(line) ?? updateVerb(line, projectId);
   /** A place HQ has told, that is no Git place and has something deployed, has Sites. */
   const sited = (line: PlaceLineData, environmentId: string | undefined) =>
     environmentId !== undefined && line.git === undefined && line.nothingDeployed !== true;
@@ -567,10 +600,16 @@ function ProjectPlaces<T>({
             line={{ ...line, projectId: environment.id }}
             says={placeSays(line, projectId)}
             sited={sited(line, environment.id)}
-            tiles={placeVerb(line)}
+            tiles={placeVerb(line, projectId)}
             trailing={placeDoors(line, environment.id)}
           />
         )}
+        {stageUpdates.trouble !== null &&
+        stageUpdates.trouble.environment === environment.stage?.environment ? (
+          <p className={PAGE_WORDS} role="status">
+            {stageUpdates.trouble.words}
+          </p>
+        ) : null}
         {notice !== null ? null : environment.tier === "production" ? (
           productionTail(line, slot.note?.text)
         ) : slot.note === undefined ? null : (
@@ -585,7 +624,17 @@ function ProjectPlaces<T>({
       className={PAGE_GROUP}
       data-zerops-surface="project-places"
     >
-      <SectionHeader id="pp-places" title="Production and stage" />
+      <SectionHeader
+        action={
+          facts.onAddAnotherStage === undefined ? undefined : (
+            <Button onClick={facts.onAddAnotherStage} size="sm" variant="secondary">
+              Add a Stage
+            </Button>
+          )
+        }
+        id="pp-places"
+        title="Production and stage"
+      />
       <Card>
         {!facts.declared ? (
           lines.length === 0 ? (

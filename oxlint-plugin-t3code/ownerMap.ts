@@ -688,6 +688,41 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a level's After Accept and After merge to main rows come from `useFollowSettings`",
   },
   {
+    // A Stage's own source and After merge rule, its row's words and its Update (HQ
+    // spec/structure.md Stage, spec/follow.md level environment, Karel 2026-12-19): HQ carries each
+    // Stage on navigation's environments; its writes go by the Stage's environment name.
+    concept: "Stage settings",
+    owner: [
+      `${WEB}/zerops/stage.logic.ts`,
+      `${WEB}/zerops/useStageSettings.ts`,
+      `${WEB}/zerops/useStageUpdate.ts`,
+    ],
+    answer: [
+      "StageDraft",
+      "StageRule",
+      "StageRowFacts",
+      "StageRecord",
+      "NEW_STAGE_DRAFT",
+      "stageRowOf",
+      "stageRuleWord",
+      "stageRuleChoices",
+      "stageRuleChoiceWords",
+      "branchProblem",
+      "draftSource",
+      "sourceNameOf",
+      "stageDraftProblem",
+      "stageStartOf",
+      "stageSlug",
+      "useStageSettings",
+      "useStageRecord",
+      "StageSettingsWrites",
+      "useStageUpdate",
+      "StageUpdates",
+    ],
+    derive: [],
+    read: "a Stage's record comes from `useStageRecord`, its row's words from `stageRowOf`, its writes from `useStageSettings` and `useStageUpdate`",
+  },
+  {
     // Whether a Draft's or Preview's page lets Mate's pane frame it: the page's own Mate reads its
     // headers when the pane opens it (`zerops.frame.check`, Karel 12-17 #904); the pane draws it.
     concept: "page framing refusal",

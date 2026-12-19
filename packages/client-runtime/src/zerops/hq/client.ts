@@ -21,7 +21,9 @@ import {
   HqFollow,
   type HqFollowLevel,
   type HqFollowRequest,
+  type HqFollowValue,
 } from "@t3tools/shared/hqFollow";
+import { HqStage, HqStageRule } from "@t3tools/shared/hqStage";
 import { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import { PersonaTemplate, type SavePersonaTemplate } from "@t3tools/shared/personaTemplates";
 import { HqActivityPage } from "@t3tools/shared/hqActivity";
@@ -557,6 +559,10 @@ export interface HqEnvironmentStart {
     readonly access: ReadonlyArray<{ readonly clientUserId: string; readonly roleCode: string }>;
   };
   readonly environment?: { readonly name: string };
+  /** A Stage's: the branch it builds from, absent for `main`. */
+  readonly source?: { readonly branch: string };
+  /** A Stage's own After merge rule, absent for as the application's. */
+  readonly afterMerge?: HqFollowValue;
 }
 
 /**
@@ -1038,6 +1044,19 @@ export interface HqApi {
   readonly follow: (level: HqFollowLevel, signal?: AbortSignal) => Promise<HqFollow>;
   /** Writes one of them at the level: HQ answers the level's read after the write. */
   readonly setFollow: (level: HqFollowLevel, request: HqFollowRequest) => Promise<HqFollow>;
+  /**
+   * A Stage's own After merge rule (`PUT /api/apps/:appId/environments/:name/follow`, by its name),
+   * `null` for as its application's: HQ answers the Stage's rule after the write.
+   */
+  readonly setStageRule: (
+    appId: string,
+    name: string,
+    value: HqFollowValue | null,
+  ) => Promise<HqStageRule>;
+  /** What a Stage builds from (`PUT …/environments/:name/source`), `null` for `main`. */
+  readonly setStageSource: (appId: string, name: string, branch: string | null) => Promise<HqStage>;
+  /** A Stage built from its source's head now (`POST …/environments/:name/stage-update`). */
+  readonly updateStage: (appId: string, name: string) => Promise<void>;
   /** A page of the organization's activity, newest first, before the entry `before` names (`GET /api/activity`). */
   readonly activity: (before: string | null) => Promise<HqActivityPage>;
   /** Keeps the organization's key for a provider, sealed (`PUT /api/org/ai-keys/:provider`). */
@@ -1728,6 +1747,10 @@ const readActivity = decoded(HqActivityPage, "the organization's activity");
 const readAiKey = decoded(HqAiKeyView, "an AI key");
 const readTierTags = decoded(HqTierTags, "the organization's tier tags");
 const readFollow = decoded(HqFollow, "what rebuilds after Accept and after a merge");
+const readStageRule = decoded(HqStageRule, "a Stage's rule");
+const readStageAnswer = decoded(Schema.Struct({ stage: HqStage }), "a Stage's source");
+const stagePath = (appId: string, name: string, tail: string) =>
+  `/api/apps/${encodeURIComponent(appId)}/environments/${encodeURIComponent(name)}/${tail}`;
 const readTakeOverList = decoded(HqTakeOverList, "a member's tokens to take over");
 const readTakeOverStarted = decoded(HqTakeOverStarted, "a token's take-over");
 const readChatLink = decoded(HqChatLink, "a chat account link");
@@ -2825,6 +2848,38 @@ export function makeHqApi(input: {
         // An answer this version cannot read still followed a write HQ made.
         throw uncertain();
       }
+    },
+    setStageRule: async (appId, name, value) => {
+      const response = await authorized(
+        stagePath(appId, name, "follow"),
+        { method: "PUT", body: JSON.stringify({ setting: "afterMerge", value }) },
+        true,
+      );
+      try {
+        return await readStageRule(response);
+      } catch {
+        // An answer this version cannot read still followed a write HQ made.
+        throw uncertain();
+      }
+    },
+    setStageSource: async (appId, name, branch) => {
+      const response = await authorized(
+        stagePath(appId, name, "source"),
+        { method: "PUT", body: JSON.stringify({ branch }) },
+        true,
+      );
+      try {
+        return (await readStageAnswer(response)).stage;
+      } catch {
+        throw uncertain();
+      }
+    },
+    updateStage: async (appId, name) => {
+      await authorized(
+        stagePath(appId, name, "stage-update"),
+        { method: "POST", body: "{}" },
+        true,
+      );
     },
     activity: async (before) =>
       readActivity(

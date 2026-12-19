@@ -13,7 +13,13 @@ export const HqFollowValue = Schema.Literals(["build-once", "follow-main", "ever
 export type HqFollowValue = typeof HqFollowValue.Type;
 
 /** Where a value comes from: a level holding one, or HQ's default. */
-export const HqFollowFrom = Schema.Literals(["default", "organisation", "application", "mate"]);
+export const HqFollowFrom = Schema.Literals([
+  "default",
+  "organisation",
+  "application",
+  "mate",
+  "environment",
+]);
 export type HqFollowFrom = typeof HqFollowFrom.Type;
 
 export const HqFollowSetting = Schema.Struct({

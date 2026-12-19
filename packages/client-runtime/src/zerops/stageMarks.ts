@@ -92,7 +92,8 @@ export function changeOnStage(
       if (
         scope === "current-merge" &&
         state.job.cause !== "merge" &&
-        state.job.cause !== "run_again"
+        state.job.cause !== "run_again" &&
+        state.job.cause !== "update"
       )
         continue;
       if (standing === undefined || stagePriority[state.kind] > stagePriority[standing.kind]) {

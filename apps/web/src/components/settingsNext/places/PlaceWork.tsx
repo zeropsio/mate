@@ -789,7 +789,10 @@ function usePlaceWork({
   );
 
   const deploysSection = production ? null : (
-    <Section line={DEPLOYS_ASIDE} title="Deploys">
+    <Section
+      line={stage && stop?.source !== undefined ? `on ${stop.source}` : DEPLOYS_ASIDE}
+      title="Deploys"
+    >
       <Card size="md">
         {stage && repo !== undefined ? (
           <RecordedStageHistory

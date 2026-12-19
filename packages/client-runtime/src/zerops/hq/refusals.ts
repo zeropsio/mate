@@ -316,6 +316,13 @@ const SIGN_IN_RAN_OUT = "Your Zerops sign-in ran out. Sign in again.";
  * and Mate observation) and its changes' (`mate-hq spec/protocol.md` § Changes) — in words.
  */
 const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
+  // A Stage's Update, source and rule (mate-hq spec/delivery.md S17c).
+  not_behind: "This Stage already runs its source's newest commit. There is nothing to update.",
+  change_half_merged:
+    "A change is merged in only some of its repositories. Update this Stage once it is merged in all of them.",
+  bad_branch: "Git does not accept this branch name. Enter another one.",
+  after_merge: "HQ does not accept this rule for a Stage. Reload the page and pick again.",
+  not_stage: "Only a Stage builds from a source by its own rule. Reload the page.",
   // Put it live's start where production's setup files hold no production (`release_tier_absent`),
   // HQ's sentence as its reason.
   "This project's setup has no production tier.":

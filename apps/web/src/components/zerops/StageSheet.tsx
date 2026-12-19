@@ -9,7 +9,7 @@ import type {
   AddStageProcess,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { useState, type Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 
@@ -25,6 +25,7 @@ import { ZeropsOperationEndDialog } from "./ZeropsOperationEnd";
 export function StageSheet({
   model,
   project,
+  form,
   process,
   reader,
   findings,
@@ -37,6 +38,8 @@ export function StageSheet({
 }: {
   readonly model: StageSheetModel;
   readonly project: string;
+  /** Its name, source and rule (`StageDraftForm`), over its steps. */
+  readonly form?: ReactNode;
   /** Its steps from the press to done (`processSteps`' `add-stage`). */
   readonly process: AddStageProcess;
   readonly reader: ProcessReader;
@@ -99,6 +102,7 @@ export function StageSheet({
           <Text render={<p />} variant="remark">
             {stage.line}
           </Text>
+          {form}
           <ProcessLine
             process={process}
             reader={reader}
