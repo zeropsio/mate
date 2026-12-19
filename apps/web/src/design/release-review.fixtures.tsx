@@ -4,6 +4,7 @@
  * (`@t3tools/client-runtime/zerops/__fixtures__/changeReview`).
  */
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { ReactElement } from "react";
 import type { FlowReleaseRow, ReviewPress } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
@@ -1650,6 +1651,13 @@ const RELEASE_SHEETS = [
 
 type ReleaseId = (typeof states.states)[number]["id"];
 
+/** A sheet whose tiles open beside the conversation through the viewer's session. */
+const withSession = (sheet: ReactElement): EvidenceFixture<ChangeReviewStageProps> => ({
+  kind: "evidence",
+  evidence: organizationEvidence,
+  props: { sheet },
+});
+
 export const releaseReviewFixtures = {
   ...(Object.fromEntries(
     RELEASE_SHEETS.map((sheet) => [
@@ -1674,46 +1682,38 @@ export const releaseReviewFixtures = {
       },
     ]),
   ) as Record<(typeof RELEASE_SHEETS)[number]["id"], EvidenceFixture<ChangeReviewStageProps>>),
-  rollback: { sheet: <Rollback /> },
-  "rollback-comparing": {
-    sheet: <Rollback comingBack={{ state: "reading" }} leaving={{ state: "reading" }} />,
-  },
-  "rollback-uncompared": {
-    sheet: (
-      <Rollback
-        comingBack={{ state: "failed", reason: "HQ has no such commit." }}
-        leaving={{ state: "failed", reason: "HQ has no such commit." }}
-        untold={["web"]}
-      />
-    ),
-  },
-  "rollback-no-access": {
-    sheet: <Rollback ask={rollbackAsk(null)} permission={NOT_ROLLBACKER} />,
-  },
-  "rollback-asked": {
-    sheet: (
-      <Rollback
-        ask={rollbackAsk({ tag: "v0.1.55", by: "you", at: minutesAgo(3) })}
-        permission={NOT_ROLLBACKER}
-      />
-    ),
-  },
-  "rolled-back": {
-    sheet: (
-      <Rollback
-        outcome={{ kind: "released", at: minutesAgo(2) }}
-        press={{ kind: "done" }}
-        steps={hqSteps(["done", "done", "done", "done"], secondsAgo(120))}
-      />
-    ),
-  },
-  "rollback-deploy-answer": {
-    sheet: (
-      <Rollback
-        press={{ kind: "done", deploys: QUEUED_ANSWER }}
-        outcome={{ kind: "releasing" }}
-        untold={["app"]}
-      />
-    ),
-  },
+  rollback: withSession(<Rollback />),
+  "rollback-comparing": withSession(
+    <Rollback comingBack={{ state: "reading" }} leaving={{ state: "reading" }} />,
+  ),
+  "rollback-uncompared": withSession(
+    <Rollback
+      comingBack={{ state: "failed", reason: "HQ has no such commit." }}
+      leaving={{ state: "failed", reason: "HQ has no such commit." }}
+      untold={["web"]}
+    />,
+  ),
+  "rollback-no-access": withSession(
+    <Rollback ask={rollbackAsk(null)} permission={NOT_ROLLBACKER} />,
+  ),
+  "rollback-asked": withSession(
+    <Rollback
+      ask={rollbackAsk({ tag: "v0.1.55", by: "you", at: minutesAgo(3) })}
+      permission={NOT_ROLLBACKER}
+    />,
+  ),
+  "rolled-back": withSession(
+    <Rollback
+      outcome={{ kind: "released", at: minutesAgo(2) }}
+      press={{ kind: "done" }}
+      steps={hqSteps(["done", "done", "done", "done"], secondsAgo(120))}
+    />,
+  ),
+  "rollback-deploy-answer": withSession(
+    <Rollback
+      press={{ kind: "done", deploys: QUEUED_ANSWER }}
+      outcome={{ kind: "releasing" }}
+      untold={["app"]}
+    />,
+  ),
 } satisfies Record<ReleaseId, ChangeReviewStageProps | EvidenceFixture<ChangeReviewStageProps>>;
