@@ -921,7 +921,8 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * from; one that brought none the Board lists says so. `brought` counts, by version, the rows Live
  * holds with that version picked, for the picker to show beside each: HQ's counts over all its live
  * work where the Board reads them (`history`). Live work HQ holds that the Board has not read
- * (`history.unread`) counts in Live's heading and in its fold's "Show N earlier", which reads it. How the Board stands over all
+ * (`history.unread`) counts in Live's heading and in its fold's "Show N earlier", which reads it;
+ * while HQ's count of it reads, Live's heading counts nothing. How the Board stands over all
  * of its reads is one answer beside the lanes (`BoardStanding`).
  */
 export function boardLanes(
@@ -935,7 +936,7 @@ export function boardLanes(
   version?: PickedVersion,
   failure?: string,
   history?: {
-    readonly unread: number;
+    readonly unread: number | undefined;
     readonly brought?: ReadonlyMap<string, number> | undefined;
   },
 ) {
@@ -1075,8 +1076,11 @@ export function boardLanes(
     const rows = items.map((item) =>
       item.kind === "change" && heldByIt(item) ? { ...item, heldOnBoard: true as const } : item,
     );
-    // Live work HQ holds that no read here holds yet: it waits behind Live's fold.
-    const unread = lane.id === "live" && picked === undefined ? (history?.unread ?? 0) : 0;
+    // Live work HQ holds that no read here holds yet: it waits behind Live's fold. While HQ's count
+    // of it reads, Live counts nothing: what is read so far would be taken back as it lands.
+    const counting = lane.id === "live" && picked === undefined && history !== undefined;
+    const unread = counting ? (history.unread ?? 0) : 0;
+    const uncounted = counting && history.unread === undefined;
     if (items.length === 0 && picked === undefined && unread === 0) return [];
     const endedRows = [...tasks, ...landed.map(({ at }) => ({ endedAt: at }))];
     // An ended lane holds what ended this week, and never fewer than its latest few: one that ended
@@ -1101,7 +1105,7 @@ export function boardLanes(
             ? endedThisWeek > 0
               ? `${String(endedThisWeek)} this week`
               : undefined
-            : items.length + unread === 0
+            : uncounted || items.length + unread === 0
               ? undefined
               : String(items.length + unread),
         items: folds ? rows.slice(0, fold) : rows,

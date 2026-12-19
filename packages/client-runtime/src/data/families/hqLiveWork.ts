@@ -13,14 +13,15 @@ import type { FamilySpec } from "./spec.ts";
 /**
  * One page a read asks for: of the application's live work (`live`) or its releases (`releases`),
  * after `before` (a change's number, a release's tag), and of live work only what `since` brought.
- * `settled` is when the latest change the asker holds settled: a merge or a drop asks every page again.
+ * `live` is the latest merge the asker's detail says live, by its number, which HQ is never sent:
+ * a release that lands or rolls back moves it and asks every page again; a merge or a drop does not.
  */
 const Owner = Schema.Struct({
   appId: Schema.String,
   of: Schema.Literals(["live", "releases"]),
   before: Schema.optionalKey(Schema.String),
   since: Schema.optionalKey(Schema.String),
-  settled: Schema.optionalKey(Schema.String),
+  live: Schema.optionalKey(Schema.String),
 });
 export type HqLiveWorkPageAsk = typeof Owner.Type;
 const decodeOwner = Schema.decodeUnknownOption(Schema.fromJsonString(Owner));

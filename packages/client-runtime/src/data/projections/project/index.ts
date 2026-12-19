@@ -300,8 +300,11 @@ export interface BoardHistory {
   readonly changes: ReadonlyArray<BoardHistoryChange>;
   /** HQ's count of the live changes and, by release tag, of what each brought; until read, none. */
   readonly live?: { readonly count: number; readonly brought: Readonly<Record<string, number>> };
-  /** How many live changes HQ holds that neither the detail nor a page read here holds. */
-  readonly unread: number;
+  /**
+   * How many live changes HQ holds that neither the detail nor a page read here holds; unknown
+   * while the first page of live work is asked and not answered, `0` where it failed.
+   */
+  readonly unread: number | undefined;
   /** Another page of live work follows the last one read. */
   readonly liveMore: boolean;
   /** The releases older than the detail's that the pages read, newest first. */

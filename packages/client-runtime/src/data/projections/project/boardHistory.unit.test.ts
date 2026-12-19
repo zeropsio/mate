@@ -15,13 +15,12 @@ it("PD-BOARDHISTORY: A Board reads its live work a page at a time, each page aft
     ],
     releases: Array.from({ length: 10 }, (_, at) => ({ tag: `v0.1.${String(20 - at)}` })),
   };
-  const settled = "2026-12-01T10:00:00Z";
   const page = (before: string | undefined, numbers: ReadonlyArray<number>, more: number) =>
     [
       liveWorkOwner({
         appId: "shop",
         of: "live",
-        settled,
+        live: "30",
         ...(before === undefined ? {} : { before }),
       }),
       { of: "live", changes: numbers.map(change), more, count: 45, brought: { "v0.1.20": 45 } },
@@ -33,7 +32,7 @@ it("PD-BOARDHISTORY: A Board reads its live work a page at a time, each page aft
   const read = (livePages: number, releasePages = 0) =>
     boardHistoryOf({ appId: "shop", livePages, since: null, releasePages }, detail, (owner) => {
       const value = pages.get(owner);
-      return value === undefined ? { kind: "unknown" } : { kind: "known", value };
+      return value === undefined ? { kind: "reading" } : { kind: "known", value };
     });
   const opened = read(1);
   const asked = read(2);
@@ -61,4 +60,31 @@ it("PD-BOARDHISTORY: A Board reads its live work a page at a time, each page aft
     releasesMore: true,
     olderAsked: { appId: "shop", of: "releases", before: "v0.1.11" },
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/boardHistory.ts |     if (change.work?.state !== "live" || at === null) continue; →     if (at === null) continue;
+it("PD-LIVESTANDS: A merge asks no page of live work again, so Live's count stands through it, and while the first page is still out Live's unread work is unknown rather than none; breaks: Live's count drops to what the detail holds for seconds after every merge", () => {
+  const live = { ...change(30), work: { state: "live" } };
+  const merged = {
+    ...change(31),
+    mergedAt: "2026-12-02T10:00:00Z",
+    work: { state: "merged" },
+  };
+  const read = (changes: ReadonlyArray<typeof live>, answered: boolean) =>
+    boardHistoryOf(
+      { appId: "shop", livePages: 1, since: null, releasePages: 0 },
+      { changes, releases: [] },
+      (owner) =>
+        answered && owner === liveWorkOwner({ appId: "shop", of: "live", live: "30" })
+          ? {
+              kind: "known",
+              value: { of: "live", changes: [change(30)], more: 0, count: 29, brought: {} },
+            }
+          : { kind: "reading" },
+    );
+  expect({
+    before: read([live], true).history.unread,
+    afterMerge: read([merged, live], true).history.unread,
+    stillOut: read([live], false).history.unread,
+  }).toEqual({ before: 28, afterMerge: 28, stillOut: undefined });
 });

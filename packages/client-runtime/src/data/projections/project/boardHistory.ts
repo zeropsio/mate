@@ -4,7 +4,9 @@
  * count of them and of what each release brought, each next one as the reader asks for it — every
  * page of what one release brought while it is picked, and its releases older than the detail's
  * newest ten, ten a page as the reader asks. Each page after the first starts after the last one
- * read. A merge or a drop the detail says (when its latest change settled) reads every page again.
+ * read. Only a move of what is live reads every page again: a change the detail newly says live (a
+ * release landed) or no longer live (a roll back). A merge or a drop moves nothing live, so the
+ * pages read stand through it.
  */
 import {
   liveWorkId,
@@ -12,7 +14,7 @@ import {
   type HqLiveWorkPage,
   type HqLiveWorkPageAsk,
 } from "../../families/hqLiveWork.ts";
-import type { PublicRead } from "../../model.ts";
+import { detailScopeOf } from "../../demand.ts";
 import type { ProjectionReads } from "../../store.ts";
 import type { BoardHistory, BoardHistoryKey } from "./index.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
@@ -38,14 +40,14 @@ export interface BoardHistoryDetail {
   readonly releases: ReadonlyArray<{ readonly tag: string }> | undefined;
 }
 
-/** A page's read: its value once known, else where it stands (`PublicRead`'s kinds). */
+/** A page's read: its value once known, asked and not answered yet, or failed (refused, withheld). */
 type PageRead =
   | { readonly kind: "known"; readonly value: HqLiveWorkPage }
-  | { readonly kind: Exclude<PublicRead<HqLiveWorkPage>["kind"], "known"> };
+  | { readonly kind: "reading" | "failed" };
 
 const NONE: BoardHistory = {
   changes: [],
-  unread: 0,
+  unread: undefined,
   liveMore: false,
   releases: [],
   releasesMore: false,
@@ -64,10 +66,12 @@ export function boardHistoryOf(
   page: (owner: string) => PageRead,
 ): { readonly owners: ReadonlyArray<string>; readonly history: BoardHistory } {
   if (detail.changes === undefined) return { owners: [], history: NONE };
-  let settled: string | undefined;
+  // The latest merge the detail says live: it moves only as a release lands or rolls back.
+  let newest: { readonly number: number; readonly at: string } | undefined;
   for (const change of detail.changes) {
-    const at = change.mergedAt ?? change.closedAt;
-    if (at !== null && (settled === undefined || at > settled)) settled = at;
+    const at = change.mergedAt;
+    if (change.work?.state !== "live" || at === null) continue;
+    if (newest === undefined || at > newest.at) newest = { number: change.number, at };
   }
   const chain = (
     first: Omit<HqLiveWorkPageAsk, "appId">,
@@ -76,11 +80,13 @@ export function boardHistoryOf(
   ) => {
     const owners: string[] = [];
     const read: HqLiveWorkPage[] = [];
+    let firstRead: PageRead["kind"] | undefined;
     let ask: Omit<HqLiveWorkPageAsk, "appId"> | undefined = first;
     while (ask !== undefined && owners.length < limit) {
       const owner = liveWorkOwner({ appId: key.appId, ...ask });
       owners.push(owner);
       const answered = page(owner);
+      firstRead ??= answered.kind;
       // A page not read yet, or refused, ends the chain there: nothing after it is asked.
       let after: string | undefined;
       if (answered.kind === "known") {
@@ -89,21 +95,21 @@ export function boardHistoryOf(
       }
       ask = after === undefined ? undefined : { ...first, before: after };
     }
-    return { owners, read };
+    return { owners, read, firstRead };
   };
   const afterLive = (read: HqLiveWorkPage) =>
     read.of === "live" && read.more > 0 ? read.changes.at(-1)?.number.toString() : undefined;
-  const settledAsk = settled === undefined ? {} : { settled };
-  const live = chain({ of: "live", ...settledAsk }, key.livePages, afterLive);
+  const liveAsk = newest === undefined ? {} : { live: String(newest.number) };
+  const live = chain({ of: "live", ...liveAsk }, key.livePages, afterLive);
   const picked =
     key.since === null
-      ? { owners: [], read: [] }
-      : chain({ of: "live", since: key.since, ...settledAsk }, Number.POSITIVE_INFINITY, afterLive);
+      ? { owners: [], read: [], firstRead: undefined }
+      : chain({ of: "live", since: key.since, ...liveAsk }, Number.POSITIVE_INFINITY, afterLive);
   const oldest = detail.releases?.at(-1)?.tag;
   const whole = (detail.releases?.length ?? 0) < RELEASES_SHOWN;
   const older =
     oldest === undefined || whole || key.releasePages === 0
-      ? { owners: [], read: [] }
+      ? { owners: [], read: [], firstRead: undefined }
       : chain({ of: "releases", before: oldest }, key.releasePages, (read) =>
           read.of === "releases" && read.more ? read.releases.at(-1)?.tag : undefined,
         );
@@ -123,7 +129,13 @@ export function boardHistoryOf(
     history: {
       changes,
       ...(first === undefined ? {} : { live: { count: first.count, brought: first.brought } }),
-      unread: first === undefined ? 0 : Math.max(0, first.count - seen.size),
+      // Unknown while the first page reads: no count is taken from what is read so far.
+      unread:
+        first !== undefined
+          ? Math.max(0, first.count - seen.size)
+          : live.firstRead === "reading"
+            ? undefined
+            : 0,
       liveMore: last !== undefined && last.more > 0 && livePages.length === live.owners.length,
       releases: releasePages.flatMap((read) => read.releases),
       releasesMore:
@@ -137,7 +149,12 @@ export function boardHistoryOf(
 /** The history over the account's reads: the detail as `hqAppDetail` says it, each page's fact. */
 export function historyIn(read: ProjectionReads, key: BoardHistoryKey) {
   const detail = hqAppDetail.derive(read, { orgId: key.orgId, appId: key.appId });
-  return boardHistoryOf(key, detail, (owner) =>
-    read.fact("hqLiveWork", liveWorkId(key.orgId, owner)),
-  );
+  return boardHistoryOf(key, detail, (owner) => {
+    const fact = read.fact("hqLiveWork", liveWorkId(key.orgId, owner));
+    if (fact.kind === "known") return fact;
+    const scope = detailScopeOf(key.orgId, { family: "hqLiveWork", ownerId: owner });
+    return fact.kind === "unknown" && read.fault(scope) === null
+      ? { kind: "reading" }
+      : { kind: "failed" };
+  });
 }

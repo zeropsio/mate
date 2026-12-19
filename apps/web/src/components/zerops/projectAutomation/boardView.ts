@@ -128,8 +128,8 @@ interface BoardLiveHistory {
   readonly onPick: (tag: string | null) => void;
   /** How many live changes each version brought, as HQ counts them; absent until read. */
   readonly brought?: ReadonlyMap<string, number> | undefined;
-  /** How many live changes HQ holds that the Board has not read. */
-  readonly unread: number;
+  /** How many live changes HQ holds that the Board has not read; unknown while HQ's count reads. */
+  readonly unread: number | undefined;
   /** Reads the next page of live work. */
   readonly onShowEarlier: () => void;
   /** Older versions may follow the ones offered: the menu offers to read them. */

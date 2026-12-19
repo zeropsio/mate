@@ -63,7 +63,7 @@ const SOURCES_VALUE = "sources";
 /** The Board's history before its pages are read: nothing beyond the detail. */
 const NO_BOARD_HISTORY = Atom.make<BoardHistory>({
   changes: [],
-  unread: 0,
+  unread: undefined,
   liveMore: false,
   releases: [],
   releasesMore: false,
