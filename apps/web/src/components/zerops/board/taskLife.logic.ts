@@ -218,7 +218,7 @@ export interface SheetFacts {
   readonly holder: {
     readonly kind: "mate" | "crew";
     readonly words: string;
-    /** Its Mate as a sentence names it, whoever works it there: "your Lark", "Rhea’s Moss". */
+    /** Its Mate by its own name, as the press to its chat says it: "Lark"; whose, where unnamed. */
     readonly who: string;
     readonly opens: string | null;
   } | null;
@@ -269,9 +269,11 @@ export function sheetFacts(
 ): SheetFacts {
   const holding = (holder: NamedHolder | null, opens: string | null): SheetFacts["holder"] => {
     if (holder === null) return null;
-    const who = whose(holder, names.mate) ?? "its Mate";
+    const words = whose(holder, names.mate) ?? "its Mate";
+    // A Mate is a colleague, named alone where its chat is pressed; whose it is, only where unnamed.
+    const who = names.mate ?? (holder.kind === "pool" ? holder.name : holder.mate) ?? words;
     return names.crew === null
-      ? { kind: "mate", words: capital(who), who, opens }
+      ? { kind: "mate", words: capital(words), who, opens }
       : { kind: "crew", words: names.crew, who, opens };
   };
   if (subject.kind === "change") {

@@ -572,8 +572,8 @@ it("MN490: A change's sheet with no task behind it says under its stops, in word
     put: null,
   });
   expect({ reader: facts("you"), colleague: facts("Rhea"), unnamed: facts(null) }).toEqual({
-    reader: line("Your Lark", "your Lark"),
-    colleague: line("Rhea’s Lark", "Rhea’s Lark"),
+    reader: line("Your Lark", "Lark"),
+    colleague: line("Rhea’s Lark", "Lark"),
     unnamed: line("Lark", "Lark"),
   });
 });

@@ -1567,9 +1567,9 @@ export const TAKEN_TASK_PRESSES = {
   releaseName: "Put back on the Board",
   /** A task that ended stopped or dropped, again as a new task in line (`taskVerbs`' `putBack`). */
   putBack: "Put back in line",
-  /** A task's holder on its sheet, pressed to open its chat: "Chat with your Lark". */
+  /** A task's holder on its sheet, pressed to open its chat: "Chat with Lark". */
   conversation: (who: string) => `Chat with ${who}`,
-  /** A crew that works it, pressed to open the chat its card stands in: "Signup crew in your Lark’s chat". */
+  /** A crew that works it, pressed to open the chat its card stands in: "Signup crew in Lark’s chat". */
   crewConversation: (crew: string, who: string) => `${crew} in ${who}’s chat`,
   /** The way to what its Mate answered, in its chat at the task: the Mate by name where known. */
   reply: (mate: string | null) => (mate === null ? "Read the reply" : `Read ${mate}’s reply`),
