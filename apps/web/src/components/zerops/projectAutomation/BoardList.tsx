@@ -67,6 +67,7 @@ import {
 import type { ChangeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
+import { WAY_AT_REST, type WayShown, type WayStep } from "../workWay/workWay.logic";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { Loading } from "../../ui/loading";
@@ -1130,11 +1131,16 @@ export function LaneHeading({
 export function BoardLanes({
   board,
   changes,
+  head,
 }: {
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
+  /** What stands over the lanes once they are read: the way their work goes (`BoardWayFacts`). */
+  readonly head?: ((way: BoardWayFacts) => ReactNode) | undefined;
 }) {
   const { read } = board;
+  // The lane under the pointer, which the drawing over the lanes lights.
+  const [pointed, setPointed] = useState<Lane | null>(null);
   // The ended lanes opened past their latest few.
   const [opened, setOpened] = useState<ReadonlySet<Lane>>(() => new Set());
   // The row the keyboard stands on: the task picked, else the one focused last, else the first.
@@ -1276,8 +1282,122 @@ export function BoardLanes({
       return standing satisfies never;
   }
   const known = standing.kind === "read";
+  const countOf = (id: Lane) => {
+    const lane = lanes.find((each) => each.id === id);
+    return lane === undefined ? 0 : lane.items.length + lane.rest.length;
+  };
+  const way: BoardWayFacts = {
+    drafts: countOf("progress"),
+    review: countOf("review"),
+    shown: {
+      ...WAY_AT_REST,
+      step: pointed === null || pointed === "done" || pointed === "stopped" ? undefined : pointed,
+    },
+    // A step opens its lane, where it holds any work.
+    onStep: (step) =>
+      document
+        .getElementById(`${ids}-${step}`)
+        ?.closest("section")
+        ?.scrollIntoView({ block: "start", behavior: "smooth" }),
+  };
+  const laneSection = (lane: (typeof lanes)[number]) => {
+    const heading = `${ids}-${lane.id}`;
+    return (
+      <section
+        aria-labelledby={heading}
+        className={cn(LANE, "scroll-mt-4")}
+        data-zerops-board={lane.name}
+        key={lane.id}
+        onPointerEnter={() => setPointed(lane.id)}
+        onPointerLeave={() => setPointed((was) => (was === lane.id ? null : was))}
+      >
+        <LaneHeading
+          action={
+            !known ? undefined : lane.id === "merged" && board.release !== undefined ? (
+              <ReleaseOfferPress offer={board.release} />
+            ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
+              <LiveVersionPicker
+                brought={brought}
+                more={history.versionsMore}
+                onMore={history.onShowEarlierVersions}
+                onPick={history.onPick}
+                picked={version?.tag ?? null}
+                versions={versions}
+              />
+            ) : undefined
+          }
+          count={lane.count}
+          id={heading}
+          lane={lane.id}
+          name={lane.name}
+        />
+        {lane.items.length === 0 ? null : (
+          <ul aria-labelledby={heading} className={ROWS} role="listbox">
+            {lane.items.map((item) => itemRow(item, lane.name))}
+          </ul>
+        )}
+        {lane.rest.length === 0 ? null : (
+          // The rest, opened and shut in place: its room eases open and what stands under it
+          // moves with it. The grounds reach past the page's edge as the rows' above do.
+          <div className="-mx-2.5">
+            <Collapsible open={lane.open}>
+              <CollapsiblePanel>
+                <ul aria-labelledby={heading} className={cn(ROWS, "mx-0 pt-0.5")} role="listbox">
+                  {lane.rest.map((item) => itemRow(item, lane.name))}
+                </ul>
+              </CollapsiblePanel>
+            </Collapsible>
+          </div>
+        )}
+        {lane.note === undefined ? null : (
+          <Text className={LINE} render={<p />} variant="remark">
+            {lane.note}
+          </Text>
+        )}
+        {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
+        {lane.more ? (
+          // An ended lane past its latest few: opened in place, its words on the titles' edge
+          // in the rows' line ink, so it reads as the list going on rather than a link of its own.
+          <Text className={MORE} render={<div />} variant="remark">
+            <InlineButton
+              aria-expanded={lane.open && lane.unread === 0}
+              onClick={() => {
+                // Open, it reads what HQ holds beyond its rows while any is unread; shut, it
+                // opens; open with nothing left to read, it shuts.
+                const fewer = lane.open && lane.unread === 0;
+                setOpened((was) => {
+                  const next = new Set(was);
+                  if (fewer) next.delete(lane.id);
+                  else next.add(lane.id);
+                  return next;
+                });
+                if (!fewer && lane.unread > 0) history?.onShowEarlier();
+              }}
+              tone="muted"
+            >
+              {lane.open && lane.unread === 0
+                ? "Show fewer"
+                : `Show ${String(lane.earlier)} earlier`}
+              <ChevronDownIcon
+                aria-hidden="true"
+                className={cn(
+                  "transition-transform duration-150",
+                  lane.open && lane.unread === 0 && "rotate-180",
+                )}
+              />
+            </InlineButton>
+          </Text>
+        ) : null}
+      </section>
+    );
+  };
+  // The Backlog, where the Board has one, stands in a column of its own beside the other lanes
+  // once the Board is wide enough for both; narrower, it leads the one column.
+  const backlog = lanes.filter((lane) => lane.id === "queued");
+  const others = lanes.filter((lane) => lane.id !== "queued");
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
+      {head === undefined || !known ? null : head(way)}
       {standing.failures.map((failure) =>
         failure.read === "tasks" ? (
           <ReadFailed board={board} key={failure.read} words={failure.words} />
@@ -1290,99 +1410,10 @@ export function BoardLanes({
       {hold === undefined || changes === undefined ? null : (
         <BoardHoldPress changes={changes} hold={hold} />
       )}
-      {lanes.map((lane) => {
-        const heading = `${ids}-${lane.id}`;
-        return (
-          <section
-            aria-labelledby={heading}
-            className={LANE}
-            data-zerops-board={lane.name}
-            key={lane.id}
-          >
-            <LaneHeading
-              action={
-                !known ? undefined : lane.id === "merged" && board.release !== undefined ? (
-                  <ReleaseOfferPress offer={board.release} />
-                ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
-                  <LiveVersionPicker
-                    brought={brought}
-                    more={history.versionsMore}
-                    onMore={history.onShowEarlierVersions}
-                    onPick={history.onPick}
-                    picked={version?.tag ?? null}
-                    versions={versions}
-                  />
-                ) : undefined
-              }
-              count={lane.count}
-              id={heading}
-              lane={lane.id}
-              name={lane.name}
-            />
-            {lane.items.length === 0 ? null : (
-              <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                {lane.items.map((item) => itemRow(item, lane.name))}
-              </ul>
-            )}
-            {lane.rest.length === 0 ? null : (
-              // The rest, opened and shut in place: its room eases open and what stands under it
-              // moves with it. The grounds reach past the page's edge as the rows' above do.
-              <div className="-mx-2.5">
-                <Collapsible open={lane.open}>
-                  <CollapsiblePanel>
-                    <ul
-                      aria-labelledby={heading}
-                      className={cn(ROWS, "mx-0 pt-0.5")}
-                      role="listbox"
-                    >
-                      {lane.rest.map((item) => itemRow(item, lane.name))}
-                    </ul>
-                  </CollapsiblePanel>
-                </Collapsible>
-              </div>
-            )}
-            {lane.note === undefined ? null : (
-              <Text className={LINE} render={<p />} variant="remark">
-                {lane.note}
-              </Text>
-            )}
-            {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
-            {lane.more ? (
-              // An ended lane past its latest few: opened in place, its words on the titles' edge
-              // in the rows' line ink, so it reads as the list going on rather than a link of its own.
-              <Text className={MORE} render={<div />} variant="remark">
-                <InlineButton
-                  aria-expanded={lane.open && lane.unread === 0}
-                  onClick={() => {
-                    // Open, it reads what HQ holds beyond its rows while any is unread; shut, it
-                    // opens; open with nothing left to read, it shuts.
-                    const fewer = lane.open && lane.unread === 0;
-                    setOpened((was) => {
-                      const next = new Set(was);
-                      if (fewer) next.delete(lane.id);
-                      else next.add(lane.id);
-                      return next;
-                    });
-                    if (!fewer && lane.unread > 0) history?.onShowEarlier();
-                  }}
-                  tone="muted"
-                >
-                  {lane.open && lane.unread === 0
-                    ? "Show fewer"
-                    : `Show ${String(lane.earlier)} earlier`}
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className={cn(
-                      "transition-transform duration-150",
-                      lane.open && lane.unread === 0 && "rotate-180",
-                    )}
-                  />
-                </InlineButton>
-              </Text>
-            ) : null}
-          </section>
-        );
-      })}
+      <div className={backlog.length === 0 ? LANE_STACK : LANE_COLUMNS}>
+        {backlog.length === 0 ? null : <div className={LANE_STACK}>{backlog.map(laneSection)}</div>}
+        <div className={LANE_STACK}>{others.map(laneSection)}</div>
+      </div>
       {!known && changes?.reconnecting === true ? (
         <div className={LINE}>
           <Loading label={BOARD_RECONNECTING_WORDS} shape="words" />
@@ -1390,6 +1421,14 @@ export function BoardLanes({
       ) : null}
     </div>
   );
+}
+
+/** What the drawing over the Board's lanes draws from them: its counts, the lane pointed at, its presses. */
+export interface BoardWayFacts {
+  readonly drafts: number;
+  readonly review: number;
+  readonly shown: WayShown;
+  readonly onStep: (step: WayStep) => void;
 }
 
 /**
@@ -1448,6 +1487,10 @@ const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-e
  * more than twice as far from the rows above as its rows stand from each other.
  */
 const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12";
+/** Lanes one under another. */
+const LANE_STACK = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12";
+/** The Backlog's column and the other lanes' beside it, on a Board wide enough for both. */
+const LANE_COLUMNS = `${LANE_STACK} @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @5xl:items-start @5xl:gap-x-12`;
 /** A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge. */
 const LANE = "grid min-w-0 gap-0.5";
 /** A lane's head on the page's edge, hugging its first row. */

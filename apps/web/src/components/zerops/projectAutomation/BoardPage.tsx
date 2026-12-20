@@ -57,6 +57,10 @@ import { boardRows, TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from 
 import { taskSheetChange } from "./taskBoard.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
+import { placePageLocation } from "../../settingsNext/settingsNext.logic";
+import { useWayPlaces } from "../workWay/useWayPlaces";
+import { boardMates, boardOfMate } from "./boardMate.logic";
+import { BoardWay } from "./BoardWay";
 
 /** The one value of the head's Task sources segment. */
 const SOURCES_VALUE = "sources";
@@ -69,8 +73,8 @@ const NO_BOARD_HISTORY = Atom.make<BoardHistory>({
   releasesMore: false,
 });
 
-/** The page's column: the project page's (`Page`'s `page` width less its gutters). */
-const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
+/** The page's column: wide enough for the Backlog's column beside the other lanes (`BoardLanes`). */
+const COLUMN = "max-w-[calc(var(--container-6xl)_-_3rem)]";
 
 export function BoardPage({
   groupId,
@@ -78,8 +82,14 @@ export function BoardPage({
   onWork,
   sources,
   onSources,
+  mate,
+  onMate,
 }: {
   readonly groupId: string;
+  /** The Mate whose work alone it shows, from the address; `null`: everyone's. */
+  readonly mate: string | null;
+  /** Shows one Mate's work alone, or everyone's (`null`), in the address. */
+  readonly onMate: (mate: string | null) => void;
   /** The work picked, by HQ's Work key, from the address; `null`: none. */
   readonly work: string | null;
   /** Picks a work, by its Work key, or none, in the address. */
@@ -221,6 +231,15 @@ export function BoardPage({
     onOpenChange: ({ number }) => pickChange(number),
     onReconnectGithub: (hold) => void navigate(githubHoldLocation(groupId, hold)),
   };
+  // Whose work it shows: the Mates with work on it to pick from, and the Board for the one picked.
+  const mates = boardMates(view.read, changes.read.sections).flatMap((projectId) => {
+    const face = view.faceOf?.(projectId) ?? mateOf(projectId);
+    return face === undefined
+      ? []
+      : [{ projectId, name: face.name, tint: face.tint ?? "slate", shape: face.shape }];
+  });
+  const shown = boardOfMate(view, changes, mate);
+  const places = useWayPlaces(groupId);
   const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;
   // HQ refuses this project to the reader: the page says so, and draws no Board under it.
   if (detail.failure?.kind === "denied")
@@ -250,9 +269,23 @@ export function BoardPage({
         }
         list={
           <ProjectAutomation
-            board={view}
-            changes={changes}
+            board={shown.board}
+            changes={shown.changes}
             groupId={groupId}
+            head={(way) => (
+              <BoardWay
+                mates={mates}
+                merged={release.carries ?? null}
+                onPick={onMate}
+                onPlace={(place) => {
+                  if (place.page !== undefined)
+                    void navigate(placePageLocation(groupId, place.page));
+                }}
+                picked={mate}
+                places={places}
+                way={way}
+              />
+            )}
             name={name}
             onGithub={onGithub}
             sourcesPage={

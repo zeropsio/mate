@@ -1,24 +1,20 @@
 /**
- * The Mate's tasks, as the panel its button in the head opens: the way every task goes, with how
- * many stand at each step, then the tasks by their step (`mateTaskGroups`) — Drafts to approve,
- * accepted ones to merge, what else waits on the reader; a task still worked on stands in its
- * step with its progress where its press would be. A row's one press (Accept, Merge) sends it
- * from here; the row itself opens its task in the same
- * panel, with the way back (`useReleaseSteps`). It floats over the page's right edge as the
- * review's dialog does, and moves nothing behind it.
+ * The Mate's work, as the panel its button in the head opens: a look into the Board at this Mate's
+ * part of it. The way its work goes on top (`WorkWay`), with how many stand at each step, where
+ * main stands and the places it builds; then its work under way in the Board's lanes (its taken
+ * tasks in Backlog, In progress, In review), then what landed (Merged, Live). A row that waits on a
+ * press the reader makes carries it (Accept, Merge); a row itself opens its change's review in the
+ * same panel, with the way back (`useReleaseSteps`), or its task. The Task Board press opens the
+ * whole Board showing this Mate's work. It floats over the page's right edge as the review's
+ * dialog does, and moves nothing behind it.
  */
 import {
   MATE_BAR_WORDS,
+  mateTaskGroupName,
   type MateBarRow,
   type MateTaskGroup,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import {
-  ChevronRightIcon,
-  CircleCheckIcon,
-  GitBranchIcon,
-  SquareKanbanIcon,
-  XIcon,
-} from "lucide-react";
+import { ChevronRightIcon, SquareKanbanIcon, XIcon } from "lucide-react";
 import {
   createContext,
   use,
@@ -31,16 +27,19 @@ import {
 } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Empty, EmptyHeader, EmptyMedia } from "~/components/ui/empty";
+import { Empty, EmptyHeader } from "~/components/ui/empty";
+import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { LaneHeading } from "~/components/zerops/projectAutomation/BoardList";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
+import { useWorkWay, type WorkWayFollow } from "~/components/zerops/workWay/useWorkWay";
+import { WorkWay } from "~/components/zerops/workWay/WorkWay";
+import type { WayPlace, WayStep } from "~/components/zerops/workWay/workWay.logic";
 import type { TasksPanelView } from "./tasksPanel.logic";
-import { TasksWay } from "./TasksWay";
-import { useTasksWay } from "./useTasksWay";
 import { WorkLead, WorkRowEnd, type MatePopoverRow } from "./AppBarPopovers";
 
 /** What the panel lists and where its presses go; the bar it stands in gives the counts. */
@@ -60,6 +59,15 @@ export interface TasksPanelContent {
   readonly hold?:
     | { readonly cause: string; readonly press: string; readonly onPress: () => void }
     | undefined;
+  /**
+   * The places main and other branches build, as the drawing shows them, read only while the panel
+   * shows (`wayPlacesOf`): `draw` is handed them once they are.
+   */
+  readonly places: (draw: (places: ReadonlyArray<WayPlace>) => ReactNode) => ReactNode;
+  /** Opens a place's page. */
+  readonly onPlace: (place: WayPlace) => void;
+  /** Opens the whole Board showing this Mate's work. */
+  readonly onBoard: () => void;
 }
 
 /** A row's press as it stands: what it does, whether it is on its way, what HQ said of it. */
@@ -190,20 +198,54 @@ function TaskRow({
   );
 }
 
-/** A group's name; what is ready names where its Merge takes it. */
-function GroupName({ id }: { readonly id: MateTaskGroup["id"] }) {
+/** A lane of the Mate's work, as the Board heads the same lane, with its rows. */
+function WorkLane({
+  group,
+  id,
+  content,
+  way,
+  onOpenDraft,
+  onClose,
+}: {
+  readonly group: MateTaskGroup;
+  readonly id: string;
+  readonly content: TasksPanelContent;
+  readonly way: WorkWayFollow;
+  readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
+  readonly onClose: () => void;
+}) {
+  const name = mateTaskGroupName(group.id);
   return (
-    <Text className="flex items-center gap-1.5 px-2" render={<h3 />} variant="heading">
-      {id === "merge" ? `${MATE_BAR_WORDS.taskGroup[id]} to` : MATE_BAR_WORDS.taskGroup[id]}
-      {id === "merge" ? (
-        <>
-          <span className="inline-flex items-center gap-1">
-            <GitBranchIcon aria-hidden="true" className="size-3.5" />
-            main
-          </span>
-        </>
-      ) : null}
-    </Text>
+    <section
+      aria-labelledby={id}
+      className="grid min-w-0 scroll-mt-3 gap-1"
+      data-work-lane={group.id}
+    >
+      <div className="px-2">
+        <LaneHeading count={group.rows.length} id={id} lane={group.id} name={name} />
+      </div>
+      <ul className="m-0 grid list-none p-0">
+        {group.rows.map((each) => {
+          const row = content.rowOf(each);
+          return (
+            <TaskRow
+              key={row.key}
+              onPending={way.onPending}
+              onPoint={way.onPoint}
+              onPressPoint={way.onPressPoint}
+              onOpen={() => {
+                if (row.open.kind === "change")
+                  return onOpenDraft({ key: row.key, number: row.open.number });
+                onClose();
+                row.onOpen();
+              }}
+              press={group.id === "progress" || group.id === "review" ? content.press(row) : null}
+              row={row}
+            />
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -214,7 +256,6 @@ export function TasksList({
   face,
   content,
   titleId,
-  onBoard,
   onOpenDraft,
   onClose,
 }: {
@@ -223,52 +264,87 @@ export function TasksList({
   readonly face: ReactNode;
   readonly content: TasksPanelContent;
   readonly titleId: string | undefined;
-  readonly onBoard: () => void;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
 }) {
-  const { groups, drafts, ready, merged, queued, unread } = view;
-  const way = useTasksWay(groups);
+  const { active, rest, drafts, review, merged, unread } = view;
+  const groups = useMemo(() => [...active, ...rest], [active, rest]);
+  const way = useWorkWay(groups);
+  const lanes = useId();
   const { hold } = content;
+  const laneId = (id: MateTaskGroup["id"]) => `${lanes}-${id}`;
+  // A step opens its lane in the list, where it holds any work.
+  const onStep = (step: WayStep) => {
+    const lane = document.getElementById(laneId(step))?.closest("section");
+    lane?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  const lane = (group: MateTaskGroup) => (
+    <WorkLane
+      content={content}
+      group={group}
+      id={laneId(group.id)}
+      key={group.id}
+      onClose={onClose}
+      onOpenDraft={onOpenDraft}
+      way={way}
+    />
+  );
   return (
-    <div className="flex min-h-0 flex-auto flex-col">
-      <div className="flex shrink-0 items-center gap-2 py-3 ps-5 pe-3">
-        <Text
-          className="min-w-0 flex-1 font-medium"
-          id={titleId}
-          render={<h2 />}
-          truncate
-          variant="title"
-        >
-          {MATE_BAR_WORDS.tasksTitle}
-        </Text>
-        <Button
-          onClick={() => {
-            onClose();
-            onBoard();
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          <SquareKanbanIcon aria-hidden="true" />
-          {MATE_BAR_WORDS.taskBoard}
-        </Button>
-        <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost-muted">
-          <XIcon aria-hidden="true" />
-        </Button>
-      </div>
+    <div className="relative flex min-h-0 flex-auto flex-col">
+      {/* Over the drawing's empty corner above its places, where a sheet's close stands. */}
+      <Button
+        aria-label="Close"
+        className="absolute end-4 top-4 z-10"
+        onClick={onClose}
+        size="icon-sm"
+        variant="ghost-muted"
+      >
+        <XIcon aria-hidden="true" />
+      </Button>
       <div
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 *:shrink-0"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
         data-review-body=""
       >
-        <TasksWay
-          drafts={drafts}
-          face={face}
-          mateName={mateName}
-          merged={merged}
-          ready={ready}
-          shown={way.shown}
-        />
+        {content.places((places) => (
+          <WorkWay
+            drafts={drafts}
+            lead={{ face, name: mateName, said: MATE_BAR_WORDS.way.works(mateName) }}
+            merged={merged}
+            onPlace={(place) => {
+              onClose();
+              content.onPlace(place);
+            }}
+            onStep={onStep}
+            places={places}
+            review={review}
+            shown={way.shown}
+          />
+        ))}
+        <div className="flex min-w-0 items-center gap-2.5 ps-2 pe-1">
+          <span aria-hidden="true" className="flex shrink-0">
+            {face}
+          </span>
+          <Text
+            className="min-w-0 flex-1 font-medium"
+            id={titleId}
+            render={<h2 />}
+            truncate
+            variant="title"
+          >
+            {MATE_BAR_WORDS.work(mateName)}
+          </Text>
+          <Button
+            onClick={() => {
+              onClose();
+              content.onBoard();
+            }}
+            size="xs"
+            variant="ghost-muted"
+          >
+            {MATE_BAR_WORDS.taskBoard}
+            <ChevronRightIcon aria-hidden="true" />
+          </Button>
+        </div>
         {hold === undefined ? null : (
           <p className="flex items-center justify-between gap-3 px-2">
             <Text render={<span />} variant="remark">
@@ -279,57 +355,18 @@ export function TasksList({
             </Button>
           </p>
         )}
-        {groups.map((group) => (
-          <section className="grid min-w-0 gap-1" key={group.id}>
-            <GroupName id={group.id} />
-            <ul className="m-0 grid list-none p-0">
-              {group.rows.map((each) => {
-                const row = content.rowOf(each);
-                return (
-                  <TaskRow
-                    key={row.key}
-                    onPending={way.onPending}
-                    onPoint={way.onPoint}
-                    onPressPoint={way.onPressPoint}
-                    onOpen={() => {
-                      if (row.open.kind === "change")
-                        return onOpenDraft({ key: row.key, number: row.open.number });
-                      onClose();
-                      row.onOpen();
-                    }}
-                    press={
-                      group.id === "accept" || group.id === "merge" ? content.press(row) : null
-                    }
-                    row={row}
-                  />
-                );
-              })}
-            </ul>
-          </section>
-        ))}
+        {active.map(lane)}
+        {active.length === 0 || rest.length === 0 ? null : <Separator className="mx-2 w-auto" />}
+        {rest.map(lane)}
         {groups.length === 0 ? (
           <Empty size="compact">
-            <EmptyMedia>
-              <CircleCheckIcon
-                aria-hidden="true"
-                absoluteStrokeWidth
-                className="size-12 text-muted-foreground/50"
-                size={48}
-                strokeWidth={1.5}
-              />
-            </EmptyMedia>
             <EmptyHeader>
-              <Text className="text-muted-foreground/70" render={<p />} variant="voice">
-                {MATE_BAR_WORDS.noTasks}
+              <Text className="text-muted-foreground" render={<p />} variant="voice">
+                {MATE_BAR_WORDS.noWork(mateName)}
               </Text>
             </EmptyHeader>
           </Empty>
         ) : null}
-        {queued === 0 ? null : (
-          <Text className="px-2" render={<p />} variant="note">
-            {MATE_BAR_WORDS.queuedSaid(queued)}
-          </Text>
-        )}
         {unread === undefined ? null : (
           <Text className="px-2" render={<p />} role="status" variant="note">
             {unread}

@@ -24,7 +24,7 @@ import {
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { openCodeChanges } from "~/components/chat/draftlessPanel";
 
@@ -74,7 +74,7 @@ import { appReaching } from "../../settings/automationSettings.logic";
 import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
-import { BoardLanes } from "./BoardList";
+import { BoardLanes, type BoardWayFacts } from "./BoardList";
 import { TaskSourcesView } from "./TaskSourcesPage";
 import type { BoardChangesView, BoardView } from "./boardView";
 import {
@@ -195,6 +195,7 @@ export function ProjectAutomation({
   board,
   changes,
   sourcesPage,
+  head,
 }: {
   readonly groupId: string;
   /** The project's name; undefined while the listing has not named it. */
@@ -205,8 +206,11 @@ export function ProjectAutomation({
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
   readonly sourcesPage?: SourcesPage | undefined;
+  /** What stands over the lanes once they are read (`BoardLanes`' head). */
+  readonly head?: ((way: BoardWayFacts) => ReactNode) | undefined;
 }) {
-  if (sourcesPage === undefined) return <ProjectAutomationView board={board} changes={changes} />;
+  if (sourcesPage === undefined)
+    return <ProjectAutomationView board={board} changes={changes} head={head} />;
   return <ProjectSources groupId={groupId} name={name} page={sourcesPage} onGithub={onGithub} />;
 }
 
@@ -806,9 +810,12 @@ export function PoolLineHeld() {
 export function ProjectAutomationView({
   board,
   changes,
+  head,
 }: {
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
+  /** What stands over the lanes once they are read (`BoardLanes`' head). */
+  readonly head?: ((way: BoardWayFacts) => ReactNode) | undefined;
 }) {
   return (
     <section
@@ -817,7 +824,7 @@ export function ProjectAutomationView({
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
       data-zerops-surface="project-automation"
     >
-      <BoardLanes board={board} changes={changes} />
+      <BoardLanes board={board} changes={changes} head={head} />
     </section>
   );
 }

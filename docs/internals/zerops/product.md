@@ -71,8 +71,9 @@ this page adds only what a design needs on top. User-facing words are the
   Preview built at Accept and Merge stays open on it; **Follow main** builds it again on today's main
   by itself (**Building again on today's main**) and Merge waits for that build. _After merge to
   main_: **Every push** (default) updates the Mates' main previews right away; **Only manually** leaves
-  them until someone presses **Update main's preview** (Behind main · N changes since). A Stage, its
-  own Zerops project, takes every push; a rule per Stage comes later. Newer work
+  them until someone presses **Update main's preview** (Behind main · N changes since). Each Stage, its
+  own Zerops project, has its own source and rule: it builds main or a branch people push to,
+  on every push or only manually, as its row says (release · manually). Newer work
   after Accept stops the Preview until the next Accept; Behind main says so beside its press, naming
   the version it takes. Each part's main's preview runs its main, at Merged; it is never called Stage.
 - **Dev** (V: **Dev**): The personal phase: each Mate's own project with its Drafts, its changes'

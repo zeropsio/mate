@@ -87,6 +87,7 @@ function board(
     intake,
     roleCode = "BASIC_USER",
     sources = null,
+    mate,
   }: {
     readonly automated?: boolean;
     readonly commits?: ReadonlyArray<Commit>;
@@ -95,6 +96,8 @@ function board(
     readonly roleCode?: "BASIC_USER" | "OWNER";
     /** The Board's Task sources page, where the state opens it. */
     readonly sources?: ProjectBoardProps["sources"];
+    /** The Mate whose work alone the Board shows, by its project. */
+    readonly mate?: string;
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
   const members = automated ? [...mates, automation] : mates;
@@ -108,7 +111,15 @@ function board(
   ];
   return {
     kind: "evidence",
-    props: { groupId: appId, work: null, onWork: () => {}, sources, onSources: () => {} },
+    props: {
+      groupId: appId,
+      work: null,
+      onWork: () => {},
+      sources,
+      onSources: () => {},
+      mate: mate ?? null,
+      onMate: () => {},
+    },
     route: { path: "/group/$groupId/board", entry: "/group/postcards/board" },
     evidence: projectEvidence({
       viewerId,
@@ -316,6 +327,29 @@ const queuedTask = {
     author: null,
   },
 } satisfies HqAppTask;
+/** More of the Backlog: issues waiting beside the first one. */
+const backlogTask = (number: number, title: string) =>
+  ({
+    ...queuedTask,
+    id: `issue-${String(number)}`,
+    title,
+    url: `https://github.com/${intake.repo}/issues/${String(number)}`,
+    position: number,
+    ...hqFiled(`issue-${String(number)}`, title, "queued"),
+    source: {
+      ...queuedTask.source,
+      number,
+      title,
+      url: `https://github.com/${intake.repo}/issues/${String(number)}`,
+    },
+  }) satisfies HqAppTask;
+const backlogTasks = [
+  queuedTask,
+  backlogTask(43, "Let buyers write a message on the back"),
+  backlogTask(44, "Offer a gift box at checkout"),
+  backlogTask(45, "Translate the shop into German"),
+  backlogTask(46, "Send a reminder before a birthday"),
+];
 const doneTask = {
   ...stageTask,
   id: "weekly-report",
@@ -463,6 +497,8 @@ export const projectBoardFixtures = {
   "O-stuck": board("lee", stuck),
   "O-empty": board("lee", empty),
   "O-legend": board("dana", legend),
+  "O-legend-wren": board("dana", legend, { mate: "wren" }),
+  "O-backlog": board("dana", legend, { commits: [appTasksRead(backlogTasks)] }),
   "O-stage": board("dana", stageChanges, {
     commits: stageCommits,
     environments: stageEnvironments,

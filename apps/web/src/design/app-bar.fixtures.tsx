@@ -29,6 +29,7 @@ import {
 } from "~/components/chat/appBar/AppBarPopovers";
 
 import { ReleaseCardFor } from "~/components/chat/appBar/AppReleaseCard";
+import { WAY_PLACES } from "./work-way.fixtures";
 import type { ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
@@ -264,7 +265,9 @@ const QUIET_BAR: MateBar = {
   board: 2,
   inProgress: [],
   inReview: [],
-  queued: 0,
+  backlog: [],
+  merged: [],
+  live: [],
   crew: null,
   version: "v0.4.1",
   release: NO_RELEASE,
@@ -319,13 +322,45 @@ const CONFLICT_ROW: MateBarRow = {
 const CONFLICT_BAR: MateBar = { ...QUIET_BAR, inReview: [CONFLICT_ROW] };
 const CONFLICT_WORDS = { [CONFLICT_ROW.key]: "Check failed: clashes with main in auth.tsx" };
 
-/** The pill in P80: a crew at work, two waiting turns, a release to cut. */
+/** A task on the Board's Backlog: taken into the Mate and up next, or nobody's yet. */
+const backlogRow = (id: string, title: string, upNext: boolean): MateBarRow => ({
+  key: `task:${id}`,
+  title,
+  stop: 0,
+  waits: false,
+  knownBy: "task",
+  ...(upNext ? { word: "Up next" } : {}),
+  open: { kind: "task", taskId: id },
+});
+/** A change of the Mate's that landed: merged and waiting for a release, or live. */
+const landedRow = (number: number, title: string, stop: 3 | 4): MateBarRow => ({
+  key: `#${String(number)}`,
+  title,
+  stop,
+  number,
+  waits: false,
+  open: { kind: "change", number },
+});
+
+/**
+ * The pill in P80: a crew at work, two waiting turns and a task nobody took, a release to cut,
+ * two merged changes and one the last release put live.
+ */
 const BAR: MateBar = {
   ...QUIET_BAR,
   board: 3,
   inProgress: [GIFT_ROW, SORT_ROW],
   inReview: [TIPS_ROW],
-  queued: 2,
+  backlog: [
+    backlogRow("t-41", "Add a plant care calendar", true),
+    backlogRow("t-42", "Send an email when an order ships", true),
+    backlogRow("t-43", "Translate the shop into German", false),
+  ],
+  merged: [
+    landedRow(7, "Add a search box to the plant list", 3),
+    landedRow(6, "Show the delivery date at checkout", 3),
+  ],
+  live: [landedRow(5, "Show prices in euros", 4)],
   crew: THREE_CREWS,
   release: readyRelease(3, "v0.4.2"),
 };
@@ -449,6 +484,9 @@ const tasksOf = (
     ),
   detail: () => null,
   hold: hold === undefined ? undefined : { ...hold, onPress: nothing },
+  places: (draw) => draw(WAY_PLACES),
+  onPlace: nothing,
+  onBoard: nothing,
 });
 
 /** Every page a Mate's conversation can open before its first helper but the Chief's and Express. */
@@ -683,7 +721,9 @@ const WREN_OPENS: MateBar = {
   board: null,
   inProgress: null,
   inReview: null,
-  queued: 0,
+  backlog: [],
+  merged: [],
+  live: [],
   crew: null,
   version: null,
   release: currentRelease(null),
@@ -759,7 +799,9 @@ const OPAL_BAR: MateBar = {
   board: 2,
   inProgress: [HEART_ROW],
   inReview: [],
-  queued: 0,
+  backlog: [],
+  merged: [],
+  live: [],
   crew: crewsOf(opalCrews()),
   version: "v0.1.12",
   release: readyRelease(3, "v0.1.13"),
@@ -878,7 +920,9 @@ const DEMO_BAR: MateBar = {
   ...BAR,
   inProgress: [HOURS_ROW, DATE_ROW, quiet(NEWS_ROW)],
   inReview: [TIPS_ROW],
-  queued: 0,
+  backlog: [],
+  merged: [],
+  live: [],
 };
 const DEMO_TITLES: Readonly<Record<number, string>> = Object.fromEntries(
   [HOURS_ROW, DATE_ROW, NEWS_ROW, TIPS_ROW].map((row) => [row.number, row.title]),

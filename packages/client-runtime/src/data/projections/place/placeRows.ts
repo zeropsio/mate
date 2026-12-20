@@ -11,7 +11,7 @@
  *
  * @module data/projections/place/placeRows
  */
-import { stageFollowWords, type HqStage } from "@t3tools/shared/hqStage";
+import { stageFollowWords, stageSourceName, type HqStage } from "@t3tools/shared/hqStage";
 
 import type { GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { UnmarkedDoor } from "../../../zerops/placeAddresses.ts";
@@ -94,6 +94,11 @@ export interface PlaceRowRead {
   readonly unmarkedDoor: { readonly said: string; readonly publish?: string } | undefined;
   /** A Stage delivered to a Git branch: its branch and where it is pushed. */
   readonly git: { readonly branch: string; readonly line: string } | undefined;
+  /**
+   * The branch a Stage builds from (`main`, or one people push to) and whether it is behind that
+   * branch's head, where HQ carries its source; none on Production.
+   */
+  readonly source?: PlaceSource | undefined;
   /** The key of its page (`placeAnswers`): Mate runs it and the reader reaches it. */
   readonly page: string | undefined;
   /** Its project on Zerops, where the reader reads it there: the row's way to Platform. */
@@ -104,6 +109,12 @@ export interface PlaceRowRead {
    * that says so (`StageMissing`), never as a place's row.
    */
   readonly noStage?: true | undefined;
+}
+
+/** What a Stage builds from, by name, and whether it is behind that branch's head. */
+export interface PlaceSource {
+  readonly branch: string;
+  readonly behind: boolean;
 }
 
 export interface PlaceRowsRead {
@@ -231,6 +242,8 @@ export interface PlaceRowFacts {
    * where HQ carries them: it then says those, not that it runs what is merged.
    */
   readonly follows?: string | undefined;
+  /** A Stage's source, where HQ carries it (`PlaceRowRead.source`). */
+  readonly source?: PlaceSource | undefined;
   /** HQ removes it, or Zerops still deletes its project (`placeBeingRemoved`). */
   readonly removing?: true | undefined;
 }
@@ -320,7 +333,15 @@ function stateOf(
 }
 
 const followsOf = (stage: HqStage | undefined) =>
-  stage === undefined ? {} : { follows: stageFollowWords(stage) };
+  stage === undefined
+    ? {}
+    : {
+        follows: stageFollowWords(stage),
+        source: {
+          branch: stageSourceName(stage.source),
+          behind: stage.selection.some(({ behind }) => behind),
+        },
+      };
 
 /** One Stage's or the Production's row. */
 function placeRow(
@@ -390,6 +411,7 @@ function placeRow(
       facts.chip?.git === undefined
         ? undefined
         : { branch: facts.chip.git.version ?? "", line: facts.chip.git.line },
+    ...(production || facts.source === undefined ? {} : { source: facts.source }),
     page: facts.key,
     projectId: facts.projectId,
     action:

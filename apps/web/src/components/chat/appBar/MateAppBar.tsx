@@ -44,6 +44,9 @@ import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
+import { useWayPlaces } from "~/components/zerops/workWay/useWayPlaces";
+import type { WayPlace } from "~/components/zerops/workWay/workWay.logic";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import type { MateFaceProps } from "~/components/zerops/primitives";
@@ -84,7 +87,7 @@ import { useMateTasksAsked } from "~/zerops/mateTasksAsk";
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
-import { TaskPress } from "./TasksPanel";
+import { TaskPress, type TasksPanelContent } from "./TasksPanel";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
   CrewPopover,
@@ -287,7 +290,7 @@ function MateCrewPopover({
  */
 function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
-  const { tasks, openWork, marks, unread } = useProjectTaskReads(groupId);
+  const { tasks, openWork, landedWork, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
   const nowMs = useNowMs(false);
@@ -305,6 +308,7 @@ function useProjectParts(groupId: string | null) {
   return {
     tasks,
     openWork,
+    landedWork,
     marks,
     unread,
     // What production runs is the gate's, as its Release button is: the two turn in one step.
@@ -319,6 +323,19 @@ function useProjectParts(groupId: string | null) {
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
+    },
+    /** The Board showing one Mate's work alone. */
+    onMateBoard: (mateProjectId: string) => {
+      if (groupId === null) return;
+      void navigate({
+        to: "/group/$groupId/board",
+        params: { groupId },
+        search: { mate: mateProjectId },
+      });
+    },
+    onPlace: (place: WayPlace) => {
+      if (groupId === null || place.page === undefined) return;
+      void navigate(placePageLocation(groupId, place.page));
     },
     onProject: () => {
       if (groupId === null) return;
@@ -342,12 +359,26 @@ function useProjectParts(groupId: string | null) {
   };
 }
 
-/** No Mate, no tasks panel: nothing of it is drawn. */
-const NO_PANEL = {
+/** No Mate, no work panel: nothing of it is drawn. */
+const NO_PANEL: TasksPanelContent = {
   rowOf: (row: MateBarRow): MatePopoverRow => ({ ...row, said: null, onOpen: () => {} }),
   press: () => null,
   detail: () => null,
+  places: () => null,
+  onPlace: () => {},
+  onBoard: () => {},
 };
+
+/** The places main and other branches build, read while the panel's drawing stands. */
+function PanelPlaces({
+  appId,
+  draw,
+}: {
+  readonly appId: string;
+  readonly draw: (places: ReadonlyArray<WayPlace>) => ReactNode;
+}) {
+  return draw(useWayPlaces(appId));
+}
 
 /** Each press's words on a row while it is on its way. */
 const BUSY_WORDS: Readonly<Partial<Record<MateBarAct["press"], string>>> = {
@@ -580,6 +611,7 @@ export function MateAppBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
     openWork: projectParts.openWork,
+    landedWork: projectParts.landedWork,
     marks: projectParts.marks,
     unread: projectParts.unread,
     builderWork: pieces,
@@ -705,12 +737,19 @@ export function MateAppBar({
           detail: ({ number, titleId, onBack, onClose }) =>
             groupId === null ? null : (
               <ZeropsChangeReview
-                back={{ label: MATE_BAR_WORDS.tasksBack, onPress: onBack }}
+                back={{ label: MATE_BAR_WORDS.workBack, onPress: onBack }}
                 onClose={onClose}
                 target={{ kind: "change", groupId, number }}
                 titleId={titleId}
               />
             ),
+          places: (draw) =>
+            groupId === null ? draw([]) : <PanelPlaces appId={groupId} draw={draw} />,
+          onPlace: projectParts.onPlace,
+          onBoard: () => {
+            if (mate.projectId === undefined) projectParts.onBoard();
+            else projectParts.onMateBoard(mate.projectId);
+          },
           hold:
             bar.hold === undefined || groupId === null
               ? undefined
