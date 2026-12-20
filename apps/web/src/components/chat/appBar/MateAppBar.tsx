@@ -71,7 +71,9 @@ import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentitie
 import { useChangeAskPress } from "~/zerops/useChangeSheet";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
@@ -290,6 +292,9 @@ function MateCrewPopover({
  */
 function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
+  // The organization's Mates, by which the Task Board names another Mate's work.
+  const orgId = useAccountOrgId();
+  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
   const { tasks, openWork, landedWork, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
@@ -324,14 +329,9 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
     },
-    /** The Board showing one Mate's work alone. */
-    onMateBoard: (mateProjectId: string) => {
-      if (groupId === null) return;
-      void navigate({
-        to: "/group/$groupId/board",
-        params: { groupId },
-        search: { mate: mateProjectId },
-      });
+    mateOf: (projectId: string) => {
+      const face = rowFace(mateRows, projectId);
+      return { name: rowName(mateRows, projectId), tint: face.tint, shape: face.shape };
     },
     onPlace: (place: WayPlace) => {
       if (groupId === null || place.page === undefined) return;
@@ -367,6 +367,7 @@ const NO_PANEL: TasksPanelContent = {
   places: () => null,
   onPlace: () => {},
   onBoard: () => {},
+  mateOf: () => ({ name: "", tint: "slate" }),
 };
 
 /** The places main and other branches build, read while the panel's drawing stands. */
@@ -746,10 +747,8 @@ export function MateAppBar({
           places: (draw) =>
             groupId === null ? draw([]) : <PanelPlaces appId={groupId} draw={draw} />,
           onPlace: projectParts.onPlace,
-          onBoard: () => {
-            if (mate.projectId === undefined) projectParts.onBoard();
-            else projectParts.onMateBoard(mate.projectId);
-          },
+          onBoard: projectParts.onBoard,
+          mateOf: projectParts.mateOf,
           hold:
             bar.hold === undefined || groupId === null
               ? undefined

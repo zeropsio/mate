@@ -9,13 +9,17 @@ import {
 export interface TasksPanelView {
   /** The work under way, by the Board's lanes: In progress, In review. */
   readonly active: ReadonlyArray<MateTaskGroup>;
-  /** The rest of the Board: its Backlog, then what landed (Merged, Live). */
+  /**
+   * The Task Board under it, the project's: its Backlog, the other Mates' work under way, then what
+   * landed (Merged, Live).
+   */
   readonly rest: ReadonlyArray<MateTaskGroup>;
   /** Every open work (In progress and In review), whoever it waits on: the button's count. */
   readonly open: number;
   /** One of them waits on the reader. */
   readonly waits: boolean;
-  /** How many stand at each step of the way. */
+  /** How many stand at each step of the way: the Backlog's tasks, the Mate's Drafts and PRs. */
+  readonly backlog: number;
   readonly drafts: number;
   readonly review: number;
   /** Merged changes HQ's release offer counts, as the Release button marks them; `null`: none said. */
@@ -25,18 +29,23 @@ export interface TasksPanelView {
 }
 
 export function tasksPanelView(
-  bar: Pick<MateBar, "inProgress" | "inReview" | "backlog" | "merged" | "live" | "unread"> &
+  bar: Pick<
+    MateBar,
+    "inProgress" | "inReview" | "backlog" | "others" | "merged" | "live" | "unread"
+  > &
     Partial<Pick<MateBar, "release">>,
 ): TasksPanelView {
   const groups = mateTaskGroups(bar);
+  const active = groups.filter((group) => isUnderWayGroup(group));
   const count = (id: MateTaskGroup["id"]) =>
-    groups.find((group) => group.id === id)?.rows.length ?? 0;
+    active.find((group) => group.id === id)?.rows.length ?? 0;
   const open = [...(bar.inProgress ?? []), ...(bar.inReview ?? [])];
   return {
-    active: groups.filter((group) => isUnderWayGroup(group.id)),
-    rest: groups.filter((group) => !isUnderWayGroup(group.id)),
+    active,
+    rest: groups.filter((group) => !isUnderWayGroup(group)),
     open: open.length,
     waits: open.some((row) => row.waits),
+    backlog: bar.backlog.length,
     drafts: count("progress"),
     review: count("review"),
     merged: bar.release?.waits?.count ?? null,

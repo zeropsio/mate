@@ -1287,6 +1287,7 @@ export function BoardLanes({
     return lane === undefined ? 0 : lane.items.length + lane.rest.length;
   };
   const way: BoardWayFacts = {
+    backlog: countOf("queued"),
     drafts: countOf("progress"),
     review: countOf("review"),
     shown: {
@@ -1425,6 +1426,7 @@ export function BoardLanes({
 
 /** What the drawing over the Board's lanes draws from them: its counts, the lane pointed at, its presses. */
 export interface BoardWayFacts {
+  readonly backlog: number;
   readonly drafts: number;
   readonly review: number;
   readonly shown: WayShown;

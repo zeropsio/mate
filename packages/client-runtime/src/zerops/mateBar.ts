@@ -389,6 +389,8 @@ export interface MateBarRow {
   readonly builder?: MateBarBuilder | undefined;
   /** The list says what holds it once (`MateBar.hold`): its row keeps its mark, not the words. */
   readonly held?: true;
+  /** Another Mate's work: that Mate, by its project id, as its row names it. */
+  readonly mate?: string | undefined;
   readonly open: MateBarOpen;
 }
 
@@ -424,7 +426,12 @@ export interface MateBar {
    * task nobody started yet.
    */
   readonly backlog: ReadonlyArray<MateBarRow>;
-  /** Its merged work the next release carries, then what the latest release brought live. */
+  /**
+   * Every other Mate's work under way (In progress, In review), as the Board's lanes hold it, each
+   * row naming its Mate; HQ's asks of the reader stay on the Board.
+   */
+  readonly others: ReadonlyArray<MateBarRow>;
+  /** The project's merged work the next release carries, then what the latest release brought live. */
   readonly merged: ReadonlyArray<MateBarRow>;
   readonly live: ReadonlyArray<MateBarRow>;
   /**
@@ -765,11 +772,41 @@ export function mateBar(input: MateBarInput): MateBar {
       .filter((task) => !waitingTurn.has(task.id) && taskNotStarted(task))
       .map((task) => backlogRow(task)),
   ];
-  // Its landed changes, at the stop HQ's Work stands them: Merged, then Live.
+  // Every other Mate's work under way, each row naming its Mate: a Draft opens its review, a task
+  // with no Draft yet its card on the Board.
+  const others = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
+    const stop = STOP_OF[work.state];
+    if (stop === undefined || work.mate === mateProjectId) return [];
+    const row = {
+      title: work.title,
+      stop,
+      waits: false,
+      ...(work.mate == null ? {} : { mate: work.mate }),
+    } as const;
+    if (work.change !== null)
+      return [
+        {
+          ...row,
+          key: keyOf(work.change),
+          number: work.change,
+          open: { kind: "change", number: work.change },
+        },
+      ];
+    if (work.task === null) return [];
+    return [
+      {
+        ...row,
+        key: `task:${work.task}`,
+        knownBy: "task",
+        open: { kind: "task", taskId: work.task },
+      },
+    ];
+  });
+  // The project's landed changes, at the stop HQ's Work stands them: Merged, then Live.
   const landed = (input.landedWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const stop = LANDED_STOP_OF[work.state];
     const change = work.change;
-    if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
+    if (stop === undefined || change === null) return [];
     return [
       {
         key: keyOf(change),
@@ -815,6 +852,7 @@ export function mateBar(input: MateBarInput): MateBar {
     inProgress: whole ? inProgress : null,
     inReview: whole ? inReview : null,
     backlog,
+    others: whole ? others : [],
     merged: landed.filter((row) => row.stop === 3),
     live: landed.filter((row) => row.stop === 4),
     crew: whole ? crew : null,
@@ -828,42 +866,57 @@ export function mateBar(input: MateBarInput): MateBar {
 /** A lane of the Mate's work list: the Board's lane of the same stop, by the Board's own id. */
 export interface MateTaskGroup {
   readonly id: "queued" | "progress" | "review" | "merged" | "live";
+  /** The lane holds the other Mates' work (`MateBar.others`), not this Mate's. */
+  readonly others?: true;
   readonly rows: ReadonlyArray<MateBarRow>;
 }
 
 /** Each stop's lane, by its stop. */
 const LANE_OF_STOP = ["queued", "progress", "review", "merged", "live"] as const;
-/** The lanes in the list's order: what is worked on first, then Backlog, then what landed. */
-const LIST_ORDER = ["progress", "review", "queued", "merged", "live"] as const;
+/**
+ * The lanes in the list's order: what the Mate works on first, then the Task Board's: Backlog, the
+ * other Mates' work under way, what landed.
+ */
+const LIST_ORDER = [
+  { id: "progress" },
+  { id: "review" },
+  { id: "queued" },
+  { id: "progress", others: true },
+  { id: "review", others: true },
+  { id: "merged" },
+  { id: "live" },
+] as const;
 
 /** A lane's name, the Board's for the same lane (`WORK_PHASE_WORDS`). */
 export const mateTaskGroupName = (id: MateTaskGroup["id"]): string =>
   WORK_PHASE_WORDS[LANE_OF_STOP.indexOf(id)] ?? STOP_WORDS[0];
 
-/** The lanes of work under way (In progress, In review), ahead of the rest of the Board. */
-export const isUnderWayGroup = (id: MateTaskGroup["id"]): boolean =>
-  id === "progress" || id === "review";
+/** The Mate's own lanes of work under way (In progress, In review), ahead of the Task Board. */
+export const isUnderWayGroup = (group: Pick<MateTaskGroup, "id" | "others">): boolean =>
+  group.others !== true && (group.id === "progress" || group.id === "review");
 
 /**
- * The Mate's work as its work list files it, in the Board's lanes and words: what is under way (In
- * progress, In review), then the rest of the Board (the Backlog, its taken tasks first, then what
- * landed: Merged, Live).
+ * The Mate's work as its work list files it, in the Board's lanes and words: what it has under way
+ * (In progress, In review), then the Task Board (the Backlog, its taken tasks first, the other
+ * Mates' work under way, then what landed: Merged, Live).
  * Each row stands once, in the lane of the stop HQ's Work stands it at, whatever it waits on; in
  * each lane what waits on the reader leads. A lane with no row is left out.
  */
 export function mateTaskGroups(
-  bar: Pick<MateBar, "inProgress" | "inReview" | "backlog" | "merged" | "live">,
+  bar: Pick<MateBar, "inProgress" | "inReview" | "backlog" | "others" | "merged" | "live">,
 ): ReadonlyArray<MateTaskGroup> {
-  const rows = [
+  const own = [
     ...bar.backlog,
     ...(bar.inProgress ?? []),
     ...(bar.inReview ?? []),
     ...bar.merged,
     ...bar.live,
   ];
-  return LIST_ORDER.map((id) => {
-    const its = rows.filter((row) => row.stop === LANE_OF_STOP.indexOf(id));
-    return { id, rows: [...its.filter((row) => row.waits), ...its.filter((row) => !row.waits)] };
+  return LIST_ORDER.map((lane): MateTaskGroup => {
+    const stop = LANE_OF_STOP.indexOf(lane.id);
+    const its = ("others" in lane ? bar.others : own).filter((row) => row.stop === stop);
+    const rows = [...its.filter((row) => row.waits), ...its.filter((row) => !row.waits)];
+    return "others" in lane ? { id: lane.id, others: true, rows } : { id: lane.id, rows };
   }).filter((group) => group.rows.length > 0);
 }
 
@@ -890,12 +943,21 @@ export const MATE_BAR_WORDS = {
     `${mateName}'s work, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
   /** The way back from a work to the panel's list. */
   workBack: "Work",
+  /** The panel's part below the Mate's own work: the project's Board, and its press. */
   taskBoard: "Task Board",
+  openBoard: "Open",
+  /** The Task Board's heading: the project's name, then the Board's. */
+  projectBoard: (projectName: string) => `${projectName} Task Board`,
+  /** The Task Board's one fold of the other Mates' work under way, closed until opened. */
+  otherMates: "Other Mates' work",
   /** The panel with no work: what stands there once there is some. */
   noWork: (mateName: string) => `Tasks ${mateName} takes, its Drafts and its changes show here.`,
   /** The way a task goes, step by step, each with what it means. */
   way: {
     works: (mateName: string) => `${mateName} works on your request and turns it into a Draft.`,
+    /** The first step: the tasks nobody started yet, which a Mate takes into a Draft. */
+    backlogName: "Backlog",
+    backlog: "Tasks nobody started yet. A Mate takes them from here into a Draft.",
     /** The Board's drawing while it shows every Mate's work. */
     everyone: "Everyone",
     everyoneWorks: "Every Mate working on this project, and the tasks they take.",

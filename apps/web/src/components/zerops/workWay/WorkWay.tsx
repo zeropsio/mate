@@ -419,6 +419,7 @@ function useFrameWidth() {
 
 export function WorkWay({
   lead,
+  backlog,
   drafts,
   review,
   merged = null,
@@ -428,6 +429,8 @@ export function WorkWay({
   onPlace,
 }: {
   readonly lead: WayLead;
+  /** The tasks the Backlog holds, which the lead takes into Drafts. */
+  readonly backlog: number;
   readonly drafts: number;
   readonly review: number;
   /** Merged changes HQ's release offer counts (`TasksPanelView.merged`); `null`: says no number. */
@@ -453,6 +456,7 @@ export function WorkWay({
       <div className="relative w-full" data-work-way="" ref={frame} style={{ height }}>
         {width === undefined ? null : (
           <WayDrawing
+            backlog={backlog}
             drafts={drafts}
             flight={flight}
             layout={layout}
@@ -473,6 +477,7 @@ export function WorkWay({
 
 function WayDrawing({
   lead,
+  backlog,
   drafts,
   review,
   merged,
@@ -485,6 +490,7 @@ function WayDrawing({
   onPlace,
 }: {
   readonly lead: WayLead;
+  readonly backlog: number;
   readonly drafts: number;
   readonly review: number;
   readonly merged: number | null;
@@ -538,9 +544,13 @@ function WayDrawing({
               />
             ),
           )}
-          {/* The work's own line: up out of the lead's, a Draft's way until it is merged. */}
+          {/* The lead takes from the Backlog over it; the work's own line runs on into Drafts. */}
           <path
-            d={`M${String(plan.lead + 22)} ${String(WAY.main)}V${String(WAY.work + 22)}C${String(plan.lead + 22)} ${String(WAY.work + 9)} ${String(plan.lead + 29)} ${String(WAY.work)} ${String(plan.lead + 42)} ${String(WAY.work)}H${String(plan.drafts - R)}`}
+            d={`M${String(plan.lead)} ${String(WAY.main - 14)}V${String(WAY.work + R)}`}
+            strokeDasharray="4 5"
+          />
+          <path
+            d={`M${String(plan.lead + R)} ${String(WAY.work)}H${String(plan.drafts - R)}`}
             strokeDasharray="4 5"
           />
           <path
@@ -552,6 +562,13 @@ function WayDrawing({
         {ROUTES.map((each) => (
           <LitRoute key={each} of={route[each]} route={each} shown={shown} />
         ))}
+        <CountStep
+          bump={false}
+          count={backlog}
+          lit={shown.step === "queued"}
+          x={plan.lead}
+          y={WAY.work}
+        />
         <CountStep
           bump={false}
           count={drafts}
@@ -600,6 +617,14 @@ function WayDrawing({
           />
         )}
         <text
+          className={cn(LABEL, shown.step === "queued" ? INK : QUIET)}
+          textAnchor="middle"
+          x={plan.lead}
+          y={WAY.work - 21}
+        >
+          {words.backlogName}
+        </text>
+        <text
           className={cn(LABEL, shown.step === "progress" ? INK : QUIET)}
           textAnchor="middle"
           x={plan.drafts}
@@ -631,9 +656,15 @@ function WayDrawing({
       )}
       <ol className="absolute inset-0 m-0 list-none p-0">
         <WayStepPlace
+          box={[plan.lead - 22, 6, 44, 52]}
+          name={`${String(backlog)} ${words.backlogName}`}
+          onPress={press("queued")}
+          said={words.backlog}
+          side="bottom"
+        />
+        <WayStepPlace
           box={[plan.lead - 16, WAY.main - 16, 32, 32]}
           name={lead.name}
-          onPress={press("queued")}
           said={lead.said}
           side="top"
         >

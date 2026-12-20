@@ -93,6 +93,7 @@ export function BoardWay({
       {/* The drawing at its own width: stretched over the Board it would stand lost in a wide well. */}
       <div className="w-full" style={{ maxWidth: WAY.widest }}>
         <WorkWay
+          backlog={way.backlog}
           drafts={way.drafts}
           lead={lead}
           merged={merged}

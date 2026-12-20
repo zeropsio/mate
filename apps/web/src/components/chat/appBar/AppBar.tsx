@@ -643,6 +643,7 @@ export function AppBarView({
               face={<BarMateFace face={mate} size={20} />}
               from={tasksFrom}
               mateName={mate.name}
+              projectName={project?.name ?? null}
               onOpenChange={setTasksOpen}
               open={tasksOpen}
               opensOn={opensTask}

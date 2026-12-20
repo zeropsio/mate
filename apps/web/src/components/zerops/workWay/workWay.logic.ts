@@ -232,7 +232,8 @@ const NAME_LETTER = 6.8;
 /** The plan at a width (`WAY.narrowest`..`WAY.widest`): the room past the steps goes to names. */
 export function wayPlan(width: number): WayPlan {
   const room = Math.min(WAY.widest, Math.max(WAY.narrowest, Math.round(width)));
-  const lead = 24;
+  // Clear of the edge for the Backlog's name over its count.
+  const lead = 28;
   const step = room < 380 ? 48 : 60;
   const merged = lead + 3 * step;
   const trunk = merged + 26;

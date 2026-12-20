@@ -1,12 +1,13 @@
 /**
- * The Mate's work, as the panel its button in the head opens: a look into the Board at this Mate's
- * part of it. The way its work goes on top (`WorkWay`), with how many stand at each step, where
- * main stands and the places it builds; then its work under way in the Board's lanes (its taken
- * tasks in Backlog, In progress, In review), then what landed (Merged, Live). A row that waits on a
- * press the reader makes carries it (Accept, Merge); a row itself opens its change's review in the
- * same panel, with the way back (`useReleaseSteps`), or its task. The Task Board press opens the
- * whole Board showing this Mate's work. It floats over the page's right edge as the review's
- * dialog does, and moves nothing behind it.
+ * The Mate's work, as the panel its button in the head opens: a look into the Board from this
+ * Mate. The way its work goes on top (`WorkWay`), with how many stand at each step, where main
+ * stands and the places it builds; then its work under way in the Board's lanes (In progress, In
+ * review); then the Task Board, the project's: its Backlog (the Mate's taken tasks first), the
+ * other Mates' work under way folded, and what landed (Merged, Live), with the press to the whole
+ * Board. A row of the Mate's own that waits on a press the reader makes carries it (Accept,
+ * Merge); a row itself opens its change's review in the same panel, with the way back
+ * (`useReleaseSteps`), or its task. It floats over the page's right edge as the review's dialog
+ * does, and moves nothing behind it.
  */
 import {
   MATE_BAR_WORDS,
@@ -14,6 +15,7 @@ import {
   type MateBarRow,
   type MateTaskGroup,
 } from "@t3tools/client-runtime/zerops/mateBar";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { ChevronRightIcon, SquareKanbanIcon, XIcon } from "lucide-react";
 import {
   createContext,
@@ -26,6 +28,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import { Empty, EmptyHeader } from "~/components/ui/empty";
 import { Separator } from "~/components/ui/separator";
@@ -33,6 +36,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { MateFace } from "~/components/zerops/primitives";
 import { LaneHeading } from "~/components/zerops/projectAutomation/BoardList";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
@@ -66,8 +70,14 @@ export interface TasksPanelContent {
   readonly places: (draw: (places: ReadonlyArray<WayPlace>) => ReactNode) => ReactNode;
   /** Opens a place's page. */
   readonly onPlace: (place: WayPlace) => void;
-  /** Opens the whole Board showing this Mate's work. */
+  /** Opens the whole Board. */
   readonly onBoard: () => void;
+  /** Another Mate, by its project id, as its rows on the Task Board name it. */
+  readonly mateOf: (projectId: string) => {
+    readonly name: string;
+    readonly tint: MateTintId;
+    readonly shape?: MateShapeId | undefined;
+  };
 }
 
 /** A row's press as it stands: what it does, whether it is on its way, what HQ said of it. */
@@ -133,9 +143,20 @@ interface RowWay {
 }
 const RowWayContext = createContext<RowWay | undefined>(undefined);
 
+/** Another Mate whose work a Task Board row is: its face and name, at the row's end. */
+function OtherMate({ face }: { readonly face: ReturnType<TasksPanelContent["mateOf"]> }) {
+  return (
+    <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="meta">
+      <MateFace shape={face.shape} size={16} state="idle" tint={face.tint} />
+      <span className="min-w-0 truncate">{face.name}</span>
+    </Text>
+  );
+}
+
 function TaskRow({
   row,
   press,
+  end,
   onOpen,
   onPoint,
   onPressPoint,
@@ -143,6 +164,8 @@ function TaskRow({
 }: {
   readonly row: MatePopoverRow;
   readonly press: ReactNode;
+  /** What stands at its end in place of where it stands (another Mate's row: that Mate). */
+  readonly end?: ReactNode;
   readonly onOpen: () => void;
   /** The pointer or the focus is on it. */
   readonly onPoint: (key: string, on: boolean) => void;
@@ -184,7 +207,7 @@ function TaskRow({
           </Text>
           {press === null ? (
             <span className="flex max-w-36 min-w-0 justify-end">
-              <WorkRowEnd row={row} />
+              {end ?? <WorkRowEnd row={row} />}
             </span>
           ) : null}
         </span>
@@ -215,11 +238,13 @@ function WorkLane({
   readonly onClose: () => void;
 }) {
   const name = mateTaskGroupName(group.id);
+  const others = group.others === true;
   return (
     <section
       aria-labelledby={id}
       className="grid min-w-0 scroll-mt-3 gap-1"
       data-work-lane={group.id}
+      data-work-others={others ? "" : undefined}
     >
       <div className="px-2">
         <LaneHeading count={group.rows.length} id={id} lane={group.id} name={name} />
@@ -239,7 +264,14 @@ function WorkLane({
                 onClose();
                 row.onOpen();
               }}
-              press={group.id === "progress" || group.id === "review" ? content.press(row) : null}
+              end={
+                each.mate === undefined ? undefined : <OtherMate face={content.mateOf(each.mate)} />
+              }
+              press={
+                !others && (group.id === "progress" || group.id === "review")
+                  ? content.press(row)
+                  : null
+              }
               row={row}
             />
           );
@@ -253,6 +285,7 @@ function WorkLane({
 export function TasksList({
   view,
   mateName,
+  projectName,
   face,
   content,
   titleId,
@@ -261,29 +294,38 @@ export function TasksList({
 }: {
   readonly view: TasksPanelView;
   readonly mateName: string;
+  /** The project the Task Board is, by its name; `null` until read. */
+  readonly projectName: string | null;
   readonly face: ReactNode;
   readonly content: TasksPanelContent;
   readonly titleId: string | undefined;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
 }) {
-  const { active, rest, drafts, review, merged, unread } = view;
+  const { active, rest, backlog: backlogCount, drafts, review, merged, unread } = view;
+  // The other Mates' work under way stands folded, its one count alone, until opened.
+  const [othersOpen, setOthersOpen] = useState(false);
+  const othersId = useId();
   const groups = useMemo(() => [...active, ...rest], [active, rest]);
+  const others = rest.filter((group) => group.others === true);
+  const backlog = rest.filter((group) => group.others !== true && group.id === "queued");
+  const landed = rest.filter((group) => group.others !== true && group.id !== "queued");
   const way = useWorkWay(groups);
   const lanes = useId();
   const { hold } = content;
-  const laneId = (id: MateTaskGroup["id"]) => `${lanes}-${id}`;
-  // A step opens its lane in the list, where it holds any work.
+  const laneId = (group: Pick<MateTaskGroup, "id" | "others">) =>
+    `${lanes}-${group.id}${group.others === true ? "-others" : ""}`;
+  // A step opens the Mate's own lane in the list, where it holds any work.
   const onStep = (step: WayStep) => {
-    const lane = document.getElementById(laneId(step))?.closest("section");
+    const lane = document.getElementById(laneId({ id: step }))?.closest("section");
     lane?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
   const lane = (group: MateTaskGroup) => (
     <WorkLane
       content={content}
       group={group}
-      id={laneId(group.id)}
-      key={group.id}
+      id={laneId(group)}
+      key={laneId(group)}
       onClose={onClose}
       onOpenDraft={onOpenDraft}
       way={way}
@@ -307,6 +349,7 @@ export function TasksList({
       >
         {content.places((places) => (
           <WorkWay
+            backlog={backlogCount}
             drafts={drafts}
             lead={{ face, name: mateName, said: MATE_BAR_WORDS.way.works(mateName) }}
             merged={merged}
@@ -333,17 +376,6 @@ export function TasksList({
           >
             {MATE_BAR_WORDS.work(mateName)}
           </Text>
-          <Button
-            onClick={() => {
-              onClose();
-              content.onBoard();
-            }}
-            size="xs"
-            variant="ghost-muted"
-          >
-            {MATE_BAR_WORDS.taskBoard}
-            <ChevronRightIcon aria-hidden="true" />
-          </Button>
         </div>
         {hold === undefined ? null : (
           <p className="flex items-center justify-between gap-3 px-2">
@@ -356,8 +388,50 @@ export function TasksList({
           </p>
         )}
         {active.map(lane)}
-        {active.length === 0 || rest.length === 0 ? null : <Separator className="mx-2 w-auto" />}
-        {rest.map(lane)}
+        {active.length === 0 ? null : <Separator className="mx-2 w-auto" />}
+        <div className="flex min-w-0 items-center gap-2.5 ps-2 pe-1">
+          <SquareKanbanIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <Text className="min-w-0 flex-1 font-medium" render={<h2 />} truncate variant="heading">
+            {projectName === null
+              ? MATE_BAR_WORDS.taskBoard
+              : MATE_BAR_WORDS.projectBoard(projectName)}
+          </Text>
+          <Button
+            onClick={() => {
+              onClose();
+              content.onBoard();
+            }}
+            size="xs"
+            variant="ghost-muted"
+          >
+            {MATE_BAR_WORDS.openBoard}
+            <ChevronRightIcon aria-hidden="true" />
+          </Button>
+        </div>
+        {backlog.map(lane)}
+        {others.length === 0 ? null : (
+          <section aria-label={MATE_BAR_WORDS.otherMates} className="grid min-w-0 gap-3">
+            <Button
+              aria-controls={othersId}
+              aria-expanded={othersOpen}
+              className="h-7 justify-start gap-2 self-start px-2"
+              onClick={() => setOthersOpen((was) => !was)}
+              size="xs"
+              variant="ghost-muted"
+            >
+              <ChevronRightIcon
+                aria-hidden="true"
+                className={cn("transition-transform", othersOpen ? "rotate-90" : undefined)}
+              />
+              {MATE_BAR_WORDS.otherMates}
+              <span>{others.reduce((sum, group) => sum + group.rows.length, 0)}</span>
+            </Button>
+            <div className="grid min-w-0 gap-5" hidden={!othersOpen} id={othersId}>
+              {others.map(lane)}
+            </div>
+          </section>
+        )}
+        {landed.map(lane)}
         {groups.length === 0 ? (
           <Empty size="compact">
             <EmptyHeader>

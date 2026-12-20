@@ -8,6 +8,7 @@ import {
   mateBarLineUp,
   mateBarSeats,
   mateBarRelease,
+  isUnderWayGroup,
   mateTaskGroupName,
   mateTaskGroups,
   upNextOnMate,
@@ -787,8 +788,8 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
   });
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts | const LIST_ORDER = ["progress", "review", "queued", "merged", "live"] as const; → const LIST_ORDER = ["queued", "progress", "review", "merged", "live"] as const;
-it("ZV-TASKGROUPS: A Mate's work files each of its rows once, in the Board's lane of the stop it stands at and by that lane's name, whatever it waits on: In progress, In review, then Backlog, then what landed, Merged and Live; in each lane what waits on the reader leads, and a lane with nothing in it stands nowhere; breaks: a change whose check still runs stands under a group the Board has no lane for, or the Backlog's tasks crowd out the work under way", () => {
+// witness: packages/client-runtime/src/zerops/mateBar.ts |   { id: "progress", others: true }, →   { id: "progress" },
+it("ZV-TASKGROUPS: A Mate's work files each of its rows once, in the Board's lane of the stop it stands at and by that lane's name, whatever it waits on: its own In progress and In review, then the Task Board's Backlog, the other Mates' In progress and In review in lanes of their own, then what landed, Merged and Live; in each lane what waits on the reader leads, and a lane with nothing in it stands nowhere; breaks: a change whose check still runs stands under a group the Board has no lane for, the Backlog's tasks crowd out the work under way, or another Mate's Draft stands among this Mate's own", () => {
   const row = (key: string, extra: Partial<MateBarRow>): MateBarRow => ({
     key,
     title: key,
@@ -807,19 +808,33 @@ it("ZV-TASKGROUPS: A Mate's work files each of its rows once, in the Board's lan
       row("red", { stop: 2, failed: true, waits: true }),
     ],
     backlog: [row("next", { stop: 0, word: WORK_CARD_WORDS.upNext }), row("idea", { stop: 0 })],
+    others: [row("wren's", { stop: 2, mate: "wren" })],
     merged: [],
     live: [row("shipped", { stop: 4 })],
   });
   expect(
-    groups.map((group) => [mateTaskGroupName(group.id), group.rows.map(({ key }) => key)]),
+    groups.map((group) => [
+      mateTaskGroupName(group.id),
+      group.others === true,
+      isUnderWayGroup(group),
+      group.rows.map(({ key }) => key),
+    ]),
   ).toEqual([
-    ["In progress", ["draft", "building"]],
-    ["In review", ["red", "checking"]],
-    ["Backlog", ["next", "idea"]],
-    ["Live", ["shipped"]],
+    ["In progress", false, true, ["draft", "building"]],
+    ["In review", false, true, ["red", "checking"]],
+    ["Backlog", false, false, ["next", "idea"]],
+    ["In review", true, false, ["wren's"]],
+    ["Live", false, false, ["shipped"]],
   ]);
   expect(
-    mateTaskGroups({ inProgress: null, inReview: null, backlog: [], merged: [], live: [] }),
+    mateTaskGroups({
+      inProgress: null,
+      inReview: null,
+      backlog: [],
+      others: [],
+      merged: [],
+      live: [],
+    }),
   ).toEqual([]);
 });
 
@@ -843,7 +858,7 @@ it("ZV-BACKLOG: A Mate's work lists the Board's whole Backlog, the tasks taken i
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null || work.mate !== mateProjectId) return []; →     if (stop === undefined || change === null) return [];
-it("ZV-LANDED: A Mate's work lists its changes HQ's Work stands Merged and Live, each under its lane and opening its change, and never another Mate's change, a change still open or a task with no change; breaks: the Mate's Merged lists a colleague's Mate's change, or a change In review stands as Merged too", () => {
+it("ZV-LANDED: A Mate's work lists the project's changes HQ's Work stands Merged and Live, every Mate's, each under its lane and opening its change, and never a change still open or a task with no change; breaks: the Task Board's Merged leaves out a colleague's Mate's change, or a change In review stands as Merged too", () => {
   const bar = mateBar(
     input({
       landedWork: [
@@ -857,5 +872,37 @@ it("ZV-LANDED: A Mate's work lists its changes HQ's Work stands Merged and Live,
   );
   expect(
     [bar.merged, bar.live].map((rows) => rows.map(({ number, open }) => [number, open])),
-  ).toEqual([[[7, { kind: "change", number: 7 }]], [[5, { kind: "change", number: 5 }]]]);
+  ).toEqual([
+    [
+      [7, { kind: "change", number: 7 }],
+      [6, { kind: "change", number: 6 }],
+    ],
+    [[5, { kind: "change", number: 5 }]],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || work.mate === mateProjectId) return []; →     if (stop === undefined) return [];
+it("ZV-OTHERS: A Mate's work lists every other Mate's work HQ's Work stands In progress or In review, each naming its Mate, a Draft opening its review and a task with no Draft its card, never asking the reader for a press and never this Mate's own; breaks: this Mate's Draft stands again among the other Mates', or another Mate's Draft offers its Accept in this Mate's panel", () => {
+  const bar = mateBar(
+    input({
+      openWork: [
+        held("own", { change: 3 }),
+        held("wren", {
+          change: 9,
+          state: "checked",
+          mate: "wren",
+          ask: { kind: "accept", since: "2026-12-08T10:00:00Z" },
+        }),
+        held("ivy", { mate: "ivy" }),
+        held("gone", { change: 4, state: "merged", mate: "wren" }),
+      ] as ReadonlyArray<MateBarHqWork>,
+    }),
+  );
+  expect(
+    bar.others.map(({ key, stop, mate, waits, act, open }) => [key, stop, mate, waits, act, open]),
+  ).toEqual([
+    ["#9", 2, "wren", false, undefined, { kind: "change", number: 9 }],
+    ["task:ivy", 1, "ivy", false, undefined, { kind: "task", taskId: "ivy" }],
+  ]);
+  expect(bar.inProgress?.map(({ key }) => key)).toEqual(["#3"]);
 });

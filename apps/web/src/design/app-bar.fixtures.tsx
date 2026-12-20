@@ -266,6 +266,7 @@ const QUIET_BAR: MateBar = {
   inProgress: [],
   inReview: [],
   backlog: [],
+  others: [],
   merged: [],
   live: [],
   crew: null,
@@ -342,9 +343,21 @@ const landedRow = (number: number, title: string, stop: 3 | 4): MateBarRow => ({
   open: { kind: "change", number },
 });
 
+/** Another Mate's work under way, as the Task Board folds it. */
+const otherRow = (number: number, title: string, stop: 1 | 2, mate: string): MateBarRow => ({
+  ...landedRow(number, title, 3),
+  stop,
+  mate,
+});
+/** The other Mates of the fixtures, as the Task Board names them. */
+const OTHER_MATES: Readonly<Record<string, ReturnType<TasksPanelContent["mateOf"]>>> = {
+  wren: { name: "Wren", tint: "sky", shape: "gem" },
+  ivy: { name: "Ivy", tint: "violet" },
+};
+
 /**
  * The pill in P80: a crew at work, two waiting turns and a task nobody took, a release to cut,
- * two merged changes and one the last release put live.
+ * two merged changes and one the last release put live; Wren and Ivy at work of their own.
  */
 const BAR: MateBar = {
   ...QUIET_BAR,
@@ -355,6 +368,11 @@ const BAR: MateBar = {
     backlogRow("t-41", "Add a plant care calendar", true),
     backlogRow("t-42", "Send an email when an order ships", true),
     backlogRow("t-43", "Translate the shop into German", false),
+  ],
+  others: [
+    otherRow(12, "Add gift cards to the shop", 1, "wren"),
+    otherRow(13, "Speed up the plant photos", 1, "ivy"),
+    otherRow(10, "Let customers save a wishlist", 2, "wren"),
   ],
   merged: [
     landedRow(7, "Add a search box to the plant list", 3),
@@ -487,6 +505,7 @@ const tasksOf = (
   places: (draw) => draw(WAY_PLACES),
   onPlace: nothing,
   onBoard: nothing,
+  mateOf: (projectId) => OTHER_MATES[projectId] ?? { name: projectId, tint: "slate" },
 });
 
 /** Every page a Mate's conversation can open before its first helper but the Chief's and Express. */
@@ -722,6 +741,7 @@ const WREN_OPENS: MateBar = {
   inProgress: null,
   inReview: null,
   backlog: [],
+  others: [],
   merged: [],
   live: [],
   crew: null,
@@ -800,6 +820,7 @@ const OPAL_BAR: MateBar = {
   inProgress: [HEART_ROW],
   inReview: [],
   backlog: [],
+  others: [],
   merged: [],
   live: [],
   crew: crewsOf(opalCrews()),
@@ -921,6 +942,7 @@ const DEMO_BAR: MateBar = {
   inProgress: [HOURS_ROW, DATE_ROW, quiet(NEWS_ROW)],
   inReview: [TIPS_ROW],
   backlog: [],
+  others: [],
   merged: [],
   live: [],
 };

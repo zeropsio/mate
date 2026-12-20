@@ -165,8 +165,9 @@ One word for each thing:
   again, Create crew, Use crew. A failure is its glyph and its reason, never the need word. A Mate's work in
   the app bar is the Board seen from that Mate, in the Board's lanes and names: the drawing of the way work
   goes (which heads the Board too), the Mate's face and name, its own work under way (In progress, In
-  review), then past a separator the rest of the Board (the whole Backlog, the Mate's taken tasks first,
-  then Merged and Live); its Task Board opens the Board filtered to that Mate. A row that waits on a change's press carries the press HQ offers it (Accept, Merge,
+  review), then past a separator the project's Task Board, named with the project and opening the whole
+  Board: its Backlog (the Mate's taken tasks first), the other Mates' work under way folded under one
+  toggle, off until opened, then the project's Merged and Live. A row that waits on a change's press carries the press HQ offers it (Accept, Merge,
   Update Preview), held with HQ's reason, and any other row's mark says that it waits and its press opens what
   it asks.
 - A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,

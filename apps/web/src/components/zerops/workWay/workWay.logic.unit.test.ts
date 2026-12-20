@@ -97,7 +97,7 @@ it("AB-WAYREBUILD: An Update Preview pressed on a change In review draws no way 
   expect(wayArrived(groups([]), pressed("rebuild"))).toEqual([]);
 });
 
-const EMPTY = { inProgress: [], inReview: [], backlog: [], merged: [], live: [] };
+const EMPTY = { inProgress: [], inReview: [], backlog: [], others: [], merged: [], live: [] };
 
 // witness: apps/web/src/components/chat/appBar/tasksPanel.logic.ts |     merged: bar.release?.waits?.count ?? null, →     merged: null,
 it("AB-WAYMERGEDCOUNT: The work's drawing counts main's merged changes as HQ's release offer does, the Release button's number, and no number where the offer says none; breaks: main reads nothing while the Release button says 3 changes wait", () => {
@@ -114,18 +114,30 @@ it("AB-WAYMERGEDCOUNT: The work's drawing counts main's merged changes as HQ's r
   expect([offered(3), offered(null), tasksPanelView(EMPTY).merged]).toEqual([3, null, null]);
 });
 
-// witness: apps/web/src/components/chat/appBar/tasksPanel.logic.ts |     active: groups.filter((group) => isUnderWayGroup(group.id)), →     active: groups.filter((group) => group.id !== "live"),
-it("AB-WORKSECTIONS: A Mate's work lists what is under way (In progress, In review) apart from the rest of the Board (Backlog, then Merged and Live), counts only its open work on the button, and drops an empty lane; breaks: the Backlog's tasks stand among the work under way, above the separator", () => {
+// witness: apps/web/src/components/chat/appBar/tasksPanel.logic.ts |   const active = groups.filter((group) => isUnderWayGroup(group)); →   const active = groups.filter((group) => group.id === "progress" || group.id === "review");
+it("AB-WORKSECTIONS: A Mate's work lists its own work under way (In progress, In review) apart from the Task Board under it (Backlog, the other Mates' work under way, then Merged and Live), counts only its own open work on the button and the drawing, and drops an empty lane; breaks: the Backlog's tasks or another Mate's Drafts stand among the Mate's own work, above the separator, or count on its drawing", () => {
   const view = tasksPanelView({
     ...EMPTY,
     inProgress: [row(14, "accept")],
     backlog: [{ ...row(3), stop: 0, number: undefined }],
+    others: [{ ...row(9), stop: 2, mate: "wren" }],
     merged: [{ ...row(7), stop: 3 }],
     live: [{ ...row(5), stop: 4 }],
   });
   expect(view.active.map((group) => group.id)).toEqual(["progress"]);
-  expect(view.rest.map((group) => group.id)).toEqual(["queued", "merged", "live"]);
-  expect([view.open, view.waits, view.drafts, view.review]).toEqual([1, true, 1, 0]);
+  expect(view.rest.map((group) => [group.id, group.others === true])).toEqual([
+    ["queued", false],
+    ["review", true],
+    ["merged", false],
+    ["live", false],
+  ]);
+  expect([view.open, view.waits, view.backlog, view.drafts, view.review]).toEqual([
+    1,
+    true,
+    1,
+    1,
+    0,
+  ]);
 });
 
 const place = (
@@ -241,7 +253,7 @@ it("AB-WAYPLAN: The work's drawing keeps its marks and type at their size at eve
     const { width: room, drafts, merged, words, nameRoom } = wayPlan(width);
     return [room, drafts, merged, words, nameRoom];
   };
-  expect(plan(456)).toEqual([456, 84, 204, 262, 26]);
-  expect(plan(342)).toEqual([342, 72, 168, 226, 15]);
+  expect(plan(456)).toEqual([456, 88, 208, 266, 26]);
+  expect(plan(342)).toEqual([342, 76, 172, 230, 14]);
   expect([wayPlan(1200).width, wayPlan(120).width]).toEqual([WAY.widest, WAY.narrowest]);
 });
