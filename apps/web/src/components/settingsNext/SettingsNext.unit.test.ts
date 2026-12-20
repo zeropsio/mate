@@ -20,12 +20,12 @@ afterAll(() => {
 });
 
 /** The project page's state as drawn, read by `read` before it unmounts. */
-async function drawn<T>(state: string, read: (page: HTMLElement) => T): Promise<T> {
+async function drawn<T>(state: string, read: (page: HTMLElement) => T | Promise<T>): Promise<T> {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
     await act(() => root.render(stateElement(home, state)));
-    return read(container);
+    return await read(container);
   } finally {
     await act(() => root.unmount());
     container.remove();
@@ -119,30 +119,48 @@ it("SNP6: A Mate's page stands under the project's pill with its way back to the
   });
 });
 
-/** The overview's project section as drawn: the name it shows and its presses. */
-function general(page: HTMLElement) {
+/** The overview's presses, under its project settings, as drawn now. */
+function generalPresses(page: HTMLElement) {
   const body = page.querySelector<HTMLElement>("[data-settings-general]");
+  return [...(body?.querySelectorAll("button, a") ?? [])].map((press) => press.textContent);
+}
+
+/** Opens the overview's Advanced fold, as a person's press on its heading. */
+async function openAdvanced(page: HTMLElement) {
+  const fold = [...page.querySelectorAll<HTMLElement>("[data-settings-general] button")].find(
+    (press) => press.textContent === "Advanced",
+  );
+  await act(async () => fold?.click());
+}
+
+/** The overview's project settings as drawn: its presses with Advanced shut, then its name and last presses opened. */
+async function general(page: HTMLElement) {
+  const shut = generalPresses(page);
+  await openAdvanced(page);
   return {
-    named: body?.textContent?.includes("Kettle") ?? false,
-    presses: [...(body?.querySelectorAll("button, a") ?? [])].map((press) => press.textContent),
+    shut,
+    named: page.querySelector("[data-settings-general]")?.textContent?.includes("Kettle") ?? false,
+    last: generalPresses(page).slice(-2),
   };
 }
 
-// witness: apps/web/src/components/settingsNext/GeneralSection.tsx | actions.includes("rename") ? ( → !actions.includes("rename") ? (
-it("SNP7: The overview ends with the project's name, its Rename… press and Delete project…, after the closed Advanced fold.", async () => {
+// witness: apps/web/src/components/zerops/FollowSettings.tsx | {props.children} → {null}
+it("SNP7: The overview folds the project's name, its Rename… press and Delete project… shut under Advanced, after How changes move.", async () => {
   const drawnGeneral = await drawn("overview-kettle", general);
   expect(drawnGeneral).toEqual({
+    shut: ["Advanced"],
     named: true,
-    presses: ["Advanced", "Rename…", "Delete project…"],
+    last: ["Rename…", "Delete project…"],
   });
 });
 
 // witness: apps/web/src/components/settingsNext/GeneralSection.tsx | to="/projects/$projectKey/delete" → to="/projects/$projectKey"
 it("SNP8: The overview's Delete project… opens the project's delete page.", async () => {
-  const href = await drawn("overview-kettle", (page) =>
-    [...page.querySelectorAll("[data-settings-general] a")]
+  const href = await drawn("overview-kettle", async (page) => {
+    await openAdvanced(page);
+    return [...page.querySelectorAll("[data-settings-general] a")]
       .find((press) => press.textContent === "Delete project…")
-      ?.getAttribute("href"),
-  );
+      ?.getAttribute("href");
+  });
   expect(href).toBe("/projects/kettle/delete");
 });
