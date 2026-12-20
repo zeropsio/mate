@@ -55,6 +55,8 @@ export type PutLiveStanding =
       readonly kind: "review";
       /** Its maker's Zerops user id (HQ's `madeBy`): the review is theirs. */
       readonly by: string | undefined;
+      /** When HQ accepted the run (its `acceptedAt`): the clock of a first release it still makes. */
+      readonly startedAt?: number | undefined;
     }
   | {
       readonly kind: "waiting";
@@ -81,11 +83,11 @@ const RELEASING_PHASES: ReadonlySet<string> = new Set(["release_requested"]);
 /** How the application's `put_live` operation stands, for the person HQ read it for. */
 export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
   const standing = hqOperationOf(operation, "put_live");
+  const started = operation === undefined ? Number.NaN : Date.parse(operation.acceptedAt);
   switch (standing.kind) {
     case "none":
       return NOT_PUT_LIVE;
     case "going": {
-      const started = operation === undefined ? Number.NaN : Date.parse(operation.acceptedAt);
       return {
         kind: "going",
         releasing: operation !== undefined && RELEASING_PHASES.has(operation.phase),
@@ -95,7 +97,11 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
     }
     case "needs":
       return standing.needs === "release_review"
-        ? { kind: "review", by: operation?.madeBy }
+        ? {
+            kind: "review",
+            by: operation?.madeBy,
+            startedAt: Number.isNaN(started) ? undefined : started,
+          }
         : NOT_PUT_LIVE;
     case "waiting":
       return {
@@ -123,7 +129,7 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
  * answers (setting production up, then its release's build, deploy and check), how many are done.
  */
 function putLiveMeter(
-  standing: Extract<PutLiveStanding, { readonly kind: "going" }>,
+  standing: { readonly releasing: boolean },
   steps: ReadonlyArray<RolloutStep> | undefined,
 ): { readonly done: number; readonly total: number } {
   const own = (steps ?? []).filter((step) => step.name !== "live");
@@ -192,9 +198,10 @@ export function nextReleaseDoor(release: {
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",
   putLive: "Put it live",
-  settingUp: "Setting up Production",
+  /** The run's one word on the row, from the press until its first release is live (F2). */
+  settingUp: "Production being created",
   /** The same where the row already names Production. */
-  settingUpNamed: "Setting up",
+  settingUpNamed: "Being created",
   releasing: "Putting it live",
   review: "Waits for your review",
   reviewPress: "Review release",
@@ -211,6 +218,11 @@ export interface ProductionRelease {
   readonly failed: boolean;
   /** HQ holds a release's rollout in it, whatever its state: a release reached it. */
   readonly rolledOut: boolean;
+  /**
+   * The release on its way is its first: the flow knows production serves nothing yet. Production
+   * is still being created then, whatever HQ's ended Put it live reads.
+   */
+  readonly first: boolean;
 }
 
 /**
@@ -230,6 +242,10 @@ export function productionReleaseOf(input: {
     onItsWay: production.kind === "releasing" || input.inFlight != null,
     failed: production.kind === "deploy-failed" || input.failed != null,
     rolledOut: input.rolledOut,
+    first:
+      (production.kind === "releasing" || production.kind === "deploying") &&
+      production.stop.state !== "checking" &&
+      production.stop.served === undefined,
   };
 }
 
@@ -282,6 +298,15 @@ export function productionSlotOf(input: {
         since: standing.startedAt,
       };
     case "review":
+      // Its first release on its way is still the run: production is being created until it is
+      // live, on the same line with its meter and clock (Karel, 12-20 10:55: nothing swaps in).
+      if (input.production?.onItsWay === true && input.production.first && !input.production.failed)
+        return {
+          kind: "run",
+          step: "releasing",
+          meter: putLiveMeter({ releasing: true }, input.steps),
+          since: standing.startedAt,
+        };
       // A release on its way, failed or rolled out is production's place, whatever HQ still reads.
       if (
         input.production?.onItsWay === true ||

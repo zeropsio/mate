@@ -9,11 +9,18 @@ import type { AddStageProcess } from "@t3tools/client-runtime/zerops/work/proces
 import { useAtomValue } from "@effect/atom-react";
 import { newMateTint } from "@t3tools/client-runtime/zerops";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
+import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 
-import { useAccountOrgId } from "~/zerops/accountData";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import {
+  otherStageWords,
+  sheetStanding,
+  stageSheet,
+  stageSheetNow,
+  stageStandingOf,
+} from "~/zerops/addStage.logic";
 import {
   NEW_STAGE_DRAFT,
   newStageName,
@@ -36,6 +43,9 @@ import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { useDraftPeople } from "./projects/ProjectPeople";
 import type { StageSheet } from "./StageSheet";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
+import { environmentCreationNames } from "./environmentCreationCard.logic";
+
+const NO_NAMES = Atom.make<Readonly<Record<string, string>>>({});
 import {
   PEOPLE_UNREADABLE,
   proposedEnvironmentName,
@@ -185,10 +195,16 @@ export function useStageSheet(groupId: string) {
   const orgId = useAccountOrgId();
   const operations = useAccountOperations();
   // The Stage's set-up as HQ shows it to every device, whoever pressed it.
-  const standing = stageStandingOf(operation);
+  const pressed = press.kind === "sending" || press.kind === "started";
+  // Only the run pressed here is this sheet's; another Stage being created holds its press.
+  const { standing, otherStage } = sheetStanding(stageStandingOf(operation), pressed);
+  const otherName = useProjection(
+    environmentCreationNames,
+    otherStage && operation !== undefined ? [operation.id] : [],
+    NO_NAMES,
+  )[operation?.id ?? ""];
   const stageOperation = standing.kind === "none" ? undefined : operation;
   const going = standing.kind === "going" || standing.kind === "needs";
-  const pressed = press.kind === "sending" || press.kind === "started";
   // Stopped, on any device: why, on its step, and the press offered again. One stopped before the
   // press here is not this press's.
   const stopped =
@@ -199,11 +215,12 @@ export function useStageSheet(groupId: string) {
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
   const model = stageSheet({ project, recipe: recipe.state, yaml: recipe.tier?.yaml });
-  // Its maker as HQ's operation names them, on any device: "You" only for the reader.
+  // Its maker as HQ's operation names them, on any device: "You" only for the reader. HQ names a
+  // Stage set-up's maker only while it waits for them (`continueBy`): `madeBy` is Put it live's.
   const maker =
     stageOperation === undefined
       ? undefined
-      : makerOf(stageOperation.madeBy, reader.person, personOf);
+      : makerOf(stageOperation.madeBy ?? stageOperation.continueBy, reader.person, personOf);
   const sheet = stageSheetNow(model, {
     // Taken, and not yet shown by HQ's navigation either way: still under way.
     pressedHere: pressed && !done && stopped === undefined && standing.kind !== "waiting",
@@ -211,7 +228,7 @@ export function useStageSheet(groupId: string) {
     maker: maker?.name,
     done,
     // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
-    otherSetup: running !== undefined && !going,
+    otherSetup: otherStage ? otherStageWords(otherName) : running !== undefined && !going,
     zeropsStage: offers?.zerops?.stage,
     waits:
       entry === undefined || flow === undefined

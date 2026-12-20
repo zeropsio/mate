@@ -105,13 +105,34 @@ it("PJ296: A project's menu row says Setting up while HQ's frame shows its appli
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | const held = input.releasing && → const held = false &&
-it("PJ297: A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board", () => {
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts |       input.releasing || →       false ||
+it("PJ297: A project's menu row marks Production being created quietly while HQ's Put it live of the project runs or its first release goes out, a dot named Production being created, and says Deploying otherwise; breaks: the row grows a Deploying or Releasing word over a first setup, or shows nothing while Production is created", () => {
   const deploying = { production: stop("prod", "Production"), building: true };
+  const made = {
+    tone: "busy",
+    word: "Being created",
+    sentence: "Production being created",
+    quiet: true,
+  };
+  const first: PlaceLineRead = {
+    ...NO_LINES,
+    production: { label: "prod", state: "releasing", next: "v0.1.0" } as never,
+  };
+  const later: PlaceLineRead = {
+    ...NO_LINES,
+    production: { label: "prod", state: "releasing", next: "v0.1.1", version: "v0.1.0" } as never,
+  };
   expect({
-    releasing: sites({ ...deploying, releasing: true }).tag?.word,
+    releasing: sites({ ...deploying, releasing: true }).tag,
+    firstRelease: sites({ lines: first, production: stop("prod", "Production") }).tag,
+    laterRelease: sites({ lines: later, production: stop("prod", "Production") }).tag?.quiet,
     otherwise: sites(deploying).tag?.word,
-  }).toEqual({ releasing: undefined, otherwise: "Deploying" });
+  }).toEqual({
+    releasing: made,
+    firstRelease: made,
+    laterRelease: undefined,
+    otherwise: "Deploying",
+  });
 });
 
 const qa = stop("qa", "QA");

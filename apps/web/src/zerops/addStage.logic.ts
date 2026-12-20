@@ -71,6 +71,28 @@ const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the Mate to add them.";
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
 const OTHER_SETUP = "Another setup on this application is running.";
+
+/** Why the press waits while another Stage of the application is being created (HQ refuses a second start). */
+export function otherStageWords(name: string | undefined): string {
+  return `${name ?? "Another Stage"} is being created: add the next one once it is up.`;
+}
+
+/**
+ * The sheet's own run, from HQ's Stage set-up on the application: one under way is this sheet's
+ * only while its press here stands; one started before it opened (on any device, the reader's
+ * own included) is another Stage being created, said on that Stage's own row, which holds this
+ * press (Karel, 12-20 11:15: a fresh sheet drew another Stage's run as its own). A stopped or
+ * waiting set-up stays the sheet's on every device: its Continue and Add again are offered here.
+ */
+export function sheetStanding(
+  standing: HqOperationStanding,
+  pressedHere: boolean,
+): { readonly standing: HqOperationStanding; readonly otherStage: boolean } {
+  const running = standing.kind === "going" || standing.kind === "needs";
+  return running && !pressedHere
+    ? { standing: { kind: "none" }, otherStage: true }
+    : { standing, otherStage: false };
+}
 const GIT_ONLY = "A Stage can be added here only as a Git branch.";
 const ADD = "Add a Stage";
 
@@ -134,7 +156,8 @@ export function stageSheetNow(
     readonly maker?: string | undefined;
     /** The Stage pressed here is set up: nothing is left to press. */
     readonly done?: boolean | undefined;
-    readonly otherSetup: boolean;
+    /** Another setup runs on the application; its words where it is another Stage (`otherStageWords`). */
+    readonly otherSetup: boolean | string;
     /** HQ offers a Zerops Stage; `undefined` before it says. */
     readonly zeropsStage: boolean | undefined;
     readonly waits: string | undefined;
@@ -169,7 +192,8 @@ export function stageSheetNow(
       hold: standing.yours ? standing.line : waitsForMaker(input.maker),
       end: standing.endable === true,
     };
-  if (input.otherSetup) return held(OTHER_SETUP);
+  if (input.otherSetup !== false)
+    return held(input.otherSetup === true ? OTHER_SETUP : input.otherSetup);
   if (input.zeropsStage === false) return { ...held(GIT_ONLY), gitOnly: true };
   if (input.blocked !== undefined)
     return {

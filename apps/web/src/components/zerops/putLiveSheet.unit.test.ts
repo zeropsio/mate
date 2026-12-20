@@ -1,6 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
-import { stageSheet, stageSheetNow, stageStandingOf } from "../../zerops/addStage.logic.ts";
+import {
+  otherStageWords,
+  sheetStanding,
+  stageSheet,
+  stageSheetNow,
+  stageStandingOf,
+} from "../../zerops/addStage.logic.ts";
 import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
 import {
   makerOf,
@@ -650,7 +656,7 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts | if (input.otherSetup) return → if (input.otherSetup && standing.kind === "going") return
+// witness: apps/web/src/zerops/addStage.logic.ts |   if (input.otherSetup !== false) →   if (input.otherSetup !== false && standing.kind === "going")
 it("MN547: The Stage sheet names the services and running copies the project's Stage setup file makes, and its press waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run", () => {
   const yaml = [
     "services:",
@@ -703,12 +709,20 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
       string,
       GroupFlowProduction,
       { readonly inFlight?: string; readonly failed?: string; readonly rolledOut?: true },
-      "review" | "place",
+      "review" | "place" | "run",
     ]
   > = [
+    // Its first release: production serves nothing yet, so it is still being created, on the run's
+    // line (Karel, 12-20 10:55: nothing swaps in for it mid-run).
     [
-      "releasing",
+      "first release",
       { kind: "releasing", stop: stop(undefined), line: "", tag: "v0.1.0" },
+      {},
+      "run",
+    ],
+    [
+      "a later release",
+      { kind: "releasing", stop: stop("v0.1.0"), line: "", tag: "v0.1.1" },
       {},
       "place",
     ],
@@ -745,7 +759,7 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
     expect([
       row,
       productionSlotOf({
-        standing: { kind: "review", by: undefined },
+        standing: { kind: "review", by: undefined, startedAt: undefined },
         offer: { kind: "none" },
         readerId: undefined,
         nameOf: () => undefined,
@@ -757,6 +771,30 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
         }),
       }).kind,
     ]).toEqual([row, slot]);
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts |   return running && !pressedHere →   return false && !pressedHere
+it("MN-STAGE-OWN-RUN: A fresh Add a Stage sheet never draws another Stage's set-up as its own: one under way that was not pressed here holds its press with one line naming that Stage, while the one pressed here stays its run, and a stopped one stays offered on any device; breaks: a second Add a Stage shows Started Someone and the first Stage's steps (Karel, 12-20 11:15)", () => {
+  const going = { kind: "going" } as never;
+  const failed = { kind: "failed", id: "op-1" } as never;
+  expect([
+    sheetStanding(going, false),
+    sheetStanding(going, true).otherStage,
+    sheetStanding(failed, false).standing,
+  ]).toEqual([{ standing: { kind: "none" }, otherStage: true }, false, failed]);
+  const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
+  const sheet = stageSheetNow(model, {
+    pressedHere: false,
+    standing: { kind: "none" },
+    otherSetup: otherStageWords("Stage 2"),
+    zeropsStage: true,
+    waits: undefined,
+    refused: undefined,
+  });
+  expect([sheet.press?.held, sheet.hold]).toEqual([
+    true,
+    "Stage 2 is being created: add the next one once it is up.",
+  ]);
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (standing.kind === "waiting") →   if (false)

@@ -246,12 +246,8 @@ function rowParts(
     case "run":
       return {
         mark: <Spinner aria-hidden="true" size="xs" tone="busy" />,
-        words:
-          slot.step === "releasing"
-            ? WORDS.releasing
-            : named
-              ? WORDS.settingUpNamed
-              : WORDS.settingUp,
+        // One word from the press until its first release is live; the meter says how far.
+        words: named ? WORDS.settingUpNamed : WORDS.settingUp,
         end: <RunMeter meter={slot.meter} since={slot.since} />,
       };
     case "review":
@@ -287,6 +283,9 @@ function RunMeter({
 }) {
   return (
     <>
+      <Text render={<span className="shrink-0" />} variant="note">
+        <span className="tabular-nums">{`${String(meter.done)} of ${String(meter.total)}`}</span>
+      </Text>
       <span className="flex w-11.5">
         <Meter
           label={`Step ${String(meter.done)} of ${String(meter.total)}`}

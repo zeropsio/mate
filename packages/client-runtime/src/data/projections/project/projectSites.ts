@@ -280,6 +280,19 @@ function placesTag(input: {
     : undefined;
 }
 
+/** Production being created, quietly; with a Stage being created too, both in one dot's name. */
+function productionMadeTag(stageToo: boolean): PlaceTag {
+  return {
+    ...tagOf(
+      "busy",
+      "Being created",
+      stageToo ? "2 places being created" : `Production ${STAGE_BEING_CREATED}`,
+      PRODUCTION,
+    ),
+    quiet: true,
+  };
+}
+
 /**
  * The places tag of one application, from its places as their lines say them: what each place is
  * doing (coming up, serving, deploying), HQ's merge deploys on its Stages, the setup HQ runs, and
@@ -346,13 +359,25 @@ export function applicationSites(input: {
     return jobs.length === 0 ? [] : [{ tier: "stage", name, jobs }];
   });
   const tagOnly = (leave: SitesChange | undefined, leaveRelease: boolean) => {
-    const found = placesTag({ lines, line, deploys, setup: input.setup, leave, leaveRelease });
-    const held = input.releasing && found?.tone === "busy" && found.section === PRODUCTION;
+    const placed = placesTag({ lines, line, deploys, setup: input.setup, leave, leaveRelease });
+    // Production being created (HQ's Put it live runs, or its first release goes out while it
+    // serves nothing yet) is marked as a Stage being created is: a quiet dot, never a word over
+    // what the pill and its row say (Karel, 12-20 10:55); a trouble tag still speaks over it.
+    const prodChip = lines.production;
+    const making =
+      input.releasing ||
+      (prodChip?.state === "releasing" &&
+        prodChip.git === undefined &&
+        prodChip.version === undefined);
+    const found =
+      making && (placed === undefined || placed.tone === "busy")
+        ? productionMadeTag(placed?.quiet === true)
+        : placed;
     return {
       found,
       answer: {
         tag:
-          found === undefined || held
+          found === undefined
             ? undefined
             : {
                 tone: found.tone,

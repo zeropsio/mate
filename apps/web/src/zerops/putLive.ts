@@ -47,7 +47,9 @@ export function useProductionSlot(
   const standing = usePutLiveStanding(groupId);
   // Production's first release's steps, for the run's meter while it releases.
   const production = useProductionPlace(
-    standing.kind === "going" && standing.releasing ? groupId : null,
+    (standing.kind === "going" && standing.releasing) || standing.kind === "review"
+      ? groupId
+      : null,
   );
   const openPutLive = useOpenPutLive();
   const openReview = useOpenReview();
