@@ -947,7 +947,7 @@ export function CardStates() {
       </CardState>
       <CardState
         label="A browser check that failed with no picture"
-        note="Its frame outlined red with its mark; why it failed, in plain words, a line under it."
+        note="Its Mate is still on it: its mark and its frame say it failed in no red; why, in plain words, a line under it."
       >
         <Turn
           row={record("status-check-failed", {

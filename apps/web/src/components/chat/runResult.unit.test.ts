@@ -723,9 +723,9 @@ it("CS-RUNFAILQUIET: A step of the run that did not work, a deploy it left faili
   const look = (row: ResultRow | undefined) => [row?.group, row?.tone, row?.action?.kind ?? null];
   const rows = resultRows(outcome);
   expect([
-    look(rows.find((row) => row.service === "appdev")),
+    look(rows.find((row) => row.key === "service:appdev")),
     look(rows.find((row) => row.key === "not-done:op:push-1")),
-    look(rows.find((row) => row.service === "apidev")),
+    look(rows.find((row) => row.key === "service:apidev")),
   ]).toEqual([
     ["running", "muted", null],
     ["running", "muted", null],

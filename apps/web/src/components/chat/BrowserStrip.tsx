@@ -577,9 +577,12 @@ export function BrowserTakes({
   onOpenImage,
   environmentId = null,
   threadRef = null,
+  quiet,
 }: {
   readonly takes: ReadonlyArray<ZeropsOperation>;
   readonly onOpenImage: (preview: ExpandedImagePreview) => void;
+  /** Its run is at work or ended well: a failed take says so in no red (K9). */
+  readonly quiet: boolean;
   /** Where the browser streams from, for a take still being taken. */
   readonly environmentId?: EnvironmentId | null;
   readonly threadRef?: ScopedThreadRef | null;
@@ -643,6 +646,7 @@ export function BrowserTakes({
               <FailedTake
                 key={take.key}
                 caption={failed.caption}
+                quiet={quiet}
                 reason={failed.reason}
                 take={take}
               />
@@ -674,7 +678,15 @@ export function BrowserTakes({
                       : "h-full w-9"
                 }
                 size="control"
-                tone={state === "failed" ? "failed" : state === "retried" ? "attention" : "default"}
+                tone={
+                  quiet
+                    ? "default"
+                    : state === "failed"
+                      ? "failed"
+                      : state === "retried"
+                        ? "attention"
+                        : "default"
+                }
               >
                 <TakeThumbnail aspect={TAKE_ASPECT[device]} src={src} />
               </PictureFrame>
@@ -683,7 +695,12 @@ export function BrowserTakes({
         })}
       </div>
       {reasons.map((reason) => (
-        <Text key={reason.key} data-report-take-reason="" render={<p />} variant="error">
+        <Text
+          key={reason.key}
+          data-report-take-reason=""
+          render={<p />}
+          variant={quiet ? "meta" : "error"}
+        >
           {reason.words}
         </Text>
       ))}
@@ -791,10 +808,12 @@ function FailedTake({
   take,
   caption,
   reason,
+  quiet,
 }: {
   readonly take: ZeropsOperation;
   readonly caption: string;
   readonly reason: string | null;
+  readonly quiet: boolean;
 }) {
   const device = browserCheckDevice(take);
   return (
@@ -811,10 +830,16 @@ function FailedTake({
       data-report-take-failed
       role="img"
       size="control"
-      tone="failed"
+      tone={quiet ? "default" : "failed"}
     >
       <span className="flex size-full items-center justify-center">
-        <XIcon aria-hidden="true" className="size-3.5 shrink-0 text-status-failed-text" />
+        <XIcon
+          aria-hidden="true"
+          className={cn(
+            "size-3.5 shrink-0",
+            quiet ? "text-muted-foreground" : "text-status-failed-text",
+          )}
+        />
       </span>
     </PictureFrame>
   );

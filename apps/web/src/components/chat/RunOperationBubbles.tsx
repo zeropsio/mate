@@ -582,6 +582,7 @@ export function ChecksBubble({
                   threadRef={ctx.threadRef}
                   environmentId={ctx.activeThreadEnvironmentId}
                   onOpenImage={ctx.onImageExpand}
+                  quiet={undone}
                   takes={[check]}
                 />
               </SlotTake>
@@ -645,6 +646,7 @@ export function ChecksBubble({
             threadRef={ctx.threadRef}
             environmentId={ctx.activeThreadEnvironmentId}
             onOpenImage={ctx.onImageExpand}
+            quiet={undone}
             takes={strip.checks}
           />
         </div>

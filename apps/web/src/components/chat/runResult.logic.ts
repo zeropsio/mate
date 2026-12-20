@@ -461,8 +461,10 @@ function serviceRow(
     // A refused sign-in is the person's to fix, and stays broken; any other is the run's own step
     // that did not work, which its Mate saw: said plainly, never an alarm nor a press to ask it.
     const persons = service.failure?.forPerson === true;
+    // Left failing, never running: a line with its reason, never a part tile.
     return {
-      ...base,
+      key: base.key,
+      title: base.title,
       group: persons ? "broken" : "running",
       mark: persons ? "alert" : "dot",
       tone: persons ? "failed" : "muted",
