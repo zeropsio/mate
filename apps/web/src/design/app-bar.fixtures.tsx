@@ -829,7 +829,7 @@ const DEMO_TASKS: TasksPanelContent = {
   ),
 };
 
-export const appBarFixtures = {
+const WIDE_FIXTURES = {
   "p127-drafts": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, false),
   "p128-drafts-list": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, true),
   "p129-drafts-later": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, false),
@@ -1011,4 +1011,25 @@ export const appBarFixtures = {
   "task-detail": stage(WIDE, DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
   "task-detail-390": stage(onPhone(390), DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
   "p136-board-here": stage(WIDE, BAR, { here: "board" }),
+};
+
+/** A state as a 390-wide phone draws it: the same bar and card in a phone's column. */
+const at390 = (
+  f: AppBarStageProps | EvidenceFixture<AppBarStageProps>,
+): AppBarStageProps | EvidenceFixture<AppBarStageProps> =>
+  "kind" in f
+    ? { ...f, props: { ...f.props, column: onPhone(390) } }
+    : { ...f, column: onPhone(390) };
+
+export const appBarFixtures = {
+  ...WIDE_FIXTURES,
+  "release-offered-390": at390(WIDE_FIXTURES["release-offered"]),
+  "release-no-production-390": at390(WIDE_FIXTURES["release-no-production"]),
+  "release-first-team-390": at390(WIDE_FIXTURES["release-first-team"]),
+  "release-team-390": at390(WIDE_FIXTURES["release-team"]),
+  "release-fresh-390": at390(WIDE_FIXTURES["release-fresh"]),
+  "release-nothing-390": at390(WIDE_FIXTURES["release-nothing"]),
+  "release-live-390": at390(WIDE_FIXTURES["release-live"]),
+  "p66-releasing-390": at390(WIDE_FIXTURES["p66-releasing"]),
+  "p98-failed-390": at390(WIDE_FIXTURES["p98-failed"]),
 };

@@ -40,7 +40,14 @@ export const RELEASE_CARD_WORDS = {
       ...(mates > 1 ? ["from", countWords(mates, "mate")] : []),
       oneOrMany(changes, "goes", "go"),
       "live",
-      ...(yours === 0 ? [] : ["·", yours === changes ? "all yours" : `${String(yours)} yours`]),
+      ...(yours === 0
+        ? []
+        : [
+            "·",
+            yours === changes
+              ? "all yours"
+              : `${String(yours)} ${oneOrMany(yours, "is", "are")} yours`,
+          ]),
     ].join(" "),
   shipped: (changes: number, tag: string) =>
     `${countWords(changes, "change")} shipped in release ${tag}`,
