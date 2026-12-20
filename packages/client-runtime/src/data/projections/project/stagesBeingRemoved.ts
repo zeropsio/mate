@@ -85,6 +85,8 @@ export function removalHoldOf(input: {
   readonly appWide: HqOperation | undefined;
   /** This place's own creation (`placeCreation`). */
   readonly creation: HqOperation | undefined;
+  /** A deploy to this place has not ended (a job of it without `endedAt`): HQ refuses a Stage's removal then. */
+  readonly deploying?: boolean;
   /** The place as its page heads it: "Stage 2", "Production". */
   readonly title: string;
   readonly subject: "Stage" | "Production";
@@ -95,6 +97,9 @@ export function removalHoldOf(input: {
     return `${APP_WIDE_WORDS[app.kind] ?? "Another change"} is under way on this project. Remove ${which} once it ends.`;
   if (operationOpen(input.creation))
     return `${input.title} is still being created. Remove ${which} once it is up.`;
+  // HQ refuses it `stage_rollout_running` (mate-hq S17c), in the same words.
+  if (input.subject === "Stage" && input.deploying === true)
+    return "A deploy to this Stage is under way. Remove it once that ends.";
   return undefined;
 }
 
@@ -134,6 +139,7 @@ export function removalHoldRead(
   return removalHoldOf({
     appWide: appWideOperation(app),
     creation: entry === undefined ? undefined : placeCreation(app, entry.name),
+    deploying: entry?.jobs?.some((job) => job.endedAt === null) === true,
     title:
       entry === undefined
         ? key.subject

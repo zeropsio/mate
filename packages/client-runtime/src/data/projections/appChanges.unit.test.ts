@@ -19,6 +19,29 @@ const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation =
   ...more,
 });
 
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   if (input.subject === "Stage" && input.deploying === true) →   if (false)
+it("PJ-CHANGE-HELD-DEPLOY: A Stage's removal is held while a deploy to it runs, as HQ refuses it stage_rollout_running, said before anything is typed; breaks: Remove Stage 4 arms red after its first deploy started and answers the refusal only after the press (prod 12-20)", () => {
+  expect({
+    deploying: removalHoldOf({
+      appWide: undefined,
+      creation: undefined,
+      deploying: true,
+      title: "Stage 4",
+      subject: "Stage",
+    }),
+    idle: removalHoldOf({
+      appWide: undefined,
+      creation: undefined,
+      deploying: false,
+      title: "Stage 4",
+      subject: "Stage",
+    }),
+  }).toEqual({
+    deploying: "A deploy to this Stage is under way. Remove it once that ends.",
+    idle: undefined,
+  });
+});
+
 // witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   if (operationOpen(input.creation)) →   if (operationOpen(input.creation) || true)
 it("PJ-CHANGE-HELD: A place's removal is held only by the project's rename or deletion, or by that place's own creation still running; another place's removal or creation goes on beside it; breaks: Remove Stage 3 says Removing Stage 2 is under way while HQ would take both (Karel #1372: mazání nech klidně vedle sebe)", () => {
   const hold = (appWide: HqOperation | undefined, creation: HqOperation | undefined) =>
