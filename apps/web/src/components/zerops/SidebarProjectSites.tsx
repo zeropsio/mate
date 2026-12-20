@@ -1,7 +1,7 @@
 /**
  * A project's places on its row (the menu by project): the environment tag sits among the row's
  * tags only while a place is not calm, and leads to the project's Overview, where each place stands
- * with its addresses.
+ * with its addresses. A quiet tag (a Stage being created) is its dot alone, named by its sentence.
  */
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -62,9 +62,11 @@ export function ProjectSites(
               <EnvDot dot={SITES_DOT[shown.tone]} label={shown.word} />
               {/* Where its row's title would give way for it, the dot alone stands for it
                   (`useTagsRoom`); the tooltip and its name say the rest. */}
-              <span className="overflow-hidden in-data-tags-folded:max-w-0" data-menu-tag-word="">
-                <span className="block ps-1.5">{shown.word}</span>
-              </span>
+              {shown.quiet === true ? null : (
+                <span className="overflow-hidden in-data-tags-folded:max-w-0" data-menu-tag-word="">
+                  <span className="block ps-1.5">{shown.word}</span>
+                </span>
+              )}
             </span>
           </Badge>
         </TooltipTrigger>

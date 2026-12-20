@@ -131,7 +131,7 @@ function StageSeatAt({ at }: { readonly at: "sending" | "setting-up" | "refused"
 
 /**
  * A Stage's *Remove* row at each moment: the row, its delete dialog asking the name, the dialog on
- * a Stage HQ adopted (no name: its project stays), HQ removing it, or HQ refusing a Stage that
+ * a Stage HQ adopted (its project stays), HQ removing it, or HQ refusing a Stage that
  * holds its own Mate.
  */
 function StageRemovalAt({ at }: { readonly at: RemovalView }) {

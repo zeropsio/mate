@@ -41,7 +41,7 @@ export default {
     },
     {
       id: "remove-keeps",
-      label: "Remove… on a Stage HQ adopted: its project stays in Zerops, no name asked",
+      label: "Remove… on a Stage HQ adopted: its project stays in Zerops, its name asked",
     },
     { id: "removing", label: "Demo being removed: the row says so" },
     { id: "remove-refused", label: "Remove refused in the dialog: the Stage holds its own Mate" },

@@ -1,7 +1,7 @@
 /**
  * A Stage's removal on its own page, as a project's Delete stands on its page: one row that says
  * what goes, its red *Remove …* that opens the app's delete dialog (`ZeropsDeleteDialog`) with
- * what goes and what stays, the name typed where its project and data go, and HQ's refusal under
+ * what goes and what stays, its name typed, and HQ's refusal under
  * the dialog's press; while HQ removes it, the row says so. A Stage holding its own Mate has the
  * same row and dialog: the dialog says that Mate goes with it, and its press deletes that Mate,
  * since HQ removes such a Stage only with its Mate (`mate_inside`).
@@ -102,7 +102,6 @@ export function StageRemovalView({
         </Text>
       )}
       <ZeropsDeleteDialog
-        asksName={said.asksName}
         error={refused ?? null}
         name={said.name}
         onCancel={onCancel}

@@ -219,8 +219,8 @@ export const STAGE_REMOVAL_WORDS = {
 /**
  * What removing one Stage does, in its row's and its delete dialog's words (`ZeropsDeleteDialog`):
  * what goes with it (its Zerops project with its services and data where HQ created that project,
- * else only Mate's hold on it), what stays, and its row while HQ removes it. The name is typed only
- * where its project and data go, as a project's delete asks it.
+ * else only Mate's hold on it), what stays, and its row while HQ removes it. Every Stage's dialog
+ * asks its name typed.
  */
 export function stageRemovalSaid(stage: {
   readonly name: string;
@@ -236,9 +236,9 @@ export function stageRemovalSaid(stage: {
   readonly open: string;
   /** The row's line while HQ removes it. */
   readonly going: string;
-  /** The name the dialog asks typed. */
+  /** The name the dialog asks typed: every Stage asks it, an adopted one too, as a Stage can hold
+   * data that matters more than a developer's (Karel, 12-20 ~10:00). */
   readonly name: string;
-  readonly asksName: boolean;
   readonly words: {
     readonly title: string;
     readonly body: string;
@@ -261,7 +261,6 @@ export function stageRemovalSaid(stage: {
     open: `Remove ${title}…`,
     going: `Removing ${it}…`,
     name: title,
-    asksName: whole,
     words: {
       title: `Remove ${title}?`,
       body:

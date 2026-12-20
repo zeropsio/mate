@@ -193,3 +193,16 @@ it("PJ301: A project's row's places tag leaves Production's failed release to th
     noWork: true,
   });
 });
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts |     if (stage.made === undefined) continue; →     continue;
+it("PJ-STAGE-MADE-MARK: A project's menu row marks a Stage being created quietly, a dot with no word named Stage <name> being created with how far, and drops it once it runs; breaks: the menu shows nothing while a Stage is created, or a Coming up chip", () => {
+  const made = { ...stop("s2", "Stage 2"), beingMade: { step: "adding the app", at: 1 } };
+  const { tag } = sites({ stages: [made, qa] });
+  expect(tag).toEqual({
+    tone: "busy",
+    word: "Being created",
+    sentence: "Stage 2 being created · 2 of 4 · adding the app",
+    quiet: true,
+  });
+  expect(sites({ stages: [stop("s2", "Stage 2"), qa] }).tag).toBeUndefined();
+});

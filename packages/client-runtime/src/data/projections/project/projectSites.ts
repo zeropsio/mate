@@ -18,6 +18,8 @@ import { changeOnStage } from "../../../zerops/stageMarks.ts";
 import {
   comingLine,
   listedStopComing,
+  stageMadeSaid,
+  type StageMade,
   stopServes,
   type ListedStop,
   type StopComing,
@@ -51,6 +53,8 @@ export interface SitesTag {
   readonly tone: SitesTone;
   readonly word: string;
   readonly sentence: string;
+  /** A quiet mark: its dot alone, its sentence its name (a Stage being created). */
+  readonly quiet?: true;
 }
 
 /** Each place's standing as a tab watches what lands on it (`headingLanding`). */
@@ -74,6 +78,10 @@ export interface SitesLine {
     readonly coming: StopComing | undefined;
     /** It serves: a deploy ran and it has a public address (`stopServes`). */
     readonly serves: boolean;
+    /** It is still being made, and how far (`GroupFlowStop.beingMade`). */
+    readonly made: StageMade | undefined;
+    /** Its name as its page heads it ("Stage 2"). */
+    readonly title: string;
   }>;
 }
 
@@ -121,6 +129,8 @@ interface PlaceTag extends SitesTag {
 }
 
 const PRODUCTION = "production";
+/** A Stage being made, in the menu mark's name: "Stage 2 being created". */
+const STAGE_BEING_CREATED = "being created";
 const stageKey = (word: string) => `stage:${word.toLocaleLowerCase("en")}`;
 
 const tagOf = (tone: SitesTone, word: string, sentence: string, section: string): PlaceTag => ({
@@ -245,8 +255,22 @@ function placesTag(input: {
     return tagOf("busy", "Coming up", sentenceOf(line.fact, line.rest), PRODUCTION);
   }
   if (stageDeploy !== undefined) return stageDeploy;
-  // A Stage being made is said on its own row, with how far (`stageMadeSaid`), never as a tag on
-  // the project in the menu (Karel, 12-20: "u té stage jenom bylo vidět, že se vytváří").
+  // A Stage being made is said on its own row, with how far (`stageMadeSaid`); the menu, where
+  // people look for what runs, marks it quietly: a dot with no word (Karel, 12-20 ~10:00).
+  for (const stage of stages) {
+    if (stage.made === undefined) continue;
+    const said = stageMadeSaid(stage.made);
+    const sentence = `${stage.title} ${STAGE_BEING_CREATED}`;
+    return {
+      ...tagOf(
+        "busy",
+        "Being created",
+        said === undefined ? sentence : `${sentence} · ${said}`,
+        stageKey(stage.word),
+      ),
+      quiet: true,
+    };
+  }
   const { setup } = input;
   const setupWords = setup === null ? undefined : SETUP_WORDS[setup.kind];
   if (setup === null || setupWords === undefined) return undefined;
@@ -313,6 +337,8 @@ export function applicationSites(input: {
       word: wordOf(name),
       coming: stop.git === undefined ? listedStopComing("stage", listedOf(stop)) : undefined,
       serves: stopServes(listedOf(stop)),
+      made: stop.beingMade,
+      title: environmentTitle("stage", name),
     })),
   };
   const deploys = stages.flatMap(({ stop, name }): ReadonlyArray<StageDeploys> => {
@@ -328,7 +354,12 @@ export function applicationSites(input: {
         tag:
           found === undefined || held
             ? undefined
-            : { tone: found.tone, word: found.word, sentence: found.sentence },
+            : {
+                tone: found.tone,
+                word: found.word,
+                sentence: found.sentence,
+                ...(found.quiet === true ? { quiet: true as const } : {}),
+              },
         calm: found === undefined,
       },
     };
@@ -354,6 +385,7 @@ const sameAnswer = (one: SitesAnswer | undefined, other: SitesAnswer | undefined
       one.tag?.tone === other.tag?.tone &&
       one.tag?.word === other.tag?.word &&
       one.tag?.sentence === other.tag?.sentence &&
+      one.tag?.quiet === other.tag?.quiet &&
       sameAnswer(one.besideRelease, other.besideRelease);
 
 /**
