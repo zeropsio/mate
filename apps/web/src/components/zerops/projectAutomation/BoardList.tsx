@@ -317,6 +317,7 @@ export function VerbPress({
   verbs,
   size = "sm",
   variant,
+  align,
 }: {
   readonly verb: TaskVerb;
   readonly row: BoardRow;
@@ -324,6 +325,8 @@ export function VerbPress({
   readonly verbs: BoardVerbs;
   readonly size?: "sm" | "md";
   readonly variant: "primary" | "secondary";
+  /** Where its menu, if it opens one, lines up with it (`TakePress`). */
+  readonly align?: "start" | "end" | undefined;
 }) {
   switch (verb) {
     case "approve":
@@ -343,7 +346,14 @@ export function VerbPress({
       return <DropNeedPress row={row} size={size} variant={variant} verbs={verbs} />;
     case "take":
       return (
-        <TakePress size={size} take={verbs} taskId={row.id} title={row.title} variant={variant} />
+        <TakePress
+          align={align}
+          size={size}
+          take={verbs}
+          taskId={row.id}
+          title={row.title}
+          variant={variant}
+        />
       );
     case "done":
       return (
@@ -682,7 +692,14 @@ function TaskItem({
   const picked = row.id === board.selected;
   const verb =
     verbs === undefined || primary === null || !ROW_VERBS.has(primary) ? null : (
-      <VerbPress board={board} row={row} variant="secondary" verb={primary} verbs={verbs} />
+      <VerbPress
+        align="end"
+        board={board}
+        row={row}
+        variant="secondary"
+        verb={primary}
+        verbs={verbs}
+      />
     );
   const pick = board.onPick;
   // Picked, its panel holds the press: one press for one act, the row's room kept.

@@ -27,6 +27,7 @@ export function TakePress({
   title,
   size,
   variant,
+  align = "start",
   disabled = false,
 }: {
   readonly take: Pick<TaskTake, "takeMenuOf" | "onTake" | "onGive">;
@@ -35,6 +36,11 @@ export function TakePress({
   readonly title: string;
   readonly size: "sm" | "md";
   readonly variant: "primary" | "secondary";
+  /**
+   * Which edge of the press its menu lines up with: the end on a row, where the press stands at
+   * the end; else the start, so the menu opens under it into the surface it stands in.
+   */
+  readonly align?: "start" | "end" | undefined;
   /** A take or a give of the task is under way. */
   readonly disabled?: boolean;
 }) {
@@ -62,7 +68,7 @@ export function TakePress({
         Take
         <ChevronDownIcon aria-hidden="true" />
       </MenuTrigger>
-      <MenuPopup align="end" width="sm">
+      <MenuPopup align={align} width="sm">
         <MenuGroup>
           <MenuGroupLabel>Take it into</MenuGroupLabel>
           {menu.mates.map((mate) => (

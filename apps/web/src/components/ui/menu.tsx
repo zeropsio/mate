@@ -42,6 +42,17 @@ const MENU_WIDTH: Record<MenuWidth, string> = {
   anchor: "w-(--anchor-width)",
 };
 
+/** How a menu that drops down or up keeps clear of the edge (`MenuPopup`). */
+const DROP_DOWN_AVOIDANCE: Partial<
+  Record<
+    NonNullable<MenuPrimitive.Positioner.Props["side"]>,
+    MenuPrimitive.Positioner.Props["collisionAvoidance"]
+  >
+> = {
+  bottom: { side: "flip", align: "shift", fallbackAxisSide: "none" },
+  top: { side: "flip", align: "shift", fallbackAxisSide: "none" },
+};
+
 function MenuPopup({
   children,
   className,
@@ -68,6 +79,9 @@ function MenuPopup({
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
+        // A menu under or over its press stays there: short of room on both, it scrolls in what
+        // room it has and is nudged along, never thrown beside its press over the next surface.
+        collisionAvoidance={DROP_DOWN_AVOIDANCE[side] ?? undefined}
         className="z-[130] data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"
         data-slot="menu-positioner"
         side={side}
