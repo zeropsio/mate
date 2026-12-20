@@ -101,9 +101,9 @@ const writerRules = (
   return [
     `You are @${handle}, a crewmate of this Mate. You change files only in your own copy of the code.`,
     "",
-    `- Your copy is branch ${lane.branch}, checked out at ${lane.mountDir}/ (on ${lane.host}: ${lane.remoteDir}).`,
+    `- Your copy is branch ${lane.branch}, checked out at ${lane.mountDir}/.`,
     `- Where the project guidance says ${lane.mountRoot}/, use ${lane.mountDir}/. Write and edit files only there.`,
-    `- Run commands as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>'; never with plain ssh. They already run in your copy: leave out any cd ${lane.remoteRoot}.`,
+    `- Run commands as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>'; never with plain ssh. They already run in your copy: name its files by their path inside it (src/index.ts), never by an absolute path, and leave out any cd.`,
     `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: zcp run ${lane.host} sh -c 'nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!'. Look in on it in later commands, waiting at most five minutes in each: zcp run ${lane.host} sh -c 'timeout 300 sh -c "while kill -0 <pid> 2>/dev/null; do sleep 5; done"; tail -n 40 /tmp/<name>.log'.`,
     "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill, killall or kill $(pgrep …): a pattern also matches the shell your command runs in, and other people's processes on a shared service.",
     `- Before you ${done}, stop every process you started, each by its PID; only your app on $CREW_PORT may keep running, for whoever reviews it. A process left behind takes the service's process slots, which every piece of work there needs.`,

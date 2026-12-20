@@ -458,7 +458,7 @@ const gitRefusal = (payload: string, lane: CrewLane): string | undefined => {
       if (tokens[index] === "-C") {
         const directory = tokens[index + 1] ?? "";
         if (!isWithin(absolutePath(lane.remoteDir, directory), lane.remoteDir)) {
-          return `git -C runs only in your copy, ${lane.remoteDir}; your copy's git already holds the tree's branches (git log <branch>, git log --all).`;
+          return `git runs in your copy already: leave out -C; your copy's git already holds the tree's branches (git log <branch>, git log --all).`;
         }
         index += 1;
       }
@@ -675,7 +675,7 @@ const laneEscape = (payload: string, lane: CrewLane): string | undefined => {
     if (program === "cd" || program === "pushd") {
       const target = plain.slice(plain.indexOf(program) + 1).find((word) => word !== "--") ?? "";
       if (target === "" || /^[~$-]/u.test(target) || !inCopyOrTmp(absolutePath(cwd, target))) {
-        return `cd only within your copy, ${lane.remoteDir}, or /tmp: your commands already start in your copy.`;
+        return "cd only within your copy or /tmp: your commands already start in your copy, so name its files by their path inside it.";
       }
       cwd = absolutePath(cwd, target);
       continue;
@@ -688,7 +688,7 @@ const laneEscape = (payload: string, lane: CrewLane): string | undefined => {
         const path = absolutePath(cwd, named);
         if (isWithin(path, lane.remoteDir) || !isWithin(path, lane.remoteRoot)) continue;
         if (writes || word.redirect === ">") {
-          return `${path} is outside your copy, ${lane.remoteDir}: there you only read (ls, cat, grep, find, git log); change files only in your copy or /tmp.`;
+          return `${path} is outside your copy: there you only read (ls, cat, grep, find, git log). Your commands start in your copy, so name its files by their path inside it; change files only there or in /tmp.`;
         }
       }
     }
