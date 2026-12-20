@@ -329,6 +329,8 @@ export {
   PRODUCTION_SETTING_UP,
   STAGE_SETTING_UP,
   stageFirstDeploy,
+  stageMadeCount,
+  stageMadeSaid,
   type GroupFlow,
   type GroupFlowComing,
   type GroupFlowInput,

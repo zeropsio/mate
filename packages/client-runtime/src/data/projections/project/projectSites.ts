@@ -245,11 +245,8 @@ function placesTag(input: {
     return tagOf("busy", "Coming up", sentenceOf(line.fact, line.rest), PRODUCTION);
   }
   if (stageDeploy !== undefined) return stageDeploy;
-  for (const stage of stages) {
-    if (stage.coming?.kind !== "coming") continue;
-    const line = comingLine(stage.word, stage.coming);
-    return tagOf("busy", "Coming up", sentenceOf(line.fact, line.rest), stageKey(stage.word));
-  }
+  // A Stage being made is said on its own row, with how far (`stageMadeSaid`), never as a tag on
+  // the project in the menu (Karel, 12-20: "u té stage jenom bylo vidět, že se vytváří").
   const { setup } = input;
   const setupWords = setup === null ? undefined : SETUP_WORDS[setup.kind];
   if (setup === null || setupWords === undefined) return undefined;

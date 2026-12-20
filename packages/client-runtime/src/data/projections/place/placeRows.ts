@@ -126,6 +126,8 @@ const PLACE_ROW_WORDS = {
   down: "Down",
   stopped: "Stopped",
   settingUp: "Setting up",
+  /** A Stage being made, as every surface says it (`STAGE_SETTING_UP`). */
+  beingCreated: "Being created",
   checking: "Checking what runs",
   notDeployed: "Not deployed yet",
   notReleased: "Not released yet",
@@ -269,7 +271,7 @@ function stateOf(
     case "releasing":
       return { state: word(PLACE_ROW_WORDS.deploying, "info", true) };
     case "creating":
-      return { state: word(PLACE_ROW_WORDS.settingUp, "info", true) };
+      return { state: word(PLACE_ROW_WORDS.beingCreated, "info", true) };
     case "unverified":
       return { state: word(PLACE_ROW_WORDS.checking, "neutral", true) };
     case "unknown": {

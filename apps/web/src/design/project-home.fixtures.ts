@@ -1111,7 +1111,7 @@ function fixtureStage(source: string, head: string): HqStage {
 }
 
 function almanac(
-  variant: "stage" | "stages" | "mate" | "mates" | "first" | "first-many",
+  variant: "stage" | "stages" | "stages-creating" | "mate" | "mates" | "first" | "first-many",
 ): EvidenceFixture<HomeProps> {
   const id = "almanac";
   const name = "Almanac";
@@ -1126,12 +1126,15 @@ function almanac(
   // Several Stages, each its own project, source and rule (the `stages` proposal): qa follows
   // main, demo the release branch.
   const stages: ReadonlyArray<readonly [string, string, string]> =
-    variant === "stages"
+    variant === "stages" || variant === "stages-creating"
       ? [
           ["almanac-qa", "QA", "main"],
           ["almanac-demo", "Demo", "release"],
+          ...(variant === "stages-creating" ? [["almanac-beta", "Beta", "main"] as const] : []),
         ]
       : [];
+  // A Stage HQ still brings up (`birth`), its project made and no service yet: being created.
+  const making = (projectId: string) => projectId === "almanac-beta";
   // The changes the first release carries: one, or as many as the line can hold and more.
   const waiting = (variant === "first-many" ? FIRST_MANY : FIRST_ONE).map((title, index) => ({
     change: 5 + index,
@@ -1176,12 +1179,14 @@ function almanac(
           ["api", "api-616b-8080.prg1.zerops.app"],
         ])
       : []),
-    ...stages.flatMap(([projectId, stageName]) =>
-      services(projectId, [
-        ["app", `app-${stageName.toLowerCase()}-3000.prg1.zerops.app`],
-        ["api", `api-${stageName.toLowerCase()}-8080.prg1.zerops.app`],
-      ]),
-    ),
+    ...stages
+      .filter(([projectId]) => !making(projectId))
+      .flatMap(([projectId, stageName]) =>
+        services(projectId, [
+          ["app", `app-${stageName.toLowerCase()}-3000.prg1.zerops.app`],
+          ["api", `api-${stageName.toLowerCase()}-8080.prg1.zerops.app`],
+        ]),
+      ),
   ];
   const listing = (projectId: string) =>
     projectFixtureBaseline(
@@ -1235,6 +1240,7 @@ function almanac(
               stage: fixtureStage(source, head),
               environmentId: `env-${projectId}`,
               deleteProjectOnRemoval: true,
+              ...(making(projectId) ? { birth: { ended: false } } : {}),
             })),
           ],
         }),
@@ -1407,6 +1413,9 @@ function almanac(
 
 /** The project page with two Stages, qa and demo (the `stages` proposal). */
 export const projectHomeStages = almanac("stages");
+
+/** Those two Stages and a third, Beta, HQ still brings up: its row says it is being created and how far. */
+export const projectHomeStagesCreating = almanac("stages-creating");
 
 export const projectHomeFixtures = {
   "names-stage": almanac("stage"),

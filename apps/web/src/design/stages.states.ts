@@ -4,6 +4,12 @@ export default {
   states: [
     { id: "project", label: "Project page with two Stages: QA and Demo" },
     {
+      id: "creating",
+      label: "A third Stage, Beta, being created: its row says so and how far, 2 of 4",
+    },
+    { id: "creating-places", label: "Settings, Places while Beta is being created" },
+    { id: "creating-page", label: "Beta's own page while it is being created" },
+    {
       id: "project-none",
       label: "Project page with no Stage yet: what a Stage is, Add a Stage, Options…",
     },

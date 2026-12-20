@@ -59,6 +59,7 @@ import type { MatePart } from "./mateParts.ts";
 import {
   firstDeploy,
   stageBeingMade,
+  type StageMade,
   stopImport,
   type FirstDeploy,
   type PlatformService,
@@ -214,7 +215,7 @@ export interface GroupFlowStop {
    * A Stage still being made, and how far (`stageBeingMade`): every surface says that one state
    * until it runs. `undefined` for one that runs, failed, or is no Stage.
    */
-  readonly beingMade?: { readonly step: string | undefined };
+  readonly beingMade?: StageMade;
 }
 
 export type GroupFlowProduction =
@@ -297,7 +298,7 @@ export const PRODUCTION_SETTING_UP = "Setting up production…";
 /** Production's line while a deploy runs on it. */
 export const PRODUCTION_DEPLOYING = "Deploying…";
 /** A stage's line while its creation is under way (`stopComing.ts`). */
-export { STAGE_SETTING_UP } from "./stopComing.ts";
+export { STAGE_SETTING_UP, stageMadeCount, stageMadeSaid } from "./stopComing.ts";
 
 function stopOf(input: GroupFlowStopInput): GroupFlowStop {
   const stop = stopRead(input);

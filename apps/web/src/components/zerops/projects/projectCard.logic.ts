@@ -14,6 +14,7 @@ import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   addressComing,
   STAGE_SETTING_UP,
+  stageMadeCount,
   flowStandingLine,
   flowWorkStep,
   mateStartQuestion,
@@ -307,7 +308,8 @@ function stagePlaceLine(
     return {
       ...base,
       dot: "releasing",
-      words: making.step === undefined ? [STAGE_SETTING_UP] : [STAGE_SETTING_UP, making.step],
+      // Its step of four: the row has no room for the step's words, which its page says.
+      words: [STAGE_SETTING_UP, stageMadeCount(making)].filter((word) => word !== undefined),
       trouble: false,
       nothingDeployed: true,
     };

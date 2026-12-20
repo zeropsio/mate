@@ -1492,7 +1492,8 @@ export function useOwnMateDelete(projectId: string):
   const actions = useMateActions();
   const { activeOrganization } = useZeropsSession();
   const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
-  if (candidate === undefined) return undefined;
+  // Every Zerops project is a candidate: only one HQ holds a Mate record for is a Mate.
+  if (candidate === undefined || mateRows[candidate.project.id]?.mate !== true) return undefined;
   const press = matePageOffers(actions.actionsFor(candidate).entries).delete;
   return {
     name: rowName(mateRows, candidate.project.id),

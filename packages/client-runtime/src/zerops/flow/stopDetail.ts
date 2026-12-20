@@ -13,6 +13,7 @@ import {
   firstDeployLine,
   firstDeployTone,
   stageBeingMade,
+  stageMadeSaid,
   STAGE_SETTING_UP,
   type FirstDeploy,
 } from "../stopComing.ts";
@@ -228,16 +229,23 @@ export function stopVerdict(input: {
   const quiet = { detail: undefined, verb: null } as const;
   // Still being made, from the press until it runs: one plain state, how far said by Running now.
   // Never what HQ's half-made Stage reads meanwhile ("It has no deploy key yet", "Deploying").
-  if (
-    tier === "stage" &&
-    stageBeingMade({
-      birth: input.birth,
-      firstDeploy: input.firstDeploy,
-      deploying: view.tone === "pending",
-      deployed: view.version !== undefined && view.tone !== "pending",
-    }) !== undefined
-  )
-    return { tone: "busy", text: STAGE_SETTING_UP, ...quiet, settingUp: true };
+  const made =
+    tier === "stage"
+      ? stageBeingMade({
+          birth: input.birth,
+          firstDeploy: input.firstDeploy,
+          deploying: view.tone === "pending",
+          deployed: view.version !== undefined && view.tone !== "pending",
+        })
+      : undefined;
+  if (made !== undefined)
+    return {
+      tone: "busy",
+      text: STAGE_SETTING_UP,
+      detail: stageMadeSaid(made),
+      verb: null,
+      settingUp: true,
+    };
   if (tier === "production" && input.releasing !== undefined)
     return { tone: "busy", text: releaseInFlightReason(input.releasing), ...quiet };
   if (view.tone === "pending") return { tone: "busy", text: view.word, ...quiet };

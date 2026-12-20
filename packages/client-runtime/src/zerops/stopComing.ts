@@ -382,7 +382,45 @@ export function firstDeployTone(first: FirstDeploy | undefined): "busy" | "faile
 }
 
 /** A stage's line while its creation, or its own import, is under way: its sheet's step's words. */
-export const STAGE_SETTING_UP = "Setting up Stage…";
+export const STAGE_SETTING_UP = "Being created";
+
+/** How many steps a Stage's creation says it has: its project, its services, main deployed, its address. */
+export const STAGE_MADE_STEPS = 4;
+
+/** Which of those steps each coming-up step is, counted from 0. */
+const MADE_STEP_AT: Record<ComingStep, number> = {
+  project: 0,
+  database: 1,
+  app: 1,
+  build: 2,
+  "awaiting-deploy": 2,
+  "deploy-on-its-way": 2,
+  "awaiting-key": 2,
+  address: 3,
+};
+
+/** A Stage being made, as HQ's evidence tells how far: its words and its step of four. */
+export interface StageMade {
+  readonly step: string | undefined;
+  /** Its step, from 0, of `STAGE_MADE_STEPS`; `undefined` until HQ says one. */
+  readonly at: number | undefined;
+}
+
+/** Its step of four, alone, where a row has no room for its words ("2 of 4"). */
+export function stageMadeCount(made: StageMade): string | undefined {
+  return made.at === undefined ? undefined : `${made.at + 1} of ${STAGE_MADE_STEPS}`;
+}
+
+/** How far a Stage being made has got, said the same on every surface: "2 of 4 · adding the app". */
+export function stageMadeSaid(made: StageMade): string | undefined {
+  if (made.at === undefined) return made.step;
+  const of = stageMadeCount(made);
+  return made.step === undefined ? of : `${of} · ${made.step}`;
+}
+
+function madeAt(step: Exclude<ComingStep, "awaiting-key">): StageMade {
+  return { step: STEP_WORDS[step], at: MADE_STEP_AT[step] };
+}
 
 /**
  * Whether a Stage is still being made, and how far it has got: HQ still bringing it up (its birth
@@ -400,15 +438,20 @@ export function stageBeingMade(stop: {
   readonly deploying: boolean;
   /** Something runs there. */
   readonly deployed: boolean;
-}): { readonly step: string | undefined } | undefined {
+}): StageMade | undefined {
   const first = stop.firstDeploy;
-  if (first?.kind === "setting-up") return { step: STEP_WORDS[first.step] };
-  if (!beingBorn(stop.birth)) return undefined;
+  if (first?.kind === "setting-up") return madeAt(first.step);
   // A failure says itself, on every surface: it is no step of being made.
   if (first?.kind === "failed" || first?.kind === "unresolved") return undefined;
-  if (stop.deploying) return { step: STEP_WORDS.build };
-  if (stop.deployed) return { step: STEP_WORDS.address };
-  return { step: first === undefined ? undefined : STEP_WORDS["deploy-on-its-way"] };
+  // Its first deploy, after HQ ended bringing it up, is still its making: never the running
+  // grammar ("building main") while nothing runs there yet (the after-walk of 12-20).
+  if (!beingBorn(stop.birth))
+    return !stop.deployed && (stop.deploying || first?.kind === "on-its-way")
+      ? madeAt("build")
+      : undefined;
+  if (stop.deploying) return madeAt("build");
+  if (stop.deployed) return madeAt("address");
+  return first === undefined ? { step: undefined, at: undefined } : madeAt("deploy-on-its-way");
 }
 
 /** A stage whose first deploy failed: its build, as Zerops or HQ ended it, or HQ refusing it. */

@@ -27,7 +27,11 @@ import { HarnessAccess } from "./accessFixtures";
 import states from "./stages.states";
 import { defineFlow, type EvidenceFixture } from "./mount";
 import type { ProjectHomeProps } from "./project-home.flow";
-import { projectHomeFixtures, projectHomeStages } from "./project-home.fixtures";
+import {
+  projectHomeFixtures,
+  projectHomeStages,
+  projectHomeStagesCreating,
+} from "./project-home.fixtures";
 import {
   ADD_STAGE_MODEL,
   ADD_STAGE_PROCESS,
@@ -185,7 +189,10 @@ type View =
   | "add-git"
   | "add-limit"
   | "settings"
-  | "places";
+  | "places"
+  | "creating"
+  | "creating-places"
+  | "creating-page";
 
 type StagesProps = ProjectHomeProps & { readonly view: View };
 
@@ -253,5 +260,11 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     removing: at("removing", projectHomeStages),
     "remove-refused": at("remove-refused", projectHomeStages),
     "remove-own-mate": at("remove-own-mate", projectHomeStages),
+    creating: at("creating", projectHomeStagesCreating),
+    "creating-places": at("creating-places", projectHomeStagesCreating, { tab: "places" }),
+    "creating-page": at("creating-page", projectHomeStagesCreating, {
+      tab: "places",
+      place: "almanac-beta",
+    }),
   },
 });
