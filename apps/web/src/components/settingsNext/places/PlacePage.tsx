@@ -221,7 +221,7 @@ export function PlacePageView({
   readonly read: "reading" | "known";
   /** A Stage's *How it builds* (`StageBuildSettings`): its source and rule. */
   readonly building?: ReactNode;
-  /** A Stage's *Remove this Stage* (`StageRemoval`), last on its page. */
+  /** A Stage's *Remove* row and its delete dialog (`StageRemoval`), last on its page. */
   readonly removal?: ReactNode;
   readonly row: PlaceRowRead | undefined;
   /** Its project on Zerops; none on a Git Stage or a place outside Mate. */

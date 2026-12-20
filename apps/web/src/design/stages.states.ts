@@ -27,10 +27,17 @@ export default {
       label: "An unverified organization at its project limit: the limit line, Add a Stage waits",
     },
     { id: "places", label: "Settings, Places: each Stage and Add a Stage" },
-    { id: "settings", label: "One Stage's place page: Demo, How it builds, Remove this Stage" },
-    { id: "remove", label: "Remove… pressed: what goes with Demo and what stays" },
-    { id: "remove-keeps", label: "Remove… on a Stage HQ adopted: its project stays in Zerops" },
-    { id: "removing", label: "Demo being removed" },
-    { id: "remove-refused", label: "Remove refused: a deploy to the Stage is under way" },
+    { id: "settings", label: "One Stage's place page: Demo, How it builds, Remove" },
+    { id: "remove", label: "The Remove row: what goes with Demo, Remove Demo…" },
+    {
+      id: "remove-open",
+      label: "Remove Demo… pressed: the delete dialog, what goes and stays, the name typed",
+    },
+    {
+      id: "remove-keeps",
+      label: "Remove… on a Stage HQ adopted: its project stays in Zerops, no name asked",
+    },
+    { id: "removing", label: "Demo being removed: the row says so" },
+    { id: "remove-refused", label: "Remove refused in the dialog: the Stage holds its own Mate" },
   ],
 } as const;

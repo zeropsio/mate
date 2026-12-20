@@ -1,6 +1,8 @@
 /**
- * Deleting a Mate: one paragraph that says what goes, one field that asks for its name, one
- * button that does it (`ZeropsDeleteMateDialog.logic.ts` holds the words and the rules).
+ * The app's one delete dialog, for a Mate and for a Stage: one paragraph that says what goes, one
+ * field that asks for its name where what goes cannot come back, one button that does it
+ * (`ZeropsDeleteMateDialog.logic.ts` holds the Mate's words and the rules, `stageRemovalSaid` the
+ * Stage's).
  *
  * The button stays shut until the name is typed as it is spelled, and Enter presses it only then.
  * While the platform answers, it says *Deleting…* and neither button takes a press; the two words
@@ -25,11 +27,13 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
-import { deleteMateConfirmed, type DeleteMateWords } from "./ZeropsDeleteMateDialog.logic";
+import { deleteMateConfirmed, type DeleteWords } from "./ZeropsDeleteMateDialog.logic";
 import { ZeropsConfirmName } from "./ZeropsConfirmName";
 
-export function ZeropsDeleteMateForm({
+export function ZeropsDeleteForm({
   name,
+  subject,
+  asksName = true,
   words,
   failed,
   pending,
@@ -37,9 +41,12 @@ export function ZeropsDeleteMateForm({
   onCancel,
   onConfirm,
 }: {
-  /** The Mate's name, as the field asks for it. */
+  /** Its name, as the field asks for it. */
   readonly name: string;
-  readonly words: DeleteMateWords;
+  readonly subject: "Mate" | "Stage";
+  /** The name is typed before the button deletes: what goes cannot come back. */
+  readonly asksName?: boolean;
+  readonly words: DeleteWords;
   /** The last deletion failed: the row's line and Zerops' answer, where it refused. */
   readonly failed?: { readonly line: string; readonly details: string | null } | undefined;
   /** The platform is answering the press. */
@@ -50,7 +57,7 @@ export function ZeropsDeleteMateForm({
   readonly onConfirm: () => void;
 }) {
   const [typed, setTyped] = useState("");
-  const confirmed = deleteMateConfirmed(typed, name);
+  const confirmed = !asksName || deleteMateConfirmed(typed, name);
 
   return (
     <form
@@ -78,14 +85,16 @@ export function ZeropsDeleteMateForm({
           />
         )}
         <div className="space-y-1.5">
-          <ZeropsConfirmName
-            autoFocus
-            name={name}
-            onTyped={setTyped}
-            pending={pending}
-            subject="Mate"
-            typed={typed}
-          />
+          {asksName ? (
+            <ZeropsConfirmName
+              autoFocus
+              name={name}
+              onTyped={setTyped}
+              pending={pending}
+              subject={subject}
+              typed={typed}
+            />
+          ) : null}
           {error === null ? null : <Failure cause={error} role="alert" size="line" />}
         </div>
       </DialogPanel>
@@ -120,18 +129,18 @@ export function ZeropsDeleteMateForm({
   );
 }
 
-export function ZeropsDeleteMateDialog({
+export function ZeropsDeleteDialog({
   open,
   onOpenChange,
   ...form
-}: Parameters<typeof ZeropsDeleteMateForm>[0] & {
+}: Parameters<typeof ZeropsDeleteForm>[0] & {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogPopup className="max-w-md">
-        <ZeropsDeleteMateForm {...form} />
+        <ZeropsDeleteForm {...form} />
       </DialogPopup>
     </Dialog>
   );

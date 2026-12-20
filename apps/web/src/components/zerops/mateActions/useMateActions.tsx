@@ -221,9 +221,9 @@ const ZeropsChangeFaceDialog = appLazy(() =>
     default: module.ZeropsChangeFaceDialog,
   })),
 );
-const ZeropsDeleteMateDialog = appLazy(() =>
-  import("../ZeropsDeleteMateDialog").then((module) => ({
-    default: module.ZeropsDeleteMateDialog,
+const ZeropsDeleteDialog = appLazy(() =>
+  import("../ZeropsDeleteDialog").then((module) => ({
+    default: module.ZeropsDeleteDialog,
   })),
 );
 const ZeropsMoveToGroupDialog = appLazy(() =>
@@ -1369,8 +1369,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         />
       ) : null}
       {dialog?.kind === "delete" ? (
-        <ZeropsDeleteMateDialog
+        <ZeropsDeleteDialog
           error={press.error}
+          subject="Mate"
           failed={failedDeletion}
           key={`delete:${dialog.candidate.key}`}
           name={rowName(mateRows, dialog.candidate.project.id)}
@@ -1399,8 +1400,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         />
       ) : null}
       {deletingBirth === null ? null : (
-        <ZeropsDeleteMateDialog
+        <ZeropsDeleteDialog
           error={press.error}
+          subject="Mate"
           key={`delete-birth:${deletingBirth.birthId}`}
           name={deletingBirth.name}
           onCancel={() => setDeletingBirth(null)}

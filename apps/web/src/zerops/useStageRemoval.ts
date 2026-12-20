@@ -34,11 +34,13 @@ const UNTOLD = Atom.make<AppEnvironmentsRead>({
 
 export interface StageRemovalFacts {
   readonly stage: Parameters<typeof stageRemovalSaid>[0];
-  /** HQ is removing it, from this page's start on. */
+  /** HQ is removing it, from this page's accepted start on until HQ shows that start failed. */
   readonly going: boolean;
   readonly sending: boolean;
-  /** Why HQ refused the start, or why the removal it ran failed. */
-  readonly trouble: string | undefined;
+  /** Why HQ refused the last press, said in the dialog under its press. */
+  readonly refused: string | undefined;
+  /** Why the removal HQ ran failed, said on the row. */
+  readonly failed: string | undefined;
   readonly remove: () => void;
 }
 
@@ -105,13 +107,13 @@ export function useStageRemoval(
   };
   return {
     stage: { name: input.name, project: project?.name, deleteProject },
-    going: ours && standing.kind === "going",
+    going: started !== undefined && failed === undefined,
     sending,
-    trouble:
-      refused ??
-      (failed === undefined
+    refused,
+    failed:
+      failed === undefined
         ? undefined
-        : `${stageSaid(input.name).title} was not removed · ${failed}`),
+        : `${stageSaid(input.name).title} was not removed · ${failed}`,
     remove,
   };
 }

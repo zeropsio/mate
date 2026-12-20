@@ -125,37 +125,45 @@ function StageSeatAt({ at }: { readonly at: "sending" | "setting-up" | "refused"
   );
 }
 
-/** *Remove this Stage* at each moment: confirming what goes, HQ removing it, or refused. */
-function StageRemovalAt({
-  at,
-}: {
-  readonly at: "remove" | "remove-keeps" | "removing" | "remove-refused";
-}) {
+/**
+ * A Stage's *Remove* row at each moment: the row, its delete dialog asking the name, the dialog on
+ * a Stage HQ adopted (no name: its project stays), HQ removing it, or HQ refusing a Stage that
+ * holds its own Mate.
+ */
+function StageRemovalAt({ at }: { readonly at: RemovalView }) {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
       <StageRemovalView
-        confirming={at !== "removing"}
+        asking={at !== "remove" && at !== "removing"}
+        failed={undefined}
         going={at === "removing"}
+        onAsk={noop}
         onCancel={noop}
-        onOpen={noop}
+        refused={at === "remove-refused" ? STAGE_HOLDS_ITS_MATE : undefined}
         remove={noop}
-        stage={{ name: "Demo", project: "Demo", deleteProject: at !== "remove-keeps" }}
+        stage={{ name: "Demo", project: "almanac-demo", deleteProject: at !== "remove-keeps" }}
         sending={false}
-        trouble={
-          at === "remove-refused"
-            ? "A deploy to this Stage is under way. Remove it once that ends."
-            : undefined
-        }
       />
     </div>
   );
 }
 
+/** HQ's `mate_inside` refusal, as the HQ client says it. */
+const STAGE_HOLDS_ITS_MATE =
+  "This Stage holds its own Mate, so it isn't removed on its own. Delete that Mate and the Stage goes with it.";
+
+type RemovalView = "remove" | "remove-open" | "remove-keeps" | "removing" | "remove-refused";
+const REMOVAL_VIEWS: ReadonlyArray<string> = [
+  "remove",
+  "remove-open",
+  "remove-keeps",
+  "removing",
+  "remove-refused",
+] satisfies ReadonlyArray<RemovalView>;
+const isRemoval = (view: View): view is RemovalView => REMOVAL_VIEWS.includes(view);
+
 type View =
-  | "remove"
-  | "remove-keeps"
-  | "removing"
-  | "remove-refused"
+  | RemovalView
   | "first-sending"
   | "first-setting-up"
   | "first-refused"
@@ -175,13 +183,7 @@ type StagesProps = ProjectHomeProps & { readonly view: View };
 
 /** The app as it runs: its menu at the left, the project page or a Stage's place page beside it. */
 function StagesInApp({ view, ...home }: StagesProps) {
-  if (
-    view === "remove" ||
-    view === "remove-keeps" ||
-    view === "removing" ||
-    view === "remove-refused"
-  )
-    return <StageRemovalAt at={view} />;
+  if (isRemoval(view)) return <StageRemovalAt at={view} />;
   if (view === "first-sending" || view === "first-setting-up" || view === "first-refused")
     return (
       <StageSeatAt
@@ -238,6 +240,7 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     settings: at("settings", projectHomeStages, { tab: "places", place: "almanac-demo" }),
     places: at("places", projectHomeStages, { tab: "places" }),
     remove: at("remove", projectHomeStages),
+    "remove-open": at("remove-open", projectHomeStages),
     "remove-keeps": at("remove-keeps", projectHomeStages),
     removing: at("removing", projectHomeStages),
     "remove-refused": at("remove-refused", projectHomeStages),

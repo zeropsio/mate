@@ -16,8 +16,8 @@ import { stageSaid } from "~/zerops/stage.logic";
 /** What a Mate on its way off Zerops says: its dialog's button, and its row's line. */
 export const MATE_DELETING_WORD = "Deleting…";
 
-/** What the Delete dialog says. */
-export interface DeleteMateWords {
+/** What the Delete dialog (`ZeropsDeleteDialog`) says. */
+export interface DeleteWords {
   /** "Delete Quinn?" */
   readonly title: string;
   /** The one paragraph: what goes, and that it does not come back. */
@@ -76,7 +76,7 @@ export function deleteMateWords(input: {
   readonly stays?: string | undefined;
   /** HQ's environment name of the Stage this Mate is the own Mate of; absent: it is none's. */
   readonly stage?: string | undefined;
-}): DeleteMateWords {
+}): DeleteWords {
   const { name, environment, owner, stays } = input;
   const whose = owner === undefined ? "" : `${name} is ${owner}'s Mate. `;
   // Its workspace is the Stage's Zerops project, so the Stage goes too (HQ drops it with the Mate).

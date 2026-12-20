@@ -27,7 +27,7 @@ import {
   deletionWaitingPerson,
   type DeletionProject,
 } from "~/components/zerops/deletion.logic";
-import { ZeropsDeleteMateDialog } from "~/components/zerops/ZeropsDeleteMateDialog";
+import { ZeropsDeleteDialog } from "~/components/zerops/ZeropsDeleteDialog";
 import { ZeropsDeletionPage } from "~/components/zerops/ZeropsDeletionPage";
 import {
   deleteMateServiceCount,
@@ -682,8 +682,9 @@ function Harness() {
         </main>
       )}
       {!PAGE && dialog && open ? (
-        <ZeropsDeleteMateDialog
+        <ZeropsDeleteDialog
           error={error}
+          subject="Mate"
           failed={failed}
           name="Quinn"
           onCancel={() => setOpen(false)}

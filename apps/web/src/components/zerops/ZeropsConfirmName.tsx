@@ -21,7 +21,7 @@ export function ZeropsConfirmName({
   autoFocus = false,
 }: {
   readonly name: string;
-  readonly subject: "project" | "Mate";
+  readonly subject: "project" | "Mate" | "Stage";
   readonly typed: string;
   readonly onTyped: (typed: string) => void;
   readonly pending: boolean;
@@ -38,7 +38,8 @@ export function ZeropsConfirmName({
         <Text chip className="whitespace-pre-wrap" variant="code">
           {name}
         </Text>{" "}
-        <CopyButton label={`the name ${name}`} value={name} /> to delete this {subject}.
+        <CopyButton label={`the name ${name}`} value={name} /> to{" "}
+        {subject === "Stage" ? "remove" : "delete"} this {subject}.
       </Text>
       <InputGroup>
         <InputGroupInput

@@ -168,17 +168,36 @@ it("CDS-STAGE-CARRIED: Set up the Stage yourself says the sheet's source and rul
   ).toBe("release · manually");
 });
 
-// witness: apps/web/src/zerops/stage.logic.ts | goes: stage.deleteProject → goes: !stage.deleteProject
-it("CDS-STAGE-REMOVAL: a Stage's removal says what goes with it: its project with its services and data only where HQ created it", () => {
+// witness: apps/web/src/zerops/stage.logic.ts |   const goes = stage.deleteProject → const goes = !stage.deleteProject
+it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog what goes with it, its project with its services and data only where HQ created it, and what stays; breaks: an adopted Stage's dialog says its project goes", () => {
   expect(stageRemovalSaid({ name: "Demo", project: "almanac-demo", deleteProject: true })).toEqual({
-    line: "Removes Demo from this project.",
-    goes: "Its Zerops project almanac-demo is deleted with its services and data.",
-    press: "Remove Demo",
+    line: "Its Zerops project, services and data go with it",
+    open: "Remove Demo…",
     going: "Removing Demo…",
+    name: "Demo",
+    asksName: true,
+    words: {
+      title: "Remove Demo?",
+      body: "Its Zerops project almanac-demo goes from Zerops with its services and data. This can't be undone. Production, main and every change stay as they are.",
+      submit: "Remove Demo",
+      pending: "Removing…",
+    },
   });
-  expect(stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: false }).goes).toBe(
-    "Its Zerops project stays in Zerops as it is; Mate stops deploying to it.",
+  expect(
+    stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: false }).words.body,
+  ).toBe(
+    "Its Zerops project stays in Zerops as it is; Mate stops deploying to it. Production, main and every change stay as they are.",
   );
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |     asksName: stage.deleteProject, →     asksName: true,
+it("CDS-STAGE-REMOVAL-TYPED: a Stage's delete dialog asks its name typed only where its project and data go, as a project's delete asks it; breaks: an adopted Stage, whose project stays, asks its name", () => {
+  expect(stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: true }).asksName).toBe(
+    true,
+  );
+  expect(
+    stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: false }).asksName,
+  ).toBe(false);
 });
 
 // witness: apps/web/src/zerops/stage.logic.ts | return { title, it: title === "Stage" ? "the Stage" : title }; → return { title: name, it: name };
@@ -186,8 +205,8 @@ it("CDS-STAGE-REMOVAL-NAME: a Stage's removal names it as its page does, never b
   expect(
     stageRemovalSaid({ name: "stage", project: undefined, deleteProject: true }),
   ).toMatchObject({
-    line: "Removes the Stage from this project.",
-    press: "Remove Stage",
+    open: "Remove Stage…",
+    name: "Stage",
     going: "Removing the Stage…",
   });
   expect(stageSaid("demo")).toEqual({ title: "Demo", it: "Demo" });

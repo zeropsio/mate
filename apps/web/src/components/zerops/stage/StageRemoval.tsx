@@ -1,14 +1,18 @@
 /**
- * *Remove this Stage* on a Stage's own page: one *Remove…*, then a confirmation that names what goes
- * (its Zerops project with its services and data, where HQ created it) and what stays (main, every
- * change, Production), and while HQ removes it, the line that says so.
+ * A Stage's removal on its own page, as a project's Delete stands on its page: one row that says
+ * what goes, its red *Remove …* that opens the app's delete dialog (`ZeropsDeleteDialog`) with
+ * what goes and what stays, the name typed where its project and data go, and HQ's refusal under
+ * the dialog's press; while HQ removes it, the row says so.
  */
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { List } from "~/components/ui/list";
+import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
+import { ZeropsDeleteDialog } from "~/components/zerops/ZeropsDeleteDialog";
 import { STAGE_REMOVAL_WORDS, stageRemovalSaid } from "~/zerops/stage.logic";
 import { useStageRemoval, type StageRemovalFacts } from "~/zerops/useStageRemoval";
 
@@ -20,77 +24,77 @@ export function StageRemoval({
   readonly projectId: string;
 }) {
   const removal = useStageRemoval(appId, projectId);
-  const [confirming, setConfirming] = useState(false);
+  const [asking, setAsking] = useState(false);
   if (removal === undefined) return null;
   return (
     <StageRemovalView
       {...removal}
-      confirming={confirming && !removal.going}
-      onCancel={() => {
-        setConfirming(false);
+      asking={asking}
+      onAsk={() => {
+        setAsking(true);
       }}
-      onOpen={() => {
-        setConfirming(true);
+      onCancel={() => {
+        setAsking(false);
       }}
     />
   );
 }
 
-/** The section over its facts: pure, so the design flow draws each moment. */
+/** The row and its dialog over their facts: pure, so the design flow draws each moment. */
 export function StageRemovalView({
   stage,
   going,
   sending,
-  trouble,
+  refused,
+  failed,
   remove,
-  confirming,
-  onOpen,
+  asking,
+  onAsk,
   onCancel,
 }: StageRemovalFacts & {
-  readonly confirming: boolean;
-  readonly onOpen: () => void;
+  /** The person opened the dialog; it shuts once HQ took the removal. */
+  readonly asking: boolean;
+  readonly onAsk: () => void;
   readonly onCancel: () => void;
 }) {
   const said = stageRemovalSaid(stage);
   return (
-    <Section data-stage-removal="" title={STAGE_REMOVAL_WORDS.title}>
-      <Card>
-        <div className="grid min-w-0 gap-3 px-4 py-3 max-sm:px-3" aria-busy={sending || going}>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <Text className="min-w-0 flex-1" render={<p />} variant="description">
-              {going ? said.going : said.line}
-            </Text>
-            {going || confirming ? null : (
-              <Button onClick={onOpen} size="sm" variant="secondary">
-                {STAGE_REMOVAL_WORDS.open}
+    <Section data-stage-removal="" title={STAGE_REMOVAL_WORDS.section}>
+      <Card size="rows">
+        <List>
+          <Row
+            control={
+              <Button disabled={going} onClick={onAsk} size="sm" variant="destructive-ghost">
+                {said.open}
               </Button>
-            )}
-          </div>
-          {confirming ? (
-            <div className="grid min-w-0 gap-2" role="group" aria-label={said.press}>
-              <Text render={<p />} variant="description">
-                {said.goes}
-              </Text>
-              <Text render={<p />} variant="description">
-                {STAGE_REMOVAL_WORDS.stays}
-              </Text>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button disabled={sending} onClick={remove} size="sm" variant="destructive">
-                  {sending ? STAGE_REMOVAL_WORDS.sending : said.press}
-                </Button>
-                <Button disabled={sending} onClick={onCancel} size="sm" variant="ghost">
-                  {STAGE_REMOVAL_WORDS.cancel}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-          {trouble === undefined ? null : (
-            <Text render={<p />} role="alert" variant="error">
-              {trouble}
-            </Text>
-          )}
-        </div>
+            }
+            controlStays
+            line={going ? said.going : said.line}
+            lineWraps
+            size="sm"
+            title={STAGE_REMOVAL_WORDS.row}
+          />
+        </List>
       </Card>
+      {failed === undefined ? null : (
+        <Text render={<p />} role="alert" variant="error">
+          {failed}
+        </Text>
+      )}
+      <ZeropsDeleteDialog
+        asksName={said.asksName}
+        error={refused ?? null}
+        name={said.name}
+        onCancel={onCancel}
+        onConfirm={remove}
+        onOpenChange={(open) => {
+          if (!open) onCancel();
+        }}
+        open={asking && !going}
+        pending={sending}
+        subject="Stage"
+        words={said.words}
+      />
     </Section>
   );
 }

@@ -210,19 +210,17 @@ export function stageSaid(name: string): { readonly title: string; readonly it: 
   return { title, it: title === "Stage" ? "the Stage" : title };
 }
 
-/** A Stage's removal as its own page says it: the section, its press, and the confirmation's stays. */
+/** A Stage's removal on its own page: its section and row, as the project's Delete row stands. */
 export const STAGE_REMOVAL_WORDS = {
-  title: "Remove this Stage",
-  open: "Remove…",
-  sending: "Removing…",
-  cancel: "Cancel",
-  stays: "main, every change and Production stay as they are.",
+  section: "Stage",
+  row: "Remove",
 } as const;
 
 /**
- * What removing one Stage does, in its confirmation's words: what goes with it (its Zerops project
- * with its services and data where HQ created that project, else only Mate's hold on it), its
- * press, and its row while HQ removes it.
+ * What removing one Stage does, in its row's and its delete dialog's words (`ZeropsDeleteDialog`):
+ * what goes with it (its Zerops project with its services and data where HQ created that project,
+ * else only Mate's hold on it), what stays, and its row while HQ removes it. The name is typed only
+ * where its project and data go, as a project's delete asks it.
  */
 export function stageRemovalSaid(stage: {
   readonly name: string;
@@ -230,21 +228,42 @@ export function stageRemovalSaid(stage: {
   readonly project: string | undefined;
   readonly deleteProject: boolean;
 }): {
+  /** The row's line: what goes with it. */
   readonly line: string;
-  readonly goes: string;
-  readonly press: string;
+  /** The row's press, which opens the dialog. */
+  readonly open: string;
+  /** The row's line while HQ removes it. */
   readonly going: string;
+  /** The name the dialog asks typed. */
+  readonly name: string;
+  readonly asksName: boolean;
+  readonly words: {
+    readonly title: string;
+    readonly body: string;
+    readonly submit: string;
+    readonly pending: string;
+  };
 } {
   const project =
     stage.project === undefined ? "Its Zerops project" : `Its Zerops project ${stage.project}`;
   const { title, it } = stageSaid(stage.name);
+  const goes = stage.deleteProject
+    ? `${project} goes from Zerops with its services and data. This can't be undone.`
+    : `${project} stays in Zerops as it is; Mate stops deploying to it.`;
   return {
-    line: `Removes ${it} from this project.`,
-    goes: stage.deleteProject
-      ? `${project} is deleted with its services and data.`
-      : `${project} stays in Zerops as it is; Mate stops deploying to it.`,
-    press: `Remove ${title}`,
+    line: stage.deleteProject
+      ? "Its Zerops project, services and data go with it"
+      : "Its Zerops project stays in Zerops",
+    open: `Remove ${title}…`,
     going: `Removing ${it}…`,
+    name: title,
+    asksName: stage.deleteProject,
+    words: {
+      title: `Remove ${title}?`,
+      body: `${goes} Production, main and every change stay as they are.`,
+      submit: `Remove ${title}`,
+      pending: "Removing…",
+    },
   };
 }
 
