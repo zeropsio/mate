@@ -54,6 +54,14 @@ it("ARR-PLACE-UNDER-WAY-3: A Stage whose birth ended before its first deploy sta
   expect(setupHolds({ firstDeploy: { kind: "failed" } }, going)).toBeUndefined();
 });
 
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | return read?.stageSetupGoing === true ? { at: 0 } : undefined; → return undefined;
+it("ARR-PLACE-UNDER-WAY-8: A Stage whose row came before HQ's word of its birth stays Being created at its first step while HQ's Stage set-up goes, and only then; breaks: the row flips Being created, Checking what runs here, Being created in the first seconds after the press", () => {
+  const going = { stageSetupGoing: true as const };
+  expect(setupHolds({ birth: undefined, state: "checking" }, going)).toEqual({ at: 0 });
+  expect(setupHolds({ birth: undefined, state: "checking" }, {})).toBeUndefined();
+  expect(setupHolds({ birth: { ended: true }, state: "checking" }, going)).toBeUndefined();
+});
+
 // witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | addressVersion: undefined, → addressVersion: line.addressVersion,
 it("ARR-PLACE-UNDER-WAY-4: A Production being removed says Being removed and its clock alone, without its version, moment or address; breaks: its page head reads Being removed v0.1.1 · 11:08 AM 0:01 and its address", () => {
   const live = {

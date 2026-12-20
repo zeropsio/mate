@@ -60,7 +60,9 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
   useEffect(() => {
     if (sheet.pressed === "taken") close();
   }, [sheet.pressed, close]);
-  const sending = sheet.pressed === "sending";
+  // Taken, it closes as it was: the confirm with its press under way, never the run's steps for
+  // the moment the dialog takes to go (the frames of 12-20 caught them between).
+  const sending = sheet.pressed === "sending" || sheet.pressed === "taken";
   const stoppedMay = view.at === "failed" && view.press?.act === "put-live";
   // Before anything runs, or again after a stop: the confirm. A run's steps open from its row.
   const confirm = face.kind === "sheet" && (sending || view.at === "ready" || stoppedMay);
@@ -233,7 +235,8 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
   const offered = sheet.press?.act === "add" || sheet.press?.act === "ask-to-fix";
   // Before anything runs, or again after a stop: the confirm. A run's steps open from its row.
   const confirm =
-    face === "sheet" && (sending || (offered && (process.setup.state === "next" || stopped)));
+    face === "sheet" &&
+    (sending || onRow || (offered && (process.setup.state === "next" || stopped)));
   const onPress = () => {
     switch (sheet.press?.act) {
       case "ask-to-fix":
@@ -323,7 +326,7 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
                 />
               }
               project={project}
-              sending={sending}
+              sending={sending || onRow}
             />
           )}
         </ProjectLimit>

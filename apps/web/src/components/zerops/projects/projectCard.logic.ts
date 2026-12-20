@@ -319,10 +319,18 @@ export function stageMakingLine(
  * Not deployed yet, Stage awaits a deploy key -> Being created 3 of 4).
  */
 export function setupHolds(
-  stop: { readonly firstDeploy?: { readonly kind: string } | undefined },
+  stop: {
+    readonly firstDeploy?: { readonly kind: string } | undefined;
+    readonly birth?: { readonly ended: boolean } | null | undefined;
+    readonly state?: string;
+  },
   read: { readonly stageSetupGoing?: true } | undefined,
 ): { readonly at: number } | undefined {
   const first = stop.firstDeploy?.kind;
+  // Its row came before HQ's word of its birth: still its first step, never "Checking what runs
+  // here…" between two Being created (frames of 12-20, Karel 14:07: the row from the press on).
+  if (first === undefined && stop.birth == null && stop.state === "checking")
+    return read?.stageSetupGoing === true ? { at: 0 } : undefined;
   if (first !== "held" && first !== "awaited" && first !== "on-its-way") return undefined;
   return read?.stageSetupGoing === true ? { at: 2 } : undefined;
 }
