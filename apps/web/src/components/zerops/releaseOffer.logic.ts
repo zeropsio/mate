@@ -19,15 +19,21 @@ export function releaseInFlightOf(
   return sources.find((tag): tag is string => tag != null);
 }
 
+/**
+ * `puttingLive`: the application's first Put it live runs (HQ's `put_live` operation going), so
+ * its first release is on its way before HQ tags it: a Release then would be a second one.
+ */
 export function offerWhileInFlight(
   release: OfferSays,
   inFlight: string | undefined,
+  puttingLive = false,
 ): {
   readonly offered: boolean;
   readonly reason: string | undefined;
   readonly note: string | undefined;
 } {
-  if (inFlight !== undefined) return { offered: false, reason: undefined, note: undefined };
+  if (inFlight !== undefined || puttingLive)
+    return { offered: false, reason: undefined, note: undefined };
   return {
     offered: release.offered,
     reason: release.refused ? (release.says ?? undefined) : undefined,

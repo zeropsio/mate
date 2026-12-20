@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
 import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
+import { usePutLiveStanding } from "~/zerops/putLive";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
 import { offerWhileInFlight, releaseInFlightOf } from "./releaseOffer.logic";
@@ -39,9 +40,14 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   // On its way as the Merged gate reads it (`mergedGateOf`): the offer's, else the Work answer's,
   // so no surface offers a second release, or says what one would take, while one runs.
   const inFlight = releaseInFlightOf(release.inFlight, standing?.inFlight, workRelease?.inFlight);
+  // A first Put it live that runs is its release on its way, as the app bar's Release says it.
+  const puttingLive = usePutLiveStanding(groupId).kind === "going";
   return {
-    ...offerWhileInFlight(release, inFlight),
-    releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
+    ...offerWhileInFlight(release, inFlight, puttingLive),
+    releasing:
+      inFlight !== undefined ||
+      puttingLive ||
+      pending.has(flowVerbKey({ kind: "release", groupId })),
     failed: release.failed ?? undefined,
     tag: release.suggestion ?? undefined,
     carries: release.known ? release.count : undefined,
