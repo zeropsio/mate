@@ -2,12 +2,12 @@
  * The Mate's work in this conversation that no Draft holds yet (`draftlessWorkCards`), under the
  * latest turn. While the Mate's turn runs, the change card (`ChangeCard`) per work line HQ reports,
  * In progress and known by what exists before a Draft (`draftlessName`): under a taken task's
- * heading the task's title, else the latest request as the person's own words. Its head opens its
- * side panel, the card expanded: a Board task's own sheet where HQ names the task, else the sheet
- * of the conversation's work (`DraftlessWorkSheet`), which this row hands what it draws. Once the
- * Mate stops, one quiet line says what its copy holds, with Open a Draft sending the Mate that
- * request (d_36d94324), and an open sheet says the same. Dropping the work is asked of the Mate in
- * words.
+ * heading the task's title, else the latest request as the person's own words and its pictures
+ * (`QuotedRequest`). Its head opens its side panel, the card expanded: a Board task's own sheet
+ * where HQ names the task, else the sheet of the conversation's work (`DraftlessWorkSheet`), which
+ * this row hands what it draws. Once the Mate stops, one quiet line says what its copy holds, with
+ * Open a Draft sending the Mate that request (d_36d94324), and an open sheet says the same.
+ * Dropping the work is asked of the Mate in words.
  */
 import { useNowMs } from "~/zerops/useNowMs";
 import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -28,6 +28,7 @@ import { useAskMate } from "../../zerops/useAskMate";
 import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { ChangeCard } from "../zerops/process/ChangeCard";
+import type { QuotedRequestPictures } from "../zerops/process/QuotedRequest";
 import { NoticeLine } from "./ConversationRows";
 import { openCodeChanges, useDraftlessPanelFeed, type DraftlessPanelRead } from "./draftlessPanel";
 import { draftlessSheetTarget } from "./draftlessSheet.logic";
@@ -41,7 +42,7 @@ export function DraftlessWorkRow({
 }: {
   readonly row: Extract<MessagesTimelineRow, { kind: "draftless-work" }>;
 }) {
-  const { row, projectId, groupId } = useRunMate();
+  const { row, environmentId, projectId, groupId } = useRunMate();
   const threadId = row?.threadRef?.threadId;
   const lines = useChatDraftlessWork(projectId, threadId);
   const session = useZeropsSessionOptional();
@@ -52,8 +53,16 @@ export function DraftlessWorkRow({
   // A taken task's work is called by the task, never by the first line of its brief.
   const ofTask = draftless.ofTask;
   const name = useMemo(
-    () => draftlessName(draftless.request, ofTask?.title),
+    () => draftlessName(draftless.request.words, ofTask?.title, draftless.request.pictures),
     [ofTask?.title, draftless.request],
+  );
+  // Its pictures, read from its Mate's own store.
+  const pictures = useMemo(
+    (): QuotedRequestPictures | undefined =>
+      name.pictures === undefined || environmentId === null
+        ? undefined
+        : { ...name.pictures, environmentId },
+    [environmentId, name.pictures],
   );
   const title = name.words;
   const timestampFormat = row?.timestampFormat ?? "locale";
@@ -127,6 +136,7 @@ export function DraftlessWorkRow({
             target.key,
             {
               name,
+              pictures,
               mate,
               process: made ?? null,
               reader,
@@ -141,7 +151,19 @@ export function DraftlessWorkRow({
           ],
         ];
       }),
-    [conversation, groupId, lines, mate, name, openDraft, projectId, reader, targets, work],
+    [
+      conversation,
+      groupId,
+      lines,
+      mate,
+      name,
+      openDraft,
+      pictures,
+      projectId,
+      reader,
+      targets,
+      work,
+    ],
   );
   useDraftlessPanelFeed(reads);
   if (work === null) return null;
@@ -163,6 +185,7 @@ export function DraftlessWorkRow({
           <DraftlessCard
             key={`${line.repo}:${line.host}:${line.branch}`}
             knownBy={name.kind}
+            pictures={pictures}
             process={card.process}
             reader={reader}
             repo={line.repo}
@@ -218,6 +241,7 @@ function DraftlessCard({
   repo,
   title,
   knownBy,
+  pictures,
   target,
 }: {
   readonly process: WorkProcess;
@@ -225,6 +249,7 @@ function DraftlessCard({
   readonly repo: string;
   readonly title: string;
   readonly knownBy: DraftlessName["kind"];
+  readonly pictures: QuotedRequestPictures | undefined;
   readonly target: ReviewTarget;
 }) {
   const [minimised, setMinimised] = useState(false);
@@ -236,6 +261,7 @@ function DraftlessCard({
       facts={facts}
       knownBy={knownBy}
       minimised={minimised}
+      pictures={pictures}
       number={undefined}
       onMinimised={setMinimised}
       onOpen={() => openReview(target)}

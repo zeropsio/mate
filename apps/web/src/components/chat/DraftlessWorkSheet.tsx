@@ -1,10 +1,11 @@
 /**
  * The side panel of work no Draft holds yet: its card in the chat in its expanded mode
  * (`WorkCardSheet`), the anatomy a Draft's sheet has. Its head is the card's at the sheet's scale
- * (the seat's mark where `#N` will stand, what the work is known by, ×), the card's path under it,
- * and its line grown into its steps: its Mate's Work under way, then Open a Draft, which is what
- * comes next. Its folds are what exists so far: Request, the person's words whole where the head
- * cuts them, and Files, what the Mate's copy holds with the way to its lines (`CopyFilesFold`).
+ * (the seat's mark where `#N` will stand, what the work is known by with a request's pictures, ×),
+ * the card's path under it, and its line grown into its steps: its Mate's Work under way, then
+ * Open a Draft, which is what comes next. Its folds are what exists so far: Request, the person's
+ * words whole where the head cuts them, and Files, what the Mate's copy holds with the way to its
+ * lines (`CopyFilesFold`).
  * Once its Mate stopped with no Draft it says so where its steps stood, over Open a Draft, the ask
  * the conversation's own line sends.
  *
@@ -22,6 +23,7 @@ import { Loading } from "../ui/loading";
 import { Text } from "../ui/text";
 import { ChangeCardExpanded, HeadSeat, WorkPath } from "../zerops/process/ChangeCard";
 import { ProcessLine } from "../zerops/process/ProcessLine";
+import { QuotedRequest } from "../zerops/process/QuotedRequest";
 import { CopyFilesFold } from "../zerops/review/CopyFilesFold";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
 import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurface";
@@ -37,7 +39,7 @@ export function DraftlessWorkSheet({
   readonly read: DraftlessPanelRead;
   readonly onClose: () => void;
 }) {
-  const { name, mate, process, reader, app, held } = read;
+  const { name, pictures, mate, process, reader, app, held } = read;
   const requestFold = useReviewFold(true);
   const filesFold = useReviewFold(true);
   const facts = useMemo(
@@ -84,10 +86,13 @@ export function DraftlessWorkSheet({
       number={<HeadSeat knownBy={name.kind} number={undefined} size="sheet" />}
       onClose={onClose}
       title={name.words}
-      // The person's own words are no title: they stand muted, at the line's weight.
+      // The person's own words are no title: they stand muted, at the line's weight, its pictures
+      // after them.
       titleWords={
         name.kind === "request" ? (
-          <span className="font-normal text-muted-foreground">{name.words}</span>
+          <span className="font-normal text-muted-foreground">
+            <QuotedRequest pictures={pictures} size="sheet" words={name.words} />
+          </span>
         ) : undefined
       }
     >

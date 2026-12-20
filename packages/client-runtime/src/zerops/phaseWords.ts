@@ -235,8 +235,12 @@ export const WORK_CARD_WORDS = {
   change: (draft: number) => `Change #${String(draft)}`,
   /** The card's ··· menu. */
   menu: "More",
-  /** What "Open a Draft" sends the Mate of work no Draft holds yet. */
-  openDraftAsk: (title: string) => `Open a Draft of “${title}”.`,
+  /**
+   * What "Open a Draft" sends the Mate of work no Draft holds yet, by the words it is known by; a
+   * request of pictures alone has none to quote.
+   */
+  openDraftAsk: (title: string) =>
+    title === "" ? "Open a Draft of this work." : `Open a Draft of “${title}”.`,
   /** The quiet line of work the Mate stopped on with no Draft: what its copy holds, then where. */
   leftHeld: (files: number, commits: number) =>
     listWords(

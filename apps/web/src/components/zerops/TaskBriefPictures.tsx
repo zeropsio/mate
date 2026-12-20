@@ -8,7 +8,8 @@
  *
  * Read from HQ as the person where the brief names them (`HqBriefPictures`), or from the Mate's
  * own store where its conversation carries them (`AttachedPictures`), as a picture ask's card
- * shows the pictures the person sent it.
+ * shows the pictures the person sent it; a request quoted before its work has a name reads its
+ * pictures from that store the same way (`AttachedThumbnails`, `QuotedRequest`).
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { TaskPicture } from "@t3tools/shared/taskPictures";
@@ -28,7 +29,7 @@ import { PictureFrame } from "../ui/picture-frame";
 import { StepNumber } from "../ui/step-number";
 
 /** Where a thumbnail stands: read, still read, or not to be read. */
-type Thumbnail =
+export type Thumbnail =
   | { readonly kind: "reading" }
   | { readonly kind: "read"; readonly src: string }
   | { readonly kind: "failed" };
@@ -181,6 +182,46 @@ export function HqBriefPictures({
 }
 
 /**
+ * Each of a Mate's conversation's pictures as its own store reads it, by its id, for `children` to
+ * draw: read, still read, or not to be read. One this page still sends stands at its own preview.
+ */
+export function AttachedThumbnails({
+  environmentId,
+  images,
+  children,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly images: ReadonlyArray<ChatImageAttachment>;
+  readonly children: (thumbnails: ReadonlyMap<string, Thumbnail>) => ReactNode;
+}) {
+  const resources = useMemo(() => selectMessageImageResources(images), [images]);
+  const states = useAssetUrlStates(environmentId, resources);
+  const thumbnails = useMemo(
+    () =>
+      new Map(
+        images.map((image): readonly [string, Thumbnail] => {
+          const at = resources.findIndex((resource) => resource.attachmentId === image.id);
+          const state = at < 0 ? undefined : states[at];
+          return [
+            image.id,
+            state?._tag === "Success"
+              ? { kind: "read", src: state.url }
+              : state?._tag === "Failure"
+                ? { kind: "failed" }
+                : state === undefined && image.previewUrl !== undefined
+                  ? { kind: "read", src: image.previewUrl }
+                  : { kind: "reading" },
+          ];
+        }),
+      ),
+    [images, resources, states],
+  );
+  return children(thumbnails);
+}
+
+type AttachedProps = Parameters<typeof AttachedThumbnails>[0];
+
+/**
  * Pictures a Mate's conversation carries, standing together (in a brief, or on the picture ask
  * they answered), from the Mate's own store: picture n is the list's n-th.
  */
@@ -190,8 +231,8 @@ export function AttachedPictures({
   pictures,
   numbered,
 }: {
-  readonly environmentId: EnvironmentId;
-  readonly images: ReadonlyArray<ChatImageAttachment>;
+  readonly environmentId: AttachedProps["environmentId"];
+  readonly images: AttachedProps["images"];
   readonly pictures: ReadonlyArray<{ readonly n: number }>;
   readonly numbered: boolean;
 }) {
@@ -202,34 +243,24 @@ export function AttachedPictures({
       ),
     [images, pictures],
   );
-  const resources = useMemo(
-    () => selectMessageImageResources(shown.map(({ image }) => image)),
-    [shown],
-  );
-  const states = useAssetUrlStates(environmentId, resources);
+  const shownImages = useMemo(() => shown.map(({ image }) => image), [shown]);
   return (
-    <Strip>
-      {(open) =>
-        shown.map(({ n, image }) => {
-          const at = resources.findIndex((resource) => resource.attachmentId === image.id);
-          const state = at < 0 ? undefined : states[at];
-          return (
-            <BriefThumbnail
-              key={image.id}
-              n={n}
-              numbered={numbered}
-              onOpen={open}
-              thumbnail={
-                state?._tag === "Success"
-                  ? { kind: "read", src: state.url }
-                  : state?._tag === "Failure"
-                    ? { kind: "failed" }
-                    : { kind: "reading" }
-              }
-            />
-          );
-        })
-      }
-    </Strip>
+    <AttachedThumbnails environmentId={environmentId} images={shownImages}>
+      {(thumbnails) => (
+        <Strip>
+          {(open) =>
+            shown.map(({ n, image }) => (
+              <BriefThumbnail
+                key={image.id}
+                n={n}
+                numbered={numbered}
+                onOpen={open}
+                thumbnail={thumbnails.get(image.id) ?? { kind: "reading" }}
+              />
+            ))
+          }
+        </Strip>
+      )}
+    </AttachedThumbnails>
   );
 }

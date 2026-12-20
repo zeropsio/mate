@@ -9,6 +9,7 @@ import type {
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { CHANGE_REFUSED_KIND, HISTORY_CUT_KIND } from "@t3tools/client-runtime/data";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { quotedRequest } from "@t3tools/shared/composerPictures";
 import { changeRoutePath } from "@t3tools/shared/hqChanges";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import {
@@ -121,6 +122,7 @@ import {
 import type { LiveJobs } from "~/zerops/runSteps/liveJobs";
 import { engineCardEffort, heldLines, withPagedEffort } from "./engineCardPaging.logic";
 import type { EngineStart, LiveCall, TurnHeaderActivity } from "./liveCalls.logic";
+import type { AttachedThumbnails } from "../zerops/TaskBriefPictures";
 import {
   chatItemHasLine,
   failureStanding,
@@ -894,8 +896,16 @@ type MessagesTimelineRowBody =
       kind: "draftless-work";
       id: string;
       createdAt: string;
-      /** The request that began the work, whole: what it is known by until it has a name. */
-      request: string;
+      /**
+       * The request that began the work, whole, as its work is quoted until it has a name
+       * (`quotedRequest`): the person's words, no picture's label among them, and its pictures.
+       */
+      request: {
+        readonly words: string;
+        readonly pictures: ReadonlyArray<
+          Parameters<typeof AttachedThumbnails>[0]["images"][number] | null
+        >;
+      };
       /**
        * The task whose chapter it stands in (`rowChapters`): the work is that task's, named by
        * its title, and where HQ names the task (`taskId`) its card opens that task's sheet.
@@ -3995,7 +4005,7 @@ export function deriveMessagesTimelineRows(input: {
       const lead = structure.turns
         .slice(0, at + 1)
         .findLast((candidate) => candidate.stretches[0]?.lead != null)?.stretches[0]?.lead;
-      const request = lead?.message.text ?? "";
+      const request = quotedRequest(lead?.message.text ?? "", lead?.message.attachments ?? []);
       rows.push({
         kind: "draftless-work",
         id: `draftless-work:${turn.key}`,

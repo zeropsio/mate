@@ -18,11 +18,14 @@ import { create } from "zustand";
 import { useDiffPanelStore } from "../../diffPanelStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
+import type { QuotedRequestPictures } from "../zerops/process/QuotedRequest";
 import type { CopyHeld } from "../zerops/review/CopyFilesFold";
 
 /** What the conversation hands the side panel of one copy's work with no Draft yet. */
 export interface DraftlessPanelRead {
-  readonly name: DraftlessName;
+  readonly name: DraftlessName<unknown>;
+  /** A request's pictures, read from its Mate's own store, as its head quotes them. */
+  readonly pictures?: QuotedRequestPictures | undefined;
   readonly mate: ProcessMate;
   /** Its card's moment while its Mate makes it; `null` once the Mate stopped with no Draft. */
   readonly process: WorkProcess | null;

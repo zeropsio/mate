@@ -15,9 +15,9 @@
  *
  * Before a Draft numbers it, the number's seat wears what the work is known by instead
  * (`knownBy`): the Board's mark for a task taken from the Board, else a quote, and work known only
- * by the person's request draws those words as theirs, muted, never as a title. The seat keeps the
- * number's footprint, so when the Draft opens the number and its title fade in where they stand
- * and nothing beside them moves.
+ * by the person's request draws those words as theirs, muted, never as a title, and its pictures
+ * after them (`QuotedRequest`). The seat keeps the number's footprint, so when the Draft opens the
+ * number and its title fade in where they stand and nothing beside them moves.
  *
  * A task a crew takes is this same card (`crew`, `crewOnCard`), from the crew proposed for it to
  * Live: no stop lit while nobody has it, the crew under the path where solo work shows its Mate
@@ -110,6 +110,7 @@ import {
   crewHasWords,
 } from "../../ask/CrewWorker";
 import { MateFace, PersonAvatar } from "../primitives";
+import { QuotedRequest, type QuotedRequestPictures } from "./QuotedRequest";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
 const LONG_PRESS_MS = 450;
@@ -128,6 +129,8 @@ export interface ChangeCardProps {
    * draws as theirs. Absent, a name its conversation gave it (a crew's task).
    */
   readonly knownBy?: DraftlessName["kind"] | undefined;
+  /** Known by the person's request: its pictures, quoted after its words (`draftlessName`). */
+  readonly pictures?: QuotedRequestPictures | undefined;
   readonly minimised: boolean;
   readonly onMinimised: (minimised: boolean) => void;
   /** Opens the change's detail. */
@@ -367,15 +370,20 @@ export function HeadSeat({
 
 /**
  * What the head calls the work: its title; known only by the person's request, those words as
- * theirs, muted and no heavier than the line, so they never pose as its name.
+ * theirs, muted and no heavier than the line, so they never pose as its name, and its pictures
+ * after them (`QuotedRequest`).
  */
 function HeadTitle({
   title,
   knownBy,
+  pictures,
+  size,
   arrival,
 }: {
   readonly title: string;
   readonly knownBy: DraftlessName["kind"] | undefined;
+  readonly pictures: QuotedRequestPictures | undefined;
+  readonly size: "row" | "card";
   readonly arrival?: HeadArrival | undefined;
 }) {
   const arriving = arrival?.arriving === true;
@@ -388,7 +396,11 @@ function HeadTitle({
       // Arriving, it is drawn anew: only a new element fades in.
       key={arriving ? "arriving" : "stands"}
     >
-      {title}
+      {knownBy === "request" ? (
+        <QuotedRequest pictures={pictures} size={size} words={title} />
+      ) : (
+        title
+      )}
     </span>
   );
 }
@@ -511,6 +523,7 @@ function MinimisedCard({
   number,
   title,
   knownBy,
+  pictures,
   arrival,
   onMinimised,
   onOpen,
@@ -560,7 +573,13 @@ function MinimisedCard({
           onOpen={onOpen}
         >
           <Text className="min-w-0 flex-1" truncate variant="heading">
-            <HeadTitle arrival={arrival} knownBy={knownBy} title={title} />
+            <HeadTitle
+              arrival={arrival}
+              knownBy={knownBy}
+              pictures={pictures}
+              size="row"
+              title={title}
+            />
           </Text>
         </HeadPress>
         {leads ? (
@@ -878,6 +897,7 @@ function OpenCard({
   number,
   title,
   knownBy,
+  pictures,
   arrival,
   onMinimised,
   onOpen,
@@ -962,7 +982,13 @@ function OpenCard({
                 onOpen={onOpen}
               >
                 <span className="line-clamp-2 min-w-0">
-                  <HeadTitle arrival={arrival} knownBy={knownBy} title={title} />
+                  <HeadTitle
+                    arrival={arrival}
+                    knownBy={knownBy}
+                    pictures={pictures}
+                    size="card"
+                    title={title}
+                  />
                   {/* A builder's own piece names its builder; a crew stands on its own line. */}
                   {model.builderName === undefined ? null : (
                     <>
