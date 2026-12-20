@@ -309,7 +309,7 @@ export function originAskQuestion(url: string, ref?: string): string {
 
 /**
  * The thread's origin asks as one string — a line each: its request, run card, time, the address
- * it names and until when it stood open — so a change elsewhere in the thread draws nothing new in
+ * and branch it names and until when it stood open — so a change elsewhere in the thread draws nothing new in
  * the timeline.
  */
 export function originAskPlacesKey(
@@ -327,7 +327,7 @@ export function originAskPlacesKey(
           payload.requestId,
           activity.turnId,
           activity.createdAt,
-          originAddress(payload.url).toLowerCase(),
+          originAskTopic(payload.url, payload.ref),
           openUntil,
         ].join("\t"),
       ];
@@ -336,7 +336,7 @@ export function originAskPlacesKey(
 }
 
 /**
- * The places back from their string: one question per address at a time. An ask naming the
+ * The places back from their string: one question per address and branch at a time. An ask naming the
  * address of an earlier ask still open when it was asked — a Mate with several dev services from
  * one repository asks once for each — is that ask's question, standing where it was first asked
  * and answered with it; asked again after its answer, it is a new question.
@@ -364,6 +364,15 @@ export function originAskPlaces(key: string): ReadonlyArray<OriginAskPlace> {
     open.set(address, held);
   }
   return places.map(({ place }) => place);
+}
+
+/**
+ * What an ask asks about: its address, and the branch or tag it named. Two asks of one repository
+ * naming different branches are two questions; a branch name holds no space.
+ */
+function originAskTopic(url: string, ref: string | undefined): string {
+  const address = originAddress(url).toLowerCase();
+  return ref === undefined ? address : `${address} ${ref}`;
 }
 
 /** The engine's record of one origin ask, by its request. */
@@ -397,6 +406,7 @@ type AskTuple = [
   OriginAsk["state"],
   string | null,
   number | null,
+  string | null,
 ];
 
 /** The asks a card stands for as one string, for a selector whose answer is compared by value. */
@@ -414,6 +424,7 @@ export function originAsksKey(asks: ReadonlyArray<OriginAskActivityPayload | nul
               ask.state,
               ask.answer?.by.kind === "person" ? ask.answer.by.subject : null,
               ask.answer?.at ?? null,
+              ask.ref ?? null,
             ],
           ],
     ),
@@ -423,11 +434,12 @@ export function originAsksKey(asks: ReadonlyArray<OriginAskActivityPayload | nul
 /** The asks back from their string. */
 export function originAsksFromKey(key: string): ReadonlyArray<OriginAskOfRequest> {
   return (JSON.parse(key) as ReadonlyArray<AskTuple>).map(
-    ([requestId, url, repo, reason, state, answeredBy, answeredAt]) => ({
+    ([requestId, url, repo, reason, state, answeredBy, answeredAt, ref]) => ({
       requestId,
       url,
       repo,
       reason,
+      ...(ref === null || ref === undefined ? {} : { ref }),
       state,
       answeredBy,
       answeredAt,
@@ -468,6 +480,7 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
       url,
       repo: live[0]?.repo ?? first?.repo ?? "",
       reason: asks.find((ask) => ask.reason !== null)?.reason ?? null,
+      ...(first?.ref === undefined ? {} : { ref: first.ref }),
       state: open.length > 0 ? "open" : (first?.state ?? "closed"),
     },
     answered: (() => {

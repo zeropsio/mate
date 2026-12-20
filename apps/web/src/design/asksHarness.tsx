@@ -51,7 +51,12 @@ import {
 import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
 import { mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
 import { OriginAskCard } from "~/components/zerops/origin/OriginAskCard";
-import { originAskState } from "~/components/zerops/origin/originAsk.logic";
+import {
+  originAskGroup,
+  originAskState,
+  originAsksFromKey,
+  originAsksKey,
+} from "~/components/zerops/origin/originAsk.logic";
 import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
 import {
   VAULT_FIXTURE,
@@ -841,6 +846,14 @@ const ORIGIN = {
   repo: "appdev",
   reason: "So my changes open on GitHub where your team reviews them.",
 };
+// The branch an ask named, read through the card's own path from the engine's record.
+const BRANCH_REF = originAskGroup(
+  originAsksFromKey(
+    originAsksKey([
+      { requestId: "branch", ...ORIGIN, ref: "release/2.1", state: "open", answer: null },
+    ]),
+  ),
+).ask.ref;
 
 function Choose() {
   const [state, setState] = useState<ChooseState>("open");
@@ -850,7 +863,9 @@ function Choose() {
       name="Choose: where the code is kept"
     >
       <OriginAskCard
-        ask={state === "branch" ? { ...ORIGIN, ref: "release/2.1" } : ORIGIN}
+        ask={
+          state === "branch" && BRANCH_REF !== undefined ? { ...ORIGIN, ref: BRANCH_REF } : ORIGIN
+        }
         github={{
           apps: MIRROR_APPS,
           viewerId: "u-ada",

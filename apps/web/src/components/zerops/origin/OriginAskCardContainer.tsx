@@ -1,6 +1,6 @@
 /**
  * An origin question as the conversation draws it: the engine's records of the requests it stands
- * for — one per address at a time (`originAskPlaces`): a Mate with several dev services from one
+ * for — one per address and branch at a time (`originAskPlaces`): a Mate with several dev services from one
  * repository asks once for each —, the application HQ places the Mate in (whose repositories the
  * GitHub app mounts) and the pick — on GitHub once HQ mounts every asked repository, from the
  * card's sheet or anywhere else, or in Mate on its press, once HQ follows each GitHub repository
