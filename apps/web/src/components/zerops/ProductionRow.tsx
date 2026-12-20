@@ -101,8 +101,12 @@ export function ProductionRowView({
     </Button>
   );
   // A note gives way before the row's words: HQ's sentence of who can is cut, never the state.
+  // On a phone the page's note wraps under its press instead: how Production comes is read whole
+  // there too (Karel 12-20 15:01), the row's words staying on their own first line.
   const quiet = (words: string) => (
-    <TooltipWhole render={<span className="min-w-0 truncate" />}>
+    <TooltipWhole
+      render={<span className={cn("min-w-0 truncate", page && "max-sm:whitespace-normal")} />}
+    >
       <Text render={<span />} variant="note">
         {words}
       </Text>
@@ -157,7 +161,11 @@ export function ProductionRowView({
   );
   if (!opens) {
     return (
-      <div className={row} data-zerops-place="production" data-zerops-production-slot={slot.kind}>
+      <div
+        className={cn(row, page && "max-sm:flex-wrap max-sm:gap-y-1")}
+        data-zerops-place="production"
+        data-zerops-production-slot={slot.kind}
+      >
         {lead}
         {end}
       </div>
