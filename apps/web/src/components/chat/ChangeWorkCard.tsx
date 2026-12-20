@@ -90,7 +90,7 @@ import {
   type PressStanding,
 } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
-import { useProjectName } from "../../zerops/projectDoor";
+import { useMergedGate, useProjectName } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
@@ -573,6 +573,8 @@ function useChangeCardFacts(
     [link.appId, link.number, mateProjectId, orgId],
   );
   const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
+  // Its way to its release stands only where HQ's offer lets the reader release (`releaseWayOf`).
+  const releaseGate = useMergedGate(link.appId);
   const mainMerge = useProjection(mergedMainOf, sitesKey, NO_MAIN_MERGE);
   // Held at the version before it: whether the reader may update it, read only then.
   const mainMayUpdate = useProjection(
@@ -592,8 +594,10 @@ function useChangeCardFacts(
       ...(links === undefined ? {} : { links }),
       ...(mainMerge === undefined ? {} : { mainMerge }),
       ...(mainMayUpdate ? { mainMayUpdate: true as const } : {}),
+      ...(releaseGate.g === "unread" ? {} : { releaseGate }),
     }),
     [
+      releaseGate,
       mainMayUpdate,
       app,
       appProduction,

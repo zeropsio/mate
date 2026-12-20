@@ -129,6 +129,10 @@ export default {
     { id: "merged-held", label: "Merged, its main preview updated only by hand: its Update" },
     { id: "merged-releasing", label: "Merged, its release on its way: Releasing v0.2.1" },
     {
+      id: "merged-not-yours",
+      label: "Merged, HQ lets Jana release, not Dana: no Release, who can",
+    },
+    {
       id: "merged-rolled-back",
       label:
         "Merged after a roll back took it out: Live in v0.2.1, Rolled back in v0.2.2, In v0.2.3",

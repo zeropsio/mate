@@ -33,6 +33,7 @@ import {
   type SetupMerged,
   type WorkStop,
 } from "../phaseWords.ts";
+import { releaseCardLine, type MergedGateState } from "./mergedGate.ts";
 import {
   draftAcceptor,
   holdPresses,
@@ -217,6 +218,11 @@ export interface ChangeCardFacts {
   readonly mainMayUpdate?: true | undefined;
   /** Where its card says it runs (`changeCardLinksOf`); none before its record and runs are read. */
   readonly links?: ChangeCardLinks | undefined;
+  /**
+   * The application's Merged gate for the reader (`mergedGateOf`, HQ's release offer): a merged
+   * change offers its release only where it lets the reader release; none while unread.
+   */
+  readonly releaseGate?: MergedGateState | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -819,6 +825,48 @@ const dropOffer = {
 /** Long and short words of one state, said once each. */
 const said = (line: string, word: string) => ({ line: { said: line }, word: { said: word } });
 
+/** A merged change's way to its release: its press, or who may release where the reader may not. */
+interface ReleaseWay {
+  readonly press?: "first" | "next";
+  readonly who?: string;
+}
+
+const NO_RELEASE_WAY: ReleaseWay = {};
+
+/**
+ * What HQ's release offer gives the reader of a merged change (`mergedGateOf`): the first release's
+ * dialog where HQ lets them make it, the next release's sheet where it offers them the release or
+ * one runs or stopped they may release again, else the Release card's own line of who can
+ * (`releaseCardLine`), so the card and the Release card never tell it apart. Unread, nothing to
+ * release or Production hidden: neither.
+ */
+export function releaseWayOf(gate: MergedGateState | undefined): ReleaseWay {
+  if (gate === undefined) return NO_RELEASE_WAY;
+  switch (gate.g) {
+    case "ready":
+    case "unknown":
+    case "releasing":
+      return { press: "next" };
+    case "failed":
+      return gate.next === null ? NO_RELEASE_WAY : { press: "next" };
+    case "noProduction":
+      return gate.putLive
+        ? { press: "first" }
+        : gate.says === null
+          ? NO_RELEASE_WAY
+          : { who: gate.says };
+    case "ask":
+    case "noRelease":
+    case "asked":
+    case "noReleaser": {
+      const who = releaseCardLine(gate);
+      return who === null ? NO_RELEASE_WAY : { who };
+    }
+    default:
+      return NO_RELEASE_WAY;
+  }
+}
+
 /** The path's stop for a Work stop: Backlog has none of its own, a change stands at least in progress. */
 export function pathStopOf(stop: WorkStop): PathStop {
   return Math.min(3, Math.max(0, stop - 1)) as PathStop;
@@ -1087,15 +1135,18 @@ export function changeCard(
           process.outsideProduction === true
             ? LINK_WORDS.outside
             : LINK_WORDS.inRelease(process.release?.tag, process.others);
-        // Its way to its users: the release sheet, a first Production's or the next release's.
+        // Its way to its users, the first release's dialog or the next release's sheet, where HQ's
+        // offer lets the reader release; else the Release card's line says who can.
+        const way =
+          process.outsideProduction === true ? NO_RELEASE_WAY : releaseWayOf(facts.releaseGate);
         const release: ReadonlyArray<ChangeCardPress> =
-          process.outsideProduction === true
+          way.press === undefined
             ? NO_PRESSES
             : [
                 {
                   act: "open-release",
                   label:
-                    process.noProduction === true
+                    way.press === "first"
                       ? CHANGE_CARD_WORDS.putLive
                       : CHANGE_CARD_WORDS.reviewRelease,
                   look: "secondary",
@@ -1109,11 +1160,10 @@ export function changeCard(
             building: true as const,
             ...(process.release.tag === undefined ? {} : { version: { tag: process.release.tag } }),
           };
-          // Its press opens the same sheet, which now follows the release: nothing to review.
-          const follow = release.map((press) => ({
-            ...press,
-            label: CHANGE_CARD_WORDS.seeRelease,
-          }));
+          // Its press opens the same sheet, which now follows the release: anyone may watch it.
+          const follow: ReadonlyArray<ChangeCardPress> = [
+            { act: "open-release", label: CHANGE_CARD_WORDS.seeRelease, look: "secondary" },
+          ];
           // Its Mate's main preview still says what it serves of it, after the release (#1400).
           const mainNow =
             facts.mainMerge === undefined
@@ -1129,12 +1179,22 @@ export function changeCard(
             ? undefined
             : mergedMainWords(facts.mainMerge, facts.number);
         // Held there until an Update: the reader HQ lets update it presses it after those words.
-        return own(said(main ?? words, words), {
-          presses: release,
-          ...(facts.mainMerge === "held" && facts.mainMayUpdate === true
-            ? { linePress: { act: "update-main", label: MAIN_PREVIEW_WORDS.update, look: "quiet" } }
-            : {}),
-        });
+        const told = said(main ?? words, words);
+        return own(
+          way.who === undefined ? told : { ...told, line: { ...told.line, next: `· ${way.who}` } },
+          {
+            presses: release,
+            ...(facts.mainMerge === "held" && facts.mainMayUpdate === true
+              ? {
+                  linePress: {
+                    act: "update-main",
+                    label: MAIN_PREVIEW_WORDS.update,
+                    look: "quiet",
+                  },
+                }
+              : {}),
+          },
+        );
       }
       case "live": {
         if (process.live === undefined)

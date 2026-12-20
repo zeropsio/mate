@@ -46,6 +46,8 @@ import { changeWorkStep } from "./workStep.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
 import { changeCardLinks } from "../changeSites.ts";
+import { noProductionGate, readyGate } from "./__fixtures__/mergedGate.ts";
+import { releaseCardLine, type MergedGateState } from "./mergedGate.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -2349,6 +2351,7 @@ it("WSA-RELEASING: A merged change whose release is on its way says Releasing wi
       app: "web",
       production: true,
       mainMerge: "updating",
+      releaseGate: readyGate(2, "v0.1.5"),
     });
     return [shown.line?.said, shown.line?.version?.tag, shown.presses.map(({ act }) => act)];
   };
@@ -2379,6 +2382,7 @@ it("WSA-HELDUPDATE: A merged change its Mate's main preview holds at the version
       production: true,
       mainMerge: "held",
       ...(mayUpdate ? { mainMayUpdate: true as const } : {}),
+      releaseGate: readyGate(1, "v0.1.5"),
     });
     return [shown.line?.said, shown.presses.map(({ act }) => act), shown.linePress?.act];
   };
@@ -3062,9 +3066,48 @@ it("WSA-RELEASEVERB: A merged change's card offers its way out by the Release ca
       number: 23,
       app: "web",
       production: !noProduction,
+      releaseGate: noProduction ? noProductionGate(1) : readyGate(1, "v0.1.5"),
     }).presses.map(({ label }) => label);
   };
   expect([presses(false), presses(true)]).toEqual([["Release"], ["Release…"]]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     case "noRelease": →     case "ready":
+it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ's release offer lets release, and tells anyone else who can as the Release card's line does; unread, it offers none; breaks: the card under the chat offers Release to a reader HQ refuses, beside a Release card that says who can", () => {
+  const ada = { id: "ada", name: "Ada K.", you: false };
+  const drawn = (releaseGate: MergedGateState | undefined) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("merged"),
+        mergedAt: "2026-12-06T15:19:00Z",
+        record: {},
+        check: [],
+        merger: { kind: "person", person: dana },
+        nextRelease: {
+          release: { tag: "v0.1.5", inFlight: null, reason: null, carries: ["c:23"] },
+        },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = changeCard(process, reader(dana), {
+      number: 23,
+      app: "web",
+      production: true,
+      ...(releaseGate === undefined ? {} : { releaseGate }),
+    });
+    return [card.presses.map(({ label }) => label), card.line?.next];
+  };
+  expect(drawn(readyGate(1, "v0.1.5"))).toEqual([["Release"], undefined]);
+  expect(drawn({ g: "noRelease", count: 1, says: null, releasers: [ada], runs: "v0.1.4" })).toEqual(
+    [
+      [],
+      `· ${releaseCardLine({ g: "noRelease", count: 1, says: null, releasers: [ada], runs: "v0.1.4" })}`,
+    ],
+  );
+  expect(drawn(noProductionGate(1, false))).toEqual([[], "· Ana can release"]);
+  expect(drawn(undefined)).toEqual([[], undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |           const line = mainNow === undefined ? releasing : { ...releasing, next: `· ${mainNow}` }; →           const line = releasing;

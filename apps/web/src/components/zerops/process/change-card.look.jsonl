@@ -6,3 +6,5 @@
 ["/design-change-card.html?state=try-checking",".logs/look/change-card-try-checking-390.png","--width","390","--touch","--wait","[data-change-site]"]
 ["/design-change-card.html?state=try-rebuilding",".logs/look/change-card-try-rebuilding-1440.png","--viewport","1440x1000","--wait","[data-change-site]"]
 ["/design-change-card.html?state=try-rebuilding",".logs/look/change-card-try-rebuilding-390.png","--width","390","--touch","--wait","[data-change-site]"]
+["/design-change-card.html?state=merged-not-yours",".logs/look/change-card-merged-not-yours-1440.png","--viewport","1440x1000","--wait","[data-change-site]"]
+["/design-change-card.html?state=merged-not-yours",".logs/look/change-card-merged-not-yours-390.png","--width","390","--touch","--wait","[data-change-site]"]

@@ -1,6 +1,11 @@
 import type { ChangeCardLinks, ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
+import {
+  noProductionGate,
+  readyGate,
+  releasingGate,
+} from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 
 import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
@@ -18,12 +23,16 @@ const TITLE = "Simple weather dashboard";
 const NUMBER = 2;
 const you = { kind: "person", person: dana } as const;
 
-/** A state's facts: its tiles read, none unless it gives them (`reading` draws them still read). */
+/**
+ * A state's facts: its tiles read, none unless it gives them (`reading` draws them still read);
+ * HQ's release offer lets Dana release v0.2.1 unless the state says otherwise.
+ */
 const facts = (extra: Partial<ChangeCardFacts> = {}): ChangeCardFacts => ({
   number: NUMBER,
   app: "t1",
   production: false,
   links: { kind: "none" },
+  releaseGate: readyGate(3, "v0.2.1"),
   ...extra,
 });
 
@@ -725,6 +734,7 @@ export default defineFlow(states, {
       process: noProduction,
       facts: facts({
         mainFailed: { parts: ["app"] },
+        releaseGate: noProductionGate(1),
       }),
     },
     "merged-outside": {
@@ -741,7 +751,25 @@ export default defineFlow(states, {
     },
     "merged-releasing": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "running" } },
-      facts: facts({ production: true, mainMerge: "updating" }),
+      facts: facts({
+        production: true,
+        mainMerge: "updating",
+        releaseGate: releasingGate("v0.2.1"),
+      }),
+    },
+    // HQ's offer lets Jana release, not Dana: no Release, the Release card's line of who can.
+    "merged-not-yours": {
+      process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({
+        production: true,
+        releaseGate: {
+          g: "noRelease",
+          count: 3,
+          says: null,
+          releasers: [{ id: jana.id, name: jana.name, you: false }],
+          runs: "v0.2.0",
+        },
+      }),
     },
     "merged-rolled-back": {
       process: {
