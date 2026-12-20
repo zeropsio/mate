@@ -154,14 +154,14 @@ const FIRST_ASKING_REFUSALS: ReadonlySet<string> = new Set([
 
 /** HQ's Put it live verdict refuses the reader on authority alone: they may ask for the first release. */
 /**
- * Before a first Production, nothing is merged for the first release to take: HQ's Put it live
- * verdict refuses it `nothing_merged` (a commit outside any change still goes live); only while
- * HQ says nothing of it, no change counted.
+ * Before a first Production, a Put it live HQ refuses has nothing merged to take: the candidate
+ * carries no change, or HQ refuses it `nothing_merged` (it answers permission first, so a reader
+ * it refuses on authority reads only the count of 0). Where HQ allows it, the gate offers it.
  */
 export function firstReleaseEmpty(putLive: HqDecision | undefined, count: number): boolean {
-  return putLive === undefined
-    ? count === 0
-    : !putLive.allow && codeOf(putLive) === "nothing_merged";
+  return (
+    count === 0 || (putLive !== undefined && !putLive.allow && codeOf(putLive) === "nothing_merged")
+  );
 }
 
 export function firstReleaseAsks(putLive: HqDecision | undefined): boolean {

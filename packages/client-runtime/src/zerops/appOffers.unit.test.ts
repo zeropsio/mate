@@ -124,14 +124,14 @@ it("ZV-FIRSTASK: Before Production, a developer HQ's Put it live refuses on auth
   });
 });
 
-// witness: packages/client-runtime/src/zerops/appOffers.ts |     : !putLive.allow && codeOf(putLive) === "nothing_merged"; →     : count === 0;
-it("ZV-FIRSTEMPTY: Before Production, that nothing waits for the first release is HQ's Put it live verdict (nothing_merged), not the change count, which leaves out a commit outside any change; only while HQ says nothing of it, no change counted; breaks: a first release HQ would make and take an ask for reads Merge a change into main first", () => {
+// witness: packages/client-runtime/src/zerops/appOffers.ts |     count === 0 || (putLive !== undefined && !putLive.allow && codeOf(putLive) === "nothing_merged") →     count === 0
+it("ZV-FIRSTEMPTY: Before Production, nothing waits for the first release when the candidate carries no change or HQ's Put it live refuses it nothing_merged, whatever else it refuses first; breaks: a first release with nothing merged offers a release or an ask HQ refuses", () => {
   const refused = (code: string) => ({ allow: false, reason: "HQ's sentence.", code }) as const;
   expect({
-    outside: firstReleaseEmpty(refused("not_app_merger"), 0),
-    allowed: firstReleaseEmpty({ allow: true }, 0),
-    nothing: firstReleaseEmpty(refused("nothing_merged"), 0),
+    authority: firstReleaseEmpty(refused("cannot_create_projects"), 0),
+    nothing: firstReleaseEmpty(refused("nothing_merged"), 3),
+    allowed: firstReleaseEmpty({ allow: true }, 2),
+    asks: firstReleaseEmpty(refused("not_app_merger"), 2),
     unsaid: firstReleaseEmpty(undefined, 0),
-    counted: firstReleaseEmpty(undefined, 2),
-  }).toEqual({ outside: false, allowed: false, nothing: true, unsaid: true, counted: false });
+  }).toEqual({ authority: true, nothing: true, allowed: false, asks: false, unsaid: true });
 });

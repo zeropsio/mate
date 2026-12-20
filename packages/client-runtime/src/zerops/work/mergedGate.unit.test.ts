@@ -364,9 +364,9 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
       asked: { by: "you", at: "2026-12-20T13:00:00.000Z" },
     }),
     firstNobody: first(false, { putLiveAsks: true, releasers: [] }),
-    firstOutside: first(false, {
+    firstEmptyAsker: first(false, {
       putLiveAsks: true,
-      putLiveEmpty: false,
+      putLiveEmpty: true,
       count: 0,
       releasers: ["ana"],
     }),
@@ -382,7 +382,7 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
     firstAsk: ["You can't release", "Ana can"],
     firstAsked: ["You can't release", "You asked · Ana can"],
     firstNobody: ["Nobody can release now", "an Owner or Admin sets who releases"],
-    firstOutside: ["You can't release", "Ana can"],
+    firstEmptyAsker: ["Merge a change into main first", "the first release creates Production"],
     firstEmpty: ["Merge a change into main first", "the first release creates Production"],
   });
 });

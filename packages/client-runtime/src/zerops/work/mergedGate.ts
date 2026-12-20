@@ -247,9 +247,12 @@ function firstReleaseOf(
   asked: GatePerson | null,
   person: (id: string) => GatePerson,
 ): FirstReleaser {
+  // HQ's start takes it: the count may leave out changes outside production's setup.
   if (release.putLive === true) return { kind: "yours" };
+  // Refused, nothing merged comes before any can't (HQ answers permission first): there is no
+  // first release to ask for.
   const empty = release.putLiveEmpty ?? count === 0;
-  if (release.putLiveAsks !== true || empty) return { kind: "waits", empty };
+  if (empty || release.putLiveAsks !== true) return { kind: "waits", empty };
   const releasers = release.releasers?.map(person) ?? null;
   if (releasers?.length === 0) return { kind: "nobody" };
   return asked === null ? { kind: "ask", releasers } : { kind: "asked", by: asked, releasers };
