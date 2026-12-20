@@ -1,9 +1,10 @@
 /**
  * A plan the Mate proposed for the application's Board, as its one card in the conversation draws
- * it: where it goes (the project), how many tasks, their titles on one quiet line, and unfolded
- * under its head its tasks in the order they go — each its number, its title and what it waits for ("After
- * #1") — with one **Put on board** that puts the whole plan, all or nothing, Edit, which opens every
- * title and brief as fields under it, and Not now. Once it is there, the card is a line counting
+ * it: where it goes (the project), how many tasks, their titles in order on one quiet line, each
+ * with what it waits for ("after task 1"), and unfolded under its head its tasks in the order they
+ * go — each its number, its title and what it waits for ("After task 1") — with one **Put on
+ * board** that puts the whole plan, all or nothing, Edit, which opens every title and brief as
+ * fields under it, and Not now. Once it is there, the card is a line counting
  * where its tasks stand, each task it became under it (`BoardTaskRowView`). Props only:
  * `BoardAskCardContainer` reads its sources.
  */
@@ -184,7 +185,14 @@ export function BoardPlanCardView({
             ? null
             : {
                 who: mateName,
-                words: tasks.map((task, at) => `${at + 1} ${task.title}`).join(" · "),
+                // Folded, the line keeps the plan's order: each task says what it waits for.
+                words: tasks
+                  .map(({ title, after }, at) =>
+                    after === null
+                      ? `${at + 1} ${title}`
+                      : `${at + 1} ${title}, ${after.charAt(0).toLowerCase()}${after.slice(1)}`,
+                  )
+                  .join(" · "),
               }
         }
       >
