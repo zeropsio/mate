@@ -494,15 +494,13 @@ function MoreTiles({
  * phone's width or in a pop), then `+N` for every other part (`foldTiles`, `MoreTiles`); on a change's row
  * the tiles are the parts it changed, and what it brings along unchanged waits behind `+N`. A
  * part's other addresses are behind its own caret, which carries no count. The surface names the
- * place where it does not say it (`lead`), and may say one fact of the whole copy after the tiles
- * (`after`: its version). The long generated hosts stay in the tooltips.
+ * place where it does not say it (`lead`). The long generated hosts stay in the tooltips.
  */
 export function ChangeSiteTiles({
   place,
   parts,
   lead,
   said,
-  after,
   open,
   narrow = false,
 }: {
@@ -512,8 +510,6 @@ export function ChangeSiteTiles({
   readonly lead?: ReactNode;
   /** The surface itself says what its parts wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
-  /** After the tiles: a fact of the whole copy, said once (the version a Draft's copy runs). */
-  readonly after?: ReactNode;
   /**
    * A pop that stands open as the row draws, for a surface that shows it open: the `+N`'s, or the
    * caret of the first tile with several addresses.
@@ -551,7 +547,6 @@ export function ChangeSiteTiles({
           said={said}
         />
       )}
-      {after}
     </div>
   );
 }

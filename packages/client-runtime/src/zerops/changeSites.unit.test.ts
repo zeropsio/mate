@@ -5,7 +5,6 @@ import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
   calledParts,
-  cardLinksVersion,
   changeCardLinks,
   copyFollow,
   openCopyAt,
@@ -244,34 +243,6 @@ it("ZV-CARDLINKS: A change's card offers every service a person opens of its ope
   expect(cardLinks({ state: "merged", open: null })).toBe("none");
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |   return links.version === undefined || links.version < 2 →   return links.version === undefined || links.version < 1
-it("ZV-CARDVERSION: A change's tiles say its version beside them only from version 2 on: the version its Preview runs or builds, or the one its Draft's dev copy makes after an accepted one; a first version says none; breaks: every first Draft reads version 1, or a reader cannot tell which version a Preview link opens", () => {
-  const version = (
-    record: Pick<HqChange, "state" | "open" | "previewBuild">,
-    accepted?: number,
-  ) => {
-    const links = changeCardLinks(
-      {
-        ...change,
-        acceptedVersion: accepted === undefined ? undefined : { number: accepted },
-        ...record,
-      },
-      runs,
-      NO_ADDRESS_COMING,
-      NO_ORDER,
-    );
-    return links.kind === "none" ? "none" : cardLinksVersion(links);
-  };
-  const open = "open" as const;
-  expect([
-    version({ state: open, open: offering("preview") }, 1),
-    version({ state: open, open: offering("preview") }, 2),
-    version({ state: open, open: offering("preview"), previewBuild: acceptingPreviewBuild }, 1),
-    version({ state: open, open: offering("dev") }, 1),
-    version({ state: open, open: offering("dev") }),
-  ]).toEqual([undefined, "version 2", "version 2", "version 2", undefined]);
-});
-
 /** A first Accept whose build failed at api, as HQ records its parts: web, its caller, built. */
 const failedFirstAccept = {
   ...acceptingPreviewBuild,
@@ -284,7 +255,7 @@ const failedFirstAccept = {
 } as const satisfies NonNullable<HqChange["previewBuild"]>;
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | && (draft === null || draft?.kind === "failed"); → && draft?.kind !== "ready";
-it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the card stands at the build that failed, Preview · version 1, its parts the build's, the one that did not build saying so and the rest off, even beside the Mate's dev copy with an address; once the author sends it back (Ask) or HQ hands it back, the same failed build still named, the card opens that copy; breaks: the Mate's dev copy hides the failed build, the card offers parts the build never ran, or a Draft sent back to its Mate shows the failed Preview while the Mate works on it", () => {
+it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the card stands at the build that failed, its parts the build's, the one that did not build saying so and the rest off, even beside the Mate's dev copy with an address; once the author sends it back (Ask) or HQ hands it back, the same failed build still named, the card opens that copy; breaks: the Mate's dev copy hides the failed build, the card offers parts the build never ran, or a Draft sent back to its Mate shows the failed Preview while the Mate works on it", () => {
   // HQ's shape: its previews stopped, `open` names the Mate's repair dev copy, which has an address.
   const repairing = [
     ...recorded.filter((run) => !(run.slot === "preview" && run.change === change.number)),
@@ -306,7 +277,7 @@ it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the ca
     );
   const kept = links({ draft: { kind: "failed" }, change: null });
   if (kept.kind === "none") throw new Error("the card shows nothing");
-  expect([kept.kind, kept.version]).toEqual(["failed", 1]);
+  expect(kept.kind).toBe("failed");
   expect(kept.parts.map((part) => [part.name, part.changed, part.mark, part.words])).toEqual([
     ["api", true, "failed", "Didn't build"],
     ["web", false, "unknown", undefined],

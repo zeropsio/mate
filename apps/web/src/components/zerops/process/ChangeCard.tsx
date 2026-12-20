@@ -91,7 +91,7 @@ import { PASSED_STOP, StopGlyph, type StopGlyphTone, type StopIndex } from "~/co
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
-import { cardLinksVersion, type ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
+import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import {
   type CrewCardAct,
@@ -861,29 +861,14 @@ function RelationNote({
 
 /**
  * Where a change runs, as its card and its sheet both draw it (`changeCardLinks`): its tiles, its
- * front door first, then the parts it changed, what it runs beside folded behind +N; where an
- * earlier version was accepted, which version they run, once, after them (`cardLinksVersion`).
+ * front door first, then the parts it changed, what it runs beside folded behind +N.
  */
 function ChangeTiles({
   links,
 }: {
   readonly links: Exclude<ChangeCardLinks, { readonly kind: "none" }>;
 }) {
-  const version = cardLinksVersion(links);
-  return (
-    <ChangeSiteTiles
-      after={
-        version === undefined ? undefined : (
-          <Text render={<span />} variant="meta">
-            {version}
-          </Text>
-        )
-      }
-      parts={links.parts}
-      place={links.place}
-      said={links.kind !== "copy"}
-    />
-  );
+  return <ChangeSiteTiles parts={links.parts} place={links.place} said={links.kind !== "copy"} />;
 }
 
 function OpenCard({

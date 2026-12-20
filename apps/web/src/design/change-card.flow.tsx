@@ -92,11 +92,9 @@ const placedSites = (
   place: "draft" | "preview",
   changed: ReadonlyArray<ChangePart>,
   unchanged: ReadonlyArray<ChangePart>,
-  version?: number,
 ): ChangeCardLinks => ({
   kind: "copy",
   place,
-  ...(version === undefined ? {} : { version }),
   parts: [
     ...unchanged.map((one) => ({ ...one, changed: false })),
     ...changed.map((one) => ({ ...one, changed: true })),
@@ -143,11 +141,9 @@ const ofBuild = (
   kind: "building" | "failed",
   unchanged: ChangePart,
   changed: ChangePart,
-  version = 1,
 ): ChangeCardLinks => ({
   kind,
   place: "preview",
-  version,
   parts: [
     { ...unchanged, changed: false },
     { ...changed, changed: true },
@@ -441,13 +437,6 @@ export default defineFlow(states, {
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
     }),
-    // Lark handed over version 2 after Dana's ask: its Draft again, its version named.
-    "try-draft-again": signedIn({
-      process: ready,
-      facts: facts({
-        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)], 2),
-      }),
-    }),
     "try-draft-twelve": signedIn({ process: ready, facts: facts({ links: TWELVE_PARTS }) }),
     "try-draft-long-title": signedIn({
       process: ready,
@@ -552,7 +541,6 @@ export default defineFlow(states, {
           "preview",
           [part("api", API_PREVIEW)],
           [part("app", APP_PREVIEW, ASLEEP)],
-          1,
         ),
       }),
     }),
@@ -561,7 +549,7 @@ export default defineFlow(states, {
       // HQ asks nobody while Lark repairs it.
       process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
       facts: facts({
-        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
     }),
     // Its accepted version clashes with main in api: shown, never repaired unasked; its author asks Lark.
@@ -578,14 +566,14 @@ export default defineFlow(states, {
         },
       },
       facts: facts({
-        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
     }),
     // Merge pressed: it runs in its seat, Ask steps away.
     merging: signedIn({
       process: { ...checked, merging: true },
       facts: facts({
-        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)], 1),
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
     }),
     "try-preview-building": signedIn({

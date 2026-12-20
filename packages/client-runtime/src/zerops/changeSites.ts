@@ -393,15 +393,13 @@ export interface CardPart extends ChangePart {
  * (`buildParts`); while its Accept or a Rebuild builds (HQ stands its Draft accepting, or its build
  * is queued or building), each part of the copy and of the build in its build's state, nothing to
  * open; where its build failed, each part of it, the one that did not build saying so; none once
- * it is merged or closed. `version`: the version its copy runs, or the one its Draft makes after an
- * accepted one.
+ * it is merged or closed.
  */
 export type ChangeCardLinks =
   | {
       readonly kind: "copy" | "building" | "failed";
       readonly place: "draft" | "preview";
       readonly parts: ReadonlyArray<CardPart>;
-      readonly version?: number | undefined;
     }
   | { readonly kind: "none" };
 
@@ -589,7 +587,6 @@ export function changeCardLinks(
   order: PartOrder,
 ): ChangeCardLinks {
   const build = change.previewBuild;
-  const accepted = change.acceptedVersion?.number;
   const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
   // One tile per offer (`linkOffers`): its name and page, in its run's state. A main's preview
   // beside a Draft is the Mate's, so it never starts with the change's copy.
@@ -691,20 +688,11 @@ export function changeCardLinks(
       parts: inPartOrder(all, order),
     };
   })();
-  const buildVersion = build?.version ?? accepted;
-  // The version a build makes: a Rebuild's own, an Accept's the next after the accepted one.
-  const builds =
-    build?.origin === "rebuild" && buildVersion !== undefined
-      ? buildVersion
-      : accepted === undefined
-        ? 1
-        : accepted + 1;
   if (previewCheckRuns(change))
     return {
       kind: "building",
       place: "preview",
       parts: buildTiles(build, copy?.seats ?? [], true, runs, order),
-      version: builds,
     };
   // A failed build whose Accept HQ keeps outranks every copy, the Mate's repair in a new dev copy
   // included: its parts are the build's own.
@@ -712,37 +700,14 @@ export function changeCardLinks(
     kind: "failed",
     place: "preview",
     parts: buildTiles(build, [], false, runs, order),
-    version: builds,
   });
   if (previewFailureKept(change)) return failed();
-  const version = (at: "draft" | "preview") =>
-    at === "preview"
-      ? accepted === undefined
-        ? {}
-        : { version: accepted }
-      : accepted === undefined
-        ? {}
-        : { version: accepted + 1 };
   // Once HQ hands the Draft back, a copy with an address outranks the failed build; the failed
   // build, a copy with none.
-  if (copy?.addressed === true)
-    return { kind: "copy", place: copy.place, parts: copy.parts, ...version(copy.place) };
+  if (copy?.addressed === true) return { kind: "copy", place: copy.place, parts: copy.parts };
   if (build?.state === "failed") return failed();
   if (copy === undefined || copy.parts.length === 0) return NO_LINKS;
-  return { kind: "copy", place: copy.place, parts: copy.parts, ...version(copy.place) };
-}
-
-/**
- * What a change's tiles say of the change beside them, once (never on one tile): the version its
- * copy runs or builds, from version 2 on, where an earlier version was accepted. A first version
- * says nothing: whose copy it is and where it stands are the card's own path and head.
- */
-export function cardLinksVersion(
-  links: Exclude<ChangeCardLinks, { readonly kind: "none" }>,
-): string | undefined {
-  return links.version === undefined || links.version < 2
-    ? undefined
-    : `version ${String(links.version)}`;
+  return { kind: "copy", place: copy.place, parts: copy.parts };
 }
 
 /**
