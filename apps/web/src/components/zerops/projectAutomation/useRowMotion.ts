@@ -109,9 +109,10 @@ export function useRowMotion(list: RefObject<HTMLElement | null>, ready: boolean
           easing: MOTION.easing.out,
         });
       } else {
+        const ground = groundOf(host);
         for (const { key, node, by } of travel) {
           glides.current.get(key)?.animation.cancel();
-          glides.current.set(key, { animation: glideFrom(node, by), from: by, node });
+          glides.current.set(key, { animation: glideFrom(node, by, ground), from: by, node });
         }
         for (const node of arrived) {
           const key = keyOf(node);
@@ -181,12 +182,42 @@ function carried(glide: Glide): number {
   return progress === null || progress === undefined ? 0 : glide.from * (1 - progress);
 }
 
-/** Slides a node from `by` px off its place into it. */
-function glideFrom(node: HTMLElement, by: number): Animation {
-  return node.animate([{ transform: `translateY(${String(by)}px)` }, { transform: "none" }], {
-    duration: MOTION.duration.base,
-    easing: MOTION.easing.out,
+/** The glide each node rides now: only its own end lowers it again. */
+const riding = new WeakMap<HTMLElement, Animation>();
+
+/**
+ * Slides a node from `by` px off its place into it. Rows passing each other never show through
+ * one another: a moving node rides on the list's `ground` above what stands still and above a
+ * leaving row's copy, and the one rising rides over the one sinking.
+ */
+function glideFrom(node: HTMLElement, by: number, ground: string): Animation {
+  const animation = node.animate(
+    [{ transform: `translateY(${String(by)}px)` }, { transform: "none" }],
+    { duration: MOTION.duration.base, easing: MOTION.easing.out },
+  );
+  riding.set(node, animation);
+  Object.assign(node.style, {
+    position: "relative",
+    zIndex: by > 0 ? "2" : "1",
+    backgroundColor: ground,
   });
+  const land = () => {
+    if (riding.get(node) !== animation) return;
+    riding.delete(node);
+    Object.assign(node.style, { position: "", zIndex: "", backgroundColor: "" });
+  };
+  animation.addEventListener("finish", land);
+  animation.addEventListener("cancel", land);
+  return animation;
+}
+
+/** The colour the list is drawn on: its own, else the nearest one under it. */
+function groundOf(host: HTMLElement): string {
+  for (let at: HTMLElement | null = host; at !== null; at = at.parentElement) {
+    const colour = getComputedStyle(at).backgroundColor;
+    if (colour !== "" && colour !== "transparent" && colour !== "rgba(0, 0, 0, 0)") return colour;
+  }
+  return "";
 }
 
 /** Fades a node in, rising into its place. */
