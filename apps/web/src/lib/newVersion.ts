@@ -1,28 +1,42 @@
 /**
- * The notice that a newer build than the page's is live: what `newVersion.logic.ts` answers, as a
- * toast that stays until the person presses Reload or closes it. The page never reloads for it by
- * itself; it does when HQ serves its wire no more (`reloadForWire`), once no words a person typed
- * would be lost by it.
+ * That a newer build than the page's is live: what `newVersion.logic.ts` answers, said by a row at
+ * the menu's foot that stands until the person presses it to reload (`SidebarNewVersionPill`). The
+ * page never reloads for it by itself; it does when HQ serves its wire no more (`reloadForWire`),
+ * once no words a person typed would be lost by it.
  */
+import { useSyncExternalStore } from "react";
+
 import { newVersionNotice, wireReload } from "./newVersion.logic";
-import { noticeDoor } from "~/lib/notices";
 
 export const NEW_VERSION_WORDS = {
   title: "A new version is out",
-  description: "Reload to use it.",
+  press: "Reload",
 } as const;
 
-/** One notice at a time: a still newer build's takes the place of the one standing. */
-const TOAST_ID = "new-version";
+/** Whether a newer build is out, for the page's whole life: only a reload ends it. */
+let out = false;
+const listeners = new Set<() => void>();
 
 function raiseNotice(): void {
-  noticeDoor.add({
-    id: TOAST_ID,
-    type: "info",
-    ...NEW_VERSION_WORDS,
-    timeout: 0,
-    actionProps: { children: "Reload", onClick: () => window.location.reload() },
-  });
+  if (out) return;
+  out = true;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Whether a newer build than the page's is live: the menu's foot says so until a reload. */
+export function useNewVersionOut(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => out,
+    () => false,
+  );
 }
 
 /** Where a tab keeps the build it last reloaded from because HQ asked it to. */

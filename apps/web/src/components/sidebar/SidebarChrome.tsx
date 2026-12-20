@@ -32,6 +32,7 @@ import {
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+import { SidebarNewVersionPill } from "./SidebarNewVersionPill";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { isElectron as onDesktop } from "../../env";
 import { appLazy } from "~/lib/appChunks";
@@ -324,6 +325,7 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   return (
     <SidebarFooter>
+      <SidebarNewVersionPill />
       <SidebarProviderUpdatePill />
       {onDesktop ? (
         <Suspense fallback={null}>

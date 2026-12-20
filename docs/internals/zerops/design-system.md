@@ -608,7 +608,9 @@ conversation is their process.
   words); any other caught failure goes through `failureWords(cause, fallback)` in
   `@t3tools/shared`.
 - **A notice is an event that is eligible in its own right** (the event's owner says so: a deletion
-  outcome, a new version, a finished background task, Undo), never a press's failure re-routed.
+  outcome, a finished background task, Undo), never a press's failure re-routed. A standing fact is
+  no notice: it stands in its place until it ends (a newer version, at the menu's foot until a
+  reload).
   Its eligibility rules are the notification preferences, muted Mates, the foreground and background
   split in `ThreadNotificationCoordinator`.
 - **It is shown once, by whoever shows it.** A surface that is in a visible tab, in view and committed

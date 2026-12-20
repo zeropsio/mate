@@ -5,7 +5,8 @@ import { anchoredToastManager, stackedThreadToast, toastManager } from "./toasts
  * through here, and the toast managers and the stacked builder are private to it and to the kit
  * that draws them (lint t3code/notice-door). A press's own failure is not a notice: it shows in
  * place, under its press (`Failure`, `failureWords`); a notice is an event with no place on
- * screen, such as a new version, Undo or a finished background task.
+ * screen, such as Undo or a finished background task; a standing fact (a newer version) stands in
+ * its place instead.
  */
 export const noticeDoor = {
   /** Shows a notice in the app's stack; returns its id for `update` and `close`. */

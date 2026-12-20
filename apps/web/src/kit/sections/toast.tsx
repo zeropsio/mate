@@ -1,7 +1,6 @@
 import { useRef } from "react";
 
 import { Button } from "~/components/ui/button";
-import { NEW_VERSION_WORDS } from "~/lib/newVersion";
 import { anchoredToastManager, toastManager } from "~/lib/toasts";
 
 import { defineKitSection } from "../kitSection";
@@ -13,7 +12,7 @@ const TYPES = ["success", "error", "info", "warning", "loading"] as const;
 const COPY: Record<(typeof TYPES)[number], { title: string; description: string }> = {
   success: { title: "storefront deployed", description: "The build from 18:02 is live." },
   error: { title: "The deploy failed", description: "npm could not resolve a peer dependency." },
-  info: NEW_VERSION_WORDS,
+  info: { title: "Lark's run ended", description: "It changed 3 files in storefront." },
   warning: { title: "The disk is 90% full", description: "db keeps 1.8 GB free." },
   loading: { title: "Deploying storefront", description: "Building, step 3 of 5." },
 };
