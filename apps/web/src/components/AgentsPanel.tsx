@@ -32,7 +32,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { MateMark } from "~/components/MateMark";
-import { MateFace } from "~/components/zerops/primitives";
+import { MateFace, StepGlyph, type StepGlyphState } from "~/components/zerops/primitives";
 import { HelperCard, HelperClock } from "~/components/chat/HelperCard";
 import { answeredHelperAsk, answerHelperAsk, useHelperFocus } from "~/components/chat/helperFocus";
 import {
@@ -107,19 +107,25 @@ interface MapState {
 
 const MapCtx = createContext<MapState>({ onOpen: null, waitingOn: null });
 
+/** How a subagent stands, as the mark a list's steps wear: at work, finished, its ask waiting, failed. */
+const STATE_GLYPHS: Record<keyof typeof STATE_WORDS, StepGlyphState> = {
+  pending: "running",
+  running: "running",
+  waiting: "waits",
+  idle: "waiting",
+  completed: "done",
+  failed: "failed",
+  cancelled: "stopped",
+  interrupted: "failed",
+};
+
 /** A helper's row; a helper another helper started stands one step in under it. */
 function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: number }) {
   const { onOpen, waitingOn } = use(MapCtx);
-  const word =
-    agent.status === "waiting" && waitingOn !== null
-      ? `Waits on ${waitingOn}`
-      : STATE_WORDS[agent.status];
-  const tone =
-    agent.status === "waiting" && waitingOn === null
-      ? "warning"
-      : agent.status === "failed" || agent.status === "interrupted"
-        ? "danger"
-        : null;
+  const waitsOnOther = agent.status === "waiting" && waitingOn !== null;
+  const word = waitsOnOther ? `Waits on ${waitingOn}` : STATE_WORDS[agent.status];
+  // Its mark says at a glance which work goes on and which has ended; its word says why it stopped.
+  const glyph = waitsOnOther ? "waiting" : STATE_GLYPHS[agent.status];
   const line = helperLine(agent);
   return (
     <li
@@ -133,17 +139,12 @@ function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: numbe
         render={
           onOpen === null ? undefined : <Button onClick={() => onOpen(agent.id)} variant="bare" />
         }
+        lead={<StepGlyph state={glyph} />}
         title={agent.title}
         badges={
           word === null ? null : (
             <Text variant="note" className="shrink-0">
-              {tone === null ? (
-                word
-              ) : (
-                <Badge dot tone={tone}>
-                  {word}
-                </Badge>
-              )}
+              {word}
             </Text>
           )
         }
