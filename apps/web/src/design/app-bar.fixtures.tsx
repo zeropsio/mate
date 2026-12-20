@@ -44,6 +44,9 @@ import {
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { EvidenceFixture } from "./mount";
 
+/** The Mate's project on Platform, which the Services row opens from its end. */
+const PLATFORM = "https://app.zerops.io/project/harness";
+
 /**
  * The Release card for one gate state, through the card's own dispatch (`ReleaseCardFor`), opened as
  * the bar's button opens it for that gate (its `tag`): said alone where the product says it alone,
@@ -633,7 +636,7 @@ const stage = (
   project: SHOP,
   tasks: tasksOf(),
   crewPopover: crewPopoverOf(bar, (rest.mate ?? LARK).name),
-  panelMenu: <SurfaceMenuItems actions={PAGES} />,
+  panelMenu: <SurfaceMenuItems actions={PAGES} platform={PLATFORM} />,
   onSettings: nothing,
   onBoard: nothing,
   onProject: nothing,
@@ -683,7 +686,7 @@ export function harnessAppBar({
     tasks: tasksOf(),
     releaseCard: () => null,
     crewPopover: null,
-    panelMenu: <SurfaceMenuItems actions={PAGES} />,
+    panelMenu: <SurfaceMenuItems actions={PAGES} platform={PLATFORM} />,
     onSettings: nothing,
     onBoard: nothing,
     onMate,
@@ -1027,16 +1030,20 @@ const WIDE_FIXTURES = {
   "p83-panel-open": stage(812, AT_REST_BAR, {
     open: "mate",
     panelMenu: (
-      <SurfaceMenuItems actions={PAGES_WITH_HELPERS} open={new Set(["browser", "crew"])} />
+      <SurfaceMenuItems
+        actions={PAGES_WITH_HELPERS}
+        open={new Set(["browser", "crew"])}
+        platform={PLATFORM}
+      />
     ),
   }),
   "p125-read-only-menu": stage(WIDE, BAR, {
     open: "mate",
-    panelMenu: <SurfaceMenuItems actions={colleaguePages("READ_ONLY")} />,
+    panelMenu: <SurfaceMenuItems actions={colleaguePages("READ_ONLY")} platform={PLATFORM} />,
   }),
   "p126-basic-user-menu": stage(WIDE, BAR, {
     open: "mate",
-    panelMenu: <SurfaceMenuItems actions={colleaguePages("BASIC_USER")} />,
+    panelMenu: <SurfaceMenuItems actions={colleaguePages("BASIC_USER")} platform={PLATFORM} />,
   }),
   "p51-builder-work": piecesStage(PAX_AT_WORK),
   "p53-two-parts": piecesStage(TWO_PARTS),
@@ -1063,7 +1070,9 @@ const WIDE_FIXTURES = {
   ),
   "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "mate",
-    panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
+    panelSheet: (close) => (
+      <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} platform={PLATFORM} />
+    ),
   }),
   "p104-360-failed": signedIn(
     stage(PHONE, FAILED_BAR, {

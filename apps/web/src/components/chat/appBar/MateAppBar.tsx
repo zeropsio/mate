@@ -4,6 +4,7 @@
  * and wires each part's press for where the person stands (`here`). With a
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
+import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { useHourClock } from "../../../hooks/useHourClock";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAtomValue } from "@effect/atom-react";
@@ -688,14 +689,21 @@ export function MateAppBar({
     said: saidOf(row),
     onOpen: () => openRow(row),
   });
+  // The Mate's own project on Platform, as its Services page opens it.
+  const platform = mate.projectId === undefined ? undefined : zeropsProjectUrl(mate.projectId);
   const panelActions = sidePanel?.actions;
   const panelOpenKinds = sidePanel?.open;
   const panelSheet = useCallback(
     (close: () => void) =>
       panelActions === undefined ? null : (
-        <SurfaceSheetRows actions={panelActions} onPicked={close} open={panelOpenKinds} />
+        <SurfaceSheetRows
+          actions={panelActions}
+          onPicked={close}
+          open={panelOpenKinds}
+          platform={platform}
+        />
       ),
-    [panelActions, panelOpenKinds],
+    [panelActions, panelOpenKinds, platform],
   );
 
   return (
@@ -778,7 +786,11 @@ export function MateAppBar({
         releaseCard={projectParts.releaseCard}
         panelMenu={
           sidePanel !== null && panelLaunches(reach) ? (
-            <SurfaceMenuItems actions={sidePanel.actions} open={sidePanel.open} />
+            <SurfaceMenuItems
+              actions={sidePanel.actions}
+              open={sidePanel.open}
+              platform={platform}
+            />
           ) : null
         }
         panelSheet={panelSheet}

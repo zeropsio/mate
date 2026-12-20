@@ -153,6 +153,26 @@ function MenuItem({
   );
 }
 
+/**
+ * A second press at a row's end, over its item: a link in the menu's own arrow-key order, a square
+ * as tall as the row less its inset, always shown, lit under the cursor on its own while the row's
+ * item goes dark; pressed, it shuts the menu as its page opens. Its parent is the row (`relative`),
+ * the item before it.
+ */
+function MenuEndLink({ className, closeOnClick = true, ...props }: MenuPrimitive.LinkItem.Props) {
+  return (
+    <MenuPrimitive.LinkItem
+      closeOnClick={closeOnClick}
+      className={cn(
+        "absolute inset-y-1 end-1 flex aspect-square cursor-pointer items-center justify-center rounded-control text-muted-foreground outline-none data-highlighted:bg-item-hover data-highlighted:text-foreground [&>svg]:pointer-events-none [&>svg]:size-4 [&>svg]:shrink-0",
+        className,
+      )}
+      data-slot="menu-end-link"
+      {...props}
+    />
+  );
+}
+
 // Trim font leading so visible letters center with the icons in touch rows.
 // Symmetric padding keeps accents and descenders inside truncated labels.
 function MenuItemLabel({ className, ...props }: React.ComponentProps<"span">) {
@@ -469,6 +489,7 @@ export {
   MenuGroup,
   MenuGroup as DropdownMenuGroup,
   MenuItem,
+  MenuEndLink,
   MenuItemLabel,
   MenuItemText,
   MenuCheckboxItem,
