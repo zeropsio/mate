@@ -347,7 +347,7 @@ function OutsideCommitsList({
         ) : null}
       </Text>
       {list.state === "reading" ? (
-        <Loading className="mt-1.5" label="Comparing in HQ" shape="words" />
+        <Loading className="mt-1.5" label="Comparing" shape="words" />
       ) : null}
       {list.state === "failed" ? (
         <ZeropsReadFailure action="Compare again" reason={list.reason} again={list.again} />

@@ -43,7 +43,7 @@ export const REVIEW_ROUND_WORDS = {
   /** The group could not be read again: the review the sheet holds may be of an older one. */
   unread: "Mate couldn't check what goes out. Review again checks it again.",
   /** Checked again and reviewed again, and HQ still says it moved: main moves as it is reviewed. */
-  moved: "What goes out changed again while HQ reviewed it.",
+  moved: "What goes out changed again while it was checked.",
 } as const;
 
 const PENDING: HqReleaseReview = { kind: "pending" };

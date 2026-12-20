@@ -184,7 +184,7 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
       tone: "failed",
       label: PRODUCTION_FAILED,
       tag,
-      text: `${tag === undefined ? "The release" : `Release ${tag}`} was refused by HQ`,
+      text: `${tag === undefined ? "The release" : `Release ${tag}`} was refused`,
       details: outcome.error,
     };
   }
@@ -206,7 +206,7 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
         failure !== undefined
           ? operationFailureWords(failure, "release")
           : stalled
-            ? "HQ couldn’t confirm that Production took the release"
+            ? "Couldn’t confirm that Production took the release"
             : "Production couldn’t deploy the release",
       details:
         outcome?.kind === "failed"

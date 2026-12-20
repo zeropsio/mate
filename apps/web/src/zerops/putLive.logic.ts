@@ -516,7 +516,7 @@ export function putLiveApproves(
 
 const CHECK_AGAIN = "Check again";
 const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
-const FIRST_RELEASE_MOVED = "What goes out changed while HQ checked it, so check it again.";
+const FIRST_RELEASE_MOVED = "What goes out changed while it was checked, so check it again.";
 
 /** The sheet's titles, by where it stands; a live one names its version. */
 const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {

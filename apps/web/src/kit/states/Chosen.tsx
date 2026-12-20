@@ -64,11 +64,11 @@ export function ChosenLoading() {
         </Specimen>
       ))}
       <Specimen
-        label='<Loading label="Comparing in HQ" shape="words" /> · the read said in one quiet line'
+        label='<Loading label="Comparing" shape="words" /> · the read said in one quiet line'
         source="apps/web/src/components/ui/loading.tsx"
       >
         <div className="w-[440px] rounded-card border p-4">
-          <Loading label="Comparing in HQ" shape="words" />
+          <Loading label="Comparing" shape="words" />
         </div>
       </Specimen>
       <Specimen label="A place's three quiet lines: Loading words · EmptyState line · Failure line">

@@ -212,7 +212,7 @@ export function rollbackListNote(
 ): string {
   switch (list.state) {
     case "reading":
-      return "Comparing in HQ…";
+      return "Comparing…";
     case "unrecorded":
       return "Not known yet.";
     case "failed":

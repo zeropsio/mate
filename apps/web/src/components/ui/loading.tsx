@@ -14,7 +14,7 @@ import { Skeleton } from "./skeleton";
  * `shape` draws a ready stand-in; `children` draws a surface's own (built from `Skeleton`). `room`
  * holds a surface's whole room and paints nothing: for code that arrives in a beat.
  *
- * `words` says the read as one quiet line instead ("Comparing in HQ…"): its label, muted body text,
+ * `words` says the read as one quiet line instead ("Comparing…"): its label, muted body text,
  * for a read whose stand-in has no shape to take, or slow enough that what it waits on matters; it
  * stands where `EmptyState size="line"` and `Failure size="line"` would. The words are its message,
  * read as they stand (no hidden copy, no busy mark), so inside a live region that stays mounted

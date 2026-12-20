@@ -39,7 +39,7 @@ export default {
     },
     {
       id: "release-moved-again",
-      label: "Release · main moved again while HQ reviewed it: plain words, with Review again",
+      label: "Release · main moved again while it was checked: plain words, with Review again",
     },
     {
       id: "release-press-moved",
