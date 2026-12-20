@@ -16,6 +16,7 @@ import { changePressWords } from "../applicationLadder.ts";
 import type { ChangeLiveRelease, ChangeReleaseMove } from "../changeHistory.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
+import type { GithubFreeMove } from "../standingTable.ts";
 import { DEPLOY_NOT_BUILT } from "../flow/wayOut.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
 import type { ClashTurn } from "./workStep.ts";
@@ -617,6 +618,8 @@ export interface ProcessHold {
   readonly press?: ProcessPress | undefined;
   /** The other way out beside it (Disconnect beside Unarchive on GitHub), drawn after it. */
   readonly also?: ProcessPress | undefined;
+  /** What frees a change GitHub holds, whoever's step it is. */
+  readonly github?: GithubFreeMove | undefined;
   /** Why it failed: why its check did, where its build says, or why its Merge did (`merge`). */
   readonly reason?: string | undefined;
   /** The repository whose check failed, or whose Merge did not land (`merge`), where there are several. */

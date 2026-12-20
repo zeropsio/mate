@@ -136,7 +136,8 @@ export default {
     },
     {
       id: "github-disconnected-member",
-      label: "Checked, GitHub disconnected: Merge needs GitHub · Waits for an Owner or Admin",
+      label:
+        "Checked, GitHub disconnected, not yours: Waits for an Owner or Admin to reconnect GitHub",
     },
     { id: "failed", label: "Its check failed: Ask to fix" },
     { id: "failed-told", label: "Its check failed, its Mate told: no press" },

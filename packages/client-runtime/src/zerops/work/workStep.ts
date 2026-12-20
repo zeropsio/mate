@@ -24,6 +24,7 @@ import {
   DISCONNECT_GITHUB,
   GITHUB_DISCONNECTED,
   githubFreeMove,
+  type GithubFreeMove,
   notMergedReasonWords,
   RECONNECT_GITHUB,
   UNARCHIVE_ON_GITHUB,
@@ -381,6 +382,7 @@ interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
   readonly menu?: ReadonlyArray<WorkStepPress>;
+  readonly github?: GithubFreeMove;
 }
 
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
@@ -400,6 +402,8 @@ export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> 
   readonly composer: "row" | `fold:${string}` | "receipt" | "none";
   readonly waits: boolean;
   readonly stage?: NonNullable<ReturnType<typeof stageLine>>;
+  /** What frees a change GitHub holds (C13), by what GitHub last told of the repository. */
+  readonly github?: GithubFreeMove;
 }
 
 type TaskStanding = {
@@ -772,7 +776,12 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       return cell(
         "C13",
         { canReconnect, move, repo: github?.repo },
-        { ...primary(press), ...(secondary === undefined ? {} : { secondary }), menu: [] },
+        {
+          ...primary(press),
+          ...(secondary === undefined ? {} : { secondary }),
+          menu: [],
+          github: move,
+        },
       );
     }
     if (setup) return setupStep();

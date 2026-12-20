@@ -29,6 +29,7 @@ import {
   type WorkStop,
 } from "../phaseWords.ts";
 import { releaserLine, type MergedGateState } from "./mergedGate.ts";
+import { WAIT_FOR_GITHUB } from "../standingTable.ts";
 import {
   draftAcceptor,
   holdPresses,
@@ -1521,22 +1522,17 @@ function holdModel(
 ): CardState {
   const press = hold.press;
   const asked = press !== undefined && whoIsReader(hold.who, reader);
-  // GitHub holds its merge: the reader's press frees it; else whom it waits for, after.
+  // GitHub holds its merge: the reader's press frees it, beside what it needs; else whom it waits
+  // for and the move that frees it, one sentence, as its sheet says it.
   if (cell === "C13") {
     const needs = CHANGE_CARD_WORDS.githubNeeded;
-    const whom =
-      asked || hold.who.kind === "mate"
-        ? undefined
-        : hold.who.kind === "person"
-          ? hold.who.person.name
-          : hold.who.words;
-    const line = {
-      said: needs,
-      ...(whom === undefined ? {} : { next: `· ${CHANGE_CARD_WORDS.waitsFor(whom)}` }),
-    };
+    const waits =
+      asked || hold.who.kind === "mate" || hold.github === undefined
+        ? needs
+        : WAIT_FOR_GITHUB[hold.github];
     return {
       ...base,
-      line,
+      line: { said: waits },
       word: { said: needs },
       ...(asked ? { presses: cardHoldPresses(reader, hold) } : {}),
     };

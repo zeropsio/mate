@@ -304,6 +304,7 @@ const githubDisconnected = (
       word: "can’t merge · GitHub disconnected",
       failed: false,
       who,
+      github: "reconnect",
       ...(who.kind === "person"
         ? { press: { act: "reconnect-github", label: "Reconnect GitHub…", look: "primary" } }
         : {}),
