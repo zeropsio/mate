@@ -337,7 +337,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      compositor updates discrete frames instead of every vsync. */
   --animate-status-pulse: status-pulse 2s infinite;
   /* A wait with nothing else to move it (no paced meter): its dashed mark turns, slowly. */
-  --animate-turn: spin 2.4s linear infinite;
+  --animate-turn: turn 1.6s infinite;
   --animate-ghost-pulse: ghost-pulse 2.4s infinite;
   /* A verb arriving in a row: it fades into the place a skeleton held, once. */
   --animate-zerops-appear: zerops-appear var(--duration-base) var(--ease-out-strong) backwards;
@@ -695,6 +695,17 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     }
     100% {
       opacity: 1;
+    }
+  }
+  /* A dashed mark turning: one dash's width (its eight dashes repeat every 45°) in eight
+     stepped frames, so the compositor draws five a second, not one per vsync. */
+  @keyframes turn {
+    0% {
+      transform: rotate(0deg);
+      animation-timing-function: steps(8);
+    }
+    100% {
+      transform: rotate(45deg);
     }
   }
   /* A working Mate's clock's dot, breathing slowly. */
