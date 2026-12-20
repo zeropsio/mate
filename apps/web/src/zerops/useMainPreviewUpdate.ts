@@ -9,8 +9,8 @@ import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { useCallback, useState } from "react";
 
 import { captureAccountLifetime } from "./accountLifetime";
-import { useAccountOperations } from "./accountOperations";
-import { useAccountData } from "./ZeropsAccountData";
+import { useAccountOperationsOptional } from "./accountOperations";
+import { useAccountDataOptional } from "./accountData";
 import { submitZeropsWrite, type ZeropsWrite } from "./zeropsWrite";
 
 /** A press on a Mate's stage: hold it where it is, keep it on the latest main, or update it once. */
@@ -30,14 +30,18 @@ export interface MainPreviewUpdate {
   readonly trouble: string | null;
 }
 
-/** None to update before its Mate's project is known (`mateProjectId` undefined). */
+/**
+ * None to update before its Mate's project is known (`mateProjectId` undefined), nor outside an
+ * account: a change's card also stands where the session is read without one (a turn's report).
+ */
 export function useMainPreviewUpdate(mateProjectId: string | undefined): MainPreviewUpdate {
-  const operations = useAccountOperations();
-  const { orgId } = useAccountData();
+  const operations = useAccountOperationsOptional();
+  const orgId = useAccountDataOptional()?.orgId;
   const [updating, setUpdating] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const update = useCallback(() => {
-    if (updating || mateProjectId === undefined) return;
+    if (updating || mateProjectId === undefined || operations === null || orgId === undefined)
+      return;
     // A sign-out mid-flight must not write state back onto the next account.
     const isCurrent = captureAccountLifetime();
     setUpdating(true);
