@@ -865,34 +865,43 @@ export function placeUnderWay(line: Pick<PlaceLine, "run" | "words">): boolean {
 }
 
 /**
- * Lines under way keep the clock they once had: a Stage being created counts from HQ's set-up,
- * and when that set-up ends at 3 of 4 its clock stays until the Stage is up (walk of 12-20: the
- * clock vanished at 3 of 4 and came back with the deploy). `held` is the surface's memory,
- * by place and words, forgotten once the place is no longer under way.
+ * Lines under way keep how far they got and their clock: a Stage being created counts from HQ's
+ * set-up, and when that set-up ends at 3 of 4 its clock stays until the Stage is up; its step never
+ * goes back when HQ's evidence and the deploy's take turns (walk of 12-20 on web 1584: 1 of 4 0:38,
+ * 3 of 4 0:42, 2 of 4 0:52, then 3 of 4 with no clock). `held` is the memory of every surface
+ * that draws the line, by place and words; a place's id is never another place's, and a surface
+ * with a thinner read (the menu's) that does not see it under way does not erase it.
  */
-export function withHeldClocks(
+export function withHeldProgress(
   lines: ReadonlyArray<PlaceLine>,
-  held: Map<string, number>,
+  held: Map<string, HeldProgress>,
 ): ReadonlyArray<PlaceLine> {
-  const under = new Set<string>();
-  const drawn = new Set(
-    lines.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
-  );
-  const out = lines.map((line) => {
+  return lines.map((line) => {
     if (line.projectId === undefined || !placeUnderWay(line)) return line;
     const key = `${line.projectId}:${line.words[0] ?? ""}`;
-    under.add(key);
-    if (line.clock !== undefined) {
-      if (!held.has(key)) held.set(key, line.clock.since);
-      return line;
-    }
-    const since = held.get(key);
-    return since === undefined ? line : { ...line, clock: { since } };
+    const was = held.get(key) ?? {};
+    const now: HeldProgress = {
+      since: was.since ?? line.clock?.since,
+      run:
+        line.run === undefined || (was.run !== undefined && was.run.done > line.run.done)
+          ? was.run
+          : line.run,
+    };
+    held.set(key, now);
+    return {
+      ...line,
+      ...(now.run === undefined ? {} : { run: now.run }),
+      ...(line.clock !== undefined || now.since === undefined
+        ? {}
+        : { clock: { since: now.since } }),
+    };
   });
-  // Only this surface's places are forgotten: another application's lines are not drawn here.
-  for (const key of held.keys())
-    if (drawn.has(key.slice(0, key.lastIndexOf(":"))) && !under.has(key)) held.delete(key);
-  return out;
+}
+
+/** What a place under way once said of itself (`withHeldProgress`). */
+export interface HeldProgress {
+  readonly since?: number | undefined;
+  readonly run?: PlaceLine["run"] | undefined;
 }
 
 /** A Stage's line while HQ removes it, on every device: busy, its words, its clock from HQ's `acceptedAt`. */
