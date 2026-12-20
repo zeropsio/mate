@@ -107,9 +107,6 @@ export function StageSheet({
     <WorkCardSheet
       card={
         <div className="grid min-w-0 gap-4">
-          <Text render={<p />} variant="remark">
-            {stage.line}
-          </Text>
           {form}
           {access}
           {ownMate}
@@ -118,11 +115,6 @@ export function StageSheet({
               Add it as a Git branch…
             </Button>
           ) : null}
-          {stage.starts === undefined ? null : (
-            <Text render={<p />} variant="remark">
-              {stage.starts}
-            </Text>
-          )}
           <ProcessLine
             process={process}
             reader={reader}

@@ -8,6 +8,7 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
+import type { AddPlaceFactWords } from "~/zerops/addPlace.logic";
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 import type { StageDraft } from "~/zerops/stage.logic";
 
@@ -22,12 +23,10 @@ export const STAGE_READER: ProcessReader = {
 export const ADD_STAGE_MODEL: StageSheetModel = {
   title: "Add a Stage to Almanac",
   stage: {
-    line: "One shared address. Choose what it shows and when it updates.",
     creates: [
       { hostname: "app", kind: "Bun 1.4" },
       { hostname: "db", kind: "PostgreSQL 18" },
     ],
-    starts: "Starts with Almanac's services: app, db. Your code arrives with the first build.",
     costs: "2 running copies · free Lightweight package",
   },
   press: { act: "add", label: "Add a Stage", held: false },
@@ -73,3 +72,24 @@ export const BRANCH_DRAFT: StageDraft = {
 
 /** A client's demo from the release branch, born with its own Mate that someone builds in. */
 export const OWN_MATE_DRAFT: StageDraft = { ...BRANCH_DRAFT, ownMate: true };
+
+/** The Add a Stage dialog's facts (`stageFacts`) for a draft from main on every push. */
+export const NEW_FACTS: ReadonlyArray<AddPlaceFactWords> = [
+  { label: "Shows", value: "main, updated on every push" },
+  { label: "Who opens it", value: "Everyone on Almanac, at their level there" },
+  { label: "Creates", value: "Zerops project almanac-stage with app, db" },
+  { label: "Costs", value: "2 running copies · free Lightweight package" },
+];
+
+/** The facts for the release branch, built only when someone presses Update. */
+export const BRANCH_FACTS: ReadonlyArray<AddPlaceFactWords> = [
+  { label: "Shows", value: "the release branch, updated only when you press Update" },
+  ...NEW_FACTS.slice(1),
+];
+
+/** The facts for the release branch born with its own Mate. */
+export const OWN_MATE_FACTS: ReadonlyArray<AddPlaceFactWords> = [
+  ...BRANCH_FACTS.slice(0, 2),
+  { label: "Its Mate", value: "Someone builds directly in it" },
+  ...NEW_FACTS.slice(2),
+];

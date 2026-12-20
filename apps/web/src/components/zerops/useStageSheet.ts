@@ -30,6 +30,7 @@ import {
   type StageDraft,
 } from "~/zerops/stage.logic";
 import { makerOf } from "~/zerops/putLive.logic";
+import { stageFacts } from "~/zerops/addPlace.logic";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
@@ -54,7 +55,7 @@ import {
 } from "./ZeropsEnvironmentCreationDialog.logic";
 
 /**
- * What the Stage sheet and the one-press *Add a Stage* read of the project: its inventory entry and
+ * What the Stage sheet reads of the project: its inventory entry and
  * flow, what HQ offers to add, the people the Stage gets, its setup file, the operation HQ runs on
  * the application while it is under way, and the account's one creation every Stage starts through.
  */
@@ -74,42 +75,6 @@ export function useSheetProject(groupId: string) {
   return { entry, flow, offers, people, recipe, operation, running, create };
 }
 
-/**
- * *Add a Stage* pressed on a project with none, with no sheet: the next free `Stage` name, from
- * main on every push, through the account's one creation, as the sheet's own press sends it. While
- * HQ makes it, the page's Stage seat says so (`useEnvironmentCreationActivity`); a refusal is
- * said where it was pressed, and Options opens the sheet to change what it sends.
- */
-export function useAddStageNow(groupId: string) {
-  const { entry, flow, people, recipe, create } = useSheetProject(groupId);
-  const [sending, setSending] = useState(false);
-  const [refused, setRefused] = useState<string | undefined>(undefined);
-  const taken = flow?.environmentInputs.map(({ environment }) => environment) ?? [];
-  const stages = flow?.environmentInputs.filter(({ tier }) => tier === "stage").length ?? 0;
-  const draft = { ...NEW_STAGE_DRAFT, name: newStageName(taken, stages) };
-  const tier = recipe.tier;
-  const ready =
-    entry !== undefined &&
-    tier !== undefined &&
-    people.kind === "ready" &&
-    stageDraftProblem(draft, taken) === undefined;
-  const add = async () => {
-    if (!ready || sending) return;
-    setSending(true);
-    setRefused(undefined);
-    const run = await create(stageCreation(entry, tier, people.userRoles, draft));
-    setSending(false);
-    if (run.kind === "refused" && run.reason !== null) setRefused(run.reason);
-  };
-  return {
-    add: ready ? () => void add() : undefined,
-    // Its reads are still under way: the press waits for them rather than opening the sheet.
-    reading: !ready && (entry === undefined || recipe.loading || people.kind === "reading"),
-    sending,
-    refused,
-  };
-}
-
 type SheetProject = ReturnType<typeof useSheetProject>;
 
 /** The face of a Stage's own Mate: the tint its name gets among the account's, and that tint's shape. */
@@ -125,6 +90,18 @@ function stageMateFace(
 }
 type Grants = Extract<SheetProject["people"], { kind: "ready" }>["userRoles"];
 
+/** The Zerops project a Stage's press makes: its name from the project's and the Stage's. */
+function stageProjectName(
+  { group, environments }: Pick<NonNullable<SheetProject["entry"]>, "group" | "environments">,
+  draft: StageDraft,
+): string {
+  return proposedEnvironmentName({
+    groupName: group.name,
+    roleLabel: draft.name.trim(),
+    taken: environments.flatMap(({ item }) => (item === undefined ? [] : [item.project.name])),
+  });
+}
+
 /** What a Stage's press asks of the account's creation: its project's name, its people, its start. */
 function stageCreation(
   { group, environments }: NonNullable<SheetProject["entry"]>,
@@ -137,11 +114,7 @@ function stageCreation(
     environments: environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }])),
     role: "stage",
     choice: {
-      name: proposedEnvironmentName({
-        groupName: group.name,
-        roleLabel: draft.name.trim(),
-        taken: environments.flatMap(({ item }) => (item === undefined ? [] : [item.project.name])),
-      }),
+      name: stageProjectName({ group, environments }, draft),
       // Its own Mate: HQ births the Stage as a Mate (`devstage`), with the source and rule chosen.
       withAgent: draft.ownMate,
       ...(draft.ownMate ? { face: stageMateFace(environments, draft.name) } : {}),
@@ -173,7 +146,11 @@ type StagePress =
       readonly problems?: Parameters<typeof StageSheet>[0]["findings"];
     };
 
-export function useStageSheet(groupId: string) {
+/**
+ * `follows`: opened from the row of a Stage being created, so the run under way is this sheet's
+ * to show, whichever device pressed it; else such a run is another Stage's and holds the press.
+ */
+export function useStageSheet(groupId: string, follows = false) {
   const { entry, flow, offers, people, recipe, operation, running, create } =
     useSheetProject(groupId);
   const now = useNowMs();
@@ -198,7 +175,7 @@ export function useStageSheet(groupId: string) {
   // The Stage's set-up as HQ shows it to every device, whoever pressed it.
   const pressed = press.kind === "sending" || press.kind === "started";
   // Only the run pressed here is this sheet's; another Stage being created holds its press.
-  const { standing, otherStage } = sheetStanding(stageStandingOf(operation), pressed);
+  const { standing, otherStage } = sheetStanding(stageStandingOf(operation), pressed || follows);
   const otherName =
     useProjection(
       environmentCreationNames,
@@ -249,11 +226,12 @@ export function useStageSheet(groupId: string) {
           : "person",
     asker: asker?.name,
   });
-  const add = async () => {
-    if (press.kind === "sending" || entry === undefined || recipe.tier === undefined) return;
-    if (people.kind !== "ready") return;
+  /** The press: `true` once HQ took it, so its dialog closes and the row carries the run. */
+  const add = async (): Promise<boolean> => {
+    if (press.kind === "sending" || entry === undefined || recipe.tier === undefined) return false;
+    if (people.kind !== "ready") return false;
     setTried(true);
-    if (problem !== undefined) return;
+    if (problem !== undefined) return false;
     const before = standing.kind === "failed" ? standing.id : undefined;
     // What was pressed is what stays: the next free name moves on as the Stage it names arrives.
     setDraft(draft);
@@ -266,6 +244,7 @@ export function useStageSheet(groupId: string) {
           ? { kind: "idle" }
           : { kind: "refused", reason: run.reason, problems: run.problems },
     );
+    return run.kind !== "refused";
   };
   const askToFix = () => {
     const fix = findings === undefined ? undefined : problemsFix(findings);
@@ -329,8 +308,20 @@ export function useStageSheet(groupId: string) {
     // Sent: what was asked stays as it was asked.
     disabled: pressed && stopped === undefined,
   };
+  // What the press makes, as the dialog's face says it (`stageFacts`).
+  const facts = stageFacts({
+    project,
+    draft,
+    zeropsName: entry === undefined ? undefined : stageProjectName(entry, draft),
+    creates: sheet.stage.creates,
+    costs: sheet.stage.costs,
+    chosen: chosen === null ? undefined : chosen.length,
+  });
   return {
     sheet,
+    facts,
+    /** Pressed here and on its way to HQ: the press says its working word. */
+    sending: press.kind === "sending",
     project,
     process,
     reader,

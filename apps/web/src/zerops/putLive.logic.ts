@@ -200,6 +200,10 @@ export function nextReleaseDoor(release: {
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",
   putLive: "Put it live",
+  /** The row's press, which opens the confirm (`PutLiveConfirm`). */
+  putLiveOpen: "Put it live…",
+  /** The row's press after a stop: the confirm again, its answers kept. */
+  againOpen: "Start again…",
   /** The run's one word on the row, from the press until its first release is live (F2). */
   settingUp: "Production being created",
   /** The same where the row already names Production. */

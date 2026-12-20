@@ -21,6 +21,8 @@ export interface PlaceSheetAsk {
   readonly place: "production" | "stage";
   /** Production's sheet opens at *Already live elsewhere…*: nothing here is ready to go live. */
   readonly elsewhere?: true;
+  /** Opened from a place's row being created: its run's steps, whoever pressed it. */
+  readonly details?: true;
 }
 
 /** Production's other answer, on its row and in its sheet: its repository ships elsewhere. */
@@ -52,6 +54,12 @@ export function useOpenPutLive(): (groupId: string) => void {
 export function useOpenLiveElsewhere(): (groupId: string) => void {
   const ask = usePlaceSheet((state) => state.ask);
   return useCallback((groupId) => ask({ groupId, place: "production", elsewhere: true }), [ask]);
+}
+
+/** Opens a Stage's run from its row being created: its steps, whichever device pressed it. */
+export function useOpenStageDetails(): (groupId: string) => void {
+  const ask = usePlaceSheet((state) => state.ask);
+  return useCallback((groupId) => ask({ groupId, place: "stage", details: true }), [ask]);
 }
 
 /** Opens *Add a Stage* from any door to it: *No Stage*'s card, Places, a failed setup. */

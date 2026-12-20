@@ -104,7 +104,7 @@ One word for each thing:
   Mate's **Main preview** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
   tiles and one row to its full home, **Domains and addresses**.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
-  quiet line no taller than Production's stands in its place (a hollow dot, **Stage · Optional**, **Add stage**,
+  quiet line no taller than Production's stands in its place (a hollow dot, **Stage · Optional**, **Add a Stage…**,
   whose tooltip says what Stage is for), and no row of the project page's places stands for a release nothing runs: the
   app bar's **Release** carries it. A Mate's card counts none of its changes; its **Main preview** pop leads to its
   tasks. A release is said by its count of changes, its makers' faces (all of them or
@@ -497,6 +497,10 @@ shows the change the moment it lands.
     release is on its way, the project's press opens that release's sheet and no card; after one
     failed, its press opens that sheet and its card still opens under the pointer.
   - An act that cannot be undone, or a short creation with one confirmation, is a modal dialog.
+  - Adding a place is one such dialog for Stage and Production alike (`AddPlaceDialog`): what the place is, what
+    it shows, who opens it, what it creates and costs, its choices with a default folded under **Options**, one
+    press at the bottom and no steps before anything runs. After the press its row says **Being created** and
+    opens its steps.
   - Configuration opened from a conversation (a tool's sign-in, a vault ask, `/mcp`) is a sheet over
     the chat, holding the same component its sub-page draws.
 

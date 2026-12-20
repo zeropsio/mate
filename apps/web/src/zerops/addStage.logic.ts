@@ -27,11 +27,8 @@ import {
 export interface StageSheetModel {
   readonly title: string;
   readonly stage: {
-    readonly line: string;
     /** Each service the press creates, billed by Zerops; `undefined` while the setup files are read. */
     readonly creates: ReadonlyArray<PutLiveService> | undefined;
-    /** What it starts with, said over its steps: the project's services, its code after them. */
-    readonly starts: string | undefined;
     /** How many copies run and on which core package; `undefined` while the setup files are read. */
     readonly costs: string | undefined;
   };
@@ -66,7 +63,6 @@ export interface StageSheetModel {
   readonly gitOnly?: boolean | undefined;
 }
 
-const STAGE_LINE = "One shared address. Choose what it shows and when it updates.";
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the Mate to add them.";
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
@@ -124,12 +120,7 @@ export function stageSheet(input: {
   return {
     title: `Add a Stage to ${input.project}`,
     stage: {
-      line: STAGE_LINE,
       creates,
-      starts:
-        creates === undefined || creates.length === 0
-          ? undefined
-          : `Starts with ${input.project}'s services: ${creates.map(({ hostname }) => hostname).join(", ")}. Your code arrives with the first build.`,
       costs: !read ? undefined : input.yaml === undefined ? "" : stageCosts(input.yaml),
     },
     press: { act: "add", label: ADD, held: input.recipe !== "present" },

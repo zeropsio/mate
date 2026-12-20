@@ -375,10 +375,26 @@ export function usePutLiveSheet(groupId: string) {
       ? { site: { host: site.host, url: site.url } }
       : {}),
   };
+  // The Zerops project the press makes, as its start names it.
+  const zeropsName =
+    entry === undefined
+      ? undefined
+      : proposedEnvironmentName({
+          groupName: entry.group.name,
+          roleLabel: "production",
+          taken: entry.environments.flatMap(({ item }) =>
+            item === undefined ? [] : [item.project.name],
+          ),
+        });
   return {
     project,
     standing,
     view,
+    /** The press here: idle, on its way, taken by HQ, its answer lost, or refused. */
+    pressed: press.kind,
+    /** Each service the press creates; `undefined` while the setup files are read. */
+    creates,
+    zeropsName,
     process,
     /** Its release's failed step's way out (`failedDeployWayOut`): its presses and their acts. */
     stepPresses,

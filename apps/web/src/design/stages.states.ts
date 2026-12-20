@@ -11,12 +11,10 @@ export default {
     { id: "creating-page", label: "Beta's own page while it is being created" },
     {
       id: "project-none",
-      label: "Project page with no Stage yet: what a Stage is, Add a Stage, Options…",
+      label: "Project page with no Stage yet: its row, Add a Stage…",
     },
-    { id: "first-sending", label: "The first Stage pressed: on its way to HQ" },
-    { id: "first-setting-up", label: "The first Stage being made: its setting-up row" },
-    { id: "first-refused", label: "The first Stage refused: HQ's reason under the press" },
-    { id: "add", label: "Options… on the first Stage: its name, source and rule" },
+    { id: "first-setting-up", label: "The first Stage being made: its row, which opens its steps" },
+    { id: "add", label: "Add a Stage, Options open: its name, source and rule" },
     { id: "add-next", label: "A further Stage: its name filled, its details open" },
     { id: "add-branch", label: "Add a Stage from a branch, only manually" },
     {

@@ -111,8 +111,8 @@ export function ProductionRowView({
     </TooltipWhole>
   );
   const view = rowParts(slot, page, {
-    putLive: () => press(WORDS.putLive, onOpen),
-    again: () => press(WORDS.again, onOpen),
+    putLive: () => press(WORDS.putLiveOpen, onOpen),
+    again: () => press(WORDS.againOpen, onOpen),
     review: () => press(WORDS.reviewPress, onReview),
     proceed:
       onContinue === undefined || slot.kind !== "waiting" || slot.press === undefined

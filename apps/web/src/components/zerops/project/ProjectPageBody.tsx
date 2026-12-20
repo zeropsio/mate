@@ -46,7 +46,8 @@ import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import type { NextReleaseSummed } from "../place/useNextReleaseSummary";
-import { FirstStageSeat } from "../place/StageMissing";
+import { FirstStageSeat, STAGE_MISSING_WORDS } from "../place/StageMissing";
+import { OpensRow } from "../place/OpensRow";
 import { automatedMatesLine, linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { LiveSays, NextReleaseSays, type LiveRelease } from "./PlaceSays";
 import { SetupCard } from "./SetupCard";
@@ -85,18 +86,8 @@ export interface ProjectPageFacts {
   readonly addingStage?: boolean | undefined;
   /** *Add stage*, pressed on a missing stage. */
   readonly onAddStage: () => void;
-  /**
-   * The project page's first Stage, added with no sheet (`useAddStageNow`): its press where it can
-   * be sent, whether it is on its way to HQ, and why HQ refused it. Options is `onAddStage`.
-   */
-  readonly stageNow?:
-    | {
-        readonly add: (() => void) | undefined;
-        readonly reading: boolean;
-        readonly sending: boolean;
-        readonly refused: string | undefined;
-      }
-    | undefined;
+  /** A Stage's run, from its row while it is being created: its steps. */
+  readonly onStageDetails?: (() => void) | undefined;
   /** *Add a Stage* at the head of the places, where one stands and HQ offers another. */
   readonly onAddAnotherStage?: (() => void) | undefined;
   /** What production's slot offers the reader (`ProductionOffer`): its one row draws it. */
@@ -469,7 +460,7 @@ function ProjectPlaces<T>({
                   {/* HQ allows Put it live beside it: the production it makes takes this one's place. */}
                   {productionSlot.slot.kind === "offer" ? (
                     <Button onClick={productionSlot.onOpen} size="sm" variant="primary">
-                      {PRODUCTION_SLOT_WORDS.putLive}
+                      {PRODUCTION_SLOT_WORDS.putLiveOpen}
                     </Button>
                   ) : null}
                 </span>
@@ -511,17 +502,17 @@ function ProjectPlaces<T>({
     const tier = slot.kind === "devstage" ? "stage" : slot.tier;
     if (slot.kind === "slot") {
       // Its press went: the slot says it is being set up from then on, never Add again.
-      // No Stage: its own card where Stage would stand, with what a Stage gives and the way to add
-      // one, then its setting-up row from the press on. The section holds places only, so a release
+      // No Stage: its quiet line where Stage would stand, Add a Stage… at its end, then its
+      // setting-up row from the confirm's press on. The section holds places only, so a release
       // nothing runs has no row here: the app bar's Release and Production's page carry it.
       return (
         <PlaceCard data-zerops-place="stage" key="stage">
           <FirstStageSeat
             adding={facts.addingStage === true}
             blocked={facts.addingBlocked}
-            explain={slot.add && facts.stageNow !== undefined ? facts.stageNow : undefined}
             name={slot.name}
             onAdd={slot.add ? facts.onAddStage : undefined}
+            onOpen={facts.onStageDetails}
           />
         </PlaceCard>
       );
@@ -529,32 +520,37 @@ function ProjectPlaces<T>({
     if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {
       return (
         <PlaceCard data-zerops-place={tier} key={slot.id}>
-          <PlaceLine
-            density="row"
-            line={{
-              projectId: undefined,
-              kind: tier,
-              name: tier,
-              dot: slot.kind === "creating" ? "releasing" : "none",
-              words: [slot.line],
-              trouble: false,
-              addresses: [],
-            }}
-            trailing={
-              slot.kind === "half-made" && slot.finish ? (
-                <Button
-                  disabled={facts.finishing}
-                  onClick={() => {
-                    facts.onFinish(slot.id);
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Finish setup
-                </Button>
-              ) : undefined
-            }
-          />
+          <OpensRow
+            label={slot.line}
+            onOpen={slot.kind === "creating" && tier === "stage" ? facts.onStageDetails : undefined}
+          >
+            <PlaceLine
+              density="row"
+              line={{
+                projectId: undefined,
+                kind: tier,
+                name: tier,
+                dot: slot.kind === "creating" ? "releasing" : "none",
+                words: [slot.line],
+                trouble: false,
+                addresses: [],
+              }}
+              trailing={
+                slot.kind === "half-made" && slot.finish ? (
+                  <Button
+                    disabled={facts.finishing}
+                    onClick={() => {
+                      facts.onFinish(slot.id);
+                    }}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Finish setup
+                  </Button>
+                ) : undefined
+              }
+            />
+          </OpensRow>
         </PlaceCard>
       );
     }
@@ -622,7 +618,7 @@ function ProjectPlaces<T>({
       action={
         facts.onAddAnotherStage === undefined ? undefined : (
           <Button onClick={facts.onAddAnotherStage} size="sm" variant="secondary">
-            Add a Stage
+            {STAGE_MISSING_WORDS.add}
           </Button>
         )
       }

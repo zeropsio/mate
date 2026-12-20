@@ -10,8 +10,8 @@ import { SettingsNext } from "~/components/settingsNext/SettingsNext";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { DialogPopup } from "~/components/ui/dialog";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
-import { StageSheet } from "~/components/zerops/StageSheet";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
+import { StageConfirm } from "~/components/zerops/place/PlaceConfirms";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 import {
@@ -34,20 +34,22 @@ import {
 } from "./project-home.fixtures";
 import {
   ADD_STAGE_MODEL,
-  ADD_STAGE_PROCESS,
   GIT_ONLY_MODEL,
   BRANCH_DRAFT,
+  BRANCH_FACTS,
+  NEW_FACTS,
+  OWN_MATE_FACTS,
   NEW_DRAFT,
   NEXT_DRAFT,
   OWN_MATE_DRAFT,
-  STAGE_READER,
 } from "./stages.fixtures";
 
 const noop = () => undefined;
 
 /**
- * The app's Add a Stage sheet, its form as a person filled it, as Options… or a further Stage opens
- * it; `access`, its *Who can open it* opened; `gitOnly`, where only a Git branch can be a Stage.
+ * The app's Add a Stage dialog, Options open with its form as a person filled it, as a further
+ * Stage or a changed choice shows it; `access`, its *Who can open it* opened; `gitOnly`, where
+ * only a Git branch can be a Stage.
  */
 function AddStage({
   draft,
@@ -61,16 +63,20 @@ function AddStage({
   /** An organization Zerops has not verified, at its project limit: the line, and Add waits. */
   readonly limit?: boolean;
 }) {
+  const model = gitOnly ? GIT_ONLY_MODEL : ADD_STAGE_MODEL;
   return (
     <PlaceSheetDialog onClose={noop} open>
-      <DialogPopup className="max-w-md" showCloseButton={false}>
-        <StageSheet
+      <DialogPopup showCloseButton={false}>
+        <StageConfirm
           access={
             <StageAccessCard
               access={<HarnessAccess chips label="Who can open it" onChange={noop} />}
               app="Almanac"
               opened={access}
             />
+          }
+          facts={
+            draft.ownMate ? OWN_MATE_FACTS : draft.source === "branch" ? BRANCH_FACTS : NEW_FACTS
           }
           form={<StageDraftForm draft={draft} onDraft={noop} problem={undefined} />}
           limit={
@@ -81,15 +87,14 @@ function AddStage({
               />
             ) : undefined
           }
-          model={gitOnly ? GIT_ONLY_MODEL : ADD_STAGE_MODEL}
-          ownMate={<StageOwnMateField checked={draft.ownMate} onChange={noop} />}
-          onClose={noop}
+          model={model}
+          onCancel={noop}
           onGit={noop}
           onPress={noop}
-          onProject={noop}
-          process={ADD_STAGE_PROCESS}
+          optionsOpen
+          ownMate={<StageOwnMateField checked={draft.ownMate} onChange={noop} />}
           project="Almanac"
-          reader={STAGE_READER}
+          sending={false}
         />
       </DialogPopup>
     </PlaceSheetDialog>
@@ -97,11 +102,10 @@ function AddStage({
 }
 
 /**
- * The project page's Stage seat from a newcomer's press on: the press on its way to HQ, the Stage
- * being made (the app's own setting-up row), or HQ's refusal said under the press. Drawn alone, as
- * the account's creation activity is no fixture.
+ * The project page's Stage seat while the first Stage is being made: the app's own setting-up row,
+ * which opens its steps. Drawn alone, as the account's creation activity is no fixture.
  */
-function StageSeatAt({ at }: { readonly at: "sending" | "setting-up" | "refused" }) {
+function StageSeatAt() {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
       <Text render={<h2 />} variant="heading">
@@ -109,20 +113,7 @@ function StageSeatAt({ at }: { readonly at: "sending" | "setting-up" | "refused"
       </Text>
       <Card>
         <div className="grid gap-1.5 px-4 py-3 max-sm:px-3">
-          <FirstStageSeat
-            adding={at === "setting-up"}
-            explain={{
-              add: noop,
-              reading: false,
-              sending: at === "sending",
-              refused:
-                at === "refused"
-                  ? "Another setup of Almanac is still running. Try again once it ends."
-                  : undefined,
-            }}
-            name="Stage"
-            onAdd={noop}
-          />
+          <FirstStageSeat adding name="Stage" onAdd={noop} onOpen={noop} />
         </div>
       </Card>
     </div>
@@ -180,9 +171,7 @@ const isRemoval = (view: View): view is RemovalView => REMOVAL_VIEWS.includes(vi
 
 type View =
   | RemovalView
-  | "first-sending"
   | "first-setting-up"
-  | "first-refused"
   | "project"
   | "project-none"
   | "add"
@@ -203,18 +192,7 @@ type StagesProps = ProjectHomeProps & { readonly view: View };
 /** The app as it runs: its menu at the left, the project page or a Stage's place page beside it. */
 function StagesInApp({ view, ...home }: StagesProps) {
   if (isRemoval(view)) return <StageRemovalAt at={view} />;
-  if (view === "first-sending" || view === "first-setting-up" || view === "first-refused")
-    return (
-      <StageSeatAt
-        at={
-          view === "first-sending"
-            ? "sending"
-            : view === "first-setting-up"
-              ? "setting-up"
-              : "refused"
-        }
-      />
-    );
+  if (view === "first-setting-up") return <StageSeatAt />;
   return (
     <AppSidebarLayout>
       <ZeropsReviewProvider>
@@ -246,9 +224,7 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
   states: {
     project: at("project", projectHomeStages),
     "project-none": at("project-none", projectHomeFixtures["names-mate"]),
-    "first-sending": at("first-sending", projectHomeFixtures["names-mate"]),
     "first-setting-up": at("first-setting-up", projectHomeFixtures["names-mate"]),
-    "first-refused": at("first-refused", projectHomeFixtures["names-mate"]),
     add: at("add", projectHomeFixtures["names-mate"]),
     "add-next": at("add-next", projectHomeStages),
     "add-branch": at("add-branch", projectHomeStages),

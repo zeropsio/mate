@@ -30,8 +30,7 @@ import {
 } from "~/zerops/projectFlows";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
-import { useOpenAddStage } from "~/zerops/placeSheet";
-import { useAddStageNow } from "./useStageSheet";
+import { useOpenAddStage, useOpenStageDetails } from "~/zerops/placeSheet";
 import { useProjectName, useProjectOffers } from "~/zerops/projectDoor";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import { projectMates } from "@t3tools/client-runtime/data/projections/mate";
@@ -294,7 +293,7 @@ function useProjectPageFacts(
   const firstDeployOf = useStageFirstDeploys(flow);
   const environmentFacts = useApplicationEnvironmentFacts();
   const openAddStage = useOpenAddStage();
-  const stageNow = useAddStageNow(groupId);
+  const openStageDetails = useOpenStageDetails();
   const offers = useProjectOffers(groupId);
   const { blocked: creationsBlocked, adding } = useEnvironmentCreationActivity();
   const { listing } = useZeropsCandidates();
@@ -363,12 +362,7 @@ function useProjectPageFacts(
     addingBlocked: creationsBlocked.has(groupId),
     addingStage: adding.get(groupId) === "stage",
     onAddStage: () => openAddStage(groupId),
-    stageNow: {
-      add: stageNow.add,
-      reading: stageNow.reading,
-      sending: stageNow.sending,
-      refused: stageNow.refused,
-    },
+    onStageDetails: () => openStageDetails(groupId),
     // Another Stage, its own Zerops project, where HQ offers one and one already stands.
     onAddAnotherStage:
       offers.addStage && environments.some((entry) => entry.tier === "stage")

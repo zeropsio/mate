@@ -155,31 +155,13 @@ export function PutLiveSheet({
                   answered={shape !== undefined || !view.shapeOpen}
                   question="Who is it for?"
                 >
-                  {shapes === undefined ? (
-                    // Read from the setup files: both tiles' room held.
-                    <span aria-hidden="true" className="grid grid-cols-2 gap-2">
-                      <Skeleton className="h-16" shape="card" />
-                      <Skeleton className="h-16" shape="card" />
-                    </span>
-                  ) : (
-                    <RadioGroup
-                      aria-label="Who is it for?"
-                      disabled={!view.shapeOpen}
-                      id={asked}
-                      layout="row"
-                      onValueChange={(value) => {
-                        const chosen = shapes.find((choice) => choice.shape === value);
-                        if (chosen !== undefined) onShape(chosen.shape);
-                      }}
-                      value={shape ?? null}
-                    >
-                      {shapes.map((choice) => (
-                        <RadioCard key={choice.shape} title={choice.title} value={choice.shape}>
-                          <span className="tabular-nums">{choice.figures}</span>
-                        </RadioCard>
-                      ))}
-                    </RadioGroup>
-                  )}
+                  <PutLiveShapeTiles
+                    disabled={!view.shapeOpen}
+                    id={asked}
+                    onShape={onShape}
+                    shape={shape}
+                    shapes={shapes}
+                  />
                 </ProcessAsk>
               ) : null
             }
@@ -240,6 +222,51 @@ export function PutLiveSheet({
         </WhatGoesOut>
       )}
     </WorkCardSheet>
+  );
+}
+
+/**
+ * *Who is it for?*: one tile per answer the setup files give, with its figures; never picked for
+ * the person. Both tiles' room is held while the files are read.
+ */
+export function PutLiveShapeTiles({
+  shapes,
+  shape,
+  onShape,
+  disabled,
+  id,
+}: {
+  readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
+  readonly shape: PutLiveShapeChoice["shape"] | undefined;
+  readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
+  readonly disabled?: boolean | undefined;
+  readonly id?: string | undefined;
+}) {
+  if (shapes === undefined)
+    return (
+      <span aria-hidden="true" className="grid grid-cols-2 gap-2">
+        <Skeleton className="h-16" shape="card" />
+        <Skeleton className="h-16" shape="card" />
+      </span>
+    );
+  return (
+    <RadioGroup
+      aria-label="Who is it for?"
+      disabled={disabled}
+      id={id}
+      layout="row"
+      onValueChange={(value) => {
+        const chosen = shapes.find((choice) => choice.shape === value);
+        if (chosen !== undefined) onShape(chosen.shape);
+      }}
+      value={shape ?? null}
+    >
+      {shapes.map((choice) => (
+        <RadioCard key={choice.shape} title={choice.title} value={choice.shape}>
+          <span className="tabular-nums">{choice.figures}</span>
+        </RadioCard>
+      ))}
+    </RadioGroup>
   );
 }
 
