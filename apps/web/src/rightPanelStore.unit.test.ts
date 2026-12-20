@@ -1,3 +1,4 @@
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { createElement } from "react";
@@ -5,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { RightPanelPage } from "./components/RightPanelPage";
+import { browserView, tabCopy } from "./components/zerops/mateBrowser/mateBrowser.logic";
 import { createMemoryStorage } from "./lib/storage";
 import { useRightPanelStore, type RightPanelSurface } from "./rightPanelStore";
 import { openSiteInPanel } from "./zerops/openInMatePanel";
@@ -64,6 +66,50 @@ it("RP11: Opening a site focuses the conversation's one browser tab at that addr
     activeSurfaceId: "browser",
     surfaces: [git, { id: "browser", kind: "browser", url: stage }],
   });
+});
+
+// witness: apps/web/src/rightPanelStore.ts | keeps(entry) ? { ...entry, copy } : entry, → entry,
+it("RP-OPENERCOPY: A browser tab an opener opened on a Draft's Preview without naming its copy, a tile pressed on the Draft's sheet outside the conversation, keeps the copy its address served, so once the change merged and its Preview ended the tab follows the Draft to its Mate's main preview; breaks: the tab reads Nothing runs at the Preview's host once the Draft merged", () => {
+  const main: AppAddress = {
+    key: "appstage.sprig.example",
+    host: "appstage.sprig.example",
+    url: "https://appstage.sprig.example",
+    kind: "main",
+    place: "main",
+    state: "live",
+    answers: "serves",
+    open: true,
+    listed: true,
+    tab: "Main preview",
+    line: ["Main preview"],
+    versionKey: undefined,
+  };
+  const preview: AppAddress = {
+    ...main,
+    key: "appc8.sprig.example",
+    host: "appc8.sprig.example",
+    url: "https://appc8.sprig.example",
+    kind: "preview",
+    place: "preview",
+    change: { number: 8, part: "appstage" },
+    tab: "In review #8",
+    line: ["In review", "#8"],
+  };
+  const url = `${preview.url}/referrals`;
+  openWithPanel({ isOpen: false, activeSurfaceId: null, surfaces: [] });
+  openSiteInPanel(ref, url);
+  // What the panel's browser does with the tab it shows (`PanelBrowser`).
+  const shown = () => {
+    const tab = useRightPanelStore.getState().byThreadKey[threadKey]?.surfaces[0];
+    return tab?.kind === "browser" ? tab : {};
+  };
+  const copy = tabCopy(shown(), [preview, main]);
+  if (copy !== undefined) useRightPanelStore.getState().keepCopy(url, copy);
+  const merged = { kind: "runs", url: main.url } as const;
+  const application = { kind: "application" } as const;
+  expect(
+    browserView([main], preview.host, "ready", application, tabCopy(shown(), [main]), merged),
+  ).toEqual({ kind: "target", target: main, followed: true });
 });
 
 // witness: apps/web/src/rightPanelStore.ts | const isOpen = panel.isOpen && surfaces.length > 0; → const isOpen = panel.isOpen;

@@ -7,6 +7,7 @@ import type {
 import {
   addressAt,
   addressAtUrl,
+  addressCopy,
   firstAddress,
   servesCopy,
   type AddressCopy,
@@ -101,6 +102,22 @@ export type BrowserView =
  * follows once the copy is gone.
  */
 export type BrowserCopy = AddressCopy;
+
+/**
+ * The copy a browser tab is on: the one it was opened on, else the one its address serves
+ * (`addressCopy`), which the tab keeps from then on (`keepCopy`). The one place every opener's tab
+ * gets its copy, so a tab on a Draft's copy or Preview follows that Draft whoever opened it: a link
+ * in the conversation, a tile on a sheet outside it, a crew copy or an answer's Try line.
+ */
+export function tabCopy(
+  browser: { readonly url?: string; readonly copy?: BrowserCopy },
+  addresses: ReadonlyArray<AppAddress> | undefined,
+): BrowserCopy | undefined {
+  if (browser.copy !== undefined) return browser.copy;
+  if (browser.url === undefined || addresses === undefined) return undefined;
+  const address = addressAtUrl(addresses, browser.url);
+  return address === undefined ? undefined : addressCopy(address);
+}
 
 /** What the browser says after a Draft's title where nothing of it runs to show (`draft-away`). */
 export const DRAFT_AWAY_WORDS = {

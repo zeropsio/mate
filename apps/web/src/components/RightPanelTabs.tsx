@@ -1,7 +1,6 @@
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { addressAtUrl } from "@t3tools/client-runtime/zerops";
-import { addressCopy } from "@t3tools/client-runtime/zerops/addressFirst";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -75,6 +74,7 @@ import { PreviewPanelShell, type PreviewPanelMode } from "./RightPanelShell";
 import { Tab, TabPress, TabStrip, useTabFolded } from "./ui/tab-strip";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { ChangeNumberInk, ChangeStopGlyph, changeTokenWords } from "./zerops/ChangeToken";
+import { tabCopy, type BrowserCopy } from "./zerops/mateBrowser/mateBrowser.logic";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
@@ -647,7 +647,7 @@ function surfaceTitle(
       return "Helpers";
     case "browser": {
       // On a Draft's copy or its Preview, it is that Draft's wherever it follows it (`copyFollow`).
-      const copy = browserCopy(surface, addresses);
+      const copy = tabCopy(surface, addresses);
       if (copy !== undefined) return `#${String(copy.number)}`;
       const address =
         addresses === undefined || surface.url === undefined
@@ -678,30 +678,14 @@ function surfaceTitle(
   }
 }
 
-type BrowserTab = { readonly url?: string; readonly copy?: { readonly number: number } };
-
-/**
- * The change whose copy a browser tab shows, its Draft's or its Preview's: the copy it was opened
- * on for as long as it follows it (`copyFollow`), else the copy its address serves (`addressCopy`).
- */
-function browserCopy(
-  browser: BrowserTab,
-  addresses: ReadonlyArray<AppAddress> | undefined,
-): { readonly number: number } | undefined {
-  if (browser.copy !== undefined) return browser.copy;
-  if (browser.url === undefined || addresses === undefined) return undefined;
-  const address = addressAtUrl(addresses, browser.url);
-  return address === undefined ? undefined : addressCopy(address);
-}
-
 /** The conversation's own change whose Draft a browser tab shows: that tab is named by its token. */
 function browserDraft(
-  browser: BrowserTab,
+  browser: { readonly url?: string; readonly copy?: BrowserCopy },
   addresses: ReadonlyArray<AppAddress> | undefined,
   groupId: string | undefined,
 ) {
   if (groupId === undefined) return undefined;
-  const copy = browserCopy(browser, addresses);
+  const copy = tabCopy(browser, addresses);
   return copy === undefined ? undefined : { groupId, number: copy.number };
 }
 

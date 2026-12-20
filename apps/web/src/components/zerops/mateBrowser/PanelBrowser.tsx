@@ -1,19 +1,16 @@
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import { copyFollowOf } from "@t3tools/client-runtime/data/projections/work";
-import {
-  addressAtUrl,
-  addressCopy,
-  type AddressCopy,
-} from "@t3tools/client-runtime/zerops/addressFirst";
+import type { AddressCopy } from "@t3tools/client-runtime/zerops/addressFirst";
 import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { MateBrowser } from "./MateBrowser";
+import { tabCopy } from "./mateBrowser.logic";
 
 const NO_FOLLOW = Atom.make<CopyFollow | undefined>(undefined);
 
@@ -34,8 +31,8 @@ function useCopyFollow(groupId: string | undefined, copy: AddressCopy | undefine
 
 /**
  * The side panel's browser, kept mounted while another tab is shown so its page keeps its place.
- * Its switch shows another address in the same tab, naming the Draft copy it serves, if any, as a
- * link to it does (`linkOpening`).
+ * Its switch shows another address in the same tab, which keeps the Draft copy it serves, if any
+ * (`tabCopy`), as every tab does.
  */
 export function PanelBrowser({
   threadRef,
@@ -55,9 +52,17 @@ export function PanelBrowser({
   readonly from: VersionsFrom;
   readonly groupId: string | undefined;
 }) {
+  const { openSite, keepCopy } = useRightPanelStore.getState();
   const surface = surfaces.find((each) => each.kind === "browser");
-  const copy = surface?.kind === "browser" ? surface.copy : undefined;
+  const browser = surface?.kind === "browser" ? surface : undefined;
+  const copy = browser === undefined ? undefined : tabCopy(browser, addresses);
   const follow = useCopyFollow(groupId, copy);
+  // Whoever opened the tab, it keeps the copy its address serves, to follow it once it is gone.
+  const url = browser?.url;
+  const kept = browser?.copy === undefined ? copy : undefined;
+  useEffect(() => {
+    if (url !== undefined && kept !== undefined) keepCopy(url, kept);
+  }, [keepCopy, kept, url]);
   if (surface?.kind !== "browser") return null;
   return (
     <div className={surface.id === activeSurfaceId ? "h-full min-h-0" : "hidden"}>
@@ -65,12 +70,7 @@ export function PanelBrowser({
         addresses={addresses}
         from={from}
         groupId={groupId}
-        onShow={(url) => {
-          const address = addressAtUrl(addresses, url);
-          useRightPanelStore
-            .getState()
-            .openSite(threadRef, url, address === undefined ? undefined : addressCopy(address));
-        }}
+        onShow={(shown) => openSite(threadRef, shown)}
         read={read}
         url={surface.url}
         copy={copy}

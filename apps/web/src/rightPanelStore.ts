@@ -159,6 +159,11 @@ interface RightPanelStoreState {
    * fragment) and focuses it; `copy` is the Draft copy it opens on (`linkOpening`).
    */
   openSite: (ref: ScopedThreadRef, url: string, copy?: AddressCopy) => void;
+  /**
+   * Every browser tab at `url` opened on no copy keeps `copy`, the one its address served when it
+   * was shown (`tabCopy`), so it follows that Draft once the copy is gone.
+   */
+  keepCopy: (url: string, copy: AddressCopy) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
   /** One change's own tab, focused when it is already open. */
@@ -345,6 +350,27 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           }),
         }));
       },
+      keepCopy: (url, copy) =>
+        set((state) => {
+          const keeps = (entry: RightPanelSurface) =>
+            entry.kind === "browser" && entry.url === url && entry.copy === undefined;
+          if (!Object.values(state.byThreadKey).some(({ surfaces }) => surfaces.some(keeps)))
+            return state;
+          const byThreadKey = Object.fromEntries(
+            Object.entries(state.byThreadKey).map(([key, panel]) => [
+              key,
+              panel.surfaces.some(keeps)
+                ? {
+                    ...panel,
+                    surfaces: panel.surfaces.map((entry) =>
+                      keeps(entry) ? { ...entry, copy } : entry,
+                    ),
+                  }
+                : panel,
+            ]),
+          );
+          return { byThreadKey };
+        }),
       openChange: (ref, change) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
