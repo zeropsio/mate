@@ -19,6 +19,7 @@ import { mateMenuMatches, type MentionableMate } from "../../zerops/mateMentions
 import { crewmateMenuItems } from "../zerops/crew/CrewTellComposer.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import {
+  pathMatchesQuery,
   searchSlashCommandItems,
   slashCommandItemsForPromptPosition,
   withoutShadowedProviderCommands,
@@ -73,15 +74,17 @@ export function useComposerMenuItems({
               label: mate.name,
               description: mate.project ?? "",
             }));
-      const fileItems = workspaceEntries.entries.map((entry) => ({
-        id: `path:${entry.kind}:${entry.path}`,
-        type: "path" as const,
-        path: entry.path,
-        pathKind: entry.kind,
-        searchTarget: workspaceEntries.searchedTarget,
-        label: basenameOfPath(entry.path),
-        description: entry.path.slice(0, Math.max(0, entry.path.lastIndexOf("/"))),
-      }));
+      const fileItems = workspaceEntries.entries
+        .filter((entry) => pathMatchesQuery(entry.path, composerTrigger.query))
+        .map((entry) => ({
+          id: `path:${entry.kind}:${entry.path}`,
+          type: "path" as const,
+          path: entry.path,
+          pathKind: entry.kind,
+          searchTarget: workspaceEntries.searchedTarget,
+          label: basenameOfPath(entry.path),
+          description: entry.path.slice(0, Math.max(0, entry.path.lastIndexOf("/"))),
+        }));
       const query = composerTrigger.query.trim().toLowerCase();
       const dataItems = dataMentions.map((entry) => ({
         id: `data:${entry.token}`,

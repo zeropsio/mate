@@ -130,3 +130,21 @@ export function searchSlashCommandItems(
 
   return ranked.map((entry) => entry.item);
 }
+
+/**
+ * Whether a workspace path is a match for what the person typed after `@`: its letters, in order,
+ * in the path, case aside. The file finder also answers near misses (a typo it forgives, a file it
+ * ranks by use), which the menu does not list: a path that holds none of the typed letters in
+ * order reads as noise under the Mate the person is naming.
+ */
+export function pathMatchesQuery(path: string, query: string): boolean {
+  const typed = query.trim().replace(/^"/u, "").toLowerCase();
+  const value = path.toLowerCase();
+  let at = 0;
+  for (const letter of typed) {
+    at = value.indexOf(letter, at);
+    if (at < 0) return false;
+    at += 1;
+  }
+  return true;
+}
