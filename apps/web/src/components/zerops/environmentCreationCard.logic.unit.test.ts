@@ -12,6 +12,7 @@ import {
   creationStartAgain,
   environmentCreationNames,
   setupCardShown,
+  setupOnItsLine,
 } from "./environmentCreationCard.logic.ts";
 import { stageMakingLine } from "./projects/projectCard.logic.ts";
 
@@ -110,6 +111,15 @@ it("MN-SETUP-ON-ROW: A Stage or Production being created has no card of its own 
   expect(setupCardShown(environment, { kind: "waiting" }, true)).toBe(true);
   expect(setupCardShown({ kind: "deploy_key" }, { kind: "going" }, true)).toBe(true);
   expect(setupCardShown(environment, { kind: "none" }, false)).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/environmentCreationCard.logic.ts | return standing.kind === "failed" || standing.kind === "waiting"; → return false;
+it("MN-SETUP-LINE-MODAL: Where its rows are drawn, a stopped or failed setup says itself in one line whose Details opens its card in a modal, and one going has none; breaks: a failed Add a Stage draws its whole card as a frame under the rows (Karel, 12-20 10:52)", () => {
+  expect(["failed", "waiting", "going"].map((kind) => setupOnItsLine({ kind }))).toEqual([
+    true,
+    true,
+    false,
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | ...(making.at === undefined ? {} : { run: { done: making.at + 1, total: STAGE_MADE_STEPS } }), → ...{},

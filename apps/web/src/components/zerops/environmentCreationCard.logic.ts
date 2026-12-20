@@ -35,6 +35,14 @@ export function setupCardShown(
 }
 
 /**
+ * A stopped or failed setup, where its rows are drawn, says itself in one line and opens its card
+ * in a modal; one going is its row's alone (`setupCardShown`), a deploy key keeps its card.
+ */
+export function setupOnItsLine(standing: { readonly kind: string }): boolean {
+  return standing.kind === "failed" || standing.kind === "waiting";
+}
+
+/**
  * A failed Add a Stage can reopen its sheet: this account asked it, by its name. HQ's waiting
  * operation keeps its Continue instead, and a production is put live again from its own row.
  */

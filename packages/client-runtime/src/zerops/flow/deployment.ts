@@ -217,6 +217,13 @@ const SEVERITY: Record<SourceState["kind"], number> = {
   failed: 4,
 };
 
+/**
+ * Catching up is a retry under way over what was read (`ScopeFreshness.reconnecting`): what is
+ * held stays current and an unread stop reads as being read, never "Not up to date. Zerops didn't
+ * answer." on every row of the page while a Stage is being created (#1340).
+ */
+const CATCHING_UP: SourceState = { kind: "establishing", sinceMs: 0 };
+
 function sourceOf(read: ProjectServices): SourceState {
   if (read.unavailableReason !== undefined)
     return {
@@ -226,13 +233,7 @@ function sourceOf(read: ProjectServices): SourceState {
       retryAtMs: null,
     };
   if (read.live) return { kind: "observing" };
-  if (read.reconnecting)
-    return {
-      kind: "failed",
-      failure: { kind: "transport", detail: "catching up" },
-      attempts: 1,
-      retryAtMs: null,
-    };
+  if (read.reconnecting) return CATCHING_UP;
   return { kind: "establishing", sinceMs: 0 };
 }
 
@@ -326,12 +327,7 @@ function workSource(work: StopWork): SourceState {
     case "establishing":
       return { kind: "establishing", sinceMs: 0 };
     case "catching-up":
-      return {
-        kind: "failed",
-        failure: { kind: "transport", detail: "catching up" },
-        attempts: 1,
-        retryAtMs: null,
-      };
+      return CATCHING_UP;
     case "refused":
       return {
         kind: "failed",

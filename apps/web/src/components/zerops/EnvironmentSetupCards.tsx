@@ -1,7 +1,7 @@
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { projectSetup } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
@@ -10,11 +10,14 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 
+import { Button } from "../ui/button";
+import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Failure } from "../ui/failure";
 import {
   creationStartAgain,
   environmentCreationNames,
   setupCardShown,
+  setupOnItsLine,
 } from "./environmentCreationCard.logic";
 import { ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
@@ -82,6 +85,7 @@ function EnvironmentSetupCard({
     <ShownSetupCard
       group={group}
       key={operation.id}
+      onRow={onStageLine}
       onDismiss={() => setDismissed(operation.id)}
       operation={operation}
       orgId={orgId}
@@ -97,12 +101,15 @@ function EnvironmentSetupCard({
 function ShownSetupCard({
   group,
   onDismiss,
+  onRow,
   operation,
   orgId,
   standing,
 }: {
   readonly group: SetupGroup;
   readonly onDismiss: () => void;
+  /** Its application's rows are drawn: a stopped or failed setup is one line, its card a modal. */
+  readonly onRow: boolean;
   readonly operation: NonNullable<ReturnType<typeof projectSetup.derive>>;
   readonly orgId: string | null;
   readonly standing: ComponentProps<typeof ZeropsEnvironmentCreation>["standing"];
@@ -125,16 +132,16 @@ function ShownSetupCard({
     standing.kind !== "waiting" || orgId === null
       ? undefined
       : endOperationIntent(standing, orgId, group.groupId);
-  return (
+  const name =
+    creationName ??
+    (operation.kind === "deploy_key"
+      ? `the deploy key of ${group.name}`
+      : `an environment of ${group.name}`);
+  const card = (
     <>
       <ZeropsEnvironmentCreation
         kind={operation.kind}
-        name={
-          creationName ??
-          (operation.kind === "deploy_key"
-            ? `the deploy key of ${group.name}`
-            : `an environment of ${group.name}`)
-        }
+        name={name}
         nowMs={nowMs}
         onDismiss={onDismiss}
         onStartAgain={again ? () => openAddStage(group.groupId) : undefined}
@@ -160,6 +167,44 @@ function ShownSetupCard({
         startedAtMs={Date.parse(operation.acceptedAt)}
       />
       {trouble === null ? null : <Failure cause={trouble} role="alert" size="line" />}
+    </>
+  );
+  return onRow && setupOnItsLine(standing) ? (
+    <SetupLine
+      card={card}
+      cause={standing.kind === "failed" ? `${name} didn’t come up` : `Setting up ${name} stopped`}
+    />
+  ) : (
+    card
+  );
+}
+
+/**
+ * A stopped or failed setup where its rows are drawn: one line under them, its card with its
+ * Continue, End and Start again in a modal opened from it, never a frame of its own that pushes
+ * the page down (Karel, 12-20 10:52: "pokud potřebuješ detail ... půjde do modalu").
+ */
+function SetupLine({ card, cause }: { readonly card: ReactNode; readonly cause: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Failure
+        action={
+          <Button onClick={() => setOpen(true)} size="sm" variant="secondary">
+            Details
+          </Button>
+        }
+        cause={cause}
+        size="line"
+      />
+      <Dialog onOpenChange={setOpen} open={open}>
+        <DialogPopup className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{cause}</DialogTitle>
+          </DialogHeader>
+          <DialogPanel>{card}</DialogPanel>
+        </DialogPopup>
+      </Dialog>
     </>
   );
 }

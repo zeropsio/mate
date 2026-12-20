@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   placeUnderWay,
   setupHolds,
+  withHeldClocks,
   withStagesRemoving,
   type PlaceLine,
 } from "./projectCard.logic.ts";
@@ -61,4 +62,34 @@ it("ARR-PLACE-UNDER-WAY-4: A Production being removed says Being removed and its
   const [removing] = withStagesRemoving([live], { "env-p": 1000 });
   expect(removing?.addressVersion).toBeUndefined();
   expect(removing?.clock).toEqual({ since: 1000 });
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | addresses: [] satisfies PlaceLine["addresses"], → addresses: line.addresses,
+it("ARR-PLACE-UNDER-WAY-7: A Production being removed draws no address, whose own line says its version and moment; breaks: its page head reads Being removed v0.1.2 · 1:23 PM 0:13 and its weather address", () => {
+  const live = {
+    ...line("production", "env-p", ["Live"]),
+    addresses: [
+      { kind: "application", url: "https://a.example", line: ["weather", "v0.1.2", "1:23 PM"] },
+    ],
+  } as unknown as PlaceLine;
+  const [removing] = withStagesRemoving([live], { "env-p": 1000 });
+  expect(removing?.addresses).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | return since === undefined ? line : { ...line, clock: { since } }; → return line;
+it("ARR-PLACE-UNDER-WAY-5: A Stage being created keeps its clock when HQ's set-up ends before the Stage is up, and forgets it once the Stage is up; breaks: the clock vanishes at Being created 3 of 4 and comes back with the deploy", () => {
+  const held = new Map<string, number>();
+  const making = (clock?: { since: number }) =>
+    ({ ...line("stage", "s2", ["Being created"]), run: { done: 3, total: 4 }, clock }) as PlaceLine;
+  withHeldClocks([making({ since: 1000 })], held);
+  expect(withHeldClocks([making()], held)[0]?.clock).toEqual({ since: 1000 });
+  withHeldClocks([line("stage", "s2", ["main"])], held);
+  expect(withHeldClocks([making()], held)[0]?.clock).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | if (drawn.has(key.slice(0, key.lastIndexOf(":"))) && !under.has(key)) held.delete(key); → if (!under.has(key)) held.delete(key);
+it("ARR-PLACE-UNDER-WAY-6: A surface drawing another application's places leaves this Stage's held clock alone; breaks: the menu's other applications erase the clock of the Stage being created", () => {
+  const held = new Map<string, number>([["s2:Being created", 1000]]);
+  withHeldClocks([line("stage", "other", ["main"])], held);
+  expect(held.get("s2:Being created")).toBe(1000);
 });

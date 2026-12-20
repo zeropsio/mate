@@ -354,7 +354,10 @@ export function PlacePageView({
             addresses={addresses}
             groupId={groupId}
             onReadAgain={onReadAddressesAgain}
-            open={addressesLink}
+            // Under way, a place takes no domain and its addresses come and go with it: no
+            // Add a domain, and no "Couldn't read its addresses" while Zerops removes them (#1340).
+            open={work?.run === undefined ? addressesLink : undefined}
+            underWay={work?.run !== undefined}
             place={row.kind}
             turnOn={work?.turnOn}
             when={when}
@@ -409,9 +412,12 @@ function PlaceAddressesSection({
   open,
   turnOn,
   onReadAgain,
+  underWay,
   when,
 }: {
   readonly addresses: PlaceAddresses;
+  /** Being created or removed (`placeUnderWay`): a failed read of its addresses is not said. */
+  readonly underWay: boolean;
   readonly groupId: string;
   /** Where its addresses open: Production only in a new tab (`framedPlace`). */
   readonly place: OpeningPlace;
@@ -423,7 +429,7 @@ function PlaceAddressesSection({
   readonly when: (at: string | undefined) => string | undefined;
 }) {
   const parts = placeParts(addresses);
-  const failed = addresses.state === "failed";
+  const failed = addresses.state === "failed" && !underWay;
   return (
     <Section
       action={

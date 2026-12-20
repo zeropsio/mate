@@ -275,8 +275,10 @@ function placesTag(input: {
   const setupWords = setup === null ? undefined : SETUP_WORDS[setup.kind];
   if (setup === null || setupWords === undefined) return undefined;
   const standing = hqOperationOf(setup, setup.kind).kind;
+  // Said in the same quiet dot as the Stage being made it belongs to, so the menu's mark does
+  // not flip between a word and a dot as HQ's setup and the Stage's steps take turns (#1340).
   return standing === "going" || standing === "waiting"
-    ? tagOf("busy", "Setting up", setupWords, stageKey("Stage"))
+    ? { ...tagOf("busy", "Setting up", setupWords, stageKey("Stage")), quiet: true }
     : undefined;
 }
 

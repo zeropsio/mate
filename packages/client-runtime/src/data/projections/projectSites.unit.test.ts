@@ -105,6 +105,11 @@ it("PJ296: A project's menu row says Setting up while HQ's frame shows its appli
   }
 });
 
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | ? { ...tagOf("busy", "Setting up", setupWords, stageKey("Stage")), quiet: true } → ? tagOf("busy", "Setting up", setupWords, stageKey("Stage"))
+it("PJ-SETUP-QUIET: A project's menu row marks HQ setting up a Stage quietly, the same dot as the Stage being created; breaks: the menu's chip flips between Setting up and a dot while a Stage is created", () => {
+  expect(sites({ setup: operation("environment") }).tag?.quiet).toBe(true);
+});
+
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts |       input.releasing || →       false ||
 it("PJ297: A project's menu row marks Production being created quietly while HQ's Put it live of the project runs or its first release goes out, a dot named Production being created, and says Deploying otherwise; breaks: the row grows a Deploying or Releasing word over a first setup, or shows nothing while Production is created", () => {
   const deploying = { production: stop("prod", "Production"), building: true };

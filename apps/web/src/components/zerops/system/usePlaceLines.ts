@@ -2,11 +2,14 @@ import { useMemo } from "react";
 
 import { useAppPlaceAddresses } from "~/zerops/useAppAddresses";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { placeLines, withStagesRemoving } from "../projects/projectCard.logic";
+import { placeLines, withHeldClocks, withStagesRemoving } from "../projects/projectCard.logic";
 import { useAddressTime } from "./useAddressTime";
 import { useStagesBeingRemoved } from "./useStagesBeingRemoved";
 
 const stageTitle = (name: string) => environmentTitle("stage", name);
+
+/** Each place's clock while it is under way, held across every surface that draws its line. */
+const heldClocks = new Map<string, number>();
 
 type PlaceFacts = Omit<Parameters<typeof placeLines>[0], "flow" | "addresses" | "versions">;
 
@@ -49,9 +52,12 @@ export function usePlaceLines(
     () =>
       groupFlow === undefined
         ? []
-        : withStagesRemoving(
-            placeLines({ ...facts, flow: groupFlow, ...appPlaceAddresses }),
-            removing,
+        : withHeldClocks(
+            withStagesRemoving(
+              placeLines({ ...facts, flow: groupFlow, ...appPlaceAddresses }),
+              removing,
+            ),
+            heldClocks,
           ),
     [facts, groupFlow, appPlaceAddresses, removing],
   );

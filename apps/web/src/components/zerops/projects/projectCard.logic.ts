@@ -864,6 +864,37 @@ export function placeUnderWay(line: Pick<PlaceLine, "run" | "words">): boolean {
   );
 }
 
+/**
+ * Lines under way keep the clock they once had: a Stage being created counts from HQ's set-up,
+ * and when that set-up ends at 3 of 4 its clock stays until the Stage is up (walk of 12-20: the
+ * clock vanished at 3 of 4 and came back with the deploy). `held` is the surface's memory,
+ * by place and words, forgotten once the place is no longer under way.
+ */
+export function withHeldClocks(
+  lines: ReadonlyArray<PlaceLine>,
+  held: Map<string, number>,
+): ReadonlyArray<PlaceLine> {
+  const under = new Set<string>();
+  const drawn = new Set(
+    lines.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
+  );
+  const out = lines.map((line) => {
+    if (line.projectId === undefined || !placeUnderWay(line)) return line;
+    const key = `${line.projectId}:${line.words[0] ?? ""}`;
+    under.add(key);
+    if (line.clock !== undefined) {
+      if (!held.has(key)) held.set(key, line.clock.since);
+      return line;
+    }
+    const since = held.get(key);
+    return since === undefined ? line : { ...line, clock: { since } };
+  });
+  // Only this surface's places are forgotten: another application's lines are not drawn here.
+  for (const key of held.keys())
+    if (drawn.has(key.slice(0, key.lastIndexOf(":"))) && !under.has(key)) held.delete(key);
+  return out;
+}
+
 /** A Stage's line while HQ removes it, on every device: busy, its words, its clock from HQ's `acceptedAt`. */
 export function stageRemovingLine(line: PlaceLine, since: number | undefined): PlaceLine {
   return {
@@ -874,6 +905,8 @@ export function stageRemovingLine(line: PlaceLine, since: number | undefined): P
     // Being removed says itself and its clock: no version, moment or address beside it (walk of
     // 12-20: Production's head read "Being removed v0.1.1 · 11:08 AM 0:01 weather-….app").
     addressVersion: undefined,
+    // Nor its address, which carries that line too (walk of 12-20 on web 1581).
+    addresses: [] satisfies PlaceLine["addresses"],
     clock: since === undefined ? undefined : { since },
   };
 }

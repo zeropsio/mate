@@ -18,11 +18,11 @@ const key = {
 };
 
 /** The shop: a Production HQ records and a Stage HQ only places, both active. */
-function mountShop() {
+function mountShop(stage = { project: "Shop - Stage", placed: "Stage" }) {
   const registry = AtomRegistry.make();
   const store = mountRoster(registry, "org", [
     { id: "prod", name: "Shop - Production", status: "ACTIVE" },
-    { id: "stage", name: "Shop - Stage", status: "ACTIVE" },
+    { id: "stage", name: stage.project, status: "ACTIVE" },
   ]);
   seedHqNavigation(store, "org", {
     structure: {
@@ -33,7 +33,7 @@ function mountShop() {
           name: "Shop",
           projects: [
             { projectId: "prod", name: "Production", kind: "production", mate: null },
-            { projectId: "stage", name: "Stage", kind: "stage", mate: null },
+            { projectId: "stage", name: stage.placed, kind: "stage", mate: null },
           ],
           environments: [
             {
@@ -65,6 +65,14 @@ it("PJ292: An application's flow draws each Stage and Production HQ records as o
     { id: "stage", tier: "stage", projectStatus: "ACTIVE" },
     { id: "env-prod", tier: "production", projectStatus: "ACTIVE" },
   ]);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationFlow.ts |       hqName ?? → undefined ??
+it("PJ-PLACED-NAME: A Stage HQ places and no environment targets yet is named as HQ names it, not by its Zerops project; breaks: the project page's row reads Stage-2 while it is being created and Stage 2 once HQ records it", () => {
+  const { registry, store } = mountShop({ project: "Shop - Stage-2", placed: "Stage 2" });
+  const flow = applicationFlow.derive(readsOfState(store.state()), key);
+  expect(flow.stops.map(({ name }) => name)).toEqual(["Stage 2", "Production"]);
   registry.dispose();
 });
 

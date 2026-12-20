@@ -190,10 +190,13 @@ function stopsOf(
     if (targeted.has(projectId)) return [];
     const project = read.fact("project", projectId);
     if (project.kind === "unknown" || project.kind === "deleted") return [];
+    // HQ's name for its place first ("Stage 2"), the platform's project name ("Stage-2") only
+    // while HQ names none, so the row does not change its name once HQ answers (#1340).
     const name =
-      project.kind === "known"
+      hqName ??
+      (project.kind === "known"
         ? nameUnderApp(project.value.name, appName)
-        : (placementName(read, projectId, hqName) ?? projectId);
+        : (placementName(read, projectId, undefined) ?? projectId));
     return [
       {
         projectId,
