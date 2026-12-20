@@ -71,9 +71,9 @@ export function useMateServices(projectId: string | undefined): MateServicesView
 }
 
 /**
- * The list itself, as wide as its box: its own columns, as on a place's page, under a head that
- * says they live in the Mate's own Zerops project and opens it there, with the platform's Z.
- * Each row opens its own service there.
+ * The list itself, as wide as its box: its own columns, as on a place's page, under one head row
+ * naming the Mate's own Zerops project (and its last 30 days where billing reads them) with the
+ * link that opens it there, the platform's Z, at the row's end. Each row opens its own service.
  */
 export function MateServiceList({ services }: { readonly services: MateServicesView }) {
   return (
@@ -83,7 +83,9 @@ export function MateServiceList({ services }: { readonly services: MateServicesV
         data-mate-services-head=""
       >
         <Text className="min-w-0" render={<p />} variant="meta">
-          {`These run in ${services.mate}'s own Zerops project.`}
+          {services.cents === undefined
+            ? `${services.mate}'s Zerops project`
+            : `${services.mate}'s Zerops project, last 30 days`}
         </Text>
         <PlatformLink href={services.projectUrl} marked />
       </div>

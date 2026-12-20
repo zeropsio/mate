@@ -61,11 +61,12 @@ interface RightPanelKindMeta {
   } | null;
   /**
    * The page's head (`RightPanelPage`): its title and one line saying what it shows, `mate` the
-   * Mate's name or "this Mate". `null` where the page wears a head of its own.
+   * Mate's name or "this Mate"; the line `null` where the page's own first row says it. `null`
+   * where the page wears a head of its own.
    */
   readonly page: {
     readonly title: string;
-    readonly line: (mate: string) => string;
+    readonly line: ((mate: string) => string) | null;
   } | null;
   readonly availability: (input: RightPanelAvailabilityInput) => RightPanelAvailability;
 }
@@ -179,10 +180,8 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "S",
       unavailableHint: "Available in a Zerops project.",
     },
-    page: {
-      title: "Services",
-      line: (mate) => `What ${mate} runs on Zerops, and its last 30 days.`,
-    },
+    // The list's head row says whose Zerops project and opens it, so the page adds no line.
+    page: { title: "Services", line: null },
     availability: (input) => input.zeropsProject,
   },
   terminal: {
@@ -272,13 +271,13 @@ export const RIGHT_PANEL_KINDS = Object.keys(RIGHT_PANEL_KIND_META) as readonly 
 export function rightPanelPageHead(
   kind: RightPanelKind,
   mate: string | undefined,
-): { readonly title: string; readonly line: string } | null {
+): { readonly title: string; readonly line: string | undefined } | null {
   const page = RIGHT_PANEL_KIND_META[kind].page;
   if (page === null) return null;
   const name = mate ?? "this Mate";
   return {
     title: page.title,
-    line: page.line(name),
+    line: page.line?.(name),
   };
 }
 
