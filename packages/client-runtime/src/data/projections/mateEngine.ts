@@ -996,6 +996,8 @@ export interface OriginAskActivityPayload {
   readonly url: string;
   readonly repo: string;
   readonly reason: string | null;
+  /** The branch or tag the agent asked about; absent for the repository's default branch. */
+  readonly ref?: string;
   readonly state: "open" | "connected" | "declined" | "closed";
   readonly answer: { readonly by: Principal; readonly at: number } | null;
 }
@@ -1016,6 +1018,7 @@ function originAskActivity(
     url: ask.url,
     repo: ask.repo,
     reason: ask.reason,
+    ...(ask.ref === undefined ? {} : { ref: ask.ref }),
     state: ORIGIN_ASK_STATES[request.state] ?? "closed",
     answer: request.answer === undefined ? null : { by: request.answer.by, at: request.answer.at },
   };

@@ -302,8 +302,9 @@ export function originAskSubject(url: string, ref?: string): string {
 }
 
 /** The card's question. */
-export function originAskQuestion(url: string): string {
-  return `Where do you keep the code of ${originAddress(url)}?`;
+export function originAskQuestion(url: string, ref?: string): string {
+  const branch = ref === undefined ? "" : `, branch ${ref}`;
+  return `Where do you keep the code of ${originAddress(url)}${branch}?`;
 }
 
 /**
@@ -379,7 +380,7 @@ export function originAskOf(
 }
 
 /** What the card reads of an ask, and who answered it when: a person's Zerops user id. */
-export type OriginAsk = Pick<OriginAskActivityPayload, "url" | "repo" | "reason" | "state">;
+export type OriginAsk = Pick<OriginAskActivityPayload, "url" | "repo" | "reason" | "ref" | "state">;
 
 /** An ask the card stands for, by its request, with who answered it (a person) and when. */
 export type OriginAskOfRequest = OriginAsk & {

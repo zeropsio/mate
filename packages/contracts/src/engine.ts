@@ -1176,6 +1176,8 @@ export const RequestAsk = forwardCompatibleUnion({
       url: Schema.String,
       repo: Schema.String,
       reason: Schema.NullOr(Schema.String),
+      /** The branch or tag the person named; absent for the repository's default branch. */
+      ref: Schema.optionalKey(Schema.String),
     }),
     /**
      * A code repository the agent asks the person to connect to GitHub, and why. The person picks

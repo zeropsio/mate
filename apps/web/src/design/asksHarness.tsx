@@ -825,6 +825,7 @@ function Reveal() {
 
 const CHOOSE_STATES = [
   ["open", "Needs you"],
+  ["branch", "Needs you: a branch named"],
   ["private", "Needs you: a private repository"],
   ["pending", "Working"],
   ["copying", "Bringing the code in"],
@@ -849,7 +850,7 @@ function Choose() {
       name="Choose: where the code is kept"
     >
       <OriginAskCard
-        ask={ORIGIN}
+        ask={state === "branch" ? { ...ORIGIN, ref: "release/2.1" } : ORIGIN}
         github={{
           apps: MIRROR_APPS,
           viewerId: "u-ada",
@@ -872,6 +873,7 @@ function Choose() {
         state={originAskState({
           state:
             state === "pending" ||
+            state === "branch" ||
             state === "copying" ||
             state === "paused" ||
             state === "refused" ||

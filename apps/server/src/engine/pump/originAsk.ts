@@ -17,6 +17,9 @@ const ORIGIN_REQUEST_TOOL = "zerops_origin";
 
 /** A name HQ keeps a repository under: the pair's planned dev hostname. */
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u;
+/** A branch or tag name as zcp checks it (git check-ref-format, at most 200 characters). */
+const REF_NAME =
+  /^(?![-/])(?!.*(?:\.\.|\/\/|@\{|\.lock$|[/.]$))[^\s~^:?*[\\\x00-\x1f\x7f]{1,200}$/u;
 /** The longest why a person is shown (as a vault ask's). */
 const REASON_MAX = 280;
 
@@ -39,10 +42,13 @@ export function originAskOfCall(body: ItemBody): Extract<RequestAsk, { kind: "or
   const origin = isRecord(requested) ? requested.origin : undefined;
   if (!isRecord(origin)) return null;
   const url = originAddress(origin.url);
-  const { repo, why } = origin;
+  const { repo, why, ref } = origin;
   if (url === null || typeof repo !== "string" || !REPO_NAME.test(repo)) return null;
   const reason = typeof why === "string" ? why.trim().slice(0, REASON_MAX) : "";
-  return { kind: "origin", url, repo, reason: reason === "" ? null : reason };
+  // A ref the card could not name truthfully is dropped, never shown: the ask stands for the
+  // repository, as one from a zcp that names no branch.
+  const branch = typeof ref === "string" && REF_NAME.test(ref) ? { ref } : {};
+  return { kind: "origin", url, repo, reason: reason === "" ? null : reason, ...branch };
 }
 
 /**

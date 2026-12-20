@@ -109,7 +109,7 @@ function itemCall(n: number, fields: Record<string, unknown>): Item {
 }
 
 // witness: apps/server/src/engine/pump/originAsk.ts | if (url === null || typeof repo !== "string" || !REPO_NAME.test(repo)) return null; → if (url === null) return null;
-it("ED115: A zcp call that asks the person to connect an origin opens an ask only from `zerops_origin`, for an https address without credentials and an HQ repository name, its why trimmed or none; an origin already connected asks nothing", () => {
+it("ED115: A zcp call that asks the person to connect an origin opens an ask only from `zerops_origin`, for an https address without credentials and an HQ repository name, its why trimmed or none, and the branch it names when git takes it for one; an origin already connected asks nothing", () => {
   const rows: ReadonlyArray<readonly [ItemBody, unknown]> = [
     [
       originCall(originRequested({ url: URL, repo: "appdev", why: " Deliver work back. " })),
@@ -117,6 +117,14 @@ it("ED115: A zcp call that asks the person to connect an origin opens an ask onl
     ],
     [
       originCall(originRequested({ url: URL, repo: "appdev" })),
+      { kind: "origin", url: URL, repo: "appdev", reason: null },
+    ],
+    [
+      originCall(originRequested({ url: URL, repo: "appdev", ref: "release/2.1" })),
+      { kind: "origin", url: URL, repo: "appdev", reason: null, ref: "release/2.1" },
+    ],
+    [
+      originCall(originRequested({ url: URL, repo: "appdev", ref: "a..b" })),
       { kind: "origin", url: URL, repo: "appdev", reason: null },
     ],
     [originCall({ connected: { origin: { url: URL, repo: "appdev" } } }), null],

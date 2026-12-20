@@ -29,7 +29,7 @@ import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
 
 export interface OriginAskCardProps {
-  readonly ask: Pick<OriginAskActivityPayload, "url" | "repo" | "reason">;
+  readonly ask: Pick<OriginAskActivityPayload, "url" | "repo" | "reason" | "ref">;
   /** The card's state, from the engine's record and HQ (`originAskState`). */
   readonly state: AskState;
   readonly mateName: string;
@@ -112,7 +112,9 @@ export function OriginAskCard({
           kind="origin"
           state={state.kind}
           // Answered, the card folds to one row: the repository, where its code is kept, who and when.
-          title={kept === null ? originAskQuestion(ask.url) : originAskSubject(ask.url)}
+          title={
+            kept === null ? originAskQuestion(ask.url, ask.ref) : originAskSubject(ask.url, ask.ref)
+          }
           titleAfter={
             kept === null ? undefined : (
               <span className="font-normal text-muted-foreground" data-origin-kept="">
