@@ -20,6 +20,7 @@ import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import type { PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
 import { placeLineView } from "./PlaceLine.logic";
+import { RunMeter } from "./RunMeter";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 
 type PlaceLineDensity = "compact" | "row" | "header";
@@ -144,7 +145,13 @@ export function PlaceLine({
             <span className="min-w-0 shrink-2 truncate text-muted-foreground">{fact}</span>
           </span>
         ))}
-        {line.clock === undefined ? null : <PlaceClock since={line.clock.since} />}
+        {line.run !== undefined ? (
+          <span className="flex shrink-0 items-center gap-x-2" data-zerops-place-run="">
+            <RunMeter meter={line.run} since={line.clock?.since} />
+          </span>
+        ) : line.clock === undefined ? null : (
+          <PlaceClock since={line.clock.since} />
+        )}
         {address === undefined ? null : (
           <>
             {header ? <Sep /> : null}

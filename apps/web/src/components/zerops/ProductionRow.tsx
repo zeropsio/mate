@@ -20,15 +20,13 @@ import {
   waitsToContinue,
   type ProductionSlot,
 } from "~/zerops/putLive.logic";
-import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { TooltipWhole } from "../ui/tooltip";
-import { Meter } from "../ui/meter";
-import { formatElapsed } from "../ui/progress.logic";
 import { Spinner } from "../ui/spinner";
+import { RunMeter } from "./system/RunMeter";
 import { Text } from "../ui/text";
 import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 
@@ -279,38 +277,4 @@ function rowParts(
             : presses.quiet(slot.reason),
       };
   }
-}
-
-/** How far the run is: its meter of steps, then how long it has run, ticking here alone. */
-function RunMeter({
-  meter,
-  since,
-}: {
-  readonly meter: { readonly done: number; readonly total: number };
-  readonly since: number | undefined;
-}) {
-  return (
-    <>
-      <Text render={<span className="shrink-0" />} variant="note">
-        <span className="tabular-nums">{`${String(meter.done)} of ${String(meter.total)}`}</span>
-      </Text>
-      <span className="flex w-11.5">
-        <Meter
-          label={`Step ${String(meter.done)} of ${String(meter.total)}`}
-          tone="primary"
-          value={meter.done / meter.total}
-        />
-      </span>
-      {since === undefined ? null : <RunClock since={since} />}
-    </>
-  );
-}
-
-function RunClock({ since }: { readonly since: number }) {
-  const nowMs = useSecondsNowMs(true);
-  return (
-    <Text render={<span />} variant="note">
-      <span className="tabular-nums">{formatElapsed(nowMs - since)}</span>
-    </Text>
-  );
 }

@@ -2207,7 +2207,7 @@ export function ZeropsProjectsContent({
           />
         </Suspense>
       ) : null}
-      {/* A running stage has its progress on the project's Stage line. */}
+      {/* A Stage or Production being created has its run on its own row, on a project's page too. */}
       <EnvironmentSetupCards
         groups={
           project === undefined
@@ -2215,7 +2215,7 @@ export function ZeropsProjectsContent({
             : setupGroups.filter((group) => group.groupId === project.groupId)
         }
         onStageLine={(groupId) =>
-          project === undefined && drawnGroups.some((entry) => entry.group.groupId === groupId)
+          project !== undefined || drawnGroups.some((entry) => entry.group.groupId === groupId)
         }
       />
       {trouble === null ? null : <Failure cause={trouble} role="alert" size="line" />}

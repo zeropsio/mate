@@ -14,8 +14,8 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   addressComing,
+  STAGE_MADE_STEPS,
   STAGE_SETTING_UP,
-  stageMadeCount,
   flowStandingLine,
   flowWorkStep,
   mateStartQuestion,
@@ -268,6 +268,8 @@ export interface PlaceLine {
   /** Its public addresses, one per service it serves, opened beside the page; none where none. */
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly addressVersion?: PlaceVersionLine | undefined;
+  /** A run under way: its step of its steps, drawn with its meter and clock (`RunMeter`). */
+  readonly run?: { readonly done: number; readonly total: number } | undefined;
   /** A wait it is in, whose clock counts from here (wall ms). */
   readonly clock?: { readonly since: number } | undefined;
   /**
@@ -292,6 +294,23 @@ const PRODUCTION_DOT: Record<ProductionStanding["kind"], PlaceDot> = {
   unknown: "unknown",
 };
 
+/**
+ * A Stage being made, as its row says it with Production's run line: Being created, its step of
+ * four on a meter, and its clock from HQ's acceptance of its set-up (none before HQ says one).
+ */
+export function stageMakingLine(
+  making: { readonly at: number | undefined },
+  read: { readonly stageSetup?: { readonly acceptedAt: string } | undefined } | undefined,
+): Pick<PlaceLine, "words" | "run" | "clock"> {
+  const since =
+    read?.stageSetup === undefined ? Number.NaN : Date.parse(read.stageSetup.acceptedAt);
+  return {
+    words: [STAGE_SETTING_UP],
+    ...(making.at === undefined ? {} : { run: { done: making.at + 1, total: STAGE_MADE_STEPS } }),
+    ...(Number.isFinite(since) ? { clock: { since } } : {}),
+  };
+}
+
 /** Project cards place the shared Stage words beside their existing dot and address door. */
 function stagePlaceLine(
   stop: GroupFlowStop,
@@ -309,8 +328,9 @@ function stagePlaceLine(
     return {
       ...base,
       dot: "releasing",
-      // Its step of four: the row has no room for the step's words, which its page says.
-      words: [STAGE_SETTING_UP, stageMadeCount(making)].filter((word) => word !== undefined),
+      // Its step of four with Production's meter and clock: the row has no room for the step's
+      // words, which its modal and page say. The clock counts from HQ's acceptance of its set-up.
+      ...stageMakingLine(making, read),
       trouble: false,
       nothingDeployed: true,
     };

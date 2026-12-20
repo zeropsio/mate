@@ -11,7 +11,11 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 
 import { Failure } from "../ui/failure";
-import { creationStartAgain, environmentCreationNames } from "./environmentCreationCard.logic";
+import {
+  creationStartAgain,
+  environmentCreationNames,
+  setupCardShown,
+} from "./environmentCreationCard.logic";
 import { ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 
@@ -44,7 +48,7 @@ export function EnvironmentSetupCards({
   onStageLine,
 }: {
   readonly groups: ReadonlyArray<SetupGroup>;
-  /** Whether a running stage's progress is drawn on its application's Stage line instead. */
+  /** Whether a running Stage's or Production's set-up is drawn on its row instead. */
   readonly onStageLine?: ((groupId: string) => boolean) | undefined;
 }) {
   return groups.map((group) => (
@@ -73,14 +77,7 @@ function EnvironmentSetupCard({
   const [dismissed, setDismissed] = useState<string | null>(null);
   if (operation === null || operation.id === dismissed) return null;
   const standing = hqOperationOf(operation, operation.kind);
-  if (standing.kind === "none") return null;
-  if (
-    standing.kind === "going" &&
-    operation.kind === "environment" &&
-    operation.tier === "stage" &&
-    onStageLine
-  )
-    return null;
+  if (standing.kind === "none" || !setupCardShown(operation, standing, onStageLine)) return null;
   return (
     <ShownSetupCard
       group={group}

@@ -21,6 +21,20 @@ export const environmentCreationNames: Projection<
 };
 
 /**
+ * Whether a setup has a card of its own: never while a Stage or Production is being created where
+ * its row is drawn, which is then its one place, and its line opens the details (Karel, 12-20
+ * 10:55). A deploy key, a stopped or a failed setup keeps its card with its presses.
+ */
+export function setupCardShown(
+  operation: { readonly kind: string },
+  standing: { readonly kind: string },
+  onRow: boolean,
+): boolean {
+  if (standing.kind === "none") return false;
+  return !(standing.kind === "going" && operation.kind === "environment" && onRow);
+}
+
+/**
  * A failed Add a Stage can reopen its sheet: this account asked it, by its name. HQ's waiting
  * operation keeps its Continue instead, and a production is put live again from its own row.
  */

@@ -8,7 +8,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
-import { creationStartAgain, environmentCreationNames } from "./environmentCreationCard.logic.ts";
+import {
+  creationStartAgain,
+  environmentCreationNames,
+  setupCardShown,
+} from "./environmentCreationCard.logic.ts";
+import { stageMakingLine } from "./projects/projectCard.logic.ts";
 
 const appId = "shop";
 const at = "2026-12-05T12:00:00.000Z";
@@ -94,4 +99,26 @@ it("MN467: Add stage and production stay disabled when Projects is mounted again
   showOperation(failed);
   expect(mountAddActions()).toEqual(new Set());
   registry.dispose();
+});
+
+// witness: apps/web/src/components/zerops/environmentCreationCard.logic.ts | return !(standing.kind === "going" && operation.kind === "environment" && onRow); → return true;
+it("MN-SETUP-ON-ROW: A Stage or Production being created has no card of its own where its row is drawn, a project's page too: the row is its one place; a deploy key, a stopped or failed setup keeps its card; breaks: the project page draws a Setting up an environment block under its rows (Karel, 12-20 10:55)", () => {
+  const environment = { kind: "environment" } as const;
+  expect(setupCardShown(environment, { kind: "going" }, true)).toBe(false);
+  expect(setupCardShown(environment, { kind: "going" }, false)).toBe(true);
+  expect(setupCardShown(environment, { kind: "failed" }, true)).toBe(true);
+  expect(setupCardShown(environment, { kind: "waiting" }, true)).toBe(true);
+  expect(setupCardShown({ kind: "deploy_key" }, { kind: "going" }, true)).toBe(true);
+  expect(setupCardShown(environment, { kind: "none" }, false)).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | ...(making.at === undefined ? {} : { run: { done: making.at + 1, total: STAGE_MADE_STEPS } }), → ...{},
+it("MN-STAGE-RUN-LINE: A Stage being created says it as Production's row does, Being created with its step of four on a meter and its clock from HQ's acceptance; breaks: Stage 2's row reads Being created 1 of 4 with no meter and no clock", () => {
+  const read = { stageSetup: { ...stage, acceptedAt: at } };
+  expect(stageMakingLine({ at: 1 }, read)).toEqual({
+    words: ["Being created"],
+    run: { done: 2, total: 4 },
+    clock: { since: Date.parse(at) },
+  });
+  expect(stageMakingLine({ at: undefined }, undefined)).toEqual({ words: ["Being created"] });
 });

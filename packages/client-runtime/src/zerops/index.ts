@@ -330,6 +330,7 @@ export {
   STAGE_SETTING_UP,
   stageFirstDeploy,
   stageMadeCount,
+  STAGE_MADE_STEPS,
   stageMadeSaid,
   type GroupFlow,
   type GroupFlowComing,
