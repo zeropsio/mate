@@ -239,6 +239,9 @@ function ReleaseRow({
 const RELEASE_LIST_CLASS =
   "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-0";
 
-/** A release row on the list's columns; its way back stands over its end (`relative`). */
+/**
+ * A release row on the list's columns; its way back stands over its end (`relative`). One size
+ * for the whole row, so its version reads at the size of what it held, never the larger.
+ */
 const RELEASE_ROW_CLASS =
-  "relative col-span-full grid min-w-0 grid-cols-subgrid items-center rounded-control px-3.5 py-2";
+  "relative col-span-full grid min-w-0 grid-cols-subgrid items-center rounded-control px-3.5 py-2 text-body";

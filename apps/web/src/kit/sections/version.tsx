@@ -7,7 +7,7 @@ export default defineKitSection({
   id: "version",
   title: "Version",
   purpose:
-    "A release's tag in a line of words: mono, one weight, in the foreground, before the change it brought. The same in a row, a page's head and a release list.",
+    "A release's tag in a line of words: the words' own face and size, medium, even figures, in the foreground, before the change it brought. The same in a row, a page's head and a release list.",
   group: "Chosen",
   kind: "Labels",
   source: "apps/web/src/components/ui/version.tsx",
