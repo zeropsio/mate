@@ -327,17 +327,11 @@ const taskAttention = (
         : row("review-wait");
     }
     case "queued": {
-      // A dependency that will not land, or a piece to review that stopped, holds it for good: a
-      // review starts only while its piece is in review.
-      const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
-      const dependencyGone = task.dependsOn.some((id) => {
-        const dependency = state.tasks[id]?.state;
-        return dependency === "discarded" || dependency === "parked";
-      });
+      // A dependency that was dropped holds it for good. One that stopped, or a piece to review
+      // that stopped, only holds it until that piece goes on: the stopped piece's own row is the
+      // one problem, never a second here (a writer's refused model read as the reviewer's too).
+      const dependencyGone = task.dependsOn.some((id) => state.tasks[id]?.state === "discarded");
       if (dependencyGone) return row("dependency-gone");
-      // The piece it reviews stopped: the row names that piece, which the board alone cannot. A
-      // piece that went in or will not closes its review instead (`settleReviews`).
-      if (reviewed?.state === "parked") return row("dependency-gone", { text: reviewed.title });
       const elsewhere = task.dependsOn.find(
         (id) => dependencyWait(state, id, task.owner) === "draft-run",
       );

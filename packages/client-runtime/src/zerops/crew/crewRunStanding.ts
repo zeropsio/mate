@@ -885,9 +885,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       lead,
       acts,
     );
+    // What it waits for: a piece it builds on, or, before it starts, the piece it reviews.
     const after =
       piece.kind === "next" || piece.kind === "waits"
-        ? task.dependsOn
+        ? [
+            ...task.dependsOn,
+            ...(piece.kind === "next" && task.reviews !== undefined ? [task.reviews] : []),
+          ]
             .map((id) => tasksById.get(id))
             .find(
               (dependency) =>
@@ -1435,7 +1439,9 @@ export function crewRunPieceWords(
           return CREW_PROCESS_WORDS.pieceWaits(mateName);
         return after === null ? null : `Waits for ${after}`;
       case "next":
-        return after === null ? null : `After ${after}`;
+        // A piece it waits for that stopped holds it: that piece's own row is the problem.
+        if (after === null) return null;
+        return piece.after?.state === "parked" ? `Waits for ${after}` : `After ${after}`;
       case "checking": {
         // Its reviewers judge it: who, as its sheet says it (`crewAcceptWaits`).
         const waits = crewAcceptWaits(

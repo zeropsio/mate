@@ -212,37 +212,28 @@ it("CD30: A task the review sent back waits on you unless a running run sends it
   expect(waits("running")).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts | return dependency === "discarded" || dependency === "parked"; → return dependency === "discarded";
-it("CD31: A queued task whose dependency was discarded or stopped waits on you; one whose dependency is still worked or landed does not", () => {
-  const waits = (dependency: TaskRecord["state"]) =>
+// witness: apps/server/src/zerops/crew/engine/project.ts | const dependencyGone = task.dependsOn.some((id) => state.tasks[id]?.state === "discarded"); → const dependencyGone = task.dependsOn.some((id) => state.tasks[id]?.state === "discarded" || state.tasks[id]?.state === "parked");
+it("CD31: A queued task whose dependency was dropped waits on you; one whose dependency or reviewed piece stopped waits on that piece's own row, and one whose dependency is still worked or landed waits on nothing", () => {
+  const waits = (dependency: TaskRecord["state"], link: "dependsOn" | "reviews" = "dependsOn") =>
     crewSnapshotOf(
       withTasks(applied(), [
         task("t-1", 1, { state: dependency, started: true }),
-        task("t-2", 2, { state: "queued", dependsOn: ["t-1"] }),
+        task("t-2", 2, {
+          state: "queued",
+          ...(link === "dependsOn"
+            ? { dependsOn: ["t-1"] }
+            : { owner: "reviewer", reviews: "t-1" }),
+        }),
       ]),
       view(),
     )
       .attention.filter((row) => row.taskId === "t-2")
       .map((row) => [row.id, row.kind, row.handle]);
   expect(waits("discarded")).toEqual([["dependency-gone:t-2", "dependency-gone", "backend"]]);
-  expect(waits("parked")).toEqual([["dependency-gone:t-2", "dependency-gone", "backend"]]);
+  expect(waits("parked")).toEqual([]);
+  expect(waits("parked", "reviews")).toEqual([]);
   expect(waits("working")).toEqual([]);
   expect(waits("landed")).toEqual([]);
-});
-
-// witness: apps/server/src/zerops/crew/engine/project.ts | if (reviewed?.state === "parked") return row("dependency-gone", { text: reviewed.title }); → if (reviewed?.state === "parked") return row("dependency-gone");
-it("CD-REVIEWGONE: A queued review whose piece stopped waits on you, naming that piece, which its own task does not; breaks: the review's row names no piece, so the person cannot tell what it waits for", () => {
-  const reviewOf = (pieceState: TaskRecord["state"]) =>
-    crewSnapshotOf(
-      withTasks(applied(), [
-        task("t-1", 1, { state: pieceState, started: true, title: "Pot size" }),
-        task("t-2", 2, { owner: "reviewer", state: "queued", reviews: "t-1" }),
-      ]),
-      view(),
-    )
-      .attention.filter((row) => row.taskId === "t-2")
-      .map((row) => [row.kind, row.text]);
-  expect([reviewOf("parked"), reviewOf("review")]).toEqual([[["dependency-gone", "Pot size"]], []]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts | row("conflict", { paths: wait.paths }) → row("conflict")

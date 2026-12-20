@@ -575,14 +575,14 @@ export function crewBrokenCopyWord(
   }
 }
 
-/** The first piece `task` depends on that will not land: dropped or stopped. */
+/** The first piece `task` depends on that will not land: one taken off the plan. */
 export const crewGoneDependency = (
   task: Pick<CrewTask, "dependsOn">,
   tasks: ReadonlyArray<CrewTask>,
 ): CrewTask | undefined =>
   task.dependsOn
     .map((id) => tasks.find((entry) => entry.id === id))
-    .find((entry) => entry?.state === "discarded" || entry?.state === "parked");
+    .find((entry) => entry?.state === "discarded");
 
 /**
  * What stopped a piece, by the crew's row that says so: the one word its row ends in. A check
@@ -887,13 +887,9 @@ export function crewNeedSentence(
         : "Waits for its review.";
     case "dependency-gone": {
       const gone = task === undefined ? undefined : crewGoneDependency(task, crew.board.tasks);
-      // A review whose piece is done with: the row names the piece.
-      if (gone === undefined && row.text !== null)
-        return `${row.text.trim()} is done, so there's nothing left to review.`;
-      if (gone === undefined) return "Waits for work that won't go in.";
-      return gone.state === "discarded"
-        ? `Waits for ${gone.title}, which was dropped.`
-        : `Waits for ${gone.title}, which stopped.`;
+      return gone === undefined
+        ? "Waits for work that won't go in."
+        : `Waits for ${gone.title}, which was dropped.`;
     }
     case "dependency-elsewhere":
       return `Waits for ${row.text ?? "a piece"}, built on another crewmate's copy. It starts in a run in the Draft that holds it.`;
