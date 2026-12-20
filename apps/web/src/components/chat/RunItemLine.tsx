@@ -239,7 +239,11 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
     case "plan":
       return { key: item.key, bubble: <PlanBubble plan={item.plan} />, call: true };
     case "strip":
-      return { key: item.key, bubble: <ChecksBubble strip={item.strip} />, call: true };
+      return {
+        key: item.key,
+        bubble: <ChecksBubble strip={item.strip} undone={undone.has(item.key)} />,
+        call: true,
+      };
     case "incident":
       return {
         key: item.key,

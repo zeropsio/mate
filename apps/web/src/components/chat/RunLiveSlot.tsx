@@ -381,6 +381,7 @@ export function LiveSlot({
           <ChecksBubble
             slotKeys={slotKeys}
             strip={{ ...first.strip, checks: strips.flatMap((item) => item.strip.checks) }}
+            undone={strips.every((item) => undone.has(item.key))}
           />
         ),
         call: true,

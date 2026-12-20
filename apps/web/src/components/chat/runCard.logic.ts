@@ -1461,10 +1461,10 @@ export function failureStanding(status: RunStatus | null): FailureStanding {
  * again — the same command, or the same words — a platform operation that failed and then went
  * through on the same service, and a dev server found down and then found running. And once its
  * run `endedWell` (`runEndedWell`), every command, call and background job of it that failed and
- * nothing undid: a shell line whose last command found nothing, a job the Mate stopped itself —
- * the run went on past them and finished, and no agent's word tells them from a real failure.
- * A platform operation keeps its own rule whatever the run's end, and so does a helper. The rest
- * stay red. One walk back from the run's end, whatever its length: a two-hour run's card redraws
+ * nothing undid: a shell line whose last command found nothing, a job the Mate stopped itself, a
+ * platform operation or a browser check that did not go through — the run went on past them and
+ * finished, and no agent's word tells them from a real failure (what the person must act on is
+ * its result's to say, `runResult`). A helper keeps its own rule. The rest stay red. One walk back from the run's end, whatever its length: a two-hour run's card redraws
  * on every word of a thought.
  */
 export function recoveredFailures(
@@ -1482,6 +1482,7 @@ export function recoveredFailures(
       items.flatMap((item) =>
         (item.kind === "step" && item.step.state === "failed") ||
         (item.kind === "operation" && item.operation.phase === "failed") ||
+        (item.kind === "strip" && item.strip.failures > 0) ||
         jobFailed(item)
           ? [item.key]
           : [],
@@ -1497,6 +1498,11 @@ export function recoveredFailures(
       if (endedWell && jobFailed(item)) undone.add(item.key);
       continue;
     }
+    // A browser check whose page still failed, in a run that ended well.
+    if (item.kind === "strip") {
+      if (endedWell && item.strip.failures > 0) undone.add(item.key);
+      continue;
+    }
     if (item.kind !== "step") continue;
     const signatures = stepSignatures(item.step);
     if (item.step.state === "failed") {
@@ -1507,11 +1513,12 @@ export function recoveredFailures(
     }
   }
   // An operation as the platform's own reading has it: failed, then done on
-  // the same target.
+  // the same target; any, once the run ended well.
   const operations = items.flatMap((item) => (item.kind === "operation" ? [item] : []));
   const unrecovered = new Set(unrecoveredFailures(operations.map((item) => item.operation)));
   for (const item of operations) {
-    if (item.operation.phase === "failed" && !unrecovered.has(item.operation)) undone.add(item.key);
+    if (item.operation.phase === "failed" && (endedWell || !unrecovered.has(item.operation)))
+      undone.add(item.key);
   }
   // A dev server found down, then found running on the same service: the
   // finding stands no more.

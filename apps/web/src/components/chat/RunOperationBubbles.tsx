@@ -437,8 +437,11 @@ function checkHost(subject: string): string {
 export function ChecksBubble({
   strip: recorded,
   slotKeys,
+  undone = false,
 }: {
   readonly strip: BrowserStripModel;
+  /** Its failed pages stand quiet: its run is at work or ended well (K9, `recoveredFailures`). */
+  readonly undone?: boolean;
   /**
    * In the working row, the item each check stands for, in order: the checks running there at
    * once are one row, their takes side by side, each with its page and its clock under it,
@@ -516,6 +519,7 @@ export function ChecksBubble({
       ? formatWorkDuration(tookMs)
       : null;
   const failed = strip.failures > 0;
+  const failure: Failure | null = !failed ? null : undone ? "undone" : "broken";
   const takes = strip.checks.some(
     (check, index) => check.screenshot || check.phase === "running" || states[index] === "failed",
   );
@@ -524,15 +528,20 @@ export function ChecksBubble({
   if (slotKeys !== undefined) {
     const anyRuns = strip.checks.some((check) => check.phase === "running");
     const what = pages.length === 1 ? browserPageWords(pages[0]!) : `${pages.length} pages`;
+    const slotFailure: Failure | null = !states.includes("failed")
+      ? null
+      : undone
+        ? "undone"
+        : "broken";
     return (
       <CallRow
-        failure={states.includes("failed") ? "broken" : null}
+        failure={slotFailure}
         kind="checks"
         mark={
-          states.includes("failed") ? (
-            <FailedMark failure="broken" />
-          ) : (
+          slotFailure === null ? (
             <DidMark icon={AppWindowIcon} />
+          ) : (
+            <FailedMark failure={slotFailure} />
           )
         }
       >
@@ -560,7 +569,7 @@ export function ChecksBubble({
                 runKey={slotKeys[index] ?? check.key}
                 syncing={ctx.syncing}
                 page={browserPageWords(captions[index]!)}
-                failed={states[index] === "failed"}
+                failed={states[index] === "failed" && !undone}
                 time={
                   check.phase === "running" ? (
                     <ElapsedSince since={check.openedAt ?? check.anchorAt} />
@@ -599,12 +608,14 @@ export function ChecksBubble({
       now={running ? <RunsNow since={latest.openedAt ?? latest.anchorAt} /> : null}
       opens={opens}
       time={time}
-      timeTone={failed ? "failed" : "muted"}
+      timeTone={failure === "broken" ? "failed" : "muted"}
     >
       <span>
         <span className="text-foreground/75">{words}</span>
         {verdict === null ? null : (
-          <span className={failed ? "text-status-failed-text" : "text-muted-foreground"}>
+          <span
+            className={failure === "broken" ? "text-status-failed-text" : "text-muted-foreground"}
+          >
             {` · ${verdict}`}
           </span>
         )}
@@ -613,9 +624,9 @@ export function ChecksBubble({
   );
   return (
     <CallRow
-      failure={failed ? "broken" : null}
+      failure={failure}
       kind="checks"
-      mark={failed ? <FailedMark failure="broken" /> : <DidMark icon={AppWindowIcon} />}
+      mark={failure === null ? <DidMark icon={AppWindowIcon} /> : <FailedMark failure={failure} />}
     >
       {opens ? (
         <DisclosureButton

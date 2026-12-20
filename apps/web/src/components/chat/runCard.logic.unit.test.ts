@@ -10,6 +10,7 @@ import {
 } from "./MessagesTimeline.logic";
 import { failureStanding, recoveredFailures, workedMeta } from "./runCard.logic";
 import type { ChatMessage } from "../../types";
+import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 
 const step = (key: string, state: WorkStep["state"]): RecordItem => ({
   kind: "step",
@@ -50,6 +51,48 @@ it("CS36: A failure in a run still at work stands quiet, its mark saying it fail
   );
   expect(recoveredFailures(items, failureStanding(status(false, "failed")))).toEqual(new Set());
   expect(recoveredFailures(items, failureStanding(status(true, "paused")))).toEqual(new Set());
+});
+
+const DEPLOY_FAILED: ZeropsOperation = {
+  key: "op:deploy",
+  kind: "deploy",
+  phase: "failed",
+  anchorAt: "2026-12-09T10:00:00.000Z",
+  anchorActivityId: "deploy",
+  turnId: "run",
+  subject: "apidev",
+  kicker: "Deploy · apidev",
+  voice: "Deploying apidev",
+  voiceSource: "mate",
+  statusWord: "Failed",
+  steps: [],
+  links: [],
+  callIds: ["deploy"],
+  hasResult: true,
+};
+
+// witness: apps/web/src/components/chat/runCard.logic.ts |       if (endedWell && item.strip.failures > 0) undone.add(item.key); →       if (false) undone.add(item.key);
+it("CS-CHECKQUIET: A browser check or a platform step that did not go through stands quiet once its run ended well, and red only in a run that did not; breaks: a page the Mate looked at again and moved past wears red on a finished run's card", () => {
+  const items: ReadonlyArray<RecordItem> = [
+    { kind: "operation", key: "deploy", at: DEPLOY_FAILED.anchorAt, operation: DEPLOY_FAILED },
+    {
+      kind: "strip",
+      key: "checks",
+      at: "2026-12-09T10:01:00.000Z",
+      strip: {
+        key: "checks",
+        checks: [{ ...DEPLOY_FAILED, key: "op:check", kind: "browser" }],
+        views: 1,
+        failures: 1,
+        unfinished: 0,
+        live: false,
+      },
+    },
+  ];
+  expect(recoveredFailures(items, failureStanding(status(false, "produced")))).toEqual(
+    new Set(["deploy", "checks"]),
+  );
+  expect(recoveredFailures(items, failureStanding(status(false, "failed")))).toEqual(new Set());
 });
 
 // witness: apps/web/src/components/chat/runCard.logic.ts | status.followedUp === true ? "followed up" : "answered" → status.followedUp !== true ? "followed up" : "answered"
