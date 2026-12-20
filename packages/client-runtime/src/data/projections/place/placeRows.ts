@@ -29,6 +29,7 @@ import { orgReadAccessRequests } from "../readAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 import { applicationPlaceRead, unknownWords, type ProductionChip } from "./placeLine.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
+import { projectBeingDeleted, stagesBeingRemovedOf } from "../project/stagesBeingRemoved.ts";
 
 /** A state's tone: its mark and its word always stand together. */
 export type StateTone = "success" | "info" | "danger" | "warning" | "neutral";
@@ -128,6 +129,8 @@ const PLACE_ROW_WORDS = {
   settingUp: "Setting up",
   /** A Stage being made, as every surface says it (`STAGE_SETTING_UP`). */
   beingCreated: "Being created",
+  /** A Stage or Production being removed, as every surface says it (`STAGE_BEING_REMOVED`). */
+  beingRemoved: "Being removed",
   checking: "Checking what runs",
   notDeployed: "Not deployed yet",
   notReleased: "Not released yet",
@@ -228,6 +231,8 @@ export interface PlaceRowFacts {
    * where HQ carries them: it then says those, not that it runs what is merged.
    */
   readonly follows?: string | undefined;
+  /** HQ removes it, or Zerops still deletes its project (`placeBeingRemoved`). */
+  readonly removing?: true | undefined;
 }
 
 export interface PlaceRowsFacts {
@@ -242,6 +247,12 @@ export interface PlaceRowsFacts {
   readonly stages: ReadonlyArray<PlaceRowFacts>;
   /** The places Zerops does not show the reader, by HQ's id and tier (`hiddenEnvironments`). */
   readonly hidden: ReadonlyArray<{ readonly id: string; readonly tier: "stage" | "production" }>;
+  /**
+   * The hidden places whose project Zerops deletes now (`projectBeingDeleted`): HQ lists one hidden
+   * once its own key reads the project gone and before it drops it, and it says Being removed, not
+   * No access (walk of 12-20 on web 1591).
+   */
+  readonly hiddenRemoving?: ReadonlySet<string> | undefined;
   /** The places the reader asked to read, by HQ's id (`readAccess`). */
   readonly asked: ReadonlySet<string>;
   /** The reader's own Mate in the project, which an ask writes to. */
@@ -317,6 +328,17 @@ function placeRow(
   kind: "stage" | "production",
   asker: PlaceAsker,
 ): PlaceRowRead {
+  if (facts.removing === true) {
+    // It says itself alone, its page and project still reached: no address, version or action.
+    const { key: page, projectId } = facts;
+    return {
+      ...emptyRow(facts.environmentId, kind),
+      name: environmentTitle(kind, facts.name),
+      state: word(PLACE_ROW_WORDS.beingRemoved, "info", true),
+      page,
+      projectId,
+    };
+  }
   const production = kind === "production";
   const reading = facts.chip === undefined;
   const { state, cause, raw } = reading ? { state: undefined } : stateOf(facts, production);
@@ -429,7 +451,10 @@ function hiddenRow(
   id: string,
   kind: "stage" | "production",
   asked: ReadonlySet<string>,
+  removing: ReadonlySet<string> | undefined,
 ): PlaceRowRead {
+  if (removing?.has(id) === true)
+    return { ...emptyRow(id, kind), state: word(PLACE_ROW_WORDS.beingRemoved, "info", true) };
   return {
     ...emptyRow(id, kind),
     state: word(PLACE_ROW_WORDS.noAccess, "neutral"),
@@ -475,7 +500,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   const hiddenProduction = facts.hidden.find(({ tier }) => tier === "production");
   const production: ReadonlyArray<PlaceRowRead> =
     hiddenProduction !== undefined
-      ? [hiddenRow(hiddenProduction.id, "production", facts.asked)]
+      ? [hiddenRow(hiddenProduction.id, "production", facts.asked, facts.hiddenRemoving)]
       : facts.production.kind === "place"
         ? [placeRow(facts.production.place, "production", facts.asker)]
         : facts.production.kind === "coming"
@@ -504,7 +529,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   const hiddenStages = facts.hidden.filter(({ tier }) => tier === "stage");
   const stages: ReadonlyArray<PlaceRowRead> = [
     ...facts.stages.map((stage) => placeRow(stage, "stage", facts.asker)),
-    ...hiddenStages.map(({ id }) => hiddenRow(id, "stage", facts.asked)),
+    ...hiddenStages.map(({ id }) => hiddenRow(id, "stage", facts.asked, facts.hiddenRemoving)),
   ];
   const rows = [
     ...production,
@@ -560,6 +585,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   const hidden =
     read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId)
       ?.hiddenEnvironments ?? [];
+  const removing = stagesBeingRemovedOf(read, app);
   const pageOf = (stop: GroupFlowStop) => {
     const projectId = projectOf(stop.id);
     return projectId === undefined
@@ -613,6 +639,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
       unmarked: unmarkedOf(stop),
       operates: operatesIn(projectOf(stop.id), unmarkedOf(stop)),
       ...followsOf(production ? undefined : stageOf(stop.id)),
+      ...(stop.id in removing ? { removing: true as const } : {}),
     };
   };
   const production = flow.production;
@@ -628,6 +655,10 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
             : { kind: "coming" },
     stages: flow.stages.map((stop) => factsOf(stop, false)),
     hidden,
+    // A hidden place's id is its Zerops project's (mate-hq `HiddenEnvironment`).
+    hiddenRemoving: new Set(
+      hidden.flatMap(({ id }) => (projectBeingDeleted(read, id) ? [id] : [])),
+    ),
     asked: new Set(
       requests.state === "known" ? requests.requests.map(({ projectId }) => projectId) : [],
     ),

@@ -5,6 +5,7 @@ import { hqNavigation } from "../hqNavigation.ts";
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import { environmentTitle } from "../../../zerops/work/placeLine.ts";
 import { nameUnderApp } from "../../../zerops/groups.ts";
+import { PROJECT_GOING_STATUSES } from "../../../zerops/mateEnvironments.ts";
 
 /**
  * The application's Stages HQ removes now, by HQ environment id, each with when HQ accepted its
@@ -20,17 +21,41 @@ export function stagesBeingRemovedOf(
   const environments = appEnvironments.derive(read, key).environments ?? [];
   return Object.fromEntries(
     environments.flatMap((entry) => {
-      const removal = entry.tier === "stage" ? "stage_removal" : "production_removal";
-      if (
-        (entry.tier !== "stage" && entry.tier !== "production") ||
-        hqOperationOf(entry.operation, removal).kind !== "going"
-      )
-        return [];
+      if (!placeBeingRemoved(read, entry)) return [];
       const at =
         entry.operation === undefined ? Number.NaN : Date.parse(entry.operation.acceptedAt);
       return [[entry.id, Number.isNaN(at) ? null : at]];
     }),
   );
+}
+
+/**
+ * Zerops deletes the project now: the person's own Zerops list says it `DELETING`. HQ's removal
+ * ends at `project_gone` (its own key reads the project NOT_FOUND) while that list still shows it
+ * deleting for a while, and a delete HQ did not start says only this.
+ */
+export function projectBeingDeleted(read: ProjectionReads, projectId: string): boolean {
+  const project = read.fact("project", projectId);
+  return project.kind === "known" && PROJECT_GOING_STATUSES.has(project.value.status);
+}
+
+/**
+ * A Stage or Production being removed, from HQ's removal on its environment until Zerops' project is
+ * gone: one answer for its row, its page, its menu mark and Places, so none of them says "Unknown ·
+ * project Deleting" or "No access" in between (walk of 12-20 on web 1591).
+ */
+export function placeBeingRemoved(
+  read: ProjectionReads,
+  entry: {
+    readonly tier: string;
+    readonly operation?: HqOperation | undefined;
+    readonly target?: { readonly kind: string; readonly projectId?: string } | undefined;
+  },
+): boolean {
+  if (entry.tier !== "stage" && entry.tier !== "production") return false;
+  if (hqOperationOf(entry.operation, `${entry.tier}_removal`).kind === "going") return true;
+  const projectId = entry.target?.kind === "zerops" ? entry.target.projectId : undefined;
+  return projectId !== undefined && projectBeingDeleted(read, projectId);
 }
 
 /**

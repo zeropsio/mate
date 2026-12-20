@@ -305,3 +305,22 @@ it("PJ-DOORGONEASK: A place whose front door runs in no place says so and offers
   expect(row?.action?.ask?.prompt).toContain("shop");
   expect(row?.action?.ask?.prompt).toContain("app, api");
 });
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts |   if (removing?.has(id) === true) →   if (false)
+it("PJ-ROW-REMOVING: A place being removed says Being removed on Places, its own row and the one HQ lists hidden once its key reads the project gone; breaks: Places reads the Stage as Running, then Stage · No access · Ask for read access until Zerops ends its delete (walk of 12-20 on web 1591)", () => {
+  const read = placeRowsOf(
+    facts({
+      stages: [place({ environmentId: "s3", name: "Stage 3", projectId: "s3", removing: true })],
+      hidden: [{ id: "s4", tier: "stage" }],
+      hiddenRemoving: new Set(["s4"]),
+    }),
+  );
+  expect(
+    read.rows
+      .filter(({ kind }) => kind === "stage")
+      .map((row) => [row.id, row.state?.word, row.action]),
+  ).toEqual([
+    ["s3", "Being removed", undefined],
+    ["s4", "Being removed", undefined],
+  ]);
+});

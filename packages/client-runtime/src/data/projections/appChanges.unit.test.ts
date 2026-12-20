@@ -1,7 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
 import type { HqOperation } from "../../zerops/hq/client.ts";
-import { appChangesOf, environmentNameOf, removalHeldBy } from "./project/stagesBeingRemoved.ts";
+import {
+  appChangesOf,
+  environmentNameOf,
+  placeBeingRemoved,
+  removalHeldBy,
+} from "./project/stagesBeingRemoved.ts";
 
 const AT = "2026-12-20T13:00:00Z";
 const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation => ({
@@ -68,4 +73,25 @@ it("PJ-CHANGE-NAME: A held dialog and the menu name the other place as its page 
     told: environmentNameOf(read, entry("p-s2"), "txt"),
     untold: environmentNameOf(read, entry("p-none"), "txt"),
   }).toEqual({ told: "Stage 2", untold: "stage-2" });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   return projectId !== undefined && projectBeingDeleted(read, projectId); →   return false;
+it("PJ-REMOVING-TILL-GONE: A Stage or Production is being removed from HQ's removal until Zerops' project is gone, also after HQ's removal ended at project_gone while Zerops still deletes; breaks: its row reads Unknown · project Deleting and the menu's mark goes out before the place does (walk of 12-20 on web 1591)", () => {
+  const read = {
+    fact: (_kind: string, id: string) =>
+      id === "p-deleting"
+        ? { kind: "known", value: { name: "txt - Stage 3", status: "DELETING" } }
+        : { kind: "known", value: { name: "txt - Stage 2", status: "ACTIVE" } },
+  } as never;
+  const entry = (projectId: string, more: object = {}) => ({
+    tier: "stage",
+    target: { kind: "zerops", projectId },
+    ...more,
+  });
+  expect({
+    hq: placeBeingRemoved(read, entry("p-active", { operation: operation("stage_removal") })),
+    zerops: placeBeingRemoved(read, entry("p-deleting")),
+    calm: placeBeingRemoved(read, entry("p-active")),
+    dev: placeBeingRemoved(read, { ...entry("p-deleting"), tier: "dev" }),
+  }).toEqual({ hq: true, zerops: true, calm: false, dev: false });
 });
