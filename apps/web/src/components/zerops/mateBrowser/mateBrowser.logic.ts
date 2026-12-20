@@ -96,8 +96,9 @@ export type BrowserView =
   | { readonly kind: "reading" | "empty" | "unavailable" };
 
 /**
- * The Draft copy the browser was opened on (`linkOpening`): its change, for a pooled copy that
- * copy's acquisition, and the part it served, which the browser follows once the copy is gone.
+ * The copy of a Draft the browser was opened on (`linkOpening`), its dev copy or its Preview: its
+ * change, for a pooled copy that copy's acquisition, and the part it served, which the browser
+ * follows once the copy is gone.
  */
 export type BrowserCopy = AddressCopy;
 

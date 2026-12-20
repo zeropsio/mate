@@ -281,6 +281,7 @@ const preview = {
   service: previewRoute.service,
   url: previewRoute.url,
   change: 12,
+  part,
   has: { title: "Polish the checkout", at, version: 3 },
 } as const;
 const { value: lease } = pooledDraftRead;
@@ -482,7 +483,11 @@ it("ZV589: A Mate's runs give its changes' previews and its main's previews thei
     ...unreadServices,
   });
   expect(addresses.map(({ host, place, change }) => [host, place, change])).toEqual([
-    ["webc12.sprig.example", "preview", { number: 12, preview: { kind: "version", number: 3 } }],
+    [
+      "webc12.sprig.example",
+      "preview",
+      { number: 12, preview: { kind: "version", number: 3 }, part: "webstage" },
+    ],
     ["webstage.sprig.example", "main", undefined],
   ]);
   expect(PLACE_STOP.main).toBe(PLACE_STOP.stage);

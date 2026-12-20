@@ -18,9 +18,10 @@ export function addressAt(list: ReadonlyArray<AppAddress>, host: string): AppAdd
 }
 
 /**
- * The Draft copy an address serves now: its change, for a pooled copy that copy's acquisition, and
- * the part it serves. A browser opened on it shows the host while the host still serves that copy,
- * and then follows the change's part to where it runs next (`copyFollow`).
+ * The copy of a change an address serves now, its Draft's or its Preview: its change, for a pooled
+ * copy that copy's acquisition, and the part it serves. A browser opened on either is that Draft's:
+ * it shows the host while the host still serves that copy, and then follows the change's part to
+ * where it runs next (`copyFollow`).
  */
 export interface AddressCopy {
   readonly number: number;
@@ -29,7 +30,8 @@ export interface AddressCopy {
 }
 
 export function addressCopy(address: AppAddress): AddressCopy | undefined {
-  if (address.kind !== "draft" || address.change === undefined) return undefined;
+  if ((address.kind !== "draft" && address.kind !== "preview") || address.change === undefined)
+    return undefined;
   const { number, acquiredAt, part } = address.change;
   return {
     number,

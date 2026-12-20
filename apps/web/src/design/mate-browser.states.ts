@@ -26,9 +26,9 @@ export default {
       shows: "target",
     },
     {
-      id: "ended-preview",
-      label: "A merged change's Preview it showed, ended since",
-      shows: "closed-address",
+      id: "preview-merged",
+      label: "A Draft's Preview it showed, followed to its Mate's main preview once merged",
+      shows: "target",
     },
     {
       id: "draft-checking",

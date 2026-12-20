@@ -90,3 +90,38 @@ it("MB-COPYFOLLOW: The browser opened on a Draft's copy shows it while its host 
     { kind: "draft-away", number: 8, where: "checking" },
   );
 });
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | if ((address.kind !== "draft" && address.kind !== "preview") || address.change === undefined) → if (address.kind !== "draft" || address.change === undefined)
+it("MB-PREVIEWCOPY: A tile or chat link to a Draft's Preview opens the browser on that Draft's copy, as one to its dev copy does, so once the change merged and its Preview ended the tab follows the Draft to its Mate's main preview; breaks: a tab opened on the Preview after its check passed reads Nothing runs at its host once the Draft merged", () => {
+  const preview: AppAddress = {
+    ...draft,
+    key: "appc8.sprig.example",
+    host: "appc8.sprig.example",
+    url: "https://appc8.sprig.example",
+    kind: "preview",
+    place: "preview",
+    change: { number: 8, part: "appstage" },
+    tab: "In review #8",
+  };
+  const main: AppAddress = {
+    key: "appstage.sprig.example",
+    host: "appstage.sprig.example",
+    url: "https://appstage.sprig.example",
+    kind: "main",
+    place: "main",
+    state: "live",
+    answers: "serves",
+    open: true,
+    listed: true,
+    tab: "Main preview",
+    line: ["Main preview"],
+    versionKey: undefined,
+  };
+  const opening = linkOpening([preview, main], `${preview.url}${page}`);
+  expect(opening).toMatchObject({ kind: "browser", copy: { number: 8, part: "appstage" } });
+  const copy = opening?.kind === "browser" ? opening.copy : undefined;
+  const merged = { kind: "runs", url: main.url } as const;
+  expect(browserView([main], preview.host, "ready", { kind: "application" }, copy, merged)).toEqual(
+    { kind: "target", target: main, followed: true },
+  );
+});

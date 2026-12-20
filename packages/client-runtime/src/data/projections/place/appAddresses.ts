@@ -167,6 +167,8 @@ type AddressSite = {
   | {
       readonly kind: "preview";
       readonly change: number;
+      /** The part it previews, by its stage hostname (`HqRun.part`). */
+      readonly part: string;
       readonly has: YourAppHas | undefined;
       /** Its run's state, where its Mate wakes previews: then the run says how it stands. */
       readonly run?: HqRun["state"];
@@ -334,6 +336,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
           ...site,
           kind: "preview",
           change: run.change,
+          part: run.part,
           has: yourAppHas({ ...yourApp, mateProjectId: projectId, change: run.change }),
           ...(mate.wakesPreviews === true ? { run: run.state } : {}),
         },
@@ -573,9 +576,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
                     ...(site.kind === "draft" && site.acquiredAt !== undefined
                       ? { acquiredAt: site.acquiredAt }
                       : {}),
-                    ...(site.kind === "draft" && site.part !== undefined
-                      ? { part: site.part }
-                      : {}),
+                    ...(site.kind !== "main" && site.part !== undefined ? { part: site.part } : {}),
                   },
                 }),
             tab: siteTab(site, name),

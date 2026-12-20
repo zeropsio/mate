@@ -111,6 +111,15 @@ const acceptedPreview = address({
 });
 /** The Draft copy a tile opened the browser on, its part named by its stage hostname. */
 const draftCopy = { number: 2, part: "appstage" };
+/** Wren's main preview of the app, which runs a merged change. */
+const mainPreview = address({
+  host: "appstage.nextstore.example",
+  place: "main",
+  mate: wren,
+  tab: "Main preview · Wren",
+  line: ["Merged", "Main preview"],
+  versionKey: "web:main",
+});
 const twoAddresses = [
   draft,
   address({
@@ -238,10 +247,15 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     ),
     // A Preview whose page sends X-Frame-Options SAMEORIGIN, as Django does by default.
     "frame-refused": fixture(all, preview.url, { frameRefusal: "X-Frame-Options: SAMEORIGIN" }),
-    // Opened on Wren's Preview, kept across a reload, after its change merged and the Preview ended.
-    "ended-preview": fixture(
-      all.filter((each) => each !== preview),
-      preview.url,
+    // Opened on Wren's Preview from its tile, after its change merged and the Preview ended: the
+    // tab is the Draft's and shows its page on Wren's main preview, which runs the merge.
+    "preview-merged": fixture(
+      [...all.filter((each) => each !== preview), mainPreview],
+      `${preview.url}#guestbook`,
+      {
+        copy: { number: 1, part: "appstage" },
+        follow: { kind: "runs", url: mainPreview.url },
+      },
     ),
     // Opened on Draft #2's copy at a page of it; accepted since, its copy released and its check
     // building: the tab keeps the Draft's name and says where it went.

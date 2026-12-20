@@ -1,6 +1,7 @@
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { addressAtUrl } from "@t3tools/client-runtime/zerops";
+import { addressCopy } from "@t3tools/client-runtime/zerops/addressFirst";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -645,8 +646,9 @@ function surfaceTitle(
       // One word for them everywhere: the card says "helpers" (run 11).
       return "Helpers";
     case "browser": {
-      // Opened on a Draft, it is that Draft's wherever it follows it (`copyFollow`).
-      if (surface.copy !== undefined) return `#${String(surface.copy.number)}`;
+      // On a Draft's copy or its Preview, it is that Draft's wherever it follows it (`copyFollow`).
+      const copy = browserCopy(surface, addresses);
+      if (copy !== undefined) return `#${String(copy.number)}`;
       const address =
         addresses === undefined || surface.url === undefined
           ? undefined
@@ -676,22 +678,31 @@ function surfaceTitle(
   }
 }
 
+type BrowserTab = { readonly url?: string; readonly copy?: { readonly number: number } };
+
 /**
- * The conversation's own change whose Draft a browser tab shows: that tab is named by its token,
- * from the Draft it was opened on for as long as it follows it (`copyFollow`), else from the Draft
- * its address serves.
+ * The change whose copy a browser tab shows, its Draft's or its Preview's: the copy it was opened
+ * on for as long as it follows it (`copyFollow`), else the copy its address serves (`addressCopy`).
  */
+function browserCopy(
+  browser: BrowserTab,
+  addresses: ReadonlyArray<AppAddress> | undefined,
+): { readonly number: number } | undefined {
+  if (browser.copy !== undefined) return browser.copy;
+  if (browser.url === undefined || addresses === undefined) return undefined;
+  const address = addressAtUrl(addresses, browser.url);
+  return address === undefined ? undefined : addressCopy(address);
+}
+
+/** The conversation's own change whose Draft a browser tab shows: that tab is named by its token. */
 function browserDraft(
-  browser: { readonly url?: string; readonly copy?: { readonly number: number } },
+  browser: BrowserTab,
   addresses: ReadonlyArray<AppAddress> | undefined,
   groupId: string | undefined,
 ) {
   if (groupId === undefined) return undefined;
-  if (browser.copy !== undefined) return { groupId, number: browser.copy.number };
-  if (browser.url === undefined || addresses === undefined) return undefined;
-  const address = addressAtUrl(addresses, browser.url);
-  if (address?.kind !== "draft" || address.change === undefined) return undefined;
-  return { groupId, number: address.change.number };
+  const copy = browserCopy(browser, addresses);
+  return copy === undefined ? undefined : { groupId, number: copy.number };
 }
 
 function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "light" | "dark" }) {
