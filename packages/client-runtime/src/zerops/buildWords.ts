@@ -7,7 +7,7 @@ export const BUILD_PHASE_WORDS = {
 } as const;
 
 /** A build that could not take main in: it and main changed the same lines. */
-export const CLASH_WORDS = "clashes with main";
+export const CLASH_WORDS = "clashes with the merged code";
 
 /** Git's word for a merge that stopped on lines both sides changed, as a build reports it. */
 const MERGE_CONFLICT = /^merge conflict(?::\s*(.*?))?\.?$/iu;
@@ -37,7 +37,7 @@ export const BUILD_SUMMARY_WORDS = {
     building: "on its way to the Preview",
     failed: {
       accept: "did not pass on the Preview",
-      rebuild: "did not pass on today’s main",
+      rebuild: "did not pass on today’s merged code",
     },
   },
   stage: {
@@ -169,7 +169,7 @@ export function buildWords(input: BuildWordsInput) {
       const title = `"${input.title}"`;
       const rebuild = input.origin === "rebuild";
       const putting = rebuild
-        ? `Building ${title} again on today’s main`
+        ? `Building ${title} again on today’s merged code`
         : `Putting ${title} on the Preview`;
       switch (state.kind) {
         case "waiting":

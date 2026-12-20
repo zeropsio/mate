@@ -851,8 +851,8 @@ export const MATE_BAR_WORDS = {
     drafts: "Drafts of changes waiting for you to accept or edit.",
     /** Its step's name, the one place that calls accepted changes PRs (design-system.md §2). */
     readyName: "PRs",
-    ready: "You accepted these and the checks passed. Merge them into main when you want.",
-    merged: "The change is now in main, your project's code. It is not live yet.",
+    ready: "You accepted these and the checks passed. Merge them when you want.",
+    merged: "The change is merged now. It is not live yet.",
     live: "Released. Everyone using your app can see the change.",
   },
   release: {

@@ -53,7 +53,7 @@ export const WAIT_FOR_GITHUB: Readonly<Record<GithubFreeMove, string>> = {
 };
 
 const notMergedWords: Readonly<Record<HqNotMergedReason, string>> = {
-  conflict: "It conflicts with main.",
+  conflict: "It conflicts with the merged code.",
   refused: "The merge was refused.",
   "check failed": "GitHub's checks failed.",
   "no right": "The merge limit no longer allows it.",

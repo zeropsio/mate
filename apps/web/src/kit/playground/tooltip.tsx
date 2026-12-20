@@ -20,7 +20,13 @@ export default definePlayground({
     text: { kind: "text" },
     open: { kind: "boolean", note: "held open to read it" },
   },
-  initial: { variant: "default", side: "top", text: "Deploy main", shortcut: "", open: true },
+  initial: {
+    variant: "default",
+    side: "top",
+    text: "Deploy the merged code",
+    shortcut: "",
+    open: true,
+  },
   render: ({ variant, side, text, shortcut, open }) => (
     <Tooltip open={open ? true : undefined}>
       <TooltipTrigger render={<Button aria-label="About deploys" size="icon-md" variant="ghost" />}>

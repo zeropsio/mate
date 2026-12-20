@@ -8,7 +8,7 @@ export default {
     {
       id: "untold-part",
       label:
-        "Production's api runs a version no release made: what goes out says this release puts main on it",
+        "Production's api runs a version no release made: what goes out says this release puts the merged code on it",
     },
     {
       id: "release-halves",

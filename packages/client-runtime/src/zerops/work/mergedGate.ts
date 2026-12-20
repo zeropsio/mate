@@ -299,7 +299,7 @@ export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
       return said(
         CAN,
         gate.g === "unknown"
-          ? "it takes all of main"
+          ? "it takes everything merged"
           : gate.runs === null
             ? null
             : `Production runs ${gate.runs}`,
@@ -318,7 +318,7 @@ export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
           return said("Nobody can release now", "an Owner or Admin sets who releases");
         case "waits":
           return gate.first.empty
-            ? said("Merge a change into main first", FIRST_RELEASE)
+            ? said("Merge a change first", FIRST_RELEASE)
             : said(CANNOT, FIRST_RELEASE);
       }
     default:
@@ -426,7 +426,7 @@ const withHalves = (line: string, halves: string | null): string =>
   halves === null ? line : `${line} · ${halves}`;
 
 /** What merged work waiting for someone else's release says. */
-const waiting = (count: number): string => `${changes(count)} in main wait for a release`;
+const waiting = (count: number): string => `${changes(count)} merged, waiting for a release`;
 
 /** What the first release does, where Production is not made yet. */
 const FIRST_RELEASE = "the first release creates Production";
@@ -484,7 +484,7 @@ export function mergedGateView(
     case "unknown": {
       const next = gate.next ?? "the next version";
       return {
-        head: `You can release ${next} · it takes all of main`,
+        head: `You can release ${next} · it takes everything merged`,
         detail: withHalves(
           `Mate can't tell which of these ${changes(gate.count)} Production already has${gate.runs === null ? "" : ` · it runs ${gate.runs}`}`,
           gate.halves,
@@ -568,7 +568,7 @@ export function mergedGateView(
         return {
           head: FIRST_HEAD,
           detail:
-            gate.count === 0 ? FIRST_SAID : `${changes(gate.count)} in main · ${FIRST_RELEASE}`,
+            gate.count === 0 ? FIRST_SAID : `${changes(gate.count)} merged · ${FIRST_RELEASE}`,
           tone: "neutral",
           pill: null,
           // One verb for every release: the first one also creates Production, which its sentence says.
@@ -578,10 +578,10 @@ export function mergedGateView(
       return {
         head: empty ? "Nothing to release yet" : FIRST_HEAD,
         detail: empty
-          ? `Merge a change into main first · ${FIRST_RELEASE}`
+          ? `Merge a change first · ${FIRST_RELEASE}`
           : gate.count === 0
             ? FIRST_SAID
-            : `${changes(gate.count)} in main · ${FIRST_RELEASE}`,
+            : `${changes(gate.count)} merged · ${FIRST_RELEASE}`,
         tone: "neutral",
         pill: null,
         presses: [],

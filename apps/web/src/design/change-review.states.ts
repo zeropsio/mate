@@ -13,7 +13,7 @@ export default {
     },
     {
       id: "page-merged-landed-outside",
-      label: "Merged, api on GitHub and web in Mate: In main says who merged each",
+      label: "Merged, api on GitHub and web in Mate: Merged says who merged each",
     },
     { id: "page-reading", label: "The change's page, everything HQ answers still being read" },
     {

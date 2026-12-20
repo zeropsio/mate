@@ -225,7 +225,7 @@ function TokensAnswer() {
         <p>A plain line of the answer, with no token in it, for the line's own height.</p>
         <p>
           The Preview now runs all five of your open changes ({tokens[0]}, {tokens[1]}, {tokens[2]},{" "}
-          {tokens[3]}, {tokens[4]}) on top of the current main.
+          {tokens[3]}, {tokens[4]}) on top of today’s merged code.
         </p>
         <ul>
           <li>{tokens[0]} moves the button with the pointer.</li>
@@ -336,7 +336,7 @@ function CarriedAnswer() {
     <div className="min-w-0 flex-1 px-8 py-10">
       <div className="chat-markdown mx-auto w-full max-w-3xl" data-variant="answer">
         <p>
-          {carriedTokens[1]} was built on {carriedTokens[0]}, so merging it took both to main.
+          {carriedTokens[1]} was built on {carriedTokens[0]}, so merging it merged both.
         </p>
       </div>
     </div>

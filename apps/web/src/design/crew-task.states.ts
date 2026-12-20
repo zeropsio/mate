@@ -91,7 +91,8 @@ export default {
     {
       id: "unshipped",
       group: "Started",
-      label: "Refused on main, the crew's last work in no Draft: Ask the Mate to ship it",
+      label:
+        "Refused on the merged code, the crew's last work in no Draft: Ask the Mate to ship it",
     },
     { id: "planning", group: "At work", label: "The lead plans: a ring on the lead" },
     { id: "plan", group: "At work", label: "The plan waits on you: Accept over its open pieces" },
@@ -173,7 +174,7 @@ export default {
       id: "draft-derived",
       group: "Draft to Live",
       label:
-        "Built on main: the Draft the Mate opened in the turn its report woke numbers the row, and its card draws the crew",
+        "Built on the merged code: the Draft the Mate opened in the turn its report woke numbers the row, and its card draws the crew",
     },
     { id: "stopped", group: "Ended", label: "Stopped: one row where it happened" },
     { id: "stopped-open", group: "Ended", label: "Stopped, its row opened" },

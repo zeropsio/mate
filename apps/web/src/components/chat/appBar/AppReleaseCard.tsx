@@ -63,7 +63,7 @@ const NO_ASKER = { kind: "none" } as const;
 /** What the first release's press does, said beside it: it creates Production, then releases. */
 export const firstReleaseSentence = (changes: number): string =>
   changes === 0
-    ? "Creates Production, then releases what main holds."
+    ? "Creates Production, then releases the merged code."
     : `Creates Production, then releases ${oneOrMany(changes, "this change", `these ${countWords(changes, "change")}`)}.`;
 
 /** The first release's list and press, before Production exists: what it carries, and its one act. */

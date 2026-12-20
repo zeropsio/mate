@@ -383,7 +383,7 @@ function gitVerdict(input: {
         text: row.words,
         ask:
           row.step.cell === "C8" && row.step.waits
-            ? `Change #${row.number} no longer merges cleanly. Merge main into it, resolve the conflicts, and deliver it again.`
+            ? `Change #${row.number} no longer merges cleanly. Bring the merged code into it, resolve the conflicts, and deliver it again.`
             : undefined,
       };
     }
@@ -497,7 +497,7 @@ function actionOf(checkout: GitCheckoutState, state: GitBlockState): GitBlockAct
   if (checkout.behindCount > 0) {
     return {
       kind: "update-from-main",
-      label: "Update from main",
+      label: "Bring in the merged code",
       running: "Updating…",
       ownerOnly: true,
     };

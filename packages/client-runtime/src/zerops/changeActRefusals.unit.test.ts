@@ -124,24 +124,26 @@ it("ZV-ACT-BUILDNOTPASSED: A change press HQ refuses with conflict (build_not_pa
   expect(said("conflict", "build_not_passed")).toBe("Its Preview build has not passed.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | conflict: "It no longer merges cleanly into main.", → conflict_unsaid: "It no longer merges cleanly into main.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | conflict: "It no longer merges cleanly.", → conflict_unsaid: "It no longer merges cleanly.",
 it("ZV-ACT-CONFLICT: A change press HQ refuses with conflict (conflict) is said in its words; breaks: the card says HQ refused the request with HQ's bare code conflict", () => {
-  expect(said("conflict", "conflict")).toBe("It no longer merges cleanly into main.");
+  expect(said("conflict", "conflict")).toBe("It no longer merges cleanly.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | empty: "There is nothing in it that main does not have.", → empty_unsaid: "There is nothing in it that main does not have.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | empty: "There is nothing in it the merged code doesn't already have.", → empty_unsaid: "There is nothing in it the merged code doesn't already have.",
 it("ZV-ACT-EMPTY: A change press HQ refuses with conflict (empty) is said in its words; breaks: the card says HQ refused the request with HQ's bare code empty", () => {
-  expect(said("conflict", "empty")).toBe("There is nothing in it that main does not have.");
+  expect(said("conflict", "empty")).toBe(
+    "There is nothing in it the merged code doesn't already have.",
+  );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | already_merged: "It is on main already.", → already_merged_unsaid: "It is on main already.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | already_merged: "It is merged already.", → already_merged_unsaid: "It is merged already.",
 it("ZV-ACT-ALREADYMERGED: A change press HQ refuses with conflict (already_merged) is said in its words; breaks: the card says HQ refused the request with HQ's bare code already_merged", () => {
-  expect(said("conflict", "already_merged")).toBe("It is on main already.");
+  expect(said("conflict", "already_merged")).toBe("It is merged already.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | unrelated: "It shares no history with main.", → unrelated_unsaid: "It shares no history with main.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | unrelated: "It shares no history with the merged code.", → unrelated_unsaid: "It shares no history with the merged code.",
 it("ZV-ACT-UNRELATED: A change press HQ refuses with conflict (unrelated) is said in its words; breaks: the card says HQ refused the request with HQ's bare code unrelated", () => {
-  expect(said("conflict", "unrelated")).toBe("It shares no history with main.");
+  expect(said("conflict", "unrelated")).toBe("It shares no history with the merged code.");
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | no_change: "Nothing was pushed to it yet.", → no_change_unsaid: "Nothing was pushed to it yet.",
@@ -156,10 +158,10 @@ it("ZV-ACT-HEADMOVED: A change press HQ refuses with conflict (head_moved) is sa
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | main_moved: "Main moved since its Preview was built. Update its Preview first.", → main_moved_unsaid: "Main moved since its Preview was built. Update its Preview first.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | main_moved: "Other changes merged since its Preview was built. Update its Preview first.", → main_moved_unsaid: "Other changes merged since its Preview was built. Update its Preview first.",
 it("ZV-ACT-MAINMOVED: A change press HQ refuses with conflict (main_moved) is said in its words; breaks: the card says HQ refused the request with HQ's bare code main_moved", () => {
   expect(said("conflict", "main_moved")).toBe(
-    "Main moved since its Preview was built. Update its Preview first.",
+    "Other changes merged since its Preview was built. Update its Preview first.",
   );
 });
 
@@ -296,9 +298,11 @@ it("ZV-ACT-RECIPIENTCANNOTMERGE: A change press HQ refuses with conflict (recipi
   expect(said("conflict", "recipient_cannot_merge")).toBe("The person you asked cannot merge it.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | conflict_not_current: "It no longer conflicts with main.", → conflict_not_current_unsaid: "It no longer conflicts with main.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | conflict_not_current: "It no longer conflicts with the merged code.", → conflict_not_current_unsaid: "It no longer conflicts with the merged code.",
 it("ZV-ACT-CONFLICTNOTCURRENT: A change press HQ refuses with conflict (conflict_not_current) is said in its words; breaks: the card says HQ refused the request with HQ's bare code conflict_not_current", () => {
-  expect(said("conflict", "conflict_not_current")).toBe("It no longer conflicts with main.");
+  expect(said("conflict", "conflict_not_current")).toBe(
+    "It no longer conflicts with the merged code.",
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | mate_unavailable: "Its Mate is not available right now. Try again later.", → mate_unavailable_unsaid: "Its Mate is not available right now. Try again later.",
@@ -378,10 +382,10 @@ it("ZV-ACT-UNWORDED: A code or reason this build has no words for (a newer HQ's)
   ).toBe("HQ said so.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts |   stage_follows: "App on main already follows main, so there is nothing to update.", →   stage_follows_unsaid: "App on main already follows main, so there is nothing to update.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts |   stage_follows: "The merged app already stays up to date, so there is nothing to update.", →   stage_follows_unsaid: "The merged app already stays up to date, so there is nothing to update.",
 it("ZV-ACT-STAGE: A Hold or Update of a Mate's main preview HQ refuses (mate_cannot_hold_stage, stage_follows) is said in its words; breaks: the Mate's menu says HQ refused the request with HQ's bare code", () => {
   expect([said("conflict", "mate_cannot_hold_stage"), said("conflict", "stage_follows")]).toEqual([
-    "This Mate's computer cannot hold its app on main yet: update the Mate, then hold it again.",
-    "App on main already follows main, so there is nothing to update.",
+    "This Mate's computer can't keep its merged app as it is yet: update the Mate, then try again.",
+    "The merged app already stays up to date, so there is nothing to update.",
   ]);
 });

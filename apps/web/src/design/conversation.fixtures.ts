@@ -540,7 +540,7 @@ const askRequest: ChatMessage = {
 const askAnswer: ChatMessage = {
   id: MessageId.make("shop-answer"),
   role: "assistant",
-  text: "Deploys are set up: every merge to main builds and goes to stage. I asked where the shop's code lives and for the payment key the checkout needs, and put the slow product search on the Board for later.",
+  text: "Deploys are set up: every merge builds and goes to stage. I asked where the shop's code lives and for the payment key the checkout needs, and put the slow product search on the Board for later.",
   turnId: askTurnId,
   createdAt: "2026-11-20T09:24:00.000Z",
   updatedAt: "2026-11-20T09:24:00.000Z",

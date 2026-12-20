@@ -113,8 +113,8 @@ it("MB-PREVIEWCOPY: A tile or chat link to a Draft's Preview opens the browser o
     answers: "serves",
     open: true,
     listed: true,
-    tab: "App on main",
-    line: ["App on main"],
+    tab: "Merged app",
+    line: ["Merged app"],
     versionKey: undefined,
   };
   const opening = linkOpening([preview, main], `${preview.url}${page}`);

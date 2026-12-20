@@ -187,7 +187,7 @@ const COPIES = {
   failed: {
     rows: [
       copy("backend", "Theo", "done"),
-      copy("frontend", "Pax", "failed", "npm install failed on main: no package.json in this copy"),
+      copy("frontend", "Pax", "failed", "npm install failed: no package.json in this copy"),
       copy("erik", "Edda", "done"),
     ],
   },
@@ -395,7 +395,7 @@ export const RUNS = {
           kind: "cant-start" as const,
           handle: queued.owner,
           taskId: queued.id,
-          text: "its copy isn't set up (npm install failed on main: no package.json in this copy)",
+          text: "its copy isn't set up (npm install failed: no package.json in this copy)",
           paths: [],
           host: null,
           at: at("09:50"),

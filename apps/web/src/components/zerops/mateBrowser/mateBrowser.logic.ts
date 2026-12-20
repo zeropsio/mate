@@ -136,7 +136,7 @@ export const BROWSER_BUILDING_WORDS =
 export const DRAFT_AWAY_WORDS = {
   checking: "is being checked: its Preview opens here once it is built.",
   failed: "didn’t pass its check: nothing of it runs to show.",
-  merged: "is merged: it opens here once its Mate’s app on main runs it.",
+  merged: "is merged: it opens here once its Mate’s merged app runs it.",
   closed: "was closed: nothing of it runs any more.",
   gone: "isn’t running anywhere to show right now.",
 } as const satisfies Record<Exclude<CopyFollow["kind"], "runs">, string>;

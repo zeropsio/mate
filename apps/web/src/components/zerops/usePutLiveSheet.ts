@@ -70,7 +70,7 @@ import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useHeldUntilShown } from "./place/useHeldUntilShown";
 
-const NOTHING_ON_MAIN = "The project has nothing on main to release yet.";
+const NOTHING_ON_MAIN = "Nothing is merged yet, so there is nothing to release.";
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING =
   "The project has no setup files for production yet: ask the Mate to add them.";

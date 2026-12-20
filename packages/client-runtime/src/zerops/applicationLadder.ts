@@ -121,22 +121,22 @@ export function changePressWords(
     case "accept-merge":
       return {
         label: "Accept and merge",
-        sentence: `Checks it, then adds it to main by itself${mergeEnd}`,
+        sentence: `Checks it, then merges it by itself${mergeEnd}`,
       };
     case "merge":
-      return { label: "Merge", sentence: `Adds this change to main${mergeEnd}` };
+      return { label: "Merge", sentence: `Adds this change to the merged code${mergeEnd}` };
     case "merge-after-preview":
       return { label: "Then it merges", sentence: `Then it merges${mergeEnd}` };
     case "rebuild":
       return {
         label: "Update Preview",
         sentence:
-          "Builds the Preview again on today’s main; the code is not changed. Merge waits until it passes.",
+          "Builds the Preview again on today’s merged code; the change itself stays as it is. Merge waits until it passes.",
       };
     case "rebuild-merge":
       return {
         label: "Update and merge",
-        sentence: `Builds the Preview again on today’s main, then adds it to main by itself when it passes${mergeEnd}`,
+        sentence: `Builds the Preview again on today’s merged code, then merges it by itself when it passes${mergeEnd}`,
       };
     case "stop":
       return {

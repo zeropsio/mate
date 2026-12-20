@@ -325,7 +325,7 @@ it("ZV-CLASHMENU: A ready Draft that clashes with main says in the menu that its
     clash({ who: "mate", move: "merge-main" })?.detail,
     clash({ who: ["dana"], move: "accept" })?.detail,
   ]).toEqual([
-    "Opening hours · clashes with main · Theo is fixing it",
-    "Opening hours · clashes with main · Dana accepts next",
+    "Opening hours · clashes with the merged code · Theo is fixing it",
+    "Opening hours · clashes with the merged code · Dana accepts next",
   ]);
 });

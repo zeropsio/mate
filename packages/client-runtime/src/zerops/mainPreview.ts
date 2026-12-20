@@ -96,23 +96,22 @@ export function mainPreviewBehindBy(
 
 /**
  * A Mate's main preview in words, wherever it stands: its card's pop, its page, the Mate's menu,
- * its changes. People read it as **App on main** (design-system.md §2): the app built from main.
+ * its changes. People read it as **Merged app** (design-system.md §2): the merged code, running.
  */
 export const MAIN_PREVIEW_WORDS = {
   /** The pop's title, where the Mate is not named around it. */
-  title: (mate: string) => `${mate}'s app on main`,
+  title: (mate: string) => `${mate}'s merged app`,
   /** Its name where the Mate is named around it: its own page, the Mate's menu. */
   section: PLACE_WORDS.main,
   /**
    * What it runs and where, the same whatever its standing: how it stands is its badge's alone, so
    * a copy held behind main never claims every merged change beside it (#1214).
    */
-  is: (mate: string) =>
-    `Your app built from main, where your changes go when they merge. It runs in ${mate}'s workspace.`,
+  is: (mate: string) => `Your app's merged code, running in ${mate}'s workspace.`,
   current: "Up to date",
-  behind: "Behind main",
-  /** Behind main with the merged changes it lacks (`mainPreviewBehindBy`). */
-  behindBy: (count: number) => `Behind main · ${countWords(count, "change")} since`,
+  behind: "Out of date",
+  /** Out of date, with the merged changes it lacks (`mainPreviewBehindBy`). */
+  behindBy: (count: number) => `${countWords(count, "change")} behind`,
   update: "Update",
   updating: "Updating",
   /** Nothing merged yet, so nothing of it runs. */

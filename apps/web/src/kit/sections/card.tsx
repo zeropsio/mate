@@ -34,7 +34,7 @@ function SampleCard({ variant }: { readonly variant?: "default" | "flat" | "flus
         </CardAction>
       </CardHeader>
       <CardPanel>
-        <p className="m-0 text-body">Deployed eight minutes ago from main.</p>
+        <p className="m-0 text-body">Deployed eight minutes ago from the merged code.</p>
       </CardPanel>
       <CardFooter>
         <Button size="sm" variant="secondary">

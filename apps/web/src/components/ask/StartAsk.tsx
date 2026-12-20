@@ -101,10 +101,11 @@ function situation({ rows, gone }: Choices): string {
     );
   const [left] = gone;
   if (left === undefined) return "Nothing accepted waits to be merged.";
-  if (gone.length > 1) return "The accepted changes merged or closed, so only main is left.";
+  if (gone.length > 1)
+    return "The accepted changes merged or closed, so only the merged code is left.";
   return left.merged
-    ? `"${left.title}" has merged, so main has it.`
-    : `"${left.title}" is no longer open, so only main is left.`;
+    ? `"${left.title}" has merged, so the merged code has it.`
+    : `"${left.title}" is no longer open, so only the merged code is left.`;
 }
 
 type Places = NonNullable<Choices["places"]>;
@@ -114,9 +115,9 @@ function placeSituation({ rows, gone, why }: Places): string {
   const about = rows.find((row) => row.kind !== "main");
   if (about === undefined) {
     const [left] = gone;
-    if (left === undefined) return "Only main is left.";
+    if (left === undefined) return "Only the merged code is left.";
     return left.merged
-      ? `#${left.number} has merged, so main has it.`
+      ? `#${left.number} has merged, so the merged code has it.`
       : `#${left.number} is no longer open.`;
   }
   const draft = `#${about.number}`;
@@ -169,12 +170,12 @@ function placeWords(
         `the work of ${listWords(left.map((number) => `#${number}`))}`,
       );
       return {
-        title: why === "set-to-merge" ? "Its own Draft" : "From main",
+        title: why === "set-to-merge" ? "Its own Draft" : "From the merged code",
         line:
           left.length === 0
-            ? "A Draft of its own from main"
+            ? "A Draft of its own from the merged code"
             : why === "set-to-merge"
-              ? `From main · it will not show ${work}`
+              ? `From the merged code · it will not show ${work}`
               : `It will not show ${work}`,
       };
     }
@@ -186,7 +187,9 @@ function placeLeftWords({ rows, gone }: Places): string | undefined {
   if (rows.every((row) => row.kind === "main") || gone.length === 0) return undefined;
   return gone
     .map(({ number, merged }) =>
-      merged ? `#${number} has merged, so main has it.` : `#${number} is no longer open.`,
+      merged
+        ? `#${number} has merged, so the merged code has it.`
+        : `#${number} is no longer open.`,
     )
     .join(" ");
 }
@@ -196,7 +199,9 @@ function leftWords({ rows, gone }: Choices): string | undefined {
   if (rows.length === 0 || gone.length === 0) return undefined;
   return gone
     .map(({ title, merged }) =>
-      merged ? `"${title}" has merged, so main has it.` : `"${title}" is no longer open.`,
+      merged
+        ? `"${title}" has merged, so the merged code has it.`
+        : `"${title}" is no longer open.`,
     )
     .join(" ");
 }
@@ -242,7 +247,7 @@ export function StartAsk({
             told: null,
             words:
               answered.kind === "main"
-                ? "Start from main"
+                ? "Start from the merged code"
                 : answered.kind === "into"
                   ? `Added to #${answered.number}`
                   : answered.kind === "on"
@@ -337,7 +342,7 @@ export function StartAsk({
               onAnswer={onAnswer}
               sending={sending}
               suggested={mainSuggested && rows.length > 0}
-              title="Start from main"
+              title="Start from the merged code"
             />
           </ul>
           {failure === undefined ? null : (

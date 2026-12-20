@@ -151,7 +151,7 @@ export const CHANGE_SITES_WORDS = {
    * A main's preview that runs another commit than the one asked of it (main's head, or its held
    * stage's Update) with nothing building: the gap is no activity, so never "Building".
    */
-  behindMain: "Behind main",
+  behindMain: "Out of date",
   /** A main's preview that builds while the version it ran before still serves, open (#1194). */
   updating: "Serving the previous version · Updating",
   /** A change's copy part stopped with nothing to open that would wake it. */

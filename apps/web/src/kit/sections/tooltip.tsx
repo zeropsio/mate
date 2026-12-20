@@ -11,9 +11,9 @@ const VARIANTS = ["default", "rich", "popup", "code"] as const;
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const VARIANT_WORDS: Record<(typeof VARIANTS)[number], string> = {
-  default: "Deploy main",
+  default: "Deploy the merged code",
   rich: "The preview sleeps after an hour without visits and wakes on the next one, which takes a few seconds.",
-  popup: "Deploy main",
+  popup: "Deploy the merged code",
   code: "zcli push --service-id storefront",
 };
 

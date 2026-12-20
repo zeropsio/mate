@@ -476,7 +476,7 @@ it("PJ306: The release offer says its gate in the web's words from HQ's codes: a
   app({ ...releaseOffer, fromRoot: true }, 1);
   expect(read()).toMatchObject({
     offered: true,
-    says: "Mate can't tell which of these Production already has · a release takes all of main",
+    says: "Mate can't tell which of these Production already has · a release takes everything merged",
   });
   const says: ReadonlyArray<[HqAppReleasesValue["releaseOffer"], string]> = [
     [

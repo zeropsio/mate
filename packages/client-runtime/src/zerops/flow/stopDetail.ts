@@ -358,7 +358,7 @@ export function stopVerdict(input: {
     return {
       tone: "off",
       text: `${NOTHING_DEPLOYED}.`,
-      detail: tier === "stage" ? "The next merge to main deploys here." : undefined,
+      detail: tier === "stage" ? "The next merge deploys here." : undefined,
       verb: releaseVerb,
     };
   }
@@ -370,7 +370,7 @@ export function stopVerdict(input: {
       !input.atMainHead && view.version.commit === label ? undefined : view.version.commit;
     return {
       tone: "ok",
-      text: input.atMainHead ? "Stage runs the head of main." : `Stage runs ${label}.`,
+      text: input.atMainHead ? "Stage runs the newest merged code." : `Stage runs ${label}.`,
       detail: commit === undefined ? input.since : withSince(commit, input.since),
       verb: null,
     };
@@ -431,7 +431,7 @@ export function stopMetaLine(input: {
 }
 
 /** Said, muted, beside a stage's Deploys: what they are read from. */
-export const DEPLOYS_ASIDE = "on main";
+export const DEPLOYS_ASIDE = "from the merged code";
 
 /** What a link into a stop's page says on hover, wherever it stands. */
 export function openStopLabel(tier: GroupEnvironmentTier): string {
@@ -646,7 +646,7 @@ export interface ServiceRuns {
 }
 
 /** Said under a stage service's commit where it is main's head and no release names it. */
-const HEAD_OF_MAIN = "head of main";
+const HEAD_OF_MAIN = "newest merged code";
 
 function commitLine(version: DeployedVersion, mainHead: string | undefined): string | undefined {
   if (version.name !== undefined) return `deployed with ${version.name}`;

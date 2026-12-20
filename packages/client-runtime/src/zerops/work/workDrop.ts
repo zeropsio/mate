@@ -15,7 +15,7 @@ export const DROP_WORK = "Drop it";
  */
 function partlyLanded(change: Pick<HqChange, "repos">) {
   const landed = changeLandings(change).map(({ repo }) => repo);
-  return landed.length === 0 ? undefined : `Its merge into ${listWords(landed)} stays on main`;
+  return landed.length === 0 ? undefined : `What merged into ${listWords(landed)} stays merged`;
 }
 
 /** What a dropped change leaves: what of it is on main, and that its Mate keeps the rest of its code. */
@@ -27,7 +27,7 @@ const aftermathKept = (
   const landed = partlyLanded(change);
   if (landed !== undefined) return `${landed}; ${mateName} keeps the rest.`;
   return sayNothingReached
-    ? `Nothing reached main; ${mateName} keeps its code.`
+    ? `Nothing was merged; ${mateName} keeps its code.`
     : `${mateName} keeps its code.`;
 };
 
@@ -60,7 +60,7 @@ export function workDropConfirmation({
     ({ pullRequest }) => pullRequest?.state === "open",
   ).length;
   const landed = partlyLanded(change);
-  const reaches = stage ? "main, Stage or Production" : "main or Production";
+  const reaches = stage ? "the merged code, Stage or Production" : "the merged code or Production";
   return {
     action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,
@@ -130,7 +130,7 @@ export function workAftermath(
         mayAsk && title !== undefined
           ? {
               label: `Ask ${mateName} to take it out…`,
-              prompt: `Take “${title}” out of main`,
+              prompt: `Take “${title}” out of the merged code`,
             }
           : undefined,
     };

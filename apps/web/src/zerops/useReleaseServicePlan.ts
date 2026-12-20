@@ -132,7 +132,7 @@ export function useReleaseServicePlan(
       !required || owner !== null
         ? undefined
         : offer.groupHead === undefined
-          ? "the head of main HQ offers"
+          ? "the newest merged code HQ offers"
           : candidate == null
             ? "HQ's release candidate"
             : tag === undefined

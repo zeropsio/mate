@@ -201,7 +201,7 @@ export function releaseOfferView(input: {
     return view({ kind: "notNow", words: notNowWords(input.by, input.at) }, { collapsed: true });
   if (input.newerAsk)
     return view(
-      { kind: "replaced", words: "Main moved on: see the newer ask" },
+      { kind: "replaced", words: "Other changes merged: see the newer ask" },
       { collapsed: true, suggestion: params.suggestion },
     );
   if (live?.gate !== undefined && live.waiting === 0 && !live.gate.allowed)

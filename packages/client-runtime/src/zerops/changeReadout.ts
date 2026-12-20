@@ -32,7 +32,7 @@ export interface ChangeReadoutCommit {
  */
 function corePushWords(push: HqCorePush, landedTitle: string | undefined): string {
   const landed = landedTitle === undefined ? `#${String(push.landed)}` : `“${landedTitle}”`;
-  return `HQ brought main in after ${landed} merged`;
+  return `HQ brought in the merged code after ${landed} merged`;
 }
 
 /**

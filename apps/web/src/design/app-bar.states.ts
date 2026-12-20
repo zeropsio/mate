@@ -85,7 +85,8 @@ export default {
     },
     {
       id: "p134-conflict-list",
-      label: "One Draft In review whose check failed on a clash with main, its list open",
+      label:
+        "One Draft In review whose check failed on a clash with the merged code, its list open",
     },
     {
       id: "p132-unread-changes-list",
@@ -133,11 +134,11 @@ export default {
     { id: "p83-panel-open", label: "The Mate's menu after a helper has run, panel open" },
     {
       id: "app-on-main",
-      label: "The Mate's menu with its app on main open beside it, behind main with Update",
+      label: "The Mate's menu with its merged app open beside it, out of date with Update",
     },
     {
       id: "app-on-main-390",
-      label: "At 390, the Mate's sheet with its app on main under its settings",
+      label: "At 390, the Mate's sheet with its merged app under its settings",
     },
     { id: "p125-read-only-menu", label: "A Read-only colleague's Mate menu" },
     { id: "p126-basic-user-menu", label: "A Basic-user colleague's Mate menu" },

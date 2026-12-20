@@ -283,7 +283,7 @@ it("ZV483: A Try reports the accepted version's title and uses different build w
     kind: "building",
   });
   expect(status.sentence).not.toBe(changeWorkStatus(building, reader).sentence);
-  expect(status.sentence).toContain("again on today’s main");
+  expect(status.sentence).toContain("again on today’s merged code");
   expect(status.sentence).toContain(rebuild.acceptedVersion.title);
   expect(status.sentence).not.toContain(rebuild.title);
 });

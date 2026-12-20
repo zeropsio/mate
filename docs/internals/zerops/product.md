@@ -68,17 +68,17 @@ this page adds only what a design needs on top. User-facing words are the
   under **Advanced** on a project's and a Mate's page, its heading naming any rule not built-in),
   decide what builds again by itself; the organization sets them, a project or a Mate may
   choose otherwise, and the nearest choice wins. _After Accept_: **Build once** (default) keeps the
-  Preview built at Accept and Merge stays open on it; **Follow main** builds it again on today's main
-  by itself (**Building again on today's main**) and Merge waits for that build. _After merge to
-  main_: **Every push** (default) updates the Mates' apps on main right away; **Only manually** leaves
-  them until someone presses **Update app on main** (Behind main · N changes since). A Stage, its
+  Preview built at Accept and Merge stays open on it; **Build again on each merge** builds it again on
+  today's merged code by itself (**Building again on today's merged code**) and Merge waits for that build.
+  _After Merge_: **Every push** (default) updates the Mates' merged apps right away; **Only manually**
+  leaves them until someone presses **Update merged app** (Out of date · N changes behind). A Stage, its
   own Zerops project, takes every push; a rule per Stage comes later. Newer work
-  after Accept stops the Preview until the next Accept; Behind main says so beside its press, naming
-  the version it takes. Each part's app on main runs its main, at Merged; it is never called Stage.
+  after Accept stops the Preview until the next Accept; Out of date says so beside its press, naming
+  the version it takes. Each part's merged app runs the merged code, at Merged; it is never called Stage.
 - **Dev** (V: **Dev**): The personal phase: each Mate's own project with its Drafts, its changes'
-  previews and its app on main. Shown as one phase, grouped per Mate.
+  previews and its merged app. Shown as one phase, grouped per Mate.
 - **Stage** (V: **Stage**): Optional, shared by everyone. While a project has none, the project
-  page's stage row shows where merged work runs instead: its parts' app on main, with their
+  page's stage row shows where merged work runs instead: its parts' merged app, with their
   addresses where they have one (each part's stage, see Preview), and always offers _Add stage_:
   the previews are each Mate's own, the Stage is the project's, and it stays made until removed.
 - **Production** (V: **Production**): Isolated from the agent. A release puts work there.

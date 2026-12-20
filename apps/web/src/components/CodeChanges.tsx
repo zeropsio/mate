@@ -567,7 +567,7 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
   ) : shown.kind === "reading" ? (
     <DiffPanelLoadingState label="The changes" />
   ) : shown.kind === "no-code" ? null : shown.kind === "nothing-outside-main" ? (
-    <CodeChangesEmpty line="Every change is committed and on main." title="Nothing outside main." />
+    <CodeChangesEmpty line="Every change is committed and merged." title="Nothing left to merge." />
   ) : files.length > 0 ? null : raw !== null ? (
     <div className="flex min-w-0 flex-col gap-2">
       <Text render={<p />} variant="note">

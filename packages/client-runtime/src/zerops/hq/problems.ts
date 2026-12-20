@@ -156,7 +156,7 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   },
   tier_runtime_missing: {
     what: (s, tier) =>
-      `${s} runs on main, but ${tier === "stage" ? "Stage" : "Production"}'s setup has no service for it.`,
+      `${s} is in the merged code, but ${tier === "stage" ? "Stage" : "Production"}'s setup has no service for it.`,
   },
   release_refused: {
     what: () => "HQ refused this release without naming why.",

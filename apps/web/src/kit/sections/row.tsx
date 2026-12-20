@@ -62,7 +62,7 @@ function SettingsRows() {
               }
               controlStays
               holdLine
-              line={autoDeploy ? "Deploy changes from main" : undefined}
+              line={autoDeploy ? "Deploy merged changes" : undefined}
               title="Auto-deploy"
             />
           </li>

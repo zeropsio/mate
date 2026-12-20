@@ -27,7 +27,7 @@ export const LEGACY_VOCABULARY_PATTERNS = [
   {
     name: "squash",
     pattern: /\bsquash(?:es|ed|ing)?\b/iu,
-    say: "adds {Mate}'s work to the main version",
+    say: "adds {Mate}'s work to the merged code",
   },
   {
     name: "merge to stage",
@@ -57,5 +57,14 @@ export const LEGACY_VOCABULARY_PATTERNS = [
   { name: "accesses", pattern: /\baccesses\b/iu, say: "access, or what it opens: Choose projects" },
   { name: "Add your domain", pattern: /\bAdd your domain\b/u, say: "Put it on your domain" },
   { name: "surface", pattern: /\b(?:a|this|that) surface\b/iu, say: "page" },
-  { name: "main preview", pattern: /\bmain(?:['’]s)? previews?\b/iu, say: "App on main" },
+  { name: "main preview", pattern: /\bmain(?:['’]s)? previews?\b/iu, say: "Merged app" },
+  { name: "app on main", pattern: /\bapps? on main\b/iu, say: "Merged app" },
+  {
+    // Git's main as a place people's work goes. GitHub's own branch, named where a person sets up
+    // its rules on GitHub, is said without these words ("GitHub's main", "a ruleset for main").
+    name: "main",
+    pattern:
+      /\b(?:on|to|from|into|onto|in|with|behind|outside|before|of) main\b(?![-_])|\btoday['’]s main\b|^main (?:moved|changes|has|is)\b/iu,
+    say: "the merged code",
+  },
 ] as const;

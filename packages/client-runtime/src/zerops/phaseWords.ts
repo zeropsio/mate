@@ -66,7 +66,7 @@ export const PLACE_WORDS = {
   draft: "Draft",
   preview: "Preview",
   /** A Mate's main preview, as people read it: the app built from main. */
-  main: "App on main",
+  main: "Merged app",
   stage: "Stage",
   production: "Production",
 } as const;
@@ -118,7 +118,7 @@ export const WORK_EMPTY_WORDS = {
   stage: (tag: string | null) =>
     tag === null ? "Nothing merged yet" : `Nothing merged since ${tag}`,
   stageUnavailable: "Release membership is unavailable",
-  inMain: "Nothing in main yet",
+  inMain: "Nothing merged yet",
   production: "Nothing live yet",
   /** Live with a version picked that brought live no change the Board lists (`stands.since`). */
   offBoard: (tag: string) => `Nothing on the Board went live with ${tag}`,
@@ -153,7 +153,7 @@ export const UNTOLD_WORDS = {
     `${listWords(services)} ${oneOrMany(services.length, "runs", "run")} a version no release made`,
   /** Under what a release offered or on its way puts live: it puts `main` there as it is. */
   release: (services: ReadonlyArray<string>, which: "this" | "the next") =>
-    `${UNTOLD_WORDS.runs(services)}: ${which} release puts main on ${oneOrMany(services.length, "it", "them")}`,
+    `${UNTOLD_WORDS.runs(services)}: ${which} release puts the merged code on ${oneOrMany(services.length, "it", "them")}`,
   /** Under what a roll back offered or on its way takes off: it puts `tag`'s commits there. */
   rollback: (services: ReadonlyArray<string>, tag: string) =>
     `${UNTOLD_WORDS.runs(services)}: the roll back puts ${tag}'s on ${oneOrMany(services.length, "it", "them")}`,
@@ -794,7 +794,7 @@ export function setupMergedWhere(
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
 /** HQ builds an accepted change's preview again because main moved under it. */
-export const BUILDING_AGAIN_WORD = "Building again on today’s main";
+export const BUILDING_AGAIN_WORD = "Building again on today’s merged code";
 const checking = "checking";
 const because = (line: string, reason?: string) =>
   reason === undefined ? `${line}.` : `${line}. ${reason.replace(/[.!?]$/u, "")}.`;
@@ -917,7 +917,10 @@ export const WORK_CELLS = {
       `${mate} needs an update before it can put this on the Preview: update ${mate}, then accept it.`,
     ),
   D6: ({ reason }) =>
-    failed(CHECK_NOT_PASSED_WORD, because("The check didn’t pass", reason) + " Main is untouched."),
+    failed(
+      CHECK_NOT_PASSED_WORD,
+      because("The check didn’t pass", reason) + " The merged code stays as it was.",
+    ),
   D7: ({ reason }) =>
     failed(
       "automatic accept stopped",
@@ -949,25 +952,25 @@ export const WORK_CELLS = {
       ? running(
           BUILDING_AGAIN_WORD,
           (moved === undefined ? "" : `Other work reached ${moved} since it was built. `) +
-            "Merge waits for it; main is untouched until you merge.",
+            "Merge waits for it; nothing is merged until you do.",
         )
       : running(
           checking,
-          `${mate} checks the accepted version with a clean build. Main is untouched until you merge.`,
+          `${mate} checks the accepted version with a clean build. Nothing is merged until you merge.`,
         ),
   C2: ({ goesLive }) =>
     goesLive === true
       ? running(
           `${checking} · then it merges and goes out with the next release`,
-          "When the check passes it merges into main, then goes out with the next release.",
+          "When the check passes it merges, then goes out with the next release.",
         )
-      : running(`${checking} · then it merges`, "When the check passes it merges into main."),
+      : running(`${checking} · then it merges`, "When the check passes it merges."),
   C3: ({ actor, acceptance, at, canMerge }) => {
     const text = quiet(
       actor === undefined ? checked : `accepted by ${actor}${at === undefined ? "" : ` ${at}`}`,
       canMerge === false
         ? "Checked."
-        : "Checked. Merge puts it into main; the next release can take it live.",
+        : "Checked. Merge adds it to the merged code; the next release can take it live.",
     );
     if (canMerge === false) return text;
     return {
@@ -1037,7 +1040,7 @@ export const WORK_CELLS = {
         ? "merges once the code it needs is merged"
         : `merges once ${after} is merged`,
       after === undefined
-        ? `It needs setup that isn’t in main yet, and merges by itself once that is merged.${now}`
+        ? `It needs setup that isn’t merged yet, and merges by itself once that is merged.${now}`
         : `It needs setup that ${after} brings, and merges by itself once ${after} is merged.${now}`,
     );
   },
@@ -1049,19 +1052,19 @@ export const WORK_CELLS = {
         )
       : running("sending to GitHub", "Mate brings GitHub in step before merging."),
   C8: ({ mate, owner, clashTurn, watcher, clashWith }) => {
-    const clash = clashWith === undefined ? "main" : `#${String(clashWith)}`;
+    const clash = clashWith === undefined ? "the merged code" : `#${String(clashWith)}`;
     const word = `clashes with ${clash}`;
     switch (clashTurn) {
       case "mate":
-        return running(word, `${mate} is bringing main in.`);
+        return running(word, `${mate} is bringing in the merged code.`);
       case "mate-away":
-        return running(word, `${mate} brings main in once it picks this up.`);
+        return running(word, `${mate} brings in the merged code once it picks this up.`);
       case "people":
         return quiet(
           word,
           watcher
             ? `It clashes with ${clash}. ${owner ?? "Its owner"} reviews it.`
-            : `It clashes with ${clash}, and ${mate} isn’t bringing main in. Review it.`,
+            : `It clashes with ${clash}, and ${mate} isn’t bringing in the merged code. Review it.`,
         );
       default:
         return quiet(word, `It clashes with ${clash}.`);
@@ -1074,7 +1077,7 @@ export const WORK_CELLS = {
         (reason ?? "It hasn’t merged.") +
         (mergedIn === undefined
           ? ""
-          : ` ${repoListWords(mergedIn)} ${oneOrMany(mergedIn.length, "is", "are")} already in main.`) +
+          : ` ${repoListWords(mergedIn)} ${oneOrMany(mergedIn.length, "is", "are")} already merged.`) +
         (unknownIn === undefined
           ? ""
           : ` Whether ${repoListWords(unknownIn)} merged isn’t known yet.`) +
@@ -1084,8 +1087,8 @@ export const WORK_CELLS = {
     ),
   C10: () =>
     failed(
-      "doesn’t build on today’s main",
-      "This change no longer builds on today’s main. Main is untouched.",
+      "doesn’t build on today’s merged code",
+      "This change no longer builds on today’s merged code. The merged code stays as it was.",
     ),
   /** Brought over before the Preview existed: no version of it was ever built there. */
   "C10-not-yet": ({ mate }) =>
@@ -1099,13 +1102,12 @@ export const WORK_CELLS = {
    */
   "C10-main-moved": ({ moved }) =>
     quiet(
-      "behind main",
-      `Other work reached ${moved ?? "main"} since this Preview was built. Update its Preview before it merges.`,
+      "out of date",
+      `Other changes merged${moved === undefined ? "" : ` into ${moved}`} since this Preview was built. Update its Preview before it merges.`,
     ),
   "C10-unavailable": () =>
     failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),
-  C11: ({ repo }) =>
-    running("merging", repo === undefined ? "Merging into main." : `Merging ${repo}…`),
+  C11: ({ repo }) => running("merging", repo === undefined ? "Merging." : `Merging ${repo}…`),
   C12: ({ stage }) =>
     quiet(stage?.word ?? DROPPED_WORD, stage?.text ?? "Dropped. Its code is kept."),
   C13: ({ repo, canReconnect, move }) =>
@@ -1137,7 +1139,7 @@ export const WORK_CELLS = {
    * with Drop where HQ offers it. Merged. Where it goes once merged depends on the application's
    * Production (`setupMergedWhere`), which only its card and its project's rows read.
    */
-  S0: () => quiet("not merged yet", "Its setup files aren’t in main yet."),
+  S0: () => quiet("not merged yet", "Its setup files aren’t merged yet."),
   S1: () =>
     running(
       "HQ is merging it",
@@ -1145,13 +1147,17 @@ export const WORK_CELLS = {
     ),
   S2: ({ mate }) =>
     running(`${mate} is fixing it`, `HQ can’t merge it as it is. ${mate} is fixing it.`),
-  S3: () => quiet("ready to merge", "HQ doesn’t merge this one by itself. Merge adds it to main."),
+  S3: () =>
+    quiet(
+      "ready to merge",
+      "HQ doesn’t merge this one by itself. Merge adds it to the merged code.",
+    ),
   S4: ({ actor }) =>
     quiet(
       actor === undefined ? "waits for a merger" : `waits for ${actor}`,
       "HQ doesn’t merge this one by itself: someone who may merge it does.",
     ),
-  S5: () => quiet("merged", "Merged. Its setup files are in main."),
+  S5: () => quiet("merged", "Merged. Its setup files are in the merged code."),
   /** HQ can't land it and asks the reader to review it: their Merge and Drop as HQ offers them. */
   S6: ({ canMerge, canDrop }) =>
     quiet(
@@ -1186,7 +1192,7 @@ export const WORK_CELLS = {
   M2: ({ reason }) =>
     failed(
       "Stage didn’t take it",
-      because("Stage couldn’t build main with it", reason) + " Production is untouched.",
+      because("Stage couldn’t build the merged code with it", reason) + " Production is untouched.",
     ),
   M6: () => quiet(inMain, "Working out what the next release carries…"),
   M7: () => quiet(inMain, "Merged. The selected release doesn’t carry it."),
@@ -1243,6 +1249,6 @@ export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string
  * menu says (`yourAppHas`): the main it was built on, and its Draft newer than the accepted version.
  */
 export const COPY_WORDS = {
-  onMainBefore: (repo: string) => `on main as it was before ${repo} moved`,
+  onMainBefore: (repo: string) => `on the merged code as it was before ${repo} moved`,
   newerThan: (version: number) => `newer than version ${version}`,
 } as const;

@@ -147,7 +147,7 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
   rebuild: [canRebuild, canRebuild],
   merge: ["can merge it", "can merge it"],
   describe: ["describes it next", "describe it next"],
-  "merge-main": ["merges main into it", "merge main into it"],
+  "merge-main": ["brings the merged code into it", "bring the merged code into it"],
   "build-preview": ["builds it on the Preview", "build it on the Preview"],
 };
 
@@ -444,7 +444,7 @@ function standingSheetWords(
     return {
       title,
       detail: [
-        `${label} did not pass on ${onPreviewBuild ? "the Preview" : "the current main"}`,
+        `${label} did not pass on ${onPreviewBuild ? "the Preview" : "today’s merged code"}`,
         buildFailureWords(failed?.step, failed?.reason),
         notice ?? (health ? `Tell ${mateName} what to change` : ""),
       ]
@@ -510,7 +510,7 @@ function standingSheetWords(
                 : changeNextWords(change, reader);
           return {
             title,
-            detail: [changeTitle, "clashes with main", on].filter(Boolean).join(" · "),
+            detail: [changeTitle, "clashes with the merged code", on].filter(Boolean).join(" · "),
           };
         }
         default:

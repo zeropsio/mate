@@ -85,11 +85,11 @@ export type MateMenuIntent =
 
 /** The stage presses' labels (design-system.md §2: App on main, Behind main, Update). */
 const STAGE_MENU_WORDS = {
-  hold: "Hold app on main",
-  follow: "Keep app on main up to date",
-  update: "Update app on main",
-  updateBehind: "Update app on main (behind main)",
-  why: "App on main stays as it is until you update it.",
+  hold: "Keep merged app as it is",
+  follow: "Keep merged app up to date",
+  update: "Update merged app",
+  updateBehind: "Update merged app (out of date)",
+  why: "The merged app stays as it is until you update it.",
 } as const;
 
 /**

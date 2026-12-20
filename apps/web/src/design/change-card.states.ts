@@ -66,7 +66,7 @@ export default {
     { id: "checking-first", label: "Accepted, a first check: no usual time, no bar" },
     {
       id: "checking-waits-main",
-      label: "Accepted, its build queued behind its Mate's app on main: it waits for it to build",
+      label: "Accepted, its build queued behind its Mate's merged app: it waits for it to build",
     },
     {
       id: "preview-no-answer",
@@ -86,11 +86,13 @@ export default {
     },
     {
       id: "clash-draft",
-      label: "A Draft that clashes with main: Lark is fixing it, Accept dimmed in its seat",
+      label:
+        "A Draft that clashes with the merged code: Lark is fixing it, Accept dimmed in its seat",
     },
     {
       id: "clash-draft-plain",
-      label: "A Draft that clashes with main, its Mate not told: the author's Accept beside it",
+      label:
+        "A Draft that clashes with the merged code, its Mate not told: the author's Accept beside it",
     },
     { id: "try-draft-asleep", label: "Ready, its Draft's copy asleep: opening wakes it" },
     {
@@ -102,15 +104,20 @@ export default {
       label: "Accepted, its first build: its Draft's copy still opens, a clock and no meter",
     },
     { id: "try-building", label: "Accepted, a later build: a meter and a clock, one part built" },
-    { id: "try-rebuilding", label: "Main moved: its preview builds again on today's main" },
+    {
+      id: "try-rebuilding",
+      label: "Other changes merged: its preview builds again on today's merged code",
+    },
     { id: "try-preview", label: "Checked: its preview, one unchanged part asleep beside it" },
     {
       id: "clash-review",
-      label: "Checked, its preview clashes with main: Lark is fixing it, Merge dimmed, Ask",
+      label:
+        "Checked, its preview clashes with the merged code: Lark is fixing it, Merge dimmed, Ask",
     },
     {
       id: "clash-plain",
-      label: "Checked, it clashes with main and its Mate takes no notice: Merge dimmed, Ask",
+      label:
+        "Checked, it clashes with the merged code and its Mate takes no notice: Merge dimmed, Ask",
     },
     { id: "merging", label: "Merge pressed: it turns in its seat, the path drawn on to Merged" },
     { id: "try-preview-building", label: "Checked: one part of its preview building again" },
@@ -121,8 +128,11 @@ export default {
       label: "Its preview's build failed: the part that didn't build, its Mate told",
     },
     { id: "try-fixing", label: "Its preview's build failed: its Mate fixing it" },
-    { id: "behind-main", label: "Main moved: Update Preview leads, Update and merge under its ▾" },
-    { id: "behind-main-author", label: "Behind main for its author: Update Preview alone" },
+    {
+      id: "behind-main",
+      label: "Other changes merged: Update Preview leads, Update and merge under its ▾",
+    },
+    { id: "behind-main-author", label: "Out of date for its author: Update Preview alone" },
     { id: "try-ten", label: "Checked: ten changed parts in two rows, one building, one asleep" },
     {
       id: "checked-colleague",
@@ -185,9 +195,12 @@ export default {
     { id: "minimised-fixing", label: "Minimised, a part didn't build: its Mate fixing it" },
     {
       id: "minimised-clash-draft",
-      label: "Minimised, a Draft that clashes with main: Lark is fixing it",
+      label: "Minimised, a Draft that clashes with the merged code: Lark is fixing it",
     },
-    { id: "minimised-clash-review", label: "Minimised, in review and clashing with main" },
+    {
+      id: "minimised-clash-review",
+      label: "Minimised, in review and clashing with the merged code",
+    },
     { id: "minimised-merging", label: "Minimised, merging: Merge runs on the row" },
     { id: "minimised-live", label: "Minimised, live: the version it runs in" },
     { id: "minimised-making", label: "Minimised, no Draft yet: the request, who makes it" },

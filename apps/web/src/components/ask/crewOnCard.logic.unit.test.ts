@@ -678,7 +678,7 @@ const DOCS_CREW: CrewProposal = {
   you: null,
   jobs: null,
   held: null,
-  where: "Builds on main, not on Draft · Add a contributors line",
+  where: "Builds on the merged code, not on Draft · Add a contributors line",
   missing: [],
   signIns: [],
   mateName: "Fen",

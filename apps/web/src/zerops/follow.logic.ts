@@ -21,12 +21,12 @@ export type FollowLevelName = HqFollowLevel["level"];
 
 export const FOLLOW_TITLES: { readonly [S in HqFollowSettingName]: string } = {
   afterAccept: "After Accept",
-  afterMerge: "After merge to main",
+  afterMerge: "After Merge",
 };
 
 export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
   "build-once": "Build once",
-  "follow-main": "Follow main",
+  "follow-main": "Build again on each merge",
   "every-push": "Every push",
   manual: "Only manually",
 };
@@ -39,17 +39,19 @@ const QUESTIONS: {
   readonly [L in FollowLevelName]: { readonly [S in HqFollowSettingName]: string };
 } = {
   organisation: {
-    afterAccept: "Main can change between Accept and Merge. What happens to the Preview then?",
-    afterMerge: "When a change merges to main, when do the Mates' apps on main get it?",
+    afterAccept:
+      "Other changes can merge between Accept and Merge. What happens to the Preview then?",
+    afterMerge: "When a change merges, when do the Mates' merged apps get it?",
   },
   application: {
-    afterAccept: "Main can change between Accept and Merge. What happens to the Preview then?",
-    afterMerge: "When a change merges to main, when do this project's Mates' apps on main get it?",
+    afterAccept:
+      "Other changes can merge between Accept and Merge. What happens to the Preview then?",
+    afterMerge: "When a change merges, when do this project's Mates' merged apps get it?",
   },
   mate: {
     afterAccept:
-      "Main can change between Accept and Merge. What happens to this Mate's Previews then?",
-    afterMerge: "When a change merges to main, when does this Mate's app on main get it?",
+      "Other changes can merge between Accept and Merge. What happens to this Mate's Previews then?",
+    afterMerge: "When a change merges, when does this Mate's merged app get it?",
   },
 };
 
@@ -80,15 +82,15 @@ export function followAdvancedTitle(rows: FollowRows): string {
 function effectOf(level: FollowLevelName, value: HqFollowValue): string {
   switch (value) {
     case "build-once":
-      return "Nothing builds again by itself. When main changes, the passing Preview still counts for Merge.";
+      return "Nothing builds again by itself. When other changes merge, the passing Preview still counts for Merge.";
     case "follow-main":
-      return "The Preview builds again each time main changes. Merge waits until it passes.";
+      return "The Preview builds again each time another change merges. Merge waits until it passes.";
     case "every-push":
-      return "Right away, each time main changes.";
+      return "Right away, each time a change merges.";
     case "manual":
       return level === "mate"
-        ? "It stays on what it runs and shows Behind main until someone presses Update app on main."
-        : "They stay on what they run and show Behind main until someone presses Update app on main.";
+        ? "It stays on what it runs and shows Out of date until someone presses Update merged app."
+        : "They stay on what they run and show Out of date until someone presses Update merged app.";
   }
 }
 

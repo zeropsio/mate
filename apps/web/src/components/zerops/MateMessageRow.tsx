@@ -155,7 +155,7 @@ function NoticeMessageRow({
             mark: <FileIcon className="text-muted-foreground" />,
             label: <span className="truncate font-mono text-line">{path}</span>,
           }))}
-          told={`${mateName} was asked to merge main into it.`}
+          told={`${mateName} was asked to bring the merged code into it.`}
         />
       </SpeakerTurn>
     );

@@ -216,7 +216,7 @@ export function releaseCandidate(
           repo.remote == null
             ? "No remote is connected."
             : repo.mainHead === null
-              ? "No commit on main."
+              ? "Nothing merged yet."
               : undefined,
       }));
     return {
@@ -307,7 +307,7 @@ export const RELEASE_NO_PRODUCTION = RELEASE_GATE_WORDS["first-setup"];
  * nobody can tell and what a release takes.
  */
 export const RELEASE_FROM_ROOT =
-  "Mate can't tell which of these Production already has · a release takes all of main";
+  "Mate can't tell which of these Production already has · a release takes everything merged";
 /** Who may release is not known yet: HQ's rule has nothing to be asked over. */
 export const RELEASE_CHECKING = "Checking what can be released…";
 /** A release tagged and not yet running: another tag now would be a second release of it. */

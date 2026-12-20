@@ -319,7 +319,9 @@ const CONFLICT_ROW: MateBarRow = {
   failed: true,
 };
 const CONFLICT_BAR: MateBar = { ...QUIET_BAR, inReview: [CONFLICT_ROW] };
-const CONFLICT_WORDS = { [CONFLICT_ROW.key]: "Check failed: clashes with main in auth.tsx" };
+const CONFLICT_WORDS = {
+  [CONFLICT_ROW.key]: "Check failed: clashes with the merged code in auth.tsx",
+};
 
 /** The pill in P80: a crew at work, two waiting turns, a release to cut. */
 const BAR: MateBar = {

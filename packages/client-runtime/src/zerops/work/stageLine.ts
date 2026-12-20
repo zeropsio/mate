@@ -111,15 +111,14 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
   const waitingForChecks = ci.some(
     ({ verdict, watch }) => verdict === "none" && watch === "watching",
   );
-  const word = (verdict: string) =>
-    `${reader.kind === "work" ? "in main" : "merged"} · CI on ${branch} ${verdict}`;
+  const word = (verdict: string) => `merged · CI on ${branch} ${verdict}`;
   if (refused !== undefined) {
     const reason = refused.reason?.trim();
     return {
       ...base,
       tone: "failed",
       text: `The push to ${branch} was refused${reason ? `: ${reason}` : ""}.`,
-      word: `in main · push to ${branch} refused`,
+      word: `merged · push to ${branch} refused`,
       ...(reader.kind === "board" ? { retryRepo: refused.service } : {}),
     };
   }
@@ -133,7 +132,7 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
       tone: "failed",
       text:
         reader.kind === "work"
-          ? `${text} Main has it.`
+          ? `${text} It is merged.`
           : reader.kind === "release"
             ? `${text} The release uses the same commits.`
             : text,
@@ -155,7 +154,7 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
       ...base,
       tone: "busy",
       text: `Pushing main to ${branch}.`,
-      word: `in main · pushing to ${branch}`,
+      word: `merged · pushing to ${branch}`,
     };
   if (unreadable !== undefined)
     return {
@@ -196,7 +195,7 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
         reader.kind === "work"
           ? `Pushed to ${branch}. CI passed.`
           : reader.kind === "release"
-            ? `Main passed CI${onBranch}.`
+            ? `The merged code passed CI${onBranch}.`
             : `CI passed${onBranch}.`,
       word: word("passed"),
     };
@@ -238,7 +237,9 @@ export function stageLine(
       return {
         text:
           state.waiting ??
-          (board ? "being set up" : "Stage is being set up. It builds main once it’s ready."),
+          (board
+            ? "being set up"
+            : "Stage is being set up. It builds the merged code once it’s ready."),
         tone: state.waiting === undefined ? "busy" : undefined,
         word: NOT_LIVE,
       };
@@ -254,14 +255,14 @@ export function stageLine(
       return {
         place: state.place,
         tone: "busy",
-        word: work ? `in main · ${GOING}` : `merged · ${GOING}`,
+        word: `merged · ${GOING}`,
         text: work
           ? "Merged. Stage is building it, and you can close this while it runs."
           : board
             ? state.title === undefined
-              ? "building main"
+              ? "building the merged code"
               : `takes the merge of ${state.title}`
-            : "Stage is building main. You can wait for it or release.",
+            : "Stage is building the merged code. You can wait for it or release.",
       };
     case "ahead": {
       const count = state.count;
@@ -286,11 +287,11 @@ export function stageLine(
             ? !state.runsMain
               ? `${workCount(count ?? 1)} on Stage`
               : count === undefined || state.liveTag === undefined || count === 0
-                ? "runs main"
-                : `runs main, ${count} ahead of production`
+                ? "runs the merged code"
+                : `runs the merged code, ${count} ahead of production`
             : state.together && count !== undefined
               ? `${workCount(count)} ${oneOrMany(count, "runs", "run together")} on Stage.`
-              : "Stage runs main.",
+              : "Stage runs the merged code.",
       };
     }
     case "same":
@@ -308,7 +309,7 @@ export function stageLine(
         word: "merged · Stage didn’t build",
         text: board
           ? `build didn’t pass${state.reason === undefined ? "" : `: ${state.reason}`}`
-          : `Stage couldn’t build main.${state.gitProduction ? "" : " The release builds main for production."}`,
+          : `Stage couldn’t build the merged code.${state.gitProduction ? "" : " The release builds the merged code for production."}`,
       };
     case "other-source": {
       if (work) return undefined;
@@ -343,7 +344,7 @@ export function stageLine(
         case "failed":
           return { text: "Deploy failed", tone: "failed" };
         case "deploying":
-          return { text: "building main", tone: "busy" };
+          return { text: "building the merged code", tone: "busy" };
         case "empty":
           return { text: "Not deployed yet" };
         case "deployed": {

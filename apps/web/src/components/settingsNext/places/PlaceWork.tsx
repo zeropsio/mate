@@ -793,7 +793,7 @@ function usePlaceWork({
         <Row
           line={
             runs === undefined
-              ? "A release puts what is merged on main live here, and each one is listed with the way back to it"
+              ? "A release puts what is merged live here, and each one is listed with the way back to it"
               : undefined
           }
           lineWraps

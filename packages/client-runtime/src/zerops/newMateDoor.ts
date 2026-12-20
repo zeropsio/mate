@@ -113,7 +113,7 @@ export function newMateDoor(input: {
     if (change.redone === true) {
       return {
         kind: "closed",
-        reason: `${crewPossessive(groupName)} setup for new Mates is waiting in ${where}, which ${change.mate ?? "its Mate"} is redoing from main. New Mates can join once it lands.`,
+        reason: `${crewPossessive(groupName)} setup for new Mates is waiting in ${where}, which ${change.mate ?? "its Mate"} is redoing from the merged code. New Mates can join once it lands.`,
         action: { kind: "change", label: "See the change", number: change.number },
       };
     }
@@ -124,7 +124,7 @@ export function newMateDoor(input: {
     };
   }
   const working = mates.filter((mate) => mate.noContainer !== true);
-  const needsRecipe = `New Mates can join once ${crewPossessive(groupName)} setup files are on main.`;
+  const needsRecipe = `New Mates can join once ${crewPossessive(groupName)} setup files are merged.`;
   const [waiting] = mates;
   if (working.length === 0 && waiting !== undefined) {
     return {
