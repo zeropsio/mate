@@ -229,15 +229,15 @@ export function useCrewFeedKey(environmentId: EnvironmentId, crewId: string | nu
 }
 
 /**
- * Whether a crew named by its id is gone from the Mate (`crewGone`), from the Mate's list of its
- * crews on the feed every surface reads first (`""`), not the named crew's own, read only once
- * that list names it.
+ * Whether a crew named by its id is gone from the Mate (`crewGone`), from the frame of the feed
+ * every surface reads first (`""`) and the Mate's list of its crews on it, not the named crew's
+ * own, read only once that list names it.
  */
 const crewGoneAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.family((crewId: string) =>
-    Atom.make((get) =>
-      crewGone(get(crewValueAtom(environmentId)("")).snapshot?.crews, crewId),
-    ).pipe(Atom.withLabel("zerops:crew-gone")),
+    Atom.make((get) => crewGone(get(crewValueAtom(environmentId)("")).snapshot, crewId)).pipe(
+      Atom.withLabel("zerops:crew-gone"),
+    ),
   ),
 );
 const NOT_NAMED_ATOM = Atom.make((): boolean | null => false);

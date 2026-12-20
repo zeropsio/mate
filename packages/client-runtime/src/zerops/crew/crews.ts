@@ -431,12 +431,17 @@ export function crewRunsIn(
 }
 
 /**
- * Whether a crew named by its id is gone from the Mate, as the Mate's list of its crews says:
- * `null` while that list is unread, so a surface never says it stands and then that it went; a
- * Mate of one crew lists none, and has lost none.
+ * Whether a crew named by its id is gone from the Mate, as the frame of the crew the Mate shows
+ * says (`shown`, with the Mate's list of its crews): `null` while it is unread, so a surface never
+ * says it stands and then that it went. A Mate of one crew lists none, and has lost none while
+ * that crew stands; one with no crew standing has lost every crew it had.
  */
-export function crewGone(crews: ReadonlyArray<string> | undefined, crewId: string): boolean | null {
-  return crews === undefined ? null : crews.length > 0 && !crews.includes(crewId);
+export function crewGone(
+  shown: Pick<CrewSnapshot, "crews" | "crew"> | null,
+  crewId: string,
+): boolean | null {
+  if (shown === null) return null;
+  return shown.crews.length > 0 ? !shown.crews.includes(crewId) : shown.crew === null;
 }
 
 /**

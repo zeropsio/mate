@@ -226,14 +226,20 @@ it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmat
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts |   return crews === undefined ? null : crews.length > 0 && !crews.includes(crewId); →   return crews === undefined ? false : crews.length > 0 && !crews.includes(crewId);
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   if (shown === null) return null; →   if (shown === null) return false;
 it("CA-GONEUNREAD: A crew a report names is gone only once the Mate's list of its crews is read and leaves it out; unread, the answer is unknown, and a Mate of one crew lists none and has lost none; breaks: a removed crew's report draws the crew's card and swaps it for the ended run's row under the reader as the list arrives", () => {
+  const { crew } = crewSnapshotFixture();
   expect([
-    crewGone(undefined, "crew-2"),
-    crewGone(["crew-1"], "crew-2"),
-    crewGone(["crew-1", "crew-2"], "crew-2"),
-    crewGone([], "crew-2"),
+    crewGone(null, "crew-2"),
+    crewGone({ crews: ["crew-1"], crew }, "crew-2"),
+    crewGone({ crews: ["crew-1", "crew-2"], crew }, "crew-2"),
+    crewGone({ crews: [], crew }, "crew-2"),
   ]).toEqual([null, true, false, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   return shown.crews.length > 0 ? !shown.crews.includes(crewId) : shown.crew === null; →   return shown.crews.length > 0 && !shown.crews.includes(crewId);
+it("CA-GONE-LAST: A Mate whose only crew was removed has lost the crew its run's report names, so the report stands as an ended run with nothing to open; breaks: the removed crew's run record keeps Open crew run, a press that opens nothing", () => {
+  expect(crewGone({ crews: [], crew: null }, "crew-1")).toBe(true);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts |       : standing.find((crew) => crew.name.trim().toLowerCase() === named)); →       : standing[0]);
