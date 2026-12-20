@@ -18,6 +18,7 @@ import * as Data from "effect/Data";
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
 import type {
+  DRAFT_MERGED_WAKE,
   LeaseReleaseResult,
   LeaseTaskResult,
   MateRestart,
@@ -49,7 +50,7 @@ export type WakeKind =
   | "report"
   | "self"
   | "crew"
-  | "draft-merged"
+  | typeof DRAFT_MERGED_WAKE
   | "mcp-ready";
 
 /** A run its principal may not start, in the sentence the person reads, and whose login it was. */

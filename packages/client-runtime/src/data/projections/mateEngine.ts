@@ -44,6 +44,7 @@ import {
   type RequestAsk,
   type RuntimeMode,
   type ThreadCrewOrigin,
+  DRAFT_MERGED_WAKE,
   type RunDraft,
   type RunRecord,
   isCardAsk,
@@ -1825,6 +1826,11 @@ export interface EngineRunCard {
    */
   readonly about?: ReadonlyArray<RunDraft>;
   /**
+   * The Draft whose merge woke it: its opening run a merged Draft's wake started
+   * (`DRAFT_MERGED_WAKE`), which joins no run, so that Draft leads the run's `about`.
+   */
+  readonly wokeByMerge?: RunDraft;
+  /**
    * While its own run runs, waits on the person, or its own work goes on after it, what its head
    * names: the Drafts its own runs are about among those its conversation works on as the row says
    * (`workingOn`, the answer every Draft's card reads), never one only another card's work is for.
@@ -1897,6 +1903,7 @@ export const engineRunCards: Projection<
         state?: ConversationRow["state"];
         atWork?: true;
         about?: ReadonlyArray<RunDraft>;
+        wokeByMerge?: RunDraft;
         workingOn?: ReadonlyArray<RunDraft>;
         helpersLeft?: LeftDraft[];
         holdsWork?: true;
@@ -1965,6 +1972,11 @@ export const engineRunCards: Projection<
       const agent = ranOn !== undefined && switched ? agentNameOf(ranOn.driver) : null;
       if (agent !== null) card.agent = agent;
       const first = card.runs[0];
+      const merged =
+        first?.trigger.kind === "wake" && first.trigger.cause === DRAFT_MERGED_WAKE
+          ? first.about?.[0]
+          : undefined;
+      if (merged !== undefined) card.wokeByMerge = merged;
       if (first?.trigger.kind !== "person") continue;
       const opener = read.fact(
         "mateEngineItem",

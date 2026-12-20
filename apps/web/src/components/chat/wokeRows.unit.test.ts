@@ -119,3 +119,51 @@ it("CS-WOKE-QUOTE: A run the agent opened itself quotes what its record names as
     unnamed: null,
   });
 });
+
+/** A person's run, then a run a wake started on its own (`cause`) about Draft #32 of `app`, with a call. */
+const wokenAbout = (cause: string): EngineRecords => ({
+  runs: [
+    engineRun("c1", 1, {
+      queuedAt: s(0),
+      admittedAt: s(0),
+      startedAt: s(0),
+      endedAt: s(10),
+      summary: { items: 2, calls: {}, answerItemId: `${r(1)}/i/2`, lastItemSeq: 2 },
+    } as never),
+    engineRun("c1", 2, {
+      queuedAt: s(30),
+      admittedAt: s(30),
+      startedAt: s(30),
+      endedAt: s(35),
+      trigger: { kind: "wake", cause, wakeId: "w1" },
+      about: [{ appId: "app", number: 32 }],
+      summary: { items: 2, calls: {}, answerItemId: `${r(2)}/i/2`, lastItemSeq: 2 },
+    } as never),
+  ],
+  items: [
+    { ...personItem(r(1), 1, "Ship the greeting."), seq: 1, at: s(0) },
+    { ...noteItem(r(1), 2, "Handed over #32."), seq: 2, at: s(9) },
+    {
+      ...workItem(r(2), 1, {
+        workKind: "command",
+        status: "completed",
+        title: "Request main's routes",
+        endedAt: s(33),
+      } as never),
+      seq: 3,
+      at: s(31),
+    },
+    { ...noteItem(r(2), 2, "Main's preview shows the greeting."), seq: 4, at: s(34) },
+  ],
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |         first?.trigger.kind === "wake" && first.trigger.cause === DRAFT_MERGED_WAKE →         first?.trigger.kind === "wake"
+it("CS-WOKE-MERGED: A run a merged Draft's wake started quotes that Draft as what woke it, and a run another wake started about the same Draft quotes nothing of a merge; breaks: a Mate's turn after its Draft merged pops up with no word of why it started", () => {
+  expect({
+    merged: wokeOf(wokenAbout("draft-merged")),
+    other: wokeOf(wokenAbout("check")),
+  }).toEqual({
+    merged: [JSON.stringify({ kind: "merged", draft: { appId: "app", number: 32 } })],
+    other: null,
+  });
+});

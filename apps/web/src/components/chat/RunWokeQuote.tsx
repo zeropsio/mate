@@ -1,9 +1,9 @@
 /**
  * What woke a turn nobody wrote to, quoted inside it under its head as a reply quotes what it
  * answers: a bar on its left, the sender, and what happened. HQ's notice about a Draft has the
- * Draft's number as its sender ("#15 Its build failed."); background work says itself. While the
- * turn still runs on a failure, the bar and the words wear the failed ink; once it ends, they are
- * quiet.
+ * Draft's number as its sender ("#15 Its build failed."), as a merged Draft's wake does ("#32 It
+ * merged."); background work says itself. While the turn still runs on a failure, the bar and the
+ * words wear the failed ink; once it ends, they are quiet.
  */
 import { noticeQuote, type NoticeKey } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
@@ -25,14 +25,23 @@ export function RunWokeQuote({
   /** The turn still runs: a failure that woke it stands. */
   readonly live: boolean;
 }) {
-  return woke.kind === "notice" ? (
-    <NoticeQuote about={woke.about} live={live} />
-  ) : (
+  if (woke.kind === "notice") return <NoticeQuote about={woke.about} live={live} />;
+  if (woke.kind === "merged")
+    return (
+      <Quote failed={false}>
+        <DraftChip draft={woke.draft} />
+        <span className="min-w-0 truncate">{RUN_WOKE_MERGED}</span>
+      </Quote>
+    );
+  return (
     <Quote failed={live && woke.failed}>
       <span className="min-w-0 truncate">{woke.said}</span>
     </Quote>
   );
 }
+
+/** What a merged Draft's wake says after the Draft's number. */
+const RUN_WOKE_MERGED = "It merged.";
 
 function NoticeQuote({
   about,

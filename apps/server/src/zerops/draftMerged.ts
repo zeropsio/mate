@@ -24,7 +24,12 @@ import { shownCallInput, isDraftHandoverCall } from "@t3tools/shared/changeHando
 import { changeOfZcpAnswer, type HqRun } from "@t3tools/shared/hqChanges";
 import type { HqMateState } from "@t3tools/shared/mateLink";
 
-import type { ConversationId, Principal, RunDraft } from "@t3tools/contracts";
+import {
+  DRAFT_MERGED_WAKE,
+  type ConversationId,
+  type Principal,
+  type RunDraft,
+} from "@t3tools/contracts";
 
 import {
   MAIN_PREVIEW_BOUND_MS,
@@ -37,7 +42,7 @@ import {
   type MergedDraft,
 } from "./draftMerged.logic.ts";
 
-const KIND = "draft-merged" as const;
+const KIND = DRAFT_MERGED_WAKE;
 
 /** The pauses between asks of HQ's state for a merge heard while HQ does not answer it. */
 const STATE_RETRY_PAUSES = [

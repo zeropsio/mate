@@ -390,6 +390,12 @@ export const RunDraft = Schema.Struct({ appId: TrimmedNonEmptyString, number: Po
 export type RunDraft = typeof RunDraft.Type;
 
 /**
+ * The wake (`RunTrigger.cause`) a merged Draft starts in the conversation that handed it over,
+ * once main's previews run it. It joins no run, so the Draft it names leads its run's `about`.
+ */
+export const DRAFT_MERGED_WAKE = "draft-merged";
+
+/**
  * Whether two names of a Draft are the same Draft: its application and its number there. A name
  * without an application (a push's, which names none) is the same only as another without one.
  */

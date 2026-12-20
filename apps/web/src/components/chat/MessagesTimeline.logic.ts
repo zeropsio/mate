@@ -1343,8 +1343,9 @@ export function carriedRowGrowth(row: {
 }
 
 /**
- * What woke a run nobody wrote to: background work that finished (`background`), or HQ's notice
- * that one of its Mate's Drafts failed its check or no longer merges (`notice`).
+ * What woke a run nobody wrote to: background work that finished (`background`), HQ's notice
+ * that one of its Mate's Drafts failed its check or no longer merges (`notice`), or one of its
+ * Drafts that merged (`merged`: its wake, once main's previews run it).
  */
 export type RunWoke =
   | {
@@ -1354,7 +1355,12 @@ export type RunWoke =
       /** It failed: the quote wears the failed ink while the run works. */
       readonly failed: boolean;
     }
-  | { readonly kind: "notice"; readonly about: NoticeKey["about"] };
+  | { readonly kind: "notice"; readonly about: NoticeKey["about"] }
+  | {
+      readonly kind: "merged";
+      /** The merged Draft, its sender as a notice's Draft is (`EngineRunCard.wokeByMerge`). */
+      readonly draft: { readonly appId: string; readonly number: number };
+    };
 
 /** What background work that woke a run says of itself, as the run quotes it. */
 function backgroundWoke(facts: BackgroundOpener): RunWoke {
@@ -3949,8 +3955,14 @@ export function deriveMessagesTimelineRows(input: {
    */
   const wokeBy = (
     turn: ConversationTurn,
-  ): { readonly woke: WorkLogEntry[]; readonly helper: HelperFinish | null } => {
-    const runs = input.runCards[turn.turnId ?? ""]?.runs ?? [];
+  ): {
+    readonly woke: WorkLogEntry[];
+    readonly helper: HelperFinish | null;
+    /** The Draft whose merge woke it, as its card says (`EngineRunCard.wokeByMerge`). */
+    readonly merged: Extract<RunWoke, { kind: "merged" }>["draft"] | null;
+  } => {
+    const card = input.runCards[turn.turnId ?? ""];
+    const runs = card?.runs ?? [];
     const trigger = (runs.find((run) => String(run.id) === turn.turnId) ?? runs[0])?.trigger;
     const named = trigger?.kind === "wake" ? (trigger.wokenBy ?? []) : [];
     const woke = named
@@ -3960,7 +3972,7 @@ export function deriveMessagesTimelineRows(input: {
       woke.length > 0
         ? null
         : (named.flatMap((task) => helperFinishes.get(task) ?? []).at(0) ?? null);
-    return { woke, helper };
+    return { woke, helper, merged: card?.wokeByMerge ?? null };
   };
   /**
    * One run of the Mate as the conversation draws it — a turn, from the
@@ -4088,7 +4100,8 @@ export function deriveMessagesTimelineRows(input: {
     // 2026-12-18: "ta další zpráva se teda zařadí pod to a je možný, že si rozběhne taky další
     // fold"). A message the run took stands in its card, where the Mate read it.
     // What woke a run nobody wrote to start, as its record names it (`wokeBy`).
-    const { woke, helper } = lead === null ? wokeBy(turn) : { woke: [], helper: null };
+    const { woke, helper, merged } =
+      lead === null ? wokeBy(turn) : { woke: [], helper: null, merged: null };
     /** What woke a run nobody wrote to, and whether its card quotes it. */
     let wokeFacts: BackgroundOpener | null = null;
     let quoted = false;
@@ -4269,18 +4282,25 @@ export function deriveMessagesTimelineRows(input: {
     // HQ's notice opens its run the same way: quoted inside the card, or its own row with no card.
     const noticeQuoted = noticeLead !== null && carded && chatted;
     if (noticeLead !== null && !noticeQuoted) rows.push(noticeLead.row);
+    // A merged Draft's wake is quoted as its notice is, inside the card that holds its lines.
     const runWoke: RunWoke | null =
       noticeQuoted && noticeLead !== null
         ? { kind: "notice", about: noticeLead.about }
         : quoted && wokeFacts !== null
           ? backgroundWoke(wokeFacts)
+          : merged !== null && carded && chatted
+            ? { kind: "merged", draft: merged }
+            : null;
+    // The Drafts its head names; the one quoted under the head (HQ's notice, a merge) is named
+    // there, once. By number alone: a push the turn made names no application and is read in the
+    // Mate's, so the same Draft may stand on the head under another application than the quote's.
+    const quotedNumber =
+      runWoke?.kind === "notice"
+        ? runWoke.about.number
+        : runWoke?.kind === "merged"
+          ? runWoke.draft.number
           : null;
-    // The Drafts its head names; the one HQ's notice quoted under the head is named there, once.
-    // By number alone: a push the turn made names no application and is read in the Mate's, so
-    // the same Draft may stand on the head under another application than the notice's.
-    const named = placement.drafts
-      .get(turn.key)
-      ?.filter((draft) => runWoke?.kind !== "notice" || draft.number !== runWoke.about.number);
+    const named = placement.drafts.get(turn.key)?.filter((draft) => draft.number !== quotedNumber);
     // The pause a card went on from says where it was picked up, over the card that went on.
     const pauseRow = pause !== null && !(carded && chatted && !refusedOnly) ? pause : null;
     if (wentOn && pauseRow !== null) rows.push(pauseRow);
