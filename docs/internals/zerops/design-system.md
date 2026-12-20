@@ -8,7 +8,8 @@ Five tests every screen passes, before the lines below:
 
 1. Someone who has never seen the screen can say from it alone what it is, what its one press does
    and what happens next.
-2. The same kind of act is built as its existing sibling.
+2. The same kind of act is built as its existing sibling, and every element is a kit piece drawn as
+   its `/kit` section shows it; a look the kit lacks is added to the kit first (§7).
 3. A press that creates a place, costs money or cannot be undone opens one confirmation (§7's modal
    dialog) saying what it makes, what it costs and who sees it. An object's own everyday step
    (Send, Accept, Merge) acts on its press and shows its word as §9 says.
