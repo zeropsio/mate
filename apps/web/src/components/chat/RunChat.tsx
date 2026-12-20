@@ -55,6 +55,7 @@ import { NowLine } from "./RunNowLine";
 import { RunWokeQuote } from "./RunWokeQuote";
 import { QuickCallsBubble } from "./RunCallBubbles";
 import { ItemRows, itemLine } from "./RunItemLine";
+import { Separator } from "../ui/separator";
 import { LiveSlot } from "./RunLiveSlot";
 import { RunScroll } from "./RunScroll";
 import { easeFeedHeight, type FeedRoom, roomOf, shutFeed } from "./runFeedFold";
@@ -766,7 +767,14 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
           {row.woke === undefined ? null : (
             <RunWokeQuote key="woke" live={row.live} woke={row.woke} />
           )}
-          {settled && folded ? <JoinedLines key="joined" joined={row.joined} /> : null}
+          {settled && folded ? (
+            <JoinedLines
+              key="joined"
+              answered={row.answering}
+              joined={row.joined}
+              mate={ctx.speaker.name}
+            />
+          ) : null}
           {above && scroll !== null ? (
             <div
               key="above"
@@ -821,18 +829,29 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
 /**
  * What a closed card keeps of its folded work (R5, `joinedOf`): each message the person sent into
  * its run and the Mate's words that answered it, drawn as its open work draws them, so a question
- * asked while it worked stands with its answer.
+ * asked while it worked stands with its answer. A labelled rule says what they are, and another
+ * parts them from the run's own answer under the card, so its last mid-run reply never reads as
+ * that answer.
  */
 function JoinedLines({
   joined,
+  mate,
+  answered,
 }: {
   readonly joined: Parameters<typeof RunChat>[0]["row"]["joined"];
+  readonly mate: string;
+  /** The run's answer stands under the card. */
+  readonly answered: boolean;
 }) {
   if (joined.length === 0) return null;
   return (
-    <ol className="mt-4 flex min-w-0 flex-col gap-4" data-run-joined="">
-      <ItemRows items={joined} />
-    </ol>
+    <div className="mt-4 grid min-w-0 gap-4" data-run-joined="">
+      <Separator>{`While ${mate} worked`}</Separator>
+      <ol className="flex min-w-0 flex-col gap-4">
+        <ItemRows items={joined} />
+      </ol>
+      {answered ? <Separator>Final reply</Separator> : null}
+    </div>
   );
 }
 

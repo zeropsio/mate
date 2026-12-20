@@ -36,6 +36,7 @@ import type { MessagesTimelineRow } from "~/components/chat/MessagesTimeline.log
 import { RunChat } from "~/components/chat/RunChat";
 import type { ResultFacts, ResultServiceNow } from "~/components/chat/runResult.logic";
 import { handedChanges } from "./handed-work.fixtures";
+import ChatMarkdown from "~/components/ChatMarkdown";
 import { TurnReport, type ResultFiles } from "~/components/chat/TurnReport";
 import { stepOf } from "~/zerops/runSteps/steps";
 
@@ -696,6 +697,10 @@ const STATES: ReadonlyArray<ResultState> = [
   },
 ];
 
+/** The run's own reply, under its card, after what was said into it. */
+const ASKED_ANSWER =
+  "The status page is live on the dev server. Each service shows whether it runs and when it last deployed, in the viewer's own time, and the page reads well at phone width.";
+
 /** What the person said into a run, and the Mate's words that answered, `minutes` ago. */
 function askedItems(key: string, minutes: number): RecordRow["items"] {
   const message = (id: string, role: "user" | "assistant", text: string, at: number) => ({
@@ -768,7 +773,8 @@ function record(key: string, state: ResultState): RecordRow {
       ...(state.asked === true ? askedItems(key, state.minutes) : []),
     ],
     now: null,
-    answering: false,
+    // Asked while it worked, its answer stands under the card, as the run's own reply.
+    answering: state.asked === true,
     status: {
       live: false,
       face: "produced",
@@ -810,7 +816,23 @@ export function ResultStates({ state: selected }: { readonly state?: string }) {
             <div className={RUN_TRAY_SLICE.top}>
               <RunChat row={record(`result-${index}`, state)} />
             </div>
-            <div className={cn(RUN_TRAY_SLICE.middle, "pt-1")} data-run-tray="middle">
+            {state.asked === true ? (
+              // A run that answered in words closes its card; its reply follows, and the
+              // result after the reply.
+              <>
+                <div className={RUN_TRAY_SLICE.bottom} />
+                <div className="px-4 py-4">
+                  <ChatMarkdown variant="answer" text={ASKED_ANSWER} cwd={undefined} />
+                </div>
+              </>
+            ) : null}
+            <div
+              className={cn(
+                state.asked === true ? RUN_TRAY_SLICE.top : RUN_TRAY_SLICE.middle,
+                "pt-1",
+              )}
+              data-run-tray="middle"
+            >
               <div className={RUN_BAND}>
                 <TurnReport
                   facts={state.facts}
