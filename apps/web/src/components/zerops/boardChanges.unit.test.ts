@@ -36,7 +36,6 @@ import {
   changeRowAsk,
   livePick,
   RECENT_SHOWN,
-  rowHeading,
   rowLook,
   sharedTitleParts,
   taskStageWords,
@@ -1223,14 +1222,6 @@ it("MN-SHARED-TITLE: A change row whose title another row on the Board bears nam
     change("c5", "Add web page showing API greeting", ["web"]),
   ]);
   expect([parts.get("c1"), parts.get("c3"), parts.get("c5")]).toEqual(["api", "web", undefined]);
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   return lane.id === "stopped" ? undefined : lane.name; →   return lane.name;
-it("MN-STOPPED-WORDS: In the Stopped lane every row says how its work ended, dropped, stopped or failed, while every other lane's rows leave its name to its heading; breaks: a dropped change says Dropped beside a stopped task that says nothing", () => {
-  expect([
-    rowHeading({ id: "stopped", name: "Stopped" }),
-    rowHeading({ id: "merged", name: "Merged" }),
-  ]).toEqual([undefined, "Merged"]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (pull.merged) return []; → if (pull.merged || pull.kind === "recipe") return [];

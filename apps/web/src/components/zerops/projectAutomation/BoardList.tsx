@@ -80,7 +80,6 @@ import {
   changeLead,
   changeRowAsk,
   livePick,
-  rowHeading,
   rowLead,
   rowLook,
   sharedTitleParts,
@@ -667,7 +666,7 @@ function TaskItem({
   stages,
 }: {
   readonly row: BoardRow;
-  /** The name of the lane's heading over it, which its words never say again (`rowHeading`). */
+  /** The name of the lane's heading over it, which its words never say again (the lane's name). */
   readonly heading: string | undefined;
   readonly board: BoardView;
   readonly option: RowOption;
@@ -759,7 +758,7 @@ function ChangeItem({
   readonly item: BoardChangeItem;
   /** Its repositories, where another row bears its title (`sharedTitleParts`). */
   readonly part: string | undefined;
-  /** The name of the lane's heading over it, which its words never say again (`rowHeading`). */
+  /** The name of the lane's heading over it, which its words never say again (the lane's name). */
   readonly heading: string | undefined;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
@@ -1320,7 +1319,7 @@ export function BoardLanes({
             />
             {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                {lane.items.map((item) => itemRow(item, rowHeading(lane)))}
+                {lane.items.map((item) => itemRow(item, lane.name))}
               </ul>
             )}
             {lane.rest.length === 0 ? null : (
@@ -1334,7 +1333,7 @@ export function BoardLanes({
                       className={cn(ROWS, "mx-0 pt-0.5")}
                       role="listbox"
                     >
-                      {lane.rest.map((item) => itemRow(item, rowHeading(lane)))}
+                      {lane.rest.map((item) => itemRow(item, lane.name))}
                     </ul>
                   </CollapsiblePanel>
                 </Collapsible>

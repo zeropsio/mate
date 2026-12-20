@@ -947,6 +947,30 @@ it("MN363: On a task card or sheet, the four-stop ladder follows the Work phase.
   ]);
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ? item.life.outcome.reason → ? null
+it("MN-STOPPED-WORDS: A row under the Stopped heading never says Stopped again: a stopped task says why it stopped, who stopped it where a person did, and a dropped one says Dropped; breaks: one act reads Stopped twice and the row never says who stopped it", () => {
+  const rows = lifeRows([
+    task({ id: "mine", state: "stopped", mate: sol, stoppedBy: "u-mara" }),
+    task({ id: "said", state: "stopped", mate: sol, detail: "The request changed." }),
+    task({ id: "dropped", state: "closed", mate: sol }),
+  ]);
+  const stopped = LANES.find((lane) => lane.id === "stopped")?.name;
+  const word = (id: string) => {
+    const row = rows.find((each) => each.id === id);
+    if (row === undefined) throw new Error(`Missing task ${id}`);
+    return rowLook({
+      item: { kind: "task", life: lifeOf(row), press: { kind: "idle" } },
+      age: "3h",
+      heading: stopped,
+    }).word?.text;
+  };
+  expect({ mine: word("mine"), said: word("said"), dropped: word("dropped") }).toEqual({
+    mine: "You stopped it",
+    said: "The request changed",
+    dropped: "Dropped",
+  });
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     waits: life.waitsOn === null ? null : { kind: "person", ...life.waitsOn, said: life.words }, →     waits: null,
 it("MN569: A Board row has a phase mark and says a failure in red with its reason; it ends in the colleague it waits on, their face named in their words, never the reader, whose turn the mark on its phase glyph says, then where its work stands quietly, never the act it needs; breaks: a row's end reads as a press, or a row blocked on a colleague reads like work under way", () => {
   const mine = { ...put, putBy: "u-mara" };

@@ -107,15 +107,6 @@ export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> 
 ];
 
 /**
- * The name a lane's rows never say again, its heading saying it: every lane's own, but Stopped's,
- * which gathers work that ended in more than one way (dropped, stopped, failed), so each of its
- * rows says how it ended.
- */
-export function rowHeading(lane: { readonly id: Lane; readonly name: string }): string | undefined {
-  return lane.id === "stopped" ? undefined : lane.name;
-}
-
-/**
  * The repositories each change row names beside its title, by its key, where another row on the
  * Board bears the same title: two changes titled alike read apart by where they change code. None
  * for a title the Board holds once.
@@ -1409,7 +1400,18 @@ export function rowLook(input: {
   readonly heading?: string | undefined;
 }): RowLook {
   const look = itemLook(input);
-  return look.word === null || look.word.text !== input.heading ? look : { ...look, word: null };
+  if (look.word === null || look.word.text !== input.heading) return look;
+  // Its heading says its word, which the row never says again: a stopped task says why instead
+  // (who stopped it), where it is known; a dropped one keeps Dropped, which its heading does not say.
+  const { item } = input;
+  const why =
+    item.kind === "task" && item.life.outcome?.glyph === "stopped"
+      ? item.life.outcome.reason
+      : null;
+  return {
+    ...look,
+    word: why === null ? null : { text: why.replace(/\.$/u, ""), tone: "quiet" },
+  };
 }
 
 function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLook {
