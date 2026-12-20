@@ -46,6 +46,7 @@ import { useDraftPeople } from "./projects/ProjectPeople";
 import type { StageSheet } from "./StageSheet";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { environmentCreationNames } from "./environmentCreationCard.logic";
+import { useHeldUntilShown } from "./place/useHeldUntilShown";
 
 const NO_NAMES = Atom.make<Readonly<Record<string, string>>>({});
 
@@ -151,6 +152,9 @@ type StagePress =
       readonly at: number;
       readonly before: string | undefined;
       readonly stages: number;
+      /** HQ's operation for it: the row shows the press once navigation carries this id. A Stage
+       * born with its own Mate is HQ's birth, drawn where Mates are: nothing to wait for. */
+      readonly id: string | undefined;
     }
   | {
       readonly kind: "refused";
@@ -210,6 +214,13 @@ export function useStageSheet(groupId: string, follows = false) {
   const grants = chosen ?? again?.chosen ?? null;
   const problem = stageDraftProblem(draft, taken);
   const done = press.kind === "started" && standing.kind === "none" && stages > press.stages;
+  // The confirm holds its press until the row shows the run: HQ's operation under its id, its
+  // Stage itself, or its stop (`useHeldUntilShown`).
+  const held = useHeldUntilShown(
+    press.kind === "started",
+    press.kind === "started" &&
+      (press.id === undefined || operation?.id === press.id || done || stopped !== undefined),
+  );
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
   const model = stageSheet({ project, recipe: recipe.state, yaml: recipe.tier?.yaml });
@@ -260,7 +271,13 @@ export function useStageSheet(groupId: string, follows = false) {
     const run = await create(stageCreation(entry, recipe.tier, grants ?? people.userRoles, draft));
     setPress(
       run.kind !== "refused"
-        ? { kind: "started", at: now, before, stages }
+        ? {
+            kind: "started",
+            at: now,
+            before,
+            stages,
+            id: run.kind === "started" ? run.operationId : undefined,
+          }
         : run.reason === null
           ? { kind: "idle" }
           : { kind: "refused", reason: run.reason, problems: run.problems },
@@ -342,7 +359,9 @@ export function useStageSheet(groupId: string, follows = false) {
     sheet,
     facts,
     /** Pressed here and on its way to HQ: the press says its working word. */
-    sending: press.kind === "sending",
+    sending: press.kind === "sending" || held,
+    /** Taken, and its row shows it (or it waited long enough): its confirm closes. */
+    onRow: press.kind === "started" && !held,
     project,
     process,
     reader,

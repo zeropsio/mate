@@ -17,8 +17,13 @@ const DIALOG_BACKDROP_PLAIN_CLASS =
 const DIALOG_BACKDROP_MEDIA_CLASS =
   "dialog-media-backdrop fixed inset-0 z-50 transition-opacity duration-260 ease-in-out-strong data-ending-style:opacity-0 data-starting-style:opacity-0";
 
+/**
+ * The popup sets the kit's body type (14 px), as a row does: text and an `InlineButton` that stand
+ * on their own in a dialog (a fold's trigger, a link under the facts) keep the size around them
+ * rather than the browser's 16 px (Karel 12-20: links oversized in several places).
+ */
 const DIALOG_POPUP_CLASS =
-  "dialog-surface -translate-y-[calc(1.25rem*var(--nested-dialogs))] relative flex min-h-0 w-full min-w-0 scale-[calc(1-0.1*var(--nested-dialogs))] flex-col rounded-sheet border opacity-[calc(1-0.1*var(--nested-dialogs))] outline-none transition-[scale,opacity,translate] duration-260 ease-in-out-strong will-change-transform data-nested:data-ending-style:translate-y-8 data-nested:data-starting-style:translate-y-8 data-nested-dialog-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 [-webkit-app-region:no-drag]";
+  "dialog-surface text-body -translate-y-[calc(1.25rem*var(--nested-dialogs))] relative flex min-h-0 w-full min-w-0 scale-[calc(1-0.1*var(--nested-dialogs))] flex-col rounded-sheet border opacity-[calc(1-0.1*var(--nested-dialogs))] outline-none transition-[scale,opacity,translate] duration-260 ease-in-out-strong will-change-transform data-nested:data-ending-style:translate-y-8 data-nested:data-starting-style:translate-y-8 data-nested-dialog-open:origin-top data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 [-webkit-app-region:no-drag]";
 
 /**
  * Its close button. Over a header, its middle stands on the title's line and its icon on the

@@ -29,6 +29,15 @@ import {
 
 const Bare = createContext(false);
 
+/** Which field a draft's problem (`stageDraftProblem`) is about: its branch, or else its name. */
+export function stageProblemAt(
+  draft: StageDraft,
+  problem: string | undefined,
+): "name" | "branch" | undefined {
+  if (problem === undefined) return undefined;
+  return draft.source === "branch" && problem === branchProblem(draft.branch) ? "branch" : "name";
+}
+
 /** The form's parts without their cards, inside a dialog that is their frame. */
 export function StageFormBare({ children }: { readonly children: ReactNode }) {
   return <Bare.Provider value>{children}</Bare.Provider>;
@@ -325,31 +334,33 @@ export function StageDraftForm({
   onDraft,
   problem,
   disabled,
+  named = true,
 }: {
   readonly draft: StageDraft;
   readonly onDraft: (draft: StageDraft) => void;
   /** What keeps it from being sent (`stageDraftProblem`), once Add was pressed. */
   readonly problem: string | undefined;
   readonly disabled?: boolean | undefined;
+  /** False where the name stands among the facts (`NameFact`, *Add a Stage*'s dialog). */
+  readonly named?: boolean | undefined;
 }) {
-  const branch =
-    problem !== undefined && draft.source === "branch" && problem === branchProblem(draft.branch)
-      ? problem
-      : undefined;
+  const branch = stageProblemAt(draft, problem) === "branch" ? problem : undefined;
   const name = branch === undefined ? problem : undefined;
   return (
     <div className="flex flex-col gap-6" data-stage-draft="">
-      <StageFormCard title="Name">
-        <StageTextField
-          disabled={disabled}
-          id="stage-name"
-          label="Name"
-          labelShown={false}
-          onChange={(value) => onDraft({ ...draft, name: value })}
-          problem={name}
-          value={draft.name}
-        />
-      </StageFormCard>
+      {named ? (
+        <StageFormCard title="Name">
+          <StageTextField
+            disabled={disabled}
+            id="stage-name"
+            label="Name"
+            labelShown={false}
+            onChange={(value) => onDraft({ ...draft, name: value })}
+            problem={name}
+            value={draft.name}
+          />
+        </StageFormCard>
+      ) : null}
       <StageSourceCard
         branch={draft.branch}
         disabled={disabled}

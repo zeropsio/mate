@@ -58,7 +58,8 @@ export function AddPlaceDialog({
   readonly line: string;
   /** The one question with no default, over the facts (Production's *Who is it for?*). */
   readonly ask?: ReactNode;
-  readonly facts: ReadonlyArray<AddPlaceFact>;
+  /** What the press makes; none where it makes nothing (Put it live, already live elsewhere). */
+  readonly facts?: ReadonlyArray<AddPlaceFact> | undefined;
   /** Under the facts: what HQ found where it refused, the project limit's line. */
   readonly under?: ReactNode;
   /** The choices with a default, behind the closed *Options* fold. */
@@ -99,19 +100,21 @@ export function AddPlaceDialog({
         {/* What it is, what it makes, what stands in the way and its options, 20 px apart. */}
         <div className="grid min-w-0 gap-5">
           {ask}
-          <Card size="sm" variant="inset">
-            <Facts>
-              {facts.map((fact) => (
-                <Fact key={fact.label} label={fact.label}>
-                  {fact.value ?? (
-                    <span aria-hidden="true" className="inline-flex">
-                      <Skeleton className="my-1.5 h-3 w-40" shape="pill" />
-                    </span>
-                  )}
-                </Fact>
-              ))}
-            </Facts>
-          </Card>
+          {facts === undefined || facts.length === 0 ? null : (
+            <Card size="sm" variant="inset">
+              <Facts>
+                {facts.map((fact) => (
+                  <Fact key={fact.label} label={fact.label}>
+                    {fact.value ?? (
+                      <span aria-hidden="true" className="inline-flex">
+                        <Skeleton className="my-1.5 h-3 w-40" shape="pill" />
+                      </span>
+                    )}
+                  </Fact>
+                ))}
+              </Facts>
+            </Card>
+          )}
           {under}
           {options === undefined ? null : (
             <Collapsible onOpenChange={setOpen} open={open}>

@@ -78,7 +78,8 @@ function AddStage({
           facts={
             draft.ownMate ? OWN_MATE_FACTS : draft.source === "branch" ? BRANCH_FACTS : NEW_FACTS
           }
-          form={<StageDraftForm draft={draft} onDraft={noop} problem={undefined} />}
+          form={<StageDraftForm draft={draft} named={false} onDraft={noop} problem={undefined} />}
+          name={{ value: draft.name, onChange: noop, problem: undefined }}
           limit={
             limit ? (
               <CreditForecastLine

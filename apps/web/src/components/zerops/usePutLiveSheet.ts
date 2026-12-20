@@ -68,6 +68,7 @@ import { releaseFailureFix, wayOutStepPresses } from "~/zerops/releaseSheet.logi
 import { useReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
+import { useHeldUntilShown } from "./place/useHeldUntilShown";
 
 const NOTHING_ON_MAIN = "The project has nothing on main to put live yet.";
 const RECIPE_READING = "Reading how the project runs…";
@@ -318,6 +319,8 @@ export function usePutLiveSheet(groupId: string) {
       setPress({ kind: "uncertain", intent, reason: HQ_UNFOLLOWED });
     }
   };
+  // The confirm holds its press until production's row shows the run: HQ's operation, any way.
+  const held = useHeldUntilShown(press.kind === "taken", standing.kind !== "none" || placed);
   const failure = standing.kind === "failed" ? standing.failure : undefined;
   // HQ's put_live phases before its release are production's own set-up.
   const releasing = (standing.kind === "going" && standing.releasing) || standing.kind === "review";
@@ -390,8 +393,11 @@ export function usePutLiveSheet(groupId: string) {
     project,
     standing,
     view,
-    /** The press here: idle, on its way, taken by HQ, its answer lost, or refused. */
-    pressed: press.kind,
+    /**
+     * The press here: idle, on its way, taken by HQ, its answer lost, or refused. Taken, it stays
+     * on its way until production's row shows the run (`useHeldUntilShown`).
+     */
+    pressed: held ? ("sending" as const) : press.kind,
     /** Each service the press creates; `undefined` while the setup files are read. */
     creates,
     zeropsName,

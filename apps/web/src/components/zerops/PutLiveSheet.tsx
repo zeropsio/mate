@@ -6,8 +6,8 @@
  * spinner, ticks — and under the rule what goes out. Stopped, the step that stopped says why and
  * the press reads *Put it live again* in its slot; live, the address stands where the press stood.
  *
- * *Already live elsewhere…* is a face of the same sheet (`PutLiveElsewhere`): two answers, and the
- * one field the answer takes.
+ * *Already live elsewhere…* is the second way of putting it live (`PutLiveWays`, `PutLiveElsewhere`):
+ * the same confirm with its two answers and the one field the answer takes.
  */
 import type {
   ProcessPress,
@@ -17,6 +17,7 @@ import type {
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useState, type ReactNode, type Ref } from "react";
 
+import { PUT_LIVE_WORDS } from "~/zerops/addPlace.logic";
 import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 import type { ElsewhereRepositories, usePutLiveSheet } from "./usePutLiveSheet";
@@ -32,6 +33,7 @@ import { Text } from "../ui/text";
 import { HqProblems } from "./review/HqProblems";
 import { ProcessAsk, ProcessLine, StepPress } from "./process/ProcessLine";
 import type { OutsideControl } from "./project/OutsideProduction";
+import { AddPlaceDialog } from "./place/AddPlaceDialog";
 import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
 import { WorkCardSheet } from "./review/WorkSheet";
 import type { ReviewReleaseRow } from "./review/ZeropsReviewSurface";
@@ -270,22 +272,74 @@ export function PutLiveShapeTiles({
   );
 }
 
+/** The two ways production comes about: Mate creates it on Zerops, or it already runs elsewhere. */
+export type PutLiveWay = "zerops" | "elsewhere";
+
+const WAY_WORDS: {
+  readonly [W in PutLiveWay]: { readonly title: string; readonly meta: string };
+} = {
+  zerops: { title: "Mate creates it on Zerops", meta: "a new project, each release from Mate" },
+  elsewhere: { title: "It already runs elsewhere", meta: "nothing is created, say where it runs" },
+};
+
+/**
+ * The first answer of *Put it live*, where both ways are open (Karel 12-20: already live elsewhere
+ * is another way to put it live, not an option of the first): two rows, one picked. Picking the
+ * other way swaps the dialog's body under it; its frame, title and width hold.
+ */
+export function PutLiveWays({
+  way,
+  onWay,
+  disabled,
+}: {
+  readonly way: PutLiveWay;
+  readonly onWay: (way: PutLiveWay) => void;
+  readonly disabled?: boolean | undefined;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Text render={<p />} variant="heading">
+        How does it go live?
+      </Text>
+      <RadioGroup
+        aria-label="How does it go live?"
+        disabled={disabled}
+        layout="list"
+        onValueChange={(value) => {
+          if (value === "zerops" || value === "elsewhere") onWay(value);
+        }}
+        value={way}
+      >
+        {(["zerops", "elsewhere"] as const).map((option) => (
+          <RadioRow
+            key={option}
+            line={WAY_WORDS[option].meta}
+            lineWraps
+            title={WAY_WORDS[option].title}
+            value={option}
+          />
+        ))}
+      </RadioGroup>
+    </div>
+  );
+}
+
 /** The two answers to *Already live elsewhere…*. */
 export type ElsewhereAnswer = "outside" | "git";
 
 /**
- * *Already live elsewhere…*, a face of the sheet: something else deploys production (no releases
- * from Mate), or Mate pushes to a branch of the person's repository on every release; one field,
- * which follows the answer — where it is, optional; or which repository, from the project's
- * connected repositories where it has any, its address typed where it has none. Back returns to the
- * sheet; Save says it, Continue goes on to the repository's token.
+ * *Put it live*, its second way picked (`PutLiveWays`): something else deploys production (no
+ * releases from Mate), or Mate pushes to a branch of the person's repository on every release; one
+ * field, which follows the answer — where it is, optional; or which repository, from the project's
+ * connected repositories where it has any, its address typed where it has none. The same dialog as
+ * the first way (`AddPlaceDialog`): picking that way again returns to it; Save says it, Continue
+ * goes on to the repository's token.
  */
 export function PutLiveElsewhere({
   project,
   outside,
   repositories,
   addressOf,
-  onProject,
   onBack,
   onClose,
   onContinue,
@@ -301,12 +355,14 @@ export function PutLiveElsewhere({
   readonly repositories: ElsewhereRepositories | undefined;
   /** What the address typed says: an address, none, or why it is none. */
   readonly addressOf: ReturnType<typeof usePutLiveSheet>["elsewhere"]["addressOf"];
-  readonly onProject: () => void;
+  /** Kept for the callers that open the project; the dialog names it in its title. */
+  readonly onProject?: (() => void) | undefined;
+  /** The first way picked again: back to Mate creating it on Zerops. */
   readonly onBack: () => void;
   readonly onClose: () => void;
   /** Goes on to the branch of the repository at `address`. */
   readonly onContinue: (address: string) => void;
-  /** Its title, which takes the focus where the sheet opens on this face. */
+  /** Its title, which takes the focus where the dialog opens on this way. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
 }) {
   const answers: ReadonlyArray<ElsewhereAnswer> = [
@@ -323,7 +379,12 @@ export function PutLiveElsewhere({
   const address = addressOf(typed);
   const saving = outside?.press.kind === "saving";
   const repositoryChosen = remotes.length > 0 ? repository : typed.trim() === "" ? null : typed;
+  const held =
+    answer === "outside"
+      ? outside?.save === undefined || address.kind !== "ok"
+      : repositoryChosen === null;
   const submit = () => {
+    if (held || saving) return;
     if (answer === "outside") {
       if (address.kind === "ok") outside?.save?.({ address: address.address }, onClose);
     } else if (repositoryChosen !== null) onContinue(repositoryChosen);
@@ -337,111 +398,119 @@ export function PutLiveElsewhere({
         submit();
       }}
     >
-      <WorkCardSheet
-        card={
-          <div className="grid min-w-0 gap-5">
-            <RadioGroup
-              aria-label={ALREADY_LIVE_ELSEWHERE}
-              layout="list"
-              onValueChange={(value) => {
-                if (value === "outside" || value === "git") setAnswer(value);
+      <AddPlaceDialog
+        ask={
+          <>
+            <PutLiveWays
+              disabled={saving}
+              onWay={(way) => {
+                if (way === "zerops") onBack();
               }}
-              value={answer}
-            >
-              {answers.map((option) => (
-                <RadioRow
-                  key={option}
-                  meta={ELSEWHERE_WORDS[option].meta}
-                  title={ELSEWHERE_WORDS[option].title}
-                  value={option}
-                />
-              ))}
-            </RadioGroup>
-            {answer === "outside" ? (
-              <Field
-                id={id}
-                label={
-                  <>
-                    Address
-                    <span className="font-normal text-muted-foreground">optional</span>
-                  </>
-                }
-                said={
-                  outside?.press.kind === "refused" ? (
-                    <Failure cause={outside.press.words} role="alert" size="line" />
-                  ) : address.kind === "invalid" ? (
-                    address.why
-                  ) : undefined
-                }
-              >
-                <Input
-                  aria-invalid={address.kind === "invalid" ? true : undefined}
-                  autoComplete="off"
-                  disabled={saving}
-                  id={id}
-                  inputMode="url"
-                  nativeInput
-                  onChange={(event) => setTyped(event.target.value)}
-                  placeholder="https://"
-                  spellCheck={false}
-                  value={typed}
-                />
-              </Field>
-            ) : (
-              <Field id={id} label="Repository">
-                {remotes.length > 0 ? (
-                  <Select
+              way="elsewhere"
+            />
+            <div className="grid min-w-0 gap-5">
+              {answers.length > 1 ? (
+                <div className="grid gap-2">
+                  <Text render={<p />} variant="heading">
+                    Who deploys it?
+                  </Text>
+                  <RadioGroup
+                    aria-label="Who deploys it?"
+                    layout="list"
                     onValueChange={(value) => {
-                      if (value !== null) setRepository(value);
+                      if (value === "outside" || value === "git") setAnswer(value);
                     }}
-                    value={repository}
+                    value={answer}
                   >
-                    <SelectTrigger id={id}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectPopup alignItemWithTrigger={false}>
-                      {remotes.map((remote) => (
-                        <SelectItem key={remote} value={remote}>
-                          {remote}
-                        </SelectItem>
-                      ))}
-                    </SelectPopup>
-                  </Select>
-                ) : (
+                    {answers.map((option) => (
+                      <RadioRow
+                        key={option}
+                        line={ELSEWHERE_WORDS[option].meta}
+                        lineWraps
+                        title={ELSEWHERE_WORDS[option].title}
+                        value={option}
+                      />
+                    ))}
+                  </RadioGroup>
+                </div>
+              ) : null}
+              {answer === "outside" ? (
+                <Field
+                  id={id}
+                  label={
+                    <>
+                      Address
+                      <span className="font-normal text-muted-foreground">optional</span>
+                    </>
+                  }
+                  said={
+                    outside?.press.kind === "refused" ? (
+                      <Failure cause={outside.press.words} role="alert" size="line" />
+                    ) : address.kind === "invalid" ? (
+                      address.why
+                    ) : undefined
+                  }
+                >
                   <Input
+                    aria-invalid={address.kind === "invalid" ? true : undefined}
                     autoComplete="off"
+                    disabled={saving}
                     id={id}
+                    inputMode="url"
                     nativeInput
                     onChange={(event) => setTyped(event.target.value)}
-                    placeholder="github.com/acme/app"
+                    placeholder="https://"
                     spellCheck={false}
                     value={typed}
                   />
-                )}
-              </Field>
-            )}
-            <div className="flex items-center justify-end gap-2">
-              <Button disabled={saving} onClick={onBack} size="sm" variant="ghost">
-                Back
-              </Button>
-              <Button
-                disabled={
-                  answer === "outside"
-                    ? saving || outside?.save === undefined || address.kind !== "ok"
-                    : repositoryChosen === null
-                }
-                size="sm"
-                type="submit"
-              >
-                {answer === "outside" ? (saving ? "Saving…" : "Save") : "Continue"}
-              </Button>
+                </Field>
+              ) : (
+                <Field id={id} label="Repository">
+                  {remotes.length > 0 ? (
+                    <Select
+                      onValueChange={(value) => {
+                        if (value !== null) setRepository(value);
+                      }}
+                      value={repository}
+                    >
+                      <SelectTrigger id={id}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectPopup alignItemWithTrigger={false}>
+                        {remotes.map((remote) => (
+                          <SelectItem key={remote} value={remote}>
+                            {remote}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                  ) : (
+                    <Input
+                      autoComplete="off"
+                      id={id}
+                      nativeInput
+                      onChange={(event) => setTyped(event.target.value)}
+                      placeholder="github.com/acme/app"
+                      spellCheck={false}
+                      value={typed}
+                    />
+                  )}
+                </Field>
+              )}
             </div>
-          </div>
+          </>
         }
         headingRef={headingRef}
-        onClose={onClose}
-        title={ALREADY_LIVE_ELSEWHERE}
-        trail={<ProjectTrail name={project} onOpen={onProject} />}
+        line={PUT_LIVE_WORDS.line}
+        onCancel={onClose}
+        onPress={submit}
+        press={{
+          label: answer === "outside" ? "Save" : "Continue",
+          working: answer === "outside" ? "Saving…" : "Continue",
+          sending: saving,
+          held,
+        }}
+        title={PUT_LIVE_WORDS.title(project)}
       />
     </form>
   );

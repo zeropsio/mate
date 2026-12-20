@@ -1,7 +1,7 @@
 /**
  * Adding a place, Stage or Production, as one act: its row in *Production and stage*, the dialog
  * its press opens (what the place is, what it creates, what it costs, who sees it, its options
- * folded), and the row while it is being created, which opens its steps. The steps themselves and
+ * folded; Put it live's two ways), and the row while it is being created, which opens its steps. The steps themselves and
  * the removal dialogs are the shipped ones: `design-put-live.html?sheet=running`,
  * `design-stages.html?state=remove-open`.
  */
@@ -12,6 +12,7 @@ import { Text } from "~/components/ui/text";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
 import { PutLiveConfirm, StageConfirm } from "~/components/zerops/place/PlaceConfirms";
+import { PutLiveElsewhere } from "~/components/zerops/PutLiveSheet";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
 import {
   StageAccessCard,
@@ -93,7 +94,13 @@ function StageDialog({ state }: { readonly state: State }) {
         />
       }
       facts={NEW_FACTS}
-      form={<StageDraftForm draft={NEW_DRAFT} onDraft={noop} problem={undefined} />}
+      form={<StageDraftForm draft={NEW_DRAFT} named={false} onDraft={noop} problem={undefined} />}
+      name={{
+        value: NEW_DRAFT.name,
+        onChange: noop,
+        problem:
+          state === "stage-name-taken" ? `This project already has ${NEW_DRAFT.name}.` : undefined,
+      }}
       limit={
         state === "stage-limit" ? (
           <CreditForecastLine forecast={{ projects: 2, limit: 2 }} organizationId="org-harness" />
@@ -111,7 +118,25 @@ function StageDialog({ state }: { readonly state: State }) {
   );
 }
 
+/** Put it live, its second way picked: something else deploys it, or Mate pushes to a repository. */
+/** An empty address is no address, which is fine; anything typed is taken as it is. */
+const addressOf = (typed: string) =>
+  ({ kind: "ok", address: typed.trim() === "" ? null : typed.trim() }) as const;
+const OUTSIDE = { editable: true, press: { kind: "idle" }, save: noop, reset: noop } as const;
+
 function LiveDialog({ state }: { readonly state: State }) {
+  if (state === "live-elsewhere")
+    return (
+      <PutLiveElsewhere
+        addressOf={addressOf}
+        onBack={noop}
+        onClose={noop}
+        onContinue={noop}
+        outside={OUTSIDE}
+        project="Almanac"
+        repositories={[]}
+      />
+    );
   const shape = state === "live-confirm" ? undefined : "small";
   const view =
     state === "live-failed"
@@ -128,7 +153,6 @@ function LiveDialog({ state }: { readonly state: State }) {
       onElsewhere={noop}
       onPress={noop}
       onShape={noop}
-      optionsOpen={state === "live-options"}
       project="Almanac"
       sending={state === "live-sending"}
       shape={shape}
@@ -142,13 +166,14 @@ function LiveDialog({ state }: { readonly state: State }) {
 const DIALOG: Partial<Record<State, "stage" | "live">> = {
   "stage-confirm": "stage",
   "stage-options": "stage",
+  "stage-name-taken": "stage",
   "stage-sending": "stage",
   "stage-refused": "stage",
   "stage-limit": "stage",
   "stage-failed": "stage",
   "live-confirm": "live",
   "live-picked": "live",
-  "live-options": "live",
+  "live-elsewhere": "live",
   "live-sending": "live",
   "live-failed": "live",
 };

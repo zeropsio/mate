@@ -1,8 +1,9 @@
 /**
  * The two confirms of adding a place, each `AddPlaceDialog` with its own facts: *Add a Stage*
- * (what it shows, who opens it, what it creates and costs; its name, source, rule, who can open it
- * and its own Mate under Options) and *Put it live* (who it is for, the one question with no
- * default; what goes out, what it creates and costs; *Already live elsewhere…* under Options).
+ * (its name, changed where it stands; what it shows, who opens it, what it creates and costs; its
+ * source, rule, who can open it and its own Mate under Options) and *Put it live* (first its two ways, Mate creating it on Zerops or
+ * already live elsewhere; then who it is for, the one question with no default; what goes out,
+ * what it creates and costs).
  * Drawn the same by the app's sheet host and by the design pages.
  */
 import type { ReactNode, Ref } from "react";
@@ -10,7 +11,6 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 
 import { ChevronDownIcon } from "lucide-react";
 
-import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 import {
   ADD_STAGE_WORDS,
   PLACE_STOPPED_WORDS,
@@ -24,12 +24,13 @@ import type { PutLiveService, PutLiveSheetView, PutLiveShapeChoice } from "~/zer
 import { InlineButton } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { Text } from "../../ui/text";
-import { PutLiveShapeTiles } from "../PutLiveSheet";
+import { PutLiveShapeTiles, PutLiveWays } from "../PutLiveSheet";
 import { HqProblems } from "../review/HqProblems";
 import { StageFormBare } from "../stage/StageForm";
 import { ReleaseChangeRows } from "../review/ZeropsReleaseReview";
 import type { ReviewReleaseRow } from "../review/ZeropsReviewSurface";
 import { AddPlaceDialog, type AddPlaceFact } from "./AddPlaceDialog";
+import { NameFact } from "./NameFact";
 
 type Problems = Parameters<typeof HqProblems>[0]["problems"];
 
@@ -49,6 +50,7 @@ function stoppedSaid(onDetails: (() => void) | undefined) {
 export function StageConfirm({
   project,
   model,
+  name,
   facts,
   sending,
   form,
@@ -66,9 +68,16 @@ export function StageConfirm({
   readonly project: string;
   /** The sheet as HQ's answers stand (`stageSheetNow`): its press, why it waits or was refused. */
   readonly model: StageSheetModel;
+  /** Its name, first among the facts and changed where it stands (`NameFact`). */
+  readonly name: {
+    readonly value: string;
+    readonly onChange: (value: string) => void;
+    readonly problem: string | undefined;
+    readonly disabled?: boolean | undefined;
+  };
   readonly facts: ReadonlyArray<AddPlaceFactWords>;
   readonly sending: boolean;
-  /** Under Options: its name, source and rule (`StageDraftForm`), who can open it, its own Mate. */
+  /** Under Options: its source and rule (`StageDraftForm`), who can open it, its own Mate. */
   readonly form: ReactNode;
   readonly access: ReactNode;
   readonly ownMate: ReactNode;
@@ -96,7 +105,21 @@ export function StageConfirm({
           : stoppedSaid(onDetails);
   return (
     <AddPlaceDialog
-      facts={facts}
+      facts={[
+        {
+          label: "Name",
+          value: (
+            <NameFact
+              disabled={sending || name.disabled}
+              label="Name"
+              onChange={name.onChange}
+              problem={name.problem}
+              value={name.value}
+            />
+          ),
+        },
+        ...facts,
+      ]}
       headingRef={headingRef}
       line={ADD_STAGE_WORDS.line}
       onCancel={onCancel}
@@ -164,7 +187,6 @@ export function PutLiveConfirm({
   creates,
   findings,
   sending,
-  optionsOpen,
   onElsewhere,
   onDetails,
   onPress,
@@ -182,7 +204,7 @@ export function PutLiveConfirm({
   readonly creates: ReadonlyArray<PutLiveService> | undefined;
   readonly findings?: Problems;
   readonly sending: boolean;
-  readonly optionsOpen?: boolean | undefined;
+  /** The second way picked: the same dialog, already live elsewhere (`PutLiveElsewhere`). */
   readonly onElsewhere: () => void;
   readonly onDetails?: (() => void) | undefined;
   readonly onPress: () => void;
@@ -228,18 +250,31 @@ export function PutLiveConfirm({
   return (
     <AddPlaceDialog
       ask={
-        asks ? (
-          <div className="grid gap-2">
-            <Text render={<p />} variant="heading">
-              Who is it for?
-            </Text>
-            <PutLiveShapeTiles
-              disabled={sending || !view.shapeOpen}
-              onShape={onShape}
-              shape={shape}
-              shapes={shapes}
-            />
-          </div>
+        view.elsewhere || asks ? (
+          <>
+            {view.elsewhere ? (
+              <PutLiveWays
+                disabled={sending}
+                onWay={(way) => {
+                  if (way === "elsewhere") onElsewhere();
+                }}
+                way="zerops"
+              />
+            ) : null}
+            {asks ? (
+              <div className="grid gap-2">
+                <Text render={<p />} variant="heading">
+                  Who is it for?
+                </Text>
+                <PutLiveShapeTiles
+                  disabled={sending || !view.shapeOpen}
+                  onShape={onShape}
+                  shape={shape}
+                  shapes={shapes}
+                />
+              </div>
+            ) : null}
+          </>
         ) : undefined
       }
       facts={facts}
@@ -247,14 +282,6 @@ export function PutLiveConfirm({
       line={PUT_LIVE_WORDS.line}
       onCancel={onCancel}
       onPress={onPress}
-      options={
-        view.elsewhere ? (
-          <InlineButton className="justify-self-start" onClick={onElsewhere}>
-            {ALREADY_LIVE_ELSEWHERE}…
-          </InlineButton>
-        ) : undefined
-      }
-      optionsOpen={optionsOpen}
       press={{
         label: press?.label ?? PUT_LIVE_WORDS.press,
         working:

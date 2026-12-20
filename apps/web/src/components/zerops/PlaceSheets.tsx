@@ -25,7 +25,12 @@ import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
 import { ReleaseSeatRead } from "./review/ReleaseSeat";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
-import { StageAccessCard, StageDraftForm, StageOwnMateField } from "./stage/StageForm";
+import {
+  StageAccessCard,
+  StageDraftForm,
+  StageOwnMateField,
+  stageProblemAt,
+} from "./stage/StageForm";
 import { PutLiveConfirm, StageConfirm } from "./place/PlaceConfirms";
 
 /** The sheet's faces: its steps, *Already live elsewhere…*, and the Git form at its token. */
@@ -51,7 +56,7 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
     void navigate({ to: "/group/$groupId/settings", params: { groupId } });
   };
   const end = endOperationIntent(standing, sheet.orgId ?? undefined, groupId);
-  // HQ took the press: the confirm closes, and production's row says Being created.
+  // HQ took the press and production's row says Being created: the confirm closes.
   useEffect(() => {
     if (sheet.pressed === "taken") close();
   }, [sheet.pressed, close]);
@@ -59,9 +64,11 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
   const stoppedMay = view.at === "failed" && view.press?.act === "put-live";
   // Before anything runs, or again after a stop: the confirm. A run's steps open from its row.
   const confirm = face.kind === "sheet" && (sending || view.at === "ready" || stoppedMay);
+  // Its two ways stand in one dialog: picking the other keeps its width.
+  const wide = confirm || face.kind === "elsewhere";
   return (
     <DialogPopup
-      className={confirm ? undefined : "max-w-md"}
+      className={wide ? undefined : "max-w-md"}
       data-zerops-surface={confirm ? "put-live-confirm" : "put-live-sheet"}
       // Its title, never a press: nothing lights a ring the person did not ask for.
       initialFocus={heading}
@@ -80,10 +87,9 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
         <PutLiveElsewhere
           addressOf={sheet.elsewhere.addressOf}
           headingRef={heading}
-          onBack={ask.elsewhere === true ? close : () => setFace({ kind: "sheet" })}
+          onBack={() => setFace({ kind: "sheet" })}
           onClose={close}
           onContinue={(address) => setFace({ kind: "git", address })}
-          onProject={onProject}
           outside={sheet.elsewhere.outside}
           project={project}
           repositories={sheet.elsewhere.repositories}
@@ -217,7 +223,12 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
     end,
     form,
     access,
+    onRow,
   } = useStageSheet(groupId, ask.details === true);
+  // HQ took the press and the Stage's row says Being created: the confirm closes.
+  useEffect(() => {
+    if (onRow) close();
+  }, [onRow, close]);
   const stopped = process.setup.state === "failed";
   const offered = sheet.press?.act === "add" || sheet.press?.act === "ask-to-fix";
   // Before anything runs, or again after a stop: the confirm. A run's steps open from its row.
@@ -233,10 +244,8 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
         proceed();
         return;
       case "add":
-        // HQ took it: the confirm closes, and the Stage's row says Being created.
-        void add().then((taken) => {
-          if (taken) close();
-        });
+        // Taken, it closes once the Stage's row says Being created (`onRow`, below).
+        void add();
         return;
       case undefined:
         return;
@@ -290,9 +299,16 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
               }
               facts={facts}
               findings={findings}
-              form={<StageDraftForm {...form} />}
+              form={<StageDraftForm {...form} named={false} />}
               headingRef={heading}
-              optionsOpen={form.problem !== undefined}
+              name={{
+                value: form.draft.name,
+                onChange: (value) => form.onDraft({ ...form.draft, name: value }),
+                problem:
+                  stageProblemAt(form.draft, form.problem) === "name" ? form.problem : undefined,
+                disabled: form.disabled,
+              }}
+              optionsOpen={stageProblemAt(form.draft, form.problem) === "branch"}
               limit={limit}
               model={sheet}
               onCancel={close}
