@@ -721,7 +721,10 @@ export function putLiveSheetOf(input: {
       if (input.placed) return view("live");
       return view(
         "ready",
-        input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: unoffered },
+        input.offered
+          ? putLive(PRODUCTION_SLOT_WORDS.putLive)
+          : // Put it live waits (nothing merged yet): its other way, already live elsewhere, is open.
+            { hold: unoffered, elsewhere: input.elsewhereOffered },
       );
   }
 }
