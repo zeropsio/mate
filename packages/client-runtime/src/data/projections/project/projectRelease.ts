@@ -6,7 +6,6 @@
  *
  * @module data/projections/project/projectRelease
  */
-import type { HqReleaseAsk } from "@t3tools/shared/hqRelease";
 import {
   hqAppReleasesScope,
   knownAppReleases,
@@ -17,7 +16,7 @@ import { sameValue } from "../equal.ts";
 import { placeCreations } from "../placeOperations.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 import {
-  firstReleaseAsks,
+  firstReleaseByOthers,
   firstReleaseEmpty,
   openGateHalves,
   releaseOfferWords,
@@ -35,8 +34,8 @@ export interface ProjectReleaseRead {
   readonly firstProduction: boolean;
   /** HQ's Put it live verdict lets the reader start it now (navigation's `putLive`). */
   readonly putLive: boolean;
-  /** That verdict refuses the reader on authority alone, so they may ask for the first release (`firstReleaseAsks`). */
-  readonly putLiveAsks: boolean;
+  /** That verdict refuses the reader on authority alone: the first release is someone else's (`firstReleaseByOthers`). */
+  readonly putLiveByOthers: boolean;
   /** Before Production, nothing is merged for the first release (HQ's `nothing_merged`). */
   readonly putLiveEmpty: boolean;
   /** How many changes the next release carries (HQ's `summary.changeCount`). */
@@ -67,8 +66,6 @@ export interface ProjectReleaseRead {
    * Zerops user ids); `[]`: nobody; `null`: HQ names nobody, as no limit holds.
    */
   readonly releasers: ReadonlyArray<string> | null;
-  /** A person's ask that the releasers release this candidate, the same to every reader. */
-  readonly asked: HqReleaseAsk | null;
   /**
    * The maker of the Put it live under way (HQ's `madeBy`), whose release it makes while it
    * makes production; `null` while none runs.
@@ -86,7 +83,7 @@ const UNREAD: ProjectReleaseRead = {
   refused: false,
   firstProduction: false,
   putLive: false,
-  putLiveAsks: false,
+  putLiveByOthers: false,
   putLiveEmpty: true,
   count: 0,
   inFlight: null,
@@ -96,7 +93,6 @@ const UNREAD: ProjectReleaseRead = {
   says: null,
   halves: null,
   releasers: null,
-  asked: null,
   putLiveBy: null,
   fromRoot: false,
   hidden: false,
@@ -136,7 +132,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     refused: !offer.gate.allow,
     firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",
     putLive: releases?.putLive?.allow === true,
-    putLiveAsks: firstReleaseAsks(releases?.putLive),
+    putLiveByOthers: firstReleaseByOthers(releases?.putLive),
     putLiveEmpty: firstReleaseEmpty(releases?.putLive, offer.summary.changeCount),
     count: offer.summary.changeCount,
     inFlight: offer.inFlight,
@@ -150,7 +146,6 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
       : (releaseOfferWords(offer) ?? null),
     halves: halves ?? null,
     releasers: offer.releasers ?? null,
-    asked: offer.asked ?? null,
     putLiveBy,
     fromRoot: offer.fromRoot === true,
     hidden,

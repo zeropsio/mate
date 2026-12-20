@@ -54,7 +54,7 @@ import {
   type ReleaseReplaces,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import type { ReleaseAsk, RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
+import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import {
   deployAnswerSaid,
   deployLogTarget,
@@ -451,8 +451,8 @@ export interface ReleaseSheetProject {
   readonly board: number | null;
   readonly onProject: () => void;
   readonly onBoard: () => void;
-  /** The project's ask to release, for a release or the first one the reader may only ask for. */
-  readonly ask: ReleaseAsking;
+  /** Where an Owner or Admin chooses who releases: the project's Access, at Who merges and releases. */
+  readonly onAccess: () => void;
 }
 
 export function useReleaseSheetProject(groupId: string, onClose: () => void): ReleaseSheetProject {
@@ -461,7 +461,14 @@ export function useReleaseSheetProject(groupId: string, onClose: () => void): Re
   return {
     name: useProjectName(groupId),
     board: boardCount(tasks.state === "known" ? tasks.held : null),
-    ask: useReleaseAsking(groupId),
+    onAccess: () => {
+      onClose();
+      void navigate({
+        to: "/group/$groupId/settings",
+        params: { groupId },
+        search: { tab: "access" },
+      });
+    },
     onProject: () => {
       onClose();
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
@@ -486,34 +493,6 @@ export type ReleaseSheetDataProps = {
 export type RollbackSheetDataProps = ReleaseSheetDataProps & {
   readonly tag: string;
 };
-
-/** The ask to release's press: whether it is on its way, HQ's refusal, and the press. */
-export type ReleaseAsking = {
-  readonly asking: boolean;
-  readonly refused: string | undefined;
-  readonly onAsk: () => void;
-};
-
-export type ReleaseAskView = ReleaseAsking & {
-  readonly ask: ReleaseAsk;
-  readonly askedBy: "you" | string | null;
-};
-
-/** The ask to release of an application (`POST /api/apps/:appId/release/ask`), as one press. */
-function useReleaseAsking(groupId: string): ReleaseAsking {
-  const verbs = useFlowVerbs();
-  const [refused, setRefused] = useState<string>();
-  return {
-    asking: verbs.pending.has(flowVerbKey({ kind: "ask-release", groupId })),
-    refused,
-    onAsk: () => {
-      setRefused(undefined);
-      void verbs.askRelease(groupId).then((answer) => {
-        if (!answer.ok) setRefused(answer.reason);
-      });
-    },
-  };
-}
 
 /** The ask to roll back where HQ does not let the reader roll back (`rollbackAskOf`). */
 export type RollbackAskView = {
@@ -592,13 +571,7 @@ export function useReleaseSheetData({
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
   const { offered, halves } = useProjectRelease(flow.groupId);
-  const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
-  const { ask } = flow.release;
-  const askView: ReleaseAskView = {
-    ...useReleaseAsking(flow.groupId),
-    ask,
-    askedBy: ask.kind !== "asked" ? null : ask.by === viewer ? "you" : (nameOf(ask.by) ?? null),
-  };
+  const { viewer, personOf, readerAt } = useReleaseSheetReader();
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
@@ -1128,7 +1101,7 @@ export function useReleaseSheetData({
       renewKey.reset();
     },
     environmentName: production?.environment,
-    ask: askView,
+    others: flow.release.others,
     listed: listedServices,
     keyRenewal: renewKey,
     git:

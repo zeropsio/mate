@@ -60,9 +60,7 @@ export const nothingGate = (runs: string | null): MergedGateState => ({ g: "noth
  */
 export const noProductionGate = (
   count: number,
-  first: FirstReleaser = count > 0
-    ? { kind: "yours", asked: null }
-    : { kind: "waits", empty: true },
+  first: FirstReleaser = count > 0 ? { kind: "yours" } : { kind: "waits", empty: true },
 ): MergedGateState => ({ g: "noProduction", count, first });
 
 /** The reader may release `next`, carrying `count` changes. */
@@ -72,7 +70,6 @@ export const readyGate = (count: number, next: string): MergedGateState => ({
   count,
   runs: "v0.4.1",
   halves: null,
-  asked: null,
 });
 
 /** `version` on its way to Production, which runs `runs`. */
@@ -100,9 +97,9 @@ export const failedGate = (version: string): MergedGateState => ({
   count: 3,
 });
 
-/** Three changes wait for Ana's release; the reader may ask her. */
-export const askGate: MergedGateState = {
-  g: "ask",
+/** Three changes wait for Ana's release; the reader can't release. */
+export const teamGate: MergedGateState = {
+  g: "noRelease",
   count: 3,
   runs: "v0.4.1",
   says: null,

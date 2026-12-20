@@ -25,7 +25,6 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
  * The views take every read handed in, so the harness shows each state.
  */
 import {
-  RELEASE_ASK_PRESS,
   ROLLBACK_ASK_PRESS,
   gitWhereLine,
   type GroupFlowAddress,
@@ -82,6 +81,7 @@ import {
   ReleaseCardFrame,
   ReleaseCardLineText,
   ReleaseCardRows,
+  ReleasersWhere,
   ReleaseSlide,
   ReleaseVersionMenu,
   useReleaseLook,
@@ -133,6 +133,7 @@ import {
 } from "./ZeropsReviewSurface";
 import { NOBODY_RELEASES, problemSaid } from "@t3tools/client-runtime/zerops/hq";
 import { PressWithSentence } from "../PressWithSentence";
+import type { ReleaseOthers } from "@t3tools/client-runtime/zerops/appOffers";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import {
@@ -153,8 +154,6 @@ import {
   useReleaseSheetRead,
   useRollbackSheetData,
   type OutsideCommits,
-  type ReleaseAskView,
-  type ReleaseAsking,
   type ReleaseSheetDataProps,
   type ReleaseSheetGit,
   type ReleaseSheetPlanWait,
@@ -164,12 +163,7 @@ import {
   type RollbackSheetDataProps,
 } from "~/zerops/useReleaseSheet";
 
-export type {
-  ReleaseAskView,
-  ReleaseSheetProject,
-  RollbackAskView,
-  RollbackList,
-} from "~/zerops/useReleaseSheet";
+export type { ReleaseSheetProject, RollbackAskView, RollbackList } from "~/zerops/useReleaseSheet";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
 
@@ -421,8 +415,8 @@ export interface ReleaseReviewViewProps {
   readonly expected?: number | undefined;
   /** Production as HQ names it: where HQ's words lead with that name, the sheet says Production. */
   readonly environmentName?: string | undefined;
-  /** The ask to release, where HQ does not let the reader release (`releaseAskOf`). */
-  readonly ask?: ReleaseAskView | undefined;
+  /** Whose a release HQ does not let the reader make is (`releaseOthersOf`): where to go about it. */
+  readonly others?: ReleaseOthers | undefined;
   /** The services the release lists, known before HQ's plan: the steps it names while it is read. */
   readonly listed?: ReadonlyArray<string> | undefined;
   /**
@@ -871,60 +865,22 @@ function SheetLine({
   );
 }
 
-const askedWords = (by: "you" | string | null): string =>
-  by === "you" ? "You asked to release this." : `${by ?? "Someone"} asked to release this.`;
-
 /**
- * Under an offered release's steps, the ask to release: its press for a developer HQ does not
- * let release, that nobody can release it where nobody may, or who asked already.
+ * Under an offered release a reader HQ does not let release: that nobody can now, where nobody
+ * may, and where who releases is chosen. Who can is the line's own; nobody is asked from here.
  */
-function ReleaseAskFoot({ view }: { readonly view: ReleaseAskView | undefined }) {
-  if (view === undefined) return null;
-  const { ask } = view;
-  switch (ask.kind) {
-    case "none":
-      return null;
-    case "asked":
-      return <SheetLine words={askedWords(view.askedBy)} />;
-    case "nobody":
-      return <SheetLine words={NOBODY_RELEASES} />;
-    case "ask":
-      return <ReleaseAskPress asking={view} />;
-  }
-}
-
-/**
- * The ask to release, its press with what it does said beside it, not behind a hover (who sees
- * the ask, and where), and HQ's refusal under it: the one ask, of a release and of the first one.
- */
-export function ReleaseAskPress({
-  asking,
-  to,
+function ReleaseOthersFoot({
+  others,
+  onAccess,
 }: {
-  readonly asking: ReleaseAsking;
-  /** The one person HQ names who can release, when it names one: the ask is to them. */
-  readonly to?: string | undefined;
+  readonly others: ReleaseOthers | undefined;
+  readonly onAccess: () => void;
 }) {
+  if (others === undefined || others.kind === "none") return null;
   return (
     <>
-      <div className="grid justify-items-start gap-1.5" data-release-ask="">
-        <PressWithSentence
-          disabled={asking.asking}
-          label={
-            asking.asking
-              ? RELEASE_ASK_PRESS.running
-              : to === undefined
-                ? RELEASE_ASK_PRESS.label
-                : RELEASE_ASK_PRESS.labelTo(to)
-          }
-          onClick={asking.onAsk}
-          size="sm"
-        />
-        <Text render={<p />} variant="remark">
-          {to === undefined ? RELEASE_ASK_PRESS.sentence : RELEASE_ASK_PRESS.sentenceTo(to)}
-        </Text>
-      </div>
-      {asking.refused === undefined ? null : <SheetLine tone="failed" words={asking.refused} />}
+      {others.kind === "nobody" ? <SheetLine words={NOBODY_RELEASES} /> : null}
+      <ReleasersWhere onAccess={onAccess} />
     </>
   );
 }
@@ -1297,8 +1253,8 @@ function ReleaseSheet(props: {
           {changesShown ? props.children : null}
           {slides ? props.needs : null}
           {/* Releasing, its steps and the app bar say so: no dead press repeats it under them. A
-              reader HQ does not let release gets no slide either: the line names who can, and Ask
-              to release under it is their one press. */}
+              reader HQ does not let release gets no slide either: the line names who can, and
+              under it where who releases is chosen. */}
           {slides && props.releaser === undefined ? (
             <ReleaseSlide
               beside={props.beside}
@@ -1649,7 +1605,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         {effects.map(({ key, words }) => (
           <SheetLine key={key} words={words} />
         ))}
-        {offered ? <ReleaseAskFoot view={props.ask} /> : null}
+        {offered ? (
+          <ReleaseOthersFoot onAccess={props.project.onAccess} others={props.others} />
+        ) : null}
         {/* A step that failed says why itself: said here only where none did. */}
         {stopped === undefined || stoppedAt !== undefined ? null : (
           <SheetLine tone="failed" words={stopped} />
@@ -1962,7 +1920,9 @@ function GitReleaseView(
           {ready || releaser !== undefined || refused !== undefined || found ? null : (
             <SheetLine words={model.verdict.why} />
           )}
-          {offered ? <ReleaseAskFoot view={props.ask} /> : null}
+          {offered ? (
+            <ReleaseOthersFoot onAccess={props.project.onAccess} others={props.others} />
+          ) : null}
           {offered ? null : (
             <GitDeliveryStatus
               environment={{ tier: "production", target: props.git.attachment.target }}

@@ -9,14 +9,12 @@ import type { Projection } from "../../store.ts";
 import { appWork } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
-import { offersOfProject } from "./projectOffers.ts";
 import { releaseOfProject } from "./projectRelease.ts";
 
 /**
- * `project.release`, `work.release`, `project.offers`, `zeropsPeople` · HQ's release offer for
- * the reader, the application's Work answer, whether the reader develops in it (its `merge_change`
- * offer, refused at most by the limit on who merges) and who people are · the Merged gate's one
- * state, drawn by `mergedGateView`. Holds the application's Work while drawn.
+ * `project.release`, `work.release`, `zeropsPeople` · HQ's release offer for the reader, the
+ * application's Work answer and who people are · the Merged gate's one state, drawn by
+ * `mergedGateView`. Holds the application's Work while drawn.
  */
 export const gateOfMerged: Projection<
   { readonly orgId: string; readonly appId: string },
@@ -25,12 +23,10 @@ export const gateOfMerged: Projection<
   name: "mergedGate",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, key) => {
-    const merge = read.derived(offersOfProject, key).app?.["merge_change"];
     const people = zeropsPeople(read, key.orgId);
     return mergedGateOf(read.derived(releaseOfProject, key), read.derived(appWork, key).answer, {
       id: zeropsViewerId(read, key.orgId),
       nameOf: (userId) => people.get(userId)?.called,
-      develops: merge !== undefined && (merge.allow || merge.reason === "not_app_merger"),
     });
   },
   equals: sameValue,

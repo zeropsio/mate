@@ -8,7 +8,7 @@ import type {
 import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import {
   FIXTURE_NOW,
-  askGate,
+  teamGate,
   failedGate,
   gateRelease,
   noProductionGate,
@@ -61,7 +61,7 @@ const gateCard =
     return (
       <ReleaseCardFor
         clock="24-hour"
-        first={{ rows: offer, onOpenChange: nothing, onRelease: nothing, ask: NOT_ASKING }}
+        first={{ rows: offer, onOpenChange: nothing, onRelease: nothing, onAccess: nothing }}
         gate={gate}
         nowMs={FIXTURE_NOW}
         onAll={onAll}
@@ -90,25 +90,31 @@ const rollingBackRelease = (to: string): MateBarRelease =>
 const rolledBackRelease = (to: string, version: string): MateBarRelease =>
   gateRelease(releasedGate(version), { [version]: to });
 const failedRelease = (version: string): MateBarRelease => gateRelease(failedGate(version));
-const ASK_GATE = askGate;
-/** Two changes merged before Production; the first release is Ana's, and the reader may ask her. */
+const TEAM_GATE = teamGate;
+/** Two changes merged before Production; the first release is Ana's. */
 const FIRST_FOR_ANA = NO_PRODUCTION_GATE(2, {
-  kind: "ask",
+  kind: "theirs",
   releasers: [{ id: "ana", name: "Ana", you: false }],
 });
-/** Fifteen changes wait for Ana's release; the reader may ask her. */
-const ASK_TWELVE: MergedGateState = {
-  g: "ask",
+/** Five people the limit lets release, past what the line names. */
+const FIVE_RELEASERS = ["Ana", "Bo", "Cyril", "Dana", "Emil"].map((name) => ({
+  id: name.toLowerCase(),
+  name,
+  you: false,
+}));
+/** Fifteen changes wait for a release five people can make; the reader can't. */
+const MANY_TEAM: MergedGateState = {
+  g: "noRelease",
   count: 15,
   runs: "v0.4.1",
   says: null,
-  releasers: [{ id: "ana", name: "Ana", you: false }],
+  releasers: FIVE_RELEASERS,
 };
+/** Two changes merged before Production; the first release is any of five people's. */
+const FIRST_FOR_FIVE = NO_PRODUCTION_GATE(2, { kind: "theirs", releasers: FIVE_RELEASERS });
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
-/** The ask to release at rest: nothing on its way, nothing refused. */
-const NOT_ASKING = { asking: false, refused: undefined, onAsk: nothing } as const;
 
 const LARK: BarFace = { name: "Lark", tint: "violet", state: "idle" };
 const SHOP = { name: "Plant shop" } as const satisfies AppBarViewProps["project"];
@@ -842,8 +848,8 @@ const PLANT_GATES: Readonly<Record<PlantRelease, ReadonlyArray<MergedGateState["
   stageFailed: ["ready", "unknown"],
   many: ["ready", "unknown"],
   halves: ["ready", "unknown"],
-  notYours: ["ask", "noRelease", "asked", "noReleaser"],
-  manyTeam: ["ask", "noRelease", "asked", "noReleaser"],
+  notYours: ["noRelease", "noReleaser"],
+  manyTeam: ["noRelease", "noReleaser"],
   releasing: ["releasing"],
   failed: ["failed"],
   released: ["released"],
@@ -1032,8 +1038,8 @@ const WIDE_FIXTURES = {
   "release-not-yours": signedIn(
     stage(
       WIDE,
-      { ...BAR, release: gateRelease(ASK_GATE) },
-      { open: "release", releaseCard: card("notYours", ASK_GATE) },
+      { ...BAR, release: gateRelease(TEAM_GATE) },
+      { open: "release", releaseCard: card("notYours", TEAM_GATE) },
     ),
   ),
   "release-value": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("value") })),
@@ -1052,8 +1058,8 @@ const WIDE_FIXTURES = {
   "release-many-team": signedIn(
     stage(
       WIDE,
-      { ...BAR, release: gateRelease(ASK_TWELVE) },
-      { open: "release", releaseCard: card("manyTeam", ASK_TWELVE) },
+      { ...BAR, release: gateRelease(MANY_TEAM) },
+      { open: "release", releaseCard: card("manyTeam", MANY_TEAM) },
     ),
   ),
   "release-halves": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("halves") })),
@@ -1102,14 +1108,19 @@ const WIDE_FIXTURES = {
   "release-team": signedIn(
     stage(
       WIDE,
-      { ...BAR, release: gateRelease(ASK_GATE) },
-      { open: "release", releaseCard: card("notYours", ASK_GATE) },
+      { ...BAR, release: gateRelease(TEAM_GATE) },
+      { open: "release", releaseCard: card("notYours", TEAM_GATE) },
     ),
   ),
   "release-first-team": stage(
     WIDE,
     { ...BAR, version: null, release: gateRelease(FIRST_FOR_ANA) },
     { open: "release", releaseCard: saidCard(FIRST_FOR_ANA) },
+  ),
+  "release-first-many": stage(
+    WIDE,
+    { ...BAR, version: null, release: gateRelease(FIRST_FOR_FIVE) },
+    { open: "release", releaseCard: saidCard(FIRST_FOR_FIVE) },
   ),
   "release-offered-bar": stage(WIDE, BAR),
   "release-offered-bar-390": stage(onPhone(390), BAR),
@@ -1141,5 +1152,6 @@ export const appBarFixtures = {
   "p98-failed-390": at390(WIDE_FIXTURES["p98-failed"]),
   "release-many-390": at390(WIDE_FIXTURES["release-many"]),
   "release-many-team-390": at390(WIDE_FIXTURES["release-many-team"]),
+  "release-first-many-390": at390(WIDE_FIXTURES["release-first-many"]),
   "release-not-yours-390": at390(WIDE_FIXTURES["release-not-yours"]),
 };

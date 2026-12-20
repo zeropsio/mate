@@ -8,9 +8,9 @@
 import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { ArrowRightIcon, CheckIcon, SettingsIcon } from "lucide-react";
-import { createContext, use, type ReactNode } from "react";
+import { createContext, use, useState, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Separator } from "~/components/ui/separator";
@@ -53,6 +53,12 @@ function share(
 export const RELEASE_CARD_WORDS = {
   settings: "Release settings",
   version: "Version number",
+  /** The line named a few who can release and counted the rest: the whole list, one press away. */
+  everyone: (count: number) => `See all ${count}`,
+  fewer: "Show fewer",
+  /** Where who releases is chosen, for a reader who can't release. */
+  where: "An Owner or Admin chooses who releases, in",
+  access: "Access",
   title: {
     // The same for every reader: the line under it says whether the release is theirs to make.
     offered: "Ready to release",
@@ -155,10 +161,47 @@ export function ReleaseCardFrame({
  * "You can release" and "You can't release" read first and alike in every state.
  */
 export function ReleaseCardLineText({ line }: { readonly line: ReleaseCardLine }) {
+  const [all, setAll] = useState(false);
+  const everyone = line.everyone;
   return (
-    <Text render={<p />} variant="description">
-      <span className="font-medium text-foreground">{line.who}</span>
-      {line.then === null ? null : ` · ${line.then}`}
+    <>
+      <Text render={<p />} variant="description">
+        <span className="font-medium text-foreground">{line.who}</span>
+        {line.then === null ? null : ` · ${line.then}`}
+        {everyone === undefined ? null : (
+          <>
+            {" · "}
+            <InlineButton
+              aria-expanded={all}
+              data-release-everyone=""
+              onClick={() => setAll((open) => !open)}
+            >
+              {all ? RELEASE_CARD_WORDS.fewer : RELEASE_CARD_WORDS.everyone(everyone.length)}
+            </InlineButton>
+          </>
+        )}
+      </Text>
+      {everyone === undefined || !all ? null : (
+        // Everyone who can release, one per line: the line named a few and counted the rest.
+        <ul className="mt-1.5 grid gap-0.5 text-muted-foreground" data-release-everyone-list="">
+          {everyone.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/**
+ * Where who releases is chosen, for a reader who can't release: an Owner or Admin chooses it in
+ * the project's Access (Who merges and releases). Nobody is asked from the card.
+ */
+export function ReleasersWhere({ onAccess }: { readonly onAccess: () => void }) {
+  return (
+    <Text data-release-where="" render={<p />} variant="remark">
+      {RELEASE_CARD_WORDS.where}{" "}
+      <InlineButton onClick={onAccess}>{RELEASE_CARD_WORDS.access}</InlineButton>
     </Text>
   );
 }

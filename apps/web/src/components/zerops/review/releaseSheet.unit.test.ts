@@ -44,7 +44,7 @@ it("RV23: A rollback sheet puts the target commits under Where so its head and s
       board: 0,
       onProject: () => {},
       onBoard: () => {},
-      ask: { asking: false, refused: undefined, onAsk: () => {} },
+      onAccess: () => {},
     },
     untold: [],
     permission: { allowed: true },

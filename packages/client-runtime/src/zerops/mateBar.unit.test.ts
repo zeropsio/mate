@@ -708,7 +708,7 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
       "rest",
       { kind: "card" },
     ],
-    [at("ask"), {}, "rest", { kind: "card" }],
+    [at("noRelease"), {}, "rest", { kind: "card" }],
     [at("ready"), {}, "offered", { kind: "card" }],
     [releasing, {}, "releasing", { kind: "card" }],
     [releasing, rolledBack, "rollingBack", { kind: "rollback", tag: "v0.4.1" }],
@@ -761,18 +761,17 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
   };
   expect({
     start: pick({ g: "noProduction", count: 0, first: { kind: "waits", empty: true } }),
-    firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours", asked: null } }),
-    firstTeam: pick({ g: "noProduction", count: 2, first: { kind: "ask", releasers: null } }),
-    ready: pick({ g: "ready", next: "v0.4.2", count: 3, runs: null, halves: null, asked: null }),
+    firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours" } }),
+    firstTeam: pick({ g: "noProduction", count: 2, first: { kind: "theirs", releasers: null } }),
+    ready: pick({ g: "ready", next: "v0.4.2", count: 3, runs: null, halves: null }),
     unknown: pick({
       g: "unknown",
       next: "v0.4.2",
       count: 3,
       runs: null,
       halves: null,
-      asked: null,
     }),
-    ask: pick({ g: "ask", count: 3, runs: null, says: null, releasers: null }),
+    ask: pick({ g: "noRelease", count: 3, runs: null, says: null, releasers: null }),
     fresh: pick({ g: "released", version: "v0.1.0", count: 0, at: null }),
     nothing: pick({ g: "nothing", runs: "v0.4.1" }),
   }).toEqual({

@@ -34,6 +34,12 @@ export default {
     { id: "release-offered-390", label: "At 390, Release open: what goes out" },
     { id: "release-no-production-390", label: "At 390, ready for the first release" },
     { id: "release-first-team-390", label: "At 390, the first release waits for Ana" },
+    {
+      id: "release-first-many",
+      label:
+        "Release: no Production yet, the first release any of five people's, all one press away",
+    },
+    { id: "release-first-many-390", label: "At 390, the first release any of five people's" },
     { id: "release-team-390", label: "At 390, three changes wait for Ana's release" },
     { id: "release-fresh-390", label: "At 390, released, nothing new" },
     { id: "release-nothing-390", label: "At 390, nothing new, the card open" },
@@ -50,7 +56,10 @@ export default {
       label: "Release: 15 changes wait for Ana's release, some yours, All undimmed",
     },
     { id: "release-many-390", label: "At 390, 15 changes to release" },
-    { id: "release-many-team-390", label: "At 390, 15 changes wait for Ana's release" },
+    {
+      id: "release-many-team-390",
+      label: "At 390, 15 changes wait for a release five people can make",
+    },
     { id: "release-not-yours-390", label: "At 390, the reader may not release" },
     { id: "release-halves", label: "Release: a change merged in web alone, in HQ's words" },
     { id: "p136-board-here", label: "On the Board: the project raised" },

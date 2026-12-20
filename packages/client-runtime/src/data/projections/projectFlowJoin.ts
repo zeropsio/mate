@@ -57,10 +57,10 @@ import type {
 import type { Release, HqReleaseTarget } from "@t3tools/shared/hqRelease";
 import type { GitReleaseReviewFacts } from "../../zerops/release.ts";
 import {
-  releaseAskOf,
+  releaseOthersOf,
   releaseOfferWords,
   rollbackAskOf,
-  type ReleaseAsk,
+  type ReleaseOthers,
   type RollbackAsk,
 } from "../../zerops/appOffers.ts";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
@@ -90,8 +90,8 @@ export interface ZeropsReleaseOffer {
    * has not said. HQ asks it again at the press.
    */
   readonly permission: ReleaseGate | undefined;
-  /** What the reader may do about a release HQ does not let them make (`releaseAskOf`). */
-  readonly ask: ReleaseAsk;
+  /** Whose a release HQ does not let the reader make is (`releaseOthersOf`). */
+  readonly others: ReleaseOthers;
   /**
    * A roll back to an earlier release: HQ's rule for this person rolling back (`releaserOf`), its
    * refusal in a roll back's words, and what they may ask when it refuses them (`rollbackAskOf`).
@@ -675,7 +675,7 @@ function projectFlow(
             summaryRead: navigation?.summaryRead,
             comparisonFailure: live.moved?.state === "failed" ? live.moved : undefined,
             permission,
-            ask: releaseAskOf(navigation),
+            others: releaseOthersOf(navigation),
             rollback: { permission: offered.rollbackPermission, ask: rollbackAskOf(navigation) },
             groupHead: gitTarget ? (navigation?.head ?? undefined) : read?.groupHead,
             ...(gitTarget
@@ -702,7 +702,7 @@ function projectFlow(
             ...offer,
             gate: { allowed: false, reason: productionWithheld },
             permission,
-            ask: releaseAskOf(undefined),
+            others: releaseOthersOf(undefined),
             rollback: { permission: offered.rollbackPermission, ask: rollbackAskOf(undefined) },
             groupHead: undefined,
             comparison: [],

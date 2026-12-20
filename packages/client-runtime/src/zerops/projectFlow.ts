@@ -779,7 +779,7 @@ export function releaseContentsSummary(
 
 /** A verb the person runs on the flow, as the surfaces key its progress. */
 export type FlowVerb =
-  | { readonly kind: "release" | "ask-release"; readonly groupId: string }
+  | { readonly kind: "release"; readonly groupId: string }
   | {
       readonly kind: "roll-back" | "ask-rollback";
       readonly groupId: string;
@@ -804,7 +804,6 @@ export type FlowVerb =
 export function flowVerbKey(verb: FlowVerb): string {
   switch (verb.kind) {
     case "release":
-    case "ask-release":
       return `${verb.kind} ${verb.groupId}`;
     case "roll-back":
     case "ask-rollback":
@@ -814,18 +813,6 @@ export function flowVerbKey(verb: FlowVerb): string {
       return `${verb.kind} ${verb.groupId}/${verb.projectId}/${verb.service}`;
   }
 }
-
-/** The ask to release (`releaseAskOf`): what its press says and what it starts. */
-export const RELEASE_ASK_PRESS = {
-  label: "Ask to release",
-  running: "Asking…",
-  sentence:
-    "Whoever can release sees your ask when they open Release. You'll see the release start here.",
-  /** The one person HQ names who can release: the ask is theirs by name. */
-  labelTo: (name: string): string => `Ask ${name} to release`,
-  sentenceTo: (name: string): string =>
-    `${name} sees your ask when they open Release. You'll see the release start here.`,
-} as const;
 
 /** The ask to roll back (`rollbackAskOf`): what its press says, and that the ask stands. */
 export const ROLLBACK_ASK_PRESS = {
@@ -837,7 +824,7 @@ export const ROLLBACK_ASK_PRESS = {
 
 /** The wording of a release or environment press. */
 export function flowVerbLabel(
-  kind: Exclude<FlowVerb["kind"], "ask-release" | "ask-rollback">,
+  kind: Exclude<FlowVerb["kind"], "ask-rollback">,
   running: boolean,
 ): string {
   switch (kind) {

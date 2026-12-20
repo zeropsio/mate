@@ -72,7 +72,7 @@ export default {
     },
     {
       id: "release-blocked-permission",
-      label: "Release · not this person's to press: they may ask those who may",
+      label: "Release · not this person's to press: who can, and where who releases is chosen",
     },
     {
       id: "release-limited-zerops",
@@ -80,16 +80,9 @@ export default {
         "Release · held where the project limits who merges and releases: who releases, by name",
     },
     {
-      id: "release-ask-asked",
-      label: "Release · not this person's to press, and a colleague asked to release it",
-    },
-    {
-      id: "release-ask-nobody",
-      label: "Release · the project's limit names nobody who may release now: nobody to ask",
-    },
-    {
-      id: "release-ask-refused",
-      label: "Release · HQ refused the ask: nobody can release this now",
+      id: "release-nobody",
+      label:
+        "Release · the project's limit names nobody who may release now, and where to change it",
     },
     { id: "release-nothing", label: "Release · nothing merged to release" },
     {

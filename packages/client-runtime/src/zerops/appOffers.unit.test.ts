@@ -1,9 +1,9 @@
 import { expect, it } from "vite-plus/test";
 
 import {
-  firstReleaseAsks,
+  firstReleaseByOthers,
   firstReleaseEmpty,
-  releaseAskOf,
+  releaseOthersOf,
   releaseOfferWords,
   releaserOf,
 } from "./appOffers.ts";
@@ -35,30 +35,25 @@ it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for th
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appOffers.ts | return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "ask" }; → return { kind: "ask" };
-it("ZV590: A developer the release permission refuses (not_releaser, not_app_merger) is offered an ask to release while no ask stands; where the merge limit names nobody who may release now there is nobody to ask, and once an ask stands nobody is offered another; breaks: a developer who may not release has no way to ask, or one under a limit that names nobody asks into a refusal", () => {
+// witness: packages/client-runtime/src/zerops/appOffers.ts |   return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "theirs" }; →   return { kind: "theirs" };
+it("ZV590: A release the release permission refuses a developer (not_releaser, not_app_merger) is someone else's; where the merge limit names nobody who may release now it is nobody's; breaks: a developer who may not release is not told it is others', or one under a limit that names nobody is told someone can", () => {
   const refused = (reason: string) => ({ allow: false, reason }) as const;
-  expect(releaseAskOf({ gate: refused("not_releaser") })).toEqual({ kind: "ask" });
-  expect(releaseAskOf({ gate: refused("not_app_merger"), releasers: ["u1"] })).toEqual({
-    kind: "ask",
+  expect(releaseOthersOf({ gate: refused("not_releaser") })).toEqual({ kind: "theirs" });
+  expect(releaseOthersOf({ gate: refused("not_app_merger"), releasers: ["u1"] })).toEqual({
+    kind: "theirs",
   });
-  expect(releaseAskOf({ gate: refused("not_app_merger"), releasers: [] })).toEqual({
+  expect(releaseOthersOf({ gate: refused("not_app_merger"), releasers: [] })).toEqual({
     kind: "nobody",
   });
-  const asked = { by: "u2", at: "2026-12-09T18:00:00.000Z" };
-  expect(releaseAskOf({ gate: refused("not_releaser"), asked })).toEqual({
-    kind: "asked",
-    ...asked,
-  });
-  expect(releaseAskOf({ gate: { allow: true } })).toEqual({ kind: "none" });
-  expect(releaseAskOf({ gate: refused("Nothing is merged to release.") })).toEqual({
+  expect(releaseOthersOf({ gate: { allow: true } })).toEqual({ kind: "none" });
+  expect(releaseOthersOf({ gate: refused("Nothing is merged to release.") })).toEqual({
     kind: "none",
   });
-  expect(releaseAskOf(null)).toEqual({ kind: "none" });
+  expect(releaseOthersOf(null)).toEqual({ kind: "none" });
 });
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | const code = codeOf(decision); → const code = decision.reason;
-it("ZV-GATE-CODE: A release HQ refuses reads in the web's words from the code HQ sends beside its sentence: the Board's gate says why, a reader under the application's merge limit is told who releases by name, a developer HQ refuses may ask, and a code the web does not word keeps HQ's sentence; breaks: a closed release reads HQ's sentence where the web has its own words, and a developer is never offered the ask", () => {
+it("ZV-GATE-CODE: A release HQ refuses reads in the web's words from the code HQ sends beside its sentence: the Board's gate says why, a reader under the application's merge limit is told who releases by name, a developer HQ refuses reads it as others', and a code the web does not word keeps HQ's sentence; breaks: a closed release reads HQ's sentence where the web has its own words, and a developer is never told whose it is", () => {
   const closed = (code: string, reason = "HQ's sentence.") => ({
     gate: { allow: false, reason, code } as const,
   });
@@ -80,9 +75,9 @@ it("ZV-GATE-CODE: A release HQ refuses reads in the web's words from the code HQ
     reason: "Only Ada and the organization's Owner and Admins release here.",
   });
   expect(
-    releaseAskOf(closed("not_releaser", "Your role does not allow releasing to Production.")),
+    releaseOthersOf(closed("not_releaser", "Your role does not allow releasing to Production.")),
   ).toEqual({
-    kind: "ask",
+    kind: "theirs",
   });
   expect(releaseOfferWords(closed("a-later-code", "A later HQ's sentence."))).toBe(
     "A later HQ's sentence.",
@@ -104,16 +99,16 @@ it("ZV-GATE-OTHER-TIERS: A release gate closed because what is merged since the 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appOffers.ts | return putLive !== undefined && !putLive.allow && FIRST_ASKING_REFUSALS.has(codeOf(putLive)); → return putLive !== undefined && !putLive.allow;
-it("ZV-FIRSTASK: Before Production, a developer HQ's Put it live refuses on authority alone (their role may not create projects, or they are outside the merge limit) may ask for the first release, and one it refuses for what main holds or a reader's role may not; breaks: a reader is offered an ask HQ refuses, or a developer outside the limit has no way to ask for the first release", () => {
+// witness: packages/client-runtime/src/zerops/appOffers.ts |   return putLive !== undefined && !putLive.allow && FIRST_OTHERS_REFUSALS.has(codeOf(putLive)); →   return putLive !== undefined && !putLive.allow;
+it("ZV-FIRSTASK: Before Production, a first release HQ's Put it live refuses a developer on authority alone (their role may not create projects, or they are outside the merge limit) is someone else's to make, and not one it refuses for what main holds or a reader's role; breaks: a reader is told someone else makes it where nobody can, or a developer outside the limit is not told", () => {
   const refused = (code: string) => ({ allow: false, reason: "HQ's sentence.", code }) as const;
   expect({
-    role: firstReleaseAsks(refused("cannot_create_projects")),
-    limit: firstReleaseAsks(refused("not_app_merger")),
-    reader: firstReleaseAsks(refused("not_app_developer")),
-    empty: firstReleaseAsks(refused("nothing_merged")),
-    allowed: firstReleaseAsks({ allow: true }),
-    unsaid: firstReleaseAsks(undefined),
+    role: firstReleaseByOthers(refused("cannot_create_projects")),
+    limit: firstReleaseByOthers(refused("not_app_merger")),
+    reader: firstReleaseByOthers(refused("not_app_developer")),
+    empty: firstReleaseByOthers(refused("nothing_merged")),
+    allowed: firstReleaseByOthers({ allow: true }),
+    unsaid: firstReleaseByOthers(undefined),
   }).toEqual({
     role: true,
     limit: true,

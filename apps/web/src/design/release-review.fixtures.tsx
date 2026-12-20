@@ -22,7 +22,6 @@ import {
   ReleaseReviewView,
   RollbackReviewView,
   type ReleaseSheetProject,
-  type ReleaseAskView,
   type RollbackAskView,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
@@ -49,31 +48,21 @@ const FERNWOOD: ReleaseSheetProject = {
   board: 2,
   onProject: noop,
   onBoard: noop,
-  ask: { asking: false, refused: undefined, onAsk: noop },
+  onAccess: noop,
 };
 const PLANT_SHOP: ReleaseSheetProject = {
   name: "Plant shop",
   board: 3,
   onProject: noop,
   onBoard: noop,
-  ask: { asking: false, refused: undefined, onAsk: noop },
+  onAccess: noop,
 };
 const IDLE: ReviewPress = { kind: "idle" };
 const OFFERED = { kind: "offered" } as const;
 const NONE_OPEN: ReadonlyArray<string> = [];
 
-/** The ask to release where HQ does not let the reader release (`releaseAskOf`). */
-const releaseAsk = (
-  ask: ReleaseAskView["ask"],
-  over: Partial<ReleaseAskView> = {},
-): ReleaseAskView => ({
-  ask,
-  askedBy: null,
-  asking: false,
-  refused: undefined,
-  onAsk: () => {},
-  ...over,
-});
+/** A release HQ does not let the reader make: someone else's (`releaseOthersOf`). */
+const THEIRS = { kind: "theirs" } as const;
 const NOT_RELEASER = {
   gate: { allowed: false, reason: "You need more than Read access to production to release." },
   permission: {
@@ -694,7 +683,7 @@ const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = 
       steps: hqSteps(["done", "done", "done", "done"], secondsAgo(8)),
     },
   }),
-  notYours: () => ({ over: { ...PLANT, ...NOT_RELEASER, ask: releaseAsk({ kind: "ask" }) } }),
+  notYours: () => ({ over: { ...PLANT, ...NOT_RELEASER, others: THEIRS } }),
   value: () => ({ over: { ...PLANT, values: lackingValue({ kind: "none" }) } }),
   noStage: () => ({ over: { ...PLANT, seat: NO_STAGE } }),
   stageFailed: () => ({ over: { ...PLANT, seat: FERNWOOD_STAGE_FAILED } }),
@@ -703,7 +692,7 @@ const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = 
     over: {
       ...PLANT,
       ...NOT_RELEASER,
-      ask: releaseAsk({ kind: "ask" }),
+      others: THEIRS,
       rows: MANY_ROWS,
       seat: STAGE_TWELVE,
     },
@@ -1088,36 +1077,15 @@ const RELEASE_SHEETS = [
   },
   {
     id: "release-blocked-permission",
-    props: { over: { ...NOT_RELEASER, ask: releaseAsk({ kind: "ask" }) } },
+    props: { over: { ...NOT_RELEASER, others: THEIRS } },
   },
   {
     id: "release-limited-zerops",
-    props: { over: { ...LIMITED, ask: releaseAsk({ kind: "ask" }) } },
+    props: { over: { ...LIMITED, others: THEIRS } },
   },
   {
-    id: "release-ask-asked",
-    props: {
-      over: {
-        ...LIMITED,
-        ask: releaseAsk(
-          { kind: "asked", by: "u-sam", at: "2026-12-09T18:00:00.000Z" },
-          { askedBy: "Sam R." },
-        ),
-      },
-    },
-  },
-  {
-    id: "release-ask-nobody",
-    props: { over: { ...LIMITED, ask: releaseAsk({ kind: "nobody" }) } },
-  },
-  {
-    id: "release-ask-refused",
-    props: {
-      over: {
-        ...LIMITED,
-        ask: releaseAsk({ kind: "ask" }, { refused: KIT_RELEASE_REFUSALS.nobody }),
-      },
-    },
+    id: "release-nobody",
+    props: { over: { ...LIMITED, others: { kind: "nobody" } } },
   },
   {
     id: "release-nothing",

@@ -250,8 +250,6 @@ export function mateBarRelease(
         opens: card,
         waits: gate.count === 0 ? null : { can: false, count: gate.count },
       };
-    case "ask":
-    case "asked":
     case "noRelease":
     case "noReleaser":
       return {

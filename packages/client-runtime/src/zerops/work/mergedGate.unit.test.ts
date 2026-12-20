@@ -26,7 +26,6 @@ const open: MergedGateRelease = {
   says: null,
   halves: null,
   releasers: null,
-  asked: null,
   fromRoot: false,
   hidden: false,
 };
@@ -169,11 +168,7 @@ const NAMES: Readonly<Record<string, string>> = {
   "u-ben": "Ben",
   "u-ana": "Ana",
 };
-const reader = (develops: boolean): MergedGateReader => ({
-  id: "u-mara",
-  nameOf: (id) => NAMES[id],
-  develops,
-});
+const reader: MergedGateReader = { id: "u-mara", nameOf: (id) => NAMES[id] ?? id };
 /** HQ's gate closed for Mara over three merged changes, Ben and Ana releasing. */
 const refused: Partial<MergedGateRelease> = {
   offered: false,
@@ -183,9 +178,9 @@ const refused: Partial<MergedGateRelease> = {
 };
 
 /** What the gate says, offers and puts in the pill, for Mara. */
-function gateFor(release: Partial<MergedGateRelease>, develops = true) {
+function gateFor(release: Partial<MergedGateRelease>) {
   const view = mergedGateView(
-    mergedGateOf({ ...open, ...release }, work(), reader(develops)),
+    mergedGateOf({ ...open, ...release }, work(), reader),
     NOW,
     "24-hour",
   );
@@ -198,46 +193,23 @@ function gateFor(release: Partial<MergedGateRelease>, develops = true) {
       };
 }
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   return { g: reader.develops ? "ask" : "noRelease", → return { g: "ask",
-it("WSA199: Where HQ's gate refuses the reader, the Merged gate names who may release: a developer gets a quiet Ask naming them, a reader who does not develop gets no press, and a limit that names nobody who may release says so with no press; breaks: a reader HQ would refuse is offered Ask, or an ask nobody can answer is offered", () => {
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (releasers?.length === 0) return { g: "noReleaser", count, runs }; →   if (releasers === null) return { g: "noReleaser", count, runs };
+it("WSA199: Where HQ's gate refuses the reader, the Merged gate names who may release, for any number of them, and offers no press: nobody is asked from the gate; a limit that names nobody who may release says so; breaks: a reader HQ refuses is offered a press, or a limit naming nobody reads as HQ's sentence", () => {
+  const many = ["u-ben", "u-ana", "u-cy", "u-dee", "u-eve"];
   expect({
-    developer: gateFor(refused),
-    reader: gateFor(refused, false),
+    named: gateFor(refused),
     noLimit: gateFor({ ...refused, releasers: null }),
+    many: gateFor({ ...refused, releasers: many }),
     nobody: gateFor({ ...refused, releasers: [] }),
   }).toEqual({
-    developer: {
-      detail: "Ben or Ana can release",
-      presses: [{ press: "ask", label: "Ask Ben or Ana", primary: false }],
-      pill: null,
-    },
-    reader: { detail: "Ben or Ana can release", presses: [], pill: null },
-    noLimit: {
-      detail: "Only Ben and Ana release here.",
-      presses: [{ press: "ask", label: "Ask to release", primary: false }],
-      pill: null,
-    },
+    named: { detail: "Ben or Ana can release", presses: [], pill: null },
+    noLimit: { detail: "Only Ben and Ana release here.", presses: [], pill: null },
+    many: { detail: "Ben, Ana and 3 others can release", presses: [], pill: null },
     nobody: {
       detail: "Nobody can release this now · an Owner or Admin can change who releases here",
       presses: [],
       pill: null,
     },
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (asked !== null) return { g: "asked", → if (asked !== null && reader.develops) return { g: "asked",
-it("WSA200: An ask to release reads the same to every reader while its candidate stands: You asked for the asker, the asker's name for anyone else, with no second Ask; a releaser's open gate says who asked for the release; breaks: a second person is offered Ask over a standing ask, or a releaser cannot tell someone asked", () => {
-  const byMara = { by: "u-mara", at: "2026-12-09T17:00:00.000Z" };
-  expect({
-    asker: gateFor({ ...refused, asked: byMara }),
-    reader: gateFor({ ...refused, asked: { ...byMara, by: "u-ana" } }, false),
-    other: gateFor({ ...refused, asked: { ...byMara, by: "u-ana" } }),
-    releaser: gateFor({ asked: { ...byMara, by: "u-ana" } })?.detail,
-  }).toEqual({
-    asker: { detail: "You asked Ben or Ana to release", presses: [], pill: null },
-    reader: { detail: "Ana asked Ben or Ana to release", presses: [], pill: null },
-    other: { detail: "Ana asked Ben or Ana to release", presses: [], pill: null },
-    releaser: "Ana asked for this release",
   });
 });
 
@@ -286,20 +258,15 @@ it("WSA202: Where HQ records nothing some Production part runs, the gate says a 
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves, asked }; →     return { g: "unknown", next: release.suggestion, count, runs, halves: null, asked };
-it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside Mate can't tell what Production has, beside who asked for the release, and alone on a plain open gate; breaks: an unknown Production or a standing ask drops \"#5 merged in web, not in api\"", () => {
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves }; →     return { g: "unknown", next: release.suggestion, count, runs, halves: null };
+it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside Mate can't tell what Production has, and alone on a plain open gate; breaks: an unknown Production drops \"#5 merged in web, not in api\"", () => {
   const halves = "#5 merged in web, not in api";
-  const asked = { by: "u-ana", at: "2026-12-09T17:00:00.000Z" };
   expect({
     unknown: gate({ fromRoot: true, halves })?.detail,
-    unknownAsked: gate({ fromRoot: true, halves, asked })?.detail,
     ready: gate({ halves })?.detail,
-    readyAsked: gate({ halves, asked })?.detail,
   }).toEqual({
     unknown: `Mate can't tell which of these 3 changes Production already has · it runs v0.4.1 · ${halves}`,
-    unknownAsked: `Someone asked for this release · ${halves}`,
     ready: halves,
-    readyAsked: `Someone asked for this release · ${halves}`,
   });
 });
 
@@ -319,8 +286,8 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       return said(CANNOT, canRelease(gate.releasers) ?? gate.says); →       return said(CAN, canRelease(gate.releasers) ?? gate.says);
-it("WSA-CARDLINE: The Release card's line starts with whether the reader can release, You can release or You can't release, then who can or what Production runs; before Production it says the same of the first release, and to a developer HQ's Put it live refuses on authority alone who can make it and that they asked; a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, or a landed release says no version", () => {
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (names.length <= NAMED_AT_MOST) return { words: listWords(names, "or") }; →   if (names.length > 0) return { words: listWords(names, "or") };
+it("WSA-CARDLINE: The Release card's line starts with whether the reader can release, You can release or You can't release, then who can, by name for a few and past three two names and a count with everyone listed, or what Production runs; before Production it says the same of the first release; a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, many releasers run on as one long line, or a landed release says no version", () => {
   const line = (release: Partial<MergedGateRelease>, reader?: MergedGateReader, live?: boolean) => {
     const gateOf = mergedGateOf(
       { ...open, ...release },
@@ -330,18 +297,23 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
       reader,
     );
     const said = releaseCardLine(gateOf, "24-hour");
-    return said === null ? null : [said.who, said.then];
+    return said === null
+      ? null
+      : [said.who, said.then, ...(said.everyone === undefined ? [] : [said.everyone])];
   };
-  const ana: MergedGateReader = {
-    id: "you",
-    nameOf: (id) => (id === "ana" ? "Ana" : undefined),
-    develops: true,
+  const NAMED: Readonly<Record<string, string>> = {
+    ana: "Ana",
+    bo: "Bo",
+    cy: "Cy",
+    dee: "Dee",
+    eve: "Eve",
   };
+  const ana: MergedGateReader = { id: "you", nameOf: (id) => NAMED[id] ?? id };
   const closed = { offered: false, refused: true, releasers: ["ana"] };
-  const first = (putLive: boolean, asks: Partial<MergedGateRelease> = {}) => {
+  const first = (putLive: boolean, others: Partial<MergedGateRelease> = {}) => {
     const said = releaseCardLine(
       mergedGateOf(
-        { ...open, offered: false, refused: true, putLive, ...asks },
+        { ...open, offered: false, refused: true, putLive, ...others },
         work("first-setup"),
         ana,
       ),
@@ -352,39 +324,35 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
   expect({
     yours: line({}),
     ana: line(closed, ana),
+    three: line({ ...closed, releasers: ["ana", "bo", "cy"] }, ana),
+    five: line({ ...closed, releasers: ["ana", "bo", "cy", "dee", "eve"] }, ana),
     going: line({ inFlight: "v0.4.2" }),
     failed: line({ failed: "v0.4.2", offered: false, refused: true }),
     landed: line({ offered: false, refused: true, count: 0 }, undefined, true)?.[0],
     firstYours: first(true),
     firstTeam: first(false),
-    firstAsk: first(false, { putLiveAsks: true, releasers: ["ana"] }),
-    firstAsked: first(false, {
-      putLiveAsks: true,
-      releasers: ["ana"],
-      asked: { by: "you", at: "2026-12-20T13:00:00.000Z" },
-    }),
-    firstNobody: first(false, { putLiveAsks: true, releasers: [] }),
-    firstYoursAsked: first(true, { asked: { by: "ana", at: "2026-12-20T13:00:00.000Z" } }),
-    firstEmptyAsker: first(false, {
-      putLiveAsks: true,
+    firstTheirs: first(false, { putLiveByOthers: true, releasers: ["ana"] }),
+    firstNobody: first(false, { putLiveByOthers: true, releasers: [] }),
+    firstEmptyOthers: first(false, {
+      putLiveByOthers: true,
       putLiveEmpty: true,
       count: 0,
       releasers: ["ana"],
     }),
-    firstEmpty: first(false, { putLiveAsks: false, putLiveEmpty: true, count: 0 }),
+    firstEmpty: first(false, { putLiveByOthers: false, putLiveEmpty: true, count: 0 }),
   }).toEqual({
     yours: ["You can release", "Production runs v0.4.1"],
     ana: ["You can't release", "Ana can"],
+    three: ["You can't release", "Ana, Bo or Cy can"],
+    five: ["You can't release", "Ana, Bo and 3 others can", ["Ana", "Bo", "Cy", "Dee", "Eve"]],
     going: ["v0.4.2", "Production runs v0.4.1 until it's live"],
     failed: ["v0.4.2 didn't go live", "last full release v0.4.1"],
     landed: "v0.4.2",
     firstYours: ["You can release", "the first release creates Production"],
     firstTeam: ["You can't release", "the first release creates Production"],
-    firstAsk: ["You can't release", "Ana can"],
-    firstAsked: ["You can't release", "You asked · Ana can"],
+    firstTheirs: ["You can't release", "Ana can"],
     firstNobody: ["Nobody can release now", "an Owner or Admin sets who releases"],
-    firstYoursAsked: ["You can release", "Ana asked for it"],
-    firstEmptyAsker: ["Merge a change into main first", "the first release creates Production"],
+    firstEmptyOthers: ["Merge a change into main first", "the first release creates Production"],
     firstEmpty: ["Merge a change into main first", "the first release creates Production"],
   });
 });

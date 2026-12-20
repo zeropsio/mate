@@ -536,7 +536,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${WEB}/zerops/useReleaseSheet.ts`, `${WEB}/zerops/releaseSheet.logic.ts`],
     answer: [
       "RELEASE_SHEET_WORDS",
-      "ReleaseAskView",
       "ReleaseProgress",
       "ReleaseSeatView",
       "ReleaseSheetFix",

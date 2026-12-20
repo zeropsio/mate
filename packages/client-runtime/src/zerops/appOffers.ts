@@ -120,39 +120,34 @@ function decisionWords(
 }
 
 /**
- * What the reader may do about a release HQ does not let them make (`POST /api/apps/:appId/release/ask`):
+ * Whose a release HQ does not let the reader make is:
  *
- * - `asked`: an ask stands for the offered candidate, the same to every reader; nobody asks again.
- * - `ask`: the release permission refuses a developer (`not_releaser`, `not_app_merger`) while the
- *   application's release verdict is open: they may ask the people who may release.
+ * - `theirs`: the release permission refuses a developer (`not_releaser`, `not_app_merger`) while
+ *   the application's release verdict is open: someone else releases it, named where HQ names them.
  * - `nobody`: so refused, where the application's merge limit names nobody who may release now
- *   (`releasers` is `[]`): there is nobody to ask.
+ *   (`releasers` is `[]`).
  * - `none`: the reader may release, the gate is closed for the release itself, or HQ has not said.
- *
- * HQ decides the ask again at the press.
  */
-export type ReleaseAsk =
+export type ReleaseOthers =
   | { readonly kind: "none" }
-  | { readonly kind: "ask" }
-  | { readonly kind: "nobody" }
-  | { readonly kind: "asked"; readonly by: string; readonly at: string };
+  | { readonly kind: "theirs" }
+  | { readonly kind: "nobody" };
 
-/** The release permission's refusals an ask answers: a developer who may not release. */
+/** The release permission's refusals on who releases alone: a developer who may not release. */
 const ASKING_REFUSALS: ReadonlySet<string> = new Set(["not_releaser", "not_app_merger"]);
 
-const NO_ASK: ReleaseAsk = { kind: "none" };
+const NOT_OTHERS: ReleaseOthers = { kind: "none" };
 
 /**
- * Before a first Production, HQ's Put it live refusals an ask answers: a developer whose role may
- * not create projects, or outside the limit on who merges (`cannot_create_projects`,
- * `not_app_merger`). HQ then takes the same ask to release, to whoever its `releasers` name.
+ * Before a first Production, HQ's Put it live refusals on authority alone: a developer whose role
+ * may not create projects, or outside the limit on who merges (`cannot_create_projects`,
+ * `not_app_merger`). The first release is then whoever's its `releasers` name.
  */
-const FIRST_ASKING_REFUSALS: ReadonlySet<string> = new Set([
+const FIRST_OTHERS_REFUSALS: ReadonlySet<string> = new Set([
   "cannot_create_projects",
   "not_app_merger",
 ]);
 
-/** HQ's Put it live verdict refuses the reader on authority alone: they may ask for the first release. */
 /**
  * Before a first Production, a Put it live HQ refuses has nothing merged to take: the candidate
  * carries no change, or HQ refuses it `nothing_merged` (it answers permission first, so a reader
@@ -164,24 +159,20 @@ export function firstReleaseEmpty(putLive: HqDecision | undefined, count: number
   );
 }
 
-export function firstReleaseAsks(putLive: HqDecision | undefined): boolean {
-  return putLive !== undefined && !putLive.allow && FIRST_ASKING_REFUSALS.has(codeOf(putLive));
+/** HQ's Put it live verdict refuses the reader on authority alone: the first release is someone else's. */
+export function firstReleaseByOthers(putLive: HqDecision | undefined): boolean {
+  return putLive !== undefined && !putLive.allow && FIRST_OTHERS_REFUSALS.has(codeOf(putLive));
 }
 
-export function releaseAskOf(
+export function releaseOthersOf(
   offer:
-    | {
-        readonly gate: HqDecision;
-        readonly releasers?: ReadonlyArray<string> | undefined;
-        readonly asked?: { readonly by: string; readonly at: string } | null | undefined;
-      }
+    | { readonly gate: HqDecision; readonly releasers?: ReadonlyArray<string> | undefined }
     | null
     | undefined,
-): ReleaseAsk {
-  if (offer == null) return NO_ASK;
-  if (offer.asked != null) return { kind: "asked", by: offer.asked.by, at: offer.asked.at };
-  if (offer.gate.allow || !ASKING_REFUSALS.has(codeOf(offer.gate))) return NO_ASK;
-  return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "ask" };
+): ReleaseOthers {
+  if (offer == null) return NOT_OTHERS;
+  if (offer.gate.allow || !ASKING_REFUSALS.has(codeOf(offer.gate))) return NOT_OTHERS;
+  return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "theirs" };
 }
 
 /**

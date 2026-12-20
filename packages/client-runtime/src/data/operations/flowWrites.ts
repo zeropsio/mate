@@ -37,7 +37,6 @@ import type {
   HqReleaseTarget,
   ProductionShape,
   Release,
-  ReleaseAskAnswer,
   ReleaseServicePlan,
   RollbackAskAnswer,
 } from "@t3tools/shared/hqRelease";
@@ -113,8 +112,6 @@ declare module "../model.ts" {
       readonly environment: string;
       readonly service: string;
     };
-    /** Asks the people who may release to release the offered candidate. */
-    readonly "ask-release": { readonly orgId: string; readonly appId: string };
     /** Asks the people who may roll back to roll production back to the release `tag`. */
     readonly "ask-rollback": {
       readonly orgId: string;
@@ -145,8 +142,6 @@ declare module "../model.ts" {
     readonly "roll-back": FlowAnswer;
     readonly redeploy: { readonly deploys: HqDeployAnswer | undefined };
     readonly "add-service": { readonly deploys: HqDeployAnswer | undefined };
-    /** The ask that stands for the offered candidate: perhaps another person's, made first. */
-    readonly "ask-release": ReleaseAskAnswer;
     /** The ask to roll back that stands: perhaps another person's, made first. */
     readonly "ask-rollback": RollbackAskAnswer;
     readonly "accept-revision": AcceptChangeReceipt;
@@ -345,19 +340,6 @@ const addServiceWrite: OperationKind<"add-service"> = {
   observedIn: (intent) => appDeliveriesDemand(intent.appId),
 };
 
-/** Whether HQ's navigation carries an ask to release the application's offered candidate. */
-const releaseAsked = (read: ProjectionReads, appId: string) =>
-  knownAppReleases(read, appId)?.releaseOffer?.asked != null;
-
-const askReleaseWrite: OperationKind<"ask-release"> = {
-  kind: "ask-release",
-  executor: "hq",
-  reflected: (read, intent) => releaseAsked(read, intent.appId),
-  settledBy: (read, intent) => (releaseAsked(read, intent.appId) ? { kind: "succeeded" } : null),
-  // After a lost answer: the ask that stands, whoever's, is the one this press asked for.
-  effectHandles: (read, intent) => (releaseAsked(read, intent.appId) ? [intent.appId] : []),
-};
-
 /** Whether HQ's navigation carries an ask to roll the application back to `tag`. */
 const rollbackAsked = (read: ProjectionReads, appId: string, tag: string) =>
   knownAppReleases(read, appId)?.releaseOffer?.rollbackAsked?.tag === tag;
@@ -502,7 +484,6 @@ export const FLOW_WRITE_KINDS = [
   rollBackWrite,
   redeployWrite,
   addServiceWrite,
-  askReleaseWrite,
   askRollbackWrite,
   wakePreviewsWrite,
   ...changePresses,
