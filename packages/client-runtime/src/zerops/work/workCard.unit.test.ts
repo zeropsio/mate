@@ -2167,7 +2167,7 @@ it("WSA-MERGE-ORDER: A checked change that merges into several repositories says
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader); →   if (!whoIsReader(process.merger, reader)) return base;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   return waitingOn(base, process, reader); →   return base;
 it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card's line and its folded row with that colleague, and names nobody where a role merges; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
   const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
     process: "work",
@@ -3115,7 +3115,7 @@ it("WSA-QUIETFAIL: A failed check says its cause after one cross in the line's o
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           .toSorted((a, b) => a.toward - b.toward) →           .toSorted((a, b) => b.toward - a.toward)
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           .sort((a, b) => a.toward - b.toward) →           .sort((a, b) => b.toward - a.toward)
 it("WSA-MAINMOVEDPRESS: A change behind main offers its merger one press: Update Preview leads toward In review, Update and merge under it toward Merged, beside why; breaks: Update and merge leads, so the first press merges a version nobody looked at on today's main", () => {
   const behind: WorkProcess = {
     process: "work",

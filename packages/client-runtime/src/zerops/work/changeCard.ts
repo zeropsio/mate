@@ -1518,7 +1518,7 @@ function holdModel(
             look: "primary" as const,
             toward: (offer.act === "update-merge" ? 2 : 1) as PathStop,
           }))
-          .toSorted((a, b) => a.toward - b.toward)
+          .sort((a, b) => a.toward - b.toward)
       : NO_PRESSES;
     return {
       ...base,
