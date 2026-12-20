@@ -16,7 +16,12 @@ const TONES = variantsOf<DotTone>({
 
 const PLACES = [
   "line",
-  ...variantsOf<DotCorner>({ "top-end": true, "top-start": true, "bottom-end": true }),
+  ...variantsOf<DotCorner>({
+    "top-end": true,
+    "top-start": true,
+    "bottom-end": true,
+    "inside-top-end": true,
+  }),
 ] as const;
 
 export default definePlayground({

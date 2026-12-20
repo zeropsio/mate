@@ -23,6 +23,7 @@ import { placeLocation } from "~/components/settingsNext/settingsNext.logic";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
+import { useRunsPast } from "../../chat/useRunsPast";
 import { ADDRESS_LINK_WORDS, AddressLine, AddressTile, TipAddress } from "./AddressLink";
 import { PartMark } from "./PartMark";
 import { type CopyStartView, partTileWords } from "./partMark.logic";
@@ -136,6 +137,8 @@ function SiteTile({
 }) {
   const address = part.address === undefined ? undefined : { ...part.address, place };
   const saying = useSaying(part, partTileWords(part, said));
+  // A name past its room (a long caption a Mate gave a page) is cut, and whole in its tooltip.
+  const [cut, watchName] = useRunsPast(false, true);
   // What it last said while it had nothing to open, whose room its words and ↗ take, folding.
   const waiting = address === undefined ? saying : undefined;
   const [room, setRoom] = useState(waiting);
@@ -168,6 +171,7 @@ function SiteTile({
       tip={
         address === undefined ? undefined : (
           <>
+            {cut ? <span className="font-medium">{part.name}</span> : null}
             <PartWords part={part} />
             <TipAddress url={address.url} />
           </>
@@ -178,7 +182,9 @@ function SiteTile({
       }
     >
       <PartMark mark={part.mark} />
-      <span className="truncate font-medium text-body">{part.name}</span>
+      <span ref={watchName} className="max-w-56 truncate font-medium text-body">
+        {part.name}
+      </span>
       {waiting === undefined ? null : <TileWords saying={waiting} />}
     </AddressTile>
   );
@@ -304,7 +310,7 @@ type TilePart = ChangePart & { readonly changed?: boolean };
 export const CHANGED_HERE = "Changed here";
 
 /**
- * A tile of a part the change changed, with a small dot on its corner: the front door leads a
+ * A tile of a part the change changed, with a small dot inside its corner: the front door leads a
  * change's row whether the change changed it or not, so the dot is what says which tiles it did.
  */
 function Changed({ part, children }: { readonly part: TilePart; readonly children: ReactNode }) {
@@ -313,7 +319,7 @@ function Changed({ part, children }: { readonly part: TilePart; readonly childre
     <span className="relative flex min-w-0" data-changed="">
       {children}
       <span className="pointer-events-none">
-        <Dot aria-label={CHANGED_HERE} corner="top-end" size="sm" tone="info" />
+        <Dot aria-label={CHANGED_HERE} corner="inside-top-end" size="sm" tone="info" />
       </span>
     </span>
   );
@@ -444,7 +450,13 @@ function MoreTiles({
         )}
         <div className="flex min-w-0 flex-wrap gap-2">
           {parts.map((part) => (
-            <AnyTile key={part.key} part={part} place={place} said={said} />
+            <AnyTile
+              key={part.key}
+              // Under its heading, the heading says which it changed: no dot says it again.
+              part={heading === undefined ? part : { ...part, changed: false }}
+              place={place}
+              said={said}
+            />
           ))}
         </div>
       </div>

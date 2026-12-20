@@ -12,7 +12,9 @@ import { cn } from "~/lib/utils";
  * dense line and a corner; `md` is 8 px, before words. A dot that pulses marks work running now.
  * A corner dot is cut out of the ground it sits on by a 2 px ring in `--mark-ground` (the page's
  * ground unless a parent sets it; a `Card` on the card ground sets its own), so it never melts
- * into the icon under it.
+ * into the icon under it. On a bordered box (a tile, a press) it sits inside its corner instead
+ * (`inside-top-end`), 3 px in, on the box's own ground and with no cut: one hung over the border
+ * reads as stuck on, not part of the box.
  */
 const dotVariants = cva("inline-flex shrink-0 rounded-full", {
   defaultVariants: { size: "md" },
@@ -26,6 +28,7 @@ const dotVariants = cva("inline-flex shrink-0 rounded-full", {
       "top-end": "absolute",
       "top-start": "absolute",
       "bottom-end": "absolute",
+      "inside-top-end": "absolute end-0.75 top-0.75",
     },
   },
   compoundVariants: [
@@ -61,7 +64,7 @@ const RING = {
 const CUT = "ring-2 ring-(--mark-ground,var(--color-background))";
 
 type DotTone = keyof typeof FILL;
-type DotCorner = "top-end" | "top-start" | "bottom-end";
+type DotCorner = "top-end" | "top-start" | "bottom-end" | "inside-top-end";
 
 type DotProps = Omit<ComponentProps<"span">, "children"> & {
   readonly tone?: DotTone;
@@ -103,7 +106,7 @@ function Dot({
       className={cn(
         dotVariants({ size, corner: corner ?? "none" }),
         hollow ? RING[tone] : FILL[tone],
-        corner !== undefined && CUT,
+        corner !== undefined && corner !== "inside-top-end" && CUT,
         breathes &&
           (pulse === "clock"
             ? "motion-safe:animate-clock-breathe"
