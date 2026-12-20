@@ -419,6 +419,10 @@ export const copyFollowOf: Projection<CopyFollowKey, CopyFollow | undefined> = {
         main.kind === "read" && read.derived(mergedMainOf, sites) === "includes"
           ? main.runs
           : undefined,
+      order: {
+        frontDoor: knownStructure(read, key.appId)?.frontDoor,
+        called: appCalledParts(read, key.orgId, key.appId),
+      },
     });
   },
   equals: sameValue,

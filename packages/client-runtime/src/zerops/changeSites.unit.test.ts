@@ -19,6 +19,7 @@ import {
   withBuilds,
   withEffectParts,
   type ChangePart,
+  type PartOrder,
 } from "./changeSites.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
 import status from "./fixtures/zcp/status.runs.json" with { type: "json" };
@@ -110,15 +111,17 @@ const webUnaddressed = runs.map((run) =>
 /** Where a browser opened on change 15's Draft copy of `part` goes, by the host it opens. */
 const followed = (
   record: Pick<HqChange, "state" | "open" | "previewBuild">,
-  part: string,
+  part: string | undefined,
   mergedMain?: ReadonlyArray<HqRun>,
+  order: PartOrder = NO_ORDER,
 ) => {
   const follow = copyFollow({
     change: record,
     runs,
-    links: changeCardLinks({ ...change, ...record }, runs, NO_ADDRESS_COMING, NO_ORDER),
+    links: changeCardLinks({ ...change, ...record }, runs, NO_ADDRESS_COMING, order),
     part,
     mergedMain,
+    order,
   });
   return follow.kind === "runs" ? new URL(follow.url).hostname : follow.kind;
 };
@@ -147,6 +150,24 @@ it("ZV-COPYFOLLOW: A browser opened on a Draft's copy of a part follows that par
   );
   expect(followed({ state: "merged", open: null }, "apistage")).toBe("merged");
   expect(followed({ state: "closed", open: null }, "apistage", mains)).toBe("closed");
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |       .sort((left, right) => byPart(left.part, right.part)) →       .sort(() => 0)
+it("ZV-FOLLOWENTRY: A browser opened on a Draft's copy whose part it never learnt follows, once merged, its Mate's main preview of the change's entry part, the one its card led with; breaks: the tab lands on the root of a part another part calls, an API's bare 404", () => {
+  const mains = runs.flatMap((run) =>
+    run.slot !== "main"
+      ? []
+      : run.address === undefined
+        ? [{ ...run, address: "https://webstage-a001.prg1.zerops.app" }]
+        : [run],
+  );
+  const webCallsApi = { called: new Set(["api"]) };
+  expect(followed({ state: "merged", open: null }, undefined, mains, webCallsApi)).toBe(
+    "webstage-a001.prg1.zerops.app",
+  );
+  expect(followed({ state: "merged", open: null }, "apistage", mains, webCallsApi)).toBe(
+    "apistage-a001-3000.prg1.zerops.app",
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | const seats = offers.flatMap((offer): ReadonlyArray<Seat> => { → const seats = offers.slice(0, 1).flatMap((offer): ReadonlyArray<Seat> => {

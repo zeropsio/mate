@@ -457,20 +457,25 @@ interface Seat {
  * check does not: a Try item stands at its part's place, before that part's own page.
  */
 function inPartOrder(seats: ReadonlyArray<Seat>, order: PartOrder): ReadonlyArray<CardPart> {
-  const rank = (seat: Seat) => {
-    const name = partName(seat.part);
+  const byPart = partOrder(order);
+  return [...seats].sort((left, right) => byPart(left.part, right.part)).map(({ tile }) => tile);
+}
+
+/** Two parts (`HqRun.part`) in their one order (`inPartOrder`): the entry part leads. */
+function partOrder(order: PartOrder): (left: string, right: string) => number {
+  const rank = (part: string) => {
+    const name = partName(part);
     return [
       order.frontDoor !== undefined && name === partName(order.frontDoor) ? 0 : 1,
       order.called.has(name) ? 1 : 0,
     ] as const;
   };
-  const byPart = (left: Seat, right: Seat): number => {
+  return (left, right) => {
     const [a, b] = [rank(left), rank(right)];
     for (const at of [0, 1] as const) if (a[at] !== b[at]) return a[at] - b[at];
-    const [l, r] = [partName(left.part), partName(right.part)];
+    const [l, r] = [partName(left), partName(right)];
     return l < r ? -1 : l > r ? 1 : 0;
   };
-  return [...seats].sort(byPart).map(({ tile }) => tile);
 }
 
 /**
@@ -739,13 +744,18 @@ export function copyFollow(input: {
   readonly part: string | undefined;
   /** Its Mate's main previews, once they run its merge (`mergedMainStanding` `includes`). */
   readonly mergedMain: ReadonlyArray<HqRun> | undefined;
+  /** What orders its card's tiles (`PartOrder`): a copy of no known part follows the first. */
+  readonly order: PartOrder;
 }): CopyFollow {
   const { change, runs, links, part } = input;
   const ofPart = (run: HqRun) => part === undefined || run.part === part;
   const ending = changeEnding(change);
   if (ending === "ended") return { kind: "closed" };
   if (ending === "merged") {
-    const url = input.mergedMain?.find((run) => ofPart(run) && run.address !== undefined)?.address;
+    const byPart = partOrder(input.order);
+    const url = [...(input.mergedMain ?? [])]
+      .sort((left, right) => byPart(left.part, right.part))
+      .find((run) => ofPart(run) && run.address !== undefined)?.address;
     return url === undefined ? { kind: "merged" } : { kind: "runs", url };
   }
   if (links.kind === "building") return { kind: "checking" };
