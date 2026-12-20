@@ -16,7 +16,7 @@ import {
 } from "@t3tools/shared/hqChanges";
 
 import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
-import { LINK_WORDS } from "./phaseWords.ts";
+import { LINK_WORDS, PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 
 /** The parts whose main preview did not build, each by the name people read it by. */
@@ -94,20 +94,21 @@ export function mainPreviewBehindBy(
   return lacking.size === 0 ? undefined : lacking.size;
 }
 
-/** A Mate's main preview in words, wherever it stands: its card's pop, its page, its changes. */
+/**
+ * A Mate's main preview in words, wherever it stands: its card's pop, its page, the Mate's menu,
+ * its changes. People read it as **App on main** (design-system.md §2): the app built from main.
+ */
 export const MAIN_PREVIEW_WORDS = {
-  /** The pop's title. */
-  title: (mate: string) => `${mate}'s main preview`,
-  /** The section's title on the Mate's own page, where the page names the Mate. */
-  section: "Main preview",
+  /** The pop's title, where the Mate is not named around it. */
+  title: (mate: string) => `${mate}'s app on main`,
+  /** Its name where the Mate is named around it: its own page, the Mate's menu. */
+  section: PLACE_WORDS.main,
   /**
-   * What it is, in one line, said where it appears, from the verdict its badge reads: a copy held
-   * behind main never claims everything merged (#1214).
+   * What it runs and where, the same whatever its standing: how it stands is its badge's alone, so
+   * a copy held behind main never claims every merged change beside it (#1214).
    */
-  is: (mate: string, standing: MainPreviewStanding) =>
-    standing === "behind"
-      ? `${mate}'s copy of the app, held at an earlier main.`
-      : `${mate}'s copy of the app, with everything merged so far.`,
+  is: (mate: string) =>
+    `Your app built from main, where your changes go when they merge. It runs in ${mate}'s workspace.`,
   current: "Up to date",
   behind: "Behind main",
   /** Behind main with the merged changes it lacks (`mainPreviewBehindBy`). */

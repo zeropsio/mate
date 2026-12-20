@@ -40,16 +40,16 @@ const QUESTIONS: {
 } = {
   organisation: {
     afterAccept: "Main can change between Accept and Merge. What happens to the Preview then?",
-    afterMerge: "When a change merges to main, when do the Mates' main previews get it?",
+    afterMerge: "When a change merges to main, when do the Mates' apps on main get it?",
   },
   application: {
     afterAccept: "Main can change between Accept and Merge. What happens to the Preview then?",
-    afterMerge: "When a change merges to main, when do this project's Mates' main previews get it?",
+    afterMerge: "When a change merges to main, when do this project's Mates' apps on main get it?",
   },
   mate: {
     afterAccept:
       "Main can change between Accept and Merge. What happens to this Mate's Previews then?",
-    afterMerge: "When a change merges to main, when does this Mate's main's preview get it?",
+    afterMerge: "When a change merges to main, when does this Mate's app on main get it?",
   },
 };
 
@@ -87,8 +87,8 @@ function effectOf(level: FollowLevelName, value: HqFollowValue): string {
       return "Right away, each time main changes.";
     case "manual":
       return level === "mate"
-        ? "It stays on what it runs and shows Behind main until someone presses Update main's preview."
-        : "They stay on what they run and show Behind main until someone presses Update main's preview.";
+        ? "It stays on what it runs and shows Behind main until someone presses Update app on main."
+        : "They stay on what they run and show Behind main until someone presses Update app on main.";
   }
 }
 

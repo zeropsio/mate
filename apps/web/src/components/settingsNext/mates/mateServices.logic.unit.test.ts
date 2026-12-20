@@ -49,7 +49,7 @@ it("SNM-ROLES: A Mate's services say first what each is for the Mate, its comput
   ).toEqual([
     ["Theo's computer", "computer", "zcp · Mate v0.9.1", "Running"],
     ["Draft pool", "pool", "weatherpool", "Asleep"],
-    ["Main preview", "runtime", "weatherstage", "Running"],
+    ["App on main", "runtime", "weatherstage", "Running"],
     ["Other", "storage", undefined, undefined],
   ]);
 });

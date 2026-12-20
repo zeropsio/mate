@@ -131,6 +131,14 @@ export default {
     { id: "p124-no-mate", label: "No current Mate, on the project's page: nothing shifts" },
     { id: "p81-panel-menu", label: "The Mate's menu before the first helper" },
     { id: "p83-panel-open", label: "The Mate's menu after a helper has run, panel open" },
+    {
+      id: "app-on-main",
+      label: "The Mate's menu with its app on main open beside it, behind main with Update",
+    },
+    {
+      id: "app-on-main-390",
+      label: "At 390, the Mate's sheet with its app on main under its settings",
+    },
     { id: "p125-read-only-menu", label: "A Read-only colleague's Mate menu" },
     { id: "p126-basic-user-menu", label: "A Basic-user colleague's Mate menu" },
     { id: "p100-1280", label: "At 1280" },

@@ -737,14 +737,14 @@ it("SNM-STAGEMENU: A Mate page's ⋯ offers its main preview's presses, in their
   const menu = matePageMenu(
     matePageOffers([
       { id: "assign", label: "Hand over" },
-      { id: "stage-update", label: "Update main preview (behind main)" },
-      { id: "stage-follow", label: "Keep main preview on the latest main" },
+      { id: "stage-update", label: "Update app on main (behind main)" },
+      { id: "stage-follow", label: "Keep app on main up to date" },
       { id: "delete", label: "Delete" },
     ]),
   );
   expect(menu.map((group) => group.map((one) => one.label))).toEqual([
     ["Hand over…"],
-    ["Update main preview (behind main)", "Keep main preview on the latest main"],
+    ["Update app on main (behind main)", "Keep app on main up to date"],
     ["Delete…"],
   ]);
 });

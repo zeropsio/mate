@@ -27,7 +27,7 @@ export default {
     },
     {
       id: "preview-merged",
-      label: "A Draft's Preview it showed, followed to its Mate's main preview once merged",
+      label: "A Draft's Preview it showed, followed to its Mate's app on main once merged",
       shows: "target",
     },
     {

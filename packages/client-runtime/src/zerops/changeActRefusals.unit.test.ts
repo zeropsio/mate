@@ -378,10 +378,10 @@ it("ZV-ACT-UNWORDED: A code or reason this build has no words for (a newer HQ's)
   ).toBe("HQ said so.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts |   stage_follows: "Main preview already follows main, so there is nothing to update.", →   stage_follows_unsaid: "Main preview already follows main, so there is nothing to update.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts |   stage_follows: "App on main already follows main, so there is nothing to update.", →   stage_follows_unsaid: "App on main already follows main, so there is nothing to update.",
 it("ZV-ACT-STAGE: A Hold or Update of a Mate's main preview HQ refuses (mate_cannot_hold_stage, stage_follows) is said in its words; breaks: the Mate's menu says HQ refused the request with HQ's bare code", () => {
   expect([said("conflict", "mate_cannot_hold_stage"), said("conflict", "stage_follows")]).toEqual([
-    "This Mate's computer cannot hold its main preview yet: update the Mate, then hold it again.",
-    "Main preview already follows main, so there is nothing to update.",
+    "This Mate's computer cannot hold its app on main yet: update the Mate, then hold it again.",
+    "App on main already follows main, so there is nothing to update.",
   ]);
 });

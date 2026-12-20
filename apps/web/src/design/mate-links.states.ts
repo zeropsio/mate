@@ -1,7 +1,7 @@
 import type { FlowStates } from "./mount";
 
 export default {
-  title: "A Mate's main preview",
+  title: "A Mate's app on main",
   area: "Projects",
   states: [
     { id: "current", label: "Up to date: its tiles, and its tasks" },

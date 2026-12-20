@@ -268,8 +268,8 @@ it("MMO-STAGE: A Mate's menu offers the stage presses HQ's stage names for the r
     offered({ follows: false, may: ["follow", "update"], behind: true }),
   ]).toEqual([
     [],
-    ["Hold main preview"],
-    ["Update main preview", "Keep main preview on the latest main"],
-    ["Update main preview (behind main)", "Keep main preview on the latest main"],
+    ["Hold app on main"],
+    ["Update app on main", "Keep app on main up to date"],
+    ["Update app on main (behind main)", "Keep app on main up to date"],
   ]);
 });

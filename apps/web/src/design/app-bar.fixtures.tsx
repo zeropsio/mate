@@ -41,6 +41,8 @@ import {
   type PlantRelease,
 } from "./release-review.fixtures";
 import { organizationEvidence } from "./add-mate.fixtures";
+import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
+import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import type { EvidenceFixture } from "./mount";
 
 /**
@@ -999,6 +1001,8 @@ const WIDE_FIXTURES = {
     open: "mate",
     panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
   }),
+  "app-on-main": appOnMain(WIDE),
+  "app-on-main-390": appOnMain(onPhone(390)),
   "p104-360-failed": signedIn(
     stage(PHONE, FAILED_BAR, {
       open: "release",
@@ -1128,6 +1132,28 @@ const WIDE_FIXTURES = {
   "task-detail-390": stage(onPhone(390), DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
   "p136-board-here": stage(WIDE, BAR, { here: "board" }),
 };
+
+/**
+ * Lark's menu with its app on main open: the shop of the app on main's own page (`mate-links`),
+ * held behind main, so its pop says Behind main with Update.
+ */
+function appOnMain(column: number): EvidenceFixture<AppBarStageProps> {
+  return {
+    kind: "evidence",
+    props: stage(column, BAR, {
+      open: "appOnMain",
+      appOnMain: (
+        <MateMainPreview
+          form="menu"
+          groupId={MATE_LINKS.groupId}
+          mateProjectId={MATE_LINKS.mateProjectId}
+        />
+      ),
+      panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
+    }),
+    evidence: mateLinksFixtures.behind.evidence,
+  };
+}
 
 /** A state as a 390-wide phone draws it: the same bar and card in a phone's column. */
 const at390 = (

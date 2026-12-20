@@ -65,7 +65,8 @@ export const PLACE_WORDS = {
   dev: "Dev",
   draft: "Draft",
   preview: "Preview",
-  main: "Main preview",
+  /** A Mate's main preview, as people read it: the app built from main. */
+  main: "App on main",
   stage: "Stage",
   production: "Production",
 } as const;

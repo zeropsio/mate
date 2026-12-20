@@ -91,18 +91,19 @@ One word for each thing:
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is a page of
   the Mate's side panel (its dial), never a control in the composer; Mate Settings draws the same page.
-- **Dev** — the personal phase: each Mate's own project with its Drafts, its changes' previews and its main's previews.
+- **Dev** — the personal phase: each Mate's own project with its Drafts, its changes' previews and its app on main.
   Phases read Dev → Stage → Production.
 - **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its
   author writes in its conversation and accepts it. A successful Accept ends the Draft for that revision.
 - **Preview** — a change's own: it runs the change's latest accepted version and stands at In review; newer work stops
   it until the next Accept. A change's **Open** is its Draft before Accept and its preview after, never both.
-- **main preview** — a Mate's own running copy of everything merged, which it builds each change on top of: its parts'
-  stage halves (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never the next release, which only Stage
-  runs. Where it appears (its card's door, its page) it says in one plain line what it is (never what it is not, nor
-  how the Mate uses it), **Up to date** or **Behind main**
-  with **Update**, its tiles, and one press to its Mate's tasks. A part whose newest deploy failed **didn't build** on
-  its tile there. A change's card never says how the main preview stands: it carries only that change's own facts.
+- **App on main** — a Mate's own running copy of the app built from main (code: main preview): its parts' stage
+  halves (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never "main preview", which people did not
+  understand, and never the next release, which only Stage runs. Where it appears (its card's door, the Mate's menu
+  as a second level beside its settings, its page) it says in one plain line what it runs and where, the same in
+  every standing: how it stands is its badge's alone, **Up to date** or **Behind main** with **Update**. Then its
+  tiles, and one press to its Mate's tasks. A part whose newest deploy failed **didn't build** on
+  its tile there. A change's card never says how the app on main stands: it carries only that change's own facts.
   Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
@@ -113,15 +114,15 @@ One word for each thing:
   **+N** counting parts, never **+1** (`foldTiles`). A part with several addresses has a caret: its name and "N
   addresses", at most five, then "N more in **Domains and addresses**", the place's page that owns them. A change's
   row holds the parts it changed; those it brings along unchanged wait behind +N under **Unchanged, runs beside
-  it**. A tile's tooltip says how its part stands and its address, never what the press does. Draft, Preview, main
-  preview and Stage are never a tile's word. No place's line or header spreads tiles, wherever it stands (the
+  it**. A tile's tooltip says how its part stands and its address, never what the press does. Draft, Preview, app
+  on main and Stage are never a tile's word. No place's line or header spreads tiles, wherever it stands (the
   overview card, the project page, the Places page, a place's own page): Production's and Stage's **Sites** and a
-  Mate's **Main preview** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
+  Mate's **App on main** are one door each, the same quiet button beside **Vault**, whose pop holds the row of
   tiles and one row to its full home, **Domains and addresses**.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
   quiet line no taller than Production's stands in its place (a hollow dot, **Stage · Optional**, **Add a Stage…**,
   whose tooltip says what Stage is for), and no row of the project page's places stands for a release nothing runs: the
-  app bar's **Release** carries it. A Mate's card counts none of its changes; its **Main preview** pop leads to its
+  app bar's **Release** carries it. A Mate's card counts none of its changes; its **App on main** pop leads to its
   tasks. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.
@@ -233,7 +234,7 @@ Source words and the product words that replace them:
   **{Mate}'s vault**, "only {Mate} can read", a name never said of Shared or of an app's vault
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
-- stage half of a dev/stage pair, appstage → a Mate's **main preview**, never the next release
+- stage half of a dev/stage pair, appstage → a Mate's **App on main**, never the next release
 - Draft, Preview, Stage, Production as a link's word → the service's name on a change's tile; **Release
   ‹version›**; **Live**
 - Next release (as a name) → **Release ‹version›**; a merged change's **In ‹version›**
@@ -550,7 +551,7 @@ shows the change the moment it lands.
   with several Drafts open, each says what it builds on.
 - **Every address has one home.** The project's Overview lists every open address once, by phase,
   seen from the Mates: under each Mate its open Drafts (number, title, where each stands, its
-  address), its changes' previews and its main's previews, then each Stage and the Production with its state in
+  address), its changes' previews and its app on main, then each Stage and the Production with its state in
   words and its own addresses, or the one action that adds a missing one. Places manages addresses
   (domains, records, ports); its version row opens its version as every address opens
   (`AddressLink`'s two presses); a change opens its Draft's site, and its
