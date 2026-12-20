@@ -2588,7 +2588,8 @@ it("WSA-CLASHDRAFT: A handed-over Draft that clashes with main, while HQ's next 
       next: { who: "mate", move: "merge-main" },
     }) as const;
   expect(cardFrom(told("taken"), "dana")).toMatchObject({
-    line: { said: "Clashes with main · Lark is fixing it", working: true },
+    line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
+    word: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
     presses: [],
     seat: { label: "Accept", pending: false },
     mateAtIt: true,

@@ -269,7 +269,6 @@ export const CHANGE_CARD_WORDS = {
   accepting: "Accepting…",
   /** Git judges its head clashes with main: its Mate brings main in. */
   clashes: "Clashes with main",
-  clashFixing: (mate: string) => `Clashes with main · ${mate} is fixing it`,
   /** HQ told its Mate of the clash, which has yet to take it: offline, or not yet read. */
   clashNotTaken: (mate: string) => `${mate} hasn’t picked it up yet`,
   /** The part of its preview that did not build, on the folded row: its tile says it on the card. */
@@ -1279,7 +1278,12 @@ function cardSays(
       } as const;
       return { ...model, line: clash, word: clash };
     }
-    const clash = { said: CHANGE_CARD_WORDS.clashFixing(mate), working: true } as const;
+    // Its Mate on it: the clash after its cross, then its face working, as in review.
+    const clash = {
+      flag: CHANGE_CARD_WORDS.clashes,
+      said: CHANGE_CARD_WORDS.fixing(mate),
+      working: true,
+    } as const;
     return { ...model, line: clash, word: clash, pulse: true };
   }
   if (
