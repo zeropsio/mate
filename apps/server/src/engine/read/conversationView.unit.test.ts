@@ -437,6 +437,45 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/read/conversationView.ts | AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)}) → AND state != 'ended'
+it.effect(
+  "RS-HOUSEKEEPING: While the engine compacts a long context itself after a turn, the conversation has no run on and is about nothing: its row reads at rest and its Draft's Accept waits on nothing; breaks: a minute of compaction that showed nothing held Draft #110's Accept and read as its Mate working on it",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const answered = yield* drive(
+        store,
+        initialState(conversation),
+        [
+          aimedAt(7, "Rename the merged app"),
+          prepared(1),
+          openedClaude,
+          sent(1),
+          endedWith(1, 320_000),
+        ],
+        T0,
+      );
+      const compacting = yield* drive(store, answered.state, [prepared(2), sent(2)], T0 + 60_000);
+      const view = yield* readConversationView(conversation);
+      const row = conversationRowOf(view!, { environmentId: "env-1", epoch: 1 });
+      expect({
+        compaction: compacting.state.runs[r(2)]?.maintenance,
+        on: compacting.state.activeRunId,
+        activeRun: view?.activeRun,
+        about: numbers(view?.about),
+        row: row.state.kind,
+        runStatus: row.runStatus,
+      }).toStrictEqual({
+        compaction: true,
+        on: r(2),
+        activeRun: null,
+        about: [],
+        row: "idle",
+        runStatus: "ready",
+      });
+    }).pipe(Effect.provide(engine)),
+);
+
 /** A session whose agent opens turns of its own (Claude) and takes steers. */
 const openedOwnTurns: Command = {
   _tag: "EffectSettled",

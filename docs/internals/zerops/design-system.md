@@ -170,11 +170,14 @@ One word for each thing:
   **Open its site** the one look. **Open the Draft's site** shows the Draft's address in the side panel's
   browser. **Drop** lives in the work's ··· menu.
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
-  again, Create crew, Use crew. A failure is its glyph and its reason, never the need word. A Mate's tasks panel in
-  the app bar groups its work by step as its card stands it (Drafts to accept, Not ready to merge, then PRs to
-  merge: a change whose check runs, or failed while its Mate repairs it, is no PR to merge yet); a row that waits on a change's
-  press carries the press HQ offers it (Accept, Merge, Update Preview), held with HQ's reason, and any other
-  row's mark says that it waits and its press opens what it asks.
+  again, Create crew, Use crew. A failure is its glyph and its reason, never the need word. A Mate's work in
+  the app bar is the Board seen from that Mate, in the Board's lanes and names: the drawing of the way work
+  goes (which heads the Board too), the Mate's face and name, its own work under way (In progress, In
+  review), then past a separator the project's Task Board, named with the project and opening the whole
+  Board: its Backlog (the Mate's taken tasks first), the other Mates' work under way folded under one
+  toggle, off until opened, then the project's Merged and Live. A row that waits on a change's press carries the press HQ offers it (Accept, Merge,
+  Update Preview), held with HQ's reason, and any other row's mark says that it waits and its press opens what
+  it asks.
 - A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,
   hostname or row per part of its own. Who asked stands in its title row, in the face its steps draw.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.

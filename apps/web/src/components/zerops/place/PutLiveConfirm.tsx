@@ -58,7 +58,7 @@ const WAY_WORDS: {
 };
 
 /** The Zerops way's line where it cannot go yet, or where it replaces a production outside Mate. */
-const ZEROPS_UNMERGED = "Nothing is merged yet. The first release creates Production.";
+const ZEROPS_UNMERGED = "Nothing is merged yet. Putting it live creates Production.";
 const ZEROPS_REPLACES = "A new Zerops project. Takes the place of the production outside Mate.";
 
 /** What the press does by the other ways: say where it runs, or go on to the repository's token. */

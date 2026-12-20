@@ -71,8 +71,9 @@ this page adds only what a design needs on top. User-facing words are the
   Preview built at Accept and Merge stays open on it; **Build again on each merge** builds it again on
   today's merged code by itself (**Building again on today's merged code**) and Merge waits for that build.
   _After Merge_: **Every push** (default) updates the Mates' merged apps right away; **Only manually**
-  leaves them until someone presses **Update merged app** (Out of date · N changes behind). A Stage, its
-  own Zerops project, takes every push; a rule per Stage comes later. Newer work
+  leaves them until someone presses **Update merged app** (Out of date · N changes behind). Each Stage, its
+  own Zerops project, has its own source and rule: it builds the merged code or a branch people push to,
+  on every push or only manually, as its row says (release · manually). Newer work
   after Accept stops the Preview until the next Accept; Out of date says so beside its press, naming
   the version it takes. Each part's merged app runs the merged code, at Merged; it is never called Stage.
 - **Dev** (V: **Dev**): The personal phase: each Mate's own project with its Drafts, its changes'

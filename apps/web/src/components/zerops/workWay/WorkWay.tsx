@@ -1,0 +1,738 @@
+/**
+ * The way work goes, drawn as the branches it runs on: out of the lead's line (a Mate's face, or
+ * everyone's) up to its Drafts, on to what is In review, back down into main with how many merged
+ * changes no release carried yet, and out from main to each place it builds — Production with the
+ * version it runs, then each Stage — and, under them, each Stage another branch builds, from its
+ * own branch's tag (`wayLayout`). Its marks and type stand at their own size at every width; the
+ * room past its steps goes to the places' names (`wayPlan`). Each step says what it means under the
+ * pointer, and opens where its work stands: a count its lane, a place its page. It follows the list
+ * under it: the row under the pointer lights the step it stands at, the row's press draws the way
+ * it would send it, a press on its way stands half way there, and one that arrived runs the rest
+ * (`workWay.logic.ts`).
+ */
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import { GitBranchIcon } from "lucide-react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+
+import { Card } from "~/components/ui/card";
+import { Spinner } from "~/components/ui/spinner";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { cn } from "~/lib/utils";
+
+import {
+  WAY,
+  wayLayout,
+  wayPlan,
+  type WayPlace,
+  type WayPlan,
+  type WayRoute,
+  type WayShown,
+  type WayStep,
+} from "./workWay.logic";
+
+/** A count's ring. */
+const R = 13.5;
+/** A place's ring. */
+const PLACE_R = 7.5;
+
+interface Route {
+  readonly line: string;
+  readonly half: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The two ways a press sends a work: its line, and the point half way where it waits for HQ. */
+/** main's ring: a count's, or a commit's where no number is known. */
+const mainRing = (merged: number | null) => (merged === null ? COMMIT_R : R);
+const COMMIT_R = 9;
+
+function routesOf(plan: WayPlan, end: number): Readonly<Record<WayRoute, Route>> {
+  const bend = (plan.merged - plan.review) * 0.6;
+  return {
+    accept: {
+      line: `M${String(plan.drafts + R)} ${String(WAY.work)}H${String(plan.review - R)}`,
+      half: 0.5,
+      x: (plan.drafts + plan.review) / 2,
+      y: WAY.work,
+    },
+    merge: {
+      line: `M${String(plan.review + R)} ${String(WAY.work)}C${String(plan.review + bend)} ${String(WAY.work)} ${String(plan.merged - bend)} ${String(WAY.main)} ${String(plan.merged - end)} ${String(WAY.main)}`,
+      half: 0.5,
+      x:
+        (plan.review +
+          R +
+          3 * (plan.review + bend) +
+          3 * (plan.merged - bend) +
+          plan.merged -
+          end) /
+        8,
+      y: (WAY.work + 3 * WAY.work + 3 * WAY.main + WAY.main) / 8,
+    },
+  };
+}
+const ROUTES = ["accept", "merge"] as const;
+
+const along = (route: Route): CSSProperties =>
+  ({
+    offsetPath: `path("${route.line}")`,
+    "--way-half": `${String(route.half * 100)}%`,
+  }) as CSSProperties;
+
+/** Grows once as what travelled arrives in it. */
+const BUMP = "origin-center animate-way-bump [transform-box:fill-box] motion-reduce:animate-none";
+/** A step's name: the product's own words in its type; git's names (main, a branch) in mono. */
+const LABEL = "text-caption transition-[fill] duration-150";
+const GIT = "font-mono text-2xs transition-[fill] duration-150";
+const INK = "fill-foreground font-semibold";
+const QUIET = "fill-muted-foreground";
+
+/** A step that counts: how many stand there, ringed while the row under the pointer stands at it. */
+function CountStep({
+  x,
+  y,
+  count,
+  lit,
+  bump,
+}: {
+  readonly x: number;
+  readonly y: number;
+  /** `null`: no number is known; the step draws its branch's head instead. */
+  readonly count: number | null;
+  readonly lit: boolean;
+  readonly bump: boolean;
+}) {
+  return (
+    <g className={bump ? BUMP : undefined}>
+      <circle
+        className={cn(
+          "fill-none stroke-foreground/10 transition-opacity duration-200",
+          lit ? "opacity-100" : "opacity-0",
+        )}
+        cx={x}
+        cy={y}
+        r={R + 3.5}
+        strokeWidth="6"
+      />
+      <circle
+        className={cn(
+          "fill-popover transition-[stroke] duration-150",
+          lit ? "stroke-foreground" : "stroke-(--way-line)",
+        )}
+        cx={x}
+        cy={y}
+        r={mainRing(count)}
+        strokeWidth="1.5"
+      />
+      {/* No number known: a commit's ring, the branch's head; its name says it is a branch. */}
+      {count === null ? null : (
+        <text
+          className={cn(
+            "text-caption tabular-nums transition-[fill] duration-150",
+            count === 0 && !lit
+              ? "fill-muted-foreground font-medium"
+              : "fill-foreground font-semibold",
+          )}
+          textAnchor="middle"
+          x={x}
+          y={y + 4}
+        >
+          {count}
+        </text>
+      )}
+    </g>
+  );
+}
+
+/** A branch's mark and its name in a tag, side by side: their widths as they are drawn. */
+const MARK = 10;
+const GAP = 4;
+const LETTER = 6.6;
+/** Characters of a branch's name its tag holds. */
+const TAG_NAME = 16;
+
+const cut = (words: string, longest: number) => {
+  const letters = [...words];
+  return letters.length > longest ? `${letters.slice(0, longest - 1).join("")}…` : words;
+};
+
+/** A branch's name with its mark, centred under main's count as a tag says another branch's. */
+function BranchName({
+  name,
+  x,
+  y,
+  lit,
+}: {
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly lit: boolean;
+}) {
+  const length = [...name].length * LETTER;
+  const start = x - (MARK + GAP + length) / 2;
+  return (
+    <g>
+      <GitBranchIcon
+        className={cn(
+          "transition-colors duration-150",
+          lit ? "text-foreground" : "text-muted-foreground",
+        )}
+        size={12}
+        x={start}
+        y={y - 10}
+      />
+      <text className={cn(GIT, lit ? INK : QUIET)} textLength={length} x={start + MARK + GAP} y={y}>
+        {name}
+      </text>
+    </g>
+  );
+}
+
+/** Another branch's tag, ending where main's count stands, and growing toward the drawing's start. */
+function BranchTag({
+  name,
+  y,
+  end,
+}: {
+  readonly name: string;
+  readonly y: number;
+  readonly end: number;
+}) {
+  const words = cut(name, TAG_NAME);
+  const length = [...words].length * LETTER;
+  const width = MARK + GAP + length + 16;
+  const start = end - width;
+  return (
+    <g>
+      <rect
+        className="fill-popover stroke-(--way-line)"
+        height="22"
+        rx="6"
+        strokeWidth="1.5"
+        width={width}
+        x={start}
+        y={y - 11}
+      />
+      <GitBranchIcon className="text-muted-foreground" size={12} x={start + 7} y={y - 6} />
+      <text
+        className="fill-foreground font-mono text-2xs"
+        textLength={length}
+        x={start + 7 + MARK + GAP}
+        y={y + 4}
+      >
+        {words}
+      </text>
+    </g>
+  );
+}
+
+/** A state's dot, as `Dot` draws it, in the drawing's frame. */
+const TONE_FILL = {
+  neutral: "fill-status-off",
+  info: "fill-status-busy",
+  success: "fill-status-ok",
+  warning: "fill-status-attention",
+  danger: "fill-status-failed",
+} as const;
+
+/** A place's row: its mark in its state's tone, its name, and what it runs or how it stands. */
+function PlaceRow({
+  place,
+  y,
+  lit,
+  plan,
+}: {
+  readonly place: WayPlace;
+  readonly y: number;
+  readonly lit: boolean;
+  readonly plan: WayPlan;
+}) {
+  return (
+    <g>
+      <circle
+        className={cn(
+          "fill-popover transition-[stroke] duration-150",
+          lit ? "stroke-foreground" : "stroke-(--way-line)",
+        )}
+        cx={plan.place}
+        cy={y}
+        r={PLACE_R}
+        strokeWidth="1.5"
+      />
+      <circle
+        className={cn(
+          place.tone === undefined ? "fill-muted" : TONE_FILL[place.tone],
+          place.moving ? "animate-pulse motion-reduce:animate-none" : undefined,
+        )}
+        cx={plan.place}
+        cy={y}
+        r="3.5"
+      />
+      <text
+        className={cn(LABEL, "fill-foreground", lit ? "font-semibold" : "font-medium")}
+        x={plan.words}
+        y={y + 4}
+      >
+        {cut(place.name, plan.nameRoom)}
+      </text>
+      {place.word === undefined ? null : (
+        <text
+          className={cn(
+            "text-caption",
+            place.tone === "danger"
+              ? "fill-status-failed-text"
+              : place.tone === "warning"
+                ? "fill-status-attention-text"
+                : QUIET,
+          )}
+          x={plan.words}
+          y={y + 19}
+        >
+          {cut(place.word, plan.nameRoom)}
+        </text>
+      )}
+    </g>
+  );
+}
+
+/** A way lit: drawn over and over under a press, its arrow ahead; half of it while one is sent. */
+function LitRoute({
+  route,
+  of,
+  shown,
+}: {
+  readonly route: WayRoute;
+  readonly of: Route;
+  readonly shown: WayShown;
+}) {
+  const { line, half } = of;
+  const previews = shown.preview.includes(route);
+  const waits = shown.pending?.route === route;
+  if (!previews && !waits) return null;
+  const settled = shown.pending?.settled === true;
+  return (
+    <g className="fill-none stroke-foreground" strokeLinecap="round" strokeLinejoin="round">
+      <path
+        className={
+          waits
+            ? settled
+              ? undefined
+              : "animate-way-half motion-reduce:animate-none"
+            : "animate-way-route motion-reduce:animate-none"
+        }
+        d={line}
+        pathLength="1"
+        strokeDasharray="1 1"
+        strokeDashoffset={waits ? 1 - half : 0}
+        strokeWidth="1.5"
+      />
+      {waits ? (
+        <circle
+          className={cn(
+            "fill-foreground stroke-none [offset-distance:var(--way-half)]",
+            settled ? undefined : "animate-way-token-half motion-reduce:animate-none",
+          )}
+          r="5"
+          style={along(of)}
+        />
+      ) : (
+        <path
+          className="animate-way-tip [offset-distance:100%] motion-reduce:animate-none"
+          d="M-4 -4.5L.5 0L-4 4.5"
+          strokeWidth="1.5"
+          style={along(of)}
+        />
+      )}
+    </g>
+  );
+}
+
+/**
+ * A step's place over the drawing: what it means under the pointer, and, where it opens something,
+ * the press that opens it.
+ */
+function WayStepPlace({
+  name,
+  said,
+  box: [left, top, width, height],
+  side,
+  onPress,
+  children,
+}: {
+  readonly name: string;
+  readonly said: string;
+  readonly box: readonly [number, number, number, number];
+  readonly side: "top" | "bottom";
+  readonly onPress?: (() => void) | undefined;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <li className="absolute" style={{ left, top, width, height }}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            onPress === undefined ? (
+              <span aria-label={`${name}. ${said}`} className="absolute inset-0" role="img" />
+            ) : (
+              <button
+                aria-label={`${name}. ${said}`}
+                className="absolute inset-0 cursor-pointer rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:hover:bg-foreground/4"
+                onClick={onPress}
+                type="button"
+              />
+            )
+          }
+        >
+          {children}
+        </TooltipTrigger>
+        <TooltipPopup side={side}>{said}</TooltipPopup>
+      </Tooltip>
+    </li>
+  );
+}
+
+/** Whose work the drawing follows: a Mate's, by its face and name, or everyone's. */
+export interface WayLead {
+  /** Its face, or everyone's glyph, 20 px. */
+  readonly face: ReactNode;
+  /** Said under the pointer, with `said`; the page around the drawing names it on screen. */
+  readonly name: string;
+  readonly said: string;
+}
+
+/** The width the drawing stands in, as it is laid out; `undefined` until it is measured. */
+function useFrameWidth() {
+  const frame = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (node === null) return;
+    setWidth(node.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry !== undefined) setWidth(entry.contentRect.width);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return { frame, width };
+}
+
+export function WorkWay({
+  lead,
+  backlog,
+  drafts,
+  review,
+  merged = null,
+  places,
+  shown,
+  onStep,
+  onPlace,
+}: {
+  readonly lead: WayLead;
+  /** The tasks the Backlog holds, which the lead takes into Drafts. */
+  readonly backlog: number;
+  readonly drafts: number;
+  readonly review: number;
+  /** Merged changes HQ's release offer counts (`TasksPanelView.merged`); `null`: says no number. */
+  readonly merged?: number | null;
+  /** The places main and other branches build (`wayPlacesOf`). */
+  readonly places: ReadonlyArray<WayPlace>;
+  readonly shown: WayShown;
+  /** Opens where a step's work stands: its lane, or its group in a list. */
+  readonly onStep?: ((step: WayStep) => void) | undefined;
+  /** Opens a place's page. */
+  readonly onPlace?: ((place: WayPlace) => void) | undefined;
+}) {
+  const words = MATE_BAR_WORDS.way;
+  const { flight } = shown;
+  const { frame, width } = useFrameWidth();
+  const layout = useMemo(() => wayLayout(places), [places]);
+  // The places' longest line, a name or the word under it, which the names' column holds.
+  const nameChars = Math.max(
+    0,
+    ...places.map((place) => Math.max(place.name.length, place.word?.length ?? 0)),
+  );
+  const { height } = layout;
+  return (
+    <Card
+      className="[--way-line:color-mix(in_oklab,var(--color-foreground)_32%,var(--color-popover))]"
+      variant="well"
+    >
+      <div className="px-3 py-2">
+        <div className="relative w-full" data-work-way="" ref={frame} style={{ height }}>
+          {width === undefined ? null : (
+            <WayDrawing
+              backlog={backlog}
+              drafts={drafts}
+              flight={flight}
+              layout={layout}
+              lead={lead}
+              merged={merged}
+              onPlace={onPlace}
+              onStep={onStep}
+              plan={wayPlan(width, nameChars)}
+              review={review}
+              shown={shown}
+              words={words}
+            />
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function WayDrawing({
+  lead,
+  backlog,
+  drafts,
+  review,
+  merged,
+  shown,
+  flight,
+  layout,
+  plan,
+  words,
+  onStep,
+  onPlace,
+}: {
+  readonly lead: WayLead;
+  readonly backlog: number;
+  readonly drafts: number;
+  readonly review: number;
+  readonly merged: number | null;
+  readonly shown: WayShown;
+  readonly flight: WayShown["flight"];
+  readonly layout: ReturnType<typeof wayLayout>;
+  readonly plan: WayPlan;
+  readonly words: (typeof MATE_BAR_WORDS)["way"];
+  readonly onStep: ((step: WayStep) => void) | undefined;
+  readonly onPlace: ((place: WayPlace) => void) | undefined;
+}) {
+  const { height, rows, trunks } = layout;
+  const ring = mainRing(merged);
+  const route = routesOf(plan, ring);
+  const mergedName = merged === null ? "main" : `${String(merged)} merged`;
+  const press = (step: WayStep) => (onStep === undefined ? undefined : () => onStep(step));
+  const toPlace = plan.place - PLACE_R;
+  const fork = 0.6 * (plan.drafts - plan.lead);
+  return (
+    <div className="relative mx-auto h-full" style={{ width: plan.width }}>
+      <svg
+        aria-hidden="true"
+        className="block"
+        height={height}
+        viewBox={`0 0 ${String(plan.width)} ${String(height)}`}
+        width={plan.width}
+      >
+        <g
+          className="fill-none stroke-(--way-line)"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="1.5"
+        >
+          {/* main, from the lead to its count. */}
+          <path
+            d={`M${String(plan.lead + 13)} ${String(WAY.main)}H${String(plan.merged - ring)}`}
+          />
+          {/* The Backlog's tasks come to the lead, not on main yet. */}
+          <path
+            d={`M${String(plan.backlog + R)} ${String(WAY.main)}H${String(plan.lead - 13)}`}
+            strokeDasharray="4 5"
+          />
+          {/* Each branch's trunk, down from its first place to its last. */}
+          {trunks.map((trunk) => (
+            <path
+              d={`M${String(plan.trunk)} ${String(trunk.from)}V${String(trunk.to - 8)}`}
+              key={trunk.from}
+            />
+          ))}
+          {rows.map((row) =>
+            row.first ? (
+              <path
+                d={`M${String(row.tag === undefined ? plan.merged + ring : plan.trunk - 4)} ${String(row.y)}H${String(toPlace)}`}
+                key={row.place.id}
+              />
+            ) : (
+              <path
+                d={`M${String(plan.trunk)} ${String(row.y - 8)}Q${String(plan.trunk)} ${String(row.y)} ${String(plan.trunk + 8)} ${String(row.y)}H${String(toPlace)}`}
+                key={row.place.id}
+              />
+            ),
+          )}
+          {/* The lead forks its work off main up into Drafts, as PRs come back down into it. */}
+          <path
+            d={`M${String(plan.lead + 13)} ${String(WAY.main)}C${String(plan.lead + fork)} ${String(WAY.main)} ${String(plan.drafts - fork)} ${String(WAY.work)} ${String(plan.drafts - R)} ${String(WAY.work)}`}
+            strokeDasharray="4 5"
+          />
+          <path
+            d={`M${String(plan.drafts + R)} ${String(WAY.work)}H${String(plan.review - R)}`}
+            strokeDasharray="4 5"
+          />
+          <path d={route.merge.line} />
+        </g>
+        {ROUTES.map((each) => (
+          <LitRoute key={each} of={route[each]} route={each} shown={shown} />
+        ))}
+        <CountStep
+          bump={false}
+          count={backlog}
+          lit={shown.step === "queued"}
+          x={plan.backlog}
+          y={WAY.main}
+        />
+        <CountStep
+          bump={false}
+          count={drafts}
+          lit={shown.step === "progress"}
+          x={plan.drafts}
+          y={WAY.work}
+        />
+        <CountStep
+          bump={flight?.route === "accept"}
+          count={review}
+          key={flight?.route === "accept" ? `review-${String(flight.id)}` : "review"}
+          lit={shown.step === "review"}
+          x={plan.review}
+          y={WAY.work}
+        />
+        <CountStep
+          bump={flight?.route === "merge"}
+          count={merged}
+          key={flight?.route === "merge" ? `main-${String(flight.id)}` : "main"}
+          lit={shown.step === "merged"}
+          x={plan.merged}
+          y={WAY.main}
+        />
+        {rows.map((row) => (
+          <g key={row.place.id}>
+            {row.tag === undefined ? null : (
+              <BranchTag end={plan.trunk - 4} name={row.tag} y={row.y} />
+            )}
+            <PlaceRow
+              lit={row.place.kind === "production" && shown.step === "live"}
+              place={row.place}
+              plan={plan}
+              y={row.y}
+            />
+          </g>
+        ))}
+        {flight === undefined ? null : (
+          <circle
+            className={cn(
+              "fill-foreground opacity-0 motion-reduce:hidden",
+              flight.fromHalf ? "animate-way-token-finish" : "animate-way-token",
+            )}
+            key={`token-${String(flight.id)}`}
+            r="5"
+            style={along(route[flight.route])}
+          />
+        )}
+        <text
+          className={cn(LABEL, shown.step === "queued" ? INK : QUIET)}
+          textAnchor="middle"
+          x={plan.backlog}
+          y={WAY.names}
+        >
+          {words.backlogName}
+        </text>
+        <text
+          className={cn(LABEL, shown.step === "progress" ? INK : QUIET)}
+          textAnchor="middle"
+          x={plan.drafts}
+          y={WAY.work - 21}
+        >
+          Drafts
+        </text>
+        <text
+          className={cn(LABEL, shown.step === "review" ? INK : QUIET)}
+          textAnchor="middle"
+          x={plan.review}
+          y={WAY.work - 21}
+        >
+          {words.readyName}
+        </text>
+        <BranchName lit={shown.step === "merged"} name="main" x={plan.merged} y={WAY.names} />
+      </svg>
+      {shown.pending === undefined ? null : (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute flex -translate-1/2",
+            shown.pending.settled ? undefined : "animate-way-wait",
+          )}
+          style={{ left: route[shown.pending.route].x, top: route[shown.pending.route].y }}
+        >
+          <Spinner size="lg" />
+        </span>
+      )}
+      <ol className="absolute inset-0 m-0 list-none p-0">
+        <WayStepPlace
+          box={[plan.backlog - 22, 66, 44, 60]}
+          name={`${String(backlog)} ${words.backlogName}`}
+          onPress={press("queued")}
+          said={words.backlog}
+          side="top"
+        />
+        <WayStepPlace
+          box={[plan.lead - 16, WAY.main - 16, 32, 32]}
+          name={lead.name}
+          said={lead.said}
+          side="top"
+        >
+          <span aria-hidden="true" className="absolute start-1/2 top-1/2 flex -translate-1/2">
+            {lead.face}
+          </span>
+        </WayStepPlace>
+        <WayStepPlace
+          box={[plan.drafts - 22, 6, 44, 52]}
+          name={`${String(drafts)} Drafts`}
+          onPress={press("progress")}
+          said={words.drafts}
+          side="bottom"
+        />
+        <WayStepPlace
+          box={[plan.review - 22, 6, 44, 52]}
+          name={`${String(review)} ${words.readyName}`}
+          onPress={press("review")}
+          said={words.ready}
+          side="bottom"
+        />
+        <WayStepPlace
+          box={[plan.merged - 24, WAY.main - 18, 48, 46]}
+          name={mergedName}
+          onPress={press("merged")}
+          said={words.merged}
+          side="top"
+        />
+        {rows.map((row) => (
+          <WayStepPlace
+            box={[plan.place - 12, row.y - 12, plan.width - plan.place + 8, 38]}
+            key={row.place.id}
+            name={
+              row.place.word === undefined ? row.place.name : `${row.place.name}, ${row.place.word}`
+            }
+            onPress={
+              onPlace === undefined || row.place.page === undefined
+                ? undefined
+                : () => onPlace(row.place)
+            }
+            said={
+              row.place.kind === "production"
+                ? words.production
+                : words.stage(row.place.name, row.place.from)
+            }
+            side="bottom"
+          />
+        ))}
+      </ol>
+    </div>
+  );
+}

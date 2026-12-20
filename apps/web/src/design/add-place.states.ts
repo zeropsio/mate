@@ -4,7 +4,7 @@ export default {
   title: "Add a place",
   area: "Projects",
   states: [
-    { id: "rows", label: "Production and stage: First release…, Add a Stage…" },
+    { id: "rows", label: "Production and stage: Put live…, Add a Stage…" },
     { id: "stage-confirm", label: "Add a Stage: its name, what it creates, costs, who opens it" },
     {
       id: "stage-options",

@@ -4,7 +4,7 @@
  * Mate is a menu of its own, its settings, its app on main as a second level and its workspace's
  * pages; the Mate's crews follow it,
  * and in a crewmate's conversation that crewmate stands raised in their place. At its end what the
- * person acts on: the Mate's tasks, which open as a panel (`TasksPanel`) and off the Mate lead to
+ * person acts on: the Mate's work, which opens as a panel (`TasksPanel`) and off the Mate lead to
  * the Board, then Release, which opens the release's card.
  *
  * As its column narrows the presses fold to their marks by the column's own width, never the
@@ -97,7 +97,7 @@ export interface AppBarViewProps {
    */
   readonly crewmate?: (BarFace & { readonly said: string }) | null | undefined;
   readonly project: { readonly name: string } | null;
-  /** The Mate's tasks panel: its rows' presses and where they open. */
+  /** The Mate's work panel: its rows' presses, where they open, its places and its Board. */
   readonly tasks: TasksPanelContent;
   /** The Mate's settings; `null` where its project's Mates do not list it. */
   readonly onSettings?: (() => void) | null | undefined;
@@ -656,7 +656,7 @@ export function AppBarView({
             <Button
               aria-expanded={tasksOpen}
               aria-haspopup="dialog"
-              aria-label={MATE_BAR_WORDS.tasksSaid(mate.name, openTasks, waits)}
+              aria-label={MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}
               className="[--mark-ground:var(--color-popover)]"
               data-pressed={tasksOpen ? "" : undefined}
               onClick={(event) => {
@@ -667,7 +667,7 @@ export function AppBarView({
             >
               {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
               <SquareKanbanIcon aria-hidden="true" />
-              <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.tasks(mate.name)}</span>
+              <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.work(mate.name)}</span>
               {openTasks === 0 ? null : (
                 <span className="hidden @2xl/app-bar:inline-flex">
                   <Badge count tone="neutral">
@@ -690,7 +690,7 @@ export function AppBarView({
               face={<BarMateFace face={mate} size={20} />}
               from={tasksFrom}
               mateName={mate.name}
-              onBoard={onBoard}
+              projectName={project?.name ?? null}
               onOpenChange={setTasksOpen}
               open={tasksOpen}
               opensOn={opensTask}

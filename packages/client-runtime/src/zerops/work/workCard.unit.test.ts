@@ -3040,7 +3040,7 @@ it("WSA-PENDINGCARRIES: A merged change reads the release in flight as its own w
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |   reviewRelease: "Release", →   reviewRelease: "Review release",
-it("WSA-RELEASEVERB: A merged change's card offers its way out by the Release card's one verb: Release where Production stands, Release… for the first release, which opens its dialog first; breaks: the card under the chat says Put it live or Review release beside a Release card that says Release", () => {
+it("WSA-RELEASEVERB: A merged change's card offers its way out by the Release card's one verb: Release where Production stands, Put live… for the first release, which opens its dialog first; breaks: the card under the chat says Review release beside a Release card that says Release, or offers the first release by another verb than the Release card's Put live", () => {
   const presses = (noProduction: boolean) => {
     const process = workMoment(
       { mate: lark, owner: dana },
@@ -3069,7 +3069,7 @@ it("WSA-RELEASEVERB: A merged change's card offers its way out by the Release ca
       releaseGate: noProduction ? noProductionGate(1) : readyGate(1, "v0.1.5"),
     }).presses.map(({ label }) => label);
   };
-  expect([presses(false), presses(true)]).toEqual([["Release"], ["Release…"]]);
+  expect([presses(false), presses(true)]).toEqual([["Release"], ["Put live…"]]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |     case "noRelease": →     case "ready":
@@ -3105,7 +3105,7 @@ it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ'
   );
   expect(drawn(noProductionGate(1, { kind: "theirs", releasers: [ada] }))).toEqual([
     [],
-    "You can't release · Ada K. can",
+    "You can't put it live · Ada K. can",
   ]);
   expect(drawn(undefined)).toEqual([[], undefined]);
 });

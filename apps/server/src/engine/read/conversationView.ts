@@ -98,13 +98,17 @@ export interface ConversationView {
   /** When its record began, and when it last changed. */
   readonly createdAt: number;
   readonly updatedAt: number;
-  /** The run admitted, being sent, running or waiting; none while nothing is on. */
+  /**
+   * The run admitted, being sent, running or waiting; none while nothing is on. Never the
+   * engine's own compaction (`HOUSEKEEPING`): it works on nothing of the person's, so nothing waits
+   * on it: a working row over it held its Draft's Accept for a minute that showed nothing.
+   */
   readonly activeRun: ViewRun | null;
-  /** The runs waiting their turn, the oldest first. */
+  /** The runs waiting their turn, the oldest first; never the engine's own compaction. */
   readonly queued: ReadonlyArray<ViewRun>;
   /**
-   * The latest run that ended, never the compaction the engine runs itself once a turn ended: its
-   * housekeeping, which the client draws as no turn, so its end is no result anybody could see.
+   * The latest run that ended, never the engine's own compaction: its end is no result anybody
+   * could see.
    */
   readonly lastEnded: ViewRun | null;
   /** A usage limit holds the queue until then (`unknown`: until a probe or the person). */
@@ -252,6 +256,14 @@ const runOf = (row: RunRow) =>
     return run;
   });
 
+/**
+ * The engine's own compaction once a turn ended (`/compact` as a maintenance run joining it),
+ * which its agent has not taken up (`RunTakenUp` clears `maintenance`): housekeeping, never a turn
+ * of the Mate's. The client's rule for it is the same (`hidden` in client-runtime's mateEngine).
+ */
+const HOUSEKEEPING =
+  "maintenance = 1 AND joins IS NOT NULL AND json_extract(trigger_json, '$.cause') = 'compaction' AND json_extract(trigger_json, '$.kind') = 'wake'";
+
 /** The states of a run that works: admitted, not yet ended, not waiting on its person. */
 const WORKING_STATES = ["admitted", "sending", "running"] as const;
 /** The states of a conversation's active run: admitted and not yet ended. */
@@ -343,13 +355,13 @@ export const readConversationView = (conversationId: ConversationId) =>
       SELECT at FROM engine_event WHERE conversation_id = ${conversationId} ORDER BY seq LIMIT 1
     `;
     const notEnded = yield* sql<RunRow>`
-      SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state != 'ended'
+      SELECT * FROM engine_run WHERE conversation_id = ${conversationId}
+        AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)})
       ORDER BY ordinal
     `;
-    // The client's rule for the engine's own compaction (`hidden` in client-runtime's mateEngine).
     const [ended] = yield* sql<RunRow>`
       SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state = 'ended'
-        AND NOT (maintenance = 1 AND joins IS NOT NULL AND json_extract(trigger_json, '$.cause') = 'compaction' AND json_extract(trigger_json, '$.kind') = 'wake')
+        AND NOT (${sql.literal(HOUSEKEEPING)})
       ORDER BY ordinal DESC LIMIT 1
     `;
     const runs = yield* Effect.forEach(notEnded, runOf);

@@ -88,7 +88,7 @@
   }
 }
 
-/* A way drawn from its start with its arrow ahead, held, then gone (`TasksWay`). */
+/* A way drawn from its start with its arrow ahead, held, then gone (`WorkWay`). */
 @keyframes way-route {
   0% {
     stroke-dashoffset: 1;

@@ -44,6 +44,9 @@ import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
+import { useWayPlaces } from "~/components/zerops/workWay/useWayPlaces";
+import type { WayPlace } from "~/components/zerops/workWay/workWay.logic";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import type { MateFaceProps } from "~/components/zerops/primitives";
@@ -68,7 +71,9 @@ import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentitie
 import { useChangeAskPress } from "~/zerops/useChangeSheet";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
+import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
@@ -84,7 +89,7 @@ import { useMateTasksAsked } from "~/zerops/mateTasksAsk";
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
-import { TaskPress } from "./TasksPanel";
+import { TaskPress, type TasksPanelContent } from "./TasksPanel";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
 import {
   CrewPopover,
@@ -288,7 +293,10 @@ function MateCrewPopover({
  */
 function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
-  const { tasks, openWork, marks, unread } = useProjectTaskReads(groupId);
+  // The organization's Mates, by which the Task Board names another Mate's work.
+  const orgId = useAccountOrgId();
+  const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
+  const { tasks, openWork, landedWork, marks, unread } = useProjectTaskReads(groupId);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
   const nowMs = useNowMs(false);
@@ -306,6 +314,7 @@ function useProjectParts(groupId: string | null) {
   return {
     tasks,
     openWork,
+    landedWork,
     marks,
     unread,
     // What production runs is the gate's, as its Release button is: the two turn in one step.
@@ -320,6 +329,14 @@ function useProjectParts(groupId: string | null) {
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
+    },
+    mateOf: (projectId: string) => {
+      const face = rowFace(mateRows, projectId);
+      return { name: rowName(mateRows, projectId), tint: face.tint, shape: face.shape };
+    },
+    onPlace: (place: WayPlace) => {
+      if (groupId === null || place.page === undefined) return;
+      void navigate(placePageLocation(groupId, place.page));
     },
     onProject: () => {
       if (groupId === null) return;
@@ -343,12 +360,27 @@ function useProjectParts(groupId: string | null) {
   };
 }
 
-/** No Mate, no tasks panel: nothing of it is drawn. */
-const NO_PANEL = {
+/** No Mate, no work panel: nothing of it is drawn. */
+const NO_PANEL: TasksPanelContent = {
   rowOf: (row: MateBarRow): MatePopoverRow => ({ ...row, said: null, onOpen: () => {} }),
   press: () => null,
   detail: () => null,
+  places: () => null,
+  onPlace: () => {},
+  onBoard: () => {},
+  mateOf: () => ({ name: "", tint: "slate" }),
 };
+
+/** The places main and other branches build, read while the panel's drawing stands. */
+function PanelPlaces({
+  appId,
+  draw,
+}: {
+  readonly appId: string;
+  readonly draw: (places: ReadonlyArray<WayPlace>) => ReactNode;
+}) {
+  return draw(useWayPlaces(appId));
+}
 
 /** Each press's words on a row while it is on its way. */
 const BUSY_WORDS: Readonly<Partial<Record<MateBarAct["press"], string>>> = {
@@ -581,6 +613,7 @@ export function MateAppBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
     openWork: projectParts.openWork,
+    landedWork: projectParts.landedWork,
     marks: projectParts.marks,
     unread: projectParts.unread,
     builderWork: pieces,
@@ -706,12 +739,17 @@ export function MateAppBar({
           detail: ({ number, titleId, onBack, onClose }) =>
             groupId === null ? null : (
               <ZeropsChangeReview
-                back={{ label: MATE_BAR_WORDS.tasksBack, onPress: onBack }}
+                back={{ label: MATE_BAR_WORDS.workBack, onPress: onBack }}
                 onClose={onClose}
                 target={{ kind: "change", groupId, number }}
                 titleId={titleId}
               />
             ),
+          places: (draw) =>
+            groupId === null ? draw([]) : <PanelPlaces appId={groupId} draw={draw} />,
+          onPlace: projectParts.onPlace,
+          onBoard: projectParts.onBoard,
+          mateOf: projectParts.mateOf,
           hold:
             bar.hold === undefined || groupId === null
               ? undefined
