@@ -13,6 +13,7 @@ import type {
   RecordedChangeFile,
 } from "@t3tools/shared/hqChanges";
 import type { HqWorkState } from "@t3tools/shared/hqWork";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { acceptingPreviewBuild } from "../../../../zerops/__fixtures__/acceptingPreviewBuild.ts";
 import { minutesAgo } from "../../../../zerops/__fixtures__/kitClock.ts";
@@ -143,6 +144,11 @@ export type ChangeSheetKitState = {
   readonly links?: ChangeCardLinks;
   /** Its title, where the state is of a long one. */
   readonly title?: string;
+  /**
+   * A setup change: its recipe repository's, with no Draft side and so no version, which its Mate
+   * merged without a description (HQ's empty body).
+   */
+  readonly setup?: true;
 };
 
 /** Where a kit change's open copy runs: the kit's runs stand where its open's slot says. */
@@ -466,6 +472,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
     stageUnread: true,
   },
   { id: "B-merged-live", answer: B.mergedByRule },
+  { id: "B-setup-merged", answer: B.mergedInMate, setup: true },
   { id: "B-dropped", answer: B.droppedInMate },
   {
     id: "B-dropped-draft",
@@ -678,12 +685,15 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
   const hasDraft = answer.standing.draft != null;
   const hasVersion = answer.standing.change != null;
   const title = work?.title ?? state.title ?? answer.title ?? "Colours";
+  const setup = state.setup === true;
   const body =
     work !== undefined
       ? work.body
-      : answer.title === undefined
-        ? "Use the same colours in the web app and in email."
-        : "Add contact details to the footer.";
+      : setup
+        ? ""
+        : answer.title === undefined
+          ? "Use the same colours in the web app and in email."
+          : "Add contact details to the footer.";
   const pullRequest =
     host.pullRequest !== undefined
       ? { ...host.pullRequest, state: "merged" as const }
@@ -764,15 +774,15 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
             } as const,
           }
         : {}),
-      ...(hasVersion ? { acceptedVersion } : {}),
+      ...(hasVersion && !setup ? { acceptedVersion } : {}),
       open,
       ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
       ...(build === undefined ? {} : { previewBuild: build }),
-      versions: hasVersion || work?.versions !== undefined ? versions : [],
+      versions: (hasVersion && !setup) || work?.versions !== undefined ? versions : [],
       repos: [
         {
           ...record.repos[0]!,
-          repo: KIT_LINK.repo,
+          repo: setup ? RECIPE_REPO : KIT_LINK.repo,
           ...(merged ? { mergedSha: KIT_MERGED_SHA } : {}),
           ...(pullRequest === undefined ? {} : { pullRequest }),
           // The kit's pull requests merge on GitHub; a sheet's mirrors a change merged in Mate.

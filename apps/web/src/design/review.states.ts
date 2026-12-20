@@ -80,6 +80,7 @@ export default {
     { id: "B-stage-failed", label: "Stage did not take it" },
     { id: "B-stage-failed-late", label: "Merged, Stage's result not read yet" },
     { id: "B-merged-live", label: "Merged automatically and live" },
+    { id: "B-setup-merged", label: "A setup change its Mate merged, undescribed" },
     { id: "B-dropped", label: "Dropped" },
     { id: "B-dropped-draft", label: "Dropped before acceptance" },
     { id: "B-moved", label: "The draft moved" },

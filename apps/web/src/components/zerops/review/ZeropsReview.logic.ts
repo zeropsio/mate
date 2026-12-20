@@ -31,7 +31,8 @@ export type ReviewFrame = "dialog" | "page";
 /**
  * What a change's review says it does, first: the description its Mate wrote of it; while the
  * change's record is read, the room its words will take; and where it wrote none, nothing at all —
- * no heading over no words. A run's reply is never borrowed: it may be about other changes.
+ * no heading over no words. HQ keeps an undescribed change's body empty, so blank words are none.
+ * A run's reply is never borrowed: it may be about other changes.
  */
 type ReviewDescription =
   | { readonly kind: "body"; readonly text: string }
@@ -43,7 +44,8 @@ export function reviewDescription(input: {
   /** The change's record, which may hold its description, is still read. */
   readonly reading: boolean;
 }): ReviewDescription {
-  if (input.description !== undefined) return { kind: "body", text: input.description };
+  if (input.description !== undefined && input.description.trim() !== "")
+    return { kind: "body", text: input.description };
   return input.reading ? { kind: "reading" } : { kind: "none" };
 }
 

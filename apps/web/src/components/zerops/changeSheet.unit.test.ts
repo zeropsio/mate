@@ -201,6 +201,37 @@ it("MN-QUEUED-ONCE: A check queued for its build is said once, by the moment's r
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |   "S5", →   "S4",
+it("MN-SETUP-MERGED: A merged setup change says Merged once, by the step that says when, and its sheet says nothing more under it; breaks: the sheet repeats Merged and Merged 4 minutes ago under the step that already says it merged", () => {
+  const {
+    acceptedVersion: _accepted,
+    versions: _versions,
+    ...record
+  } = changeNoticeLiterals.accepted;
+  const change = Schema.decodeUnknownSync(HqChange)({
+    ...record,
+    ...S.mergedInMate,
+    repos: S.mergeWaitsSetup.repos,
+    state: "merged",
+    mergedAt: "2026-01-15T08:26:00.000Z",
+  });
+  const reader = { mateName: "Wren", userId: "dana", person: (id: string) => id };
+  const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+    canViewBase: true,
+    conflictCount: 0,
+    mateName: reader.mateName,
+    nameOf: reader.person,
+    now: Date.parse("2026-01-15T08:30:00Z"),
+    clock: TEST_CLOCK,
+    parts: [],
+    viewerId: reader.userId,
+  });
+  expect({
+    cell: changeStandingLine(change, { ...reader, clock: TEST_CLOCK })?.step.cell,
+    speaks: sheet.speaks,
+  }).toEqual({ cell: "S5", speaks: false });
+});
+
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | changePastActor(version?.acceptedBy, reader) → changePastActor(authorId ?? undefined, reader)
 it("MN338: The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor", () => {
   const { accepted } = changeNoticeLiterals;

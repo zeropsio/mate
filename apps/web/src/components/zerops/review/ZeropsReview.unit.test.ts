@@ -22,7 +22,12 @@ import {
 } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { sheetFootPresses, stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
 import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
-import { crewLandCommand, releaseChangeRows, releaseSheetRows } from "./ZeropsReview.logic.ts";
+import {
+  crewLandCommand,
+  releaseChangeRows,
+  releaseSheetRows,
+  reviewDescription,
+} from "./ZeropsReview.logic.ts";
 import { descriptionPicture } from "~/zerops/useProjectedHqPicture";
 
 /** A sheet reader's clock in tests: the UTC hour and minute. */
@@ -813,4 +818,13 @@ it("RV49: Under a change sheet's steps stands each of HQ's offers no step draws:
     ["send-back", "rebuild"],
     ["accept", "try-again", "send-back", "rebuild"],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts |   if (input.description !== undefined && input.description.trim() !== "") →   if (input.description !== undefined)
+it("RV-UNDESCRIBED: A change whose Mate wrote no description, its body empty or blank in HQ's record, shows no Description section, and one it described shows its words; breaks: a merged setup change's sheet opens a Description with nothing under it", () => {
+  expect([
+    reviewDescription({ description: "", reading: false }),
+    reviewDescription({ description: " \n", reading: false }),
+    reviewDescription({ description: "Adds the mail key.", reading: false }),
+  ]).toEqual([{ kind: "none" }, { kind: "none" }, { kind: "body", text: "Adds the mail key." }]);
 });

@@ -731,7 +731,7 @@ export function changeSheetVerdict(
 /**
  * The cells the work's moment says whole: a Draft being made or ready, its check running, ready to
  * merge, merging (Merge running in place), GitHub's lost connection (its hold says it), and every
- * merged and live cell.
+ * merged and live cell, a setup change's merge among them.
  */
 const MOMENT_SAYS: ReadonlySet<WorkCellId> = new Set<WorkCellId>([
   "D1",
@@ -747,6 +747,7 @@ const MOMENT_SAYS: ReadonlySet<WorkCellId> = new Set<WorkCellId>([
   "C5",
   "C11",
   "C13",
+  "S5",
   "M1",
   "M1g",
   "M2",
