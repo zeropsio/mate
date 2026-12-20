@@ -181,7 +181,9 @@ export type ProductionSlot =
       /** Who can put it live again, in HQ's words, where its verdict refuses the reader. */
       readonly reason?: string | undefined;
     }
-  | { readonly kind: "place" };
+  | { readonly kind: "place" }
+  /** HQ is removing Production (`production_removal`): the row says so in place of its line. */
+  | { readonly kind: "removing" };
 
 /**
  * Where a door to the next release goes (the menu's release mark, *Next release*): while the
@@ -203,6 +205,9 @@ export const PRODUCTION_SLOT_WORDS = {
   /** The same where the row already names Production. */
   settingUpNamed: "Being created",
   releasing: "Putting it live",
+  /** While HQ removes it, from its page's Remove on, on every device. */
+  removing: "Production being removed",
+  removingNamed: "Being removed",
   review: "Waits for your review",
   reviewPress: "Review release",
   onHold: "On hold",
@@ -286,8 +291,11 @@ export function productionSlotOf(input: {
   readonly readerId: string | undefined;
   /** People's names by Zerops user id, as the member list calls them. */
   readonly nameOf: (userId: string) => string | undefined;
+  /** HQ removes Production now (its environment's `production_removal` under way). */
+  readonly removing?: boolean | undefined;
 }): ProductionSlot {
   const { standing } = input;
+  if (input.removing === true) return { kind: "removing" };
   const mine = standing.kind === "review" && standing.by === input.readerId;
   switch (standing.kind) {
     case "going":

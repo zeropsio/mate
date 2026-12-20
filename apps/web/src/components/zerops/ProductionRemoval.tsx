@@ -22,6 +22,12 @@ import type { HqOffers } from "@t3tools/shared/hqOffers";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { List } from "~/components/ui/list";
+import { Row } from "~/components/ui/row";
+import { Section } from "~/components/ui/section";
+import { ZeropsDeleteDialog } from "./ZeropsDeleteDialog";
+import { PRODUCTION_REMOVAL_WORDS, productionRemovalSaid } from "~/zerops/productionRemoval.logic";
 
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
@@ -162,6 +168,11 @@ const UNTOLD = Atom.make<AppEnvironmentsRead>({
   jobsWhole: false,
 });
 
+/** The application's environments as HQ holds them, which each removal here reads. */
+function useEnvironmentsRead(orgId: string | null, appId: string) {
+  return useProjection(appEnvironments, orgId === null ? null : { orgId, appId }, UNTOLD);
+}
+
 /** Menu and Settings read the same authoritative environment and its removal verdict. */
 export function ProductionRemoval({
   appId,
@@ -171,14 +182,13 @@ export function ProductionRemoval({
   readonly environmentId: string;
 }) {
   const orgId = useAccountOrgId();
-  const read = useProjection(appEnvironments, orgId === null ? null : { orgId, appId }, UNTOLD);
+  const read = useEnvironmentsRead(orgId, appId);
   const environment = read.environments?.find((row) => row.id === environmentId);
   if (environment === undefined || environment.tier !== "production") return null;
+  // A Zerops Production is removed on its own page, which its heading links to.
   return environment.target.kind === "git" ? (
     <GitProductionRemoval appId={appId} environment={environment} />
-  ) : (
-    <ZeropsProductionRemoval appId={appId} environment={environment} />
-  );
+  ) : null;
 }
 
 type ProductionEnvironment = NonNullable<AppEnvironmentsRead["environments"]>[number];
@@ -225,13 +235,35 @@ function RemovalWaitingWords({
 }
 
 /**
- * A production's Remove: one start at HQ (`start-production-removal`) on the person's access
- * token, carrying the fate they reviewed (`deleteProjectOnRemoval`: its project goes too). HQ
- * retires its deploy token and lets go of it — deleting its project for that fate — as its
- * operation, which the row shows on every device from navigation (`hqOperationOf`): going, stopped
- * for its maker's Continue, or failed with Zerops' code and Remove again. The press awaits only the
- * start; a press again after an answer that did not come sends the same id with the same body.
+ * Production's Remove on its own page (Karel, 12-20 10:55), as a Stage's stands on its page: one row
+ * that says what goes, its red *Remove Production…* that opens the app's delete dialog with the
+ * project's name typed and then a slide arming its press. One start at HQ
+ * (`start-production-removal`) on the person's access token carries the fate they reviewed
+ * (`deleteProjectOnRemoval`: its project goes too). HQ retires its deploy token and lets go of
+ * it — deleting its project for that fate — as its operation, which the row shows on every device
+ * from navigation (`hqOperationOf`): going, stopped for its maker's Continue, or failed with
+ * Zerops' code and Remove again. A press again after an answer that did not come sends the same id
+ * with the same body.
  */
+export function ProductionPageRemoval({
+  appId,
+  projectId,
+}: {
+  readonly appId: string;
+  readonly projectId: string;
+}) {
+  const orgId = useAccountOrgId();
+  const read = useEnvironmentsRead(orgId, appId);
+  const environment = read.environments?.find(
+    (row) =>
+      row.tier === "production" &&
+      row.target.kind === "zerops" &&
+      row.target.projectId === projectId,
+  );
+  if (environment === undefined) return null;
+  return <ZeropsProductionRemoval appId={appId} environment={environment} />;
+}
+
 function ZeropsProductionRemoval({
   appId,
   environment,
@@ -247,7 +279,7 @@ function ZeropsProductionRemoval({
     NO_PROJECT,
   );
   const operations = useAccountOperationsOptional();
-  const [confirming, setConfirming] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
   // One id per start this row makes, sent again with the same body (HQ answers it again) until HQ
@@ -258,6 +290,8 @@ function ZeropsProductionRemoval({
   if (operations === null || orgId === null || target.kind !== "zerops") return null;
   const removal = hqOperationOf(environment.operation, "production_removal");
   const details = removal.kind === "failed" ? operationFailureDetails(removal.failure) : null;
+  const deleteProject = environment.deleteProjectOnRemoval === true;
+  const said = productionRemovalSaid({ project: project?.name, deleteProject });
   const submit = async (intent: Parameters<typeof operations.submit>[0]) => {
     setBusy(true);
     setNotice(undefined);
@@ -273,122 +307,118 @@ function ZeropsProductionRemoval({
       setBusy(false);
     }
   };
-  const said =
-    notice === undefined ? null : (
-      <Failure cause={notice} className="mt-1.5" role="alert" size="line" />
-    );
-  if (removal.kind === "going")
-    return (
-      <Text
-        className="mt-1.5"
-        render={<p />}
-        variant="description"
-        data-zerops-surface="production-removal-going"
-      >
-        Removing production…
-      </Text>
-    );
-  if (removal.kind === "waiting") {
-    const end = endOperationIntent(removal, orgId, appId);
-    return (
-      <>
-        <Text
-          className="mt-1.5"
-          render={<p />}
-          variant="description"
-          data-zerops-surface="production-removal-waiting"
-        >
-          <RemovalWaitingWords orgId={orgId} userId={removal.continueBy} />
-        </Text>
-        {removal.yours ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => {
-              void submit({ kind: "continue-operation", orgId, id: removal.id, appId });
-            }}
-          >
-            {removal.press}
-          </Button>
-        ) : null}
-        {end === undefined ? null : (
-          <ZeropsOperationEnd
-            disabled={busy}
-            kind="production_removal"
-            name={environment.name}
-            onEnd={() => {
-              void submit(end);
-            }}
-          />
-        )}
-        {said}
-      </>
-    );
-  }
-  if (!allowed) return null;
-  const deleteProject = environment.deleteProjectOnRemoval === true;
+  const going = removal.kind === "going";
+  const waiting = removal.kind === "waiting";
+  const offered =
+    !going && !waiting && allowed && (removal.kind !== "failed" || removal.again === true);
+  if (!going && !waiting && !allowed) return null;
+  const end = removal.kind === "waiting" ? endOperationIntent(removal, orgId, appId) : undefined;
   const attempt = `${target.projectId}:${String(deleteProject)}`;
-  const showRemoval = removal.kind !== "failed" || removal.again === true;
+  const remove = async () => {
+    const id =
+      (removal.kind === "failed" ? undefined : starts.current.get(attempt)) ?? randomUUID();
+    starts.current.set(attempt, id);
+    const started = await submit({
+      kind: "start-production-removal",
+      orgId,
+      appId,
+      projectId: target.projectId,
+      id,
+      deleteProject,
+    });
+    if (started) setAsking(false);
+  };
   return (
-    <>
-      {removal.kind === "failed" ? (
-        <div className="w-full min-w-0">
-          <Failure
-            cause={`Production was not removed · ${operationFailureWords(removal.failure, "production_removal")}`}
-            className="mt-1.5"
-            data-zerops-surface="production-removal-failed"
-            details={details ?? undefined}
-            size="line"
+    <Section data-production-removal="" title={PRODUCTION_REMOVAL_WORDS.section}>
+      <Card size="rows">
+        <List>
+          <Row
+            control={
+              offered ? (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setAsking(true);
+                  }}
+                  size="sm"
+                  variant="destructive-ghost"
+                >
+                  {said.open}
+                </Button>
+              ) : undefined
+            }
+            controlStays
+            data-zerops-surface={
+              going
+                ? "production-removal-going"
+                : waiting
+                  ? "production-removal-waiting"
+                  : undefined
+            }
+            line={
+              going ? (
+                said.going
+              ) : removal.kind === "waiting" ? (
+                <RemovalWaitingWords orgId={orgId} userId={removal.continueBy} />
+              ) : (
+                said.line
+              )
+            }
+            lineWraps
+            size="sm"
+            title={PRODUCTION_REMOVAL_WORDS.row}
           />
-        </div>
-      ) : null}
-      {showRemoval ? (
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
-          Remove production
+        </List>
+      </Card>
+      {removal.kind === "waiting" && removal.yours ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => {
+            void submit({ kind: "continue-operation", orgId, id: removal.id, appId });
+          }}
+        >
+          {removal.press}
         </Button>
       ) : null}
-      {said}
-      {!showRemoval || !confirming ? null : (
-        <div role="group" aria-label={`Remove ${environment.name}`} aria-busy={busy}>
-          <Text className="mt-1.5" render={<p />} variant="description">
-            {project === null
-              ? "Read the project name before confirming removal."
-              : deleteProject
-                ? `Removes production and deletes the Zerops project ${project.name} with its services and data.`
-                : `Removes production. The Zerops project ${project.name} stays as it is; Mate stops releasing to it.`}
-          </Text>
-          <Button
-            size="sm"
-            disabled={busy || project === null}
-            onClick={async () => {
-              const id =
-                (removal.kind === "failed" ? undefined : starts.current.get(attempt)) ??
-                randomUUID();
-              starts.current.set(attempt, id);
-              const started = await submit({
-                kind: "start-production-removal",
-                orgId,
-                appId,
-                projectId: target.projectId,
-                id,
-                deleteProject,
-              });
-              if (started) setConfirming(false);
-            }}
-          >
-            {busy ? "Removing…" : "Confirm removal"}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => setConfirming(false)}
-          >
-            Cancel
-          </Button>
-        </div>
+      {end === undefined ? null : (
+        <ZeropsOperationEnd
+          disabled={busy}
+          kind="production_removal"
+          name={environment.name}
+          onEnd={() => {
+            void submit(end);
+          }}
+        />
       )}
-    </>
+      {removal.kind === "failed" ? (
+        <Failure
+          cause={`Production was not removed · ${operationFailureWords(removal.failure, "production_removal")}`}
+          data-zerops-surface="production-removal-failed"
+          details={details ?? undefined}
+          size="line"
+        />
+      ) : null}
+      {notice === undefined || asking ? null : <Failure cause={notice} role="alert" size="line" />}
+      <ZeropsDeleteDialog
+        error={asking ? (notice ?? null) : null}
+        name={said.name}
+        onCancel={() => {
+          setAsking(false);
+        }}
+        onConfirm={() => {
+          void remove();
+        }}
+        onOpenChange={(open) => {
+          if (!open) setAsking(false);
+        }}
+        open={asking && offered}
+        pending={busy}
+        slide={said.slide}
+        subject="Production"
+        words={said.words}
+      />
+    </Section>
   );
 }

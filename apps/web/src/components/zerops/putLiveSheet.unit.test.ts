@@ -773,6 +773,23 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
     ]).toEqual([row, slot]);
 });
 
+// witness: apps/web/src/zerops/putLive.logic.ts |   if (input.removing === true) return { kind: "removing" }; →   if (false) return { kind: "removing" };
+it("MN-PROD-REMOVING: While HQ removes Production its one row says Being removed on every device, over whatever Put it live or its place read, with no press; breaks: Production stays Live or Not live yet while it is removed, or offers Put it live during its removal", () => {
+  const slot = (removing: boolean) =>
+    productionSlotOf({
+      standing: { kind: "none" },
+      offer: { kind: "offered" },
+      readerId: "dana",
+      nameOf: () => undefined,
+      removing,
+    });
+  expect([slot(true), slot(false).kind, productionRowsOf(slot(true), true)]).toEqual([
+    { kind: "removing" },
+    "offer",
+    { own: false, slot: true },
+  ]);
+});
+
 // witness: apps/web/src/zerops/addStage.logic.ts |   return running && !pressedHere →   return false && !pressedHere
 it("MN-STAGE-OWN-RUN: A fresh Add a Stage sheet never draws another Stage's set-up as its own: one under way that was not pressed here holds its press with one line naming that Stage, while the one pressed here stays its run, and a stopped one stays offered on any device; breaks: a second Add a Stage shows Started Someone and the first Stage's steps (Karel, 12-20 11:15)", () => {
   const going = { kind: "going" } as never;

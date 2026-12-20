@@ -5,8 +5,14 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
+import {
+  appEnvironments,
+  hqOperationOf,
+  type AppEnvironmentsRead,
+} from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
 
-import { useAccountOrgId } from "./accountData";
+import { useAccountOrgId, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useOpenPutLive } from "./placeSheet";
 import { useProjectRelease } from "./projectDoor";
@@ -23,6 +29,12 @@ import { useOpenReview } from "./review";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
 import { usePersonNames } from "./useZeropsMateOwners";
+
+const UNTOLD = Atom.make<AppEnvironmentsRead>({
+  environments: undefined,
+  unread: [],
+  jobsWhole: false,
+});
 
 /** How a project's *Put it live* stands at HQ, for the person signed in (`putLiveOf`). */
 export function usePutLiveStanding(groupId: string): PutLiveStanding {
@@ -60,6 +72,16 @@ export function useProductionSlot(
   // Whose a run's review is: its maker's alone, by name to anyone else.
   const readerId = useZeropsSessionOptional()?.user?.id;
   const nameOf = usePersonNames(orgId === null ? undefined : orgId);
+  // Production's removal, as HQ's navigation shows it on its environment to every device.
+  const environments = useProjection(
+    appEnvironments,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNTOLD,
+  ).environments;
+  const productionEnvironment = environments?.find((row) => row.tier === "production");
+  const removing =
+    productionEnvironment !== undefined &&
+    hqOperationOf(productionEnvironment.operation, "production_removal").kind === "going";
   return {
     slot: productionSlotOf({
       standing,
@@ -74,6 +96,7 @@ export function useProductionSlot(
       }),
       readerId,
       nameOf,
+      removing,
     }),
     onOpen: () => openPutLive(groupId),
     onReview: (from) => openReview({ kind: "release", groupId }, { from }),

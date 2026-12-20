@@ -37,6 +37,7 @@ import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useStageRecord } from "~/zerops/useStageSettings";
 import { StageBuildSettings } from "~/components/zerops/stage/StageBuildSettings";
 import { StageRemoval } from "~/components/zerops/stage/StageRemoval";
+import { ProductionPageRemoval } from "~/components/zerops/ProductionRemoval";
 
 import { PlacePageLink } from "../SettingsSubPage";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
@@ -148,6 +149,8 @@ function PlaceFacts({
       removal={
         row?.kind === "stage" && projectId !== undefined ? (
           <StageRemoval appId={groupId} name={row.name} projectId={projectId} />
+        ) : row?.kind === "production" && projectId !== undefined ? (
+          <ProductionPageRemoval appId={groupId} projectId={projectId} />
         ) : undefined
       }
       onReadAddressesAgain={projectId === undefined ? undefined : addresses.again}

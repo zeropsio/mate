@@ -142,7 +142,7 @@ it("AK-PROPOSEDAGAIN: A crew's card is proposed again where a later answer in it
       text: `The docs crew can take it.\n\n${fence("run", { title: "Run the docs", crew: "Docs crew", goal: "Write the docs." })}`,
     },
     { id: "a3", text: `Here it is again.\n\n${setUp("catalogue crew", "claude-fable-5-2")}` },
-    { id: "a4", text: '`\``crew-run\n{"title":"Run the docs","crew":"Docs crew"' },
+    { id: "a4", text: '```crew-run\n{"title":"Run the docs","crew":"Docs crew"' },
   ];
   const newest = crewCardsNewest(
     answers.map(({ id, text }) => ({ id, crews: crewCardCrews(text) })),

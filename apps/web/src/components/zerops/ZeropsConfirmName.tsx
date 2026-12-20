@@ -21,7 +21,7 @@ export function ZeropsConfirmName({
   autoFocus = false,
 }: {
   readonly name: string;
-  readonly subject: "project" | "Mate" | "Stage";
+  readonly subject: "project" | "Mate" | "Stage" | "Production";
   readonly typed: string;
   readonly onTyped: (typed: string) => void;
   readonly pending: boolean;
@@ -39,7 +39,7 @@ export function ZeropsConfirmName({
           {name}
         </Text>{" "}
         <CopyButton label={`the name ${name}`} value={name} /> to{" "}
-        {subject === "Stage" ? "remove" : "delete"} this {subject}.
+        {subject === "Stage" || subject === "Production" ? "remove" : "delete"} this {subject}.
       </Text>
       <InputGroup>
         <InputGroupInput

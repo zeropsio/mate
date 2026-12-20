@@ -142,7 +142,9 @@ export function ProductionRowView({
         className={cn(
           "min-w-0 truncate text-start",
           view.end === null ? "flex-1" : "flex-[1_0_auto]",
-          slot.kind === "run" ? "text-status-busy-text" : "text-muted-foreground",
+          slot.kind === "run" || slot.kind === "removing"
+            ? "text-status-busy-text"
+            : "text-muted-foreground",
         )}
       >
         {view.words}
@@ -243,6 +245,12 @@ function rowParts(
       };
     case "place":
       return { mark: hollow, words: WORDS.notLive, end: null };
+    case "removing":
+      return {
+        mark: <Spinner aria-hidden="true" size="xs" tone="busy" />,
+        words: named ? WORDS.removingNamed : WORDS.removing,
+        end: null,
+      };
     case "run":
       return {
         mark: <Spinner aria-hidden="true" size="xs" tone="busy" />,

@@ -29,6 +29,7 @@ import {
 } from "../ui/dialog";
 import { deleteMateConfirmed, type DeleteWords } from "./ZeropsDeleteMateDialog.logic";
 import { ZeropsConfirmName } from "./ZeropsConfirmName";
+import { SlideConfirm } from "../ui/slide-confirm";
 
 export function ZeropsDeleteForm({
   name,
@@ -40,10 +41,13 @@ export function ZeropsDeleteForm({
   error,
   onCancel,
   onConfirm,
+  slide,
 }: {
   /** Its name, as the field asks for it. */
   readonly name: string;
-  readonly subject: "Mate" | "Stage";
+  readonly subject: "Mate" | "Stage" | "Production";
+  /** A slide that, once the name is typed, arms the red press: Production's Remove. */
+  readonly slide?: { readonly label: string; readonly confirmedLabel: string } | undefined;
   /** The name is typed before the button deletes: what goes cannot come back. */
   readonly asksName?: boolean;
   readonly words: DeleteWords;
@@ -57,7 +61,9 @@ export function ZeropsDeleteForm({
   readonly onConfirm: () => void;
 }) {
   const [typed, setTyped] = useState("");
-  const confirmed = !asksName || deleteMateConfirmed(typed, name);
+  const [slid, setSlid] = useState(false);
+  const named = !asksName || deleteMateConfirmed(typed, name);
+  const confirmed = named && (slide === undefined || slid);
 
   return (
     <form
@@ -95,6 +101,16 @@ export function ZeropsDeleteForm({
               typed={typed}
             />
           ) : null}
+          {slide === undefined || !named ? null : (
+            <SlideConfirm
+              className="mt-3"
+              confirmed={slid}
+              confirmedLabel={slide.confirmedLabel}
+              label={slide.label}
+              locked={pending}
+              onConfirmedChange={setSlid}
+            />
+          )}
           {error === null ? null : <Failure cause={error} role="alert" size="line" />}
         </div>
       </DialogPanel>
