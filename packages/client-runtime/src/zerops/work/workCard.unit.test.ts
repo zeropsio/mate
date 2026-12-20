@@ -25,6 +25,7 @@ import {
   previewCheckSteps,
   cardStanding,
   workHold,
+  mergePressed,
   changeWorkPeople,
   draftAccepts,
   type WorkChangeRecord,
@@ -32,8 +33,8 @@ import {
 } from "./workCard.ts";
 import {
   CHANGE_CARD_WORDS,
-  cardAsksToChange,
   changeCard,
+  sheetSendsBack,
   phaseTips,
   type ChangeCardFacts,
 } from "./changeCard.ts";
@@ -1614,7 +1615,7 @@ it("WSA-NEWERFINISH: An accepted change whose Mate pushed a newer version it nev
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/sheetPresses.ts |   const asks = facts.cardAsks === true || acts.some((act) => ASK_ACTS.has(act)); →   const asks = acts.some((act) => ASK_ACTS.has(act));
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     !cardAsksToChange(process, reader) →     true
 it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stands one way back: Ask its Mate to change it on its card, on a ready Draft as on an accepted change that clashes with main, and no Send back under it; a reader who cannot ask its Mate keeps Send back alone; breaks: the sheet offers Ask Lark to change it and Send back side by side, or leaves a reader who cannot ask with no way back", () => {
   const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
   const seen = (answer: Parameters<typeof navigationStandingLiteral>[2], asks: boolean) => {
@@ -1647,7 +1648,7 @@ it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stand
       {
         unmapped: false,
         steps: processSteps(process, sheetReader).steps,
-        cardAsks: cardAsksToChange(process, sheetReader),
+        sendsBack: sheetSendsBack(process, sheetReader),
       },
     );
     return [
@@ -1669,6 +1670,54 @@ it("WSA-ONEWAYBACK: Where HQ offers its reader Send back, a change's sheet stand
     [false, true],
     [true, false],
     [false, true],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ? { ...process, merging: true, maySendBack: undefined } →     ? { ...process, merging: true }
+it("WSA-MERGINGNOBACK: Once its reader presses Merge on a checked change HQ offers Send back, while Merge runs its card stands no Ask its Mate to change it and its sheet no Send back under its steps; breaks: the sheet offers Send back beside Merging, an outcome a change on its way into main cannot have", () => {
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const answer = {
+    ...standingLiterals.mergeableAuthor,
+    may: ["review", "merge", "drop", "send-back"],
+    next: { who: ["dana"], move: "merge" },
+  } as const;
+  const change = {
+    ...navigationStandingLiteral(38, "Footer contacts", answer),
+    authorUserId: "dana",
+  };
+  const step = changeWorkStep(change, standingReader);
+  const presses = ["review", "merge", "send-back"] as const;
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: true, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  const seen = (press: string | undefined) => {
+    const work = mergePressed(process, press);
+    const sheetReader = reader(people.reader);
+    const card = changeCard(work, sheetReader, { number: 38, app: "web", production: false });
+    const foot = sheetFootPresses(
+      answer.may.map((each) => ({ press: each })),
+      {
+        unmapped: false,
+        steps: processSteps(work, sheetReader).steps,
+        sendsBack: sheetSendsBack(work, sheetReader),
+      },
+    );
+    return [
+      card.presses.some(({ act }) => act === "ask-to-change"),
+      foot.some(({ press: each }) => each === "send-back"),
+    ];
+  };
+  expect([seen(undefined), seen("merge")]).toEqual([
+    [true, false],
+    [false, false],
   ]);
 });
 
@@ -2470,7 +2519,7 @@ it("WSA-SEAT: The stop's press keeps one seat: lit as the reader's own press whe
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       return process.merging !== true; →       return false;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(change.maySendBack === true && !merging ? { maySendBack: true as const } : {}), →     ...(change.maySendBack === true ? { maySendBack: true as const } : {}),
 it("WSA-REVIEWASK: In review, where HQ offers the reader Send back, the card offers Ask its Mate to change it, quiet, after the reader's Merge or beside the dimmed seat, and not while it merges or where HQ does not offer it; breaks: a reviewer cannot ask the Mate for a change, or asks it while the change is merging", () => {
   const asks = (answer: Parameters<typeof cardFrom>[0]) => cardFrom(answer, "dana").presses;
   const sendBack = ["review", "merge", "drop", "send-back"] as const;

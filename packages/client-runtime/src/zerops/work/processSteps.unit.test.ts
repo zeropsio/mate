@@ -10,6 +10,7 @@ import {
   type ReleaseProcess,
   type WorkProcess,
 } from "./processSteps.ts";
+import { sheetSendsBack } from "./changeCard.ts";
 import { sheetFootPresses } from "./sheetPresses.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 
@@ -490,7 +491,7 @@ it("WSA-CREWTELL: While a crew's run works in a Draft its steps end in the crew'
       foot: sheetFootPresses(writes, {
         unmapped: false,
         steps,
-        crewAtWork: work.crew?.run !== undefined,
+        sendsBack: sheetSendsBack(work, reader(person)),
       }).map(({ press }) => press),
     };
   };

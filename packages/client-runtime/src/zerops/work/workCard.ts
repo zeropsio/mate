@@ -756,11 +756,13 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     (newerWork || !previewCheckRuns(record)) &&
     change.merging !== true;
   const state = draftAhead ? "making" : change.step.state;
+  const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const work = {
     process: "work",
     ...frame,
     liveStop: workLiveStop(state, change.reach),
-    ...(change.maySendBack === true ? { maySendBack: true as const } : {}),
+    // A change on its way into main cannot go back: no Send back while its merge is under way.
+    ...(change.maySendBack === true && !merging ? { maySendBack: true as const } : {}),
     ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
     ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }),
     ...(change.setup === true ? { setup: true as const } : {}),
@@ -772,7 +774,6 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const reaccepted = changedSinceAccept(record, change);
   const stopped = checkStopped(record, change);
   const checkRuns = previewCheckRuns(record);
-  const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.nextRelease);
   const others = nextReleaseOthers(change.nextRelease?.release?.carries, change.number);
@@ -917,10 +918,13 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   }
 }
 
-/** A checked change whose Merge was just pressed: Merge runs in place until HQ's record moves. */
+/**
+ * A checked change whose Merge was just pressed: Merge runs in place until HQ's record moves, and
+ * it offers no Send back, as while HQ merges it (`workMoment`).
+ */
 export function mergePressed(process: WorkProcess, press: string | undefined): WorkProcess {
   return press === "merge" && (process.at === "checked" || process.at === "setup")
-    ? { ...process, merging: true }
+    ? { ...process, merging: true, maySendBack: undefined }
     : process;
 }
 

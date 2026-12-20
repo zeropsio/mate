@@ -62,29 +62,25 @@ function stepPresses(step: ProcessStepView): ReadonlyArray<ProcessPress> {
  * The presses under the sheet's steps: each offer of HQ's no step draws, Drop aside (it stands in
  * the menu), every one where the block draws no steps for the standing (`unmapped`). Asking the
  * Draft's Mate (Ask ‹Mate› to change it, to fix it) is its reader's one way to send it back,
- * whether a step draws it or the sheet's card (`cardAsks`): Send back stands only for a reviewer
- * who cannot ask it. While a crew's run
- * works in it, its Mate is sent nothing back: the crew lands into it, and its owner tells the crew
- * (`tell-crew`).
+ * whether a step draws it or the sheet's card: Send back stands only where its work leaves it to
+ * the foot (`sendsBack`).
  */
 export function sheetFootPresses<Write extends { readonly press: string }>(
   writes: ReadonlyArray<Write>,
   facts: {
     readonly unmapped: boolean;
     readonly steps: ReadonlyArray<ProcessStepView>;
-    /** A crew's run works in it (`ProcessCrew.run`). */
-    readonly crewAtWork?: boolean | undefined;
-    /** The sheet's card stands Ask ‹Mate› to change it (`cardAsksToChange`). */
-    readonly cardAsks?: boolean | undefined;
+    /** Its work leaves Send back to the foot (`sheetSendsBack`); absent: no work says otherwise. */
+    readonly sendsBack?: boolean | undefined;
   },
 ): ReadonlyArray<Write> {
   const acts = facts.steps.flatMap(stepPresses).map(({ act }) => act);
   const drawn = new Set(acts.map((act) => WRITE_ACTS[act]));
-  const asks = facts.cardAsks === true || acts.some((act) => ASK_ACTS.has(act));
+  const asks = facts.sendsBack === false || acts.some((act) => ASK_ACTS.has(act));
   return writes.filter(
     ({ press }) =>
       press !== "drop" &&
-      !((asks || facts.crewAtWork === true) && press === "send-back") &&
+      !(asks && press === "send-back") &&
       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))),
   );
 }

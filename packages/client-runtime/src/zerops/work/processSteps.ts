@@ -393,7 +393,8 @@ export type WorkProcess = {
   readonly setupVerdict?: SetupMerged | undefined;
   /**
    * HQ offers the reader Send back (`may`), "Ask ‹Mate› to change it": on a ready Draft and in
-   * every In review state, it withdraws the Accept and the reader's next message is the ask.
+   * every In review state, it withdraws the Accept and the reader's next message is the ask. None
+   * while its merge is under way: a change on its way into main cannot go back.
    */
   readonly maySendBack?: true | undefined;
   /**

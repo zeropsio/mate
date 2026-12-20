@@ -682,10 +682,10 @@ function draftPresses(
 
 /**
  * Whether the card stands "Ask ‹Mate› to change it" for the reader, the one way back HQ's Send back
- * offers them (it withdraws the Accept and aims their next message at the change): only where HQ
- * offers it and the reader can ask the Mate; on a Draft, beside the Accepts that are theirs while
- * nothing holds it and its Mate is not at it; in review (its check running, failed or passed),
- * after the stop's press, stepping away while Merge runs. The sheet stands no Send back where it does.
+ * offers them (it withdraws the Accept and aims their next message at the change): only where the
+ * work offers it (`maySendBack`, none while its merge is under way) and the reader can ask the
+ * Mate; on a Draft, beside the Accepts that are theirs while nothing holds it and its Mate is not
+ * at it; in review (its check running, failed or passed), after the stop's press.
  */
 export function cardAsksToChange(process: WorkProcess, reader: ProcessReader): boolean {
   if (process.maySendBack !== true || reader.asks === false) return false;
@@ -697,12 +697,24 @@ export function cardAsksToChange(process: WorkProcess, reader: ProcessReader): b
         draftAcceptor(process, reader).kind === "reader"
       );
     case "checking":
-      return true;
     case "checked":
-      return process.merging !== true;
+      return true;
     default:
       return false;
   }
+}
+
+/**
+ * Whether its sheet stands HQ's Send back under its steps for the reader: only where the work
+ * offers it (`maySendBack`, none while its merge is under way), no crew's run works in it (its owner
+ * tells the crew, `tell-crew`), and its card does not ask its Mate instead (`cardAsksToChange`).
+ */
+export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boolean {
+  return (
+    process.maySendBack === true &&
+    process.crew?.run === undefined &&
+    !cardAsksToChange(process, reader)
+  );
 }
 
 /** In review, "Ask ‹Mate› to change it" (`cardAsksToChange`), once. */
