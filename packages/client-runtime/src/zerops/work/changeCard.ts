@@ -270,9 +270,6 @@ export const CHANGE_CARD_WORDS = {
   /** Git judges its head clashes with main: its Mate brings main in. */
   clashes: "Clashes with main",
   clashFixing: (mate: string) => `Clashes with main · ${mate} is fixing it`,
-  /** An accepted version that clashes with main where HQ asks people to have its Mate bring it in. */
-  cannotMerge: (repo: string | undefined) =>
-    `Can’t merge: clashes with main${repo === undefined ? "" : ` in ${repo}`}`,
   /** HQ told its Mate of the clash, which has yet to take it: offline, or not yet read. */
   clashNotTaken: (mate: string) => `${mate} hasn’t picked it up yet`,
   /** The part of its preview that did not build, on the folded row: its tile says it on the card. */
@@ -1243,9 +1240,9 @@ export function changeCard(
  * What the card says where a tile or a clash says it better: a preview that did not build names
  * its part on its tile, the one mark in the failure's ink, so the card's line keeps only who is on
  * it and its folded row names the part. A head that clashes with main always says so: while HQ's
- * next move is its Mate's, with its Mate fixing it, beside a Draft's lit Accept or in review in
- * place of anything to press but the ask; where HQ hands it to people, beside their presses and
- * their mark, as HQ's next move and asks give them.
+ * next move is its Mate's, with its Mate fixing it (or yet to pick it up), beside a Draft's dimmed
+ * Accept or in review in place of anything to press but the ask; where HQ hands it to people,
+ * beside their presses and their mark, as HQ's next move and asks give them.
  */
 function cardSays(
   process: WorkProcess,
@@ -1274,6 +1271,14 @@ function cardSays(
     process.changing !== true &&
     process.hold === undefined
   ) {
+    // HQ's notice still waits for its Mate: the clash, its face at rest, not yet on it.
+    if (away) {
+      const clash = {
+        flag: CHANGE_CARD_WORDS.clashes,
+        said: CHANGE_CARD_WORDS.clashNotTaken(mate),
+      } as const;
+      return { ...model, line: clash, word: clash };
+    }
     const clash = { said: CHANGE_CARD_WORDS.clashFixing(mate), working: true } as const;
     return { ...model, line: clash, word: clash, pulse: true };
   }
@@ -1296,12 +1301,6 @@ function cardSays(
       presses: model.presses.filter(({ act }) => act === "ask-to-change"),
       run: undefined,
     };
-  }
-  // Shown, never repaired unasked: an accepted version says it can't be merged beside the press that
-  // asks its Mate to bring main in, where HQ offers it.
-  if (process.clashes === "ask" && process.at === "checked" && process.merging !== true) {
-    const clash = { said: CHANGE_CARD_WORDS.cannotMerge(process.clashIn) } as const;
-    return { ...model, line: { ...model.line, ...clash }, word: { ...model.word, ...clash } };
   }
   // HQ hands it to people: an accepted version's clash is HQ's step (C8), which says it beside their
   // presses and their mark. Elsewhere, a Draft's, or one its Mate is at other work on, the mark

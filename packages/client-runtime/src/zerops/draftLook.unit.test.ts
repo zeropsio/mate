@@ -112,7 +112,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     [L.mainMovedMerger, "C10-main-moved", "asks", ["review", "rebuild-merge", "rebuild", "drop"]],
     [L.githubWaitChecks, "C6", "quiet", ["review", "drop"]],
     [L.githubWaitReview, "C6b", "quiet", ["review", "drop"]],
-    [L.conflictAuthor, "C8", "asks", ["review", "ask-mate", "send-back", "drop"]],
+    [L.conflictAuthor, "C8", "asks", ["review", "send-back", "drop"]],
     [L.conflictWaiting, "C8", "quiet", ["review", "drop"]],
     [L.conflictTold, "C8", "quiet", ["review", "drop"]],
     [L.conflictMerger, "C8", "quiet", ["review", "drop"]],
@@ -167,16 +167,6 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     expect(look.versions).toEqual(versions);
     const actions = changeReviewActions(record, look);
     expect([...new Set(actions.map(({ press }) => press))]).toEqual(presses);
-    if (answer === L.conflictAuthor) {
-      expect(actions.find(({ press }) => press === "ask-mate")).toEqual({
-        press: "ask-mate",
-        write: {
-          kind: "ask-mate",
-          expectedVersion: accepted.number,
-          link: { appId: change.appId, number: change.number },
-        },
-      });
-    }
     const accept = actions.find(({ press }) => press === "accept");
     if (accept !== undefined) {
       expect(accept).toMatchObject({

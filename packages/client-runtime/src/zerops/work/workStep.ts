@@ -111,25 +111,35 @@ export function copyStanding(change: {
 
 /**
  * Whose turn a change's clash with main is, by HQ's next move (HQ's protocol, _A current
- * conflict_): `ask` while it is a person's `ask-mate` (HQ tells the Mate only on that press), its
- * Mate's while that move is its `merge-main`, `mate-away` while HQ's notice of it
- * still waits for the Mate to take it; the people HQ names for the move; else nobody's. The one
- * reading every surface that says a clash takes.
+ * conflict_): its Mate's while that move is its `merge-main`, `mate-away` while HQ's notice of it
+ * (on the accepted version's conflict, else on the Draft's clash) still waits for the Mate to take
+ * it; the people HQ names for the move; else nobody's. The one reading every surface that says a
+ * clash takes.
  */
-export type ClashTurn = "ask" | "mate" | "mate-away" | "people" | "nobody";
+export type ClashTurn = "mate" | "mate-away" | "people" | "nobody";
+
+type ClashSide = { readonly kind: string; readonly notice?: string; readonly note?: string };
 
 export function clashTurn(change: {
   readonly next?: Pick<NonNullable<HqChange["next"]>, "who" | "move"> | null | undefined;
   readonly standing?:
-    | { readonly change?: { readonly kind: string; readonly notice?: string } | null | undefined }
+    | {
+        readonly change?: ClashSide | null | undefined;
+        readonly draft?: ClashSide | null | undefined;
+      }
     | null
     | undefined;
 }): ClashTurn {
   const who = change.next?.who;
-  if (change.next?.move === "ask-mate" && Array.isArray(who) && who.length > 0) return "ask";
   if (who === "mate" && change.next?.move === "merge-main") {
-    const side = change.standing?.change;
-    return side?.kind === "conflict" && side.notice === "waiting" ? "mate-away" : "mate";
+    const { change: moved, draft } = change.standing ?? {};
+    const notice =
+      moved?.kind === "conflict"
+        ? moved.notice
+        : draft?.note === CLASHES_WITH_MAIN
+          ? draft.notice
+          : undefined;
+    return notice === "waiting" ? "mate-away" : "mate";
   }
   return (Array.isArray(who) && who.length > 0) || who === "mergers" || who === "structure-writers"
     ? "people"
@@ -188,12 +198,6 @@ export const WORK_ASK_PRESSES = {
     word: NEED_WORDS.merge,
     label: () => changePressWords("merge").label,
     phrase: (what: string) => `Merge ${what}`,
-  },
-  // It clashes with main: the person asks its Mate to bring main in; HQ tells it nothing unasked.
-  "ask-mate": {
-    word: "Bring it up to date",
-    label: (mate: string) => changePressWords("ask-mate", { mateName: mate }).label,
-    phrase: (what: string) => `Bring ${what} up to date`,
   },
   // The rule stopped its automatic Accept: the person accepts it themselves, or lets it try again.
   "try-again": {
@@ -255,11 +259,7 @@ export function previewFailedRepo(build: HqChange["previewBuild"]): string | und
 }
 
 /** The Work asks whose press asks the work's Mate to act: a Mate that needs a sign-in takes none. */
-export const MATE_WAKING_ASKS: ReadonlySet<HqWorkAsk["kind"]> = new Set([
-  "fix",
-  "retry",
-  "ask-mate",
-]);
+export const MATE_WAKING_ASKS: ReadonlySet<HqWorkAsk["kind"]> = new Set(["fix", "retry"]);
 
 /** The act a Work ask needs of the person, as every row that lists it ends (`WORK_ASK_PRESSES`). */
 export function workNeedWord(kind: HqWorkAsk["kind"]): string {
@@ -963,10 +963,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   }
 
   /**
-   * It clashes with main (C8), which HQ shows and never repairs unasked: the people HQ names press
-   * Ask ‹Mate› to bring it up to date (`ask-mate`, offered in `may`), and only then is its Mate told
-   * and brings main in, as a failed build's repair. Where HQ hands its next move to a person's review
-   * (its Mate gone, or its notice ended without a repair) it waits on that review.
+   * It clashes with main (C8), which HQ handles as a failed build: its Mate is told at once and
+   * brings main in, nobody pressing for it. Only where HQ hands its next move to a person (its Mate
+   * gone, or its notice ended without a repair) does it wait, on that person's review.
    */
   function clash(): WorkStepDecision {
     const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
@@ -977,11 +976,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         watcher: watcher || (!own && ask === undefined),
         owner: row.holderOwner,
         ...(clashWith === undefined ? {} : { clashWith }),
-        ...(change?.kind === "conflict" && change.repo !== undefined
-          ? { clashIn: change.repo }
-          : {}),
       },
-      writesWith(write("ask-mate")),
+      writesWith(),
     );
   }
 

@@ -29,7 +29,6 @@ import type {
   StopBuildPin,
   StopBuildReceipt,
   TakeBackMergeReceipt,
-  AskMateReceipt,
 } from "@t3tools/shared/hqChanges";
 import type { HqDeliveryAnswer, HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import type {
@@ -127,7 +126,6 @@ declare module "../model.ts" {
     readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
     readonly "ask-version-merge": ChangePressTarget & MergeRecipientPin;
     readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
-    readonly "ask-mate": ChangePressTarget & ChangeVersionPin;
     readonly "send-back-draft": ChangePressTarget & SendBackNote;
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
     /**
@@ -150,7 +148,6 @@ declare module "../model.ts" {
     readonly "merge-reviewed-change": MergeVersionReceipt | Asked<HqChange>;
     readonly "ask-version-merge": AskMergeReceipt;
     readonly "take-back-version-merge-ask": TakeBackMergeReceipt;
-    readonly "ask-mate": AskMateReceipt;
     readonly "send-back-draft": SendBackReceipt;
     readonly "close-reviewed-change": CloseChangeReceipt;
   }
@@ -370,7 +367,6 @@ const CHANGE_PRESS_KINDS = [
   "merge-reviewed-change",
   "ask-version-merge",
   "take-back-version-merge-ask",
-  "ask-mate",
   "send-back-draft",
   "close-reviewed-change",
 ] as const;

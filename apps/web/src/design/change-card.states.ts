@@ -86,7 +86,11 @@ export default {
     },
     {
       id: "clash-draft",
-      label: "A Draft that clashes with main: the author's Accept beside the clash",
+      label: "A Draft that clashes with main: Lark is fixing it, Accept dimmed in its seat",
+    },
+    {
+      id: "clash-draft-plain",
+      label: "A Draft that clashes with main, its Mate not told: the author's Accept beside it",
     },
     { id: "try-draft-asleep", label: "Ready, its Draft's copy asleep: opening wakes it" },
     {
@@ -100,10 +104,13 @@ export default {
     { id: "try-building", label: "Accepted, a later build: a meter and a clock, one part built" },
     { id: "try-rebuilding", label: "Main moved: its preview builds again on today's main" },
     { id: "try-preview", label: "Checked: its preview, one unchanged part asleep beside it" },
-    { id: "clash-review", label: "Checked, its preview clashes with main: Merge dimmed, Ask" },
     {
-      id: "clash-ask",
-      label: "Can't merge, it clashes with main in api: Ask Lark to bring it up to date",
+      id: "clash-review",
+      label: "Checked, its preview clashes with main: Lark is fixing it, Merge dimmed, Ask",
+    },
+    {
+      id: "clash-plain",
+      label: "Checked, it clashes with main and its Mate takes no notice: Merge dimmed, Ask",
     },
     { id: "merging", label: "Merge pressed: it turns in its seat, the path drawn on to Merged" },
     { id: "try-preview-building", label: "Checked: one part of its preview building again" },
@@ -176,7 +183,10 @@ export default {
     { id: "minimised-changing", label: "Minimised, its Mate changing it: its face leads" },
     { id: "minimised-building", label: "Minimised, building: the step of its build" },
     { id: "minimised-fixing", label: "Minimised, a part didn't build: its Mate fixing it" },
-    { id: "minimised-clash-draft", label: "Minimised, a Draft that clashes with main: Accept" },
+    {
+      id: "minimised-clash-draft",
+      label: "Minimised, a Draft that clashes with main: Lark is fixing it",
+    },
     { id: "minimised-clash-review", label: "Minimised, in review and clashing with main" },
     { id: "minimised-merging", label: "Minimised, merging: Merge runs on the row" },
     { id: "minimised-live", label: "Minimised, live: the version it runs in" },

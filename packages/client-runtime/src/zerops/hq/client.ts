@@ -85,7 +85,6 @@ import {
   type StopBuildPin,
   StopBuildReceipt,
   TakeBackMergeReceipt,
-  AskMateReceipt,
 } from "@t3tools/shared/hqChanges";
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
 import { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
@@ -1429,11 +1428,6 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<CommittedAnswer<TakeBackMergeReceipt>>;
-  /** Asks the change's Mate to bring a clashing Accepted version up to date (`POST C/ask-mate`). */
-  readonly askMate: (
-    link: ChangeLink,
-    request: ChangePressRequest<ChangeVersionPin>,
-  ) => Promise<CommittedAnswer<AskMateReceipt>>;
   /** Returns a ready Draft to its Mate with the person's note (`POST C/send-back`). */
   readonly sendBack: (
     link: ChangeLink,
@@ -2249,7 +2243,6 @@ export function makeHqApi(input: {
       | "rebuild"
       | "merge"
       | "merge-ask"
-      | "ask-mate"
       | "send-back"
       | "close",
     request: ChangePressRequest<Pin>,
@@ -2833,13 +2826,6 @@ export function makeHqApi(input: {
         request,
         decodeChangeWrite(TakeBackMergeReceipt, "a take-back receipt"),
         "DELETE",
-      ),
-    askMate: (link, request) =>
-      changePress(
-        link,
-        "ask-mate",
-        request,
-        decodeChangeWrite(AskMateReceipt, "an Ask Mate receipt"),
       ),
     sendBack: (link, request) =>
       changePress(

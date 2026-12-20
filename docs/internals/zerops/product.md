@@ -204,7 +204,7 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 - A table fits the viewport, sorts by its columns and pages; the operator's pages share one width.
 - People are told reliably when their Mate must update.
 - Outside never blocks: what happens outside Mate (a pull request merged, closed or pushed on GitHub, a branch deleted, a change merged in only some of its repositories) never blocks Accept, Merge or Release and is never repaired by a guess. Mate takes it as it is, shows the fact where the person decides ("#5 merged in web, not in api"), and a release takes what is merged.
-- No surprise automation: Mate acts by itself only where the person set up or understood that flow from its start. An exception is shown with its fact and a named press, never repaired by a guess, even when the guess is usually right. A routine repair can later become a visible default or setting.
+- No surprise automation: Mate acts by itself only where the person set up or understood that flow from its start. An exception is shown with its fact and a named press, never repaired by a guess, even when the guess is usually right. A routine repair can later become a visible default or setting. Handing a change over or accepting it sets up such a flow: when it clashes with main, its Mate is told at once and brings main in while its Accept or Merge waits, as after a failed check; where no Mate takes the notice, the clash is shown plainly with the way on.
 
 ## 7. Words
 

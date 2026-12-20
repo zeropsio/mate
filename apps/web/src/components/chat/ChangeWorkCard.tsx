@@ -103,7 +103,6 @@ const CARD_PRESSES: PressMap = {
   "accept-draft": ["accept"],
   "accept-merge": ["accept-merge"],
   merge: ["merge"],
-  "ask-mate": ["ask-mate"],
   // Ask ‹Mate› to change it: offered where HQ offers its Send back, which goes once the person's
   // aimed message is out (the aim's `onSent`), never at the press.
   "ask-to-change": ["send-back"],

@@ -10,7 +10,6 @@ const WRITE_ACTS: Partial<Record<ProcessAct, string>> = {
   "accept-draft": "accept",
   "accept-merge": "accept-merge",
   merge: "merge",
-  "ask-mate": "ask-mate",
   "stop-check": "stop",
   "try-again": "try-again",
   "update-preview": "rebuild",

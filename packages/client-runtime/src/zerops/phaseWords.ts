@@ -832,9 +832,7 @@ interface CellEvidence {
   readonly moved?: string | undefined;
   readonly taken?: boolean | undefined;
   /** Whose turn a clash with main is (`clashTurn`). */
-  readonly clashTurn?: "ask" | "mate" | "mate-away" | "people" | "nobody" | undefined;
-  /** The repository whose `main` an accepted version clashes with (HQ's standing `repo`). */
-  readonly clashIn?: string | undefined;
+  readonly clashTurn?: "mate" | "mate-away" | "people" | "nobody" | undefined;
   readonly checksFailed?: boolean | undefined;
   /** The required GitHub checks HQ names as not passed (C6): failed, and running or unreported. */
   readonly required?:
@@ -1049,20 +1047,10 @@ export const WORK_CELLS = {
           `Someone pushed to its branch on GitHub. Ask ${mate} to bring that work in; it comes back as a new version to accept.`,
         )
       : running("sending to GitHub", "Mate brings GitHub in step before merging."),
-  C8: ({ mate, owner, clashTurn, watcher, clashWith, clashIn }) => {
+  C8: ({ mate, owner, clashTurn, watcher, clashWith }) => {
     const clash = clashWith === undefined ? "main" : `#${String(clashWith)}`;
     const word = `clashes with ${clash}`;
     switch (clashTurn) {
-      // Shown, never repaired unasked: the people HQ names ask its Mate to bring it up to date.
-      case "ask": {
-        const cannot = `Can’t merge: clashes with main${clashIn === undefined ? "" : ` in ${clashIn}`}.`;
-        return quiet(
-          word,
-          watcher
-            ? `${cannot} ${owner ?? "Its owner"} can ask ${mate} to bring it up to date.`
-            : cannot,
-        );
-      }
       case "mate":
         return running(word, `${mate} is bringing main in.`);
       case "mate-away":

@@ -87,8 +87,6 @@ function reviewWrite(
       return version === undefined
         ? undefined
         : { kind: "take-back-version-merge-ask" as const, ...version };
-    case "ask-mate":
-      return version === undefined ? undefined : { kind: "ask-mate" as const, ...version };
     // It answers the revision on screen; a note, where the person writes one, is added at the press.
     case "send-back": {
       if (described === undefined) return undefined;

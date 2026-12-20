@@ -2538,11 +2538,7 @@ const clashCard = (...args: Parameters<typeof cardFrom>) => {
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | if (who === "mate" && change.next?.move === "merge-main") { → if (who === "mate" || change.next?.move === "review") {
 it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, its face working and nobody asked, only while HQ's next move is the Mate's merge-main; where HQ hands it to a person it says the clash beside that person's press and mark, and a ready Draft that clashes keeps its author's Accept and mark beside the clash; breaks: a person HQ asks to review a clash reads that the Mate is fixing it and is never asked, or a clash goes unsaid", () => {
-  // A kept notice: HQ no longer offers Ask ‹Mate› to bring it up to date.
-  const conflict = {
-    ...standingLiterals.conflictAuthor,
-    may: ["review", "send-back", "drop"],
-  } as const;
+  const conflict = standingLiterals.conflictAuthor;
   expect(clashCard({ ...conflict, next: { who: "mate", move: "merge-main" } }, "dana")).toEqual({
     line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark is fixing it", working: true },
     presses: ["ask-to-change"],
@@ -2578,20 +2574,30 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |   if (change.next?.move === "ask-mate" && Array.isArray(who) && who.length > 0) return "ask"; →   if (change.next?.move === "never" && Array.isArray(who) && who.length > 0) return "ask";
-it("WSA-CLASHASK: An accepted change that clashes with main, while HQ's next move is a person's ask-mate, says it can't be merged with main in its repository and gives that person the named press Ask ‹Mate› to bring it up to date, its Mate at rest; a colleague HQ does not offer it reads the clash without the press; breaks: a clash is repaired or claimed as repaired unasked, or the person HQ names has no press to ask the Mate", () => {
-  expect(clashCard(standingLiterals.conflictAuthor, "dana")).toEqual({
-    line: { said: "Can’t merge: clashes with main in web" },
-    presses: ["ask-mate", "ask-to-change"],
-    mateAtIt: false,
-    waits: true,
-  });
-  expect(
-    clashCard({ ...standingLiterals.conflictAuthor, may: ["review", "drop"], asks: false }, "sam"),
-  ).toMatchObject({
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |           ? draft.notice →           ? undefined
+it("WSA-CLASHDRAFT: A handed-over Draft that clashes with main, while HQ's next move is its Mate's merge-main, says its Mate is fixing it, its face working, its Accept dimmed in its seat and nobody asked; while HQ's notice still waits for the Mate it says the Mate hasn't picked it up yet, at rest; breaks: a Draft whose Mate never heard of its clash reads as being fixed, or one being fixed asks its person to Accept it", () => {
+  const told = (notice: "waiting" | "taken") =>
+    ({
+      ...standingLiterals.ready,
+      may: ["review", "send-back", "drop"],
+      asks: false,
+      standing: {
+        draft: { kind: "ready", note: CLASHES_WITH_MAIN, repo: "web", notice },
+        change: null,
+      },
+      next: { who: "mate", move: "merge-main" },
+    }) as const;
+  expect(cardFrom(told("taken"), "dana")).toMatchObject({
+    line: { said: "Clashes with main · Lark is fixing it", working: true },
     presses: [],
-    mateAtIt: false,
-    line: { said: "Can’t merge: clashes with main in web" },
+    seat: { label: "Accept", pending: false },
+    mateAtIt: true,
+    waits: false,
+  });
+  expect(cardFrom(told("waiting"), "dana")).toMatchObject({
+    line: { flag: CHANGE_CARD_WORDS.clashes, said: "Lark hasn’t picked it up yet" },
+    mateAtIt: true,
+    waits: false,
   });
 });
 
@@ -2680,7 +2686,7 @@ it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did n
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return side?.kind === "conflict" && side.notice === "waiting" ? "mate-away" : "mate"; → return "mate";
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return notice === "waiting" ? "mate-away" : "mate"; → return "mate";
 it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Mate to take it says the Mate has yet to pick it up, its face at rest and nobody asked; a clash HQ names nobody for says only that it clashes, asking nobody to review it; breaks: an offline Mate reads as fixing a clash it never received, or the card tells a reader to review what HQ asked of nobody", () => {
   const conflict = standingLiterals.conflictWaiting;
   expect(clashCard(conflict, "dana")).toEqual({

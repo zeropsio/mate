@@ -150,11 +150,6 @@ export function changePressWords(
       };
     case "take-back":
       return { label: "Take your ask back" };
-    case "ask-mate":
-      return {
-        label: `Ask ${mateName} to bring it up to date`,
-        sentence: `${mateName} brings main into it and hands it back to be checked again.`,
-      };
     case "send-back":
       return {
         label: "Send back…",

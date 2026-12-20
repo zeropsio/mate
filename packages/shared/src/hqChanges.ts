@@ -630,9 +630,6 @@ const HqChangePress = Schema.Literals([
   "merge",
   "ask",
   "take-back",
-  // Ask ‹Mate› to bring it up to date: the person asks the change's Mate to merge main into a
-  // clashing Accepted version (`POST C/ask-mate`); HQ never tells it by itself.
-  "ask-mate",
   "drop",
 ]);
 export type HqChangePress = typeof HqChangePress.Type;
@@ -1846,9 +1843,6 @@ export type AskMergeReceipt = typeof AskMergeReceipt.Type;
 
 export const TakeBackMergeReceipt = Schema.Struct({ asked: Schema.Null });
 export type TakeBackMergeReceipt = typeof TakeBackMergeReceipt.Type;
-
-export const AskMateReceipt = Schema.Struct({});
-export type AskMateReceipt = typeof AskMateReceipt.Type;
 
 export const SendBackReceipt = Schema.Struct({});
 export type SendBackReceipt = typeof SendBackReceipt.Type;

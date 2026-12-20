@@ -319,8 +319,6 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
   accept: "accept-draft",
   "accept-merge": "accept-draft",
   merge: "merge",
-  // HQ asks the reader to have the Mate bring main in: its write, which tells the Mate.
-  "ask-mate": "ask-mate",
 };
 
 /** The acts that free a change GitHub holds (C13), by the step's press. */
@@ -330,7 +328,6 @@ const HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
   unarchive: "unarchive-github",
   "rebuild-merge": "update-merge",
   rebuild: "update-preview",
-  "ask-mate": "ask-mate",
 };
 
 /** The step's Open the review, beside the hold's own press: the review on GitHub that asked for changes. */
@@ -368,11 +365,8 @@ export function workHold(
     repo,
     told,
     newer,
-    askMate,
   }: {
     readonly mateName: string;
-    /** HQ offers the reader Ask ‹Mate› to bring it up to date (`ask-mate` in `may`). */
-    readonly askMate?: boolean | undefined;
     readonly who: ProcessWho;
     /**
      * Newer work in its Draft that its Mate has not handed over (HQ stands the Draft working): who
@@ -388,11 +382,6 @@ export function workHold(
   },
 ): ProcessHold | undefined {
   const word = workWordWithoutTurn(step.word);
-  // A clash with main (C8): Ask ‹Mate› to bring it up to date where HQ offers it the reader.
-  if (step.cell === "C8" && askMate === true) {
-    const label = WORK_ASK_PRESSES["ask-mate"].label(mateName);
-    return { word, failed: false, who, press: { act: "ask-mate", label, look: "primary" } };
-  }
   // Behind main (C10-main-moved) as on GitHub's lost connection: the step's own presses, Update
   // and merge for a merger with Update Preview beside it, Update Preview alone for its author.
   if (step.cell === "C13" || step.cell === "C10-main-moved") {
@@ -696,8 +685,6 @@ export interface WorkChangeFacts {
   readonly maySendBack?: boolean | undefined;
   /** Its head clashes with main (`copyStanding`), and whose turn it is (`clashTurn`). */
   readonly clashes?: ClashTurn | undefined;
-  /** The repository whose `main` its accepted version clashes with (HQ's standing `repo`). */
-  readonly clashIn?: string | undefined;
   /** HQ offers the reader Stop on its open build (`may`). */
   readonly mayStop?: boolean | undefined;
   /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
@@ -781,7 +768,6 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       ? { maySendBack: true as const }
       : {}),
     ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
-    ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.setup === true
       ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }

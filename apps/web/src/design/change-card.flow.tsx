@@ -219,6 +219,13 @@ const atWork: WorkProcess = { ...ready, changing: true };
 /** Nova, whose Draft Dana reads without a step of hers in it. */
 const nova = { id: "nova", name: "Nova" } as const;
 
+/** The ready Draft whose clash with main its Mate was told of: HQ offers no Accept while it repairs. */
+const clashFixing: WorkProcess = {
+  ...ready,
+  step: hqStep("making", "ready to accept"),
+  accepts: [],
+};
+
 /** The ready Draft for a colleague HQ asks nothing of: no Accept is theirs; Nova accepts it. */
 const watched: WorkProcess = {
   ...ready,
@@ -537,9 +544,17 @@ export default defineFlow(states, {
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
     }),
-    // Other work reached main and clashes with this Draft: HQ's next move is still its author's
-    // Accept (HQ never hands a code Draft's clash to its Mate), the clash flagged beside it.
+    // Other work reached main and clashes with this handed-over Draft: HQ told Lark at once, and
+    // Accept waits, dimmed in its seat, while Lark brings main in.
     "clash-draft": signedIn({
+      process: { ...clashFixing, clashes: "mate" },
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
+    }),
+    // The same clash where its Mate takes no notice of it (an older Mate, or a recipe-only clash):
+    // the clash said plainly beside the author's lit Accept, nobody claimed to be fixing it.
+    "clash-draft-plain": signedIn({
       process: { ...ready, clashes: "people" },
       facts: facts({
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
@@ -626,7 +641,8 @@ export default defineFlow(states, {
         ),
       }),
     }),
-    // Its preview's head clashes with today's main: Lark is fixing it, Merge waits.
+    // Its preview's head clashes with today's main: HQ told Lark at once, Lark is fixing it, Merge
+    // waits and the kept Accept stands.
     "clash-review": signedIn({
       // HQ asks nobody while Lark repairs it.
       process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
@@ -634,18 +650,16 @@ export default defineFlow(states, {
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
     }),
-    // Its accepted version clashes with main in api: shown, never repaired unasked; its author asks Lark.
-    "clash-ask": signedIn({
+    // Its accepted version clashes with main and its Mate takes no notice of it (gone, or the notice
+    // ended without a repair): HQ hands it to Dana's review, the clash said plainly, Merge dimmed,
+    // and Ask Lark to change it the way on.
+    "clash-plain": signedIn({
       process: {
         ...checked,
-        clashes: "ask",
-        clashIn: "api",
-        hold: {
-          word: "clashes with main",
-          failed: false,
-          who: you,
-          press: { act: "ask-mate", label: "Ask Lark to bring it up to date", look: "primary" },
-        },
+        step: hqStep("checked", "clashes with main", { waits: true }),
+        mayMerge: undefined,
+        maySendBack: true,
+        clashes: "people",
       },
       facts: facts({
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
@@ -926,7 +940,7 @@ export default defineFlow(states, {
       }),
       minimised: true,
     }),
-    "minimised-clash-draft": { process: { ...ready, clashes: "people" }, minimised: true },
+    "minimised-clash-draft": { process: { ...clashFixing, clashes: "mate" }, minimised: true },
     "minimised-clash-review": {
       process: { ...checked, step: { ...checked.step, waits: false }, clashes: "mate" },
       minimised: true,

@@ -182,7 +182,6 @@ export function changeWorkProcess(
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",
     newer: newerWorkOf(change, reader),
-    askMate: presses.includes("ask-mate"),
   });
   const being = {
     cell: step.cell,
@@ -272,9 +271,6 @@ export function changeWorkProcess(
     mayTryAgain: presses.includes("try-again"),
     maySendBack: presses.includes("send-back"),
     ...(copyStanding(change).clashes === true ? { clashes: clashTurn(change) } : {}),
-    ...(change.standing?.change?.kind === "conflict" && change.standing.change.repo !== undefined
-      ? { clashIn: change.standing.change.repo }
-      : {}),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     changing,
