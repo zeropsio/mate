@@ -31,6 +31,12 @@ import { BoardTaskQuestion, type BoardAnswer } from "./BoardTaskRow";
 import { TaskLine, TaskPutLine, type TaskPutBy } from "./TaskLine";
 import type { TaskLife } from "./taskLife.logic";
 
+/**
+ * A markdown heading's line: its brief's structure ("Context"), which its preview drops so it never
+ * runs into the sentence after it.
+ */
+const HEADING_LINE = /^\s{0,3}#{1,6}\s.*$/gmu;
+
 /** The card's main press and its title: what it does. */
 export const PUT_ON_BOARD = NEED_WORDS.putOnBoard;
 
@@ -230,7 +236,7 @@ export function BoardAskCardView({
           // A proposal is judged by its brief: its first lines stand here, the whole of it in its
           // fields at Edit. Once on the Board the card draws where it stands instead.
           <Text className="line-clamp-2" render={<p />} variant="remark">
-            {messageWords(brief)}
+            {messageWords(brief.replace(HEADING_LINE, ""))}
           </Text>
         ) : null}
         {question === null ? null : (
