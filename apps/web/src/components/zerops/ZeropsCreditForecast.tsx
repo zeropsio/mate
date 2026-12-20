@@ -1,9 +1,9 @@
 /**
  * The create dialogs' one notice on Zerops' project limit, before Create: an organization Zerops has
  * not verified holds at most its `limit` of projects (`creditForecast`), each Mate, Stage and Production
- * one of them, and buying $10 in credits verifies it (`verifiedByTopUp`; Zerops' GUI: "Verify your
- * account by buying $10 in credits to receive an additional $50 in promo credits"; its e-mail
- * verification is a separate thing). Said only where the organization's record and its projects say
+ * one of them, and a first top-up of $10 verifies it (`verifiedByTopUp`): Zerops calls the two the
+ * free tier and the paid tier, and its offer reads "Top up $10 to unlock the paid tier and get $50
+ * of promo credit" (its e-mail verification is a separate thing). Said only where the organization's record and its projects say
  * it is unverified and already holds its limit, so Zerops would refuse this one; below the limit,
  * nothing. Every create form given the line holds its Create while it stands: no press reaches a
  * refusal Zerops is certain of. Credit is offered in HQ only to someone
@@ -22,7 +22,8 @@ import { Button } from "../ui/button";
 
 /**
  * What the notice says of an unverified organization at its limit (`creditForecast`): its title the
- * fact that stops the press, its line the way out, in the fewest words a first-time reader needs.
+ * fact that stops the press, its line the way out, in the fewest words a first-time reader needs,
+ * in the free tier's words the menu's first run uses (`FreeTierCard`).
  */
 function creditForecastWords({ projects, limit }: CreditForecastAnswer): {
   readonly title: string;
@@ -30,7 +31,7 @@ function creditForecastWords({ projects, limit }: CreditForecastAnswer): {
 } {
   return {
     title: "Project limit reached",
-    line: `An unverified organization holds at most ${String(limit)}, and this one holds ${String(projects)}. Buying $10 in credit verifies it and adds $50 in promo credit.`,
+    line: `This organization holds ${String(projects)} of the free tier's ${String(limit)}: each Mate, Stage and Production takes one. Top up $10 to unlock the paid tier and get $50 of promo credit.`,
   };
 }
 
@@ -76,7 +77,7 @@ export function CreditForecastLine({
     >
       <AlertTitle>{words.title}</AlertTitle>
       <AlertDescription>
-        {addCredit ? words.line : `${words.line} Ask an owner to add it.`}
+        {addCredit ? words.line : `${words.line} Ask an owner to top up.`}
       </AlertDescription>
       {addCredit ? (
         <AlertAction>
@@ -85,7 +86,7 @@ export function CreditForecastLine({
             size="xs"
             variant="outline"
           >
-            Add credit
+            Top up in HQ
             <ArrowUpRightIcon aria-hidden="true" />
           </Button>
         </AlertAction>

@@ -331,8 +331,8 @@ function BalanceCard({
             {billing.verification === "unverified" ? (
               <Alert variant="success">
                 <AlertDescription>
-                  A first top-up of $10 verifies {organizationName}: $50 of promo credit comes with
-                  it, and higher limits.
+                  {organizationName} is on the free tier. A first top-up of $10 unlocks the paid
+                  tier and $50 of promo credit.
                 </AlertDescription>
               </Alert>
             ) : null}
