@@ -761,7 +761,7 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
   };
   expect({
     start: pick({ g: "noProduction", count: 0, first: { kind: "waits", empty: true } }),
-    firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours" } }),
+    firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours", asked: null } }),
     firstTeam: pick({ g: "noProduction", count: 2, first: { kind: "ask", releasers: null } }),
     ready: pick({ g: "ready", next: "v0.4.2", count: 3, runs: null, halves: null, asked: null }),
     unknown: pick({

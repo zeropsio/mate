@@ -60,7 +60,9 @@ export const nothingGate = (runs: string | null): MergedGateState => ({ g: "noth
  */
 export const noProductionGate = (
   count: number,
-  first: FirstReleaser = count > 0 ? { kind: "yours" } : { kind: "waits", empty: true },
+  first: FirstReleaser = count > 0
+    ? { kind: "yours", asked: null }
+    : { kind: "waits", empty: true },
 ): MergedGateState => ({ g: "noProduction", count, first });
 
 /** The reader may release `next`, carrying `count` changes. */

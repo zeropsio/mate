@@ -168,7 +168,7 @@ export type MergedGateState =
  * waits on nothing the reader can do (`waits`: nothing merged, or no role to ask with).
  */
 export type FirstReleaser =
-  | { readonly kind: "yours" }
+  | { readonly kind: "yours"; readonly asked: GatePerson | null }
   | { readonly kind: "ask"; readonly releasers: ReadonlyArray<GatePerson> | null }
   | {
       readonly kind: "asked";
@@ -248,7 +248,7 @@ function firstReleaseOf(
   person: (id: string) => GatePerson,
 ): FirstReleaser {
   // HQ's start takes it: the count may leave out changes outside production's setup.
-  if (release.putLive === true) return { kind: "yours" };
+  if (release.putLive === true) return { kind: "yours", asked };
   // Refused, nothing merged comes before any can't (HQ answers permission first): there is no
   // first release to ask for.
   const empty = release.putLiveEmpty ?? count === 0;
@@ -337,7 +337,11 @@ export function releaseCardLine(gate: MergedGateState, clock: HourClock): Releas
     case "noProduction":
       switch (gate.first.kind) {
         case "yours":
-          return said(CAN, FIRST_RELEASE);
+          // The releaser hears the ask that waits on them, as on every release.
+          return said(
+            CAN,
+            gate.first.asked === null ? FIRST_RELEASE : `${asker(gate.first.asked)} for it`,
+          );
         case "ask":
           return said(CANNOT, canRelease(gate.first.releasers) ?? FIRST_RELEASE);
         case "asked": {
