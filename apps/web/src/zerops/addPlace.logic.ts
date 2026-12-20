@@ -20,6 +20,8 @@ export const ADD_STAGE_WORDS = {
   /** The row's press, which opens the dialog. */
   open: "Add a Stage…",
   again: "Start again…",
+  /** Creates, while the typed name cannot be sent: the project follows the name, never another. */
+  createsUnnamed: "Waits for a free name",
   /** The press's reason while Zerops' project limit stands (`CreditForecastLine` says why above). */
   limitHold: "Waits until the organization is verified.",
 } as const;
@@ -39,7 +41,22 @@ export const PUT_LIVE_WORDS = {
   /** The press waits for who it is for, never answered for the person. */
   choose: "Choose who it is for first.",
   costsUnchosen: "Follows who it is for",
+  /** Creates, where main has no setup file to read it from: nothing merged yet, or unreadable. */
+  createsAbsent: "Known once a change is merged",
+  createsUnreadable: "Mate can't read main's setup file now",
 } as const;
+
+/**
+ * What Put it live's Creates says where main's setup file gives nothing to read (`absent`: nothing
+ * merged; `unreadable`), or `undefined` where its services are said (read, or still being read).
+ */
+export function putLiveSetupWords(
+  setup: "loading" | "present" | "absent" | "unreadable",
+): string | undefined {
+  if (setup === "absent") return PUT_LIVE_WORDS.createsAbsent;
+  if (setup === "unreadable") return PUT_LIVE_WORDS.createsUnreadable;
+  return undefined;
+}
 
 /** What a Stage shows: main or its branch, and when it updates. */
 export function stageShows(draft: Pick<StageDraft, "source" | "branch" | "rule">): string {
@@ -81,12 +98,20 @@ export function stageFacts(input: {
   readonly costs: string | undefined;
   /** How many people the changed list holds; `undefined` until it is changed. */
   readonly chosen: number | undefined;
+  /** Why the typed name cannot be sent (`stageNameProblem`): Creates names no project then. */
+  readonly nameProblem: string | undefined;
 }): ReadonlyArray<AddPlaceFactWords> {
   return [
     { label: "Shows", value: stageShows(input.draft) },
     { label: "Who opens it", value: stageOpenedBy(input.project, input.chosen) },
     ...(input.draft.ownMate ? [{ label: "Its Mate", value: "Someone builds directly in it" }] : []),
-    { label: "Creates", value: placeCreates(input.zeropsName, input.creates) },
+    {
+      label: "Creates",
+      value:
+        input.nameProblem === undefined
+          ? placeCreates(input.zeropsName, input.creates)
+          : ADD_STAGE_WORDS.createsUnnamed,
+    },
     ...(input.costs === "" ? [] : [{ label: "Costs", value: input.costs }]),
   ];
 }

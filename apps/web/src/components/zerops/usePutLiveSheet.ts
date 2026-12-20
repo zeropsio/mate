@@ -6,6 +6,7 @@
  * and the Git form's inputs for a repository's branch. The sheet's faces draw this answer.
  */
 import { applicationEnvironments, openFrontDoor } from "@t3tools/client-runtime/zerops";
+import { putLiveSetupWords } from "~/zerops/addPlace.logic";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessPress,
@@ -400,6 +401,8 @@ export function usePutLiveSheet(groupId: string) {
     pressed: held ? ("sending" as const) : press.kind,
     /** Each service the press creates; `undefined` while the setup files are read. */
     creates,
+    /** Why main gives no setup file to read (nothing merged, unreadable), as Creates says it. */
+    setupMissing: putLiveSetupWords(recipe.state),
     zeropsName,
     process,
     /** Its release's failed step's way out (`failedDeployWayOut`): its presses and their acts. */

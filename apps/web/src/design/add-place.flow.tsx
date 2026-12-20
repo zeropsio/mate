@@ -29,9 +29,10 @@ import {
   LIVE_CREATES,
   LIVE_SHAPES,
   LIVE_SLOTS,
+  LIVE_UNMERGED_SETUP,
   LIVE_VIEW,
 } from "./add-place.fixtures";
-import { ADD_STAGE_MODEL, NEW_DRAFT, NEW_FACTS } from "./stages.fixtures";
+import { ADD_STAGE_MODEL, NAME_TAKEN_FACTS, NEW_DRAFT, NEW_FACTS } from "./stages.fixtures";
 
 const noop = () => undefined;
 
@@ -93,7 +94,7 @@ function StageDialog({ state }: { readonly state: State }) {
           opened={false}
         />
       }
-      facts={NEW_FACTS}
+      facts={state === "stage-name-taken" ? NAME_TAKEN_FACTS : NEW_FACTS}
       form={<StageDraftForm draft={NEW_DRAFT} named={false} onDraft={noop} problem={undefined} />}
       name={{
         value: NEW_DRAFT.name,
@@ -137,17 +138,20 @@ function LiveDialog({ state }: { readonly state: State }) {
         repositories={[]}
       />
     );
-  const shape = state === "live-confirm" ? undefined : "small";
+  const unmerged = state === "live-unmerged";
+  const shape = state === "live-confirm" || unmerged ? undefined : "small";
   const view =
     state === "live-failed"
       ? LIVE_VIEW.failed
-      : shape === undefined
-        ? LIVE_VIEW.unpicked
-        : LIVE_VIEW.picked;
+      : unmerged
+        ? LIVE_VIEW.unmerged
+        : shape === undefined
+          ? LIVE_VIEW.unpicked
+          : LIVE_VIEW.picked;
   return (
     <PutLiveConfirm
-      changes={LIVE_CHANGES}
-      creates={LIVE_CREATES}
+      changes={unmerged ? [] : LIVE_CHANGES}
+      creates={unmerged ? undefined : LIVE_CREATES}
       onCancel={noop}
       onDetails={state === "live-failed" ? noop : undefined}
       onElsewhere={noop}
@@ -156,7 +160,8 @@ function LiveDialog({ state }: { readonly state: State }) {
       project="Almanac"
       sending={state === "live-sending"}
       shape={shape}
-      shapes={LIVE_SHAPES}
+      setupMissing={unmerged ? LIVE_UNMERGED_SETUP : undefined}
+      shapes={unmerged ? undefined : LIVE_SHAPES}
       view={view}
       zeropsName="almanac-production"
     />
@@ -173,6 +178,7 @@ const DIALOG: Partial<Record<State, "stage" | "live">> = {
   "stage-failed": "stage",
   "live-confirm": "live",
   "live-picked": "live",
+  "live-unmerged": "live",
   "live-elsewhere": "live",
   "live-sending": "live",
   "live-failed": "live",

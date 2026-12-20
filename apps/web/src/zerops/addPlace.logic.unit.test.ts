@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { placeCreates, stageFacts, stageOpenedBy, stageShows } from "./addPlace.logic";
+import {
+  ADD_STAGE_WORDS,
+  placeCreates,
+  PUT_LIVE_WORDS,
+  putLiveSetupWords,
+  stageFacts,
+  stageOpenedBy,
+  stageShows,
+} from "./addPlace.logic";
 import { NEW_STAGE_DRAFT } from "./stage.logic";
 
 describe("addPlace.logic", () => {
@@ -16,6 +24,7 @@ describe("addPlace.logic", () => {
       ],
       costs: "3 running copies · free Lightweight package",
       chosen: undefined,
+      nameProblem: undefined,
     });
     expect(facts.map(({ label }) => label)).toEqual(["Shows", "Who opens it", "Creates", "Costs"]);
     expect(facts[0]?.value).toBe("main, updated on every push");
@@ -27,6 +36,7 @@ describe("addPlace.logic", () => {
       creates: undefined,
       costs: "",
       chosen: undefined,
+      nameProblem: undefined,
     });
     expect(reading.find(({ label }) => label === "Creates")?.value).toBeUndefined();
     expect(reading.some(({ label }) => label === "Costs")).toBe(false);
@@ -47,7 +57,32 @@ describe("addPlace.logic", () => {
       creates: undefined,
       costs: undefined,
       chosen: undefined,
+      nameProblem: undefined,
     });
     expect(own.map(({ label }) => label)).toContain("Its Mate");
+  });
+
+  // witness: apps/web/src/zerops/addPlace.logic.ts | input.nameProblem === undefined → true
+  it("CDS-ADD-PLACE-NAME: Creates follows the typed name: while the name cannot be sent it names no Zerops project; breaks: a taken name 'Stage' says Creates 'txt - Stage 2', a project the press never makes", () => {
+    const facts = stageFacts({
+      project: "txt",
+      draft: { ...NEW_STAGE_DRAFT, name: "Stage" },
+      zeropsName: "txt - Stage 2",
+      creates: [{ hostname: "app", kind: "Bun 1.4" }],
+      costs: "",
+      chosen: undefined,
+      nameProblem: "This project already has Stage.",
+    });
+    expect(facts.find(({ label }) => label === "Creates")?.value).toBe(
+      ADD_STAGE_WORDS.createsUnnamed,
+    );
+  });
+
+  // witness: apps/web/src/zerops/addPlace.logic.ts | if (setup === "absent") return PUT_LIVE_WORDS.createsAbsent; → if (setup === "absent") return undefined;
+  it("CDS-ADD-PLACE-UNMERGED: Put it live with no setup file on main says why it names nothing, never a fact still being read; breaks: nothing merged draws Creates and Costs as loading bars forever", () => {
+    expect(putLiveSetupWords("absent")).toBe(PUT_LIVE_WORDS.createsAbsent);
+    expect(putLiveSetupWords("unreadable")).toBe(PUT_LIVE_WORDS.createsUnreadable);
+    expect(putLiveSetupWords("loading")).toBeUndefined();
+    expect(putLiveSetupWords("present")).toBeUndefined();
   });
 });

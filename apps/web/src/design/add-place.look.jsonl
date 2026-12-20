@@ -28,3 +28,5 @@
 ["/design-add-place.html?state=live-sending&bare=1",".logs/look/add-place-live-sending-390.png","--width","390","--wait","[data-kit-state=\"live-sending\"]","--within","60s"]
 ["/design-add-place.html?state=live-creating&bare=1",".logs/look/add-place-live-creating-390.png","--width","390","--wait","[data-kit-state=\"live-creating\"]","--within","60s"]
 ["/design-add-place.html?state=live-failed&bare=1",".logs/look/add-place-live-failed-390.png","--width","390","--wait","[data-kit-state=\"live-failed\"]","--within","60s"]
+["/design-add-place.html?state=live-unmerged&bare=1",".logs/look/add-place-live-unmerged-1440.png","--width","1440","--wait","[data-kit-state=\"live-unmerged\"]","--within","60s"]
+["/design-add-place.html?state=live-unmerged&bare=1",".logs/look/add-place-live-unmerged-390.png","--width","390","--wait","[data-kit-state=\"live-unmerged\"]","--within","60s"]

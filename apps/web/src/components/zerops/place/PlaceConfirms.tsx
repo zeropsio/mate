@@ -185,6 +185,7 @@ export function PutLiveConfirm({
   changes,
   zeropsName,
   creates,
+  setupMissing,
   findings,
   sending,
   onElsewhere,
@@ -202,6 +203,11 @@ export function PutLiveConfirm({
   readonly changes: ReadonlyArray<ReviewReleaseRow> | undefined;
   readonly zeropsName: string | undefined;
   readonly creates: ReadonlyArray<PutLiveService> | undefined;
+  /**
+   * Why main gives no setup file to read who it is for, what it creates and costs from
+   * (`putLiveSetupWords`: nothing merged, or unreadable); `undefined` where it is read or being read.
+   */
+  readonly setupMissing: string | undefined;
   readonly findings?: Problems;
   readonly sending: boolean;
   /** The second way picked: the same dialog, already live elsewhere (`PutLiveElsewhere`). */
@@ -213,7 +219,9 @@ export function PutLiveConfirm({
 }) {
   const { press } = view;
   const chosen = shapes?.find((choice) => choice.shape === shape);
-  const asks = shapes === undefined || shapes.length > 0;
+  // No setup file to read them from: no question, and Creates says why it names nothing.
+  const unknown = setupMissing;
+  const asks = unknown === undefined && (shapes === undefined || shapes.length > 0);
   const facts: ReadonlyArray<AddPlaceFact> = [
     {
       label: "Goes out",
@@ -224,7 +232,7 @@ export function PutLiveConfirm({
           <GoesOut changes={changes} />
         ),
     },
-    { label: "Creates", value: placeCreates(zeropsName, creates) },
+    { label: "Creates", value: unknown ?? placeCreates(zeropsName, creates) },
     ...(asks
       ? [
           {

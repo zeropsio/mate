@@ -1,9 +1,9 @@
 /**
- * A new place's name in its facts, as the kit draws a field that is part of the text around it
- * (`Input size="inline"`, kit § Input, Inline): the name in the fact's own type and height, as wide
- * as its words, with the hairline ring that says it can be typed in, and never a form box (Karel
- * 12-20 14:05, "ale aby bylo jasný, že ty lidi to můžou zeditovat", and 15:00, "Podívej se, co je
- * v kitu"). A problem with the name marks the field and says why under it.
+ * A new place's name in its facts: the kit's own field (`Input size="sm"`, its border, radius and
+ * padding as every other field has), filling the value column as the other facts do, so it reads
+ * as something to type in (Karel 12-20 14:05 "aby bylo jasný, že ty lidi to můžou zeditovat";
+ * 15:57 the inline field "má úplně jiný charakter než všechny ostatní inputy"). A problem with the
+ * name marks the field and says why under it.
  */
 import { useId } from "react";
 
@@ -38,14 +38,14 @@ export function NameFact({
         // Enter keeps the name, never sends the dialog around it.
         if (event.key === "Enter") event.preventDefault();
       }}
-      size="inline"
+      size="sm"
       spellCheck={false}
       value={value}
     />
   );
   if (problem === undefined) return field;
   return (
-    <span className="grid justify-items-start gap-1">
+    <span className="grid gap-1">
       {field}
       <Text id={`${id}-problem`} render={<span />} variant="error">
         {problem}

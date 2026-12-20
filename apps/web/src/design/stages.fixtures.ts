@@ -81,6 +81,11 @@ export const NEW_FACTS: ReadonlyArray<AddPlaceFactWords> = [
   { label: "Costs", value: "2 running copies · free Lightweight package" },
 ];
 
+/** The facts while the typed name is taken: Creates names no project (`stageFacts`). */
+export const NAME_TAKEN_FACTS: ReadonlyArray<AddPlaceFactWords> = NEW_FACTS.map((fact) =>
+  fact.label === "Creates" ? { ...fact, value: "Waits for a free name" } : fact,
+);
+
 /** The facts for the release branch, built only when someone presses Update. */
 export const BRANCH_FACTS: ReadonlyArray<AddPlaceFactWords> = [
   { label: "Shows", value: "the release branch, updated only when you press Update" },

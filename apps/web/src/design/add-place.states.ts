@@ -22,6 +22,10 @@ export default {
     { id: "live-confirm", label: "Put it live: who is it for, unpicked, the press waits" },
     { id: "live-picked", label: "Put it live, picked: what goes out, creates, costs" },
     {
+      id: "live-unmerged",
+      label: "Put it live with nothing merged: no setup file to ask from, the press waits",
+    },
+    {
       id: "live-elsewhere",
       label: "Put it live, its other way: already live elsewhere, where it runs",
     },

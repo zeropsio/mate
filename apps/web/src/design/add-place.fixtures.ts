@@ -34,6 +34,8 @@ const READY: PutLiveSheetView = {
 export const LIVE_VIEW = {
   unpicked: READY,
   picked: { ...READY, press: { act: "put-live", label: "Put it live", held: false } },
+  /** Nothing merged: HQ's verdict holds the press with its sentence, nothing to ask yet. */
+  unmerged: { ...READY, hold: "Nothing is merged to put live yet.", shapeOpen: false },
   failed: {
     ...READY,
     at: "failed",
@@ -55,6 +57,9 @@ export const LIVE_CHANGES: ReadonlyArray<ReviewReleaseRow> = [
     sub: "Lark · merged 1 hour ago",
   },
 ];
+
+/** Creates with nothing merged: no setup file on main to read it from (`putLiveSetupWords`). */
+export const LIVE_UNMERGED_SETUP = "Known once a change is merged";
 
 /** Production's row: its offer, its set-up under way, and again after a stop. */
 export const LIVE_SLOTS = {

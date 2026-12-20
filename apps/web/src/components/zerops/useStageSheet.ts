@@ -25,6 +25,7 @@ import {
 import {
   NEW_STAGE_DRAFT,
   newStageName,
+  stageNameProblem,
   stageDraftProblem,
   stageStartOf,
   type StageDraft,
@@ -356,6 +357,7 @@ export function useStageSheet(groupId: string, follows = false) {
     creates: sheet.stage.creates,
     costs: sheet.stage.costs,
     chosen: grants === null ? undefined : grants.length,
+    nameProblem: stageNameProblem(draft.name, taken),
   });
   return {
     sheet,

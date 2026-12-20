@@ -103,6 +103,7 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           findings={sheet.findings}
           headingRef={heading}
           onCancel={close}
+          setupMissing={sheet.setupMissing}
           onDetails={stoppedMay ? () => setFace({ kind: "details" }) : undefined}
           onElsewhere={() => setFace({ kind: "elsewhere" })}
           onPress={() => {

@@ -163,12 +163,20 @@ export function stageDraftProblem(
   draft: StageDraft,
   taken: ReadonlyArray<string>,
 ): string | undefined {
-  const name = draft.name.trim();
+  return (
+    stageNameProblem(draft.name, taken) ??
+    (draft.source === "branch" ? branchProblem(draft.branch) : undefined)
+  );
+}
+
+/** Why a new Stage's name cannot be sent, or `undefined`: empty, no letter to start, or taken. */
+export function stageNameProblem(typed: string, taken: ReadonlyArray<string>): string | undefined {
+  const name = typed.trim();
   if (name.length === 0) return "Name the Stage.";
   const slug = stageSlug(name);
   if (slug.length === 0) return "Start the name with a letter.";
   if (taken.some((other) => stageSlug(other) === slug)) return `This project already has ${name}.`;
-  return draft.source === "branch" ? branchProblem(draft.branch) : undefined;
+  return undefined;
 }
 
 /**
