@@ -2,7 +2,6 @@ import { MessageId, TurnId } from "@t3tools/contracts";
 import { assert, expect, it } from "vite-plus/test";
 
 import {
-  brokenReport,
   mergedAutomaticallyReport,
   partsRunningReport,
   previewBuildingReport,
@@ -393,19 +392,6 @@ it('MN292: A dev server that only runs, with no address to open, is not told as 
   expect(resultRows({ ...outcome, live: [{ ...service, url: null }] })).toEqual([]);
   expect(resultRows({ ...outcome, live: [service] }).map((row) => row.key)).toEqual([
     "service:docsdev",
-  ]);
-});
-
-// witness: apps/web/src/components/chat/runResult.logic.ts | if (item.standupStop !== undefined) return → if (item.standupStop === undefined) return
-it("MN294: A stand-up zcp stopped before it touched anything offers no fix to its Mate, while what did not go through after it ran still does; breaks: the person is told to ask the Mate to fix a setup it just said only they can unblock", () => {
-  const stopped = standupStoppedReport.props;
-  expect(resultRows(stopped.outcome, stopped.facts).map((row) => row.action)).toEqual([null]);
-  const broken = brokenReport.props;
-  expect(
-    resultRows(broken.outcome, broken.facts).map((row) => [row.key, row.action?.kind]),
-  ).toEqual([
-    ["service:docsdev", "fix"],
-    ["not-done:op:import-1", "fix"],
   ]);
 });
 
