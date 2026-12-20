@@ -168,17 +168,17 @@ export function SidebarWaitingCount({
       // where it stands (`fadeFillIn`).
       ref={fadeFillIn}
       shape="round"
-      // Its seat draws its amber.
+      // Its seat draws its red.
       variant="bare"
     />
   );
   return (
-    // An 18 px circle in the amber that means "waits for you" everywhere (red is only for what
-    // failed), so it reads from across the screen as the app's one count of what waits. Its seat: beside Overview in the open menu; on the rail's
+    // An 18 px circle in the theme's own red, the app's one count of what waits for the reader, so
+    // it reads from across the screen. Its seat: beside Overview in the open menu; on the rail's
     // Overview's corner, the menu's ground around it cutting it out of the square.
     <span
       className={cn(
-        "grid flex-none *:grid *:h-4.5 *:min-w-4.5 *:place-items-center *:rounded-full *:bg-status-attention! *:px-1.25 *:text-2xs *:leading-3.5 *:font-bold *:text-fill-ink! *:tabular-nums *:transition-[background-color,scale] *:duration-150 *:ease-out-strong pointer-fine:*:hover:bg-status-attention/90! *:data-popup-open:bg-status-attention/90! motion-safe:*:active:scale-96",
+        "grid flex-none *:grid *:h-4.5 *:min-w-4.5 *:place-items-center *:rounded-full *:bg-destructive! *:px-1.25 *:text-2xs *:leading-3.5 *:font-bold *:text-fill-ink! *:tabular-nums *:transition-[background-color,scale] *:duration-150 *:ease-out-strong pointer-fine:*:hover:bg-destructive/90! *:data-popup-open:bg-destructive/90! motion-safe:*:active:scale-96",
         seat === "rail" ? "absolute -top-1.5 -right-1.5 rounded-full bg-sidebar p-0.5" : "ms-2",
       )}
     >
