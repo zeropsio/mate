@@ -117,7 +117,9 @@ function MainPreviewBody({
         {read.follows === undefined ? null : (
           <>
             {" "}
-            <span data-main-preview-follows="">{MAIN_PREVIEW_WORDS.follows(read.follows)}</span>
+            <span data-main-preview-follows="">
+              {MAIN_PREVIEW_WORDS.follows(read.follows, read.everyPush !== false)}
+            </span>
           </>
         )}
       </Text>

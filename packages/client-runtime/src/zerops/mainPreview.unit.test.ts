@@ -169,7 +169,7 @@ it("ZV-MAINIS: A Mate's main preview says what it runs and where, the app's merg
 });
 
 // witness: packages/client-runtime/src/zerops/mainPreview.ts |         : [{ repo: name, branch: mirror.branch }], →         : [{ repo: name, branch: "main" }],
-it("ZV-FOLLOWS: A Mate's merged app names the GitHub branch its merged code follows for each repository HQ mirrors, as HQ names it, and says every push there updates it; a repository kept on no GitHub, or by an HQ that names no branch, names none; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
+it("ZV-FOLLOWS: A Mate's merged app names the GitHub branch its merged code follows for each repository HQ mirrors, as HQ names it, and says every push there updates it, or only Update where its Stage's After merge is Only manually; a repository kept on no GitHub, or by an HQ that names no branch, names none; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
   const follows = mainPreviewFollows([
     { name: "app", mirror: { branch: "press" } },
     { name: "docs", mirror: null },
@@ -178,18 +178,21 @@ it("ZV-FOLLOWS: A Mate's merged app names the GitHub branch its merged code foll
   ]);
   expect([
     follows,
-    MAIN_PREVIEW_WORDS.follows(follows),
+    MAIN_PREVIEW_WORDS.follows(follows, true),
     MAIN_PREVIEW_WORDS.follows(
       mainPreviewFollows([
         { name: "web", mirror: { branch: "main" } },
         { name: "api", mirror: { branch: "master" } },
       ]),
+      true,
     ),
+    MAIN_PREVIEW_WORDS.follows(follows, false),
     mainPreviewFollows(undefined),
   ]).toEqual([
     [{ repo: "app", branch: "press" }],
     "Follows the press branch on GitHub: every push there updates it.",
     "Follows api's master and web's main branches on GitHub: every push there updates it.",
+    "Follows the press branch on GitHub, updated only when you press Update.",
     [],
   ]);
 });

@@ -121,13 +121,14 @@ export const MAIN_PREVIEW_WORDS = {
   /**
    * Which GitHub branch its merged code is, HQ's `main` there, and that every push there moves it
    * (`mainPreviewFollows`): a repository kept on GitHub names its branch; several name each one's.
+   * A Stage whose After merge is Only manually (`stage.follows` false) moves only by Update.
    */
-  follows: (follows: ReadonlyArray<MainPreviewFollow>) =>
+  follows: (follows: ReadonlyArray<MainPreviewFollow>, everyPush: boolean) =>
     `Follows ${oneOrMany(
       follows.length,
       `the ${follows[0]?.branch ?? ""} branch`,
       `${listWords(follows.map(({ repo, branch }) => `${repo}'s ${branch}`))} branches`,
-    )} on GitHub: every push there updates it.`,
+    )} on GitHub${everyPush ? ": every push there updates it" : ", updated only when you press Update"}.`,
 } as const;
 
 /** A repository kept on GitHub, and the branch there HQ's `main` follows. */

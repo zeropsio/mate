@@ -684,6 +684,8 @@ export interface MateMainPreviewRead {
   readonly behindBy?: number | undefined;
   /** The GitHub branches its main follows (`mainPreviewFollows`); none where none is kept there. */
   readonly follows?: ReadonlyArray<MainPreviewFollow> | undefined;
+  /** Every push to main moves it; false where its Stage's After merge is Only manually. */
+  readonly everyPush?: boolean | undefined;
 }
 
 /**
@@ -729,7 +731,7 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
         standing === "behind"
           ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)
           : undefined,
-      ...(follows.length === 0 ? {} : { follows }),
+      ...(follows.length === 0 ? {} : { follows, everyPush: main.stage?.follows !== false }),
     };
   },
   equals: sameValue,
