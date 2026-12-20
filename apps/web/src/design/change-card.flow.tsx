@@ -483,6 +483,18 @@ export default defineFlow(states, {
       },
       facts: facts({ mainBuilding: true }),
     },
+    // A preview did not answer its build: Lark tries again at a time, nothing moves, no clock.
+    "preview-no-answer": {
+      process: {
+        ...work,
+        step: hqStep("checked", "checking", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [{ name: "app", state: "running" }],
+        retry: { at: at("16:45") },
+      },
+      facts: facts({ checkUsualMs: 300_000 }),
+    },
     checked: { process: checked },
     "try-draft": signedIn({
       process: ready,

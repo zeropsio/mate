@@ -62,6 +62,10 @@ export default {
       id: "checking-waits-main",
       label: "Accepted, its build queued behind its Mate's main preview: it waits for it to build",
     },
+    {
+      id: "preview-no-answer",
+      label: "A preview didn't answer: Lark tries again at a time, its mark still, no clock",
+    },
     { id: "checked", label: "Checked: Merge is the one press" },
     { id: "try-draft", label: "Ready, its Draft: the entry part unchanged, the api it changed" },
     { id: "try-draft-reading", label: "Ready, its tiles still read: their row keeps its room" },

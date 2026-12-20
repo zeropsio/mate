@@ -12,7 +12,6 @@ import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
 import type { ChangeCardLinks } from "../changeSites.ts";
-import { MAIN_PREVIEW_WORDS } from "../mainPreview.ts";
 import {
   BUILDING_AGAIN_WORD,
   CHECK_NOT_PASSED_WORD,
@@ -102,8 +101,13 @@ export interface ChangeCardRun {
   readonly startedAt?: string | undefined;
   /** How long its application's check usually takes (`previewCheckUsualMs`): the bar's pace. */
   readonly usualMs?: number | undefined;
-  /** A meter only where a usual time paces it: a first build shows its clock alone. */
+  /** A meter where a usual time paces it, or its steps are counted (a release's). */
   readonly meter: boolean;
+  /**
+   * No usual time paces it while it runs (a first build, a queued one, a release): its mark turns,
+   * the one thing that moves. Still where nothing runs until a set time (a retry).
+   */
+  readonly turns?: boolean | undefined;
 }
 
 /** A stop's tooltip: what the phase is, where the work is, what happens and what it means. */
@@ -231,16 +235,20 @@ export const CHANGE_CARD_WORDS = {
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
   /**
-   * The check as the person names what it builds: the Preview, never one part's service; parts
-   * by name, counted, only where there are several to tell apart. A build HQ started again
-   * because main moved says so in its place.
+   * The check, as its folded row says it: Building, never one part's service; counted where there
+   * are several, the parts by name only where no tile names them (`named`). A build HQ started
+   * again because main moved says so in its place.
    */
-  checkStep: (parts: ReadonlyArray<string>, index: number, rebuilding = false, merges = false) =>
+  checkStep: (
+    parts: ReadonlyArray<string>,
+    index: number,
+    { rebuilding = false, merges = false, named = false } = {},
+  ) =>
     (parts.length === 1
       ? rebuilding
         ? BUILDING_AGAIN_WORD
-        : `Building the ${PLACE_WORDS.preview}`
-      : `${rebuilding ? BUILDING_AGAIN_WORD : `Building ${parts.join(", ")}`} · ${String(index + 1)} of ${String(parts.length)}`) +
+        : "Building"
+      : `${rebuilding ? BUILDING_AGAIN_WORD : named ? "Building" : `Building ${parts.join(", ")}`} · ${String(index + 1)} of ${String(parts.length)}`) +
     (merges ? ", then it merges" : ""),
   /** The same, short, on the folded row: how far it got, never the parts. */
   checkStepWord: (total: number, index: number, rebuilding = false) =>
@@ -270,20 +278,18 @@ export const CHANGE_CARD_WORDS = {
   putLive: "Release…",
   reviewRelease: "Release",
   /** The same sheet while the release that carries it is on its way: it shows how far it got. */
-  seeRelease: "See progress",
+  openRelease: "Open release",
   /** Zerops or a preview did not answer its build: its Mate tries again, at `at` where known. */
   checkRetry: (mate: string, at: string | undefined) =>
     at === undefined
       ? "A preview didn’t answer"
       : `A preview didn’t answer · ${mate} tries again at ${at}`,
   /**
-   * Its build waits queued, nothing of it built yet: for its Mate's main preview to build main
-   * before it (zcp takes a build after a merge only then), else to be taken.
+   * Its build waits queued, nothing of it built yet: behind the last merge's build where one runs
+   * (zcp takes a build after a merge only then), else for its turn.
    */
-  checkWaits: (mate: string, mainBuilds: boolean) =>
-    mainBuilds
-      ? `Waits for ${MAIN_PREVIEW_WORDS.title(mate)} to build`
-      : `Waits to build the ${PLACE_WORDS.preview}`,
+  checkWaits: (mergeBuilds: boolean) =>
+    mergeBuilds ? "Waits its turn: the last merge builds first" : "Waits its turn",
   changing: (mate: string) => ({ line: `${mate} is changing it`, word: `${mate} is changing it` }),
   /** Only HQ says its Mate has yet to finish it: no turn of its Mate is known at work on it. */
   finish: (mate: string) => ({ line: `Waits for ${mate} to finish it`, word: `Waits for ${mate}` }),
@@ -965,9 +971,10 @@ export function changeCard(
             : holdModel(base, process.hold, reader);
         // Its clock runs from the build that runs: a recheck's began long after its Accept.
         const from = process.checkFrom ?? process.accepted.at;
-        // Queued, nothing of it builds: it says what it waits for, with no usual time to overrun.
+        // Queued, nothing of it builds: it says what it waits for, its mark turning, its clock
+        // from when it queued, with no usual time to overrun.
         if (process.queued === true) {
-          const waits = CHANGE_CARD_WORDS.checkWaits(mate, facts.mainBuilding === true);
+          const waits = CHANGE_CARD_WORDS.checkWaits(facts.mainBuilding === true);
           return own(
             { word: { said: waits } },
             {
@@ -977,11 +984,13 @@ export function changeCard(
                 at: 0,
                 ...(from === undefined ? {} : { startedAt: from }),
                 meter: false,
+                turns: true,
               },
             },
           );
         }
-        // Nothing of it builds until its Mate tries again: it says so, and when, with no meter.
+        // Nothing of it builds until its Mate tries again: it says so, and when, with no meter and
+        // no clock; its stop rests.
         if (process.retry !== undefined) {
           const at = process.retry.at;
           const waits = CHANGE_CARD_WORDS.checkRetry(
@@ -991,12 +1000,13 @@ export function changeCard(
           return own(
             { word: { said: waits } },
             {
+              pulse: false,
               run: {
                 label: CHANGE_CARD_WORDS.checkingLabel,
                 steps: [waits],
                 at: 0,
-                ...(from === undefined ? {} : { startedAt: from }),
                 meter: false,
+                turns: false,
               },
             },
           );
@@ -1006,8 +1016,18 @@ export function changeCard(
         // Accept and merge, or Update and merge (C2): its build says the merge that follows.
         const merges = process.step.cell === "C2";
         const names = process.check.map((part) => part.name);
+        // Where its tiles name every part it builds, the line counts them alone.
+        const links = facts.links;
+        const named =
+          links !== undefined &&
+          links.kind !== "none" &&
+          names.every((name) => links.parts.some((part) => part.name === name));
         const steps = process.check.map((_, index) =>
-          CHANGE_CARD_WORDS.checkStep(names, index, process.rebuilding, merges),
+          CHANGE_CARD_WORDS.checkStep(names, index, {
+            rebuilding: process.rebuilding === true,
+            merges,
+            named,
+          }),
         );
         const index = running === -1 ? Math.max(0, total - 1) : running;
         const step = CHANGE_CARD_WORDS.checkStepWord(total, index, process.rebuilding);
@@ -1020,6 +1040,7 @@ export function changeCard(
             ...(from === undefined ? {} : { startedAt: from }),
             ...(facts.checkUsualMs === undefined ? {} : { usualMs: facts.checkUsualMs }),
             meter: facts.checkUsualMs !== undefined,
+            turns: facts.checkUsualMs === undefined,
           },
         });
       }
@@ -1108,18 +1129,38 @@ export function changeCard(
                 },
               ];
         // The release carrying it on its way to Production says so, by its version, as the app
-        // bar's Release and the menu's project row do: its stop breathes until it lands.
+        // bar's Release and the menu's project row do: its stop breathes until it lands, its
+        // steps fill a meter where the release counts them, and its mark turns.
         if (process.release?.state === "running" && process.outsideProduction !== true) {
+          const { tag, done, total } = process.release;
           const releasing = {
             said: PLACE_STATE_WORDS.releasing,
             building: true as const,
-            ...(process.release.tag === undefined ? {} : { version: { tag: process.release.tag } }),
+            ...(tag === undefined ? {} : { version: { tag } }),
           };
+          const step =
+            tag === undefined
+              ? PLACE_STATE_WORDS.releasing
+              : `${PLACE_STATE_WORDS.releasing} ${tag}`;
+          const counted = total !== undefined && total > 0;
           // Its press opens the same sheet, which now follows the release: anyone may watch it.
           const follow: ReadonlyArray<ChangeCardPress> = [
-            { act: "open-release", label: CHANGE_CARD_WORDS.seeRelease, look: "secondary" },
+            { act: "open-release", label: CHANGE_CARD_WORDS.openRelease, look: "secondary" },
           ];
-          return own({ line: releasing, word: releasing }, { presses: follow, pulse: true });
+          return own(
+            { word: releasing },
+            {
+              presses: follow,
+              pulse: true,
+              run: {
+                label: PLACE_STATE_WORDS.releasing,
+                steps: counted ? Array.from({ length: total }, () => step) : [step],
+                at: counted ? Math.min(done ?? 0, total - 1) : 0,
+                meter: counted,
+                turns: true,
+              },
+            },
+          );
         }
         // Its line says how it reaches its users: the release that carries it, or who can release.
         const told = said(words, words);

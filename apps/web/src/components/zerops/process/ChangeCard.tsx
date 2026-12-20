@@ -468,9 +468,12 @@ function CardWords({
           {words.person === undefined ? null : (
             <PersonAvatar name={words.person.name} picture={words.person.picture} size={16} />
           )}
-          {/* The glyph a running build's row wears. */}
+          {/* The glyph a running build's row wears, turning: nothing else on the row moves. */}
           {words.building === true ? (
-            <CircleDashedIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+            <CircleDashedIcon
+              aria-hidden="true"
+              className="size-3.5 shrink-0 animate-turn text-primary motion-reduce:animate-none"
+            />
           ) : null}
           {words.working === true || words.told === true ? (
             <MateFace
@@ -905,6 +908,7 @@ function OpenCard({
       size="inline"
       startedAtMs={shown.startedAt === undefined ? null : Date.parse(shown.startedAt)}
       steps={shown.steps}
+      turns={shown.turns === true}
     />
   );
   // A press stands in the seat: what it waits for keeps a step apart from it.

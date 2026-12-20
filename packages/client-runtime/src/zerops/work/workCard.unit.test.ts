@@ -591,7 +591,7 @@ it("WSA196: A running check's bar is paced by its application's usual check time
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | ({ name: partName(hostname), state }) → ({ name: hostname, state })
-it("WSA177: A running Preview check names each part as people read it, its stage hostname without the trailing stage, counted, where the build has several; one part builds the Preview; breaks: the card reads Building appstage · 1 of 1, or a one-repository change reads Building app, a service's name where the person reads the Preview", () => {
+it("WSA177: A running Preview check names each part as people read it, its stage hostname without the trailing stage, counted, where the build has several; one part reads Building alone; breaks: the card reads Building appstage · 1 of 1, or a one-repository change reads Building app, a service's name where the person reads the Preview", () => {
   const runOf = (
     steps: ReadonlyArray<{
       readonly part: string;
@@ -632,9 +632,64 @@ it("WSA177: A running Preview check names each part as people read it, its stage
       { part: "apistage", phase: "deploy", state: "passed" },
       { part: "webstage", phase: "build", state: "started" },
     ]),
-  ]).toEqual([
-    ["Building the Preview"],
-    ["Building api, web · 1 of 2", "Building api, web · 2 of 2"],
+  ]).toEqual([["Building"], ["Building api, web · 1 of 2", "Building api, web · 2 of 2"]]);
+});
+
+const buildingParts = (): WorkProcess => ({
+  process: "work",
+  mate: lark,
+  owner: dana,
+  step: hq("making", "checking", { tone: "busy" }),
+  at: "checking",
+  accepted: { by: dana },
+  check: [
+    { name: "api", state: "done" },
+    { name: "web", state: "running" },
+  ],
+  checkFrom: "2026-12-06T16:20:00Z",
+});
+
+const tile = (name: string) => ({
+  key: `${name}stage`,
+  name,
+  mark: "unknown" as const,
+  changed: true,
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | links.parts.some((part) => part.name === name) → links.parts.some((part) => part.name === "app")
+it("WSA-NAMEDBUILD: A build of several parts counts them alone where its tiles name every part it builds, and names them where no tile does; breaks: the progress repeats Building api, web under the api and web tiles, or counts parts no tile names", () => {
+  const stepOf = (links?: ReadonlyArray<string>) =>
+    changeCard(buildingParts(), reader(dana), {
+      number: 16,
+      app: "web",
+      production: true,
+      ...(links === undefined
+        ? {}
+        : {
+            links: { kind: "building" as const, place: "preview" as const, parts: links.map(tile) },
+          }),
+    }).run?.steps[1];
+  expect([stepOf(["api", "web"]), stepOf(["web"]), stepOf()]).toEqual([
+    "Building · 2 of 2",
+    "Building api, web · 2 of 2",
+    "Building api, web · 2 of 2",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | turns: facts.checkUsualMs === undefined, → turns: false,
+it("WSA-TURNS: A build with no usual time to fill a meter by turns its mark, one with a usual time fills its meter instead; breaks: a first build's progress stands still with nothing moving while it builds for minutes", () => {
+  const runOf = (checkUsualMs?: number) => {
+    const run = changeCard(buildingParts(), reader(dana), {
+      number: 16,
+      app: "web",
+      production: true,
+      ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
+    }).run;
+    return [run?.meter, run?.turns];
+  };
+  expect([runOf(), runOf(300_000)]).toEqual([
+    [false, true],
+    [true, false],
   ]);
 });
 
@@ -734,7 +789,7 @@ it("WSA-CHECKRETRY: A Preview build whose Mate waits to try again, as a preview 
   ]).toEqual([
     { steps: ["A preview didn’t answer · Lark tries again at 22:07"], meter: false },
     { steps: ["A preview didn’t answer"], meter: false },
-    { steps: ["Building the Preview"], meter: false },
+    { steps: ["Building"], meter: false },
   ]);
 });
 
@@ -781,9 +836,9 @@ it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and me
     { part: "webstage", phase: "build", state: "started" },
   ] as const;
   expect([runOf("C2", one), runOf("C2", two), runOf("C1", one)]).toEqual([
-    ["Building the Preview, then it merges"],
+    ["Building, then it merges"],
     ["Building api, web · 1 of 2, then it merges", "Building api, web · 2 of 2, then it merges"],
-    ["Building the Preview"],
+    ["Building"],
   ]);
 });
 
@@ -884,7 +939,7 @@ it("WSA-NEWERACCEPTED: A newer Draft beside an accepted version, once accepted a
     "C2",
     "checking",
     { at: "2026-01-15T09:40:00.000Z" },
-    ["Building the Preview, then it merges"],
+    ["Building, then it merges"],
     [],
   ]);
 });
@@ -2209,7 +2264,7 @@ it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries i
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.release?.state === "running" && process.outsideProduction !== true) { → if (process.release?.state === "ready" && process.outsideProduction !== true) {
-it("WSA-RELEASING: A merged change whose release is on its way says Releasing with that release's version on its card, where before it said the release it goes out in, and its release stays one press away; breaks: the card says it goes out with a release while the app bar and the menu say Releasing", () => {
+it("WSA-RELEASING: A merged change whose release is on its way says Releasing with that release's version in its progress, where before it said the release it goes out in, and its release stays one press away; breaks: the card says it goes out with a release while the app bar and the menu say Releasing", () => {
   const card = (inFlight: string | null) => {
     const process = workMoment(
       { mate: lark, owner: dana },
@@ -2232,11 +2287,11 @@ it("WSA-RELEASING: A merged change whose release is on its way says Releasing wi
       production: true,
       releaseGate: readyGate(2, "v0.1.5"),
     });
-    return [shown.line?.said, shown.line?.version?.tag, shown.presses.map(({ act }) => act)];
+    return [shown.line?.said ?? shown.run?.steps[0], shown.presses.map(({ act }) => act)];
   };
   expect([card(null), card("v0.1.5")]).toEqual([
-    ["In v0.1.5 with 1 other", undefined, ["open-release"]],
-    ["Releasing", "v0.1.5", ["open-release"]],
+    ["In v0.1.5 with 1 other", ["open-release"]],
+    ["Releasing v0.1.5", ["open-release"]],
   ]);
 });
 
@@ -2345,15 +2400,14 @@ it("WSA-QUEUEDCHECK: A check whose build waits queued says what it waits for, it
     }).run;
   const waiting = (mainBuilds: boolean) => ({
     label: CHANGE_CARD_WORDS.checkingLabel,
-    steps: [CHANGE_CARD_WORDS.checkWaits(lark.name, mainBuilds)],
+    steps: [CHANGE_CARD_WORDS.checkWaits(mainBuilds)],
     at: 0,
     startedAt: "2026-12-06T16:20:00Z",
     meter: false,
+    turns: true,
   });
   expect([runOf(true), runOf(false)]).toEqual([waiting(true), waiting(false)]);
-  expect(CHANGE_CARD_WORDS.checkWaits(lark.name, true)).not.toBe(
-    CHANGE_CARD_WORDS.checkWaits(lark.name, false),
-  );
+  expect(CHANGE_CARD_WORDS.checkWaits(true)).not.toBe(CHANGE_CARD_WORDS.checkWaits(false));
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(build?.state === "queued" ? { queued: true as const } : {}), →     ...(build !== undefined ? { queued: true as const } : {}),
@@ -2882,8 +2936,8 @@ it("WSA-PENDINGCARRIES: A merged change reads the release in flight as its own w
     const drawn = changeCard(process, reader(dana), { number: 23, app: "web", production: true });
     return [process.release?.state, drawn.presses.map(({ label }) => label)];
   };
-  expect(card(null)).toEqual(["running", [CHANGE_CARD_WORDS.seeRelease]]);
-  expect(card(["c:23"])).toEqual(["running", [CHANGE_CARD_WORDS.seeRelease]]);
+  expect(card(null)).toEqual(["running", [CHANGE_CARD_WORDS.openRelease]]);
+  expect(card(["c:23"])).toEqual(["running", [CHANGE_CARD_WORDS.openRelease]]);
   expect(card(["c:26"])[0]).not.toBe("running");
 });
 

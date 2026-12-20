@@ -336,6 +336,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   /* Duty-cycled indicator animations: long holds with stepped ramps, so the
      compositor updates discrete frames instead of every vsync. */
   --animate-status-pulse: status-pulse 2s infinite;
+  /* A wait with nothing else to move it (no paced meter): its dashed mark turns, slowly. */
+  --animate-turn: spin 2.4s linear infinite;
   --animate-ghost-pulse: ghost-pulse 2.4s infinite;
   /* A verb arriving in a row: it fades into the place a skeleton held, once. */
   --animate-zerops-appear: zerops-appear var(--duration-base) var(--ease-out-strong) backwards;
