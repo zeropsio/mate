@@ -227,7 +227,7 @@ export function TasksList({
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
 }) {
-  const { groups, drafts, ready, queued, unread } = view;
+  const { groups, drafts, ready, merged, queued, unread } = view;
   const way = useTasksWay(groups);
   const { hold } = content;
   return (
@@ -261,7 +261,14 @@ export function TasksList({
         className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 *:shrink-0"
         data-review-body=""
       >
-        <TasksWay drafts={drafts} face={face} mateName={mateName} ready={ready} shown={way.shown} />
+        <TasksWay
+          drafts={drafts}
+          face={face}
+          mateName={mateName}
+          merged={merged}
+          ready={ready}
+          shown={way.shown}
+        />
         {hold === undefined ? null : (
           <p className="flex items-center justify-between gap-3 px-2">
             <Text render={<span />} variant="remark">

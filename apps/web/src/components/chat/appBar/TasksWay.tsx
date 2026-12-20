@@ -231,6 +231,7 @@ export function TasksWay({
   mateName,
   drafts,
   ready,
+  merged = null,
   shown,
 }: {
   /** The Mate's face, 20 px. */
@@ -238,11 +239,14 @@ export function TasksWay({
   readonly mateName: string;
   readonly drafts: number;
   readonly ready: number;
+  /** Merged changes HQ's release offer counts (`TasksPanelView.merged`); `null`: says no number. */
+  readonly merged?: number | null;
   readonly shown: WayShown;
 }) {
   const words = MATE_BAR_WORDS.way;
   const { flight } = shown;
   const name = wayNameOf(mateName);
+  const mergedName = merged === null ? "Merged" : `${String(merged)} Merged`;
   return (
     <Card
       className="[--way-line:color-mix(in_oklab,var(--color-foreground)_22%,var(--color-popover))]"
@@ -328,7 +332,7 @@ export function TasksWay({
             {name.words}
           </text>
           <text className={cn(LABEL, QUIET)} textAnchor="middle" x="287" y="111.5">
-            Merged
+            {mergedName}
           </text>
           <text className={cn(LABEL, QUIET)} textAnchor="middle" x="346" y="111.5">
             Live
@@ -367,7 +371,7 @@ export function TasksWay({
             said={words.ready}
             side="bottom"
           />
-          <WayStep box={[257, 69, 59, 49]} name="Merged" said={words.merged} side="top" />
+          <WayStep box={[257, 69, 59, 49]} name={mergedName} said={words.merged} side="top" />
           <WayStep box={[330, 69, 32, 49]} name="Live" said={words.live} side="top" />
         </ol>
       </div>

@@ -3034,3 +3034,35 @@ it("WSA-PENDINGCARRIES: A merged change reads the release in flight as its own w
   expect(card(["c:23"])).toEqual(["running", [CHANGE_CARD_WORDS.seeRelease]]);
   expect(card(["c:26"])[0]).not.toBe("running");
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   reviewRelease: "Release", →   reviewRelease: "Review release",
+it("WSA-RELEASEVERB: A merged change's card offers its way out by the Release card's one verb: Release where Production stands, Release… for the first release, which opens its dialog first; breaks: the card under the chat says Put it live or Review release beside a Release card that says Release", () => {
+  const presses = (noProduction: boolean) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("merged"),
+        mergedAt: "2026-12-06T15:19:00Z",
+        record: {},
+        check: [],
+        merger: { kind: "person", person: dana },
+        nextRelease: {
+          release: {
+            tag: "v0.1.5",
+            inFlight: null,
+            reason: noProduction ? "first-setup" : null,
+            carries: ["c:23"],
+          },
+        },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return changeCard(process, reader(dana), {
+      number: 23,
+      app: "web",
+      production: !noProduction,
+    }).presses.map(({ label }) => label);
+  };
+  expect([presses(false), presses(true)]).toEqual([["Release"], ["Release…"]]);
+});

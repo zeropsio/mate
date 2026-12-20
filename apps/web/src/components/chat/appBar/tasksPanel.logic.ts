@@ -16,12 +16,15 @@ export interface TasksPanelView {
   readonly ready: number;
   /** Taken tasks that wait their turn. */
   readonly queued: number;
+  /** Merged changes HQ's release offer counts, as the Release button marks them; `null`: none said. */
+  readonly merged: number | null;
   /** Why the list is not whole, where HQ sent changes this build could not read. */
   readonly unread: string | undefined;
 }
 
 export function tasksPanelView(
-  bar: Pick<MateBar, "inProgress" | "inReview" | "queued" | "unread">,
+  bar: Pick<MateBar, "inProgress" | "inReview" | "queued" | "unread"> &
+    Partial<Pick<MateBar, "release">>,
 ): TasksPanelView {
   const groups = mateTaskGroups(bar);
   const count = (id: MateTaskGroup["id"]) =>
@@ -34,6 +37,7 @@ export function tasksPanelView(
     drafts: count("accept"),
     ready: count("merge"),
     queued: bar.queued,
+    merged: bar.release?.waits?.count ?? null,
     unread: bar.unread,
   };
 }

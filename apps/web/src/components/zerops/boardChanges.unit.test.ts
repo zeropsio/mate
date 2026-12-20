@@ -1241,3 +1241,40 @@ it("MN-RECIPEBOARD: An open recipe change HQ's Work lists stands on the Board in
   const { inProgress, inReview } = lanes(recipe);
   expect([...inProgress, ...inReview].map(({ number }) => number).toSorted()).toEqual([24, 25]);
 });
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       items.filter((item) => item.kind !== "change" || item.outsideRelease !== true).length + →       items.length +
+it("MN-MERGEDCOUNT: Merged counts the changes HQ's release carries, one count with the Release button's, and still lists the merged changes HQ stands in no release, each saying Not in the release; breaks: the Board says Merged 5 while the Release card says 3 changes wait, the Mate's setup changes counted among them", () => {
+  const [, change] = literals.author;
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const merged = (number: number, release: "carried" | "pending" | null) => ({
+    ...flowChange({ ...change, number, mergedAt, state: "merged" as const }, "https://hq.example"),
+    work: {
+      key: `c:${String(number)}`,
+      title: "Work title",
+      state: "merged" as const,
+      stands: { stage: false, release, reason: null, liveIn: null, since: null },
+    },
+  });
+  const sections = overviewSections({
+    changes: [merged(8, "carried"), merged(7, null), merged(3, "pending"), merged(1, null)],
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const lane = boardLanes(
+    { state: "known", board: boardOf([], 0, {}) },
+    { state: "known", sections },
+    new Set(),
+    Date.parse(mergedAt),
+  ).lanes.find(({ id }) => id === "merged");
+  expect(lane?.count).toBe("2");
+  expect(
+    lane?.items.map((item) => [
+      item.key,
+      item.kind === "change" ? (rowLook({ item, age: "" }).word?.text ?? null) : "task",
+    ]),
+  ).toEqual([
+    ["#8", null],
+    ["#7", "Not in the release"],
+    ["#3", null],
+    ["#1", "Not in the release"],
+  ]);
+});

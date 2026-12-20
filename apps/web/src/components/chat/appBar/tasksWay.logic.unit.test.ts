@@ -1,6 +1,7 @@
 import type { MateBarRow, MateTaskGroup } from "@t3tools/client-runtime/zerops/mateBar";
 import { expect, it } from "vite-plus/test";
 
+import { tasksPanelView } from "./tasksPanel.logic";
 import { wayArrived, wayNameOf, wayShown, type WayPress } from "./tasksWay.logic";
 
 type Press = NonNullable<MateBarRow["act"]>["press"];
@@ -86,4 +87,20 @@ it("AB-WAYREBUILD: An Update Preview pressed on a task ready to merge draws no w
     wayShown({ groups: ready, point, presses: pressed("rebuild"), flight: undefined }).pending,
   ).toBeUndefined();
   expect(wayArrived(groups([]), pressed("rebuild"))).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/appBar/tasksPanel.logic.ts |     merged: bar.release?.waits?.count ?? null, →     merged: null,
+it("AB-WAYMERGEDCOUNT: The tasks' drawing counts Merged as HQ's release offer does, the Release button's number, and no number where the offer says none; breaks: the drawing's Merged reads nothing while the Release button says 3 changes wait", () => {
+  const bar = { inProgress: [], inReview: [], queued: 0 };
+  const offered = (count: number | null) =>
+    tasksPanelView({
+      ...bar,
+      release: {
+        look: "offered",
+        said: "",
+        opens: { kind: "card" },
+        waits: { whose: "yours", count },
+      },
+    }).merged;
+  expect([offered(3), offered(null), tasksPanelView(bar).merged]).toEqual([3, null, null]);
 });

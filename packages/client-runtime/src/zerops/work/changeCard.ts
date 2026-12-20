@@ -274,9 +274,12 @@ export const CHANGE_CARD_WORDS = {
   clashNotTaken: (mate: string) => `${mate} hasn’t picked it up yet`,
   /** The part of its preview that did not build, on the folded row: its tile says it on the card. */
   didNotBuild: (part: string) => `${part} didn’t build`,
-  /** A merged change's way to its release: the first Production's, or the next release's review. */
-  putLive: "Put it live",
-  reviewRelease: "Review release",
+  /**
+   * A merged change's way to its release, one verb as the Release card says it: the first
+   * release's dialog (it asks before it sets Production up), or the next release's sheet.
+   */
+  putLive: "Release…",
+  reviewRelease: "Release",
   /** The same sheet while the release that carries it is on its way: it shows how far it got. */
   seeRelease: "See progress",
   /** Zerops or a preview did not answer its build: its Mate tries again, at `at` where known. */

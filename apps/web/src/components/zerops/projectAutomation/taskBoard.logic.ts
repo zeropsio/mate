@@ -834,6 +834,11 @@ export interface BoardChangeItem {
   readonly stage?: ChangeStatus | undefined;
   /** The Board says what it waits for (`boardHold`): its row keeps its mark, not the words. */
   readonly heldOnBoard?: true;
+  /**
+   * Merged, and HQ's Work stands it in no release (not carried, or its application has no
+   * production it goes to): listed, its row says so, and Merged's count, HQ's carries, leaves it out.
+   */
+  readonly outsideRelease?: true;
 }
 
 /**
@@ -1019,6 +1024,7 @@ export function boardLanes(
       ];
     }
     const status = releasedStatus("merged", work.change.release) ?? "merged";
+    const outside = work.change.release === "merged" || work.change.release === "final";
     return [
       {
         lane: status === "live" ? "live" : "merged",
@@ -1031,6 +1037,7 @@ export function boardLanes(
           work: status === "live" ? "live" : "merged",
           age: agoWords(change.pull.mergedAt, nowMs, { style: "bare" }) ?? "—",
           stage: status === "live" ? undefined : stages?.get(key),
+          ...(outside ? { outsideRelease: true as const } : {}),
         } satisfies BoardChangeItem,
       },
     ];
@@ -1101,10 +1108,14 @@ export function boardLanes(
     const fold = week === null ? null : Math.max(week, RECENT_SHOWN);
     const folds = fold !== null && items.length > fold;
     const more = folds || unread > 0;
-    // Merged and Live count every change they hold. HQ's read holds only the tasks that ended last,
+    // Live counts every change it holds; Merged, those HQ's release carries (one count, HQ's: the
+    // Mate's setup changes, carried by none, count nowhere). HQ's read holds only the tasks that ended last,
     // so Done's and Stopped's headings never count their rows once they fold: they say how many
     // ended this week, or nothing.
     const endedThisWeek = (lane.id === "done" || lane.id === "stopped") && more ? week : null;
+    const counted =
+      items.filter((item) => item.kind !== "change" || item.outsideRelease !== true).length +
+      unread;
     return [
       {
         ...lane,
@@ -1113,9 +1124,9 @@ export function boardLanes(
             ? endedThisWeek > 0
               ? `${String(endedThisWeek)} this week`
               : undefined
-            : uncounted || items.length + unread === 0
+            : uncounted || counted === 0
               ? undefined
-              : String(items.length + unread),
+              : String(counted),
         items: folds ? rows.slice(0, fold) : rows,
         // Past its latest few, the rest, opened in place while the reader asked for them (`open`).
         rest: folds ? rows.slice(fold) : [],
@@ -1421,7 +1432,10 @@ export function rowLook(input: {
         /** HQ's ask of the reader on the task's Work (`BoardRow.need`). */
         readonly need?: BoardRow["need"];
       }
-    | Pick<BoardChangeItem, "kind" | "change" | "task" | "work" | "stage" | "heldOnBoard">;
+    | Pick<
+        BoardChangeItem,
+        "kind" | "change" | "task" | "work" | "stage" | "heldOnBoard" | "outsideRelease"
+      >;
   /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
   readonly age: string;
@@ -1465,13 +1479,15 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     const standing =
       failedTask !== null
         ? FAILED_WORD
-        : item.heldOnBoard === true || (landed && item.stage === undefined && !failed)
-          ? null
-          : failed
-            ? capitalized(workWordWithoutTurn(status.word))
-            : (readerMoveStanding(change.need) ??
-              (ledByHolder ? heldMoveStanding(change.pull.next?.move) : undefined) ??
-              standingWord(status));
+        : item.outsideRelease === true && item.stage === undefined && !failed
+          ? BOARD_ROW_WORDS.outsideRelease
+          : item.heldOnBoard === true || (landed && item.stage === undefined && !failed)
+            ? null
+            : failed
+              ? capitalized(workWordWithoutTurn(status.word))
+              : (readerMoveStanding(change.need) ??
+                (ledByHolder ? heldMoveStanding(change.pull.next?.move) : undefined) ??
+                standingWord(status));
     return {
       phase,
       asks: change.need !== undefined || (holder.kind === "person" && holder.name === "you"),
@@ -1833,6 +1849,12 @@ export function taskRowPress(input: {
 }
 
 /** A Board with no task yet: what a task is for, how one gets here and how it gets done. */
+/** A row's own words on the Board. */
+export const BOARD_ROW_WORDS = {
+  /** Merged, and HQ's release does not carry it (`BoardChangeItem.outsideRelease`). */
+  outsideRelease: "Not in the release",
+} as const;
+
 export const NO_TASKS_WORDS = {
   name: "Tasks",
   none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
