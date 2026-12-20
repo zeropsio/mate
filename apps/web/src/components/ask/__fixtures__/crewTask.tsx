@@ -336,7 +336,7 @@ const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
   onCreate: () => {},
   onCancel: () => {},
   // Every crew here has a lead: its setting stands on, as a crew starts.
-  asksFirst: { on: true, onChange: () => {} },
+  asksFirst: { on: true, offered: true, onChange: () => {} },
 };
 
 /** The Crew tab: each of the Mate's crews as its card, then New crew. */

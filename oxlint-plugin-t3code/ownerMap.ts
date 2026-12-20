@@ -782,6 +782,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a work sheet's facts under its stops come from `sheetFacts`, a task's and a change's alike",
   },
   {
+    // The Crew tab's switch shows the crew's own setting whether or not it has a lead yet, and is
+    // offered only once one leads: it never flips as a lead is seated.
+    concept: "a crew's lead asks before building",
+    owner: [`${WEB}/components/zerops/crew/CrewEditors.logic.ts`],
+    answer: ["crewAsksFirst"],
+    derive: [],
+  },
+  {
     concept: "crew task sheet",
     owner: [`${WEB}/zerops/useCrewTaskSheet.ts`, `${WEB}/zerops/crew/crewmateFace.ts`],
     answer: [

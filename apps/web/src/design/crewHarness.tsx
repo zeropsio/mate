@@ -89,6 +89,7 @@ import { CrewReportAnchor, CrewReportView, GoneCrewRunRow } from "~/components/a
 import { crewReportSaid } from "~/components/ask/crewReport.logic";
 import { crewRunCard, crewRunNow } from "~/components/ask/crewRunCard.logic";
 import { TEXT_EDGE } from "~/components/chat/runTray";
+import { crewAsksFirst } from "~/components/zerops/crew/CrewEditors.logic";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
 import { CrewSection } from "~/components/zerops/crew/CrewSection";
@@ -1817,9 +1818,13 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
           onCreate: noop,
           creating: crew.made === "creating",
           onCancel: noop,
-          asksFirst: seats.some((seat) => seat.kind === "lead")
-            ? { on: true, onChange: noop }
-            : null,
+          asksFirst: {
+            ...crewAsksFirst(
+              {},
+              seats.some((seat) => seat.kind === "lead"),
+            ),
+            onChange: noop,
+          },
         }}
       />
     </div>

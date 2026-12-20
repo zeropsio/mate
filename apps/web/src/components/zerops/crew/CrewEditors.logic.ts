@@ -2,7 +2,7 @@
  * What the crewmate's page computes: *Runs on*'s logins, models and effort levels from the Mate's
  * provider catalog, where a builder's copy may live, what the page offers (`crewmatePage`), and
  * what a save sends: at the crewmate's next message, in a fresh conversation where its login, seat
- * or copy changed.
+ * or copy changed. And the crew's own *Lead asks before building* switch (`crewAsksFirst`).
  *
  * The crew home's format is `@t3tools/shared/crewHome`'s, and the form ↔
  * definition adapter is `zerops/crew/crewHome.ts`.
@@ -19,7 +19,7 @@ import {
   type ProviderOptionDescriptor,
   type ServerProvider,
 } from "@t3tools/contracts";
-import type { CrewMemberSpec } from "@t3tools/shared/crewHome";
+import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 import { isCrewLeaseAlias } from "../../../zerops/crew/crewHome";
 
 /** The login a crewmate the home names none for runs on. */
@@ -278,3 +278,15 @@ export function crewmatePage(input: {
  */
 export const crewPersonaKept = (crewmates: ReadonlyArray<Crewmate>): boolean =>
   crewmates.length === 0 || crewmates.some((crewmate) => "persona" in crewmate);
+
+/**
+ * The crew's *Lead asks before building* switch: the setting its home holds (on unless it says
+ * `leadAsksFirst: false`), shown whether a lead sits or not, so a lead joining never turns it
+ * under the person; pressable only while a lead sits to ask (`offered`), its reason said where not.
+ */
+export function crewAsksFirst(
+  definition: Pick<CrewDefinition, "leadAsksFirst">,
+  hasLead: boolean,
+): { readonly on: boolean; readonly offered: boolean } {
+  return { on: definition.leadAsksFirst !== false, offered: hasLead };
+}

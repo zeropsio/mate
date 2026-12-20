@@ -2,6 +2,7 @@ import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing
 import { expect, it } from "vite-plus/test";
 
 import {
+  crewAsksFirst,
   crewmateNeedsFresh,
   crewmatePage,
   crewmateSaveCommand,
@@ -80,4 +81,19 @@ it("MN498: A crewmate's persona is offered wherever its Mate keeps one, crewmate
   ).toBe(true);
   expect(crewPersonaKept([lead!, builder!])).toBe(false);
   expect(crewPersonaKept([])).toBe(true);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts |   return { on: definition.leadAsksFirst !== false, offered: hasLead }; →   return { on: hasLead && definition.leadAsksFirst !== false, offered: hasLead };
+it("MN-ASKS-FIRST: A crew's Lead asks before building shows the setting its home holds whether or not a lead sits, and is pressable only once one does, so adding a lead never turns it under the person; breaks: a new crew's switch shows off and turns itself on as its lead is added", () => {
+  expect([
+    crewAsksFirst({}, false),
+    crewAsksFirst({}, true),
+    crewAsksFirst({ leadAsksFirst: false }, false),
+    crewAsksFirst({ leadAsksFirst: false }, true),
+  ]).toEqual([
+    { on: true, offered: false },
+    { on: true, offered: true },
+    { on: false, offered: false },
+    { on: false, offered: true },
+  ]);
 });

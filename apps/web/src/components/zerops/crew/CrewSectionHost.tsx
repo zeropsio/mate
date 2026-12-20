@@ -106,7 +106,7 @@ import { useMateAppId } from "../../../zerops/useTaskSession";
 import { Button } from "../../ui/button";
 import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
 import { MateFace } from "../primitives";
-import { CREW_DEFAULT_LOGIN, crewmateSaveCommand } from "./CrewEditors.logic";
+import { CREW_DEFAULT_LOGIN, crewAsksFirst, crewmateSaveCommand } from "./CrewEditors.logic";
 import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN } from "./CrewRows.logic";
 import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
@@ -807,12 +807,10 @@ export function CrewSectionHost({
           onCreate: (name) => void create(name),
           creating,
           onCancel: () => void cancel(),
-          asksFirst: hasLead
-            ? {
-                on: definition.leadAsksFirst !== false,
-                onChange: (on) => void setAsksFirst(on),
-              }
-            : null,
+          asksFirst: {
+            ...crewAsksFirst(definition, hasLead),
+            onChange: (on) => void setAsksFirst(on),
+          },
         }}
       />
       {appId === null || give.newTaskMate === null ? null : (

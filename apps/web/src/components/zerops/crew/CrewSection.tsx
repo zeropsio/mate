@@ -120,10 +120,14 @@ export interface CrewCardPresses {
   readonly creating: boolean;
   readonly onCancel: () => void;
   /**
-   * The crew's *Lead asks before building* (its home's `leadAsksFirst`), on its line while it is
-   * edited or made; `null` for a crew nobody leads.
+   * The crew's *Lead asks before building* (its home's `leadAsksFirst`, `crewAsksFirst`), on its
+   * line while it is edited or made; not `offered` for a crew nobody leads.
    */
-  readonly asksFirst: { readonly on: boolean; readonly onChange: (on: boolean) => void } | null;
+  readonly asksFirst: {
+    readonly on: boolean;
+    readonly offered: boolean;
+    readonly onChange: (on: boolean) => void;
+  };
 }
 
 export function CrewSection({
@@ -507,8 +511,8 @@ function CreatePresses({
 }
 
 /**
- * The crew's *Lead asks before building*, at its line's start; off for a crew nobody leads, where
- * it keeps its place and says why.
+ * The crew's *Lead asks before building*, at its line's start, showing the crew's setting; held for
+ * a crew nobody leads, where it keeps its place and value and says why.
  */
 function AsksFirstSwitch({ presses }: { readonly presses: CrewCardPresses }) {
   const { asksFirst } = presses;
@@ -519,21 +523,21 @@ function AsksFirstSwitch({ presses }: { readonly presses: CrewCardPresses }) {
           <label
             className={cn(
               "inline-flex min-w-0 items-center gap-2 text-line",
-              asksFirst === null ? "text-muted-foreground" : "cursor-pointer text-foreground",
+              asksFirst.offered ? "cursor-pointer text-foreground" : "text-muted-foreground",
             )}
             data-crew-asks-first=""
           />
         }
       >
         <Switch
-          checked={asksFirst?.on ?? false}
-          disabled={asksFirst === null || presses.busy}
-          onCheckedChange={asksFirst?.onChange ?? (() => {})}
+          checked={asksFirst.on}
+          disabled={!asksFirst.offered || presses.busy}
+          onCheckedChange={asksFirst.onChange}
         />
         <span className="min-w-0 truncate">{CREW_WORDS.asksFirst}</span>
       </TooltipTrigger>
       <TooltipPopup>
-        {asksFirst === null ? CREW_WORDS.asksFirstOff : CREW_WORDS.asksFirstTip}
+        {asksFirst.offered ? CREW_WORDS.asksFirstTip : CREW_WORDS.asksFirstOff}
       </TooltipPopup>
     </Tooltip>
   );
