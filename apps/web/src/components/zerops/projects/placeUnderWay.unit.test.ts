@@ -51,3 +51,14 @@ it("ARR-PLACE-UNDER-WAY-3: A Stage whose birth ended before its first deploy sta
   expect(setupHolds({ firstDeploy: undefined }, going)).toBeUndefined();
   expect(setupHolds({ firstDeploy: { kind: "failed" } }, going)).toBeUndefined();
 });
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | addressVersion: undefined, → addressVersion: line.addressVersion,
+it("ARR-PLACE-UNDER-WAY-4: A Production being removed says Being removed and its clock alone, without its version, moment or address; breaks: its page head reads Being removed v0.1.1 · 11:08 AM 0:01 and its address", () => {
+  const live = {
+    ...line("production", "env-p", ["Live"]),
+    addressVersion: { version: "v0.1.1" },
+  } as unknown as PlaceLine;
+  const [removing] = withStagesRemoving([live], { "env-p": 1000 });
+  expect(removing?.addressVersion).toBeUndefined();
+  expect(removing?.clock).toEqual({ since: 1000 });
+});

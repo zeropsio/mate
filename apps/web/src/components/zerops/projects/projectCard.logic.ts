@@ -871,6 +871,9 @@ export function stageRemovingLine(line: PlaceLine, since: number | undefined): P
     dot: "releasing",
     words: [STAGE_BEING_REMOVED],
     trouble: false,
+    // Being removed says itself and its clock: no version, moment or address beside it (walk of
+    // 12-20: Production's head read "Being removed v0.1.1 · 11:08 AM 0:01 weather-….app").
+    addressVersion: undefined,
     clock: since === undefined ? undefined : { since },
   };
 }
