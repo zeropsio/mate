@@ -264,7 +264,14 @@ function ChangeCardBox({
 }
 
 export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps) {
-  const model = useChangeCard(process, reader, facts);
+  const card = useChangeCard(process, reader, facts);
+  // Nobody has it, proposed or over with its crew: no stop is lit, and its tips say so.
+  const unheld = props.crew !== undefined && (props.crew.offered || props.crew.over !== null);
+  const model = useMemo(
+    () => (unheld ? { ...card, tips: phaseTips(process, -1, facts, []) } : card),
+    [card, facts, process, unheld],
+  );
+  const pathAt = unheld ? null : model.at;
   const boxed = use(BoxedContext);
   // Its Draft opened while it was drawn: its number and title arrive once, where they stand.
   const [drawn, setDrawn] = useState(props.number);
@@ -286,9 +293,9 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
       />
     );
   const form = props.minimised ? (
-    <MinimisedCard {...props} arrival={arrival} mate={process.mate} model={model} />
+    <MinimisedCard {...props} arrival={arrival} mate={process.mate} model={model} pathAt={pathAt} />
   ) : (
-    <OpenCard {...props} arrival={arrival} mate={process.mate} model={model} />
+    <OpenCard {...props} arrival={arrival} mate={process.mate} model={model} pathAt={pathAt} />
   );
   if (boxed) return form;
   return (
@@ -306,6 +313,8 @@ interface HeadArrival {
 
 type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
   readonly model: ChangeCardModel;
+  /** Where its path stands; `null` while nobody has it: no stop is lit. */
+  readonly pathAt: PathStop | null;
   readonly mate: ProcessMate;
   readonly arrival: HeadArrival;
 };
@@ -879,6 +888,7 @@ function ChangeTiles({
 
 function OpenCard({
   model,
+  pathAt,
   mate,
   number,
   title,
@@ -1007,8 +1017,7 @@ function OpenCard({
             </div>
           </div>
           <Path
-            // Nobody has it, proposed or over with its crew: no stop is lit.
-            at={crew !== undefined && (crew.offered || crew.over !== null) ? null : model.at}
+            at={pathAt}
             pulse={(leads ? crew.pulse : model.pulse) || pressing}
             tips={model.tips}
             tone={crew?.failed === true ? "failed" : model.tone}
