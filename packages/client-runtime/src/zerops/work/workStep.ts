@@ -387,9 +387,9 @@ export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> 
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
   /**
-   * HQ gives the repair of its failed check to its Mate (its next move is the Mate's): the Mate
-   * was told under the kept Accept and is on it, so the step waits on nobody else and offers no
-   * press that would ask it again.
+   * The repair of its failed check is its Mate's: HQ gives it the next move, or its Mate took HQ's
+   * notice of the failure. The Mate was told and is on it, so the step waits on nobody else and
+   * offers no press that would ask it again.
    */
   readonly mateRepairs?: true;
   readonly state: WorkStepRow["state"];
@@ -844,9 +844,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     // A Draft's standing owns whether it failed: HQ's list of failed builds keeps the Preview's
     // failure after a fixed version stands ready. The list speaks only where no Draft stands.
     if (draft?.kind === "failed" || (draft == null && failed.includes("preview"))) {
-      // HQ gives the repair to its Mate (told of the failure under the kept Accept, its notice
-      // waiting or taken): HQ's ask of the owner to fix it would ask the Mate a second time.
-      if (evidence?.next?.who === "mate")
+      // The repair is its Mate's where HQ gives it the next move (under the kept Accept, its notice
+      // waiting or taken) or its Mate took HQ's notice of the failure, which starts its turn on
+      // it while HQ may still name the owner: asking it to fix it would ask it a second time.
+      if (evidence?.next?.who === "mate" || draft?.notice === "taken")
         return cell("D6", { reason }, { ...writesWith(), mateRepairs: true });
       return cell("D6", { reason }, writesWith(recovery("preview")));
     }

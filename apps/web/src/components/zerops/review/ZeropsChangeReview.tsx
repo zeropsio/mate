@@ -239,6 +239,7 @@ function AdmittedChangeReview({
       onAskMate={side.onAskMate}
       onFixMain={side.onFixMain}
       onAskChange={side.onAskChange}
+      onOpenConversation={side.onOpenConversation}
       onSignIn={
         side.signsIn && mateSettings !== null
           ? () => {
@@ -409,6 +410,8 @@ export interface ChangeReviewViewProps {
     | undefined;
   /** "Ask ‹Mate› to fix it" under its Mate's main's previews that did not build. */
   readonly onFixMain?: (() => void) | undefined;
+  /** Open conversation, where its Mate fixes it: the Mate's conversation of the change. */
+  readonly onOpenConversation?: (() => void) | undefined;
   /** Sign in, where its Mate needs the reader's sign-in before it can be asked: its agents page. */
   readonly onSignIn?: (() => void) | undefined;
   /** A repository's GitHub settings page, where the sheet holds it (Unarchive on GitHub opens it). */
@@ -795,6 +798,11 @@ export function ChangeReviewView({
     // The review on GitHub that asked for changes opens there, whatever a press in flight holds.
     if (press.act === "open-review") {
       if (press.url !== undefined) window.open(press.url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    // The conversation its Mate fixes it in writes nothing either.
+    if (press.act === "open-conversation") {
+      props.onOpenConversation?.();
       return;
     }
     if (writeDisabled) return;

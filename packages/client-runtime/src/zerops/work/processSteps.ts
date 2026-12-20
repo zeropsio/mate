@@ -639,6 +639,7 @@ export type ProcessAct =
   | "rebuild-copy"
   | "sign-in"
   | "tell-crew"
+  | "open-conversation"
   | "update-preview"
   | "update-merge"
   | "end";
@@ -830,8 +831,9 @@ function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
 }
 
 /**
- * A hold that failed is its Mate's to fix where the hold's step is the Mate's (HQ's next move gives
- * it the repair) or its run is known to be at it (`changing`).
+ * A hold that failed is its Mate's to fix where the hold's step is the Mate's (`mateRepairs`: HQ's
+ * next move gives it the repair, or it took HQ's notice) or its run is known to be at it
+ * (`changing`).
  */
 const mateFixes = (hold: ProcessHold, changing: boolean): boolean =>
   hold.failed && (hold.who.kind === "mate" || changing);
@@ -1184,12 +1186,24 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
               })
             : checked(work.checkParts, work.checkTookMs),
           notPassed && mateFixes(hold, work.changing === true)
-            ? // A failed check its Mate repairs (HQ's next move is its, or its run is at it): its
-              // Fix, its face at work while its run is known to be, and nobody asked to ask it.
+            ? // A failed check its Mate repairs (HQ's next move is its, it took HQ's notice, or its
+              // run is at it): its Fix, its face at work while its run is known to be, nobody
+              // asked to ask it, and its conversation for a reader who may open it.
               step("fix", work.changing === true ? "running" : "waiting", PROCESS_STEP.fix, {
                 actor: mateActor(work.mate, work.changing === true ? "working" : "idle"),
                 remark: hold.remark,
-                presses: holdPresses(reader, hold.also),
+                presses: [
+                  ...(reader.asks === false
+                    ? []
+                    : [
+                        {
+                          act: "open-conversation" as const,
+                          ...PROCESS_PRESS.openConversation(work.mate.name),
+                          look: "quiet" as const,
+                        },
+                      ]),
+                  ...holdPresses(reader, hold.also),
+                ],
               })
             : whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
                 title: holdTitle(hold),

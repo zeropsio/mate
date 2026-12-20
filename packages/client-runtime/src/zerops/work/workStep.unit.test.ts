@@ -245,7 +245,7 @@ it("WSA18: D6 keeps repeating a failed check in the menu beside recovery", () =>
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts |       if (evidence?.next?.who === "mate") →       if (evidence?.next?.who === "mergers")
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |       if (evidence?.next?.who === "mate" || draft?.notice === "taken") →       if (evidence?.next?.who === "mergers" || draft?.notice === "taken")
 it("WSA-MATEFIXES: A failed check HQ gives its Mate to repair under the kept Accept waits on nobody and offers no press to ask the Mate, though HQ's Work still asks its owner to fix it; breaks: the sheet offers Ask ‹Mate› to fix it while the Mate HQ told is already fixing it, and a press sends it the same request again", () => {
   check(
     {

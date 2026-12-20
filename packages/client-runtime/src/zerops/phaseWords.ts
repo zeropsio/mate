@@ -429,6 +429,11 @@ export const PROCESS_PRESS_WORDS = {
     label: "Tell the crew…",
     tip: `${lead ?? "The crew"} gets your note and the crew goes on with it.`,
   }),
+  /** A repair its Mate is on: its conversation, where the reader sees it at work. */
+  openConversation: (mate: string) => ({
+    label: "Open conversation",
+    tip: `Opens the conversation where ${mate} fixes it.`,
+  }),
 } as const;
 
 const YOUR_TURN = " · your turn";

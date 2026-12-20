@@ -290,8 +290,12 @@ export function useChangeSheetSide({
           onNext: queueView.next === undefined ? undefined : queue.go.bind(null, queueView.next),
         };
 
-  // Asks the Mate about a change in the conversation of its branch, aimed at it off main: the branch
-  // one name in each of its repositories.
+  // The change's repositories' addresses: its branch is one name in each of them.
+  const repositoryUrls = (appId: string) =>
+    hqAddress === undefined
+      ? undefined
+      : change.repos.map(({ repo }) => repoUrl(hqAddress, appId, repo));
+  // Asks the Mate about a change in the conversation of its branch, aimed at it off main.
   const askAbout = (
     mateProjectId: string,
     prompt: string,
@@ -306,10 +310,7 @@ export function useChangeSheetSide({
   ) =>
     askMate(mateProjectId, prompt, {
       branch: options.branch,
-      repositoryUrls:
-        hqAddress === undefined
-          ? undefined
-          : change.repos.map(({ repo }) => repoUrl(hqAddress, subject.appId, repo)),
+      repositoryUrls: repositoryUrls(subject.appId),
       about:
         options.branch === "main"
           ? undefined
@@ -366,6 +367,15 @@ export function useChangeSheetSide({
             send: false,
             failedCheck: press.act === "ask-to-fix" ? { reason } : undefined,
             onSent,
+          })
+      : undefined,
+    // Its Mate's conversation of the change, where a repair it is on goes on: opened, nothing written.
+    onOpenConversation: asks
+      ? () =>
+          askMate(change.mateProjectId, "", {
+            branch: change.branch,
+            repositoryUrls: repositoryUrls(change.appId),
+            send: false,
           })
       : undefined,
     /** Its Mate needs the reader's sign-in before it can be asked: the sheet offers Sign in. */

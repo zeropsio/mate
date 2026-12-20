@@ -19,6 +19,7 @@ import type {
   ProcessMate,
   ProcessMateWait,
   ProcessNamedDraft,
+  ProcessWho,
   WorkProcess,
 } from "./processSteps.ts";
 import {
@@ -42,6 +43,8 @@ import {
   previewFailureReason,
   type WorkStep,
 } from "./workStep.ts";
+
+const MATE: ProcessWho = { kind: "mate" };
 
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
 export interface ChangeWorkRecord extends WorkChangeRecord {
@@ -167,7 +170,8 @@ export function changeWorkProcess(
 ): ChangeWorkMoment {
   const asked = workHold(step, change.work?.ask, {
     mateName: reader.mateName,
-    who: people.holder,
+    // A repair its Mate is on is its step, whomever HQ names next (`mateRepairs`).
+    who: step.mateRepairs === true ? MATE : people.holder,
     reason: previewFailureReason(change.previewBuild),
     repo: previewFailedRepo(change.previewBuild),
     told:
