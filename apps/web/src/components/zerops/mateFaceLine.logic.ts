@@ -125,6 +125,16 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
   };
 }
 
+/**
+ * Its selected change while HQ moves it on its own (its step's busy tone: checking, merging,
+ * releasing): "#3 checking", in the step's own word, so the row and the card say one thing.
+ */
+export function mateMotionLine(change: MateLineStanding | undefined): MateRowSecond | undefined {
+  if (change?.number === undefined || change.tone !== "busy" || change.word === "")
+    return undefined;
+  return { kind: "motion", text: `#${String(change.number)} ${change.word}` };
+}
+
 /** A Mate's line while it is away (`mateAwaySaid`): its update in place, or a restart. */
 const MATE_AWAY_LINE = {
   restarting: { kind: "restarting", text: "Restarting…" },
@@ -163,7 +173,8 @@ export function mateLineOf(input: {
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
   /**
-   * The Work HQ selected for it (`currentWorkLine`): never said on this line; where it is broken
+   * The Work HQ selected for it (`currentWorkLine`): said on this line only at rest while HQ moves
+   * it on (`mateMotionLine`); where it is broken
    * or asks the reader (`mateDot`), it marks the row's dot and names it in its accessible name.
    */
   readonly change?: MateLineStanding | undefined;
@@ -203,7 +214,7 @@ export function mateLineOf(input: {
   const restLine = moveEnded && view.state === "idle" ? moveLine : undefined;
   const line =
     automated === undefined
-      ? mateLastMessage({ ...input, restLine })
+      ? mateLastMessage({ ...input, restLine, motion: mateMotionLine(change) })
       : mateAutomatedSecond({ ...input, automated, restLine });
   // Its Work never takes this line: where it is broken or asks the reader, the row's dot says so
   // (`mateDot`), and its accessible name (`mateRowDotLabel`).
@@ -228,6 +239,7 @@ function mateLastMessage(input: {
   readonly startQuestion?: boolean | undefined;
   readonly asks?: boolean | undefined;
   readonly restLine: MateRowSecond | undefined;
+  readonly motion?: MateRowSecond | undefined;
 }): MateRowSecond {
   const { view, askLine } = input;
   const reply = view.reply;
@@ -240,6 +252,10 @@ function mateLastMessage(input: {
   if (input.restLine !== undefined) return input.restLine;
   // What this browser just sent is the last word, never the reply it answers.
   if (askLine?.kind === "ask" && askLine.sent === true) return { kind: "ask" };
+  // At rest, its own change on its way (checked, merged, released): that motion, never a sentence
+  // it said before the press, which reads as if nothing happened (Karel 12-20, #1400).
+  if (input.motion !== undefined && (view.state === "idle" || view.state === "unread"))
+    return input.motion;
   if (reply?.kind === "words") {
     const asksReader =
       input.mine !== false &&

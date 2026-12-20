@@ -13,7 +13,12 @@ import { listWords } from "@t3tools/shared/listWords";
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import type { HqWork, HqWorkAsk, HqWorkReach } from "@t3tools/shared/hqWork";
+import {
+  changeWorkKey,
+  type HqWork,
+  type HqWorkAsk,
+  type HqWorkReach,
+} from "@t3tools/shared/hqWork";
 
 import { changePressWords, type PressContext } from "../applicationLadder.ts";
 import type { CrewOnTask } from "../crew/crews.ts";
@@ -115,6 +120,9 @@ function standing(
     waits: extra.waits ?? false,
   };
 }
+
+/** A Draft on its way by itself, as its card's moment stands it (`DraftMark.motion`). */
+export type DraftMotion = "checking" | "merging";
 
 /**
  * Where the work stands. Once HQ stands it: the stop its Work state lights (the
@@ -784,7 +792,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const stopped = checkStopped(record, change);
   const checkRuns = previewCheckRuns(record);
   const stage = workStage(record.work);
-  const release = carryingRelease(record.work, change.nextRelease);
+  const release = carryingRelease(record.work, change.number, change.nextRelease);
   const others = nextReleaseOthers(change.nextRelease?.release?.carries, change.number);
   // Each time a release took it live and a roll back took it out, before where it stands now.
   const before = change.releases?.before ?? [];
@@ -930,6 +938,16 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
 }
 
 /**
+ * A Draft whose Accept (or Accept and merge) was just pressed: its Accept runs in place, its
+ * working word in its seat, until HQ's record moves it on (§9's Followed act), as `mergePressed`.
+ */
+export function acceptPressed(process: WorkProcess, press: string | undefined): WorkProcess {
+  return (press === "accept" || press === "accept-merge") && process.at === "draft"
+    ? { ...process, accepting: true }
+    : process;
+}
+
+/**
  * A checked change whose Merge was just pressed: Merge runs in place until HQ's record moves, and
  * it offers no Send back, as while HQ merges it (`workMoment`).
  */
@@ -979,16 +997,35 @@ function workStage(work: WorkChangeRecord["work"]): ProcessStage | undefined {
  */
 function carryingRelease(
   work: WorkChangeRecord["work"],
+  number: number,
   { release, meter }: WorkNextRelease = {},
 ): Extract<WorkProcess, { at: "merged" }>["release"] {
   if (release == null || (release.tag == null && release.inFlight == null)) return undefined;
-  if (work?.stands?.release !== "carried") return undefined;
+  if (!releaseCarries(work, number, release)) return undefined;
   const tag = release.inFlight;
   if (workBuildFailed(work, "release"))
     return tag == null ? { state: "failed" } : { tag, state: "failed" };
   if (tag == null)
     return release.tag == null ? { state: "ready" } : { tag: release.tag, state: "ready" };
   return meter == null ? { tag, state: "running" } : { tag, state: "running", ...meter };
+}
+
+/**
+ * Whether the next release carries a merged change: HQ stands it carried, or, while a release is in
+ * flight, its membership names the change, or names nothing while HQ stands the change pending (a
+ * release of all of main, whose members nobody can tell apart, takes every merged change).
+ */
+function releaseCarries(
+  work: WorkChangeRecord["work"],
+  number: number,
+  release: NonNullable<WorkNextRelease["release"]>,
+): boolean {
+  const stands = work?.stands?.release;
+  if (stands === "carried") return true;
+  if (release.inFlight == null || stands === "not-carried") return false;
+  return release.carries == null
+    ? stands === "pending"
+    : release.carries.includes(changeWorkKey(number));
 }
 
 /**

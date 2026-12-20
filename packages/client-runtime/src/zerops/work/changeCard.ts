@@ -234,6 +234,8 @@ export const CHANGE_CARD_WORDS = {
   /** The ··· item that opens Drop's confirmation, in Drop's own word. */
   drop: "Drop it…",
   merge: "Merge",
+  /** Its Merge's working word, in its seat while its merge is under way (§9). */
+  merging: "Merging…",
   /** What the number's seat says to a screen reader while no Draft numbers the work. */
   noDraft: "No Draft yet",
   /** Under the panel's running check; the chat card's compact check says none. */
@@ -260,6 +262,8 @@ export const CHANGE_CARD_WORDS = {
       : `${rebuilding ? "Building again" : "Building"} · ${String(index + 1)} of ${String(total)}`,
   /** The stop's press in its seat while it is nobody's to press yet: dimmed, its words beside it. */
   accept: "Accept",
+  /** Its Accept's working word, in its seat from the press until HQ's record moves (§9). */
+  accepting: "Accepting…",
   /** Git judges its head clashes with main: its Mate brings main in. */
   clashes: "Clashes with main",
   clashFixing: (mate: string) => `Clashes with main · ${mate} is fixing it`,
@@ -273,6 +277,8 @@ export const CHANGE_CARD_WORDS = {
   /** A merged change's way to its release: the first Production's, or the next release's review. */
   putLive: "Put it live",
   reviewRelease: "Review release",
+  /** The same sheet while the release that carries it is on its way: it shows how far it got. */
+  seeRelease: "See progress",
   /** Zerops or a preview did not answer its build: its Mate tries again, at `at` where known. */
   checkRetry: (mate: string, at: string | undefined) =>
     at === undefined
@@ -880,6 +886,8 @@ export function changeCard(
         );
       }
       case "draft": {
+        // Its Accept on its way says it alone, in its seat, until HQ's record moves.
+        if (process.accepting === true) return base;
         if (process.hold !== undefined)
           return process.hold.failed
             ? failedModel(own, process.hold, reader, mate, process.changing === true)
@@ -1098,7 +1106,12 @@ export function changeCard(
             building: true as const,
             ...(process.release.tag === undefined ? {} : { version: { tag: process.release.tag } }),
           };
-          return own({ line: releasing, word: releasing }, { presses: release, pulse: true });
+          // Its press opens the same sheet, which now follows the release: nothing to review.
+          const follow = release.map((press) => ({
+            ...press,
+            label: CHANGE_CARD_WORDS.seeRelease,
+          }));
+          return own({ line: releasing, word: releasing }, { presses: follow, pulse: true });
         }
         // Its line says what its Mate's main preview serves of it now: the version before while
         // it builds, never a gap told as a build (#1194); its folded row, where it goes.
@@ -1250,7 +1263,9 @@ function stopSeat(
   presses: ReadonlyArray<ChangeCardPress>,
 ): ChangeCardModel["seat"] {
   if (process.at === "checked" && process.merging === true)
-    return { label: CHANGE_CARD_WORDS.merge, pending: true };
+    return { label: CHANGE_CARD_WORDS.merging, pending: true };
+  if (process.at === "draft" && process.accepting === true)
+    return { label: CHANGE_CARD_WORDS.accepting, pending: true };
   if (process.at !== "draft" && process.at !== "checked") return undefined;
   if (presses.some(({ look }) => look !== "quiet")) return undefined;
   if (at > 1) return undefined;

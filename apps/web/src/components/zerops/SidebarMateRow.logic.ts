@@ -919,7 +919,8 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
 /**
  * The one line under a Mate's name (the owner, 2026-12-04): its main conversation's last message,
  * as a messenger's list previews a chat — never its Work, a step, a status or a cue to the reader;
- * the face, the dot and Needs you carry those. What asks the viewer, and a result not seen, in ink,
+ * the face, the dot and Needs you carry those. One exception (Karel 12-20, #1400): at rest, its own
+ * change on its way (checking, merging, releasing) is the line, so a press is seen to have gone. What asks the viewer, and a result not seen, in ink,
  * an error of the viewer's own Mate in the fail colour, everything else muted.
  *
  * | the row                                    | its line                                    |
@@ -931,6 +932,7 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | at its limit                               | that it is                                  |
  * | its run broke off                          | its card's line (`mateStoppedLine`)         |
  * | an unsent draft                            | the unsent mark and its words               |
+ * | at rest, its change on its way             | that motion, "#3 checking" (`mateMotionLine`) |
  * | the Mate wrote last                        | its words                                   |
  * | the person wrote last                      | their words, led by whose (`mateAsker`)     |
  * | an automated Mate saying nothing           | its task's title                            |
@@ -961,6 +963,8 @@ type MateRowLine =
   | { readonly kind: "move-failed"; readonly text: string }
   /** HQ restarts the failed Mate, or its restart waits for its maker's Continue. */
   | { readonly kind: "restarting"; readonly text: string }
+  /** Its own change on its way at rest (`mateMotionLine`): "#3 checking", "#3 merging". */
+  | { readonly kind: "motion"; readonly text: string }
   /** Its release loader switches it to another version in place (`mateAwaySaid`). */
   | { readonly kind: "updating"; readonly text: string }
   /** HQ's restart of it failed: why, until the next restart. */

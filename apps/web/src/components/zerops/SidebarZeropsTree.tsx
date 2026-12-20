@@ -3177,6 +3177,7 @@ function MateLastLine({
     case "moved":
     case "restarting":
     case "updating":
+    case "motion":
     case "mate-changing":
     case "handing-over":
     case "stop":

@@ -27,7 +27,7 @@ import {
 import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
-import type { WorkStanding } from "./work/workCard.ts";
+import type { DraftMotion, WorkStanding } from "./work/workCard.ts";
 import {
   sameHold,
   workAskPress,
@@ -293,6 +293,7 @@ export interface MateBarInput {
           Pick<WorkStanding, "tone"> & {
             readonly atWork?: true;
             readonly mateRepairs?: true;
+            readonly motion?: DraftMotion;
             readonly hold?: SharedHold | undefined;
           }
         >
@@ -364,6 +365,11 @@ export interface MateBarRow {
   /** The crew's run works it: its row ends in the run, as the run's card counts it. */
   readonly crewRun?: true | undefined;
   readonly failed?: boolean | undefined;
+  /**
+   * A Draft on its way by itself, as its card stands it (`DraftMark.motion`): its check runs, or its
+   * merge is under way. A checking one is no Draft to accept and not ready to merge yet.
+   */
+  readonly motion?: DraftMotion | undefined;
   readonly number?: number | undefined;
   /**
    * What a row with no number is known by, the mark where a Draft's #N stands (`DraftlessName`):
@@ -627,6 +633,7 @@ export function mateBar(input: MateBarInput): MateBar {
       number: change,
       ...(act === undefined ? {} : { act }),
       ...(failed ? { failed: true } : {}),
+      ...(mark?.motion === undefined ? {} : { motion: mark.motion }),
       open: { kind: "change", number: change },
     } as const;
     if (runDraft === change) return [runRow(row, waits)];
@@ -768,7 +775,7 @@ export function mateBar(input: MateBarInput): MateBar {
 
 /** A group of the Mate's tasks, by the step it stands at or what waits on the reader. */
 export interface MateTaskGroup {
-  readonly id: "accept" | "merge" | "you";
+  readonly id: "accept" | "check" | "merge" | "you";
   readonly rows: ReadonlyArray<MateBarRow>;
 }
 
@@ -782,17 +789,21 @@ export function mateTaskGroups(
   bar: Pick<MateBar, "inProgress" | "inReview">,
 ): ReadonlyArray<MateTaskGroup> {
   const rows = [...(bar.inProgress ?? []), ...(bar.inReview ?? [])];
+  // An accepted one stands ready to merge once its card says its check passed: one whose check
+  // runs, or failed while its Mate repairs it, waits for the check, as its card says.
   const groupOf = (row: MateBarRow): MateTaskGroup["id"] =>
     !row.waits
       ? row.stop === 2
-        ? "merge"
+        ? row.motion === "checking" || row.failed === true
+          ? "check"
+          : "merge"
         : "accept"
       : row.held === true || row.failed === true || row.act === undefined
         ? "you"
         : row.act.press === "accept" || row.act.press === "accept-merge"
           ? "accept"
           : "merge";
-  return (["accept", "merge", "you"] as const)
+  return (["accept", "check", "merge", "you"] as const)
     .map((id) => {
       const its = rows.filter((row) => groupOf(row) === id);
       return { id, rows: [...its.filter((row) => row.waits), ...its.filter((row) => !row.waits)] };
@@ -829,6 +840,7 @@ export const MATE_BAR_WORDS = {
   taskBoard: "Task Board",
   taskGroup: {
     accept: "Drafts to approve",
+    check: "Being checked",
     merge: "Ready to merge",
     you: "Waiting for you",
   },

@@ -82,7 +82,7 @@ it("ZV-SITES: Every main run of a Mate's runs report is its main preview running
 });
 
 // witness: packages/client-runtime/src/zerops/mainPreview.ts |   if (mains.some((run) => run.state === "building")) return "updating"; →   if (mains.some((run) => run.commit !== merges.get(run.repo))) return "updating";
-it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview stands by each run's own state (#1194): Serving the previous version · Updating only while one builds, Main's preview includes #N once every one runs it since its merge (a later main included), the version before open where its own merge failed, not yet on main's preview where its stage is held, and Behind main for a commit gap with nothing building, never a build; breaks: a 200 from the previous main reads as a fault, or a gap reads as building", () => {
+it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview stands by each run's own state (#1194): Serving the previous version · Updating only while one builds, Main's preview includes #N once every one runs it since its merge (a later main included), the version before open where its own merge failed, not yet on main's preview where its stage is held, and that main's preview doesn't run #N yet for a commit gap with nothing building (the change's own fact, never the preview tile's Behind main), never a build; breaks: a 200 from the previous main reads as a fault, or a gap reads as building", () => {
   const merge = "c".repeat(40);
   const before = "b".repeat(40);
   const after = "d".repeat(40);
@@ -117,13 +117,13 @@ it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview sta
     "Main's preview includes #4",
     "#4 failed to build · previous version open",
     "Main's preview doesn't include #4 yet",
-    "Behind main",
+    "Main's preview doesn't run #4 yet",
     undefined,
   ]);
 });
 
 // witness: packages/shared/src/hqChanges.ts |   if (at !== -1 && (from === -1 ? at === main.length - 1 : at >= from)) return true; →   if (at !== -1 && at === main.length - 1) return true;
-it("ZV-MERGEDLATER: A merged change's main preview includes it once it runs any merge recorded after the change's, main's head or not; one running a merge recorded before it says Behind main, and one running a commit no recorded merge names, with main moved past the change, says nothing; breaks: a main preview deployed between two later merges reads Behind main and the browser opened on the change never moves to it", () => {
+it("ZV-MERGEDLATER: A merged change's main preview includes it once it runs any merge recorded after the change's, main's head or not; one running a merge recorded before it says it doesn't run the change yet (the change's own fact, never the preview's Behind main), and one running a commit no recorded merge names, with main moved past the change, says nothing; breaks: a main preview deployed between two later merges reads as not running it and the browser opened on the change never moves to it, or a just-merged change's card says Behind main", () => {
   const [earlier, merge, later, head, unnamed] = ["a", "b", "c", "d", "e"].map((c) =>
     c.repeat(40),
   ) as [string, string, string, string, string];
@@ -144,7 +144,7 @@ it("ZV-MERGEDLATER: A merged change's main preview includes it once it runs any 
   expect([said(later), said(head), said(earlier), said(unnamed)]).toEqual([
     "Main's preview includes #52",
     "Main's preview includes #52",
-    "Behind main",
+    "Main's preview doesn't run #52 yet",
     undefined,
   ]);
 });

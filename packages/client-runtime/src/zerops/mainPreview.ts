@@ -192,7 +192,14 @@ export const MERGED_MAIN_WORDS = {
     number === undefined
       ? "Not on main's preview yet"
       : `Main's preview doesn't include #${String(number)} yet`,
-  behind: "Behind main",
+  /**
+   * Its main's preview runs an older main and builds nothing yet: the change's own fact, never
+   * "Behind main", which is the preview's word and reads on a change's card as the change's.
+   */
+  behind: (number: number | undefined) =>
+    number === undefined
+      ? "Main's preview doesn't run it yet"
+      : `Main's preview doesn't run #${String(number)} yet`,
 } as const;
 
 /** The words of a merged change's main preview standing. */
@@ -204,6 +211,8 @@ export function mergedMainWords(standing: MergedMainStanding, number: number | u
       return MERGED_MAIN_WORDS.failed(number);
     case "held":
       return MERGED_MAIN_WORDS.held(number);
+    case "behind":
+      return MERGED_MAIN_WORDS.behind(number);
     default:
       return MERGED_MAIN_WORDS[standing];
   }

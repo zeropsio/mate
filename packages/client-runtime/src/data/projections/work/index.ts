@@ -55,6 +55,7 @@ import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 import type { ChangeReleaseHistory } from "../../../zerops/changeHistory.ts";
 import {
   stepStanding,
+  type DraftMotion,
   type WorkNextRelease,
   type WorkStanding,
 } from "../../../zerops/work/workCard.ts";
@@ -1172,6 +1173,12 @@ export interface DraftMark {
   readonly word?: string;
   /** Its Mate is at work on it (`draftAtWork`): its card holds its Accept until the turn stops. */
   readonly atWork?: true;
+  /**
+   * What happens to it now where its card says it moves on its own: its Accept's check runs
+   * (`checking`, a retry and a rebuild included) or its merge is under way (`merging`). The Tasks
+   * panel files a checking one apart from the ones ready to merge, and the menu row names it.
+   */
+  readonly motion?: DraftMotion;
   /**
    * HQ withholds its Accept until its Mate is updated (the step's `D12`): its word says so, and
    * it asks nobody, so neither Needs you nor its task's line offers an Accept.

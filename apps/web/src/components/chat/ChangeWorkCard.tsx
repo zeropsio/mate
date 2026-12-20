@@ -44,7 +44,11 @@ import type {
   ProcessPress,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
+import {
+  acceptPressed,
+  mergePressed,
+  type WorkCardInput,
+} from "@t3tools/client-runtime/zerops/work/workCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
@@ -672,7 +676,10 @@ function PressingChatChangeCard({
     change,
     mateProjectId,
   });
-  const process = useMemo(() => mergePressed(card.process, pressing), [card.process, pressing]);
+  const process = useMemo(
+    () => acceptPressed(mergePressed(card.process, pressing), pressing),
+    [card.process, pressing],
+  );
   const { mainFailed } = facts;
   return (
     <ChangeCard

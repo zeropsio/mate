@@ -6,6 +6,7 @@ import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/wor
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
+import { offerWhileInFlight, releaseInFlightOf } from "./releaseOffer.logic";
 
 /**
  * The next release of a group as HQ's navigation offers it (`projectRelease`): one offered state
@@ -16,7 +17,8 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const release = useProjectRelease(groupId);
-  const carriedKeys = useAppWork(groupId || null).answer?.release.carries;
+  const workRelease = useAppWork(groupId || null).answer?.release;
+  const carriedKeys = workRelease?.carries;
   // A roll back on its way opens its own sheet, as the app bar's Release does.
   const rollsBackTo = standing?.rollsBackTo;
   const onReview = useCallback(
@@ -34,11 +36,11 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     () => (carriedKeys == null ? undefined : new Set(carriedKeys)),
     [carriedKeys],
   );
-  const inFlight = release.inFlight ?? standing?.inFlight ?? undefined;
+  // On its way as the Merged gate reads it (`mergedGateOf`): the offer's, else the Work answer's,
+  // so no surface offers a second release, or says what one would take, while one runs.
+  const inFlight = releaseInFlightOf(release.inFlight, standing?.inFlight, workRelease?.inFlight);
   return {
-    offered: release.offered,
-    reason: release.refused ? (release.says ?? undefined) : undefined,
-    note: release.refused ? undefined : (release.says ?? undefined),
+    ...offerWhileInFlight(release, inFlight),
     releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
     failed: release.failed ?? undefined,
     tag: release.suggestion ?? undefined,

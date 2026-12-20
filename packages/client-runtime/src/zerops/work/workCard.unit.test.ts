@@ -26,6 +26,7 @@ import {
   cardStanding,
   workHold,
   mergePressed,
+  acceptPressed,
   changeWorkPeople,
   draftAccepts,
   type WorkChangeRecord,
@@ -2679,7 +2680,7 @@ it("WSA-CLASHASK: An accepted change that clashes with main, while HQ's next mov
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (presses.some(({ look }) => look !== "quiet")) return undefined; →   if (presses.every(({ look }) => look !== "quiet")) return undefined;
-it("WSA-SEAT: The stop's press keeps one seat: lit as the reader's own press where HQ asks them, dimmed beside the words naming whom it waits for where it is someone else's, dimmed beside the reader's quiet Ask while GitHub holds it, and running in place while it merges; breaks: the seat jumps or empties as the turn passes, or a reader sees no press where the step stands", () => {
+it("WSA-SEAT: The stop's press keeps one seat: lit as the reader's own press where HQ asks them, dimmed beside the words naming whom it waits for where it is someone else's, dimmed beside the reader's quiet Ask while GitHub holds it, and running in place, its working word Merging…, while it merges; breaks: the seat jumps or empties as the turn passes, or a reader sees no press where the step stands", () => {
   const seen = (answer: Parameters<typeof cardFrom>[0], userId: "dana" | "sam") => {
     const { seat, presses, line } = cardFrom(answer, userId);
     return { seat, presses, said: line?.said };
@@ -2708,7 +2709,7 @@ it("WSA-SEAT: The stop's press keeps one seat: lit as the reader's own press whe
   expect(
     seen({ ...standingLiterals.mergingClaimed, may: ["review", "send-back"] }, "dana"),
   ).toEqual({
-    seat: { label: CHANGE_CARD_WORDS.merge, pending: true },
+    seat: { label: CHANGE_CARD_WORDS.merging, pending: true },
     presses: [],
     said: undefined,
   });
@@ -2993,4 +2994,43 @@ it("WSA-MERGEDWHERE: A merged change whose home repository GitHub merged outside
       landedOutside: false,
     }).find(([key]) => key === "in-main"),
   ).toEqual(["in-main", "eval2 merged on GitHub · tst123 merged in Mate", undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | ? { ...process, accepting: true } → ? process
+it("WSA-ACCEPTING: A Draft whose Accept was just pressed says Accepting… in its press's seat at once, running in place until HQ's record moves it on, as Merge does; breaks: the card reads Needs you with Accept greyed for seconds after the press", () => {
+  const seat = (press: string | undefined) =>
+    changeCard(acceptPressed(draft, press), reader(dana), {
+      number: 11,
+      app: "web",
+      production: false,
+    }).seat;
+  expect([seat("accept"), seat("accept-merge"), seat(undefined)?.pending === true]).toEqual([
+    { label: CHANGE_CARD_WORDS.accepting, pending: true },
+    { label: CHANGE_CARD_WORDS.accepting, pending: true },
+    false,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | ? stands === "pending" → ? false
+it("WSA-PENDINGCARRIES: A merged change reads the release in flight as its own where HQ's record stands it pending and the release names no changes, or names it, and offers See progress there; one the release leaves out stays merged; breaks: card #3 says Merged and offers Review release while its release runs", () => {
+  const card = (carries: ReadonlyArray<string> | null) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("merged"),
+        mergedAt: "2026-12-06T15:19:00Z",
+        record: { work: { stands: { stage: true, release: "pending" } } },
+        check: [],
+        merger: { kind: "person", person: dana },
+        nextRelease: { release: { tag: "v0.1.5", inFlight: "v0.1.5", reason: null, carries } },
+      },
+    );
+    if (process === null || process.at !== "merged") throw new Error("no merged moment");
+    const drawn = changeCard(process, reader(dana), { number: 23, app: "web", production: true });
+    return [process.release?.state, drawn.presses.map(({ label }) => label)];
+  };
+  expect(card(null)).toEqual(["running", [CHANGE_CARD_WORDS.seeRelease]]);
+  expect(card(["c:23"])).toEqual(["running", [CHANGE_CARD_WORDS.seeRelease]]);
+  expect(card(["c:26"])[0]).not.toBe("running");
 });

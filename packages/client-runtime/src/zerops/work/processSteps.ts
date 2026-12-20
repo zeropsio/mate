@@ -204,6 +204,8 @@ type WorkMoment =
       readonly mayTryAgain?: true | undefined;
       /** Its Mate is pushing to it now (HQ's D1, D10): Accept comes back once the push lands. */
       readonly changing?: true | undefined;
+      /** Its Accept was just pressed here: Accept runs in place until HQ's record moves. */
+      readonly accepting?: true | undefined;
       /** What its Accept waits on where nothing says its Mate is changing it now. */
       readonly mateWait?: ProcessMateWait | undefined;
       /** An earlier version was accepted, by `by` where HQ names a person, and it changed since. */

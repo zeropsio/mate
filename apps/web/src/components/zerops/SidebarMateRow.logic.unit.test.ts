@@ -589,3 +589,35 @@ it('MN-AUTOLINE: An automated Mate\'s menu line is its last message where it has
     { kind: "task", text: "Gift wrapping", on: false },
   ]);
 });
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.motion !== undefined && (view.state === "idle" || view.state === "unread")) → if (false)
+it("MN-MOTION: At rest, a Mate's menu line names its own change on its way in its step's word, #3 checking, over a sentence it said before the press; at work, asking or broken it is the Mate's own line; breaks: the row keeps reading The page is ready in Draft #3 while the change is being checked", () => {
+  const change = {
+    title: "Colours",
+    word: "checking",
+    tone: "busy",
+    number: 3,
+    asks: false,
+    failed: false,
+  } as const;
+  const row = { outsideHq: false, noContainer: false, mine: true, change } as const;
+  const reply = { kind: "words", text: "The page is ready in Draft #3", tone: "muted" } as const;
+  const line = (state: "idle" | "unread" | "needs", more = {}) =>
+    mateLineOf({
+      ...row,
+      view: { state, reply, slot: { kind: "age" } },
+      askLine: undefined,
+      ...more,
+    });
+  expect([
+    line("idle"),
+    line("unread"),
+    line("needs").kind,
+    line("idle", { change: { ...change, tone: "quiet" } }).kind,
+  ]).toEqual([
+    { kind: "motion", text: "#3 checking" },
+    { kind: "motion", text: "#3 checking" },
+    "reply",
+    "reply",
+  ]);
+});
