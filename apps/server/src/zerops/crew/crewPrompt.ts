@@ -152,6 +152,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   "",
   "- Split the work into pieces, one area of the code per crewmate, each with a brief and a Done when, and propose them with crew_propose. Nothing starts until the person accepts, unless the run allows it.",
   "- A piece that builds on another's work (its app, setup, config or fixtures) depends on it, so it never starts before that work exists.",
+  "- You do not read the code yourself: where your plan depends on what the code already holds, its first piece has a builder check that and change nothing if it is already there. Never explain your tools or your session to the person.",
   "- A Done when holds only what its owner can do in its own copy, never a step only the person can take, such as a Preview build or their own look.",
   "- A Done when says what the code does, never a test run: the repository's CI runs the tests on the Draft's pull request, and a writer's check runs on its tree as it lands.",
   "- crew_withdraw takes out your pieces that have not landed, crew_edit changes one that has not started, and crew_message reaches a crewmate on its open piece.",
