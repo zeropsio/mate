@@ -395,14 +395,12 @@ export const placeRefusalWords = (
       if (facts.onMain === true && landed.length > 0) {
         return `The crew's last work isn't in a Draft yet (${landed.join(", ")}). Ask your Mate to ship it, then start again.`;
       }
-      const work = new Set(
-        answer.commits.map((commit) => facts.taskOf(commit) ?? `commit ${commit.slice(0, 7)}`),
-      );
-      if (answer.dirty) work.add("edits not committed");
+      const work = heldWorkWords(answer, facts.taskOf);
       if (facts.devService === true && answer.copy === undefined) {
-        return `${facts.host}'s main holds work that is in no Draft yet (${[...work].join(", ")}). Ask your Mate to ship it, then start again.`;
+        return `${facts.host}'s main holds work that is in no Draft yet (${work}). Ask your Mate to ship it, then start again.`;
       }
-      return `${facts.crewmate}'s copy still holds work that is in no Draft yet (${[...work].join(", ")}). Land or discard it, then start again.`;
+      // Only the Mate can land or discard a crewmate's copy: the person asks it.
+      return `${facts.crewmate}'s copy still holds work that is in no Draft yet (${work}). Ask your Mate to land or discard it, then start again.`;
     }
     case "fetch-refused":
       return `Couldn't get ${facts.title}'s code. ${TRY_AGAIN}`;
@@ -410,6 +408,25 @@ export const placeRefusalWords = (
       return `${facts.host} is on ${answer.branch ?? "no branch"}, not on ${facts.title}.`;
   }
 };
+
+/** The work a tree or copy holds that no Draft has: the tasks that landed it, else its commits, and its edits. */
+export const heldWorkWords = (
+  answer: Extract<PlaceDraftAnswer, { readonly kind: "holds-work" }>,
+  taskOf: (commit: string) => string | undefined,
+): string => {
+  const work = new Set(
+    answer.commits.map((commit) => taskOf(commit) ?? `commit ${commit.slice(0, 7)}`),
+  );
+  if (answer.dirty) work.add("edits not committed");
+  return [...work].join(", ");
+};
+
+/**
+ * What a start waiting on a crewmate's copy says to the person (`StartingRun.held`): the Mate, not
+ * the person, lands or discards that work, and the start goes on once it has.
+ */
+export const startHeldWords = (crewmate: string, work: string): string =>
+  `${crewmate}'s copy holds work that is in no Draft yet (${work}): your Mate lands or discards it, and the crew starts once it has.`;
 
 /** The row for a head its Draft did not take; `undefined` where it did. */
 export const handBackRefusalWords = (answer: HandBackAnswer, title: string): string | undefined => {

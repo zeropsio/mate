@@ -2442,21 +2442,70 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.unsaved.length > 0 || read.dirty) { → if (read.dirty) {
-it.effect("CD104: A tree holding work in no Draft refuses the start and changes nothing", () =>
-  Effect.gen(function* () {
-    const w = firstRunInDraft();
-    const holding = draftRig({ outside: [OWN], unsaved: [OWN] });
-    const answer = yield* runDraftEffect(w, "crew.tree.start", "backend", holding);
-    expect([answer, holding.moves]).toEqual([
-      { kind: "holds-work", commits: [OWN], dirty: false },
-      [],
-    ]);
-    w.settle("crew.tree.start", "apppool-1", answer as PlaceDraftAnswer);
-    w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
-    expect([w.state.run, w.state.starting, w.turns("lead")]).toEqual([null, null, []]);
-    expect(rows(w).map(([id]) => id)).toEqual(["draft-start:apppool-1"]);
-  }),
+it.effect(
+  "CD104: A tree holding work in no Draft moves nothing and the run does not begin on it",
+  () =>
+    Effect.gen(function* () {
+      const w = firstRunInDraft();
+      const holding = draftRig({ outside: [OWN], unsaved: [OWN] });
+      const answer = yield* runDraftEffect(w, "crew.tree.start", "backend", holding);
+      expect([answer, holding.moves]).toEqual([
+        { kind: "holds-work", commits: [OWN], dirty: false },
+        [],
+      ]);
+      w.settle("crew.tree.start", "apppool-1", answer as PlaceDraftAnswer);
+      w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
+      expect([w.state.run, w.turns("lead")]).toEqual([null, []]);
+    }),
 );
+
+/** What the crew sent the Mate's conversation `mate-thread`, by its card's kind. */
+const mateThreadCards = (w: CrewWorld) =>
+  w.effects.flatMap((effect) =>
+    effect.payload.kind === "crew.deliver" &&
+    effect.payload.conversationId === "mate-thread" &&
+    effect.payload.command._tag === "Send"
+      ? [effect.payload.command.card?.kind ?? "message"]
+      : [],
+  );
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (answer.kind === "holds-work" && unshipped === undefined && onCopy) { →     if (answer.kind === "holds-work" && unshipped !== undefined && onCopy) {
+it("CD-STARTHELD: A start whose builder's copy holds work no Draft has waits on the Mate: the Mate's conversation is asked to land or discard it, the person is shown no Needs you, the crew keeps the Board task it was given, and the Mate's start again sends the tree to the Draft once more, where a clean copy begins the run for that task; breaks: a task given from the Board is taken, the crew drops its start and nothing runs, while the person is told to land a copy only the Mate can reach", () => {
+  const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+  w.tell({
+    _tag: "Press",
+    press: {
+      _tag: "start",
+      ...OPTIONS,
+      draft: { number: 3 },
+      from: { conversationId: "mate-thread", task: "board-1" },
+    },
+    door: { refusal: null },
+    changes: [DRAFT],
+  });
+  w.settle("crew.tree.start", "apppool-1", {
+    kind: "holds-work",
+    commits: [],
+    dirty: true,
+    copy: "backend",
+  });
+  const held = crewSnapshotOf(w.state, VIEW);
+  expect([
+    mateThreadCards(w),
+    held.attention,
+    held.starting?.task,
+    held.starting?.held?.map(({ handle }) => handle),
+    heldBoardTasks(w.state),
+    w.state.run,
+  ]).toEqual([["question"], [], "board-1", ["backend"], [["board-1", "works"]], null]);
+  w.press({ _tag: "startAgain" });
+  w.settle("crew.tree.start", "apppool-1", { kind: "already-there" });
+  expect([w.state.run?.state, w.state.run?.from?.task, w.state.starting]).toEqual([
+    "running",
+    "board-1",
+    null,
+  ]);
+});
 
 // witness: apps/server/src/zerops/crew/CrewWorkspace.ts | return copy.dirty || copy.ownWork ? "tip" : "head"; → return "tip";
 it("CD102: A builder's copy with no work of its own starts its task at its tree's head", () => {

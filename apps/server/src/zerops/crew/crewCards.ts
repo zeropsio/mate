@@ -6,7 +6,8 @@
  * - the **run report**, the one card a run sends the conversation that started it, with the run's
  *   typed receipt for the client and the words the Mate reads under `CREW_REPORT_OPENER`;
  * - the turns that ask the Mate for its own part: a builder's own piece's Draft
- *   (`builderDraftAsk`), and what a crewmate's copy needs of its platform tools (`crewMateAsk`);
+ *   (`builderDraftAsk`), what a crewmate's copy needs of its platform tools (`crewMateAsk`), and
+ *   work on a copy no Draft has that holds the crew's start (`crewStartHeldAsk`);
  * - a stint's seam line, why its conversation is new (`stintReasonWords`), which the chat shows
  *   verbatim above the stint's first card;
  * - the seam lines no card carries (a landing, a save that reaches the conversation later, a boot
@@ -351,6 +352,45 @@ export const crewMateAsk = (piece: {
       why,
       doneWhen: null,
       links: [{ kind: "crewmate", handle: piece.handle }],
+    },
+  };
+};
+
+/**
+ * The turn that asks the Mate to clear a builder's copy the crew's start waits on: it holds work no
+ * Draft has, which only the Mate may land or discard (the person can do neither). The Mate does it
+ * with its own tools, then sends the start on with `crew_start_again`.
+ */
+export const crewStartHeldAsk = (held: {
+  /** What the run is for: its goal, else the crew's name. */
+  readonly goal: string;
+  /** Where the run works: its Draft's title, or main. */
+  readonly code: string;
+  readonly handle: string;
+  readonly builder: string;
+  readonly host: string;
+  /** The copy's directory in the tree on `host`; absent: the tree itself holds the work. */
+  readonly copy: string | undefined;
+  /** What it holds (`heldWorkWords`). */
+  readonly work: string;
+}): { readonly text: string; readonly card: CrewCard } => {
+  const where =
+    held.copy === undefined
+      ? `${held.builder}'s copy, the repository on ${held.host},`
+      : `${held.builder}'s copy, the worktree ${held.copy} of the repository on ${held.host},`;
+  return {
+    text:
+      `${CREW_REPORT_OPENER}\nThe crew's run for “${held.goal}” waits on you before it starts: ${where} holds work that is in no Draft yet (${held.work}). ` +
+      `Look at it with your own tools there and decide: land it into ${held.code} if it belongs there, or discard it. ` +
+      `Then call crew_start_again, and the crew's start goes on. Never ask the person: they can do neither.`,
+    card: {
+      kind: "question",
+      taskId: null,
+      number: null,
+      title: `${held.builder}'s copy holds work in no Draft`,
+      why: held.work,
+      doneWhen: null,
+      links: [{ kind: "crewmate", handle: held.handle }],
     },
   };
 };

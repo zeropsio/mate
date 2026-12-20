@@ -22,15 +22,18 @@ import {
 } from "@t3tools/contracts";
 import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import { crewMateAsk, crewRunReport } from "../crewCards.ts";
+import { crewMateAsk, crewRunReport, crewStartHeldAsk } from "../crewCards.ts";
+import { laneDirectory } from "../crewLanes.ts";
 import {
   decideDraft,
   draftTitle,
   handBackRefusalWords,
+  heldWorkWords,
   isStartRefusal,
   mateCopyWords,
   placeRefusalWords,
   shipRefusalWords,
+  startHeldWords,
   startRefusalWords,
   type OpenDraft,
   type PlaceDraftAnswer,
@@ -75,6 +78,7 @@ import {
   type MemberRecord,
   type PendingEffect,
   type RunRecord,
+  type StartHeld,
   type StartingRun,
   type TaskRecord,
 } from "./state.ts";
@@ -711,11 +715,16 @@ const startWaitsRow = (starting: StartingRun) => `draft-start:waiting:${starting
 export const startStillWaits = (b: Builder, runId: string): void => {
   const starting = b.state.starting;
   if (starting === null || starting.run.id !== runId) return;
+  // A tree held on the Mate (`holdForMate`) waits on it, never on its copies.
+  const heldHosts = new Set((starting.held ?? []).map((each) => each.host));
   const waiting = membersInOrder(b.state).filter(
     (member) =>
-      (member.host !== null && starting.hosts.includes(member.host)) ||
+      (member.host !== null &&
+        starting.hosts.includes(member.host) &&
+        !heldHosts.has(member.host)) ||
       (member.pool !== null && member.host === null && member.lane?.state === "creating"),
   );
+  if (waiting.length === 0 && heldHosts.size > 0) return;
   const why = waiting.map((member) => {
     const busy = Object.values(b.state.effects).some(
       (effect) =>
@@ -898,15 +907,15 @@ export const treeStarted = (
   }
   const words = placeWords(b, asked, answer, starting.run.draft === undefined);
   if (words !== undefined) {
+    const unshipped = unshippedOf(b, asked, answer, starting);
+    // Work on a builder's copy no Draft has is the Mate's to land or discard: the start waits. A
+    // dev service's own main is the Mate's checkout, which its refusal asks the Mate to ship.
+    const onCopy = asked.pool || (answer.kind === "holds-work" && answer.copy !== undefined);
+    if (answer.kind === "holds-work" && unshipped === undefined && onCopy) {
+      if (holdForMate(b, starting, asked, answer)) return undefined;
+    }
     stopStart(b, starting);
-    raiseDraftRow(
-      b,
-      "start",
-      asked,
-      words,
-      starting.run.ask,
-      unshippedOf(b, asked, answer, starting),
-    );
+    raiseDraftRow(b, "start", asked, words, starting.run.ask, unshipped);
     return undefined;
   }
   if (asked.pool) treeAt(b, asked.host, asked.head);
@@ -939,6 +948,84 @@ const unshippedOf = (
     ? true
     : undefined;
 
+/**
+ * A start a builder's copy (or its tree) refused because it holds work no Draft has waits on the
+ * Mate, never on the person, who can neither land nor discard it: the tree stays among those the
+ * start waits for, held (`StartingRun.held`), and the Mate's conversation the run reports to is
+ * asked to land or discard the work, then to start again (`startAgain`). The start keeps its Board
+ * task meanwhile. A run that reports to no conversation of the Mate's cannot ask it: `false`, and
+ * the start is refused as before.
+ */
+const holdForMate = (
+  b: Builder,
+  starting: StartingRun,
+  asked: { readonly title: string; readonly host: string; readonly handle: string },
+  answer: Extract<PlaceDraftAnswer, { readonly kind: "holds-work" }>,
+): boolean => {
+  const to = reportsTo(b.state, starting.run);
+  if (to === undefined) return false;
+  const handle = answer.copy ?? asked.handle;
+  const builder = b.state.members[handle]?.displayName ?? `@${handle}`;
+  const work = heldWorkWords(answer, taskTitleOf(b));
+  const held: StartHeld = { host: asked.host, handle, text: startHeldWords(builder, work) };
+  b.emit({
+    _tag: "RunStartUpdated",
+    starting: {
+      ...starting,
+      held: [...(starting.held ?? []).filter((each) => each.host !== asked.host), held],
+    },
+  });
+  const { text, card } = crewStartHeldAsk({
+    goal: goalOf(b.state).goal ?? crewNameOf(b.state).crewName ?? "the crew's task",
+    code: asked.title,
+    handle,
+    builder,
+    host: asked.host,
+    copy:
+      answer.copy === undefined
+        ? undefined
+        : laneDirectory({ crew: crewIdOfOwner(b.state.ownerId), handle: answer.copy }),
+    work,
+  });
+  const principal = crewAs(starting.run.startedBy);
+  b.effect(
+    {
+      kind: "crew.deliver",
+      conversationId: to,
+      handle: null,
+      command: { _tag: "Send", text, card, principal },
+      principal,
+    },
+    to,
+  );
+  return true;
+};
+
+/**
+ * The Mate cleared the copies the start waited on (`holdForMate`): their trees go to the run's
+ * code again, and a copy that still holds work holds the start again. Refused while none waits.
+ */
+export const startAgain = (b: Builder): void => {
+  const starting = b.state.starting;
+  const held = starting?.held ?? [];
+  if (starting === null || held.length === 0) {
+    throw wrongState("the crew's start waits on no copy");
+  }
+  const { held: _held, ...moving } = starting;
+  b.emit({ _tag: "RunStartUpdated", starting: moving });
+  const trees = builderHosts(b.state);
+  for (const { host } of held) {
+    const member = trees.get(host);
+    if (member !== undefined) startTree(b, moving, host, member);
+  }
+};
+
+/** The title of the task that landed a commit, for words that name work. */
+const taskTitleOf =
+  (b: Builder) =>
+  (commit: string): string | undefined =>
+    tasksInOrder(b.state).find((task) => task.landedCommit === commit)?.title;
+
 /** The row's words for a tree its Draft's code did not reach; `undefined` where it did. */
 const placeWords = (
   b: Builder,
@@ -960,7 +1047,7 @@ const placeWords = (
     crewmate: ((handle) => b.state.members[handle]?.displayName ?? `@${handle}`)(
       answer.kind === "holds-work" ? (answer.copy ?? asked.handle) : asked.handle,
     ),
-    taskOf: (commit) => tasksInOrder(b.state).find((task) => task.landedCommit === commit)?.title,
+    taskOf: taskTitleOf(b),
   });
 
 /**
@@ -2158,7 +2245,12 @@ const reportRun = (
  * trees. A copy that failed is not waited for; its row says why.
  */
 export const crewStarting = (state: CrewState): boolean =>
-  state.starting !== null ||
+  (state.starting !== null &&
+    // A start that waits on the Mate alone (`holdForMate`) lets its conversation go: the Mate is
+    // asked there.
+    state.starting.hosts.some(
+      (host) => !(state.starting?.held ?? []).some((each) => each.host === host),
+    )) ||
   membersInOrder(state).some(
     (member) => member.lane?.state === "creating" || member.lane?.state === "setting-up",
   );

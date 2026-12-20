@@ -9,9 +9,10 @@
  * never steers the crew, and neither does the crew's own work: a crewmate's thread has no verb.
  * Reading the crew's plan presses nothing, so any turn may read it (`crewPlanWords`).
  *
- * One verb is the Mate's own: answering a piece that asked it for its copy's environment
- * (`asks`), which the crew's own turn in the Mate's conversation carries. It answers as the
- * person's answer press does, for whom that turn runs, and only a piece that asks the Mate.
+ * Two verbs are the Mate's own, which the crew's own turn in the Mate's conversation carries:
+ * answering a piece that asked it for its copy's environment (`asks`), as the person's answer press
+ * does, for whom that turn runs, and only a piece that asks the Mate; and sending on a start that
+ * waited on it to clear a builder's copy (`startAgain`), which the engine refuses where none waits.
  *
  * @module crewMateVerbs
  */
@@ -68,6 +69,17 @@ export const crewMatePress = (
 ): CrewMatePress => {
   if (verb.verb === "read") return { kind: "read" };
   if (verb.verb === "answer") return mateAnswer(verb, asker, asks);
+  if (verb.verb === "startAgain") {
+    if (asker === null || (asker.kind !== "session" && asker.kind !== "crew")) {
+      return { kind: "refused", text: NOBODY_ASKED };
+    }
+    return {
+      kind: "press",
+      press: { _tag: "startAgain" },
+      as: asker,
+      done: "The crew's start goes on: its builders' copies go to the run's code again. If one still holds work, you are asked again.",
+    };
+  }
   if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED };
   switch (verb.verb) {
     case "tell":
@@ -174,8 +186,17 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
     const task = row.taskId === null ? undefined : byId.get(row.taskId);
     return `- ${named(row.handle)}${task === undefined ? "" : ` on #${task.number}`}: ${row.kind}${row.text === null ? "" : `: ${row.text}`}`;
   });
+  // A start held on the Mate is the Mate's own to clear (`crew_start_again`), never the person's.
+  const held = crew.starting?.held ?? [];
+  const startLine =
+    held.length === 0
+      ? []
+      : [
+          `The crew's start waits on you: ${held.map((each) => `${named(each.handle)}'s copy`).join(" and ")} holds work that is in no Draft yet. Land it into the Draft or discard it, then call crew_start_again.`,
+        ];
   return [
     runLine,
+    ...startLine,
     "Pieces:",
     ...(pieces.length === 0 ? ["- none"] : pieces),
     "Waiting on the person:",

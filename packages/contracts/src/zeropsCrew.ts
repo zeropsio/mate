@@ -507,7 +507,16 @@ export const CrewRunStarting = Schema.Struct({
   run: Schema.optionalKey(TrimmedNonEmptyString),
   ask: Schema.optionalKey(TrimmedNonEmptyString),
   draft: Schema.optionalKey(CrewRunDraftKey),
+  /** The Board task the run is for (`CrewRunFrom.task`): the crew holds it while it starts. */
+  task: Schema.optionalKey(TrimmedNonEmptyString),
   waiting: NonNegativeInt,
+  /**
+   * Builders whose copy holds work no Draft has, which the start waits on: the Mate is asked to
+   * land or discard it and to start again (`startAgain`); `text`, what stands in the way.
+   */
+  held: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ handle: CrewHandle, text: TrimmedNonEmptyString })),
+  ),
 });
 export type CrewRunStarting = typeof CrewRunStarting.Type;
 
@@ -992,6 +1001,11 @@ const crewCommandVariants = {
    * saw up next (`from.task`); refused while none waits, or the one waiting is for another task.
    */
   dropUpNext: { task: TrimmedNonEmptyString },
+  /**
+   * The start waits on builders' copies that held work no Draft has (`CrewRunStarting.held`): the
+   * Mate cleared them, and their trees go to the run's code again. Refused while none waits.
+   */
+  startAgain: {},
   finish: runRef,
   /** A crewmate chat's send (PRD §5.2a): steers the open task, or opens an implicit one. */
   message: {
@@ -1163,6 +1177,7 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
     case "dropUpNext":
       return { kind: "stops" };
     case "start":
+    case "startAgain":
     case "resume":
     case "finish":
     case "briefSave":

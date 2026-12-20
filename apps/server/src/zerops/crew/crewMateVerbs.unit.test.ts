@@ -93,6 +93,21 @@ it("CM-MATEANSWER: The Mate answers a piece that asked it for its copy in the cr
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |     if (asker === null || (asker.kind !== "session" && asker.kind !== "crew")) { →     if (asker === null || asker.kind !== "session") {
+it("CM-STARTAGAIN: The Mate sends on a start that waited on it to clear a builder's copy from the crew's own turn in its conversation, as well as from the person's, and never from a turn nobody asked for; breaks: the Mate clears the copy the crew asked it to and the start still waits, with nothing the person can press", () => {
+  const verb = { verb: "startAgain" } as const;
+  const crewTurn: TurnPrincipal = { kind: "crew", startedBy: ada };
+  expect([
+    crewMatePress(verb, crewTurn, "run-1", []),
+    crewMatePress(verb, person, "run-1", []).kind,
+    crewMatePress(verb, { kind: "task", taskId: "t-1" }, "run-1", []).kind,
+  ]).toEqual([
+    { kind: "press", press: { _tag: "startAgain" }, as: crewTurn, done: expect.any(String) },
+    "press",
+    "refused",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |         .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state)) →         .filter((dependency) => CREW_FINISHED_TASK_STATES.has(dependency.state))
 it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws: each piece with its state, its crewmate and the pieces it still waits for, and what waits on the person; breaks: asked how the crew stands, the Mate guesses, or says a piece waits on work that already went in", () => {
   const w = new CrewWorld();

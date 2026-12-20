@@ -90,7 +90,8 @@ type CrewMateToolName =
   | "crew_stop_run"
   | "crew_finish_run"
   | "crew_read_plan"
-  | "crew_answer";
+  | "crew_answer"
+  | "crew_start_again";
 
 const refusal = (
   tool: CrewToolName | CrewMateToolName,
@@ -592,6 +593,14 @@ const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
   verb: (input) => ({ verb: "answer", piece: input.piece, words: input.words }),
 };
 
+const startAgain: CrewMateToolDefinition<object> = {
+  name: "crew_start_again",
+  description:
+    "Send on your crew's start once you cleared the builder's copy it waited on: you landed the copy's work into the Draft or discarded it. Its copies go to the run's code again, and the run begins once none holds work that is in no Draft. Only when the crew asked you to clear a copy.",
+  input: Schema.Struct({}),
+  verb: () => ({ verb: "startAgain" }),
+};
+
 /** A Mate's tool bound to its host and the thread that calls it. */
 type CrewMateToolBinding = (host: CrewMateHost["Service"], threadId: ThreadId) => ThreadTool;
 
@@ -618,6 +627,7 @@ const MATE_TOOLS: ReadonlyArray<CrewMateToolBinding> = [
   prepareMate(finishRun),
   prepareMate(readPlan),
   prepareMate(answer),
+  prepareMate(startAgain),
 ];
 
 /** The Mate's own verbs on its crew, for a person's thread. */

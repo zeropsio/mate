@@ -811,11 +811,14 @@ const startingOf = (state: CrewState, starting: StartingRun): CrewRunStarting =>
   const coming = membersInOrder(state).filter(
     (member) => member.pool !== null && member.host === null && member.lane?.state === "creating",
   ).length;
+  const held = starting.held ?? [];
   return {
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
     ...(run.draft === undefined ? {} : { draft: { number: run.draft.number } }),
+    ...(run.from?.task === undefined ? {} : { task: run.from.task }),
     waiting: starting.hosts.length + coming,
+    ...(held.length === 0 ? {} : { held: held.map(({ handle, text }) => ({ handle, text })) }),
   };
 };
 

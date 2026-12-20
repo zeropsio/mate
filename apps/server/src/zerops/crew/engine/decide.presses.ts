@@ -63,6 +63,7 @@ import {
   stopRunOfNobody,
   finishRun,
   holdWhileStarting,
+  startAgain,
 } from "./decide.run.ts";
 import { endRequest, requestClaim, grantClaim, releaseClaim } from "./decide.claims.ts";
 import { pump } from "./decide.advance.ts";
@@ -264,6 +265,8 @@ export const pressed = (
       return stopRun(b, press.runId);
     case "dropUpNext":
       return dropUpNext(b, press.task);
+    case "startAgain":
+      return startAgain(b);
     case "finish":
       finishRun(b, requireRun(b, press.runId));
       return;

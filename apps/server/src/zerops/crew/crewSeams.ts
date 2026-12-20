@@ -200,6 +200,7 @@ export type CrewMateVerb =
   | { readonly verb: "answer"; readonly piece: number; readonly words: string }
   | { readonly verb: "stop" }
   | { readonly verb: "finish" }
+  | { readonly verb: "startAgain" }
   | { readonly verb: "read" };
 
 export class CrewMateHost extends Context.Service<

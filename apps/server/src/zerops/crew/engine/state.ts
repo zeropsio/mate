@@ -470,6 +470,20 @@ export interface StartingRun {
   readonly as: Principal;
   /** For a crew's first run: its lead, and the task it is told to plan as the run starts. */
   readonly goal: { readonly handle: string; readonly text: string } | null;
+  /**
+   * Of `hosts`, the trees whose builder's copy holds work no Draft has: the start waits on the
+   * Mate, asked to land or discard it, until its *startAgain* sends those trees to the code again.
+   */
+  readonly held?: ReadonlyArray<StartHeld>;
+}
+
+/** A tree a start waits on because work on it is in no Draft (`StartingRun.held`). */
+export interface StartHeld {
+  readonly host: string;
+  /** The crewmate whose copy holds it. */
+  readonly handle: string;
+  /** What stands in the way, in the person's words. */
+  readonly text: string;
 }
 
 /** A start that waits for the Mate's other crews: who gave it, when, and what it starts with. */
