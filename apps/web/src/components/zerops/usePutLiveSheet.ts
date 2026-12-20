@@ -132,8 +132,9 @@ export function usePutLiveSheet(groupId: string) {
     pressed.kind === "refused" && !startRefusalStands(pressed.under, standing)
       ? { kind: "idle" }
       : pressed;
-  // Who production is for: never picked for the person.
-  const [shape, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
+  // Who production is for, as picked; until then Trying it out, the lower cost (Karel 12-20 19:24:
+  // a press held for an unpicked answer reads as broken, never as a choice to make).
+  const [picked, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
   const project = entry?.group.name ?? "The project";
   const work = useAppWork(groupId);
   const mates = useZeropsReviewMates(groupId);
@@ -156,6 +157,7 @@ export function usePutLiveSheet(groupId: string) {
     () => (recipe.tier === undefined ? undefined : putLiveShapes(recipe.tier.yaml)),
     [recipe.tier],
   );
+  const shape = picked ?? (shapes !== undefined && shapes.length > 0 ? "small" : undefined);
   // Asked to fix what HQ found: the reader's own Mate in the project, the one they used last (`fixMates.ts`).
   const [asker] = useFixMates({ projectId: groupId, groupId });
   const askMateToFix = useAskMateToFix();

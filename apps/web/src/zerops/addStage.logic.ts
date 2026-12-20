@@ -5,7 +5,7 @@
  * `ProcessLine`, the `add-stage` process): the reader's step with its one press, then the Stage set
  * up with the parts it makes, what it costs, and the run under way in the same steps. It asks
  * nothing it already knows: the Stage's name follows the project, it gets the project's people at
- * their level there, no agent, on the free Lightweight package, from the project's setup files.
+ * their level there, no agent, on the Lightweight core (no monthly fee), from the project's setup files.
  * What the sheet decides for the person, its *Set up yourself…* leaves to the project's own form.
  *
  * Pure: what the sheet says, and how it stands as HQ's answers do. The one start is the host's
@@ -231,7 +231,7 @@ export function stageSheetNow(
 
 /**
  * What the Stage runs on, from its setup file: its running copies, as the file sets them, on the
- * free Lightweight package it is born on (`EnvironmentCreationChoice.corePackage`). A highly
+ * Lightweight core it is born on (`EnvironmentCreationChoice.corePackage`). A highly
  * available managed service runs three; storage's are left uncounted (`putLiveShapes`).
  */
 function stageCosts(yaml: string): string {
@@ -244,5 +244,5 @@ function stageCosts(yaml: string): string {
   );
   const count = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
   const atLeast = counted.some((copies) => copies === undefined) ? "at least " : "";
-  return `Free · ${atLeast}${count} running ${oneOrMany(count, "copy", "copies")} on the Lightweight package`;
+  return `What its ${atLeast}${count} running ${oneOrMany(count, "copy", "copies")} use; the Lightweight core adds no monthly fee.`;
 }

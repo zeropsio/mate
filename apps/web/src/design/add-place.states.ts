@@ -47,7 +47,10 @@ export default {
     { id: "stage-refused", label: "Add a Stage refused: HQ's reason in the footer" },
     { id: "stage-creating", label: "The Stage being created: its row opens its steps" },
     { id: "stage-failed", label: "A Stage that stopped: the dialog again, its steps a link" },
-    { id: "live-confirm", label: "First release: who is it for, unpicked, the press waits" },
+    {
+      id: "live-confirm",
+      label: "First release: Trying it out picked by default, the press ready",
+    },
     { id: "live-picked", label: "First release, picked: what goes out, what it creates" },
     { id: "live-checking", label: "First release while its first release is checked" },
     { id: "live-moved", label: "First release after what goes out changed: Check again" },

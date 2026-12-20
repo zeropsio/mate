@@ -40,7 +40,6 @@ export const PUT_LIVE_WORDS = {
   working: "Releasing…",
   open: "First release…",
   /** The press waits for who it is for, never answered for the person. */
-  choose: "Choose who it is for.",
   chooseWay: "Choose how it goes live.",
   setupMissing: {
     title: "No setup files for Production yet",
@@ -176,8 +175,6 @@ export function putLiveSays(input: {
   readonly findings: boolean;
   readonly setupMissing: boolean;
   readonly hold: string | undefined;
-  /** Who it is for is asked and not answered yet. */
-  readonly unchosen: boolean;
   readonly stopped: boolean;
 }): PlaceSays<PutLiveNotice> {
   const foot = (words: string) => ({ notice: undefined, foot: { kind: "reason", words } }) as const;
@@ -187,6 +184,5 @@ export function putLiveSays(input: {
   if (input.findings) return { notice: "findings", foot: NONE };
   if (input.setupMissing) return { notice: "setup-missing", foot: NONE };
   if (input.hold !== undefined) return foot(input.hold);
-  if (input.unchosen) return foot(PUT_LIVE_WORDS.choose);
   return { notice: undefined, foot: input.stopped ? { kind: "stopped" } : NONE };
 }

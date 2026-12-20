@@ -18,7 +18,7 @@ import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 
 import { Button } from "../ui/button";
-import { RadioCard, RadioGroup } from "../ui/radio-group";
+import { RadioGroup, RadioRow } from "../ui/radio-group";
 import { Text } from "../ui/text";
 import { HqProblems } from "./review/HqProblems";
 import { ProcessAsk, ProcessLine, StepPress } from "./process/ProcessLine";
@@ -240,7 +240,8 @@ export function PutLiveShapeTiles({
       aria-label="Who is it for?"
       disabled={disabled}
       id={id}
-      layout="row"
+      className="-mx-3"
+      layout="list"
       onValueChange={(value) => {
         const chosen = shapes.find((choice) => choice.shape === value);
         if (chosen !== undefined) onShape(chosen.shape);
@@ -248,9 +249,14 @@ export function PutLiveShapeTiles({
       value={shape ?? null}
     >
       {shapes.map((choice) => (
-        <RadioCard key={choice.shape} title={choice.title} value={choice.shape}>
-          <span className="tabular-nums">{choice.figures}</span>
-        </RadioCard>
+        <RadioRow
+          key={choice.shape}
+          line={choice.figures}
+          lineWraps
+          size="sm"
+          title={choice.title}
+          value={choice.shape}
+        />
       ))}
     </RadioGroup>
   );

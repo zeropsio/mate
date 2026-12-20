@@ -15,6 +15,7 @@ import {
   productionSlotOf,
   putLiveOf,
   putLiveSheetOf,
+  putLiveShapes,
   nextReleaseDoor,
   firstFindingsOf,
   firstReleaseOf,
@@ -654,6 +655,34 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
     appId: "app-1",
   });
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | costs: `What its ${copies(running.length)} use; the Lightweight core adds no monthly fee.`, → costs: "Free",
+it("MN-PLACE-COSTS: A new place's cost says what Zerops bills, its services by what they use and the core's monthly fee or none, and the two answers to who production is for differ by cost and copies, never free or paid; breaks: a Stage or a first release reads as free while its services cost by use (Karel 12-20 19:26)", () => {
+  const yaml = [
+    "services:",
+    "  - hostname: app",
+    "    type: bun@1.4",
+    "  - hostname: db",
+    "    type: postgresql@18",
+  ].join("\n");
+  const stage = stageSheet({ project: "Shop", recipe: "present", yaml }).stage.costs;
+  expect(stage).toBe("What its 2 running copies use; the Lightweight core adds no monthly fee.");
+  const shapes = putLiveShapes(yaml);
+  expect(shapes.map(({ shape, figures, costs }) => [shape, figures, costs])).toEqual([
+    [
+      "small",
+      "Lower cost: 2 copies, a core without high availability.",
+      "What its 2 copies use; the Lightweight core adds no monthly fee.",
+    ],
+    [
+      "available",
+      expect.stringMatching(/^Higher cost: /u),
+      expect.stringMatching(/plus the Serious core's monthly fee\.$/u),
+    ],
+  ]);
+  for (const words of [stage, ...shapes.flatMap(({ figures, costs }) => [figures, costs])])
+    expect(words).not.toMatch(/\b(?:free|paid)\b/iu);
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.otherSetup !== false) →   if (input.otherSetup !== false && standing.kind === "going")

@@ -13,8 +13,18 @@ import { NOW } from "./time.fixtures";
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 export const LIVE_SHAPES = [
-  { shape: "small", title: "Trying it out", figures: "2 copies · free" },
-  { shape: "available", title: "For real customers", figures: "4 copies · paid" },
+  {
+    shape: "small",
+    title: "Trying it out",
+    figures: "Lower cost: 2 copies, a core without high availability.",
+    costs: "What its 2 copies use; the Lightweight core adds no monthly fee.",
+  },
+  {
+    shape: "available",
+    title: "For real customers",
+    figures: "Higher cost: 4 copies, highly available.",
+    costs: "What its 4 copies use, plus the Serious core's monthly fee.",
+  },
 ] as const;
 
 export const LIVE_CREATES = [

@@ -26,7 +26,7 @@ export const ADD_STAGE_MODEL: StageSheetModel = {
       { hostname: "app", kind: "Bun 1.4" },
       { hostname: "db", kind: "PostgreSQL 18" },
     ],
-    costs: "Free · 2 running copies on the Lightweight package",
+    costs: "What its 2 running copies use; the Lightweight core adds no monthly fee.",
   },
   press: { act: "add", label: "Add a Stage", held: false },
   hold: undefined,

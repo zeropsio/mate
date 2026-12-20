@@ -822,8 +822,10 @@ export const putLiveCause = (failure: HqOperationFailure): string =>
 export interface PutLiveShapeChoice {
   readonly shape: ProductionShape;
   readonly title: string;
-  /** How many copies run, and whether Zerops bills for them: "3 copies · free". */
+  /** What differs, cost first: "Lower cost: 3 copies, a core without high availability." */
   readonly figures: string;
+  /** What Zerops bills for it: the services by what they use, and the core's monthly fee or none. */
+  readonly costs: string;
 }
 
 /** A service the press creates in production: its hostname, and what it runs in people's words. */
@@ -858,11 +860,12 @@ export function highlyAvailableCopies(type: string): number | undefined {
 }
 
 /**
- * The two answers to who production is for, from its setup files, by their figures alone: how
- * many copies run and whether they are paid — the honest difference in cost, since no price list
- * the client can read exists. Trying it out runs one copy of each part on the free core package;
- * for real customers the services the files make highly available stay so, and each runtime runs
- * on at least two copies, on the paid one.
+ * The two answers to who production is for, from its setup files, by what differs: how many
+ * copies run and on which core, lower or higher cost, never a price, since no price list the client
+ * can read exists. Either way the services are billed by what they use (Zerops pricing); Trying it
+ * out runs one copy of each part on the Lightweight core, which has no monthly fee; for real
+ * customers the services the files make highly available stay so, each runtime runs on at least
+ * two copies, on the highly available Serious core with its monthly fee.
  */
 export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
   const running = recipeTierRunning(yaml) ?? [];
@@ -877,11 +880,17 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
   const forCustomers = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
   const uncounted = counted.some((copies) => copies === undefined);
   return [
-    { shape: "small", title: "Trying it out", figures: `${copies(running.length)} · free` },
+    {
+      shape: "small",
+      title: "Trying it out",
+      figures: `Lower cost: ${copies(running.length)}, a core without high availability.`,
+      costs: `What its ${copies(running.length)} use; the Lightweight core adds no monthly fee.`,
+    },
     {
       shape: "available",
       title: "For real customers",
-      figures: `${uncounted ? "At least " : ""}${copies(forCustomers)} · paid`,
+      figures: `Higher cost: ${uncounted ? "at least " : ""}${copies(forCustomers)}, highly available.`,
+      costs: `What its ${uncounted ? "at least " : ""}${copies(forCustomers)} use, plus the Serious core's monthly fee.`,
     },
   ];
 }

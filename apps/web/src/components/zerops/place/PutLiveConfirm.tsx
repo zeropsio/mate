@@ -159,11 +159,10 @@ export function PutLiveConfirm({
           findings: findings !== undefined && findings.length > 0,
           setupMissing,
           hold: view.hold,
-          unchosen:
-            press?.act === "put-live" && asks && shapes !== undefined && shape === undefined,
           stopped: onDetails !== undefined,
         });
   const made = placeCreates(zeropsName, creates);
+  const costs = shapes?.find((choice) => choice.shape === shape)?.costs;
   const busy = sending || saving;
   const submitOther = () => {
     if (way === "outside") {
@@ -265,6 +264,9 @@ export function PutLiveConfirm({
                 </Fact>
               )}
               {made === undefined ? null : <Fact label="Creates">{made}</Fact>}
+              {made === undefined || costs === undefined ? null : (
+                <Fact label="Costs">{costs}</Fact>
+              )}
             </Facts>
             {otherWays || view.note === undefined ? null : (
               <Text render={<p />} variant="note">

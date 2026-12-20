@@ -32,7 +32,6 @@ const LIVE_CALM = {
   findings: false,
   setupMissing: false,
   hold: undefined,
-  unchosen: false,
   stopped: false,
 } as const;
 
@@ -82,13 +81,9 @@ describe("addPlace.logic", () => {
       foot: { kind: "none" },
     });
     expect(putLiveSays({ ...LIVE_CALM, findings: true }).notice).toBe("findings");
-    expect(putLiveSays({ ...LIVE_CALM, hold: "Checking…", unchosen: true }).foot).toEqual({
+    expect(putLiveSays({ ...LIVE_CALM, hold: "Checking…" }).foot).toEqual({
       kind: "reason",
       words: "Checking…",
-    });
-    expect(putLiveSays({ ...LIVE_CALM, unchosen: true }).foot).toEqual({
-      kind: "reason",
-      words: PUT_LIVE_WORDS.choose,
     });
   });
 
