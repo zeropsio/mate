@@ -364,14 +364,14 @@ export interface CardPart extends ChangePart {
 
 /**
  * What a change's card and its sheet show of where it runs (HQ's protocol, Change standing:
- * `open`), as tiles, one per affected part in HQ's order (the change's entry part first), each
+ * `open`), as tiles, one per affected part in one order whatever its state (`inPartOrder`), each
  * changed or a caller:
  * every part of the copy HQ's `open` offers that has an address, or where none has one, each part
  * of the copy that runs, in its state; while its Accept or a Rebuild builds (HQ stands its Draft
- * accepting, or its build is queued or building), each part of the build in its build's state,
- * nothing to open; where its build failed, each part of it, the one that did not build saying so;
- * none once it is merged or closed. `version`: the version its copy runs, or the one its Draft
- * makes after an accepted one.
+ * accepting, or its build is queued or building), each part of the copy and of the build in its
+ * build's state, nothing to open; where its build failed, each part of it, the one that did not
+ * build saying so; none once it is merged or closed. `version`: the version its copy runs, or the
+ * one its Draft makes after an accepted one.
  */
 export type ChangeCardLinks =
   | {
@@ -428,28 +428,91 @@ function callersFirst<Part>(
 }
 
 /**
- * The parts of a build, each once in order: the copy's tiles it keeps the seats of (`seats`), then
- * each part its result or its steps name. A part nothing says of yet builds while the build runs;
+ * What orders a change's tiles (`changeCardLinks`): the application's front door (HQ's
+ * `frontDoor`, a part's name), and the parts another part calls (`calledParts`).
+ */
+export interface PartOrder {
+  readonly frontDoor?: string | undefined;
+  readonly called: ReadonlySet<string>;
+}
+
+/**
+ * A tile of a change's row with the part it is of (`HqRun.part`, the hostname of the part's
+ * main's preview) and whether it is an item of the revision's Try, which leads the row.
+ */
+interface Seat {
+  readonly tile: CardPart;
+  readonly part: string;
+  readonly tried: boolean;
+}
+
+/**
+ * A change's tiles in their one order, whatever its state: its copy's runs, its check's steps
+ * and results, and its Preview's runs each come in their own order (HQ's report's, the order the
+ * Mate built them in), so a row drawn in theirs reorders as its change moves. The revision's Try
+ * leads in its own order; then the application's front door, the parts the change changed, those
+ * it brings along unchanged, each a part before the parts it calls, then by name.
+ */
+function inPartOrder(seats: ReadonlyArray<Seat>, order: PartOrder): ReadonlyArray<CardPart> {
+  const rank = ({ tile, part }: Seat) => {
+    const name = partName(part);
+    return [
+      order.frontDoor !== undefined && name === partName(order.frontDoor) ? 0 : 1,
+      tile.changed ? 0 : 1,
+      order.called.has(name) ? 1 : 0,
+    ] as const;
+  };
+  const byPart = (left: Seat, right: Seat): number => {
+    const [a, b] = [rank(left), rank(right)];
+    for (const at of [0, 1, 2] as const) if (a[at] !== b[at]) return a[at] - b[at];
+    const [l, r] = [partName(left.part), partName(right.part)];
+    return l < r ? -1 : l > r ? 1 : 0;
+  };
+  return [
+    ...seats.filter(({ tried }) => tried),
+    ...seats.filter(({ tried }) => !tried).sort(byPart),
+  ].map(({ tile }) => tile);
+}
+
+/**
+ * Every part a build names, each once, the first saying wins: the parts its results name (a
+ * caller among them), then its steps'.
+ */
+function buildParts(
+  build: PreviewBuild | undefined,
+): ReadonlyArray<{ readonly part: string; readonly changed: boolean }> {
+  if (build === undefined) return [];
+  const named = new Map<string, { readonly part: string; readonly changed: boolean }>();
+  const name = (part: string, changed: boolean) => {
+    if (!named.has(partName(part))) named.set(partName(part), { part, changed });
+  };
+  for (const said of build.parts ?? []) name(said.part, said.role !== "caller");
+  for (const step of build.steps ?? []) name(step.part, true);
+  return [...named.values()];
+}
+
+/**
+ * The parts of a build, each once: the copy's tiles it keeps the seats of (`seats`), then each
+ * part the build names (`buildParts`). A part nothing says of yet builds while the build runs;
  * once it failed, every part but the one that did not build is off.
  */
 function buildTiles(
   build: PreviewBuild | undefined,
-  seats: ReadonlyArray<CardPart>,
+  seats: ReadonlyArray<Seat>,
   running: boolean,
+  order: PartOrder,
 ): ReadonlyArray<CardPart> {
-  const tiles = new Map<string, CardPart>();
-  const place = (name: string, changed: boolean) => {
-    if (!tiles.has(name)) tiles.set(name, { key: name, name, changed, mark: "busy" });
+  const placed = new Map<string, Seat>();
+  const place = (name: string, part: string, changed: boolean, tried: boolean) => {
+    if (!placed.has(name))
+      placed.set(name, { tile: { key: name, name, changed, mark: "busy" }, part, tried });
   };
-  for (const seat of seats) place(seat.name, seat.changed);
-  // The entry part first, as the copy's runs stand, whatever order HQ recorded the results in.
-  const parts = build?.parts ?? [];
-  const called = calledParts([build]);
-  for (const said of callersFirst(parts, called, ({ part }) => part))
-    place(partName(said.part), said.role !== "caller");
-  for (const step of build?.steps ?? []) place(partName(step.part), true);
+  for (const seat of seats) place(seat.tile.name, seat.part, seat.tile.changed, seat.tried);
+  const seated = new Set(seats.map(({ part }) => partName(part)));
+  for (const { part, changed } of buildParts(build))
+    if (!seated.has(partName(part))) place(partName(part), part, changed, false);
   // Nothing names a part yet: the build stands as its preview.
-  if (tiles.size === 0)
+  if (placed.size === 0)
     return [
       {
         key: PLACE_WORDS.preview,
@@ -458,16 +521,16 @@ function buildTiles(
         ...(running ? MARK.building : MARK.failed),
       },
     ];
-  const hostOf = (name: string) =>
-    [...(build?.parts ?? []), ...(build?.steps ?? [])].find(({ part }) => partName(part) === name)
-      ?.part;
-  return [...tiles.values()].map((tile) => {
-    const host = hostOf(tile.name);
-    const standing =
-      build === undefined || host === undefined ? undefined : buildPartStanding(build, host);
-    const { words: _words, ...bare } = tile;
-    if (!running) return { ...bare, ...(standing?.mark === "failed" ? standing : OFF) };
-    return { ...bare, ...(standing ?? { mark: "busy" }) };
+  const standings = new Map(
+    [...placed.values()].map(({ tile, part }) => [
+      tile.key,
+      build === undefined ? undefined : buildPartStanding(build, part),
+    ]),
+  );
+  return inPartOrder([...placed.values()], order).map((tile) => {
+    const standing = standings.get(tile.key);
+    if (!running) return { ...tile, ...(standing?.mark === "failed" ? standing : OFF) };
+    return { ...tile, ...(standing ?? { mark: "busy" }) };
   });
 }
 
@@ -488,6 +551,8 @@ export function changeCardLinks(
   runs: ReadonlyArray<HqRun> | undefined,
   /** Which of its Mate's services have a public address on its way. */
   awaitsAddress: AwaitsAddress,
+  /** What orders its tiles, the same in every state (`inPartOrder`). */
+  order: PartOrder,
 ): ChangeCardLinks {
   const build = change.previewBuild;
   const accepted = change.acceptedVersion?.number;
@@ -556,14 +621,24 @@ export function changeCardLinks(
       })),
       tries,
     );
+    const seats = offers.flatMap((offer): ReadonlyArray<Seat> => {
+      const service = byKey.get(offer.service);
+      return service === undefined
+        ? []
+        : [
+            {
+              tile: tile(service.run, service.changed, offer),
+              part: service.run.part,
+              tried: offer.kind === "try",
+            },
+          ];
+    });
     return {
       place: at,
       // HQ's `open` has an address where one of its runs has one.
       addressed: change.open?.address != null,
-      parts: offers.flatMap((offer) => {
-        const service = byKey.get(offer.service);
-        return service === undefined ? [] : [tile(service.run, service.changed, offer)];
-      }),
+      seats,
+      parts: inPartOrder(seats, order),
     };
   })();
   const buildVersion = build?.version ?? accepted;
@@ -578,7 +653,7 @@ export function changeCardLinks(
     return {
       kind: "building",
       place: "preview",
-      parts: buildTiles(build, copy?.parts ?? [], true),
+      parts: buildTiles(build, copy?.seats ?? [], true, order),
       version: builds,
     };
   // A failed build whose Accept HQ keeps outranks every copy, the Mate's repair in a new dev copy
@@ -586,7 +661,7 @@ export function changeCardLinks(
   const failed = (): ChangeCardLinks => ({
     kind: "failed",
     place: "preview",
-    parts: buildTiles(build, [], false),
+    parts: buildTiles(build, [], false, order),
     version: builds,
   });
   if (previewFailureKept(change)) return failed();

@@ -37,6 +37,8 @@ const devCopy = Schema.decodeUnknownSync(HqRun)({
 });
 /** A Mate's project with no public address on its way for any part. */
 const NO_ADDRESS_COMING = () => false;
+/** An application with no front door named and no Preview build that says a part calls another. */
+const NO_ORDER = { called: new Set<string>() };
 const runs = [...recorded, devCopy];
 const change = { appId: "shop", mateProjectId: "mate", number: 15, acceptedVersion: { number: 1 } };
 /** HQ's `open` of a copy of the change, naming each of these runs in the report's order. */
@@ -79,6 +81,7 @@ const cardParts = (
     { ...change, state: "open", open: openOf("preview", of) },
     of,
     awaitsAddress,
+    NO_ORDER,
   );
   return links.kind === "none" ? [] : links.parts;
 };
@@ -88,7 +91,7 @@ const cardLinks = (
   record: Pick<HqChange, "state" | "open" | "previewBuild">,
   of: ReadonlyArray<HqRun> = runs,
 ) => {
-  const links = changeCardLinks({ ...change, ...record }, of, NO_ADDRESS_COMING);
+  const links = changeCardLinks({ ...change, ...record }, of, NO_ADDRESS_COMING, NO_ORDER);
   return links.kind === "none"
     ? "none"
     : [
@@ -113,7 +116,7 @@ const followed = (
   const follow = copyFollow({
     change: record,
     runs,
-    links: changeCardLinks({ ...change, ...record }, runs, NO_ADDRESS_COMING),
+    links: changeCardLinks({ ...change, ...record }, runs, NO_ADDRESS_COMING, NO_ORDER),
     part,
     mergedMain,
   });
@@ -146,7 +149,7 @@ it("ZV-COPYFOLLOW: A browser opened on a Draft's copy of a part follows that par
   expect(followed({ state: "closed", open: null }, "apistage", mains)).toBe("closed");
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |       parts: offers.flatMap((offer) => { →       parts: offers.slice(0, 1).flatMap((offer) => {
+// witness: packages/client-runtime/src/zerops/changeSites.ts | const seats = offers.flatMap((offer): ReadonlyArray<Seat> => { → const seats = offers.slice(0, 1).flatMap((offer): ReadonlyArray<Seat> => {
 it("ZV-CARDLINKS: A change's card offers every service a person opens of its open copy, those the change changed first, each marked changed or not, a Draft's beside the main's previews of the parts it did not change; a part with no address keeps its tile in its state; while its preview builds, each part keeps its seat, building, with each part its build names; after a failed build each part of the build, the one that did not build saying so; none once merged; breaks: the card shows one link of several, a caller reads as changed, a Draft hides the main's services it runs with, or the tiles jump to one as the build starts", () => {
   const open = "open" as const;
   expect(cardLinks({ state: open, open: offering("preview") })).toEqual([
@@ -202,8 +205,8 @@ it("ZV-CARDLINKS: A change's card offers every service a person opens of its ope
     "preview",
     [
       ["api", true, "busy", undefined],
-      ["web", false, "busy", undefined],
       ["app", true, "busy", undefined],
+      ["web", false, "busy", undefined],
     ],
   ]);
   expect(
@@ -234,6 +237,7 @@ it("ZV-CARDVERSION: A change's tiles say its version beside them only from versi
       },
       runs,
       NO_ADDRESS_COMING,
+      NO_ORDER,
     );
     return links.kind === "none" ? "none" : cardLinksVersion(links);
   };
@@ -277,47 +281,114 @@ it("ZV-KEPTFAIL: While HQ keeps a failed first Accept (its Draft failed), the ca
       },
       repairing,
       NO_ADDRESS_COMING,
+      NO_ORDER,
     );
   const kept = links({ draft: { kind: "failed" }, change: null });
   if (kept.kind === "none") throw new Error("the card shows nothing");
   expect([kept.kind, kept.version]).toEqual(["failed", 1]);
   expect(kept.parts.map((part) => [part.name, part.changed, part.mark, part.words])).toEqual([
-    ["web", false, "unknown", undefined],
     ["api", true, "failed", "Didn't build"],
+    ["web", false, "unknown", undefined],
   ]);
   // Asked to change it: the same head stands working, HQ still naming the failed build.
   for (const draft of [{ kind: "working" }, { kind: "ready", note: "after failure" }] as const)
     expect(links({ draft, change: null })).toMatchObject({ kind: "copy", place: "draft" });
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |   for (const said of callersFirst(parts, called, ({ part }) => part)) →   for (const said of parts)
-it("ZV-FAILENTRY: A failed build's tiles keep the entry part first, a part another part calls after its caller, whatever order HQ recorded the results in; breaks: on a failed build the API's tile jumps ahead of the landing page's", () => {
-  const links = changeCardLinks(
-    {
-      ...change,
-      state: "open",
-      open: null,
-      previewBuild: {
-        ...failedFirstAccept,
-        parts: [
-          { repo: "app", part: "apistage", setup: "api", role: "changed", outcome: "failed" },
-          {
-            repo: "app",
-            part: "webstage",
-            setup: "web",
-            role: "caller",
-            calls: ["apistage"],
-            outcome: "ok",
-          },
-        ],
+/** A two-part application, `app` calling `api`, each its own repository, as its Mate runs it. */
+const twoParts = (() => {
+  const run = (slot: HqRun["slot"], name: string, more: Partial<HqRun> = {}) =>
+    Schema.decodeUnknownSync(HqRun)({
+      slot,
+      repo: name,
+      part: `${name}stage`,
+      host: { dev: `${name}pool-1`, preview: `${name}c15`, main: `${name}stage` }[slot],
+      ...(slot === "dev" ? { branch: "change-15" } : {}),
+      ...(slot === "preview" ? { change: 15, role: "changed" } : {}),
+      commit: null,
+      address: `https://${name}${slot === "main" ? "stage" : slot === "dev" ? "pool" : "c15"}-a001-3000.prg1.zerops.app`,
+      state: "running",
+      ...more,
+    });
+  const main = [run("main", "api"), run("main", "app")];
+  return {
+    // The report's order puts the api first in every slot.
+    dev: [run("dev", "api"), run("dev", "app"), ...main],
+    preview: [run("preview", "api"), run("preview", "app"), ...main],
+    main,
+    build: {
+      id: "preview-15",
+      number: 15,
+      repos: [
+        { repo: "api", head: "a".repeat(40) },
+        { repo: "app", head: "b".repeat(40) },
+      ],
+      origin: "accept",
+      state: "building",
+      at: "2026-12-20T08:15:00.000Z",
+    } as const satisfies NonNullable<HqChange["previewBuild"]>,
+  };
+})();
+/** The parts `app` calls, as the application's Preview builds say. */
+const APP_CALLS_API = { called: new Set(["api"]) };
+/** Change 15's tiles over these runs, by name. */
+const tileNames = (
+  record: Pick<HqChange, "state" | "open" | "previewBuild">,
+  of: ReadonlyArray<HqRun>,
+  order: Parameters<typeof changeCardLinks>[3] = APP_CALLS_API,
+) => {
+  const links = changeCardLinks({ ...change, ...record }, of, NO_ADDRESS_COMING, order);
+  return links.kind === "none" ? [] : links.parts.map(({ name }) => name);
+};
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | order.called.has(name) ? 1 : 0, → order.called.has(name) ? 0 : 1,
+it("ZV-PARTORDER: A change's tiles stand in one order whatever its state, before Accept, while checked, once checked and after a failed check: the application's front door, then the parts it changed, then those it brings along unchanged, each a part before the parts it calls, then by name, whatever order its Mate's report, its steps or its results name them in; breaks: a Draft's row reads app · api before Accept, api · app while checked, and app · api again once checked", () => {
+  const { dev, preview, build } = twoParts;
+  const open = "open" as const;
+  const failedBuild = {
+    ...build,
+    state: "failed",
+    parts: [
+      { repo: "api", part: "apistage", setup: "api", role: "changed", outcome: "failed" },
+      { repo: "app", part: "appstage", setup: "app", role: "changed", outcome: "ok" },
+    ],
+  } as const satisfies NonNullable<HqChange["previewBuild"]>;
+  expect([
+    tileNames({ state: open, open: openOf("dev", dev) }, dev),
+    tileNames(
+      {
+        state: open,
+        open: null,
+        previewBuild: {
+          ...build,
+          steps: [
+            { part: "apistage", phase: "build", state: "passed" },
+            { part: "appstage", phase: "build", state: "started" },
+          ],
+        },
       },
-      standing: { draft: { kind: "failed" }, change: null },
-    },
-    recorded,
-    NO_ADDRESS_COMING,
+      dev.filter(({ slot }) => slot === "main"),
+    ),
+    tileNames({ state: open, open: openOf("preview", preview) }, preview),
+    tileNames({ state: open, open: null, previewBuild: failedBuild }, preview),
+  ]).toEqual([
+    ["app", "api"],
+    ["app", "api"],
+    ["app", "api"],
+    ["app", "api"],
+  ]);
+  // A caller it brings along unchanged stands after what it changed, unless it is the front door.
+  const callerApp = preview.map((run) =>
+    run.slot === "preview" && run.part === "appstage" ? { ...run, role: "caller" as const } : run,
   );
-  if (links.kind === "none") throw new Error("the card shows nothing");
-  expect(links.parts.map((part) => part.name)).toEqual(["web", "api"]);
+  const shown = { state: open, open: openOf("preview", callerApp) };
+  expect([
+    tileNames(shown, callerApp, NO_ORDER),
+    tileNames(shown, callerApp, { ...NO_ORDER, frontDoor: "app" }),
+  ]).toEqual([
+    ["api", "app"],
+    ["app", "api"],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |   const ordered = callersFirst(doors, called, ({ service }) => service); →   const ordered = doors;
@@ -481,14 +552,14 @@ it("ZV-NOADDRESS: A change's preview part whose build finished with no address k
   };
   expect([drawn("building"), drawn("running")]).toEqual([
     [
+      ["api", "busy", "Building", true],
       ["app", "busy", "Building", true],
       ["worker", "busy", "Building", true],
-      ["api", "busy", "Building", true],
     ],
     [
+      ["api", "running", "Running", true],
       ["app", "running", "No public address yet", true],
       ["worker", "running", "Running", true],
-      ["api", "running", "Running", true],
     ],
   ]);
 });
@@ -654,6 +725,7 @@ it("ZV-REPORTGAP: A change keeps a tile for each of its parts while zcp's runs r
       { ...change, state: "open", open: openOf("preview", named) },
       ["app", "api", "web"].map((name) => part(name, gap)),
       NO_ADDRESS_COMING,
+      NO_ORDER,
     );
     return (links.kind === "none" ? [] : links.parts).map((tile) => [
       tile.key,
@@ -662,13 +734,13 @@ it("ZV-REPORTGAP: A change keeps a tile for each of its parts while zcp's runs r
     ]);
   };
   expect(drawn(false)).toEqual([
-    ["appc15", "running", false],
     ["apic15", "running", false],
+    ["appc15", "running", false],
     ["webc15", "running", false],
   ]);
   expect(drawn(true)).toEqual([
-    ["appc15", "unknown", true],
     ["apic15", "unknown", true],
+    ["appc15", "unknown", true],
     ["webc15", "unknown", true],
   ]);
 });
@@ -835,7 +907,12 @@ it("ZV-TRYBYREVISION: A change's card opens first the Try of the revision its co
   const setups: Record<string, string> = { webstage: "web", apistage: "api" };
   const named = runs.map((run) => ({ ...run, setup: setups[run.part] ?? run.part }));
   const read = (open: "dev" | "preview") => {
-    const links = changeCardLinks({ ...record, open: offering(open) }, named, NO_ADDRESS_COMING);
+    const links = changeCardLinks(
+      { ...record, open: offering(open) },
+      named,
+      NO_ADDRESS_COMING,
+      NO_ORDER,
+    );
     return links.kind === "none" ? [] : links.parts.map((part) => [part.name, part.address?.url]);
   };
   expect([read("dev"), read("preview")]).toEqual([
@@ -872,6 +949,7 @@ it("ZV-STOPPED: A Draft's dev copy part asleep with no address to open reads Sto
       { ...change, state: "open", open: openOf("dev", [run]) },
       [run],
       NO_ADDRESS_COMING,
+      NO_ORDER,
     );
     return links.kind === "none"
       ? "none"

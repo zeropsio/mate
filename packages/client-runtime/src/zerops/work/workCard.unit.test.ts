@@ -2412,6 +2412,7 @@ it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did n
     },
     [],
     () => false,
+    { called: new Set() },
   );
   const card = cardFrom(standingLiterals.failed, "dana", links);
   expect([card.word?.flag, card.word?.cause, card.tone]).toEqual([

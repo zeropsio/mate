@@ -66,6 +66,7 @@ import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.
 import {
   hqAppChangesScope,
   knownAppChanges,
+  knownStructure,
   matePartsScope,
   placementsScope,
 } from "../../families/hqNavigation.ts";
@@ -303,7 +304,8 @@ function mateAwaitsAddress(read: ProjectionReads, orgId: string, projectId: stri
  * What a change's card shows of where it runs (`changeCardLinks`): its record in the application's
  * detail says what it offers to open and how its build stands, its Mate's runs report which runs
  * those are; one that runs with no address says it has none yet only while its public address is
- * on its way (`mateAwaitsAddress`). None until both are read. Holds the application's detail; while
+ * on its way (`mateAwaitsAddress`); its tiles in the order the application's front door and its
+ * Preview builds' calls give (`PartOrder`). None until both are read. Holds the application's detail; while
  * one of its parts runs with nothing to open, what its Mate's project's addresses are read from
  * (`placePage`).
  */
@@ -316,7 +318,10 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
     const change = detail.changes?.find((candidate) => candidate.number === number);
     const runs = mateRunsRead(read, mateProjectId, { orgId, appId });
     if (change === undefined || !runs.known) return undefined;
-    return changeCardLinks(change, runs.runs?.runs, mateAwaitsAddress(read, orgId, mateProjectId));
+    return changeCardLinks(change, runs.runs?.runs, mateAwaitsAddress(read, orgId, mateProjectId), {
+      frontDoor: knownStructure(read, appId)?.frontDoor,
+      called: appCalledParts(read, orgId, appId),
+    });
   },
   equals: sameValue,
   demand: (read, key) => {

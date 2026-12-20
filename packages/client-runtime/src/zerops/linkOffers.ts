@@ -4,8 +4,8 @@
  *
  * A service's pages come from its repository's file at the tree the run serves (`ServicePages`,
  * zcp `docs/spec-mate.md` §2.8g); a service with no entry, or one not read, keeps its plain
- * address under its part's name. Every service a person opens is offered, changed or not: the
- * services the change touched first, then the rest, each in its given order. A service with no
+ * address under its part's name. Every service a person opens is offered, changed or not, in the
+ * order given (the change's card orders them, `changeCardLinks`). A service with no
  * public listener is a tile with its state and no press where the copy runs it, and nothing where
  * a main's preview runs it only beside. A press reads the service's name; a page other than its usual one,
  * "name · label"; with no name, the part's logical name (`partName`). Two offers that would read
@@ -180,21 +180,17 @@ function distinguished(
 
 /**
  * What a change's copy offers: the opened revision's Try first, then every service a person opens,
- * those the change touched first, each in the order given, less a page the Try already offers. A
+ * in the order given, less a page the Try already offers. A
  * page opens where its service has an origin and its path stays on it.
  */
 export function linkOffers(
   services: ReadonlyArray<PlacedService>,
   tries: ReadonlyArray<HqTryItem> = [],
 ): ReadonlyArray<LinkOffer> {
-  const ordered = [
-    ...services.filter(({ changed }) => changed),
-    ...services.filter(({ changed }) => !changed),
-  ];
   const byKey = new Map(services.map((service) => [service.key, service]));
   const tried = tryOffers(tries, services);
   const offered = new Set(tried.map(({ service, path }) => `${service} ${path ?? ""}`));
-  const own = ordered
+  const own = services
     .flatMap(serviceOffers)
     .filter(({ service, path }) => path === undefined || !offered.has(`${service} ${path}`));
   return distinguished([...tried, ...own], byKey).map(({ origin, ...offer }): LinkOffer => {

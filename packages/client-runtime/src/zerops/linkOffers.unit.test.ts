@@ -71,10 +71,9 @@ it("ZV-OFFERNAME: A service's press reads its name on its usual page, its name a
 });
 
 // witness: packages/client-runtime/src/zerops/linkOffers.ts |     if (!service.http) return service.beside === true ? [] : [state(part)]; →     if (!service.http) return [state(part)];
-it("ZV-OFFERFIRST: A change's offers stand changed first, each in the order given, a run of its copy with no public listener as its state and a main's preview beside it with none as nothing; two services that would read the same take their part's name; breaks: a caller stands before the page the change made, a worker beside a Draft takes a tile it can never open, or two tiles read the same", () => {
+it("ZV-OFFERFIRST: A change's offers stand in the order given, a run of its copy with no public listener as its state and a main's preview beside it with none as nothing; two services that would read the same take their part's name; breaks: a worker beside a Draft takes a tile it can never open, or two tiles read the same", () => {
   expect(
     read([
-      service({ key: "webstage", part: "webstage", changed: false, beside: true }),
       service({
         key: "workerstage",
         part: "workerstage",
@@ -85,6 +84,7 @@ it("ZV-OFFERFIRST: A change's offers stand changed first, each in the order give
       service({ key: "workerpool-1", part: "workerstage", http: false }),
       service({ key: "apipool-1", part: "apistage", pages: { ...shop, usual: "store" } }),
       service({ key: "webpool-1", part: "webstage", pages: { ...shop, usual: "store" } }),
+      service({ key: "webstage", part: "webstage", changed: false, beside: true }),
     ]),
   ).toEqual([
     ["worker", "state", true, undefined],
@@ -95,7 +95,7 @@ it("ZV-OFFERFIRST: A change's offers stand changed first, each in the order give
 });
 
 // witness: packages/client-runtime/src/zerops/linkOffers.ts |   return distinguished([...tried, ...own], byKey).map( →   return distinguished([...own, ...tried], byKey).map(
-it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each on the service its repository and setup name (the setup its run names; a run that names none has no Try page): a page by its key reads its label, the usual one the name alone, a literal path its caption; an item whose service, listener or page the copy does not run, or whose path would leave its origin, is left out; the service's own offer of a page the Try already offers is not repeated, the rest follow changed first; breaks: a Draft's card opens its usual page before the one its result names, a Try names a page that opens elsewhere, or one page stands twice", () => {
+it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each on the service its repository and setup name (the setup its run names; a run that names none has no Try page): a page by its key reads its label, the usual one the name alone, a literal path its caption; an item whose service, listener or page the copy does not run, or whose path would leave its origin, is left out; the service's own offer of a page the Try already offers is not repeated, the rest follow in the order given; breaks: a Draft's card opens its usual page before the one its result names, a Try names a page that opens elsewhere, or one page stands twice", () => {
   const services = [
     service({
       key: "medusapool-1",
