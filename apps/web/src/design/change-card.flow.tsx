@@ -399,6 +399,18 @@ export default defineFlow(states, {
       },
       facts: facts({ checkUsualMs: 540_000 }),
     },
+    // Accept and merge: its build runs, then it merges; its Stop is the way back, so no Ask.
+    "checking-merges": {
+      process: {
+        ...work,
+        maySendBack: undefined,
+        step: hqStep("checked", "checking", { tone: "busy", cell: "C2" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:36") },
+        check: [{ name: "app", state: "running" }],
+      },
+      facts: facts({ checkUsualMs: 540_000 }),
+    },
     // Accepted long before; HQ checks it again because main moved: its clock runs from the recheck.
     rechecking: {
       process: {

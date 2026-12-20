@@ -796,6 +796,108 @@ it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and me
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const mergeFollows = change.step.cell === "C2"; →   const mergeFollows = false;
+it("WSA-MERGEFOLLOWS: While the build an Accept and merge started runs, the card offers no Ask its Mate to change it even where HQ offers Send back; a plain Accept's build still offers it; breaks: the person accepts and merges and the card still asks them whether to send it back", () => {
+  const asks = (cell: "C1" | "C2") => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },
+      previewBuild: {
+        id: "b",
+        number: 7,
+        repos: [{ repo: "shop", head: "a".repeat(40) }],
+        origin: "accept",
+        at: "2026-12-09T21:45:16Z",
+        state: "building",
+        steps: [{ part: "appstage", phase: "build", state: "started" }],
+        selection: [{ repo: "shop", part: "appstage" }],
+      },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 7,
+        step: hq("checked", "", { cell }),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+        maySendBack: true,
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return changeCard(process, reader(dana), {
+      number: 7,
+      app: "shop",
+      production: true,
+    }).presses.map(({ act }) => act);
+  };
+  expect([asks("C2"), asks("C1")]).toEqual([[], ["ask-to-change"]]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     record.standing?.draft?.kind !== "accepting" && →     true &&
+it("WSA-NEWERACCEPTED: A newer Draft beside an accepted version, once accepted and merged, stands at its own check with the build's progress and the merge that follows, accepted at its build's start; breaks: the card stays at the Draft, its Accept dimmed beside \"changed it after you accepted\", while its Preview builds unseen", () => {
+  const listed = navigationStandingLiteral(20, "Welcome", {
+    standing: {
+      draft: { kind: "accepting", reason: "building", note: "then merges" },
+      change: { kind: "newer-work" },
+    },
+    may: ["review", "stop", "send-back"],
+    asks: false,
+  });
+  if (listed.work === undefined) throw new Error("no Work");
+  const change = {
+    ...listed,
+    work: { ...listed.work, state: "checked" as const },
+    acceptedVersion: {
+      number: 1,
+      title: "Welcome",
+      heads: { web: "a".repeat(40) },
+      acceptedAt: "2026-01-15T08:15:00.000Z",
+    },
+    previewBuild: {
+      id: "b2",
+      number: 20,
+      repos: [{ repo: "web", head: "b".repeat(40) }],
+      origin: "accept",
+      at: "2026-01-15T09:40:00.000Z",
+      state: "building",
+      steps: [{ part: "appstage", phase: "build", state: "started" }],
+      selection: [{ repo: "web", part: "appstage" }],
+    },
+    authorUserId: "dana",
+  } as const;
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: ["review", "stop", "send-back"] },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  const card = changeCard(process, reader(people.reader), {
+    number: 20,
+    app: "web",
+    production: false,
+  });
+  expect([
+    step.cell,
+    process.at,
+    process.at === "checking" ? process.accepted : undefined,
+    card.run?.steps,
+    card.presses.map(({ act }) => act),
+  ]).toEqual([
+    "C2",
+    "checking",
+    { at: "2026-01-15T09:40:00.000Z" },
+    ["Building the Preview, then it merges"],
+    [],
+  ]);
+});
+
 const prUrl = "https://github.com/acme/shop/pull/58";
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number, url: pullRequest.url }; →     : undefined;
@@ -891,7 +993,7 @@ it("WSA117: While the check its Accept started runs, the Accepted row names nobo
   ]).toEqual([{ at: "2026-01-15T08:15:00.000Z" }, { by: dana, at: "2026-01-15T08:20:00.000Z" }]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (change.standing?.change?.kind === "newer-work") return undefined; →   if (false) return undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (change.standing?.change?.kind === "newer-work") return running; →   if (false) return running;
 it("WSA151: A Draft its Mate added work to after its Accept stands at its Accept again, the earlier Accept drawn on no step, even where that Accept's check failed; breaks: the card keeps the earlier Accept as done and stands at its failed check, though the new work waits for its Accept", () => {
   expect(
     workMoment(
@@ -2582,7 +2684,7 @@ it("WSA-SEAT: The stop's press keeps one seat: lit as the reader's own press whe
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(change.maySendBack === true && !merging ? { maySendBack: true as const } : {}), →     ...(change.maySendBack === true ? { maySendBack: true as const } : {}),
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(change.maySendBack === true && !merging && !mergeFollows →     ...(change.maySendBack === true && !mergeFollows
 it("WSA-REVIEWASK: In review, where HQ offers the reader Send back, the card offers Ask its Mate to change it, quiet, after the reader's Merge or beside the dimmed seat, and not while it merges or where HQ does not offer it; breaks: a reviewer cannot ask the Mate for a change, or asks it while the change is merging", () => {
   const asks = (answer: Parameters<typeof cardFrom>[0]) => cardFrom(answer, "dana").presses;
   const sendBack = ["review", "merge", "drop", "send-back"] as const;

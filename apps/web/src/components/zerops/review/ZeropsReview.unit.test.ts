@@ -627,7 +627,7 @@ it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage 
   expect(markup).toContain(`<span hidden="" id="${descriptionId}">${sentence}</span>`);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | return change.standing?.draft?.kind === "accepting" && build?.origin === "accept" → return change.standing?.draft?.kind === "ready" && build?.origin === "accept"
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | change.standing?.draft?.kind === "accepting" && build?.origin === "accept" → change.standing?.draft?.kind === "ready" && build?.origin === "accept"
 it("RV32: Accept and Try show their running check in the sheet's steps, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do", () => {
   for (const id of ["B-accepting", "B-rebuilding"]) {
     const markup = renderChangeState(id);

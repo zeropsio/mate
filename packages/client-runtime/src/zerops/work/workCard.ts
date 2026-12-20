@@ -748,22 +748,30 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   // HQ may call work checked while a newer Draft beside its accepted version is the version in
   // play: ready for its Accept (HQ's step stands it a ready Draft, as after a failed Rebuild), or
   // still being made, where HQ says newer work stands since the Accept (`newer-work`), which stops
-  // the Preview, so a check still open there is the older version's. The Draft is the moment, its Accept the press once ready, never the accepted
-  // version's ticks and Merge; the earlier Accept is its quiet line (`changedSinceAccept`).
+  // the Preview, so a check still open there is the older version's. The Draft is the moment, its
+  // Accept the press once ready, never the accepted version's ticks and Merge; the earlier Accept
+  // is its quiet line (`changedSinceAccept`). Once that Draft is accepted, its own check runs
+  // (HQ's Draft `accepting`; newer work stands until it passes): the check is the moment.
   const newerWork = record.standing?.change?.kind === "newer-work";
   const draftAhead =
     change.step.state === "checked" &&
     (change.step.readyDraft === true || record.standing?.change?.kind === "newer-work") &&
     (newerWork || !previewCheckRuns(record)) &&
+    record.standing?.draft?.kind !== "accepting" &&
     change.merging !== true;
   const state = draftAhead ? "making" : change.step.state;
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
+  // An Accept and merge (or Update and merge) whose build runs: the person chose its merge, and
+  // its Stop is the way back.
+  const mergeFollows = change.step.cell === "C2";
   const work = {
     process: "work",
     ...frame,
     liveStop: workLiveStop(state, change.reach),
     // A change on its way into main cannot go back: no Send back while its merge is under way.
-    ...(change.maySendBack === true && !merging ? { maySendBack: true as const } : {}),
+    ...(change.maySendBack === true && !merging && !mergeFollows
+      ? { maySendBack: true as const }
+      : {}),
     ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
     ...(change.clashIn === undefined ? {} : { clashIn: change.clashIn }),
     ...(change.setup === true ? { setup: true as const } : {}),
@@ -987,24 +995,27 @@ function carryingRelease(
  * Who accepted a change and when: its accepted version's (no one drawn for a rule's accept or one
  * HQ names nobody for), or, while its Accept's check runs and HQ holds no accepted version yet, the
  * start of that check's build, by nobody named: HQ does not say who pressed Accept until then.
- * Nobody once HQ says new work stands since that Accept: the Draft waits for its Accept again.
+ * Once HQ says new work stands since that Accept, the earlier Accept is no one's: the Draft waits
+ * for its Accept again, and that Accept's check, while it runs, is the one drawn.
  */
 function acceptedOf(
   change: WorkChangeRecord,
   names: Pick<WorkChangeFacts, "person" | "picture">,
 ): { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined {
-  if (change.standing?.change?.kind === "newer-work") return undefined;
-  const version = change.acceptedVersion;
   const build = change.previewBuild;
+  const running =
+    change.standing?.draft?.kind === "accepting" && build?.origin === "accept"
+      ? { at: build.at }
+      : undefined;
+  if (change.standing?.change?.kind === "newer-work") return running;
+  const version = change.acceptedVersion;
   if (version !== undefined) {
     const at = acceptedTime({ acceptedVersion: version, previewBuild: build });
     return version.acceptedBy === undefined || version.byRule === true
       ? { at }
       : { by: namedPerson(version.acceptedBy, names), at };
   }
-  return change.standing?.draft?.kind === "accepting" && build?.origin === "accept"
-    ? { at: build.at }
-    : undefined;
+  return running;
 }
 
 /**
