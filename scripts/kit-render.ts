@@ -1,10 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalJsonInEffect:off globalTimers:off -- Host gate for a built web client.
 import * as NodeChildProcess from "node:child_process";
-import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import type * as NodeStream from "node:stream";
 import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeURL from "node:url";
 
@@ -94,30 +94,28 @@ function until<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   );
 }
 
-async function debuggerUrl(profile: string, signal: AbortSignal): Promise<string> {
+/**
+ * The browser's DevTools address, from the line Chrome writes to stderr once it listens. Its
+ * `DevToolsActivePort` file is no signal: macOS reports that file's creation to a watcher of the
+ * profile late or not at all (3 of 10 launches, each about 3 s late), so a loaded machine waited out
+ * the startup deadline on a browser that had listened within 200 ms.
+ */
+async function debuggerUrl(stderr: NodeStream.Readable, signal: AbortSignal): Promise<string> {
   const ready = Promise.withResolvers<string>();
-  const readPort = () => {
-    try {
-      const [port, path] = NodeFS.readFileSync(
-        NodePath.join(profile, "DevToolsActivePort"),
-        "utf8",
-      ).split(/\r?\n/u);
-      if (port && path?.startsWith("/devtools/browser/"))
-        ready.resolve(`ws://127.0.0.1:${port}${path}`);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") ready.reject(error);
-    }
+  let seen = "";
+  const read = (chunk: Buffer) => {
+    seen += chunk.toString("utf8");
+    const url = /DevTools listening on (ws:\/\/\S+)/u.exec(seen)?.[1];
+    if (url !== undefined) ready.resolve(url);
+    else seen = seen.slice(seen.lastIndexOf("\n") + 1);
   };
-  // Subscribe before reading because Chrome can publish its port as soon as it starts.
-  const watcher = NodeFS.watch(profile, (_event, file) => {
-    if (file === "DevToolsActivePort" || file === null) readPort();
-  });
-  watcher.on("error", ready.reject);
+  stderr.on("data", read);
   try {
-    readPort();
     return await until(ready.promise, signal);
   } finally {
-    watcher.close();
+    stderr.off("data", read);
+    // Chrome keeps writing to stderr; a pipe nobody reads would fill and stall it.
+    stderr.resume();
   }
 }
 
@@ -336,7 +334,7 @@ async function render(executable: string, origin: string, paths: string[]) {
       "--disable-backgrounding-occluded-windows",
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "pipe"] },
   );
   chrome.once("error", (error) => browser.abort(error));
   const closed = new Promise<void>((done) =>
@@ -350,7 +348,7 @@ async function render(executable: string, origin: string, paths: string[]) {
     const deadline = AbortSignal.timeout(10_000);
     const startup = AbortSignal.any([browser.signal, deadline]);
     try {
-      devTools = new DevTools(await debuggerUrl(profile, startup), browser.signal);
+      devTools = new DevTools(await debuggerUrl(chrome.stderr, startup), browser.signal);
       await until(devTools.opened.promise, AbortSignal.any([startup, devTools.signal]));
     } catch (error) {
       if (deadline.aborted && error === deadline.reason)
