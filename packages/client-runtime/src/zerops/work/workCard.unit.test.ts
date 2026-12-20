@@ -1312,7 +1312,7 @@ it("WSA-TOLDWAITS: A Draft whose check failed and whose Mate took the notice and
   expect([presses(dana), presses(rhea)]).toEqual([["ask-to-fix"], []]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |         ...(record.standing?.change?.kind === "rebuild-failed" ? { checkNotPassed: true } : {}), →         ...(record.standing?.change?.kind === "rebuilding" ? { checkNotPassed: true } : {}),
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |         ...(record.standing?.change?.kind === "rebuild-failed" || →         ...(record.standing?.change?.kind === "rebuilding" ||
 it('WSA173: An accepted change HQ never checked on the Preview, brought over before the Preview existed, stands for a colleague at its Check, not done, then at what holds it short of its merge; breaks: a colleague reads Accepted · Checked · Merge beside "Not on the Preview yet"', () => {
   // HQ asks a colleague nothing and names the author's Accept next.
   const change = {

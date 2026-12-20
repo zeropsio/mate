@@ -503,11 +503,15 @@ export function changeSheetVerdict(
         state?.kind === "building",
       );
     }
-    case "D6":
+    case "D6": {
+      // HQ keeps the Accept of a version whose check failed for its fix (its Work stands it In
+      // review, checked): the steps show it accepted, so the body never says it was not.
+      const kept = step.state === "checked";
       return sheet({
-        body: `${failureLine}This version wasn’t accepted.${acceptedAt === undefined ? "" : ` The change still has ${acceptedVersion}.`}`,
+        body: `${failureLine}${kept ? "The Accept holds for its fix: no new Accept needed." : "This version wasn’t accepted."}${acceptedAt === undefined ? "" : ` The change still has ${acceptedVersion}.`}`,
         tone: "failed",
       });
+    }
     case "D7": {
       const explanation = "It did not pass on the Preview again.";
       const offersAccept = look.row?.presses.includes("accept")

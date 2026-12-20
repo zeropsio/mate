@@ -251,7 +251,8 @@ type WorkMoment =
       /**
        * HQ's latest check of its accepted version did not pass (`rebuild-failed`): it failed, the
        * build service did not answer, or it was brought over before the Preview existed and never
-       * ran there. Its Check step stands where its hold says, never done.
+       * ran there; or the check its kept Accept took failed (a failed Draft HQ stands checked).
+       * Its Check step stands where its hold says, never done.
        */
       readonly checkNotPassed?: true | undefined;
       readonly merger: ProcessWho;
@@ -1165,17 +1166,15 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       const merge = changePressWords("merge");
       if (work.hold !== undefined) {
         const { hold } = work;
+        // The check it holds did not pass: it stands at it, or HQ says it did not pass.
+        const notPassed = work.at === "checking" || work.checkNotPassed === true;
         return [
           ...head,
-          work.at === "checking"
+          notPassed
             ? step("check", hold.failed ? "failed" : "stopped", PROCESS_STEP.check, {
                 actor: place(PLACE_WORDS.preview),
               })
-            : work.checkNotPassed === true
-              ? step("check", hold.failed ? "failed" : "stopped", PROCESS_STEP.check, {
-                  actor: place(PLACE_WORDS.preview),
-                })
-              : checked(work.checkParts, work.checkTookMs),
+            : checked(work.checkParts, work.checkTookMs),
           whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
             title: holdTitle(hold),
             tone: hold.failed ? "failed" : "attention",

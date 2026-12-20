@@ -865,7 +865,12 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
         checkParts: change.check.length,
         checkNames: change.check.map(({ name }) => name),
-        ...(record.standing?.change?.kind === "rebuild-failed" ? { checkNotPassed: true } : {}),
+        // Its accepted version's recheck failed, or the check of the version its kept Accept took
+        // (HQ keeps a failed Accept for its fix, and stands it checked): no check passed.
+        ...(record.standing?.change?.kind === "rebuild-failed" ||
+        record.standing?.draft?.kind === "failed"
+          ? { checkNotPassed: true }
+          : {}),
         merger: change.merger,
         mergeSays: change.mergeSays,
         ...(change.mergeOrder === undefined ? {} : { mergeOrder: change.mergeOrder }),

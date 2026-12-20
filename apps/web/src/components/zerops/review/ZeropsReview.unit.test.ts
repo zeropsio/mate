@@ -228,6 +228,71 @@ it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
   }
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |       const kept = step.state === "checked"; →       const kept = step.state === "making";
+it("RV-KEPTFAIL: A Draft whose check failed on a clash with main, under the Accept HQ keeps for its fix, says the clash in the person's words and that the Accept holds, never that the version wasn't accepted; breaks: the sheet denies the Accept its steps show, or says git's merge conflict", () => {
+  const at = "2026-11-29T08:15:00Z";
+  const head = "b".repeat(40);
+  const change = {
+    appId: "app",
+    repos: [
+      {
+        repo: "web",
+        head,
+        mergedSha: null,
+        landedHead: null,
+        mergeability: "clean",
+        behind: false,
+      },
+    ],
+    number: 55,
+    branch: "greeting",
+    mateProjectId: "p-wren",
+    authorUserId: "dana",
+    title: "Greeting",
+    body: "Greet by name.",
+    state: "open",
+    openedAt: at,
+    updatedAt: at,
+    mergedAt: null,
+    closedAt: null,
+    comments: 0,
+    ...failedDraftTold,
+    work: { key: "c:55", title: "Greeting", state: "checked", stands: null },
+    previewBuild: {
+      id: "preview-9",
+      number: 55,
+      repos: [{ repo: "web", head }],
+      state: "failed",
+      origin: "accept",
+      at,
+      parts: [
+        {
+          repo: "web",
+          part: "web",
+          setup: "web",
+          role: "changed",
+          outcome: "failed",
+          phase: "build",
+          reason: "merge conflict: src/server.js",
+        },
+      ],
+    },
+  } as const satisfies HqChange;
+  const verdict = changeSheetVerdict(change, changeReviewLook(change, undefined), {
+    canViewBase: false,
+    conflictCount: 0,
+    mateName: "Wren",
+    nameOf: () => "Dana",
+    now: Date.parse(at),
+    clock: TEST_CLOCK,
+    parts: previewBuildParts(change.previewBuild),
+    viewerId: "dana",
+  });
+  expect(verdict.body).toBe(
+    "It clashes with main in server.js. The Accept holds for its fix: no new Accept needed. Wren was told.",
+  );
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | body: `${newerWorkTitle(change.next, reader)}. You see → body: `${newerWorkTitle(undefined, reader)}. You see
 it("RV25: An older Preview of newer work addresses the person HQ names as you when they read it", () => {
   const change = {
