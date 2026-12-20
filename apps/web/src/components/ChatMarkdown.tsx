@@ -1654,18 +1654,16 @@ function DirectMarkdownImage({
   // The address whose picture could not be shown: it says so, in the room it held.
   const [unshown, setUnshown] = useState<string>();
   if (unshown === uri) {
-    const fallback = (
-      <ChatMarkdownImageFallback
-        alt={alt}
-        {...(openableAddress(uri) === undefined ? {} : { href: uri })}
-      />
-    );
+    // A badge often stands inside a link of its own: it offers no second one in it.
     return mateAsset ? (
       <PictureRoom alt={alt} reading={false} room={room}>
-        {fallback}
+        <ChatMarkdownImageFallback
+          alt={alt}
+          {...(openableAddress(uri) === undefined ? {} : { href: uri })}
+        />
       </PictureRoom>
     ) : (
-      fallback
+      <ChatMarkdownImageFallback alt={alt} />
     );
   }
   return (
