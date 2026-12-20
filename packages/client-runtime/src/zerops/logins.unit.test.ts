@@ -55,7 +55,7 @@ it("ZV-LOGINCREWS: A Mate's login names who of every one of its crews runs on it
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/logins.ts | (crewmate) => crewmate.login.id === login.id → (crewmate) => crewmate.login.id !== login.id
+// witness: packages/client-runtime/src/zerops/logins.ts | ].filter((crewmate) => crewmate.login.id === loginId); → ].filter((crewmate) => crewmate.login.id !== loginId);
 it("ZV79: A Mate's logins are those its feed lists, each with the crewmates that run on it in roster order and its lead named where the lead is one of them; a feed that lists none, or no feed, lists nothing", () => {
   const base = crewSnapshotFixture();
   const [first, second] = base.crewmates;

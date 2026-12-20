@@ -1,5 +1,5 @@
-import { oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentId } from "@t3tools/contracts";
+import type { CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   defaultOpenCodeInstance,
   OPENCODE_KEY_PROVIDERS,
@@ -21,6 +21,7 @@ import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { useEnvironment } from "~/state/environments";
 
 import { AgentSettingsRow } from "./AgentSettingsRow";
+import { openCodeRowLine } from "./ZeropsAgentAuthCard.logic";
 
 /**
  * OpenCode's agent row: what its models are as the pickers read them (`agentModels`) and the verb
@@ -32,29 +33,20 @@ function OpenCodeAgentRow({
   keyNames,
   models,
   modelCount,
+  runs,
   manage,
 }: {
   readonly keyNames: ReadonlyArray<string>;
   readonly models: AgentModels | null;
   readonly modelCount: number;
+  /** Who of the Mate's crews runs on it. */
+  readonly runs: CrewRunsOn | undefined;
   readonly manage?: ReactNode;
 }) {
-  const line =
-    models === "unreachable"
-      ? "Couldn't reach OpenCode"
-      : models === "updating"
-        ? "Updating"
-        : models === "unusable" || models === "none"
-          ? "No models"
-          : keyNames.length > 0
-            ? keyNames.join(", ")
-            : models === "usable"
-              ? `${modelCount} ${oneOrMany(modelCount, "model", "models")}`
-              : undefined;
   return (
     <AgentSettingsRow
       agentId="opencode"
-      line={line}
+      line={openCodeRowLine({ keyNames, models, modelCount, runs })}
       tone={
         models === "unreachable"
           ? "danger"
@@ -94,9 +86,12 @@ function TryAgainButton({
 export function OpenCodeAgentKeys({
   environmentId,
   writable,
+  crewmatesOn,
 }: {
   readonly environmentId: EnvironmentId;
   readonly writable: boolean;
+  /** Who of the Mate's crews runs on an agent's instance (`crewmatesOnLogin`). */
+  readonly crewmatesOn: (instanceId: string) => CrewRunsOn;
 }) {
   const environment = useEnvironment(environmentId);
   const settings = useEnvironmentSettings(environmentId);
@@ -117,6 +112,7 @@ export function OpenCodeAgentKeys({
         keyNames={keys.map(({ name }) => name)}
         models={models}
         modelCount={snapshot?.models.length ?? 0}
+        runs={snapshot === undefined ? undefined : crewmatesOn(snapshot.instanceId)}
         manage={
           writable &&
           (unreached !== null ? (

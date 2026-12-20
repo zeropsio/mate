@@ -1,4 +1,7 @@
 import { agentSignInStanding } from "@t3tools/client-runtime/zerops/agentLogin";
+import { crewRunsLine, type CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { oneOrMany } from "@t3tools/shared/listWords";
+import type { AgentModels } from "~/components/chat/modelListState";
 import {
   resolveAgentAuthorizer,
   resolveAgentOwnership,
@@ -166,4 +169,31 @@ export function primaryAgentSignIn(
     ({ view }) => view.action === "sign-in" || view.action === "sign-in-again",
   );
   return (offers.find(({ id }) => id === conversationAgent) ?? offers[0])?.id;
+}
+
+/**
+ * OpenCode's row line: what its models are as the pickers read them (`agentModels`) — the
+ * providers whose keys are set, else how many models it offers without one; that it has none;
+ * that the Mate could not reach it — then who of the Mate's crews runs on it, as every agent row.
+ */
+export function openCodeRowLine(input: {
+  readonly keyNames: ReadonlyArray<string>;
+  readonly models: AgentModels | null;
+  readonly modelCount: number;
+  readonly runs: CrewRunsOn | undefined;
+}): string | undefined {
+  const { keyNames, models, modelCount } = input;
+  const said =
+    models === "unreachable"
+      ? "Couldn't reach OpenCode"
+      : models === "updating"
+        ? "Updating"
+        : models === "unusable" || models === "none"
+          ? "No models"
+          : keyNames.length > 0
+            ? keyNames.join(", ")
+            : models === "usable"
+              ? `${modelCount} ${oneOrMany(modelCount, "model", "models")}`
+              : undefined;
+  return crewRunsLine(said, input.runs);
 }

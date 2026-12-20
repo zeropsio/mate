@@ -28,42 +28,51 @@ import type {
 } from "@t3tools/contracts";
 import { zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
 
+import type { CrewRunsOn } from "./crew/phrases.ts";
+
 import { zeropsLoginUnavailableReason } from "./agentLogin.ts";
 import { resolveOwnedAgentId } from "./agentOwnership.ts";
 import { SIGN_IN_WORDS } from "./signInWords.ts";
 
-export interface MateLoginRow extends ZeropsLogin {
+export interface MateLoginRow extends ZeropsLogin, CrewRunsOn {
   /** "Claude Code", "Claude Code · work", "Claude API key". */
   readonly title: string;
-  /** The names of the crewmates that run on it, in roster order. */
-  readonly crewmates: ReadonlyArray<string>;
-  /** The lead's name when the lead is one of them; the card names it as the lead. */
-  readonly lead: string | null;
 }
 
 /**
- * Every login the feed lists, titled, with the crewmates of every crew of the Mate that run on it,
- * each once, in the crews' order. A server from before logins lists none — and runs no crew to
- * pick one for.
+ * The crewmates of every crew of the Mate that run on a login or an agent's instance (`CrewLogin`'s
+ * id), each once, in the crews' order, and its lead's name where the lead is one of them: the one
+ * answer every agent row reads, one signed in to (`mateLoginRows`) or one Mate signs nobody in to
+ * (OpenCode's).
+ */
+export function crewmatesOnLogin(
+  crews: ReadonlyArray<Pick<CrewSnapshot, "crewmates">>,
+  loginId: string,
+): CrewRunsOn {
+  const running = [
+    ...new Map(
+      crews.flatMap((crew) => crew.crewmates).map((crewmate) => [crewmate.handle, crewmate]),
+    ).values(),
+  ].filter((crewmate) => crewmate.login.id === loginId);
+  return {
+    crewmates: running.map((crewmate) => crewmate.displayName),
+    lead: running.find((crewmate) => crewmate.kind === "lead")?.displayName ?? null,
+  };
+}
+
+/**
+ * Every login the feed lists, titled, with the crewmates that run on it (`crewmatesOnLogin`). A
+ * server from before logins lists none — and runs no crew to pick one for.
  */
 export function mateLoginRows(
   snapshot: ZeropsAgentAuthSnapshot | null | undefined,
   crews: ReadonlyArray<Pick<CrewSnapshot, "crewmates">>,
 ): ReadonlyArray<MateLoginRow> {
-  const crewmates = [
-    ...new Map(
-      crews.flatMap((crew) => crew.crewmates).map((crewmate) => [crewmate.handle, crewmate]),
-    ).values(),
-  ];
-  return (snapshot?.logins ?? []).map((login) => {
-    const running = crewmates.filter((crewmate) => crewmate.login.id === login.id);
-    return {
-      ...login,
-      title: zeropsLoginTitle(login),
-      crewmates: running.map((crewmate) => crewmate.displayName),
-      lead: running.find((crewmate) => crewmate.kind === "lead")?.displayName ?? null,
-    };
-  });
+  return (snapshot?.logins ?? []).map((login) => ({
+    ...login,
+    title: zeropsLoginTitle(login),
+    ...crewmatesOnLogin(crews, login.id),
+  }));
 }
 
 /**

@@ -13,6 +13,7 @@ import type { ZeropsAgentAuth } from "@t3tools/contracts";
 import {
   agentRowView,
   agentsInCatalogueOrder,
+  openCodeRowLine,
   primaryAgentSignIn,
 } from "./ZeropsAgentAuthCard.logic";
 
@@ -110,4 +111,16 @@ it("MN566: An agent's login held on the Mate offers its signer, or anyone where 
     action: "retry-sign-in",
     signOut: true,
   });
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts |   return crewRunsLine(said, input.runs); →   return said;
+it("MN-OPENCODE-RUNS: OpenCode's row names the crewmates that run on it, as every agent row does, beside what its models are; breaks: a writer on OpenCode is listed under no agent on the Mate's Agents card", () => {
+  const line = openCodeRowLine({
+    keyNames: [],
+    models: "usable",
+    modelCount: 10,
+    runs: { crewmates: ["Quill"], lead: null },
+  });
+  expect(line).toContain("Quill");
+  expect(line).toContain("10");
 });

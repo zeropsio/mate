@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/zerops/agentSignIn";
 import { agentSignInStanding } from "@t3tools/client-runtime/zerops/agentLogin";
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
-import { crewLoginRunsWord } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewRunsLine } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { mateLoginSignerLine, type MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
 import type {
   ZeropsAgentAuthSnapshot,
@@ -129,7 +129,7 @@ export function ZeropsAgentAuthCard({
           <Fragment key={id}>
             <AgentSettingsRow
               agentId={id}
-              line={view.action === "add-login" ? view.line : loginLine(view.line, defaults)}
+              line={view.action === "add-login" ? view.line : crewRunsLine(view.line, defaults)}
               tone={view.tone}
               control={
                 actions &&
@@ -151,7 +151,7 @@ export function ZeropsAgentAuthCard({
                 size="sm"
                 className="ms-11"
                 title={defaults?.title ?? "Default login"}
-                line={loginLine(defaultView.line, defaults)}
+                line={crewRunsLine(defaultView.line, defaults)}
                 controlStays
                 control={
                   actions &&
@@ -328,14 +328,6 @@ function AgentControl({
   );
 }
 
-function loginLine(line: string | undefined, login: MateLoginRow | undefined) {
-  const runsOn =
-    login === undefined || login.crewmates.length === 0
-      ? undefined
-      : crewLoginRunsWord(login.crewmates, login.lead);
-  return [line, runsOn].filter(Boolean).join(" · ") || undefined;
-}
-
 function ExtraLoginRow({
   login,
   viewer,
@@ -403,7 +395,7 @@ function ExtraLoginRow({
       data-zerops-login-row
       size="sm"
       title={login.title}
-      line={loginLine(
+      line={crewRunsLine(
         status?.error ?? (standing.phase === "none" ? signer : standing.label),
         login,
       )}

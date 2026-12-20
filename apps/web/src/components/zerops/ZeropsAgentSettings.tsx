@@ -160,7 +160,11 @@ export function ZeropsAgentSettings({
   );
   const openCode =
     environmentId === null || openCodeInstalled !== true ? null : (
-      <OpenCodeAgentKeys environmentId={environmentId} writable={writable} />
+      <OpenCodeAgentKeys
+        crewmatesOn={logins.crewmatesOn}
+        environmentId={environmentId}
+        writable={writable}
+      />
     );
 
   let content;

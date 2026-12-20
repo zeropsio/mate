@@ -21,7 +21,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { mateLoginRows, type MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
+import type { CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewmatesOnLogin,
+  mateLoginRows,
+  type MateLoginRow,
+} from "@t3tools/client-runtime/zerops/logins";
 import * as Schema from "effect/Schema";
 import { useCallback, useState } from "react";
 
@@ -47,6 +52,8 @@ interface MateLoginStatus {
 interface UseMateLogins {
   /** The logins the feed lists, each with who of every crew of the Mate runs on it (`mateLoginRows`). */
   readonly rowsOf: (snapshot: ZeropsAgentAuthSnapshot | null) => ReadonlyArray<MateLoginRow>;
+  /** Who of every crew of the Mate runs on an agent's instance no login lists (OpenCode's). */
+  readonly crewmatesOn: (instanceId: string) => CrewRunsOn;
   /** Resolves the new login's id, or `undefined` when the server refused it (`addError` says why). */
   readonly add: (input: ZeropsLoginAddInput) => Promise<string | undefined>;
   readonly addError: string | undefined;
@@ -151,6 +158,7 @@ export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogin
 
   return {
     rowsOf: (snapshot) => mateLoginRows(snapshot, crews),
+    crewmatesOn: (instanceId) => crewmatesOnLogin(crews, instanceId),
     add,
     addError,
     signOut,

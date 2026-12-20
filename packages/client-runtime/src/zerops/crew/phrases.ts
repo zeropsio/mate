@@ -1746,11 +1746,30 @@ export function crewsSaid(
   return `${mateName}'s crews: ${crewmates.map((mate) => `${mate.name}${word[mate.state] ?? ""}`).join(", ")}`;
 }
 
+/** The crewmates that run on a login or an agent's instance, by name, and its lead among them. */
+export interface CrewRunsOn {
+  readonly crewmates: ReadonlyArray<string>;
+  /** The lead's name when the lead is one of them. */
+  readonly lead: string | null;
+}
+
 /** Which crewmates run on a login, by name, the lead said as the lead. */
 export function crewLoginRunsWord(names: ReadonlyArray<string>, lead: string | null): string {
   return `Runs: ${names
     .map((name) => (name === lead && name.toLowerCase() !== "lead" ? `${name} (lead)` : name))
     .join(", ")}`;
+}
+
+/** An agent row's line, then who of the Mate's crews runs on it: every agent row alike. */
+export function crewRunsLine(
+  line: string | undefined,
+  runs: CrewRunsOn | undefined,
+): string | undefined {
+  const runsOn =
+    runs === undefined || runs.crewmates.length === 0
+      ? undefined
+      : crewLoginRunsWord(runs.crewmates, runs.lead);
+  return [line, runsOn].filter(Boolean).join(" · ") || undefined;
 }
 
 /* ------------------------------------------------------------ the conversation's line */
