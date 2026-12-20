@@ -205,6 +205,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
    * models. `undefined`/`null` for every entry is exactly today's behavior.
    */
   renderInstancePanel?: ModelPickerRenderInstancePanel;
+  /**
+   * What stands beside the models (the composer's effort, the model's other choices, the access):
+   * the picked model's, so it stands only while the open tab lists models, never beside an agent's
+   * own panel, where it would read as that agent's choices.
+   */
+  beside?: ReactNode;
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
 }) {
   const {
@@ -1001,6 +1007,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           </Combobox>
         )}
       </div>
+      {selectedInstancePanel === null ? props.beside : null}
     </TooltipProvider>
   );
 });
