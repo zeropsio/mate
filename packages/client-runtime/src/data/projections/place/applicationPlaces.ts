@@ -432,6 +432,7 @@ function domainsOf(
         routingDomains: value.domains.map(({ domainName }) => domainName),
         targets,
         sslEnabled: value.sslEnabled,
+        ...(value.cdnEnabled === undefined ? {} : { cdnEnabled: value.cdnEnabled }),
         face: domainFace(value, domain, ips),
         url: `${value.sslEnabled ? "https" : "http"}://${domain.domainName}${path === "/" ? "" : path}`,
         resolvedIps: domain.resolvedIps ?? [],

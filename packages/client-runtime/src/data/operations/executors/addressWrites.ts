@@ -38,6 +38,7 @@ export interface AddressPlatform {
         readonly serviceStackId: string;
       }>;
       readonly sslEnabled: boolean;
+      readonly cdnEnabled?: boolean;
     },
   ) => Promise<void>;
   readonly deletePublicHttpRouting: (routingId: string) => Promise<void>;
@@ -95,6 +96,7 @@ export function addressWritesExecutor(platform: AddressPlatform) {
               domains: intent.keep,
               locations: intent.locations,
               sslEnabled: intent.sslEnabled,
+              ...(intent.cdnEnabled === undefined ? {} : { cdnEnabled: intent.cdnEnabled }),
             }),
       ),
     // Zerops's answer only starts the look: the routing's next check ends it.

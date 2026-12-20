@@ -51,6 +51,12 @@ export interface PublicRoutingValue {
   /** When Zerops last changed it: a write's end is read only from what came after it. */
   readonly lastUpdate?: string;
   readonly sslEnabled: boolean;
+  /**
+   * Whether its static CDN is on. A routing's update is sent whole and Zerops takes an unsaid
+   * `cdnEnabled` as off (openapi `RequestPublicHttpRoutingPut`, default false), so a change to its
+   * domains sends it again as it reads. A row that does not say leaves it unsaid.
+   */
+  readonly cdnEnabled?: boolean;
   readonly domains: ReadonlyArray<PublicRoutingDomain>;
   readonly locations: ReadonlyArray<{
     readonly path: string;
@@ -74,6 +80,7 @@ const Row = Schema.Struct({
   isEditable: Said(Schema.Boolean),
   lastUpdate: Said(Schema.String),
   sslEnabled: Schema.Boolean,
+  cdnEnabled: Said(Schema.Boolean),
   domains: Schema.Array(
     Schema.Struct({
       domainName: Schema.String,
@@ -146,6 +153,7 @@ export const publicRoutingFamily: FamilySpec<"publicRouting"> = {
           isEditable,
           lastUpdate,
           sslEnabled,
+          cdnEnabled,
           domains,
           locations,
         }) => ({
@@ -156,6 +164,7 @@ export const publicRoutingFamily: FamilySpec<"publicRouting"> = {
             ...(isEditable == null ? {} : { isEditable }),
             ...(lastUpdate == null ? {} : { lastUpdate }),
             sslEnabled,
+            ...(cdnEnabled == null ? {} : { cdnEnabled }),
             domains: domains.map(domainOf),
             locations: locations.map(({ path, port, serviceStackId }) => ({
               path,

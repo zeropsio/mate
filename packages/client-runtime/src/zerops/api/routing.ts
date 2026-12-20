@@ -65,6 +65,8 @@ export async function updatePublicHttpRouting(
       readonly serviceStackId: string;
     }>;
     readonly sslEnabled: boolean;
+    /** Unsaid, Zerops turns the routing's CDN off: an update sends it as the routing reads. */
+    readonly cdnEnabled?: boolean;
   },
   signal?: AbortSignal,
   beforeWrite?: () => Promise<void>,

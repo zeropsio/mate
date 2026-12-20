@@ -175,6 +175,8 @@ export interface AddressDomain {
   /** Where it leads, its routing's locations in order. */
   readonly targets: ReadonlyArray<AddressTarget>;
   readonly sslEnabled: boolean;
+  /** Its routing's static CDN, as the row says it: sent again with any change to its domains. */
+  readonly cdnEnabled?: boolean;
   readonly face: DomainFace;
   /** The address it answers at once live: its first location's. */
   readonly url: string;

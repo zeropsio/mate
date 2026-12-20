@@ -441,6 +441,7 @@ export function removeWrite(
       serviceStackId: target.serviceId,
     })),
     sslEnabled: domain.sslEnabled,
+    ...(domain.cdnEnabled === undefined ? {} : { cdnEnabled: domain.cdnEnabled }),
   };
 }
 

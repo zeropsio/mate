@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it } from "@effect/vitest";
 
 import { liveZerops, ORG, zeropsVersion } from "../__fixtures__/account.ts";
 import { accountOf, progressOf } from "../__fixtures__/operations.ts";
@@ -8,6 +8,9 @@ import type { AccountInput } from "../reducer.ts";
 import { placeWritesOf } from "../projections/place/placeWrites.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import { holdStandingDemands } from "./standing.ts";
+import * as Effect from "effect/Effect";
+import { publicRoutingFamily } from "../families/publicRouting.ts";
+import { addressWritesExecutor } from "./executors/addressWrites.ts";
 
 const KEY = { orgId: ORG, projectId: "p1" };
 const ADD = {
@@ -138,3 +141,42 @@ it("OP-DOMAINEND: A domain's add the listing showed stays done once its routing 
   ]);
   stop();
 });
+
+// witness: packages/client-runtime/src/data/operations/executors/addressWrites.ts | ...(intent.cdnEnabled === undefined ? {} : { cdnEnabled: intent.cdnEnabled }), → ...{},
+it.effect(
+  "OP-DOMAINCDN: Removing one domain of a routing whose CDN is on sends the routing back with its CDN on, as its row says it; breaks: removing a www turns off the static CDN of the domain that stays, since Zerops takes an unsaid cdnEnabled as off",
+  () =>
+    Effect.gen(function* () {
+      const row = {
+        id: "rt1",
+        sslEnabled: true,
+        cdnEnabled: true,
+        domains: [{ domainName: "shop.com" }, { domainName: "www.shop.com" }],
+        locations: [{ path: "/", port: 3000, serviceStackId: "s1" }],
+      };
+      expect(publicRoutingFamily.zerops?.decode(row)?.value).toMatchObject({ cdnEnabled: true });
+      const sent: unknown[] = [];
+      const platform = {
+        updatePublicHttpRouting: async (id: string, routing: unknown) => {
+          sent.push({ id, routing });
+        },
+      } as unknown as Parameters<typeof addressWritesExecutor>[0];
+      yield* addressWritesExecutor(platform).removeDomain("q1", {
+        ...REMOVE,
+        domainName: "www.shop.com",
+        keep: ["shop.com"],
+        cdnEnabled: true,
+      });
+      expect(sent).toEqual([
+        {
+          id: "rt1",
+          routing: {
+            domains: ["shop.com"],
+            locations: [{ path: "/", port: 3000, serviceStackId: "s1" }],
+            sslEnabled: true,
+            cdnEnabled: true,
+          },
+        },
+      ]);
+    }),
+);

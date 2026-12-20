@@ -51,6 +51,8 @@ declare module "../model.ts" {
         readonly serviceStackId: string;
       }>;
       readonly sslEnabled: boolean;
+      /** The routing's CDN as it reads: Zerops turns an unsaid one off. */
+      readonly cdnEnabled?: boolean;
     };
     readonly "check-domain-dns": InProject & {
       readonly routingId: string;
