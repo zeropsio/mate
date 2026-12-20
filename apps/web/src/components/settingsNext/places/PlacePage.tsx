@@ -147,7 +147,7 @@ function PlaceFacts({
       groupId={groupId}
       removal={
         row?.kind === "stage" && projectId !== undefined ? (
-          <StageRemoval appId={groupId} projectId={projectId} />
+          <StageRemoval appId={groupId} name={row.name} projectId={projectId} />
         ) : undefined
       }
       onReadAddressesAgain={projectId === undefined ? undefined : addresses.again}

@@ -44,10 +44,15 @@ export interface StageRemovalFacts {
   readonly remove: () => void;
 }
 
-/** The Stage in `projectId` of the application `appId`, removable here; none for another place. */
+/**
+ * The Stage in `projectId` of the application `appId`, removable here; none for another place.
+ * `title` is the Stage as its page heads it: the dialog says and asks that name, while HQ is sent
+ * its own environment name.
+ */
 export function useStageRemoval(
   appId: string,
   projectId: string | undefined,
+  title: string,
 ): StageRemovalFacts | undefined {
   const orgId = useAccountOrgId();
   const read = useProjection(appEnvironments, orgId === null ? null : { orgId, appId }, UNTOLD);
@@ -106,14 +111,12 @@ export function useStageRemoval(
       });
   };
   return {
-    stage: { name: input.name, project: project?.name, deleteProject },
+    stage: { name: title, project: project?.name, deleteProject },
     going: started !== undefined && failed === undefined,
     sending,
     refused,
     failed:
-      failed === undefined
-        ? undefined
-        : `${stageSaid(input.name).title} was not removed · ${failed}`,
+      failed === undefined ? undefined : `${stageSaid(title).title} was not removed · ${failed}`,
     remove,
   };
 }

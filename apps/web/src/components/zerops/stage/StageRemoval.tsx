@@ -18,12 +18,15 @@ import { useStageRemoval, type StageRemovalFacts } from "~/zerops/useStageRemova
 
 export function StageRemoval({
   appId,
+  name,
   projectId,
 }: {
   readonly appId: string;
+  /** The Stage as its page heads it, so the dialog names and asks the same name. */
+  readonly name: string;
   readonly projectId: string;
 }) {
-  const removal = useStageRemoval(appId, projectId);
+  const removal = useStageRemoval(appId, projectId, name);
   const [asking, setAsking] = useState(false);
   if (removal === undefined) return null;
   return (
