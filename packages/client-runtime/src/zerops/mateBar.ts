@@ -840,7 +840,7 @@ export const MATE_BAR_WORDS = {
   taskBoard: "Task Board",
   taskGroup: {
     accept: "Drafts to approve",
-    check: "Being checked",
+    check: "Not ready to merge",
     merge: "Ready to merge",
     you: "Waiting for you",
   },

@@ -818,7 +818,7 @@ it("ZV-TASKGROUPS: The tasks panel files each of a Mate's works once, by what th
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | row.motion === "checking" || row.failed === true → false
-it("ZV-TASKCHECK: The tasks panel files an accepted change whose check still runs, or failed while its Mate repairs it, under Being checked, never among the ones ready to merge, as its card says; breaks: a change still being checked counts as a PR ready to merge", () => {
+it("ZV-TASKCHECK: The tasks panel files an accepted change whose check still runs, or failed while its Mate repairs it, under Not ready to merge, never among the ones ready to merge, as its card says; breaks: a change still being checked counts as a PR ready to merge", () => {
   const row = (key: string, extra: Partial<MateBarRow>): MateBarRow => ({
     key,
     title: key,
@@ -840,5 +840,5 @@ it("ZV-TASKCHECK: The tasks panel files an accepted change whose check still run
     ["check", ["checking", "repairing"]],
     ["merge", ["merging", "checked"]],
   ]);
-  expect(MATE_BAR_WORDS.taskGroup.check).toBe("Being checked");
+  expect(MATE_BAR_WORDS.taskGroup.check).toBe("Not ready to merge");
 });

@@ -163,7 +163,7 @@ One word for each thing:
   browser. **Drop** lives in the work's ··· menu.
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
   again, Create crew, Use crew. A failure is its glyph and its reason, never the need word. A Mate's tasks panel in
-  the app bar groups its work by step as its card stands it (Drafts to accept, Being checked, then PRs to
+  the app bar groups its work by step as its card stands it (Drafts to accept, Not ready to merge, then PRs to
   merge: a change whose check runs, or failed while its Mate repairs it, is no PR to merge yet); a row that waits on a change's
   press carries the press HQ offers it (Accept, Merge, Update Preview), held with HQ's reason, and any other
   row's mark says that it waits and its press opens what it asks.
