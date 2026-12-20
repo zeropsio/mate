@@ -83,13 +83,13 @@ export type MateMenuIntent =
     }
   | { readonly kind: "none" };
 
-/** The stage presses' labels (spec vocabulary: Main's preview, Behind main, Update). */
+/** The stage presses' labels (design-system.md §2: App on main, Behind main, Update). */
 const STAGE_MENU_WORDS = {
-  hold: "Hold main preview",
-  follow: "Keep main preview on the latest main",
-  update: "Update main preview",
-  updateBehind: "Update main preview (behind main)",
-  why: "Main preview stays on the main it runs until you update it.",
+  hold: "Keep merged app as it is",
+  follow: "Keep merged app up to date",
+  update: "Update merged app",
+  updateBehind: "Update merged app (out of date)",
+  why: "The merged app stays as it is until you update it.",
 } as const;
 
 /**

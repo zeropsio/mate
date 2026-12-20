@@ -21,7 +21,7 @@ it("MN-PUTLIVEOFFER: While a first Put it live runs, before HQ tags its release,
   const offer = {
     offered: true,
     refused: false,
-    says: "Mate can't tell which of these Production already has · a release takes all of main",
+    says: "Mate can't tell which of these Production already has · a release takes everything merged",
   };
   expect([
     offerWhileInFlight(offer, undefined, true),

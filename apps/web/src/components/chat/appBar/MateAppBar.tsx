@@ -101,6 +101,7 @@ import {
 } from "./AppBarPopovers";
 import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
 import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
+import { MateMainPreviewPop } from "~/components/zerops/place/SitesPopovers";
 import { noticeDoor } from "~/lib/notices";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
@@ -771,6 +772,11 @@ export function MateAppBar({
         }}
         mateFaceSlot={openingSlot}
         onSettings={settings === null ? null : () => void navigate(settings)}
+        appOnMain={
+          groupId === null || mate.projectId === undefined ? null : (
+            <MateMainPreviewPop form="menu" groupId={groupId} mateProjectId={mate.projectId} />
+          )
+        }
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
         // goes back to its own conversation.
         here={crewmateFace === null ? here : null}

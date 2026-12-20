@@ -800,27 +800,27 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     stands: {
       project: "Production takes it with its next release",
       card: "Production takes it with its next release",
-      tip: "Adds it to main: Production takes it with its next release",
+      tip: "Adds it to the merged code: Production takes it with its next release",
     },
     adds: {
       project: "Production gets cache with its next release",
       card: "Production gets cache with its next release",
-      tip: "Adds it to main: Production takes it with its next release",
+      tip: "Adds it to the merged code: Production takes it with its next release",
     },
     ha: {
       project:
         "Production takes it with its next release; a release can't make its running db highly available",
       card: "Production takes it with its next release; a release can't make its running db highly available",
-      tip: "Adds it to main: Production takes it with its next release",
+      tip: "Adds it to the merged code: Production takes it with its next release",
     },
     both: "Production gets cache and queue with its next release; a release can't make its running db highly available",
     none: {
       project: "Production starts with it at its first release",
       card: "Production starts with it at its first release",
-      tip: "Adds it to main: Production starts with it at its first release",
+      tip: "Adds it to the merged code: Production starts with it at its first release",
     },
-    untold: { project: "Merged", card: "Merged", tip: "Adds it to main" },
-    outside: { project: "Merged", card: "Merged", tip: "Adds it to main" },
+    untold: { project: "Merged", card: "Merged", tip: "Adds it to the merged code" },
+    outside: { project: "Merged", card: "Merged", tip: "Adds it to the merged code" },
     steps: false,
     stage: false,
     live: false,
@@ -849,7 +849,10 @@ it("MN-SETUP-TIPREACH: A setup change's merge tip says where it goes by HQ's rea
   expect([
     CHANGE_CARD_WORDS.tipMergeSetup("stands", { production: false }),
     CHANGE_CARD_WORDS.tipMergeSetup("stands", { production: true }),
-  ]).toEqual(["Adds it to main", "Adds it to main: Production takes it with its next release"]);
+  ]).toEqual([
+    "Adds it to the merged code",
+    "Adds it to the merged code: Production takes it with its next release",
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |   if (production !== "stands" || merged?.reach?.production === false) return undefined; →   if (production !== "stands") return undefined;

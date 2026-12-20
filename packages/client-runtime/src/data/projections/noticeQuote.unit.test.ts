@@ -89,7 +89,7 @@ it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed g
       ["preview-build"],
       "b-1",
     ),
-  ).toBe("failed its check: clashes with main in a.tsx and b.tsx.");
+  ).toBe("failed its check: clashes with the merged code in a.tsx and b.tsx.");
 });
 
 // witness: packages/client-runtime/src/zerops/changeNotices.ts |     colon !== -1 && FILE_LIST.test(reason.slice(colon + 2).trim()) →     colon !== -1

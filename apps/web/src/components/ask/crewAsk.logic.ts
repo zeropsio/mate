@@ -111,7 +111,7 @@ export function crewDraftLine(
     // Draft starts from main, said whenever the Mate has a Draft its work may live on.
     const on =
       read.length === 0
-        ? "Builds on main"
+        ? "Builds on the merged code"
         : oneOrMany(
             read.length,
             `Lands on branch ${read[0]!.branch}`,

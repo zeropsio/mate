@@ -162,16 +162,7 @@ it("ZV-MAINBEHINDBY: A held main preview counts the changes merged after the one
   ]).toEqual([2, 2, undefined, undefined, undefined, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/mainPreview.ts |     standing === "behind" →     standing === "none"
-it("ZV-MAINIS: A Mate's main preview says it runs everything merged so far only where it is not held behind main; held behind it says it is held at an earlier main, beside its Behind main badge (#1214); breaks: the line claims everything merged next to Behind main · N changes since", () => {
-  expect(
-    (["current", "building", "failed", "behind"] as const).map((standing) =>
-      MAIN_PREVIEW_WORDS.is("Kit", standing),
-    ),
-  ).toEqual([
-    "Kit's copy of the app, with everything merged so far.",
-    "Kit's copy of the app, with everything merged so far.",
-    "Kit's copy of the app, with everything merged so far.",
-    "Kit's copy of the app, held at an earlier main.",
-  ]);
+// witness: packages/client-runtime/src/zerops/mainPreview.ts | running in ${mate}'s workspace.` → running in ${mate}'s project.`
+it("ZV-MAINIS: A Mate's main preview says what it runs and where, the app's merged code in the Mate's workspace, and never how it stands, which its badge says (#1214); breaks: the line claims every merged change next to N changes behind", () => {
+  expect(MAIN_PREVIEW_WORDS.is("Kit")).toBe("Your app's merged code, running in Kit's workspace.");
 });

@@ -86,14 +86,14 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
  */
 const MERGE_WORDS: { readonly [R in (typeof MERGE_REFUSALS)[number]]: string } = {
   head_moved: "Its Mate pushed to it since you opened it. Review it again.",
-  conflict: "It no longer merges cleanly into main.",
-  empty: "There is nothing in it that main does not have.",
-  already_merged: "It is on main already.",
-  unrelated: "It shares no history with main.",
+  conflict: "It no longer merges cleanly.",
+  empty: "There is nothing in it the merged code doesn't already have.",
+  already_merged: "It is merged already.",
+  unrelated: "It shares no history with the merged code.",
   no_change: "Nothing was pushed to it yet.",
   unknown:
-    "Git could not check whether it merges into main: nothing was pushed to it, or it is too large to check.",
-  main_moved: "Main moved since its Preview was built. Update its Preview first.",
+    "Git could not check whether it merges cleanly: nothing was pushed to it, or it is too large to check.",
+  main_moved: "Other changes merged since its Preview was built. Update its Preview first.",
   change_not_open: "This change is merged or closed already.",
   github_blocked:
     "GitHub won't merge its pull request yet: the repository's rules or required checks hold it back. See its pull request on GitHub.",
@@ -116,8 +116,8 @@ export const MERGE_TOO_LARGE = "too_large";
 export const mergeTooLargeWords = (limit: number | undefined, size: number | undefined) =>
   `Automatic merge refused: ${
     limit === undefined || size === undefined
-      ? "a file changed on both main and this branch is above the merge limit"
-      : `a file of ${fileSize(size)} changed on both main and this branch, above the ${fileSize(limit)} merge limit`
+      ? "a file changed both in the merged code and in this change is above the merge limit"
+      : `a file of ${fileSize(size)} changed both in the merged code and in this change, above the ${fileSize(limit)} merge limit`
   }. Merge main into the branch, resolve the file, and push.`;
 
 /**
@@ -170,13 +170,13 @@ const SETTINGS_UNKNOWN =
  */
 const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   production_moved: "Production changed since the review. Open the review again.",
-  group_moved: "Main moved since you opened this. Review it again.",
+  group_moved: "Other changes merged since you opened this. Review it again.",
   candidate_moved: "What goes out changed since it was reviewed. Review it again.",
-  no_group_main: "The project's recipe has nothing on main to tag yet.",
+  no_group_main: "The project's setup files aren't merged yet, so there is nothing to tag.",
   tag_taken: "A release of this version exists already. Choose a newer version.",
   tag_not_newer: "A newer release exists. Choose a version newer than every release.",
   unknown_service: "It lists a service the project's production does not have.",
-  entry_not_on_main: "It lists a commit that is not on main.",
+  entry_not_on_main: "It lists a commit that isn't merged.",
   release_not_approved: "That release was refused, so production cannot go back to it.",
   git_release_blocked:
     "Mate couldn't confirm the production branch is ready for this release, so nothing was pushed. Review it again.",
@@ -326,8 +326,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // A Mate's stage (`mate-hq spec/structure.md`, Stage): Hold on a Mate whose zcp cannot hold it, Update on one
   // that follows main.
   mate_cannot_hold_stage:
-    "This Mate's computer cannot hold its main preview yet: update the Mate, then hold it again.",
-  stage_follows: "Main preview already follows main, so there is nothing to update.",
+    "This Mate's computer can't keep its merged app as it is yet: update the Mate, then try again.",
+  stage_follows: "The merged app already stays up to date, so there is nothing to update.",
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",
@@ -471,7 +471,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   rule_not_stopped: "Its automatic merge has not stopped, so there is nothing to try again.",
   ask_not_needed: "You can merge it yourself, so there is nobody to ask.",
   recipient_cannot_merge: "The person you asked cannot merge it.",
-  conflict_not_current: "It no longer conflicts with main.",
+  conflict_not_current: "It no longer conflicts with the merged code.",
   mate_unavailable: "Its Mate is not available right now. Try again later.",
   notice_kept: "Its Mate has been asked already.",
   draft_not_ready: "The Draft is not ready yet.",
@@ -622,7 +622,7 @@ export const RELEASE_GATE_WORDS: { readonly [R in HqGateReason]: string } = {
   pending: "Reading what a release would carry…",
   "in-flight": "A release is on its way.",
   "no-group-main":
-    "This project's recipe has no main yet, so there is nothing to tag. Its first main comes from a merged change to the recipe.",
+    "This project's setup files aren't merged yet, so there is nothing to tag. They come with a merged change to the setup.",
   "nothing-merged": "Nothing is merged to release.",
   "nothing-new": "Production already runs what is merged.",
   "git-unsettled": "The last production hand-over needs to be settled.",

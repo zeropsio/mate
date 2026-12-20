@@ -292,7 +292,7 @@ export function stageRemovalSaid(stage: {
         (stage.mate === undefined
           ? ""
           : `${title} holds its own Mate ${stage.mate}, which goes with it: its conversations and anything it hasn't pushed. `) +
-        `${goes} Production, main and every change stay as they are.`,
+        `${goes} Production, the merged code and every change stay as they are.`,
       submit: `Remove ${title}`,
       pending: "Removing…",
     },
@@ -314,7 +314,7 @@ function stageCauseSaid(cause: string, source: string): string {
     case "push":
       return `Pushed to ${source}`;
     case "merge":
-      return "Merged into main";
+      return "Merged";
     case "update":
       return "Update pressed";
     case "source":

@@ -555,7 +555,7 @@ it.effect(
       expect(settled).toMatchObject({ stage: "done", outcome: "failed", operationId: merge.id });
       expect(operationStop(settled!, undefined)).toEqual({
         code: "conflict",
-        reason: "It no longer merges cleanly into main.",
+        reason: "It no longer merges cleanly.",
         uncertain: false,
       });
     }),

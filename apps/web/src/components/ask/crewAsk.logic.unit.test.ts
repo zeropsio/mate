@@ -81,8 +81,8 @@ it("AK16: A crew card that names no Draft says, while its Start can still be pre
       crewCardLine(setUp, crewDraftLine(undefined, [draft(11, "Checkout setup")])),
     ].map((line) => line ?? null),
   ).toEqual([
-    "Builds on main, not on Draft · Checkout setup",
-    "Builds on main, not on your 2 open Drafts",
+    "Builds on the merged code, not on Draft · Checkout setup",
+    "Builds on the merged code, not on your 2 open Drafts",
     null,
     null,
     null,

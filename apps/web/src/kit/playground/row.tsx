@@ -27,7 +27,7 @@ export default definePlayground({
   initial: {
     size: "md",
     title: "storefront",
-    line: "Node.js 22 · deployed from main",
+    line: "Node.js 22 · deployed from the merged code",
     holdLine: false,
     meta: "2 min ago",
     lead: true,

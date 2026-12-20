@@ -376,7 +376,7 @@ export function gitWhereLine(
   target: GitTarget,
   remote?: string,
 ): string {
-  const from = tier === "production" ? "Moves on release" : "Follows main";
+  const from = tier === "production" ? "Moves on release" : "Follows the merged code";
   if (remote === undefined) return `${from} · repository address not read yet`;
   return `${from} · ${target.delivery === "direct" ? "pushes to" : "opens a pull request into"} ${gitRemoteLabel(remote)} ${target.branch}`;
 }

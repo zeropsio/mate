@@ -922,7 +922,7 @@ const ROLLBACK_GOING = offer({
 const RELEASE_FROM_ROOT = offer({
   carries: 19,
   tag: "v0.1.31",
-  note: "Mate can't tell which of these Production already has · a release takes all of main",
+  note: "Mate can't tell which of these Production already has · a release takes everything merged",
 });
 const RELEASE_NOT_RUN = offer({
   offered: false,
@@ -1410,12 +1410,12 @@ const STATES: ReadonlyArray<{
       ],
       [
         "board-release-none",
-        "Every change of main live: no release waits, so the Merged lane's heading offers none",
+        "Every merged change live: no release waits, so the Merged lane's heading offers none",
         undefined,
       ],
       [
         "board-release-unknown",
-        "Production's content unknown: HQ's words beside Release v0.1.31, a release takes all of main",
+        "Production's content unknown: HQ's words beside Release v0.1.31, a release takes everything merged",
         RELEASE_FROM_ROOT,
       ],
       [
@@ -1937,7 +1937,7 @@ const WAITING_CHANGES = {
           SOL.projectId,
           "Sol",
           "preview",
-          "conflicts with main",
+          "conflicts with the merged code",
           undefined,
           true,
         ),
@@ -2173,7 +2173,7 @@ const GRAMMAR_CHANGES: BoardChangesView = {
           state: "checked",
           place: "preview",
           kind: "stuck",
-          word: "conflicts with main",
+          word: "conflicts with the merged code",
           next: { who: "mate", move: "merge-main" },
           stuck: true,
           minutes: 2 * HOUR,

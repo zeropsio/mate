@@ -35,7 +35,7 @@ export function productionRemovalSaid(production: {
     name: production.project ?? "Production",
     words: {
       title: "Remove Production?",
-      body: `${goes} Stages, main and every change stay as they are.`,
+      body: `${goes} Stages, the merged code and every change stay as they are.`,
       submit: "Remove Production",
       pending: "Removing…",
     },

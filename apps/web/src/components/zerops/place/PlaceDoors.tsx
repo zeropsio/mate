@@ -2,7 +2,7 @@
  * The doors at the end of a place's line, wherever it is named, each the same quiet worded button
  * with its pop under it. Production's and a Stage's: **Sites**, its parts' tiles in its pop
  * (`PlaceSitesPop`), and **Vault** (the page's one vault drawer). A Mate's, on its card on its
- * project's page (a Mate's workspace is a place too): **Main preview**, the Mate's own running copy
+ * project's page (a Mate's workspace is a place too): **App on main**, the Mate's own running copy
  * of everything merged, explained in its pop (`MateMainPreview`), and its Vault. A row never
  * spreads tiles itself: however many parts and addresses a place has, its door's pop holds them.
  *
@@ -11,6 +11,7 @@
  * a card's foot (`look="card"`) the doors are quiet and always worded: the narrowest card holds
  * both words.
  */
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -37,7 +38,11 @@ export interface PlaceSitesDoor {
   readonly addressable?: boolean;
 }
 
-export const PLACE_DOOR_WORDS = { main: "Main preview", sites: "Sites", vault: "Vault" } as const;
+export const PLACE_DOOR_WORDS = {
+  main: MAIN_PREVIEW_WORDS.section,
+  sites: "Sites",
+  vault: "Vault",
+} as const;
 
 /** A door's word: there where the line is wide enough, always at a card's foot. */
 const WORD: Record<Look, string> = {

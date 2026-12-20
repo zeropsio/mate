@@ -118,7 +118,10 @@ export default defineFlow(states, {
     ),
     "missed-turn": scene(
       {
-        proposal: { ...PROPOSALS.standing, where: "Builds on main, not on Draft · Add search" },
+        proposal: {
+          ...PROPOSALS.standing,
+          where: "Builds on the merged code, not on Draft · Add search",
+        },
         held: { kind: "offMain", refusal: ON_DRAFT },
         missed: true,
       },

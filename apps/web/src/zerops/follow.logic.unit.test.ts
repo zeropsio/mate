@@ -55,14 +55,15 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
         value: "build-once",
         label: "Build once",
         effect:
-          "Nothing builds again by itself. When main changes, the passing Preview still counts for Merge.",
+          "Nothing builds again by itself. When other changes merge, the passing Preview still counts for Merge.",
         builtIn: true,
         checked: false,
       },
       {
         value: "follow-main",
-        label: "Follow main",
-        effect: "The Preview builds again each time main changes. Merge waits until it passes.",
+        label: "Build again on each merge",
+        effect:
+          "The Preview builds again each time another change merges. Merge waits until it passes.",
         builtIn: false,
         checked: true,
       },
@@ -172,7 +173,7 @@ it("CDS-FOLLOW-ADVANCED: The closed Advanced fold names each rule in force that 
     names,
   );
   expect(followAdvancedTitle(builtIn)).toBe("Advanced");
-  expect(followAdvancedTitle(fromAbove)).toBe("Advanced · Follow main");
-  expect(followAdvancedTitle(both)).toBe("Advanced · Follow main, Only manually");
+  expect(followAdvancedTitle(fromAbove)).toBe("Advanced · Build again on each merge");
+  expect(followAdvancedTitle(both)).toBe("Advanced · Build again on each merge, Only manually");
   expect(followAdvancedTitle({ kind: "reading" })).toBe("Advanced");
 });

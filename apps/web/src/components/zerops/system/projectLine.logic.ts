@@ -247,7 +247,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     more: 0,
     caption: otherMates,
     short: otherMates,
-    label: "Changes before main",
+    label: "Changes not merged yet",
     held: !input.changesKnown,
   };
 
@@ -326,7 +326,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     label: outside
       ? PRODUCTION_OUTSIDE_MATE
       : absent
-        ? `${count(ready.length, "change", "changes")} on main`
+        ? `${count(ready.length, "change", "changes")} merged`
         : `${count(ready.length, "change", "changes")} ready for production`,
     held: !input.changesKnown,
   };

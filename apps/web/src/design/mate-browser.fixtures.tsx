@@ -116,8 +116,8 @@ const mainPreview = address({
   host: "appstage.nextstore.example",
   place: "main",
   mate: wren,
-  tab: "Main preview · Wren",
-  line: ["Merged", "Main preview"],
+  tab: "Merged app · Wren",
+  line: ["Merged", "Merged app"],
   versionKey: "web:main",
 });
 const twoAddresses = [

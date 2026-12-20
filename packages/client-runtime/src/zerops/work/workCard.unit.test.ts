@@ -200,13 +200,13 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
   const cases = [
     {
       ask: "fix" as const,
-      word: "Doesn’t build on today’s main",
+      word: "Doesn’t build on today’s merged code",
       press: "Ask Opal to fix it",
       check: "failed",
     },
     {
       ask: null,
-      word: "Doesn’t build on today’s main",
+      word: "Doesn’t build on today’s merged code",
       press: undefined,
       check: "failed",
     },
@@ -1462,11 +1462,11 @@ it("WSA-NOTMERGED: A change whose check passed and whose Merge did not land says
   };
   expect([card(["web"]), card(["api", "web"])]).toEqual([
     {
-      line: { flag: "Didn’t merge. Other work reached main while it was merging." },
+      line: { flag: "Didn’t merge. Other work merged while it was merging." },
       word: { flag: "Didn’t merge" },
     },
     {
-      line: { flag: "web didn’t merge. Other work reached main while it was merging." },
+      line: { flag: "web didn’t merge. Other work merged while it was merging." },
       word: { flag: "Didn’t merge in web" },
     },
   ]);
@@ -2494,7 +2494,7 @@ it("WSA-QUEUEDBUILD: An accepted change's check waits queued only while HQ holds
 it("WSA-BEHIND-MAIN-CARD: A change behind main holds its card with Update and merge for a merger and Update Preview beside it; breaks: the card says Behind main and offers nothing to press", () => {
   const step = {
     cell: "C10-main-moved",
-    word: "Behind main",
+    word: "Out of date",
     tone: "asks",
     waits: true,
     primary: { id: "rebuild-merge", label: "Update and merge" },
@@ -2743,7 +2743,7 @@ it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Ma
     ...navigationStandingLiteral(15, "Opening hours", unnamed),
     authorUserId: "dana",
   };
-  expect(changeWorkStep(change, standingReader).explain).toBe("It clashes with main.");
+  expect(changeWorkStep(change, standingReader).explain).toBe("It clashes with the merged code.");
   expect(clashCard(unnamed, "sam")).toMatchObject({ mateAtIt: false, waits: false });
 });
 

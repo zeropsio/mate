@@ -269,7 +269,7 @@ export const CHANGE_CARD_WORDS = {
   /** Its Accept's working word, in its seat from the press until HQ's record moves (§9). */
   accepting: "Accepting…",
   /** Git judges its head clashes with main: its Mate brings main in. */
-  clashes: "Clashes with main",
+  clashes: "Clashes with the merged code",
   /** HQ told its Mate of the clash, which has yet to take it: offline, or not yet read. */
   clashNotTaken: (mate: string) => `${mate} hasn’t picked it up yet`,
   /** The part of its preview that did not build, on the folded row: its tile says it on the card. */
@@ -306,7 +306,7 @@ export const CHANGE_CARD_WORDS = {
   /** HQ withholds its Accept until its Mate is updated (D12). */
   updateMateFirst: (mate: string) => `Update ${mate} first`,
   /** Main moved since its Preview was built (C10-main-moved): beside its Update Preview. */
-  mainMoved: "Main moved on since its check",
+  mainMoved: "Other changes merged since its check",
   /** GitHub holds its merge (C13): the reader's press frees it, else whom it waits for after. */
   githubNeeded: "Merge needs GitHub",
   /** A crew's run works in it: its next landing changes it, so nobody accepts it yet. */
@@ -420,7 +420,9 @@ export const CHANGE_CARD_WORDS = {
    */
   tipMergeSetup: (production: AppProduction | undefined, reach?: SetupMerged["reach"]) => {
     const where = setupMergedWhere(production, reach === undefined ? undefined : { reach });
-    return where === undefined ? "Adds it to main" : `Adds it to main: ${where}`;
+    return where === undefined
+      ? "Adds it to the merged code"
+      : `Adds it to the merged code: ${where}`;
   },
   /** A merged setup change, as every surface says it (`setupMergedWhere`). */
   setupMerged: (production: AppProduction | undefined, merged?: SetupMerged | undefined) => {
@@ -537,7 +539,7 @@ export function phaseTips(
         here: { head: "It is added to the code.", means: mergedMeans },
         ahead: { head: "Added to the code once it is merged.", means: mergedMeans },
       },
-      `Merge adds ${n} to main, the code every next version of ${facts.app} is built from.`,
+      `Merge adds ${n} to the merged code, which every next version of ${facts.app} is built from.`,
       "Someone who may merge takes it here.",
     ),
     tip(
@@ -560,7 +562,7 @@ export function phaseTips(
           means: liveMeans,
         },
       },
-      `Putting a version live builds main on Production, at ${facts.app}'s own address.`,
+      `Putting a version live builds the merged code on Production, at ${facts.app}'s own address.`,
       phaseStanding(2, at) === "ahead"
         ? "Putting a version live takes it here, once it is merged."
         : "Putting a version live takes it here.",
@@ -591,7 +593,7 @@ function setupTips(
     readonly setup: SetupMerged | undefined;
   },
 ): ReadonlyArray<PhaseTip> {
-  const workMeans = "Nothing is built from its setup files until they are in main.";
+  const workMeans = "Nothing is built from its setup files until they are merged.";
   const reviewMeans =
     "HQ merges it by itself, unless it changes how Stage or Production is built: then someone who may merge it does.";
   const mergedMeans = CHANGE_CARD_WORDS.setupMerged(facts.appProduction, setup);
@@ -617,17 +619,17 @@ function setupTips(
         here: { head: "It is ready to merge.", means: reviewMeans },
         ahead: { head: "Ready to merge once HQ can merge it.", means: reviewMeans },
       },
-      "HQ checks that its setup files are valid and merge cleanly with main.",
+      "HQ checks that its setup files are valid and merge cleanly.",
       "HQ takes it here once its setup files are valid.",
     ),
     tip(
       2,
       {
-        passed: { head: "It was added to main.", means: mergedMeans },
-        here: { head: "It is in main.", means: mergedMeans },
-        ahead: { head: "Added to main once it is merged.", means: mergedMeans },
+        passed: { head: "It was merged.", means: mergedMeans },
+        here: { head: "It is merged.", means: mergedMeans },
+        ahead: { head: "Not merged yet.", means: mergedMeans },
       },
-      `Merge adds ${n} to main.`,
+      `Merge adds ${n} to the merged code.`,
       "HQ, or someone who may merge it, takes it here.",
     ),
     tip(

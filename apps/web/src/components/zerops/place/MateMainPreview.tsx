@@ -5,7 +5,9 @@
  * panel its app bar's "<Mate>'s work" opens. A part that builds or did not
  * build says so on its tile; with nothing merged, or running with no address to open, one line
  * says so. Its card's door opens it as a pop (`form="pop"`), titled with the Mate's name; its own
- * page draws it as its section.
+ * page draws it as its section; the Mate's menu holds the pop as its second level (`form="menu"`),
+ * titled without the name the menu says around it. A press that
+ * leads elsewhere (a tile, its tasks) closes the pop or menu holding it (`LeaveDialogContext`).
  */
 import {
   mateMainPreviewOf,
@@ -15,7 +17,7 @@ import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -32,6 +34,7 @@ import { useOpenMateTasks } from "~/zerops/mateTasksAsk";
 import { useMainPreviewUpdate, type MainPreviewUpdate } from "~/zerops/useMainPreviewUpdate";
 
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
+import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 
 const READING = Atom.make<MainPreviewRead>({
   name: "",
@@ -94,6 +97,7 @@ function MainPreviewBody({
   readonly trouble: string | null;
 }) {
   const openTasks = useOpenMateTasks();
+  const leave = useContext(LeaveDialogContext);
   const tasks = useMateOpenTaskCount(groupId, mateProjectId);
   // Its words name the Mate: until its project's Mates are read, it holds its place.
   if (read.name === "" || read.standing === "reading")
@@ -108,7 +112,7 @@ function MainPreviewBody({
   return (
     <div className="grid min-w-0 gap-3" data-main-preview={read.standing}>
       <Text render={<p />} variant="description">
-        {MAIN_PREVIEW_WORDS.is(read.name, read.standing)}
+        {MAIN_PREVIEW_WORDS.is(read.name)}
       </Text>
       {trouble === null ? null : <Failure cause={trouble} size="line" />}
       {read.standing === "none" || read.sites === undefined ? (
@@ -134,6 +138,7 @@ function MainPreviewBody({
           lead={<SquareKanbanIcon aria-hidden="true" />}
           meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
           onClick={() => {
+            leave?.();
             openTasks(mateProjectId);
           }}
           pressable
@@ -146,7 +151,10 @@ function MainPreviewBody({
   );
 }
 
-/** A Mate's main preview: its card's pop (`pop`), or the section of its own page (`page`). */
+/**
+ * A Mate's main preview: its card's pop (`pop`), the Mate's menu's second level (`menu`), or the
+ * section of its own page (`page`).
+ */
 export function MateMainPreview({
   groupId,
   mateProjectId,
@@ -154,7 +162,7 @@ export function MateMainPreview({
 }: {
   readonly groupId: string;
   readonly mateProjectId: string;
-  readonly form: "pop" | "page";
+  readonly form: "pop" | "menu" | "page";
 }) {
   const orgId = useAccountOrgId();
   const key = useMemo(
@@ -182,7 +190,9 @@ export function MateMainPreview({
     <div className="grid w-96 max-w-full min-w-0 gap-3" data-zerops-surface="mate-main-preview">
       <div className="flex min-h-6 min-w-0 items-center justify-between gap-3">
         <Text render={<h3 />} truncate variant="heading">
-          {read.name === "" ? MAIN_PREVIEW_WORDS.section : MAIN_PREVIEW_WORDS.title(read.name)}
+          {read.name === "" || form === "menu"
+            ? MAIN_PREVIEW_WORDS.section
+            : MAIN_PREVIEW_WORDS.title(read.name)}
         </Text>
         {state}
       </div>

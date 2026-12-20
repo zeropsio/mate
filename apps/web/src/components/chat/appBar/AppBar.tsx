@@ -1,7 +1,8 @@
 /**
  * The app bar: a project's header, read left to right. At its start the switcher, two places side
  * by side on one ground: the project and its Mate, the one the person stands on raised. The raised
- * Mate is a menu of its own, its settings and its workspace's pages; the Mate's crews follow it,
+ * Mate is a menu of its own, its settings, its app on main as a second level and its workspace's
+ * pages; the Mate's crews follow it,
  * and in a crewmate's conversation that crewmate stands raised in their place. At its end what the
  * person acts on: the Mate's work, which opens as a panel (`TasksPanel`) and off the Mate lead to
  * the Board, then Release, which opens the release's card.
@@ -14,6 +15,7 @@
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { crewsSaid as crewsSaidOf } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import {
   MATE_BAR_WORDS,
   type BarHere,
@@ -26,6 +28,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   FolderIcon,
+  GlobeIcon,
   RocketIcon,
   SettingsIcon,
   SquareKanbanIcon,
@@ -43,6 +46,9 @@ import {
   MenuItem,
   MenuPopup,
   MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
   MenuTrigger,
 } from "~/components/ui/menu";
 import { PlaceSwitch, PlaceSwitchItem } from "~/components/ui/place-switch";
@@ -73,8 +79,11 @@ export interface BarFace {
   readonly restarting?: boolean | undefined;
 }
 
-/** Which of the bar's popups stands open on its first frame: the design harness opens one. */
-type AppBarOpen = "mate" | "crew" | "tasks" | "release" | { readonly task: number };
+/**
+ * Which of the bar's popups stands open on its first frame: the design harness opens one;
+ * `appOnMain` is the Mate's menu with its app on main open.
+ */
+type AppBarOpen = "mate" | "appOnMain" | "crew" | "tasks" | "release" | { readonly task: number };
 
 export interface AppBarViewProps {
   readonly bar: MateBar;
@@ -92,6 +101,11 @@ export interface AppBarViewProps {
   readonly tasks: TasksPanelContent;
   /** The Mate's settings; `null` where its project's Mates do not list it. */
   readonly onSettings?: (() => void) | null | undefined;
+  /**
+   * The Mate's app on main as its card's pop draws it (`MateMainPreviewPop`): its menu's second
+   * level, on a phone whole in its sheet; `null` where the Mate stands in no project.
+   */
+  readonly appOnMain?: ReactNode | null | undefined;
   /**
    * The crews' card: each of the Mate's crews and what it does; in a crewmate's conversation,
    * with that crewmate marked and its own presses.
@@ -156,15 +170,19 @@ function BarMateFace({ face, size }: { readonly face: BarFace; readonly size: 20
 }
 
 /**
- * The raised Mate: a menu of its settings and its workspace's pages, on a phone a sheet of
- * finger-sized rows; its name alone where the reader is offered neither. As `launcher`, the
- * workspace's pages alone, named so, from a place that is not the Mate's (a crewmate's conversation).
+ * The raised Mate: a menu of its settings, its app on main as a second level and its workspace's
+ * pages, on a phone a sheet of finger-sized rows with the app on main whole under the settings;
+ * its name alone where the reader is offered none of them. As `launcher`, the workspace's pages
+ * alone, named so, from a place that is not the Mate's (a crewmate's conversation). A press in the
+ * app on main that leads elsewhere (a tile, the tasks) closes the menu or sheet holding it.
  */
 function MatePlaceMenu({
   mate,
   look,
   open,
+  openMain = false,
   onSettings,
+  appOnMain,
   panelMenu,
   panelSheet,
   launcher,
@@ -172,13 +190,17 @@ function MatePlaceMenu({
   readonly mate: BarFace;
   readonly look: (chevron: boolean) => ReactNode;
   readonly open: boolean;
+  /** Its app on main stands open too, on the first frame (the menu's second level). */
+  readonly openMain?: boolean;
   readonly launcher?: string | undefined;
-} & Pick<AppBarViewProps, "onSettings" | "panelMenu" | "panelSheet">) {
+} & Pick<AppBarViewProps, "onSettings" | "appOnMain" | "panelMenu" | "panelSheet">) {
   const phone = useMediaQuery("max-sm");
   const [sheetOpen, setSheetOpen] = useState(open);
+  const [menuOpen, setMenuOpen] = useState(open);
   const label = launcher ?? MATE_BAR_WORDS.mateMenu(mate.name);
   const settings = onSettings ?? null;
-  if (settings === null && panelMenu === null)
+  const main = appOnMain ?? null;
+  if (settings === null && main === null && panelMenu === null)
     return (
       <span aria-current="page" aria-label={mate.name} className="flex min-w-0">
         {look(false)}
@@ -203,19 +225,28 @@ function MatePlaceMenu({
           showCloseButton={false}
           side="bottom"
         >
-          {settings === null ? null : (
+          {settings === null && main === null ? null : (
             <div className="grid px-2">
-              <Row
-                lead={<SettingsIcon />}
-                onClick={() => {
-                  setSheetOpen(false);
-                  settings();
-                }}
-                pressable
-                render={<button type="button" />}
-                size="touch"
-                title={MATE_BAR_WORDS.settings(mate.name)}
-              />
+              {settings === null ? null : (
+                <Row
+                  lead={<SettingsIcon />}
+                  onClick={() => {
+                    setSheetOpen(false);
+                    settings();
+                  }}
+                  pressable
+                  render={<button type="button" />}
+                  size="touch"
+                  title={MATE_BAR_WORDS.settings(mate.name)}
+                />
+              )}
+              {main === null ? null : (
+                // A phone has no second level: it stands whole under the settings, its heading
+                // saying how it stands, as wide as the sheet.
+                <LeaveDialogContext value={() => setSheetOpen(false)}>
+                  <div className="grid grid-cols-1 px-2 pt-2 pb-3">{main}</div>
+                </LeaveDialogContext>
+              )}
             </div>
           )}
           {panelMenu === null ? null : panelSheet(() => setSheetOpen(false))}
@@ -223,7 +254,7 @@ function MatePlaceMenu({
       </Sheet>
     );
   return (
-    <Menu defaultOpen={open}>
+    <Menu onOpenChange={setMenuOpen} open={menuOpen}>
       <MenuTrigger render={press}>{look(true)}</MenuTrigger>
       <MenuPopup align="start" sideOffset={8} width="sm">
         {settings === null ? null : (
@@ -232,9 +263,22 @@ function MatePlaceMenu({
             {MATE_BAR_WORDS.settings(mate.name)}
           </MenuItem>
         )}
+        {main === null ? null : (
+          <MenuSub defaultOpen={openMain}>
+            <MenuSubTrigger density="roomy">
+              <GlobeIcon />
+              {MAIN_PREVIEW_WORDS.section}
+            </MenuSubTrigger>
+            <MenuSubPopup aria-label={MAIN_PREVIEW_WORDS.title(mate.name)} width="fit">
+              <LeaveDialogContext value={() => setMenuOpen(false)}>
+                <div className="p-2">{main}</div>
+              </LeaveDialogContext>
+            </MenuSubPopup>
+          </MenuSub>
+        )}
         {panelMenu === null ? null : (
           <>
-            {settings === null ? null : <MenuSeparator />}
+            {settings === null && main === null ? null : <MenuSeparator />}
             <MenuGroup>
               <MenuGroupLabel>{MATE_BAR_WORDS.workspace(mate.name)}</MenuGroupLabel>
               {panelMenu}
@@ -385,6 +429,7 @@ export function AppBarView({
   project,
   tasks,
   onSettings = null,
+  appOnMain = null,
   crewPopover,
   panelMenu,
   panelSheet,
@@ -549,9 +594,11 @@ export function AppBarView({
                 ) : null}
               </PlaceSwitchItem>
             )}
+            appOnMain={appOnMain}
             mate={mate}
             onSettings={onSettings}
-            open={open === "mate"}
+            open={open === "mate" || open === "appOnMain"}
+            openMain={open === "appOnMain"}
             panelMenu={panelMenu}
             panelSheet={panelSheet}
           />

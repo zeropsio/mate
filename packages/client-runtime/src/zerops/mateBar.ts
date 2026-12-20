@@ -958,10 +958,13 @@ export const MATE_BAR_WORDS = {
     drafts: "Drafts in progress, and those waiting for you to accept or edit.",
     /** Its step's name, the one place that calls accepted changes PRs (design-system.md §2). */
     readyName: "PRs",
-    ready: "Accepted changes in review. Merge them into main once their checks pass.",
-    merged: "Merged into main, your project's code, and not released yet.",
-    production: "Production: what everyone using your app sees. A release puts main there.",
-    stage: (name: string, branch: string) => `${name} builds from ${branch}.`,
+    ready: "Accepted changes in review. Merge them once their checks pass.",
+    merged: "Merged into your project's code, and not released yet.",
+    production:
+      "Production: what everyone using your app sees. A release puts the merged code there.",
+    /** A Stage's source: the merged code people read, another branch by its own name. */
+    stage: (name: string, branch: string) =>
+      branch === "main" ? `${name} runs the merged code.` : `${name} builds from ${branch}.`,
   },
   release: {
     rest: "Release",

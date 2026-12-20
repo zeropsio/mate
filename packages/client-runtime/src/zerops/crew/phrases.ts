@@ -333,7 +333,7 @@ export const CREW_RUN_WORDS = {
   /** Where a card's run builds, offered where the card chose the conversation's own Draft. */
   where: "Where it builds",
   inDraftLine: "Each builder starts from the Draft, and its work goes into it.",
-  onMain: "Builds on main",
+  onMain: "Builds on the merged code",
   onMainLine: "New work, apart from the Draft.",
   waitForMe: "Wait for my review",
   start: "Start",
@@ -1344,7 +1344,7 @@ export const crewShipAsk = (refusal: string): string =>
 /** That ask's press, and what it does. */
 export const crewShipAskPress = (mateName: string) => ({
   label: `Ask ${mateName} to ship it`,
-  line: `${mateName} puts the crew's last work into a Draft, so the crew can start on main.`,
+  line: `${mateName} puts the crew's last work into a Draft, so the crew can start on the merged code.`,
 });
 
 /** A crew as a crewmate's page names it: by its name, or "the crew" while a new one has none. */

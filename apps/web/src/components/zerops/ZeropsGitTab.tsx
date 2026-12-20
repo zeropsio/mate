@@ -169,7 +169,7 @@ function RepositoryPullAction({
         <p role="alert" className="text-body text-status-failed">
           {typeof pull.error === "string"
             ? pull.error
-            : failureWords(pull.error, "Could not update from main.")}
+            : failureWords(pull.error, "Could not bring in the merged code.")}
         </p>
       )}
     </div>

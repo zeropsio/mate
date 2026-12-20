@@ -5,6 +5,7 @@
 import type { MateService } from "@t3tools/client-runtime/data/projections/place";
 import type { MainPreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
 import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 
 import type { BandServiceRow } from "../places/places.logic";
 
@@ -23,7 +24,7 @@ export interface MateServiceFacts {
 export const MATE_SERVICE_WORDS = {
   computer: (mate: string) => `${mate}'s computer`,
   pool: "Draft pool",
-  mainPreview: "Main preview",
+  mainPreview: MAIN_PREVIEW_WORDS.section,
   /** The version its computer runs is the Mate's own, not its service's (zcp). */
   version: (version: string) => `Mate ${version}`,
 } as const;

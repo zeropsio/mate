@@ -746,7 +746,7 @@ it("ZV-MATEMAINHEAD: A Mate's main's preview says what it serves by its run's ow
     tile(later, "failed"),
   ]).toEqual([
     ["busy", "Serving the previous version · Updating", true],
-    ["running", "Behind main", true],
+    ["running", "Out of date", true],
     ["running", "Running", true],
     ["busy", "Building", false],
     ["failed", "Didn't build", false],
@@ -771,9 +771,9 @@ it("ZV-STAGEHELD: A Mate's held main's preview is judged against the commit HQ n
     tile(held(null, true)),
     tile(held(null, false)),
   ]).toEqual([
-    ["running", "Behind main", true],
-    ["running", "Behind main", true],
-    ["running", "Behind main", true],
+    ["running", "Out of date", true],
+    ["running", "Out of date", true],
+    ["running", "Out of date", true],
     ["running", "Running", true],
   ]);
 });
@@ -806,7 +806,7 @@ it("ZV-MAINDECLARED: A Mate's main's previews are the stages the Mate tier on ma
     [["app", "Running"]],
     [
       ["app", "Running"],
-      ["worker", "Behind main"],
+      ["worker", "Out of date"],
     ],
   ]);
 });
@@ -978,7 +978,7 @@ it("ZV-STAGEHELDTILE: A Mate's main's preview held behind main keeps its tile sa
   expect([
     mateMainSites([quiet], heads, mate, NONE_CALLED, stage)?.changed.map((part) => part.words),
     mateMainSites([quiet], heads, mate, NONE_CALLED),
-  ]).toEqual([["Behind main"], undefined]);
+  ]).toEqual([["Out of date"], undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | return open == null ? undefined : copyPlace(openCopyRuns(open, runs)); → return open?.slot === "preview" ? "preview" : open?.slot === "dev" ? "draft" : undefined;

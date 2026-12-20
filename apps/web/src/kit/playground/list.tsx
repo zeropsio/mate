@@ -6,7 +6,7 @@ import { Text } from "~/components/ui/text";
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 
 const STOPS = [
-  { title: "Your three changes", line: "Merged into main" },
+  { title: "Your three changes", line: "Merged" },
   { title: "Stage", line: "Builds and deploys first" },
   { title: "Production", line: "Once Stage is running" },
 ] as const;

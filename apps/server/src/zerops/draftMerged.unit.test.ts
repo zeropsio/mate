@@ -244,7 +244,7 @@ it("RH-HELDREASON: A merged Draft whose every repository's main's preview is hel
   const runs = [main("apistage", sha("c"), "running")];
   const partVerdict = mainPreviewVerdict(partly, new Map([["api", sha("c")]]), runs);
   assert.strictEqual(partVerdict.kind, "runs");
-  assert.include(settledNote(partly, partVerdict) ?? "", "main's preview of web is held");
+  assert.include(settledNote(partly, partVerdict) ?? "", "the merged app of web is held");
 });
 
 // witness: apps/server/src/zerops/draftMerged.logic.ts | if (runs === undefined) return { kind: "waiting", unnamed: [] }; → if (runs === undefined) return { kind: "none" };

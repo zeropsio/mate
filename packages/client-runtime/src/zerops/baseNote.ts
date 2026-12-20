@@ -73,7 +73,7 @@ export const BASE_NOTE_WORDS: Readonly<
   Record<BaseNote["kind"], { readonly before?: string; readonly after?: string }>
 > = {
   "built-on": { before: "Built on" },
-  "moved-on": { before: "Moved onto main after", after: "merged" },
+  "moved-on": { before: "Moved onto the merged code after", after: "merged" },
   "base-newer": { after: "has a newer accepted version" },
   without: { before: "Without", after: "(accepted, not merged)" },
   includes: { before: "Includes" },
@@ -93,7 +93,7 @@ export function baseNoteSummary(notes: ReadonlyArray<BaseNote>): string {
         case "built-on":
           return `Built on ${one}`;
         case "moved-on":
-          return `Moved onto main after ${one} merged`;
+          return `Moved onto the merged code after ${one} merged`;
         case "base-newer":
           return `${one} has a newer accepted version`;
         case "without":

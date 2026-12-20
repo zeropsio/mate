@@ -60,7 +60,7 @@ export function ProjectDraftSettings({ drafts }: { readonly drafts: Drafts }) {
           >
             <RadioRow title="Ask me" value="ask" />
             <RadioRow title="Build on the newest" value="newest" />
-            <RadioRow title="Start from main" value="main" />
+            <RadioRow title="Start from the merged code" value="main" />
           </RadioGroup>
           <SettingLine controls={controls} setting="new-work-start" />
         </section>

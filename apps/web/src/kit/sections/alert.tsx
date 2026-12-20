@@ -62,7 +62,7 @@ function AlertSpecimens() {
             <div className="w-full max-w-80">
               <Alert icon={<InfoIcon />} layout="centered" variant="info">
                 <AlertTitle>Nothing deployed yet</AlertTitle>
-                <AlertDescription>Push to main and the first build starts.</AlertDescription>
+                <AlertDescription>Merge a change and the first build starts.</AlertDescription>
                 <AlertAction>
                   <Button size="sm">Push now</Button>
                 </AlertAction>

@@ -85,7 +85,8 @@ export default {
     },
     {
       id: "p134-conflict-list",
-      label: "One Draft In review whose check failed on a clash with main, its list open",
+      label:
+        "One Draft In review whose check failed on a clash with the merged code, its list open",
     },
     {
       id: "p132-unread-changes-list",
@@ -131,6 +132,14 @@ export default {
     { id: "p124-no-mate", label: "No current Mate, on the project's page: nothing shifts" },
     { id: "p81-panel-menu", label: "The Mate's menu before the first subagent" },
     { id: "p83-panel-open", label: "The Mate's menu after a subagent has run, panel open" },
+    {
+      id: "app-on-main",
+      label: "The Mate's menu with its merged app open beside it, out of date with Update",
+    },
+    {
+      id: "app-on-main-390",
+      label: "At 390, the Mate's sheet with its merged app under its settings",
+    },
     { id: "p125-read-only-menu", label: "A Read-only colleague's Mate menu" },
     { id: "p126-basic-user-menu", label: "A Basic-user colleague's Mate menu" },
     { id: "p100-1280", label: "At 1280" },

@@ -686,9 +686,9 @@ const CHOICES: ReadonlyArray<DiffChoice> = [
   {
     repository: SHOP,
     scope: "branch",
-    label: "Not on main",
+    label: "Not merged",
     count: 2,
-    nothing: "Nothing in shopdev is outside main.",
+    nothing: "Everything in shopdev is merged.",
     baseRef: null,
   },
 ];
@@ -767,12 +767,12 @@ function HarnessCode({ scenario, top }: { readonly scenario: Scenario; readonly 
         stickyHeaders: true,
       }}
       sectionId="harness"
-      sectionTitle="Not on main"
+      sectionTitle="Not merged"
       state={
         scenario.changes === "reading" ? (
           <DiffPanelLoadingState label="The changes" />
         ) : scenario.changes === "nothing" ? (
-          <CodeChangesEmpty title="Nothing in shopdev is outside main." />
+          <CodeChangesEmpty title="Everything in shopdev is merged." />
         ) : null
       }
       toolbar={

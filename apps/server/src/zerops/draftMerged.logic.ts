@@ -134,9 +134,9 @@ export const mainPreviewVerdict = (
 const IF_PROMISED =
   "do now whatever you told the person you would do once it merged, and mention it only if there was something";
 
-/** The person knows these services as main's preview; Stage is the project's shared environment. */
+/** The person knows these services as the app on main; Stage is the project's shared environment. */
 const mainPreview = (hosts: string) =>
-  `main's preview (${hosts}; call it main's preview to the person, never Stage or a hostname)`;
+  `the merged app (${hosts}; call it the merged app to the person, never Stage or a hostname)`;
 
 const named = (draft: MergedDraft) => `#${String(draft.number)} "${draft.title}"`;
 
@@ -145,7 +145,7 @@ const hostsLine = (hosts: ReadonlyArray<string>) =>
 
 /** Why a held repository's main's preview does not run the merge: its stage updates only manually. */
 const heldLine = (repos: ReadonlyArray<string>) =>
-  `main's preview of ${hostsLine(repos)} is held at the previous version (it updates only manually, with Update), so it does not run it yet`;
+  `the merged app of ${hostsLine(repos)} is held at the previous version (it updates only manually, with Update), so it does not run it yet`;
 
 /** A note's added sentence for the repositories held off `main`, where some are. */
 const heldToo = (draft: MergedDraft) =>
@@ -166,7 +166,7 @@ export const settledNote = (
     case "failed":
       return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and tell the person in one short line what failed and what you will do.`;
     case "held":
-      return `${named(draft)} merged; ${heldLine(verdict.repos)}. Do now whatever you told the person you would do once it merged, and tell them in one short line that it merged and that main's preview shows it after an Update.`;
+      return `${named(draft)} merged; ${heldLine(verdict.repos)}. Do now whatever you told the person you would do once it merged, and tell them in one short line that it merged and that the merged app shows it after an Update.`;
     case "none":
       return `${named(draft)} merged; no service runs its repository's main. Do now whatever you told the person you would do once it merged, and tell them in one short line that it merged and anything you did.`;
     case "waiting":
@@ -176,4 +176,4 @@ export const settledNote = (
 
 /** The note the Draft's conversation is woken with once {@link MAIN_PREVIEW_BOUND_MS} passed unsettled. */
 export const boundNote = (draft: MergedDraft): string =>
-  `${named(draft)} merged; Mate did not see main's preview run it within 30 minutes. Check main's preview before you say it is done, and tell the person in one short line where it stands.`;
+  `${named(draft)} merged; Mate did not see the merged app run it within 30 minutes. Check the merged app before you say it is done, and tell the person in one short line where it stands.`;

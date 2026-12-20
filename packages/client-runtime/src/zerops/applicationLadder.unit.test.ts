@@ -43,7 +43,7 @@ it("ZV485: Accept and merge describes HQ T4 with the applicable Stage rollout", 
   const withoutStage = applicationLadder({
     environments: [{ tier: "production", sources: "release" }],
   });
-  const prefix = "Checks it, then adds it to main by itself";
+  const prefix = "Checks it, then merges it by itself";
   expect(changePressWords("accept-merge", withStage).sentence).toBe(
     `${prefix}; Stage then builds it by itself.`,
   );

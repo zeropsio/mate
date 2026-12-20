@@ -282,9 +282,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "zerops-follow-merge",
-    title: "After merge to main",
+    title: "After Merge",
     to: "/settings/zerops",
-    searchTerms: ["every push only manually update stage main's preview deploy merge"],
+    searchTerms: ["every push only manually update stage merged app deploy merge"],
   },
   {
     id: "zerops-tier-tags",

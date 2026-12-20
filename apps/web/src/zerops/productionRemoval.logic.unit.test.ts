@@ -14,8 +14,8 @@ describe("productionRemovalSaid", () => {
       productionRemovalSaid({ project: undefined, deleteProject: false }).name,
     ]).toEqual([
       "shop-live",
-      "Its Zerops project shop-live goes from Zerops with its services and data, and what it serves goes offline at once. This can't be undone. Stages, main and every change stay as they are.",
-      "Its Zerops project shop-live stays in Zerops as it is and keeps serving; Mate stops releasing to it. Stages, main and every change stay as they are.",
+      "Its Zerops project shop-live goes from Zerops with its services and data, and what it serves goes offline at once. This can't be undone. Stages, the merged code and every change stay as they are.",
+      "Its Zerops project shop-live stays in Zerops as it is and keeps serving; Mate stops releasing to it. Stages, the merged code and every change stay as they are.",
       "Production",
     ]);
   });

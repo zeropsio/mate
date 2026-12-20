@@ -42,6 +42,8 @@ import {
   type PlantRelease,
 } from "./release-review.fixtures";
 import { organizationEvidence } from "./add-mate.fixtures";
+import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
+import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import type { EvidenceFixture } from "./mount";
 
 /** The Mate's project on Platform, which the Services row opens from its end. */
@@ -324,7 +326,9 @@ const CONFLICT_ROW: MateBarRow = {
   failed: true,
 };
 const CONFLICT_BAR: MateBar = { ...QUIET_BAR, inReview: [CONFLICT_ROW] };
-const CONFLICT_WORDS = { [CONFLICT_ROW.key]: "Check failed: clashes with main in auth.tsx" };
+const CONFLICT_WORDS = {
+  [CONFLICT_ROW.key]: "Check failed: clashes with the merged code in auth.tsx",
+};
 
 /** A task on the Board's Backlog: taken into the Mate and up next, or nobody's yet. */
 const backlogRow = (id: string, title: string, upNext: boolean): MateBarRow => ({
@@ -1074,6 +1078,8 @@ const WIDE_FIXTURES = {
       <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} platform={PLATFORM} />
     ),
   }),
+  "app-on-main": appOnMain(WIDE),
+  "app-on-main-390": appOnMain(onPhone(390)),
   "p104-360-failed": signedIn(
     stage(PHONE, FAILED_BAR, {
       open: "release",
@@ -1203,6 +1209,28 @@ const WIDE_FIXTURES = {
   "task-detail-390": stage(onPhone(390), DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
   "p136-board-here": stage(WIDE, BAR, { here: "board" }),
 };
+
+/**
+ * Lark's menu with its app on main open: the shop of the app on main's own page (`mate-links`),
+ * held behind main, so its pop says Behind main with Update.
+ */
+function appOnMain(column: number): EvidenceFixture<AppBarStageProps> {
+  return {
+    kind: "evidence",
+    props: stage(column, BAR, {
+      open: "appOnMain",
+      appOnMain: (
+        <MateMainPreview
+          form="menu"
+          groupId={MATE_LINKS.groupId}
+          mateProjectId={MATE_LINKS.mateProjectId}
+        />
+      ),
+      panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
+    }),
+    evidence: mateLinksFixtures.behind.evidence,
+  };
+}
 
 /** A state as a 390-wide phone draws it: the same bar and card in a phone's column. */
 const at390 = (

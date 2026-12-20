@@ -69,7 +69,7 @@ it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader 
       presses: ["Release v0.4.2…"],
     },
     refused: {
-      head: "3 changes in main wait for a release",
+      head: "3 changes merged, waiting for a release",
       detail: "Only a releaser may release.",
       presses: [],
     },
@@ -110,7 +110,7 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
     },
     noProduction: {
       head: "Nothing to release yet",
-      detail: "Merge a change into main first · putting it live creates Production",
+      detail: "Merge a change first · putting it live creates Production",
       presses: [],
     },
   });
@@ -125,7 +125,7 @@ it("WSA-FIRSTRELEASE: Before Production, the gate offers Put live, the first rel
   }).toEqual({
     yours: {
       head: "Ready to put live",
-      detail: "2 changes in main · putting it live creates Production",
+      detail: "2 changes merged · putting it live creates Production",
       presses: ["Put live…"],
     },
     uncounted: {
@@ -135,7 +135,7 @@ it("WSA-FIRSTRELEASE: Before Production, the gate offers Put live, the first rel
     },
     team: {
       head: "Ready to put live",
-      detail: "2 changes in main · putting it live creates Production",
+      detail: "2 changes merged · putting it live creates Production",
       presses: [],
     },
   });
@@ -245,7 +245,7 @@ it("WSA202: Where HQ records nothing some Production part runs, the gate says a 
     hidden: gate({ hidden: true, offered: false, refused: true }),
   }).toEqual({
     unknown: {
-      head: "You can release v0.4.2 · it takes all of main",
+      head: "You can release v0.4.2 · it takes everything merged",
       detail: "Mate can't tell which of these 3 changes Production already has · it runs v0.4.1",
       presses: ["Release v0.4.2…"],
     },
@@ -352,7 +352,7 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
     firstTeam: ["You can't put it live", "it creates Production"],
     firstTheirs: ["You can't put it live", "Ana can"],
     firstNobody: ["Nobody can put it live now", "an Owner or Admin sets who releases"],
-    firstEmptyOthers: ["Merge a change into main first", "putting it live creates Production"],
-    firstEmpty: ["Merge a change into main first", "putting it live creates Production"],
+    firstEmptyOthers: ["Merge a change first", "putting it live creates Production"],
+    firstEmpty: ["Merge a change first", "putting it live creates Production"],
   });
 });

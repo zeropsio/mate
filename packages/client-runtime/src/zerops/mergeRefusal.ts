@@ -9,12 +9,12 @@ type TitleOf = (number: number) => string | undefined;
 const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => string>> = {
   change_not_open: () => "The change is no longer open.",
   // Recorded on an attempt, it is a race: other work reached `main` between its claim and its merge.
-  main_moved: () => "Other work reached main while it was merging.",
+  main_moved: () => "Other work merged while it was merging.",
   build_not_passed: () => "Its Preview build has not passed.",
-  conflict: () => "It conflicts with main.",
-  empty: () => "It adds nothing to main.",
-  already_merged: () => "Main already has it.",
-  unrelated: () => "It shares no history with main.",
+  conflict: () => "It conflicts with the merged code.",
+  empty: () => "It adds nothing to the merged code.",
+  already_merged: () => "It is merged already.",
+  unrelated: () => "It shares no history with the merged code.",
   no_change: () => "It has nothing to merge.",
   head_moved: () => "Its branch moved on GitHub before the merge.",
   github_disconnected: () => "GitHub is disconnected.",

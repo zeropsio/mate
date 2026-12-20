@@ -14,7 +14,7 @@ export function noticeQuoteOf(
   about: typeof MateMessageAbout.Type,
   build: HqChange["previewBuild"] | undefined,
 ): string {
-  if ("conflict" in about) return "conflicts with main.";
+  if ("conflict" in about) return "conflicts with the merged code.";
   if ("refused" in about) return "wasn’t merged: HQ asked for a fix.";
   const github = about.failed.includes("github");
   if (!about.failed.includes("preview-build")) return "failed its GitHub checks.";

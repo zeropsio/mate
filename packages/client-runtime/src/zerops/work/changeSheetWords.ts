@@ -698,8 +698,8 @@ export function changeSheetVerdict(
           ? ""
           : oneOrMany(
               conflictCount,
-              "1 file conflicts with main.",
-              `${conflictCount} files conflict with main.`,
+              "1 file conflicts with the merged code.",
+              `${conflictCount} files conflict with the merged code.`,
             );
       const refused =
         changeSide?.kind === "not-merged"
@@ -713,7 +713,7 @@ export function changeSheetVerdict(
     }
     case "C10":
       return sheet({
-        body: `${failureLine}It did not pass on the current main and cannot merge until a version passes.`,
+        body: `${failureLine}It did not pass on today’s merged code and cannot merge until a version passes.`,
         tone: "failed",
       });
     case "C10-unavailable":

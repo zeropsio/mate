@@ -289,7 +289,7 @@ it("RV-KEPTFAIL: A Draft whose check failed on a clash with main, under the Acce
     viewerId: "dana",
   });
   expect(verdict.body).toBe(
-    "It clashes with main in server.js. The Accept holds for its fix: no new Accept needed. Wren was told.",
+    "It clashes with the merged code in server.js. The Accept holds for its fix: no new Accept needed. Wren was told.",
   );
 });
 
@@ -616,9 +616,9 @@ it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage 
       ...reviewContext,
       delivery: { ladder: { mainStages } },
     }).writes.find(({ press }) => press === "merge")?.sentence;
-  const sentence = "Adds this change to main; Stage then builds it by itself.";
+  const sentence = "Adds this change to the merged code; Stage then builds it by itself.";
   expect(merge([{ id: "stage" }])).toBe(sentence);
-  expect(merge([])).toBe("Adds this change to main.");
+  expect(merge([])).toBe("Adds this change to the merged code.");
   const markup = renderChangeState("B-mergeable");
   const descriptionId = markup.match(
     /<button\b[^>]*aria-describedby="([^"]+)"[^>]*>Merge<\/button>/u,

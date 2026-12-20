@@ -124,7 +124,7 @@ export function diffChoices(reads: ReadonlyArray<DiffRepositoryRead>): ReadonlyA
       {
         repository,
         scope: "branch",
-        label: onMain ? "Not pushed" : "Not on main",
+        label: onMain ? "Not pushed" : "Not merged",
         count:
           read === null || neverPushed
             ? null
@@ -135,7 +135,7 @@ export function diffChoices(reads: ReadonlyArray<DiffRepositoryRead>): ReadonlyA
           ? `${repository.label} has never been pushed: there is nothing to compare it with.`
           : onMain
             ? `Everything in ${repository.label} is pushed.`
-            : `Nothing in ${repository.label} is outside main.`,
+            : `Everything in ${repository.label} is merged.`,
         baseRef: onMain && !neverPushed ? "@{upstream}" : null,
       },
     ];
