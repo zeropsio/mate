@@ -120,10 +120,12 @@ export function CrewLine({
     end?.kind === "meter" ? (
       <PiecesMeter meter={end.meter} words={meterWords(end.meter.done, end.meter.total)} />
     ) : null;
+  const reviews = crew.seats.some((seat) => seat.kind === "reader");
   return (
     <div className="flex min-h-6 min-w-0 items-center gap-2" data-crew-line="">
-      <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-        <Text truncate variant="label">
+      {/* One line at any width: the crew's name gives way before a seat wraps. */}
+      <span className="flex min-w-0 items-center gap-x-4">
+        <Text className="min-w-0" truncate variant="label">
           {crew.name}
         </Text>
         {crew.seats.map((seat) => (
@@ -136,8 +138,13 @@ export function CrewLine({
         ))}
         {crew.you === null ? null : (
           <Tooltip>
-            <TooltipTrigger render={<span className="flex shrink-0 items-center gap-2" />}>
-              <Text variant="note">{CREW_WORDS.seats.reader}</Text>
+            {/* Beside the crew's own reviewer, the reader's face joins its Reviews, said once. */}
+            <TooltipTrigger
+              render={
+                <span className={cn("flex shrink-0 items-center gap-2", reviews && "-ms-2")} />
+              }
+            >
+              {reviews ? null : <Text variant="note">{CREW_WORDS.seats.reader}</Text>}
               <ReaderSeat you={crew.you} />
             </TooltipTrigger>
             <TooltipPopup className="max-w-xs">{CREW_WORDS.youTip}</TooltipPopup>
