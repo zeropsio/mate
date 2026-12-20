@@ -158,16 +158,19 @@ export const crewPlanLabel = (plan: string = NEUTRAL_PLAN): string => {
 };
 
 /**
- * The plan's stop a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of
- * where its use stops, or of the whole) and not yet reached it: "Claude plan is nearly at its
- * stop: 66 %, stops at 80 %"; `null` while it is far, or reached (the run's pause says that).
+ * The limit a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of where
+ * its use stops) and not yet reached it: its stop, "Claude plan is nearly at its stop: 66 %, stops
+ * at 80 %"; with its stop off (Keep going past it), the plan's own end, "Claude plan nearly used
+ * up: 85 %". `null` while it is far, or reached (the run's pause says that).
  */
 export function crewLimitNearWords(parts: ReadonlyArray<CrewRunLimitPart>): string | null {
   const near = parts.find(
     (part) => !part.reached && part.used >= CREW_LIMIT_NEAR * (part.stop ?? 1),
   );
   if (near === undefined) return null;
-  return `${near.label} is nearly at its stop: ${near.figure}${near.stops === null ? "" : `, ${near.stops}`}`;
+  return near.stops === null
+    ? `${near.label} nearly used up: ${near.figure}`
+    : `${near.label} is nearly at its stop: ${near.figure}, ${near.stops}`;
 }
 
 /** The share of a limit used from which the run's card says it nears it. */
@@ -346,9 +349,9 @@ export const CREW_RUN_WORDS = {
 const NEUTRAL_PLAN = "your AI subscription";
 
 /**
- * The plan whose limit the usage stop watches, by the crewmates' drivers: the one plan they all
- * run on — Claude's, ChatGPT's for Codex, Cursor's — else, across agents or for an agent that names
- * no plan, "your AI subscription". `undefined`: a crewmate whose agent is not read yet.
+ * The plan whose limit the usage stop watches, by the drivers of the crewmates' logins it reads: the
+ * one plan they all run on — Claude's, ChatGPT's for Codex — else, across agents or for an agent
+ * that names no plan, "your AI subscription". `undefined`: a crewmate whose agent is not read yet.
  */
 export function crewPlanWords(drivers: ReadonlyArray<string | undefined>): string {
   const [first, ...rest] = drivers;
@@ -359,7 +362,6 @@ export function crewPlanWords(drivers: ReadonlyArray<string | undefined>): strin
 const PLAN_OF_DRIVER: Readonly<Record<string, string>> = {
   claudeAgent: "your Claude plan",
   codex: "your ChatGPT plan",
-  cursor: "your Cursor plan",
 };
 
 /** "When a piece is done": each choice, and the line under it. */

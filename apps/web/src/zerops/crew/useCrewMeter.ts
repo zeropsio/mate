@@ -16,20 +16,28 @@ import {
 import { useServerConfigs } from "~/state/entities";
 
 /**
- * The plan the usage stop watches (`crewPlanWords`), by each crewmate's login: its agent as the
- * catalog lists it, else as the login names it.
+ * The plan the usage stop watches (`crewPlanWords`), by the crewmates' logins whose agent reports
+ * its plan's usage: the run's figure is the fullest of those alone (the engine's `usagePercentOf`),
+ * so a crewmate on an agent that reports none does not unname it. Each login's agent is as the
+ * catalog lists it, else as the login names it; with no login reporting yet, all of them.
  */
 function crewPlanOf(
   logins: ReadonlyArray<Pick<CrewLogin, "id" | "agent">>,
-  providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver">> | undefined,
+  providers:
+    | ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver" | "usageLimits">>
+    | undefined,
 ): string {
-  return crewPlanWords(
-    logins.map(
-      (login) =>
-        providers?.find((provider) => provider.instanceId === login.id)?.driver ??
+  const read = logins.map((login) => {
+    const provider = providers?.find((each) => each.instanceId === login.id);
+    return {
+      driver:
+        provider?.driver ??
         (login.agent === undefined ? undefined : driverKindForAgent(login.agent)),
-    ),
-  );
+      reports: (provider?.usageLimits?.windows.length ?? 0) > 0,
+    };
+  });
+  const reporting = read.filter((login) => login.reports);
+  return crewPlanWords((reporting.length > 0 ? reporting : read).map((login) => login.driver));
 }
 
 export interface CrewMeterRead {
