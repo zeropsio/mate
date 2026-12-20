@@ -3061,3 +3061,35 @@ it("WSA-SEATAHEAD: The stop's press stands dimmed in its seat before any Draft (
     [{ label: CHANGE_CARD_WORDS.merge, pending: false }, ["ask-to-change"]],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (seat?.pending === true && at < 3) return (at + 1) as PathStop; →   if (seat?.pending === true && at < 3) return at;
+it("WSA-MOVING: A pressed Accept draws the card's path on to In review and a pressed Merge on to Merged while each runs in its seat, and a release on its way draws it on to Live; a card nothing moves draws none; breaks: the press only dims and nothing says where it goes for the seconds until HQ's record moves", () => {
+  const facts = { number: 11, app: "web", production: true };
+  const checked: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("checked", "accepted by Dana", { waits: true }),
+    at: "checked",
+    accepted: { by: dana, at: "2026-12-06T16:31:00Z" },
+    checkParts: 1,
+    merger: { kind: "person", person: dana },
+    mayMerge: true,
+  };
+  const merged = (state: "ready" | "running"): WorkProcess => ({
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("merged", "in main"),
+    at: "merged",
+    release: { tag: "v0.2.1", state },
+  });
+  const toward = (process: WorkProcess) => changeCard(process, reader(dana), facts).toward;
+  expect([
+    toward(acceptPressed(draft, "accept")),
+    toward(mergePressed(checked, "merge")),
+    toward(merged("running")),
+    toward(draft),
+    toward(merged("ready")),
+  ]).toEqual([1, 2, 3, undefined, undefined]);
+});

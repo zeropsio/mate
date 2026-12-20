@@ -163,6 +163,11 @@ export interface ChangeCardModel {
    * a Draft opens or a check passes.
    */
   readonly seat?: { readonly label: string; readonly pending: boolean } | undefined;
+  /**
+   * A move under way, by a press (Accept or Merge running in its seat) or by its release on its
+   * way to Production: its path draws to the stop it goes to, as a hovered press draws it.
+   */
+  readonly toward?: PathStop | undefined;
   /** The folded row's one press, where the step is the reader's: the card's first, filled. */
   readonly rowPress?: ChangeCardPress | undefined;
   /** Its check, while it runs in the card. */
@@ -1138,12 +1143,14 @@ export function changeCard(
   const rowPress = shown.presses.find((press) => press.look === "primary");
   const asks = reviewAsk(process, reader, shown.presses, facts.number);
   const seat = stopSeat(process, at, shown.presses);
+  const toward = towardOf(process, at, seat);
   // Merge running in its seat says it alone: no line beside it, nothing on its folded row.
   const { line: _line, word: _word, ...quiet } = shown;
   return {
     ...(seat?.pending === true ? quiet : shown),
     ...(asks === undefined ? {} : { presses: [...shown.presses, asks] }),
     ...(seat === undefined ? {} : { seat }),
+    ...(toward === undefined ? {} : { toward }),
     ...(rowPress === undefined ? {} : { rowPress }),
     ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }),
     ...(facts.links === undefined &&
@@ -1267,6 +1274,25 @@ function stopSeat(
   if (presses.some(({ look }) => look !== "quiet")) return undefined;
   if (at > 1) return undefined;
   return { label: at === 0 ? CHANGE_CARD_WORDS.accept : CHANGE_CARD_WORDS.merge, pending: false };
+}
+
+/**
+ * Where a move under way takes the card (`ChangeCardModel.toward`): the next stop from a press
+ * running in its seat; Live from a release on its way. None while nothing moves it.
+ */
+function towardOf(
+  process: WorkProcess,
+  at: PathStop,
+  seat: ChangeCardModel["seat"],
+): PathStop | undefined {
+  if (seat?.pending === true && at < 3) return (at + 1) as PathStop;
+  if (
+    process.at === "merged" &&
+    process.release?.state === "running" &&
+    process.outsideProduction !== true
+  )
+    return 3;
+  return undefined;
 }
 
 /**

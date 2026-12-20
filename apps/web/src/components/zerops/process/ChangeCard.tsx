@@ -988,7 +988,8 @@ function OpenCard({
             pulse={(leads ? crew.pulse : model.pulse) || pressing}
             tips={model.tips}
             tone={crew?.failed === true ? "failed" : model.tone}
-            toward={shown?.toward}
+            // A move under way draws where it goes; else the press hovered.
+            toward={leads ? shown?.toward : (model.toward ?? shown?.toward)}
             waits={leads ? crew.waits : waits && mayWait(model)}
           />
           {/* Who does it, where solo work shows its Mate: the crew's one line, its pieces under it. */}
@@ -1791,7 +1792,7 @@ export function ChangeCardExpanded({
         size="sheet"
         tips={model.tips}
         tone={model.tone}
-        toward={pressing ? undefined : hovered?.toward}
+        toward={model.toward ?? (pressing ? undefined : hovered?.toward)}
         // The sheet says that the step is the reader's once: their face with its dot, beside the
         // press their step offers (`ProcessLine`), never again on its path or at the path's end.
         waits={false}

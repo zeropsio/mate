@@ -490,6 +490,13 @@ export default defineFlow(states, {
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
     }),
+    // Accept pressed, HQ's record not moved yet: it turns in its seat, the path drawn on.
+    "accept-pressed": signedIn({
+      process: { ...ready, accepting: true },
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
+    }),
     "try-draft-twelve": signedIn({ process: ready, facts: facts({ links: TWELVE_PARTS }) }),
     // Its Mate's runs not read yet: its tiles' row keeps its room, so they open in place.
     "try-draft-reading": signedIn({ process: ready, facts: facts({ links: undefined }) }),
