@@ -701,7 +701,8 @@ function TaskSheetFacts({
       face={face === undefined ? undefined : { ...face, state }}
       facts={sheetFacts(
         { kind: "task", row },
-        { mate: face?.name ?? null, crew: crew?.name ?? null },
+        // HQ says a crew works it where this reader reads none of its Mate's crews: named still.
+        { mate: face?.name ?? null, crew: crew?.name ?? (row.crew === null ? null : "A crew") },
       )}
       onOpen={board.onOpen}
     />

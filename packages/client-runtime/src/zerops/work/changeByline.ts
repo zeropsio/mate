@@ -79,3 +79,15 @@ export function changeByline(
   const words = [by.name, ...others.map(({ act, name }) => `${act} by ${name}`)].join(" · ");
   return { by, others, words };
 }
+
+/**
+ * Who does or did a piece of work, as every Board row says it after its title: the Mate that builds
+ * it, then each person who accepted or merged it (`changeByline`'s steps). The person who asked for
+ * it stands in its sheet, never here, so a row never names a person where a Mate did the work.
+ */
+export function workByline(
+  change: Omit<Parameters<typeof changeByline>[0], "authorUserId">,
+  reader: Parameters<typeof changeByline>[1],
+): ChangeByline {
+  return changeByline({ ...change, authorUserId: undefined }, reader);
+}

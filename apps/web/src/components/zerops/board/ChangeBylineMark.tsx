@@ -1,5 +1,5 @@
 import type { ChangeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { Fragment } from "react";
 
 import { cn } from "~/lib/utils";
@@ -9,12 +9,14 @@ import { BoardPersonMark } from "./TaskLine";
 
 /**
  * Who a change is by (`changeByline`): its author's avatar and name, or its Mate's face and name
- * where no person asked for it, then each other person who accepted or merged it. A Board row puts
- * it after its title and keeps the faces alone on a phone, the line their accessible name.
+ * where no person asked for it, then each other person who accepted or merged it. A Board row
+ * draws who does or did the work (`workByline`), its Mate's face in its mood, after its title, and
+ * keeps the faces alone on a phone, the line their accessible name.
  */
 export function ChangeBylineMark({
   byline,
   face,
+  state = "idle",
   className,
 }: {
   readonly byline: ChangeByline;
@@ -22,6 +24,8 @@ export function ChangeBylineMark({
   readonly face:
     | { readonly tint?: MateTintId | undefined; readonly shape?: MateShapeId | undefined }
     | undefined;
+  /** Its Mate's mood, as the menu draws its face: at work, waiting on someone, at rest. */
+  readonly state?: MateMarkState;
   readonly className?: string | undefined;
 }) {
   const { by, others } = byline;
@@ -37,7 +41,7 @@ export function ChangeBylineMark({
       {by.kind === "person" ? (
         <BoardPersonMark named={by.name} userId={by.userId} />
       ) : (
-        <MateFace shape={face?.shape} size={16} state="idle" tint={face?.tint ?? "slate"} />
+        <MateFace shape={face?.shape} size={16} state={state} tint={face?.tint ?? "slate"} />
       )}
       <Text aria-hidden="true" className={name} render={<span />} variant="meta">
         {by.name}

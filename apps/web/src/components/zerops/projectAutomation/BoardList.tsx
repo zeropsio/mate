@@ -64,8 +64,7 @@ import {
   useHolderMood,
   useTaskLife,
 } from "../board/TaskLine";
-import { holderWords, type NamedHolder } from "../board/taskLife.logic";
-import { MateFace } from "../primitives";
+import type { ChangeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -135,6 +134,31 @@ export function faceOfRow(
 /** The name a task's Mate goes by: its face's, else what HQ named it. */
 export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | undefined) {
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
+}
+
+/**
+ * Who does or did a task's work, as every Board row says it after its title (`workByline`): the
+ * Mate that has or had it; `null` while no Mate has had it.
+ */
+function taskByline(
+  row: Parameters<typeof holderName>[0],
+  face: BoardFace | undefined,
+  lead: RowLead,
+): ChangeByline | null {
+  // A queued task's Mate is the one that dropped it, never one that does it.
+  if (
+    row.holder === null ||
+    (lead.kind === "glyph" && (lead.glyph === "queued" || lead.glyph === "held"))
+  )
+    return null;
+  const name =
+    holderName(row, face) ??
+    (row.holder.kind === "person"
+      ? row.holder.name === "you"
+        ? "Your Mate"
+        : `${row.holder.called ?? "Someone"}’s Mate`
+      : "Its Mate");
+  return { by: { kind: "mate", name }, others: [], words: name };
 }
 
 /**
@@ -548,11 +572,10 @@ function WorkMark({
 }
 
 /**
- * A row's end: its crew's count, the colleague it waits on as a mark, the face of the Mate that
- * works on it (`holder`), and its card's words in the pill's muted ink (a failure's in its own),
- * its recorded details on hover. Nothing here presses.
+ * A row's end: its crew's count, the colleague it waits on as a mark, and its card's words in the
+ * pill's muted ink (a failure's in its own), its recorded details on hover. Nothing here presses.
  */
-function RowWords({ look, holder }: { readonly look: RowLook; readonly holder: ReactNode }) {
+function RowWords({ look }: { readonly look: RowLook }) {
   const { word, waits, reason } = look;
   const failed = word?.tone === "failed";
   return (
@@ -568,7 +591,6 @@ function RowWords({ look, holder }: { readonly look: RowLook; readonly holder: R
             />
           </span>
         )}
-        {holder}
         {word === null ? null : (
           <Text
             render={<span role={failed ? "alert" : undefined} />}
@@ -580,34 +602,6 @@ function RowWords({ look, holder }: { readonly look: RowLook; readonly holder: R
         )}
       </TooltipTrigger>
       <TooltipPopup>{look.said}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/**
- * Who works on a row's piece of work, which the Board says on every row it holds since its rows
- * span the application's Mates (the pill's list is one Mate's and leaves it out): the face of the
- * Mate that has it in its menu's mood, as the row led with it before, named on hover.
- */
-function HolderFace({
-  face,
-  state,
-  words,
-}: {
-  readonly face: BoardFace | undefined;
-  readonly state: MateMarkState;
-  readonly words: string | null;
-}) {
-  const drawn = (
-    <MateFace shape={face?.shape} size={16} state={state} tint={face?.tint ?? "slate"} />
-  );
-  if (words === null) return drawn;
-  return (
-    <Tooltip>
-      <TooltipTrigger aria-label={words} render={<span className="flex shrink-0" role="img" />}>
-        {drawn}
-      </TooltipTrigger>
-      <TooltipPopup>{words}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -675,11 +669,10 @@ function TaskItem({
   const { verbs } = board;
   const face = faceOfRow(row, board);
   const stage = taskStageWords(row, stages);
-  const {
-    life,
-    state,
-    holderWords: holding,
-  } = useTaskLife(row, face, null, stage, board.crewOnOf?.(row));
+  const { life, state: mood } = useTaskLife(row, face, null, stage, board.crewOnOf?.(row));
+  // Its Mate's mood while it holds the work; work it did is drawn at rest.
+  const lead = rowLead(row);
+  const state = lead.kind === "mate" ? mood : "idle";
   const press = verbs?.pressOf(row.id) ?? RESTS;
   const { primary } = taskVerbs({
     row,
@@ -711,8 +704,14 @@ function TaskItem({
     age: row.age,
     heading,
   });
+  const byline = taskByline(row, face, lead);
   return (
     <BoardItemRow
+      after={
+        byline === null ? null : (
+          <ChangeBylineMark byline={byline} className="shrink-0" face={face} state={state} />
+        )
+      }
       end={end}
       mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
       onOpen={
@@ -728,16 +727,7 @@ function TaskItem({
       state={`${row.lane}:${row.status}`}
       task={row.id}
       title={row.title}
-      words={
-        <RowWords
-          holder={
-            rowLead(row).kind === "mate" ? (
-              <HolderFace face={face} state={state} words={holding} />
-            ) : null
-          }
-          look={look}
-        />
-      }
+      words={<RowWords look={look} />}
     />
   );
 }
@@ -775,11 +765,6 @@ function ChangeItem({
   const mood = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face).state;
   // A move that is the reader's puts its Mate's face in the needs mood, whatever its menu says.
   const state = lead.kind === "mate" && lead.state === "needs" ? "needs" : mood;
-  // Whose it is, in the words a task's face says it in.
-  const named: NamedHolder | null =
-    mate === undefined || mate.automated === true || mate.name === change.who
-      ? { kind: "pool", name: mate?.name ?? change.who }
-      : { kind: "person", name: change.who === "You" ? "you" : change.who, mate: mate.name };
   // The change a task became opens as that task's sheet, where the Board picks its tasks
   // (`taskSheetChange` decides which sheet that is); a change no task made, as its own.
   const open = (from: HTMLElement) => {
@@ -790,7 +775,9 @@ function ChangeItem({
   const ask = changeRowAsk(item);
   return (
     <BoardItemRow
-      after={<ChangeBylineMark byline={change.byline} className="shrink-0" face={face} />}
+      after={
+        <ChangeBylineMark byline={change.byline} className="shrink-0" face={face} state={state} />
+      }
       end={
         ask === null || mate === undefined ? null : (
           <AskChangeMate appId={changes.appId} ask={ask} item={item} mateName={mate.name} />
@@ -805,16 +792,7 @@ function ChangeItem({
       state={`change:${String(pull.number)}`}
       task={task?.id}
       title={change.title}
-      words={
-        <RowWords
-          holder={
-            lead.kind === "mate" ? (
-              <HolderFace face={face} state={state} words={holderWords(named, null)} />
-            ) : null
-          }
-          look={look}
-        />
-      }
+      words={<RowWords look={look} />}
     />
   );
 }
