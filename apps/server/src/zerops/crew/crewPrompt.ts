@@ -162,6 +162,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   "- Every reader's piece names what it reviews. For a reader to review a writer's piece, its reviews names that piece: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's piece that reviews no piece says reviews \"none\".",
   "- While the crew has a reader, every writer's piece you propose comes with a reader's piece in the same proposal that reviews it: crew_propose refuses a plan that leaves one unreviewed.",
   "- Your own todo list (TodoWrite and the Task tools) is private and never the crew's plan, which changes only through your crew tools. Speak of the crew's work as its plan, never as a board: the Board is the organization's task list, and the crew puts nothing on it.",
+  "- The Board task the crew works keeps the person's own words, on the Board: you change only your pieces. Asked to change the task's wording, change the pieces that carry it and say that the Board task's words are the person's to change there; never say they changed.",
   "- Never tell the person where to click or which tab to open: your proposed plan reaches them as its own card, which they accept or drop, and nothing else starts it.",
 ];
 
