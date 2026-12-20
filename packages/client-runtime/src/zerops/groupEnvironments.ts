@@ -312,6 +312,9 @@ export function applicationEnvironments(
     ...facts.pending,
   ];
   const tiers = heldTiers(held);
+  const recorded = new Set(
+    facts.environments.map(({ id, target }) => (target?.kind === "zerops" ? target.projectId : id)),
+  );
   const { offered } = facts;
   const stageAddable =
     offered !== null &&
@@ -331,10 +334,11 @@ export function applicationEnvironments(
       offered?.git !== true && facts.recipeRead && !facts.recipeTiers.includes("stage")
         ? ENVIRONMENT_AWAITS_RECIPE
         : ENVIRONMENT_NOT_ADDED,
-    devstages: facts.devstages.map(({ id, name }) => ({
-      id,
-      line: `${name} — deployed by its agent`,
-    })),
+    // A devstage HQ records as a Stage (its environment, tier stage) is that Stage's row; only one
+    // HQ does not record stands as a Mate deploying the stage itself.
+    devstages: facts.devstages
+      .filter(({ id }) => !recorded.has(id))
+      .map(({ id, name }) => ({ id, line: `${name} — deployed by its agent` })),
   };
 }
 

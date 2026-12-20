@@ -1,6 +1,10 @@
 import { expect, it } from "vite-plus/test";
 import { environmentOffersOf } from "./addEnvironment.ts";
-import { halfMadeGroupEnvironments, productionOffer } from "./groupEnvironments.ts";
+import {
+  environmentSlots,
+  halfMadeGroupEnvironments,
+  productionOffer,
+} from "./groupEnvironments.ts";
 
 // witness: packages/client-runtime/src/zerops/groupEnvironments.ts | if (input.operating?.(membership.groupId) === true) continue; → if (input.operating?.(membership.groupId) === false) continue;
 it("ZV164: A stage of an application whose environment operation is open is not half made, and the same stage is once none is open; breaks: Finish setting up is offered beside a stage being added, and a second start is refused as operation_in_flight", () => {
@@ -92,4 +96,36 @@ it("ZV-NOTHING-MERGED: Production's slot says nothing is put live yet exactly wh
     }),
   ).toBe("nothing-yet");
   expect(offer(offeredBoth)).toBe("offered");
+});
+
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |       .filter(({ id }) => !recorded.has(id)) →       .filter(() => true)
+it("ZV-DEVSTAGE-ONCE: a Mate born as a Stage, which HQ records as a Stage environment, stands once as that Stage, and a devstage HQ does not record still stands as deployed by its agent; breaks: the Stage shows twice, once more as deployed by its agent", () => {
+  const facts = {
+    environments: [
+      {
+        id: "env-stage-2",
+        tier: "stage" as const,
+        target: { kind: "zerops" as const, projectId: "mate-project" },
+      },
+    ],
+    devstages: [
+      { id: "mate-project", name: "Wren" },
+      { id: "old-devstage", name: "Ivy" },
+    ],
+    pending: [],
+    recipeTiers: [],
+    recipeRead: true,
+    offered: null,
+    halfMade: [],
+    productionRuns: "unknown" as const,
+    waiting: { count: 0, atLeast: false },
+    mainHasCode: undefined,
+    releaseAvailable: false,
+    releasing: undefined,
+  };
+  const rows = environmentSlots(facts as unknown as Parameters<typeof environmentSlots>[0]);
+  expect(rows.filter((row) => row.kind === "devstage")).toEqual([
+    { kind: "devstage", id: "old-devstage", line: "Ivy — deployed by its agent" },
+  ]);
+  expect(rows.filter((row) => row.kind === "environment" && row.tier === "stage")).toHaveLength(1);
 });
