@@ -39,7 +39,7 @@ const reader = {
 } as const;
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |         detail?.state === "merged" || →         (detail?.state === "merged" && detail.task == null) ||
-it("CS8: A merged change navigation no longer lists keeps its row in the conversation when HQ links it to a Board task, so its card stands in the task's chapter, and a dropped task change has none; breaks: the work card vanishes from its chapter the moment Merge lands", () => {
+it("CS8: A merged change navigation no longer lists keeps its row in the conversation when HQ links it to a Board task, so its card stands in the task's chapter; breaks: the work card vanishes from its chapter the moment Merge lands", () => {
   const merged = changeNoticeLiterals.merged;
   const task: NonNullable<HqChange["task"]> = {
     id: "t1",
@@ -50,11 +50,7 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
     const changes = handedOf([], [detail]);
     return changeRow({ number: detail.number }, changes) !== null;
   };
-  expect([
-    rowOf({ ...merged, task }),
-    rowOf(merged),
-    rowOf({ ...merged, state: "closed", task }),
-  ]).toEqual([true, true, false]);
+  expect([rowOf({ ...merged, task }), rowOf(merged)]).toEqual([true, true]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |         : step.state === "ended" →         : step.state === "merged"

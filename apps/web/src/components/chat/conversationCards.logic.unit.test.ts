@@ -164,7 +164,7 @@ const closed = (number: number, extra: Pick<HqChange, "task"> | object = {}): Hq
 });
 
 // witness: apps/web/src/components/chat/conversationCards.logic.ts |   return drawn === undefined ? [] : drawn(outcome).cards.map(changeAnchor); →   return (outcome.cards ?? []).map(({ number }) => changeAnchor({ appId: "app", number }));
-it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it draws that card, so a press on the change's number lands on a drawn card: a setup change's card is drawn and claimed as a Draft's, while a dropped Board task's change, a change of another application, one HQ lists nowhere and one whose Work verdict is not read are claimed by no row; breaks: the press scrolls to a row that draws nothing and the person is left with a dead press", () => {
+it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it draws that card, so a press on the change's number lands on a drawn card: a setup change's card is drawn and claimed as a Draft's, and a dropped Board task's change as its ended row, while a change of another application, one HQ lists nowhere and one whose Work verdict is not read are claimed by no row; breaks: the press scrolls to a row that draws nothing and the person is left with a dead press", () => {
   const holder = openDraft(8);
   const setup = openDraft(9, { repos: [{ repo: RECIPE_REPO, hasHead: true }] });
   const unread = openDraft(3);
@@ -216,8 +216,13 @@ it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it dra
             : [changeAnchor(drawnRow.change.link)],
         );
   });
-  expect(claimed).toEqual(drawn);
-  expect(claimed).toEqual([changeAnchor(eight), changeAnchor({ appId: "app", number: 9 })]);
+  // Where, not in which order: a report groups its rows, those waiting on the person first.
+  expect(claimed.toSorted()).toEqual(drawn.toSorted());
+  expect(claimed).toEqual([
+    changeAnchor(eight),
+    changeAnchor({ appId: "app", number: 6 }),
+    changeAnchor({ appId: "app", number: 9 }),
+  ]);
 });
 
 /** The Mate offered a release mid-run, then went on working: an offer, nothing waits on it. */

@@ -74,27 +74,29 @@ it("PJ-VERDICTUNREAD: A Mate's reading of its changes says which of them HQ's de
   ]).toEqual([[8, 9], [9], []]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/workReading.ts |           (detail?.state === "closed" && (detail.task == null || detail.landedWith !== undefined)) →           (detail?.state === "closed" && detail.task == null)
-it("PJ-CARRIEDTASK: A task's change another change's landing carried stays in its Mate's reading once HQ closed it, merged with that change; breaks: the task's chapter loses its card the moment the landing settles, and the chapter says nothing of where its work went", () => {
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |         detail?.state === "merged" || detail?.state === "closed" →         detail?.state === "merged" || (detail?.state === "closed" && detail.task == null)
+it("PJ-CLOSEDTASK: A task's change HQ closed stays in its Mate's reading, dropped or carried by another change's landing and merged with it; breaks: a task's Draft the person dropped, or one a landing carried, leaves nothing in its conversation, whose last words still call it ready", () => {
   const draft = navigationStandingLiteral(7, "Colours", standingLiterals.ready);
-  const carried = {
+  const task = {
+    id: "colours",
+    title: "Colours",
+    source: { kind: "board", putBy: "ada", title: "Colours" },
+  } as const;
+  const closed = {
     ...changeDetailLiteral(draft),
     state: "closed" as const,
     closedAt: "2026-12-16T10:01:00Z",
-    landedWith: 8,
-    task: {
-      id: "colours",
-      title: "Colours",
-      source: { kind: "board", putBy: "ada", title: "Colours" },
-    },
+    task,
   } satisfies HqChange;
-  const reading = handedReading({
-    rows: [],
-    ended: [carried],
-    mate: { id: "mate", name: "Opal", tint: "violet" },
-  });
-  expect(reading.changes.map(({ number, fold }) => [number, fold])).toEqual([
-    [7, { into: 8, carried: true }],
+  const readingOf = (detail: HqChange) =>
+    handedReading({
+      rows: [],
+      ended: [detail],
+      mate: { id: "mate", name: "Opal", tint: "violet" },
+    }).changes.map(({ number, fold }) => [number, fold]);
+  expect([readingOf(closed), readingOf({ ...closed, landedWith: 8 })]).toEqual([
+    [[7, undefined]],
+    [[7, { into: 8, carried: true }]],
   ]);
 });
 
