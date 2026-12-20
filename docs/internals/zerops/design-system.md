@@ -4,6 +4,19 @@ Shared principles and words for every client surface. Domain meanings live in [t
 
 ## 1. Shared principles
 
+Five tests every screen passes, before the lines below:
+
+1. Someone who has never seen the screen can say from it alone what it is, what its one press does
+   and what happens next.
+2. The same kind of act is built as its existing sibling.
+3. A press that creates, costs or cannot be undone opens a confirmation saying what it makes, what
+   it costs and who sees it.
+4. Options with a default are folded away.
+5. One state has one word on every surface; a run shows on its object's row and its details open
+   from there.
+
+A UI change that departs from a line of this guide edits that line in the same commit.
+
 - Content does not move by itself. Transient state stays in a fixed frame.
 - A list has an explicit order. Background arrivals do not rearrange the order the person chose.
 - Related words share a text edge; related actions share an end edge.

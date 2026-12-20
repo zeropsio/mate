@@ -35,6 +35,10 @@ before the first edit: they bind every change. Claude Code loads them through `C
   Run server integration in a disposable Zerops container.
 - `mate serve` accepts only the launch arguments in `zeropsio/zcp:docs/mate-contract.md` (The launch).
   Add settings through the launch environment.
+- Before a UI edit read the [design guide](docs/internals/zerops/design-system.md)'s §1 whole
+  (its five tests head it), §7's "What a thing is decides how it opens" and §9. Build the act as
+  its existing sibling and name it in the commit message in one line:
+  `Pattern: as <existing surface>; differs: <what, why>`.
 - Draw UI flows from the product's components and the kit. Give each key state a name and render
   it with fixtures ([design system §7](docs/internals/zerops/design-system.md#7-building-with-the-kit),
   R25–R28).
@@ -75,7 +79,8 @@ and record what you saw:
   each key state (`/design-<flow>.html?state=<state>`). A surface keeps them beside it as
   `<surface>.look.jsonl` (`board.look.jsonl`, `project-page.look.jsonl`): one browser shot per
   line, its rows named by fixture (`{checks.appId}`), never by id. Add the state you changed,
-  view every shot, and delete tests pinning the old class, pixel or colour.
+  view every shot, judge each by design-system §1's five tests, and delete tests pinning the old
+  class, pixel or colour.
 - **Data**: the rows before and after.
 - **A seam between services**: a recording.
 
