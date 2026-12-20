@@ -39,7 +39,12 @@ import {
 import type { ProjectServices } from "../zerops/projectServices.ts";
 import { addressesOfPlace } from "./projections/place/applicationPlaces.ts";
 import { NOT_READ_ADDRESSES, type PlaceAddresses } from "../zerops/placeAddresses.ts";
-import { creditForecast, type CreditForecast } from "./projections/creditForecast.ts";
+import {
+  creditForecast,
+  freeTier,
+  type CreditForecast,
+  type FreeTier,
+} from "./projections/creditForecast.ts";
 import {
   organizationBilling,
   projectsCredit,
@@ -355,6 +360,28 @@ const creditForecastFamily = Atom.family((key: string) =>
  */
 export const creditForecastAtom = (orgId: string, openedAt: number) =>
   creditForecastFamily(`${String(openedAt)}:${orgId}`);
+
+/** The organization's record is read while its free tier is shown, as while a create dialog is open. */
+const creditDemandAtom = Atom.family((orgId: string) =>
+  Atom.make((get) => {
+    const account = get(accountReadsAtom);
+    if (account === null || account.orgId !== orgId) return;
+    get.onObserved(() => account.demandDetail({ family: "organizationCredit", ownerId: orgId }));
+  }),
+);
+
+/**
+ * The mounted account's organization on the free tier, with the projects it holds of its limit
+ * (`freeTier`); `null` on the paid tier, unread, or for another organization.
+ */
+export const freeTierAtom = Atom.family((orgId: string) =>
+  Atom.make((get): FreeTier | null => {
+    const account = get(accountReadsAtom);
+    if (account === null || account.orgId !== orgId) return null;
+    get(creditDemandAtom(orgId));
+    return get(account.data.project(freeTier, orgId));
+  }).pipe(Atom.withLabel(`data:free-tier:${orgId}`)),
+);
 
 export const NOT_READ_VAULT: VaultView = {
   status: "unread",

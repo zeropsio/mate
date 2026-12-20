@@ -202,6 +202,8 @@ One word for each thing:
   project**, **Sees every project**); a Zerops role code appears only where a Zerops role itself is chosen.
 - **Invited — accept from the Zerops email** — an organization whose Zerops invitation the account has not
   accepted: listed with the organizations, never chosen, because only the email's link accepts it.
+- **free tier**, **paid tier**, **Top up in HQ** — an organization before and after its first top-up, as Zerops
+  names them: "Top up $10 to unlock the paid tier and get $50 of promo credit". Never verified or unverified.
 - **Put it on your domain** — the first own domain, everywhere it is offered; **Manage addresses** once
   there is one.
 - **page** — what the side panel opens; never surface.

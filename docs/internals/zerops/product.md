@@ -142,11 +142,14 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 - **Onboarding**: three screens, one form between them.
   - _First run_: the page beside the menu while an account holds nothing. One who may start a
     project meets its first Mate by name and names the project on the New project form itself;
-    one who may not is told why the list is empty (`projects/firstRun.logic.ts`).
+    one who may not is told why the list is empty (`projects/firstRun.logic.ts`). The menu beside
+    it draws its empty state (three projects' cards with their Mates' faces) centred in the column
+    and, on the free tier, its foot shows the room used of the 2 and what a $10 top-up unlocks,
+    with Top up in HQ or Ask an owner (`SidebarFreeTier.tsx`).
   - _New project_: name, Mate, region and access, Start only by its button (Enter in Add people's
     search picks a person, never creates). Region tiles mark the nearest _Fastest_ once every
-    region is measured. Who was chosen for access survives editing the Mate. An unverified
-    organization at Zerops' project limit is told so, with Add credit in HQ or Ask an owner, and
+    region is measured. Who was chosen for access survives editing the Mate. An organization on
+    the free tier at its project limit is told so, with Top up in HQ or Ask an owner, and
     Start holds; below the limit nothing is said. A refused New project, first run and Overview say
     HQ's refusal in one wording (`client-runtime/zerops/hq/refusals.ts`).
   - _Arrival_: the new Mate's page, its face, headline, one sentence and a slot. Coming up, its
