@@ -2,7 +2,7 @@ import { draftsLeftByTurn, type ZeropsTimelineEntry } from "@t3tools/client-runt
 import type { CrewRunEndReceipt } from "@t3tools/contracts";
 import { useMemo, useRef } from "react";
 
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { TimelineEntry } from "../../session-logic";
 /** A run's end report, when it came (when the run ended), and what the turn it woke left. */
 export interface CrewRunEnded {
   readonly receipt: CrewRunEndReceipt;
@@ -22,31 +22,41 @@ const NONE: ReadonlyMap<string, CrewRunEnded> = new Map();
 export const crewRunEndKey = (run: string): string => `run:${run}`;
 
 /**
- * The crew's end reports among the conversation's rows, by the crew-run card each names and by
- * its run (`crewRunEndKey`), with when it came and what the turn it woke left; the newest stands.
- * The same map while no report arrives and that turn leaves nothing new, so the cards reading it
- * redraw only when one does.
+ * The crew's end reports the conversation holds, by the crew-run card each names and by its run
+ * (`crewRunEndKey`), with when it came and what the turn it woke left; the newest stands. Read off
+ * the conversation's entries, never its drawn rows: a report right under its run's card draws no
+ * row of its own, and that card reads how its run ended from here.
+ */
+export function crewRunEndsOf(
+  entries: ReadonlyArray<TimelineEntry>,
+  /** The Drafts each of the conversation's turns left, by turn (`draftsLeftByTurn`). */
+  leftByTurn: ReadonlyMap<string, ReadonlySet<number>>,
+): ReadonlyMap<string, CrewRunEnded> {
+  const ends = new Map<string, CrewRunEnded>();
+  for (const entry of entries) {
+    if (entry.kind !== "message") continue;
+    const receipt = entry.message.crewCard?.runEnd;
+    if (receipt === undefined) continue;
+    const { turnId } = entry.message;
+    const answered = turnId == null ? NONE_LEFT : (leftByTurn.get(turnId) ?? NONE_LEFT);
+    const ended = { receipt, at: entry.createdAt, answered };
+    if (receipt.ask !== undefined) ends.set(receipt.ask, ended);
+    if (receipt.run !== undefined) ends.set(crewRunEndKey(receipt.run), ended);
+  }
+  return ends;
+}
+
+/**
+ * The conversation's crew end reports (`crewRunEndsOf`): the same map while no report arrives and
+ * the turn one woke leaves nothing new, so the cards reading it redraw only when one does.
  */
 export function useCrewRunEnds(
-  stableRows: ReadonlyArray<MessagesTimelineRow>,
-  /** The Drafts each of the conversation's turns left, by turn (`draftsLeftByTurn`). */
+  entries: ReadonlyArray<TimelineEntry>,
   leftByTurn: ReadonlyMap<string, ReadonlySet<number>>,
 ): ReadonlyMap<string, CrewRunEnded> {
   const previous = useRef(NONE);
   return useMemo(() => {
-    const next = new Map<string, CrewRunEnded>();
-    for (const row of stableRows) {
-      const receipt: CrewRunEndReceipt | undefined =
-        row.kind === "crew-card" ? row.task.typed?.runEnd : undefined;
-      if (receipt === undefined) continue;
-      const answered =
-        row.kind === "crew-card" && row.turnId !== undefined
-          ? (leftByTurn.get(row.turnId) ?? NONE_LEFT)
-          : NONE_LEFT;
-      const ended = { receipt, at: row.createdAt, answered };
-      if (receipt.ask !== undefined) next.set(receipt.ask, ended);
-      if (receipt.run !== undefined) next.set(crewRunEndKey(receipt.run), ended);
-    }
+    const next = crewRunEndsOf(entries, leftByTurn);
     const kept = previous.current;
     if (
       next.size !== kept.size ||
@@ -62,7 +72,7 @@ export function useCrewRunEnds(
       previous.current = next;
     }
     return previous.current;
-  }, [stableRows, leftByTurn]);
+  }, [entries, leftByTurn]);
 }
 
 /**

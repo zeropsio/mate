@@ -656,7 +656,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     [rows],
   );
   const newestReleaseAsk = useTimelineProposals(stableRows);
-  const crewEnds = useCrewRunEnds(stableRows, turnsLeft);
+  const crewEnds = useCrewRunEnds(timelineEntries, turnsLeft);
   const crewCards = useCrewCardsNewest(stableRows);
 
   const {

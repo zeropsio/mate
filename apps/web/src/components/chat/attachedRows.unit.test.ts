@@ -6,6 +6,7 @@ import { expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
+import { crewRunEndKey, crewRunEndsOf } from "./useCrewRunEnds";
 
 // Lark works the plant shop's code with a crew; its builder Fen has a conversation of its own.
 const at = (time: string) => `2026-12-10T${time}.000Z`;
@@ -394,4 +395,55 @@ it("CS-CREW-FOLLOWS: A crew run's card follows the newest piece of its work that
   ];
   expect(inChapter(crew("10:10:00", undefined, "10:22:00"))).toEqual(landedInChapter);
   expect(inChapter(ended(crew("10:10:00", undefined, "10:22:00")))).toEqual(landedInChapter);
+});
+
+/** The crew's end report of run `run-1`, sent to Lark's conversation as the crew's note. */
+const report = (id: string, time: string): TimelineEntry => ({
+  id,
+  kind: "message",
+  createdAt: at(time),
+  message: {
+    id: MessageId.make(id),
+    role: "user",
+    text: "[Crew report]",
+    turnId: null,
+    streaming: false,
+    createdAt: at(time),
+    updatedAt: at(time),
+    crewCard: {
+      kind: "task",
+      taskId: null,
+      number: null,
+      title: "Crew run",
+      why: "Nothing left to build.",
+      doneWhen: null,
+      links: [],
+      runEnd: {
+        run: "run-1",
+        end: { kind: "no-draft" },
+        landed: [],
+        summary: "The opening hours already show on main.",
+      },
+    },
+  },
+});
+
+// witness: apps/web/src/components/chat/useCrewRunEnds.ts |     if (receipt.run !== undefined) ends.set(crewRunEndKey(receipt.run), ended); →     if (receipt.run !== undefined) ends.set(receipt.run, ended);
+it("CS-RUNEND-UNDRAWN: A crew run's end report stands for its run's own card whether or not the conversation draws the report a row: right under its run's card it draws none, and the card still reads how and when its run ended; breaks: after a reload the run's own card says only Finished, never its lead's words, and offers no Mark done", () => {
+  const entries = [...main.slice(0, 2), report("report-1", "10:30:00")];
+  const snapshot = crew("10:10:00", "answer-1");
+  const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(entries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    timelineEntries: entries,
+    crewRuns: crewRunsIn(
+      [{ crewId: "", snapshot: { ...snapshot, run: { ...snapshot.run!, state: "finished" } } }],
+      "main",
+    ),
+  });
+  expect([
+    rows.flatMap((row) => (row.kind === "crew-run" || row.kind === "crew-card" ? [row.kind] : [])),
+    crewRunEndsOf(entries, new Map()).get(crewRunEndKey("run-1"))?.at ?? null,
+  ]).toEqual([["crew-run"], at("10:30:00")]);
 });
