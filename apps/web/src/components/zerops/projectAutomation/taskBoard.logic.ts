@@ -275,7 +275,8 @@ export interface BoardRow {
   readonly conversationId?: string | undefined;
   /**
    * A task a person took whose brief still waits in their Mate's conversation behind the turn under
-   * way, as HQ says it (`nextOnItsMate`). Its row says Up next.
+   * way, as HQ says it (`nextOnItsMate`), where the menu does not draw its Mate free. Its row says
+   * Up next.
    */
   readonly briefQueued: boolean;
   readonly atWork: boolean;
@@ -603,12 +604,12 @@ const takenWords = (holder: BoardHolder | null): string =>
 function stateOf(
   status: TaskStatus,
   holder: BoardHolder | null,
-  task: HqAppTask,
+  briefQueued: boolean,
   word: string,
 ): string | null {
   switch (status) {
     case "taken":
-      return nextOnItsMate(task) ? WORK_CARD_WORDS.upNext : takenWords(holder);
+      return briefQueued ? WORK_CARD_WORDS.upNext : takenWords(holder);
     case "starting":
     case "stopping":
     case "waiting":
@@ -675,7 +676,13 @@ export function boardOf(
     // A held task whose need broke waits on a person: drop that need, or stop the task.
     const holder = holderOf(task, context);
     const change = changeLink(task, context);
-    const briefQueued = nextOnItsMate(task);
+    // Up next only behind a turn under way: a Mate the menu draws free starts its brief at once,
+    // however long HQ takes to hear the start.
+    const free =
+      holder?.kind === "person" &&
+      context.working !== undefined &&
+      !context.working(holder.projectId);
+    const briefQueued = nextOnItsMate(task) && !free;
     const atWork =
       holder?.kind === "pool"
         ? status === "working"
@@ -739,7 +746,7 @@ export function boardOf(
             : stateOf(
                 status,
                 holder,
-                task,
+                briefQueued,
                 step.word.replace(/^./u, (first) => first.toUpperCase()),
               ),
       asks: waits || answered ? "you" : null,
