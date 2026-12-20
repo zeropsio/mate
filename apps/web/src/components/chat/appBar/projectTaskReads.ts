@@ -31,6 +31,7 @@ export const NOTHING_TO_RELEASE: MateBarRelease = {
   look: "rest",
   said: "",
   opens: { kind: "card" },
+  waits: null,
 };
 
 export function useProjectTaskReads(groupId: string | null) {

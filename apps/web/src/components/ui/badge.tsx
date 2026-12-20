@@ -119,6 +119,15 @@ const DOOR =
 
 type BadgeTone = "neutral" | "info" | "success" | "warning" | "danger";
 
+/** A `solid` count in its line: the corner's fills, without the corner's place. */
+const SOLID_COUNT: Readonly<Record<BadgeTone, string>> = {
+  neutral: "bg-muted-foreground text-background",
+  info: "bg-status-busy text-fill-ink",
+  success: "bg-status-ok text-fill-ink",
+  warning: "bg-status-attention text-fill-ink",
+  danger: "bg-status-failed text-fill-ink",
+};
+
 type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
   readonly tone?: BadgeTone;
   /** The one size: 20 px, caption type. */
@@ -145,6 +154,11 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
          * (the app bar's "+2" after In progress's 2).
          */
         readonly hollow?: boolean;
+        /**
+         * In its line, the corner's solid fill: a count that waits on the person beside a press
+         * that names the act (the app bar's Release, where the reader may release).
+         */
+        readonly solid?: boolean;
         readonly children: ReactNode;
       }
     | {
@@ -184,6 +198,7 @@ function Badge({
   const hollow = "hollow" in props && props.hollow === true;
   const counts = "count" in props && props.count === true;
   const cornered = counts && "corner" in props && props.corner === true;
+  const solid = counts && !cornered && !hollow && "solid" in props && props.solid === true;
   const form = dot === true ? "dot" : counts ? "count" : "pill";
   const breathes = dot === true && !hollow && (pulse ?? tone === "info");
   const labelled = dot === true && props.children === undefined;
@@ -196,6 +211,7 @@ function Badge({
         hollow &&
         !cornered &&
         "bg-transparent text-muted-foreground inset-ring-1 inset-ring-foreground/22",
+      solid && SOLID_COUNT[tone],
       door && DOOR,
       className,
     ),
@@ -227,12 +243,14 @@ function Badge({
     hollow: _hollow,
     count: _count,
     corner: _corner,
+    solid: _solid,
     ...rest
   } = given as typeof given & {
     readonly wrap?: boolean;
     readonly hollow?: boolean;
     readonly count?: boolean;
     readonly corner?: boolean;
+    readonly solid?: boolean;
   };
 
   return useRender({

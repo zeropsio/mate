@@ -141,12 +141,26 @@ export type ReleaseOpens =
   | { readonly kind: "rollback"; readonly tag: string }
   | { readonly kind: "put-live" };
 
+/**
+ * What waits for a release, as the Release button marks it: merged changes the reader may release
+ * now (`yours`), or that wait for a release someone else makes (`team`); `count`: how many,
+ * `null` where the number would mislead (none counted, or nobody can tell what Production has).
+ */
+export interface ReleaseWaitMark {
+  readonly whose: "yours" | "team";
+  readonly count: number | null;
+}
+
 /** The head's Release button, as the Merged gate stands: its look, its sentence, what it opens. */
 export interface MateBarRelease {
   readonly look: ReleaseButtonLook;
   readonly said: string;
   readonly opens: ReleaseOpens;
+  /** What waits for a release; `null`: nothing does, or a release runs or failed (its look says it). */
+  readonly waits: ReleaseWaitMark | null;
 }
+
+const counted = (count: number): number | null => (count > 0 ? count : null);
 
 /**
  * The Release button for one state of the Merged gate, `view` as the gate draws it now; `null`
@@ -164,42 +178,80 @@ export function mateBarRelease(
 ): MateBarRelease | null {
   if (view === null) return null;
   const said = view.head;
+  const card = { kind: "card" } as const;
   switch (gate.g) {
     case "releasing": {
       const goesBackTo = rollbacks[gate.version];
       return goesBackTo === undefined
-        ? { look: "releasing", said, opens: { kind: "card" } }
+        ? { look: "releasing", said, opens: card, waits: null }
         : {
             look: "rollingBack",
             said: MATE_BAR_WORDS.rollingBackTo(goesBackTo),
             opens: { kind: "rollback", tag: goesBackTo },
+            waits: null,
           };
     }
     case "failed":
       return {
         look: "failed",
         said,
-        opens: gate.next === null ? { kind: "card", tag: gate.version } : { kind: "card" },
+        opens: gate.next === null ? { kind: "card", tag: gate.version } : card,
+        waits: null,
       };
     case "released": {
-      // Just live for a day (the gate's own clock); after it, what Production runs.
-      if (view.tone !== "ok") return { look: "current", said, opens: { kind: "card" } };
+      // Just live for a day (the gate's own clock), and only a release that carried changes: a
+      // first Production made from nothing merged is no news (a new project read "Released").
       const wentBackTo = rollbacks[gate.version];
+      if (view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined))
+        return { look: "current", said, opens: card, waits: null };
       return wentBackTo === undefined
-        ? { look: "released", said, opens: { kind: "card", tag: gate.version } }
+        ? { look: "released", said, opens: { kind: "card", tag: gate.version }, waits: null }
         : {
             look: "rolledBack",
             said: MATE_BAR_WORDS.rolledBackTo(wentBackTo),
             opens: { kind: "card", tag: gate.version },
+            waits: null,
           };
     }
     case "nothing":
-      return { look: "current", said, opens: { kind: "card" } };
+      return { look: "current", said, opens: card, waits: null };
     case "ready":
+      return {
+        look: "offered",
+        said,
+        opens: card,
+        waits: { whose: "yours", count: counted(gate.count) },
+      };
     case "unknown":
-      return { look: "offered", said, opens: { kind: "card" } };
+      // Nobody can tell which merged changes Production has: a number would claim it.
+      return { look: "offered", said, opens: card, waits: { whose: "yours", count: null } };
+    case "noProduction":
+      // HQ's Put it live verdict says the first release is the reader's, whatever the count.
+      if (gate.putLive)
+        return {
+          look: "offered",
+          said,
+          opens: card,
+          waits: { whose: "yours", count: counted(gate.count) },
+        };
+      return {
+        look: "rest",
+        said,
+        opens: card,
+        waits: gate.count === 0 ? null : { whose: "team", count: gate.count },
+      };
+    case "ask":
+    case "asked":
+    case "noRelease":
+    case "noReleaser":
+      return {
+        look: "rest",
+        said,
+        opens: card,
+        waits: { whose: "team", count: counted(gate.count) },
+      };
     default:
-      return { look: "rest", said, opens: { kind: "card" } };
+      return { look: "rest", said, opens: card, waits: null };
   }
 }
 
@@ -790,8 +842,16 @@ export const MATE_BAR_WORDS = {
     rollingBack: "Rolling back…",
     released: "Released",
     rolledBack: "Rolled back",
-    current: "Released",
+    // Nothing waits: the button names its act, not a state Production was in once.
+    current: "Release",
     failed: "Release failed",
+  },
+  /** What the Release button's mark says to a screen reader, after the button's word. */
+  releaseWaits: ({ whose, count }: ReleaseWaitMark) => {
+    const what = count === null ? "Merged changes" : countWords(count, "change");
+    return whose === "yours"
+      ? `${what} ready for you to release`
+      : `${what} wait for a release by someone else`;
   },
   /** What a roll back says while it runs, and once it landed: the release it goes back to. */
   rollingBackTo: (tag: string) => `Rolling back to ${tag}`,

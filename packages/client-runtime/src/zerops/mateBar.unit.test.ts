@@ -76,7 +76,7 @@ const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   builderWork: [],
   crews: [],
   live: "v0.4.1",
-  release: { look: "rest", said: "", opens: { kind: "card" } },
+  release: { look: "rest", said: "", opens: { kind: "card" }, waits: null },
   ...extra,
 });
 
@@ -653,6 +653,7 @@ describe("mateBar", () => {
       look: "offered",
       said: "You can release v0.4.2 · 1 change",
       opens: { kind: "card" },
+      waits: null,
     } as const;
     const bars = [
       mateBar(input({ release, crews: null })),
@@ -691,7 +692,7 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
     count: 0,
     runs: "v0.4.1",
   };
-  const landed: MergedGateState = { g: "released", version: "v0.4.3", count: 0, at: null };
+  const landed: MergedGateState = { g: "released", version: "v0.4.3", count: 2, at: null };
   const rolledBack = { "v0.4.3": "v0.4.1" };
   const table: ReadonlyArray<
     readonly [
@@ -719,7 +720,7 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
   expect(mateBarRelease(at("unread"), null, {})).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts | if (view.tone !== "ok") return { look: "current", said, opens: { kind: "card" } }; → if (view.tone !== "ok") return { look: "rest", said, opens: { kind: "card" } };
+// witness: packages/client-runtime/src/zerops/mateBar.ts | if (view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined)) → if (gate.count === 0 && wentBackTo === undefined)
 it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so on every bar: for a day after a release landed it is that release, opening its card, then current, opening what Production runs, as where nothing was ever released; breaks: a day after a release the bar offers Release with nothing to release", () => {
   const landed: MergedGateState = {
     g: "released",
@@ -734,9 +735,44 @@ it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so 
     dayOver: release(landed, "neutral"),
     nothing: release({ g: "nothing", runs: "v0.4.1" }, "neutral"),
   }).toEqual({
-    today: { look: "released", said: "said", opens: { kind: "card", tag: "v0.4.1" } },
-    dayOver: { look: "current", said: "said", opens: { kind: "card" } },
-    nothing: { look: "current", said: "said", opens: { kind: "card" } },
+    today: { look: "released", said: "said", opens: { kind: "card", tag: "v0.4.1" }, waits: null },
+    dayOver: { look: "current", said: "said", opens: { kind: "card" }, waits: null },
+    nothing: { look: "current", said: "said", opens: { kind: "card" }, waits: null },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts | view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined) → view.tone !== "ok"
+it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged work waits and whose it is to release: a count the reader may release now (a first release where HQ's Put it live verdict allows, even uncounted), a team's count where it waits for someone else's release, no number where nobody can tell what Production has, nothing where nothing is merged; and a release that carried no change (a new project's first Production) reads as at rest, never as Released; breaks: a new project reads Released, or merged work that waits for Ana reads as nothing to release", () => {
+  const release = (gate: MergedGateState) => mateBarRelease(gate, { head: "said", tone: "ok" }, {});
+  const pick = (gate: MergedGateState) => {
+    const bar = release(gate);
+    return { look: bar?.look, waits: bar?.waits, word: bar && MATE_BAR_WORDS.release[bar.look] };
+  };
+  expect({
+    start: pick({ g: "noProduction", count: 0, putLive: false, says: null }),
+    firstYours: pick({ g: "noProduction", count: 0, putLive: true, says: null }),
+    firstTeam: pick({ g: "noProduction", count: 2, putLive: false, says: null }),
+    ready: pick({ g: "ready", next: "v0.4.2", count: 3, runs: null, halves: null, asked: null }),
+    unknown: pick({
+      g: "unknown",
+      next: "v0.4.2",
+      count: 3,
+      runs: null,
+      halves: null,
+      asked: null,
+    }),
+    ask: pick({ g: "ask", count: 3, runs: null, says: null, releasers: null }),
+    fresh: pick({ g: "released", version: "v0.1.0", count: 0, at: null }),
+    nothing: pick({ g: "nothing", runs: "v0.4.1" }),
+  }).toEqual({
+    start: { look: "rest", waits: null, word: "Release" },
+    firstYours: { look: "offered", waits: { whose: "yours", count: null }, word: "Release" },
+    firstTeam: { look: "rest", waits: { whose: "team", count: 2 }, word: "Release" },
+    ready: { look: "offered", waits: { whose: "yours", count: 3 }, word: "Release" },
+    unknown: { look: "offered", waits: { whose: "yours", count: null }, word: "Release" },
+    ask: { look: "rest", waits: { whose: "team", count: 3 }, word: "Release" },
+    fresh: { look: "current", waits: null, word: "Release" },
+    nothing: { look: "current", waits: null, word: "Release" },
   });
 });
 

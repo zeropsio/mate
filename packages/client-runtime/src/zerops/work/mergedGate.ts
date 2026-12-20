@@ -33,6 +33,11 @@ export interface MergedGateRelease {
   readonly fromRoot: boolean;
   /** Production is a project Zerops does not list to the reader (HQ's `hiddenEnvironments`). */
   readonly hidden: boolean;
+  /**
+   * Before a first Production: HQ's Put it live verdict lets the reader make it now (navigation's
+   * `putLive`), which the first release does. Absent: HQ said nothing of it.
+   */
+  readonly putLive?: boolean;
 }
 
 /** A person the gate names, by their Zerops user id and name; `you`: the reader. */
@@ -144,8 +149,17 @@ export type MergedGateState =
       readonly next: string | null;
       readonly count: number;
     }
-  /** The application has no Production yet. */
-  | { readonly g: "noProduction"; readonly count: number }
+  /**
+   * The application has no Production yet: its first release makes it. `putLive`: HQ's Put it
+   * live verdict lets the reader make that release now.
+   */
+  | {
+      readonly g: "noProduction";
+      readonly count: number;
+      readonly putLive: boolean;
+      /** HQ's why the first release is not the reader's, where merged work waits for it. */
+      readonly says: string | null;
+    }
   /** Production is deployed outside Mate. */
   | { readonly g: "outside" };
 
@@ -181,7 +195,7 @@ export function mergedGateOf(
   if (release.hidden) return { g: "hidden", count };
   switch (work?.release.reason) {
     case "first-setup":
-      return { g: "noProduction", count };
+      return { g: "noProduction", count, putLive: release.putLive === true, says: release.says };
     case "outside-production":
       return { g: "outside" };
     case "pending":
@@ -306,6 +320,9 @@ const withHalves = (line: string, halves: string | null): string =>
 
 /** What merged work waiting for someone else's release says. */
 const waiting = (count: number): string => `${changes(count)} in main wait for a release`;
+
+/** What the first release does, where Production is not made yet. */
+const FIRST_RELEASE = "Your first release creates Production";
 
 /** How long a landed release reads as just released: a day; after it, the gate says what Production runs. */
 const RELEASED_FOR_MS = 24 * 60 * 60 * 1000;
@@ -469,15 +486,32 @@ export function mergedGateView(
         ],
       };
     case "noProduction":
+      // Production comes with the first release, which Put it live makes; nothing is released
+      // before something is merged. The count may leave out changes outside production's setup,
+      // so HQ's Put it live verdict, not the count, says whether the first release waits.
+      if (gate.putLive)
+        return {
+          head:
+            gate.count === 0
+              ? "Ready for your first release"
+              : `Ready for your first release · ${changes(gate.count)}`,
+          detail: FIRST_RELEASE,
+          tone: "neutral",
+          pill: null,
+          presses: [{ press: "setUp", label: "Put it live…", primary: true }],
+        };
       return {
         head:
           gate.count === 0
-            ? "No Production yet"
-            : `No Production yet · ${changes(gate.count)} in main`,
-        detail: "Production is made once, then each release goes there",
+            ? "Nothing to release yet"
+            : `${changes(gate.count)} in main wait for the first release`,
+        detail:
+          gate.count === 0
+            ? `Merge a change into main first · ${FIRST_RELEASE}`
+            : (gate.says ?? FIRST_RELEASE),
         tone: "neutral",
         pill: null,
-        presses: [{ press: "setUp", label: "Set up Production", primary: true }],
+        presses: [],
       };
     case "outside":
       return {

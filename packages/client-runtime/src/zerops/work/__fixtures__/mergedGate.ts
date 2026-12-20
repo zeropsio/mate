@@ -43,8 +43,15 @@ export function gateSaid(
 /** Nothing merged that Production, running `runs`, lacks. */
 export const nothingGate = (runs: string | null): MergedGateState => ({ g: "nothing", runs });
 
-/** No Production yet, `count` changes merged. */
-export const noProductionGate = (count: number): MergedGateState => ({ g: "noProduction", count });
+/**
+ * No Production yet, `count` changes merged; `putLive`: HQ lets the reader make the first release.
+ */
+export const noProductionGate = (count: number, putLive = count > 0): MergedGateState => ({
+  g: "noProduction",
+  count,
+  putLive,
+  says: putLive ? null : "Ana can release here",
+});
 
 /** The reader may release `next`, carrying `count` changes. */
 export const readyGate = (count: number, next: string): MergedGateState => ({

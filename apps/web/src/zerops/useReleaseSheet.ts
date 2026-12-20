@@ -150,6 +150,8 @@ export type ReleaseSheetChangeRow = {
   readonly mateProjectId: string | undefined;
   readonly mergedAt: string | undefined;
   readonly stage: ReleaseStageMark;
+  /** The reader's own change (HQ's Work row `mine`); absent where the row is not from Work. */
+  readonly mine?: boolean;
 };
 
 type ReviewReleaseRow = ReleaseSheetChangeRow & {
@@ -201,6 +203,7 @@ export function releaseOfferRows(
         mateProjectId: row.mate ?? undefined,
         mergedAt: row.updatedAt,
         stage: workStageMark(row),
+        mine: row.mine,
       },
     ];
   });

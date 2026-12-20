@@ -160,6 +160,7 @@ const PUT_LIVE_RUNS: MateBarRelease = {
   look: "releasing",
   said: PRODUCTION_SLOT_WORDS.releasing,
   opens: { kind: "put-live" },
+  waits: null,
 };
 const NO_DRAFTS: never[] = [];
 const NO_ROLLBACKS: Readonly<Record<string, string>> = {};

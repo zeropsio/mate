@@ -489,7 +489,10 @@ it("PJ306: The release offer says its gate in the web's words from HQ's codes: a
     ],
     [{ ...releaseOffer, gate: closed("nothing-new") }, "Production already runs what is merged."],
     [{ ...releaseOffer, gate: closed("in-flight"), inFlight: "v1.4.0" }, "Releasing v1.4.0…"],
-    [{ ...releaseOffer, gate: closed("first-setup") }, "There is no production to release to."],
+    [
+      { ...releaseOffer, gate: closed("first-setup") },
+      "No Production yet: Put it live makes it with the first release.",
+    ],
     [
       { ...releaseOffer, gate: closed("not_releaser") },
       "You need more than Read access to production to release.",

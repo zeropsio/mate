@@ -1169,7 +1169,7 @@ function atWorkDrafts() {
     builderWork: [],
     crews: [],
     live: null,
-    release: { look: "rest", said: "", opens: { kind: "card" } },
+    release: { look: "rest", said: "", opens: { kind: "card" }, waits: null },
   });
   const rows = new Map(sections.inProgress.map((row) => [row.pull.number, row]));
   return {

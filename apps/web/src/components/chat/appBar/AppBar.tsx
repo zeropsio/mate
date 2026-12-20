@@ -19,6 +19,7 @@ import {
   type BarHere,
   type MateBar,
   type MateBarRelease,
+  type ReleaseWaitMark,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import {
@@ -270,6 +271,32 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
   failed: <TriangleAlertIcon aria-hidden="true" className="size-4 text-status-failed-text" />,
 };
 
+/**
+ * What waits for a release, after the button's word: a count where it is the reader's to release
+ * (it needs them), a hollow one where it waits for someone else's; a bare dot where no number
+ * would be true. Nothing where nothing waits; a run or a failure says itself in the word.
+ */
+function ReleaseWaits({ waits }: { readonly waits: ReleaseWaitMark }) {
+  const tone = waits.whose === "yours" ? "warning" : "neutral";
+  return (
+    <span aria-hidden="true" className="contents" data-zerops-release-waits={waits.whose}>
+      {waits.count === null ? (
+        <Badge aria-label="" dot hollow={waits.whose === "team"} tone={tone} />
+      ) : (
+        <Badge count hollow={waits.whose === "team"} solid={waits.whose === "yours"} tone={tone}>
+          {String(waits.count)}
+        </Badge>
+      )}
+    </span>
+  );
+}
+
+/** The button's words to a screen reader: its word, then what waits. */
+const releaseLabel = (release: MateBarRelease): string =>
+  release.waits === null
+    ? MATE_BAR_WORDS.release[release.look]
+    : `${MATE_BAR_WORDS.release[release.look]}, ${MATE_BAR_WORDS.releaseWaits(release.waits)}`;
+
 /** Every look of the Release button, whose widest holds its room. */
 const RELEASE_LOOKS = Object.keys(RELEASE_MARK) as ReadonlyArray<MateBarRelease["look"]>;
 
@@ -314,12 +341,13 @@ function ReleasePart({
           </span>
         ))}
       </span>
+      {release.waits === null ? null : <ReleaseWaits waits={release.waits} />}
     </>
   );
   const press = (
     <Button
       aria-description={release.said}
-      aria-label={MATE_BAR_WORDS.release[release.look]}
+      aria-label={releaseLabel(release)}
       className="group/release"
       variant="secondary"
     />
@@ -328,7 +356,7 @@ function ReleasePart({
     return (
       <Button
         aria-description={release.said}
-        aria-label={MATE_BAR_WORDS.release[release.look]}
+        aria-label={releaseLabel(release)}
         onClick={(event) => onReleaseSheet?.(opens, event.currentTarget)}
         variant="secondary"
       >

@@ -33,12 +33,14 @@ export const RELEASE_CARD_WORDS = {
     releasing: "Releasing to production",
     released: "Released to production",
   },
-  goesLive: (changes: number, mates: number) =>
+  /** What the release takes live, and how many of its changes are the reader's own. */
+  goesLive: (changes: number, mates: number, yours = 0) =>
     [
       countWords(changes, "change"),
       ...(mates > 1 ? ["from", countWords(mates, "mate")] : []),
       oneOrMany(changes, "goes", "go"),
       "live",
+      ...(yours === 0 ? [] : ["·", yours === changes ? "all yours" : `${String(yours)} yours`]),
     ].join(" "),
   shipped: (changes: number, tag: string) =>
     `${countWords(changes, "change")} shipped in release ${tag}`,

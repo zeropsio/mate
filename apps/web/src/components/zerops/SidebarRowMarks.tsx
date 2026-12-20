@@ -100,7 +100,8 @@ function ProjectReleaseMark({
         role="img"
       >
         <RocketIcon aria-hidden="true" />
-        {count > 1 ? <span className="tabular-nums">{String(count)}</span> : null}
+        {/* The number as the Release button counts it: any it knows, none where none was counted. */}
+        {count > 0 ? <span className="tabular-nums">{String(count)}</span> : null}
       </Badge>
     </span>
   );

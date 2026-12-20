@@ -283,7 +283,7 @@ const BAR: MateBar = {
   inReview: [TIPS_ROW],
   queued: 2,
   crew: THREE_CREWS,
-  release: readyRelease(1, "v0.4.2"),
+  release: readyRelease(3, "v0.4.2"),
 };
 
 /** P72: the crew's task alone, before any Draft and with nothing to release. */
@@ -1000,6 +1000,11 @@ export const appBarFixtures = {
       { ...BAR, release: gateRelease(ASK_GATE) },
       { open: "release", releaseCard: card("notYours") },
     ),
+  ),
+  "release-first-team": stage(
+    WIDE,
+    { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(2, false)) },
+    { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(2, false)) },
   ),
   "release-offered-bar": stage(WIDE, BAR),
   "release-offered-bar-390": stage(onPhone(390), BAR),

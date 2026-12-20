@@ -18,8 +18,15 @@ export default {
       label: "Release: a fresh project whose first release carried no change",
     },
     { id: "release-team", label: "Release: three changes wait for Ana's release" },
-    { id: "release-offered-bar", label: "Release: two changes yours to release, the bar at rest" },
-    { id: "release-offered-bar-390", label: "At 390, two changes yours to release" },
+    {
+      id: "release-first-team",
+      label: "Release: no Production yet, two changes merged, the first release someone else's",
+    },
+    {
+      id: "release-offered-bar",
+      label: "Release: three changes yours to release, the bar at rest",
+    },
+    { id: "release-offered-bar-390", label: "At 390, three changes yours to release" },
     { id: "release-not-yours", label: "Release: the reader may not release" },
     { id: "release-value", label: "Release: production lacks a value" },
     { id: "release-no-stage", label: "Release: no Stage, with Add stage" },

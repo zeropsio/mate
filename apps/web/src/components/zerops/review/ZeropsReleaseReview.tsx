@@ -1724,6 +1724,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
                   ? RELEASE_CARD_WORDS.goesLive(
                       rows.length,
                       new Set(rows.flatMap((row) => row.mateProjectId ?? [])).size,
+                      rows.filter((row) => row.mine === true).length,
                     )
                   : RELEASE_CARD_WORDS.carried(rows.length, tag)
           }

@@ -96,7 +96,7 @@ it("WSA-READINGCANDIDATE: While HQ reads what the next release carries, the Merg
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (inFlight !== null) return →   if (inFlight !== null && release.failed === null) return
-it("WSA198: A release on its way outranks the last one that failed; a failed release says in red that it didn't go live with See why and, where the reader may release again, the next version; with no Production the gate offers to set it up; breaks: a release under way reads as failed, or a failed one offers no way to see why", () => {
+it("WSA198: A release on its way outranks the last one that failed; a failed release says in red that it didn't go live with See why and, where the reader may release again, the next version; with no Production and nothing merged it says what the first release does and offers nothing; breaks: a release under way reads as failed, or a failed one offers no way to see why", () => {
   expect({
     going: gate({ inFlight: "v0.4.3", failed: "v0.4.2", offered: false })?.head,
     failed: gate({ failed: "v0.4.2", suggestion: "v0.4.3" }),
@@ -109,9 +109,37 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
       presses: ["See why", "Release v0.4.3…"],
     },
     noProduction: {
-      head: "No Production yet",
-      detail: "Production is made once, then each release goes there",
-      presses: ["Set up Production"],
+      head: "Nothing to release yet",
+      detail: "Merge a change into main first · Your first release creates Production",
+      presses: [],
+    },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       if (gate.putLive) → if (gate.count > 0)
+it("WSA-FIRSTRELEASE: Before Production, the gate offers Put it live, the one way the first release makes it, only where HQ's Put it live verdict lets the reader, even where the count leaves the changes out; merged work whose first release is someone else's says HQ's why and offers nothing; breaks: the card offers to set up an empty Production at zero merged, or hides the first release the reader may make", () => {
+  expect({
+    yours: gate({ offered: false, refused: true, count: 2, putLive: true }, "first-setup"),
+    uncounted: gate({ offered: false, refused: true, count: 0, putLive: true }, "first-setup"),
+    team: gate(
+      { offered: false, refused: true, count: 2, says: "Ben or Ana can release" },
+      "first-setup",
+    ),
+  }).toEqual({
+    yours: {
+      head: "Ready for your first release · 2 changes",
+      detail: "Your first release creates Production",
+      presses: ["Put it live…"],
+    },
+    uncounted: {
+      head: "Ready for your first release",
+      detail: "Your first release creates Production",
+      presses: ["Put it live…"],
+    },
+    team: {
+      head: "2 changes in main wait for the first release",
+      detail: "Ben or Ana can release",
+      presses: [],
     },
   });
 });
