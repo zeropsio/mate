@@ -45,6 +45,7 @@ import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
+import { WAIT_FOR_GITHUB } from "../standingTable.ts";
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
 import { changeCardLinks } from "../changeSites.ts";
 import { noProductionGate, readyGate } from "./__fixtures__/mergedGate.ts";
@@ -3100,11 +3101,11 @@ it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ'
   };
   expect(drawn(readyGate(1, "v0.1.5"))).toEqual([["Release"], undefined]);
   expect(drawn({ g: "noRelease", count: 1, says: null, releasers: [ada], runs: "v0.1.4" })).toEqual(
-    [[], "· You can't release · Ada K. can"],
+    [[], "You can't release · Ada K. can"],
   );
   expect(drawn(noProductionGate(1, { kind: "theirs", releasers: [ada] }))).toEqual([
     [],
-    "· You can't release · Ada K. can",
+    "You can't release · Ada K. can",
   ]);
   expect(drawn(undefined)).toEqual([[], undefined]);
 });
@@ -3232,7 +3233,7 @@ it("WSA-MAINMOVEDPRESS: A change behind main offers its merger one press: Update
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |       asked || hold.who.kind === "mate" →       true
-it("WSA-GITHUBWHOM: A change GitHub's lost connection holds says its merge needs GitHub: with the reader's Reconnect where HQ asks them, else naming whom it waits for; breaks: a member reads Can't merge with nobody named and nothing to do", () => {
+it("WSA-GITHUBWHOM: A change GitHub's lost connection holds says its merge needs GitHub beside the reader's Reconnect where HQ asks them, else, in one sentence as its sheet says it, whom it waits for to reconnect GitHub; breaks: a member reads Can't merge with nobody named and nothing to do", () => {
   const blocked = standingLiterals.blockedGitHubDisconnected;
   const cardOf = (asks: boolean) => {
     const change = navigationStandingLiteral(22, "Show opening hours", { ...blocked, asks });
@@ -3264,7 +3265,7 @@ it("WSA-GITHUBWHOM: A change GitHub's lost connection holds says its merge needs
   };
   expect([cardOf(true), cardOf(false)]).toEqual([
     [CHANGE_CARD_WORDS.githubNeeded, undefined, ["reconnect-github"]],
-    [CHANGE_CARD_WORDS.githubNeeded, "· Waits for an Owner or Admin", []],
+    [WAIT_FOR_GITHUB.reconnect, undefined, []],
   ]);
 });
 

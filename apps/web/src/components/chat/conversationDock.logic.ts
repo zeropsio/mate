@@ -327,7 +327,7 @@ function helperJobsBand(work: WorkItems): DockModel["background"] {
       .filter((item) => item.of === "helper")
       .map((job, index) => ({
         id: `helper-job-${index}-${job.since}`,
-        title: job.title ?? "A helper's job",
+        title: job.title ?? "A subagent's job",
         state: "running",
         turnId: null,
         startedAt: new Date(job.since).toISOString(),
@@ -351,7 +351,7 @@ function backgroundGroup(tasks: ReadonlyArray<DockBackgroundTask>): DockModel["b
 export function helperTitle(agent: RuntimeSubagent): string {
   const title = agent.title.trim();
   if (title.length > 0) return title.charAt(0).toUpperCase() + title.slice(1);
-  return agent.role ? `A ${agent.role.replace(/[-_]/g, " ")} helper` : "A helper";
+  return agent.role ? `A ${agent.role.replace(/[-_]/g, " ")} subagent` : "A subagent";
 }
 
 function spanStart(agent: RuntimeSubagent): string {

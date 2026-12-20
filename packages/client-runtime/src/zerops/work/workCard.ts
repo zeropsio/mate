@@ -356,7 +356,10 @@ function holdPress(
  * that runs, a merge to press).
  */
 export function workHold(
-  step: Pick<WorkStep, "cell" | "word" | "explain" | "tone" | "waits" | "primary" | "secondary">,
+  step: Pick<
+    WorkStep,
+    "cell" | "word" | "explain" | "tone" | "waits" | "primary" | "secondary" | "github"
+  >,
   ask: HqWorkAsk | null | undefined,
   {
     mateName,
@@ -398,6 +401,7 @@ export function workHold(
       ...(press === undefined ? {} : { press }),
       ...(also === undefined ? {} : { also }),
       ...(remark === undefined ? {} : { remark }),
+      ...(step.github === undefined ? {} : { github: step.github }),
     };
   }
   const act = ask == null || !step.waits ? undefined : ASK_ACTS[ask.kind];

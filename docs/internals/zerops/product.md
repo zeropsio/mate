@@ -113,7 +113,7 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 - **Menu**: Orientation and notifications. A group has a project link on its row; a button goes
   straight to a Mate's settings. A Mate's row line is its main conversation's last message, never a
   step, a status or its Work; only a Mate that cannot answer says that instead, and a Mate whose
-  turn ended while its helpers or jobs run on names that work, with its clock, so running background
+  turn ended while its subagents or jobs run on names that work, with its clock, so running background
   work is seen.
 - **Chat**: The whole journey happens here through cards, up to approving the change. Only the
   author writes. A persona is independent of the model. A message sent while the Mate works goes

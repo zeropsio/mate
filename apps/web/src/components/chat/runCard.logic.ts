@@ -1005,12 +1005,12 @@ export function severalCallsWords(calls: ReadonlyArray<LiveCall>): string {
 }
 
 /** What a run whose turns are over waits on, in words: its helpers, the only work waited on. */
-const AFTER_WORDS = "Waiting for its helpers";
+const AFTER_WORDS = "Waiting for its subagents";
 
 /**
  * What a Mate whose turn is over waits on, in its menu row's words, where its row names the work
  * (`BackgroundWork`): its own job by its own title, its helpers as its helpers, both by what they
- * are; nothing left running, the work it started finishing — never "its helpers" over jobs that
+ * are; nothing left running, the work it started finishing — never "its subagents" over jobs that
  * are its own (Eli, 2026-10-14).
  */
 export function backgroundWorkWords(work: BackgroundWork): string {
@@ -1019,17 +1019,17 @@ export function backgroundWorkWords(work: BackgroundWork): string {
   const helpers = work.helpers ?? work.items.filter((item) => item.of === "helper").length;
   const jobs = work.count - helpers;
   if (jobs === 0) {
-    if (work.count > 1) return "Waiting for its helpers";
+    if (work.count > 1) return "Waiting for its subagents";
     return first.title === null
-      ? "Waiting for its helper"
-      : `Waiting for its helper: ${first.title}`;
+      ? "Waiting for its subagent"
+      : `Waiting for its subagent: ${first.title}`;
   }
   if (helpers === 0) {
     const firstJob = work.items.find((item) => item.of === "mate") ?? first;
     if (work.count === 1) return firstJob.title ?? "Running a background job";
     return `${firstJob.title ?? "A background job"} · and ${work.count - 1} more`;
   }
-  const helperWords = oneOrMany(helpers, "its helper", "its helpers");
+  const helperWords = oneOrMany(helpers, "its subagent", "its subagents");
   const jobWords = oneOrMany(jobs, "a background job", `${jobs} background jobs`);
   return `Waiting for ${helperWords} and ${jobWords}`;
 }
@@ -1175,7 +1175,7 @@ export function slotWords(item: RecordItem | null, filler: SlotFiller): string {
     case "thought":
       return THINKING_WORDS;
     case "helpers":
-      return "Starting helpers";
+      return "Starting subagents";
     case "task":
       return `${item.entry.toolTitle ?? item.entry.label} reported back`;
     case "plan":

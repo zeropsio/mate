@@ -790,8 +790,8 @@ export function CardStates() {
         />
       </CardState>
       <CardState
-        label="Waiting for its helpers"
-        note="Its turns are over and its helpers work on: the head says so; Stop is the composer's."
+        label="Waiting for its subagents"
+        note="Its turns are over and its subagents work on: the head says so; Stop is the composer's."
       >
         <Turn
           row={record("status-after", {

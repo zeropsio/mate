@@ -1119,7 +1119,7 @@ const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string | nu
   workflow: () => null,
   guides: () => "Zerops guides read",
   tool: (count) => oneOrMany(count, "1 tool used", `${count} tools used`),
-  helpers: (count) => oneOrMany(count, "1 helper", `${count} helpers`),
+  helpers: (count) => oneOrMany(count, "1 subagent", `${count} subagents`),
 };
 
 /**

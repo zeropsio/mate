@@ -146,7 +146,8 @@ export default {
     },
     {
       id: "github-disconnected-member",
-      label: "Checked, GitHub disconnected: Merge needs GitHub · Waits for an Owner or Admin",
+      label:
+        "Checked, GitHub disconnected, not yours: Waits for an Owner or Admin to reconnect GitHub",
     },
     { id: "failed", label: "Its check failed: Ask to fix" },
     { id: "failed-told", label: "Its check failed, its Mate told: no press" },
@@ -161,7 +162,10 @@ export default {
       label: "Merged, Production deployed outside Mate: goes live with your own deploy",
     },
     { id: "merged-next", label: "Merged: In v0.2.1 with 2 others" },
-    { id: "merged-releasing", label: "Merged, its release on its way: Releasing v0.2.1" },
+    {
+      id: "merged-releasing",
+      label: "Merged, its release on its way: Releasing v0.2.1, its steps' meter",
+    },
     {
       id: "merged-not-yours",
       label: "Merged, HQ lets Jana release, not Dana: no Release, who can",

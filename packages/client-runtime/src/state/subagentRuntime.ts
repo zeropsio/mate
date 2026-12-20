@@ -240,8 +240,8 @@ function mergeUsageMax(
   return merged;
 }
 
-/** What a helper no one named is called: an id is no name a person reads. */
-export const UNNAMED_HELPER = "A helper";
+/** What a subagent no one named is called: an id is no name a person reads. */
+export const UNNAMED_HELPER = "A subagent";
 
 interface MutableAgent {
   id: string;

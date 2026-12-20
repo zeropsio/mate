@@ -526,7 +526,7 @@ it("MN-RUNWORDS: A Mate at work with no step relayed says its own last words whe
 });
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |   if (reply?.kind === "live" && reply.runsOn === true) return { kind: "reply", tone: undefined }; →   if (reply?.kind === "live" && reply.runsOn === true && askLine === undefined) return { kind: "reply", tone: undefined };
-it("MN-RUNSON: A Mate whose turn ended while its helper works on names that helper's work on its menu line, from the same server words the conversation's band reads, with the work's clock; breaks: the row reads the person's own ask for the minutes a helper works (R10, Lux 12-12)", () => {
+it("MN-RUNSON: A Mate whose turn ended while its subagent works on names that subagent's work on its menu line, from the same server words the conversation's band reads, with the work's clock; breaks: the row reads the person's own ask for the minutes a subagent works (R10, Lux 12-12)", () => {
   const helping = lineActivity({
     kind: "working",
     face: "working",
@@ -544,7 +544,7 @@ it("MN-RUNSON: A Mate whose turn ended while its helper works on names that help
   expect(view.reply).toEqual({
     kind: "live",
     runsOn: true,
-    words: "Waiting for its helper: Per-file review",
+    words: "Waiting for its subagent: Per-file review",
   });
   expect(view.slot).toEqual({ kind: "clock", since: "2026-12-12T19:30:08.000Z" });
   expect(

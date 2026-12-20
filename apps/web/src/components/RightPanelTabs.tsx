@@ -648,8 +648,8 @@ function surfaceTitle(
         getTerminalLabel(surface.activeTerminalId)
       );
     case "agents":
-      // One word for them everywhere: the card says "helpers" (run 11).
-      return "Helpers";
+      // One word for them everywhere: the card says "subagents".
+      return "Subagents";
     case "browser": {
       // On a Draft's copy or its Preview, it is that Draft's wherever it follows it (`copyFollow`).
       const copy = tabCopy(surface, addresses);

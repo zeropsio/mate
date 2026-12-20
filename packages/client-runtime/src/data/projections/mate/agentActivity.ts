@@ -528,7 +528,7 @@ function startActivity(pendingAsk: AgentActivityThread["pendingAsk"]) {
 /**
  * Whether it works only on its helpers: no turn runs, and the server holds
  * helpers live (run 11, D8: the menu read "Working on a reply" while the
- * card said "Waiting for its helpers").
+ * card said "Waiting for its subagents").
  */
 function agentActivityWaitsOnHelpers(
   thread: Pick<AgentActivityThread, "backgroundLiveness" | "session" | "latestTurn">,

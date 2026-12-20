@@ -374,7 +374,7 @@ export function mateRowView(
         return view({ kind: "live", words: STOPPING_WORDS });
       }
       // Its turn over, its work running on: what that work is, where its row names it (Eli,
-      // 2026-10-14: "Waiting for its helpers" over its own jobs); else its card's own words. Its
+      // 2026-10-14: "Waiting for its subagents" over its own jobs); else its card's own words. Its
       // clock is that work's (`runSince`).
       if (activity.waitsOnHelpers === true) {
         return view(

@@ -226,12 +226,12 @@ const RIGHT_PANEL_KIND_META = {
   },
   agents: {
     launcher: {
-      label: "Helpers",
-      description: "Follow this Mate's helpers and their work.",
+      label: "Subagents",
+      description: "Follow this Mate's subagents and their work.",
       shortcut: "H",
       unavailableHint: "Available from a chat.",
     },
-    page: { title: "Helpers", line: (mate) => `The helpers ${mate} starts, and their work.` },
+    page: { title: "Subagents", line: (mate) => `The subagents ${mate} starts, and their work.` },
     availability: (input) =>
       input.chief === true || input.hasHelpers === true ? "available" : "hidden",
   },

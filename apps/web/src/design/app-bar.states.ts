@@ -130,8 +130,8 @@ export default {
     { id: "p122-figure-12", label: "Twelve at work: its count" },
     { id: "p123-no-release", label: "Opal with nothing to release" },
     { id: "p124-no-mate", label: "No current Mate, on the project's page: nothing shifts" },
-    { id: "p81-panel-menu", label: "The Mate's menu before the first helper" },
-    { id: "p83-panel-open", label: "The Mate's menu after a helper has run, panel open" },
+    { id: "p81-panel-menu", label: "The Mate's menu before the first subagent" },
+    { id: "p83-panel-open", label: "The Mate's menu after a subagent has run, panel open" },
     {
       id: "app-on-main",
       label: "The Mate's menu with its merged app open beside it, out of date with Update",
@@ -159,7 +159,7 @@ export default {
     { id: "p98-failed", label: "A release failed: why, and what next" },
     {
       id: "p84-panel-sheet",
-      label: "The Mate's menu as a sheet after a helper has run, at 390 wide",
+      label: "The Mate's menu as a sheet after a subagent has run, at 390 wide",
     },
     { id: "p110-wren-opens", label: "Another Mate opens: its face and project, no read in yet" },
     { id: "p111-wren-tasks", label: "Its tasks read: the Board's count" },

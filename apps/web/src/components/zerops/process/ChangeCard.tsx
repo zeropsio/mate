@@ -509,6 +509,8 @@ function CardWords({
           )}
         </span>
       )}
+      {/* Its dot an item of its own, a space's width from each side as the dots inside words are. */}
+      {words.next === undefined ? null : <span className={cn("-mx-0.5", wordsGo)}>·</span>}
       {words.next === undefined ? null : <span className={wordsGo}>{words.next}</span>}
     </>
   );
@@ -1078,7 +1080,9 @@ function OpenCard({
                 className="flex min-h-8 min-w-0 flex-wrap items-center gap-2"
                 data-change-seat=""
               >
-                {model.seat === undefined ? null : <SeatPress seat={model.seat} />}
+                {model.seat === undefined ? null : (
+                  <SeatPress fills={model.presses.length > 0} seat={model.seat} />
+                )}
                 {model.presses.length === 0 ? null : (
                   <CardPresses
                     at={model.at}
@@ -1208,19 +1212,27 @@ function CardMenu({
  * The stop's press while nothing of the reader's stands in its seat: dimmed while it waits (its
  * words beside it say for what), or running in place once pressed, its spinner leading.
  */
-function SeatPress({ seat }: { readonly seat: NonNullable<ChangeCardModel["seat"]> }) {
+function SeatPress({
+  seat,
+  fills,
+}: {
+  readonly seat: NonNullable<ChangeCardModel["seat"]>;
+  /** Presses share its row: on a narrow card it fills it as its lit press will, so nothing beside it moves when it lights. */
+  readonly fills: boolean;
+}) {
   return (
-    <Button disabled size="md" variant={seat.pending ? "primary" : "secondary"}>
+    <Button
+      className={fills ? "@max-md:flex-1" : undefined}
+      disabled
+      size="md"
+      variant={seat.pending ? "primary" : "secondary"}
+    >
       {seat.pending ? <Spinner /> : null}
       {seat.label}
     </Button>
   );
 }
 
-/**
- * A press that shows, hovered, focused or long-pressed, where it takes the card; what it does is
- * its tooltip.
- */
 /**
  * A card's presses in one row. Where it can go more than one stop on, the nearest leads and ▾
  * lists every destination, each with its own small path and what it does; the rest follow.
@@ -1385,6 +1397,10 @@ function MiniPath({
   );
 }
 
+/**
+ * A press that shows, hovered, focused or long-pressed, where it takes the card; what it does is
+ * its tooltip.
+ */
 function PathPress({
   press,
   disabled,
@@ -1413,8 +1429,9 @@ function PathPress({
     <Button
       aria-describedby={press.tip === undefined ? undefined : tipId}
       aria-disabled={standsHeld || undefined}
-      // On a narrow card the stop's press fills the row its quiet ask shares.
-      className={press.look === "quiet" ? undefined : "@max-md:flex-1"}
+      // On a narrow card the stop's press fills the row its quiet ask shares; an ask that wraps
+      // under a wide press stands centred under it.
+      className={press.look === "quiet" ? "@max-md:mx-auto" : "@max-md:flex-1"}
       disabled={disabled}
       onBlur={() => onHover(undefined)}
       onClick={() => {

@@ -87,7 +87,7 @@ export function backgroundLineOf(
     // A short report reads on the line itself: nothing left to open.
     const inline = only.report !== null && reportsInline(only.report);
     return {
-      words: `${helpers ? "Helper" : "Background job"} ${STATE_WORD[only.state]}`,
+      words: `${helpers ? "Subagent" : "Background job"} ${STATE_WORD[only.state]}`,
       detail: inline ? `${only.title} · ${only.report}` : only.title,
       mark: only.state,
       failed: !quiet && only.state === "failed",
@@ -95,7 +95,7 @@ export function backgroundLineOf(
       items: only.report === null || inline ? [] : [only],
     };
   }
-  const noun = helpers ? "helpers" : "background jobs";
+  const noun = helpers ? "subagents" : "background jobs";
   const counts = [
     running > 0 ? `${running} running` : null,
     done > 0 && (running > 0 || failed > 0 || lost > 0 || stopped > 0) ? `${done} finished` : null,
@@ -259,7 +259,7 @@ export function backgroundRowItems(row: {
   return [
     {
       key: row.key,
-      title: row.title ?? (row.helpers ? "A helper" : "A background task"),
+      title: row.title ?? (row.helpers ? "A subagent" : "A background task"),
       state: (row.lost ?? 0) > 0 ? "lost" : row.failed > 0 ? "failed" : "done",
       report: null,
       mono: false,

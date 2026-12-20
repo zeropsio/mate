@@ -29,6 +29,7 @@ import {
   type WorkStop,
 } from "../phaseWords.ts";
 import { releaserLine, type MergedGateState } from "./mergedGate.ts";
+import { WAIT_FOR_GITHUB } from "../standingTable.ts";
 import {
   draftAcceptor,
   holdPresses,
@@ -85,7 +86,7 @@ export interface ChangeCardWords {
   readonly person?: ProcessPerson | undefined;
   /** The version it runs in, after `said`, once live. */
   readonly version?: { readonly tag: string } | undefined;
-  /** What comes next, after `said`, where nothing of it can be opened yet: its Draft. */
+  /** What comes next, after `said` and a dot, where nothing of it can be opened yet. */
   readonly next?: string | undefined;
 }
 
@@ -1199,7 +1200,7 @@ export function changeCard(
         // Its line says how it reaches its users: the release that carries it, or who can release.
         const told = said(words, words);
         return own(
-          way.who === undefined ? told : { ...told, line: { ...told.line, next: `· ${way.who}` } },
+          way.who === undefined ? told : { ...told, line: { ...told.line, next: way.who } },
           { presses: release },
         );
       }
@@ -1523,22 +1524,17 @@ function holdModel(
 ): CardState {
   const press = hold.press;
   const asked = press !== undefined && whoIsReader(hold.who, reader);
-  // GitHub holds its merge: the reader's press frees it; else whom it waits for, after.
+  // GitHub holds its merge: the reader's press frees it, beside what it needs; else whom it waits
+  // for and the move that frees it, one sentence, as its sheet says it.
   if (cell === "C13") {
     const needs = CHANGE_CARD_WORDS.githubNeeded;
-    const whom =
-      asked || hold.who.kind === "mate"
-        ? undefined
-        : hold.who.kind === "person"
-          ? hold.who.person.name
-          : hold.who.words;
-    const line = {
-      said: needs,
-      ...(whom === undefined ? {} : { next: `· ${CHANGE_CARD_WORDS.waitsFor(whom)}` }),
-    };
+    const waits =
+      asked || hold.who.kind === "mate" || hold.github === undefined
+        ? needs
+        : WAIT_FOR_GITHUB[hold.github];
     return {
       ...base,
-      line,
+      line: { said: waits },
       word: { said: needs },
       ...(asked ? { presses: cardHoldPresses(reader, hold) } : {}),
     };

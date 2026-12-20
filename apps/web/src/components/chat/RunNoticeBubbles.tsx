@@ -99,7 +99,7 @@ function recordEventWords(
     case "woke": {
       const what =
         event.title === null
-          ? `${event.tasks} ${event.helpers ? "helpers" : "background jobs"}`
+          ? `${event.tasks} ${event.helpers ? "subagents" : "background jobs"}`
           : event.tasks === 1
             ? event.title
             : `${event.title} and ${event.tasks - 1} more`;

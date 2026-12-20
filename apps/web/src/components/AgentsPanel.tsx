@@ -32,7 +32,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { MateMark } from "~/components/MateMark";
-import { MateFace } from "~/components/zerops/primitives";
+import { MateFace, StepGlyph, type StepGlyphState } from "~/components/zerops/primitives";
 import { HelperCard, HelperClock } from "~/components/chat/HelperCard";
 import { answeredHelperAsk, answerHelperAsk, useHelperFocus } from "~/components/chat/helperFocus";
 import {
@@ -107,19 +107,25 @@ interface MapState {
 
 const MapCtx = createContext<MapState>({ onOpen: null, waitingOn: null });
 
+/** How a subagent stands, as the mark a list's steps wear: at work, finished, its ask waiting, failed. */
+const STATE_GLYPHS: Record<keyof typeof STATE_WORDS, StepGlyphState> = {
+  pending: "running",
+  running: "running",
+  waiting: "waits",
+  idle: "waiting",
+  completed: "done",
+  failed: "failed",
+  cancelled: "stopped",
+  interrupted: "failed",
+};
+
 /** A helper's row; a helper another helper started stands one step in under it. */
 function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: number }) {
   const { onOpen, waitingOn } = use(MapCtx);
-  const word =
-    agent.status === "waiting" && waitingOn !== null
-      ? `Waits on ${waitingOn}`
-      : STATE_WORDS[agent.status];
-  const tone =
-    agent.status === "waiting" && waitingOn === null
-      ? "warning"
-      : agent.status === "failed" || agent.status === "interrupted"
-        ? "danger"
-        : null;
+  const waitsOnOther = agent.status === "waiting" && waitingOn !== null;
+  const word = waitsOnOther ? `Waits on ${waitingOn}` : STATE_WORDS[agent.status];
+  // Its mark says at a glance which work goes on and which has ended; its word says why it stopped.
+  const glyph = waitsOnOther ? "waiting" : STATE_GLYPHS[agent.status];
   const line = helperLine(agent);
   return (
     <li
@@ -133,17 +139,12 @@ function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: numbe
         render={
           onOpen === null ? undefined : <Button onClick={() => onOpen(agent.id)} variant="bare" />
         }
+        lead={<StepGlyph state={glyph} />}
         title={agent.title}
         badges={
           word === null ? null : (
             <Text variant="note" className="shrink-0">
-              {tone === null ? (
-                word
-              ) : (
-                <Badge dot tone={tone}>
-                  {word}
-                </Badge>
-              )}
+              {word}
             </Text>
           )
         }
@@ -607,8 +608,8 @@ export function AgentsPanel({
     return (
       <div className="flex h-full flex-col">
         <EmptyState mark={<Bot aria-hidden className="size-6 text-muted-foreground" />}>
-          No helpers yet. When {mate?.name ?? "this Mate"} starts helpers, each shows here with what
-          it does now.
+          No subagents yet. When {mate?.name ?? "this Mate"} starts subagents, each shows here with
+          what it does now.
         </EmptyState>
       </div>
     );
@@ -627,7 +628,7 @@ export function AgentsPanel({
                 onClick={() => select({ kind: "group", id: groupOfCard.id })}
               >
                 <ChevronLeft aria-hidden />
-                Helpers
+                Subagents
               </Button>
               <HelperCard
                 key={helper.id}
@@ -636,7 +637,7 @@ export function AgentsPanel({
                 startedBy={
                   helper.spawnedBy === null
                     ? (mate?.name ?? "the Mate")
-                    : (parent?.title ?? "another helper")
+                    : (parent?.title ?? "another subagent")
                 }
                 threadRef={threadRef}
                 waitingOn={waitingOn}
@@ -651,7 +652,7 @@ export function AgentsPanel({
                   <section
                     key={group.id}
                     tabIndex={-1}
-                    aria-label={oneOrMany(group.count, "1 helper", `${group.count} helpers`)}
+                    aria-label={oneOrMany(group.count, "1 subagent", `${group.count} subagents`)}
                     className="min-w-0 rounded-card focus-visible:outline-ring"
                     data-helper-group={group.id}
                   >

@@ -1,11 +1,11 @@
 const helpers = [
-  { id: "helpers-running", label: "A running helper alongside Tasks" },
-  { id: "helpers-after-turn", label: "Helpers after the turn, one needing you, one failed" },
-  { id: "helpers-working-after-turn", label: "A helper still working after the turn" },
-  { id: "helpers-waiting", label: "A helper waiting after the turn" },
-  { id: "helpers-watched", label: "A colleague reading a helper's wait" },
-  { id: "helpers-many", label: "Thirty helpers in one line" },
-  { id: "helpers-done", label: "Every helper finished while the turn still runs" },
+  { id: "helpers-running", label: "A running subagent alongside Tasks" },
+  { id: "helpers-after-turn", label: "Subagents after the turn, one needing you, one failed" },
+  { id: "helpers-working-after-turn", label: "A subagent still working after the turn" },
+  { id: "helpers-waiting", label: "A subagent waiting after the turn" },
+  { id: "helpers-watched", label: "A colleague reading a subagent's wait" },
+  { id: "helpers-many", label: "Thirty subagents in one line" },
+  { id: "helpers-done", label: "Every subagent finished while the turn still runs" },
 ] as const;
 
 const jobs = [

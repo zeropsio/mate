@@ -41,7 +41,7 @@ export function HelpersBubble({ entry }: { readonly entry: WorkLogEntry }) {
   );
   const threadRef = ctx.threadRef;
   const pressable = opens && threadRef !== null && target !== null;
-  const title = [oneOrMany(count, "1 helper", `${count} helpers`), ...states].join(" · ");
+  const title = [oneOrMany(count, "1 subagent", `${count} subagents`), ...states].join(" · ");
   const namesLine = names.join(", ");
   return (
     <CallRow
@@ -123,7 +123,7 @@ export function TaskBubble({
   const failed = workEntryDisplayIndicatesToolFailure(entry);
   const failure: Failure | null = !failed ? null : undone ? "undone" : "broken";
   const words = `${taskTitle(entry)} ${failed ? "failed" : "finished"}`;
-  const where = entry.agentRole !== undefined ? "helper" : "ran in the background";
+  const where = entry.agentRole !== undefined ? "subagent" : "ran in the background";
   const reported = Boolean(entry.detail?.trim());
   const line = (
     <Headline column opens={reported}>
