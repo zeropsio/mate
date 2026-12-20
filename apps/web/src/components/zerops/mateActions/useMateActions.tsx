@@ -1124,6 +1124,16 @@ export function useMateActions(input?: MateActionsInput): MateActions {
     mateOffer?.kind === "mate" || mateOffer?.kind === "last-mate-only"
       ? mateOffer.stays
       : undefined;
+  // The Stage whose project this Mate's workspace is, by HQ's name: it goes with the Mate.
+  const deletingStage =
+    dialog?.kind === "delete"
+      ? deleteEnvironments.environments?.find(
+          (entry) =>
+            entry.tier === "stage" &&
+            entry.target.kind === "zerops" &&
+            entry.target.projectId === dialog.candidate.project.id,
+        )?.name
+      : undefined;
   const deletionLine = mateDeletionLine(deletion);
   const failedDeletion =
     deletion?.kind === "failed" && deletionLine?.kind === "deletion-failed"
@@ -1384,6 +1394,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
               : undefined,
             owner: colleagueOf(dialog.candidate),
             stays: mateStays,
+            stage: deletingStage,
           })}
         />
       ) : null}

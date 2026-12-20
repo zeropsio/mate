@@ -2,8 +2,18 @@ import { expect, it } from "vite-plus/test";
 import {
   confirmNameWords,
   deleteMateConfirmed,
+  deleteMateWords,
   mateDeletionInFlightWords,
 } from "./ZeropsDeleteMateDialog.logic.ts";
+
+// witness: apps/web/src/components/zerops/ZeropsDeleteMateDialog.logic.ts |     input.stage === undefined → input.stage !== undefined
+it("MN-STAGE-MATE: Deleting a Stage's own Mate says in one sentence that the Stage goes with it, named as its page names it; breaks: the dialog of a Stage's Mate says nothing of the Stage", () => {
+  const base = { name: "Rye", environment: "rye", services: 2, owner: undefined };
+  expect(deleteMateWords({ ...base, stage: "stage" }).body).toContain(
+    "This Mate is the Stage's own, so deleting it removes the Stage from this project too.",
+  );
+  expect(deleteMateWords(base).body).not.toContain("Stage");
+});
 
 // witness: apps/web/src/components/zerops/ZeropsDeleteMateDialog.logic.ts | return trimmed.length > 0 && trimmed === name; → return trimmed.length > 0 && trimmed.replace(/\s+/gu, "") === name.replace(/\s+/gu, "");
 it("MN8: Deleting a Mate is confirmed only by its name typed as spelled, spaces inside included", () => {

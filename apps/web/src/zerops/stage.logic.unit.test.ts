@@ -12,6 +12,7 @@ import {
   stageDraftWords,
   newStageName,
   stageRemovalSaid,
+  stageSaid,
   stageStartOf,
   stageDeploysOf,
 } from "./stage.logic";
@@ -178,6 +179,18 @@ it("CDS-STAGE-REMOVAL: a Stage's removal says what goes with it: its project wit
   expect(stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: false }).goes).toBe(
     "Its Zerops project stays in Zerops as it is; Mate stops deploying to it.",
   );
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts | return { title, it: title === "Stage" ? "the Stage" : title }; → return { title: name, it: name };
+it("CDS-STAGE-REMOVAL-NAME: a Stage's removal names it as its page does, never by HQ's lowercase environment name; breaks: it reads 'Removes stage from this project.'", () => {
+  expect(
+    stageRemovalSaid({ name: "stage", project: undefined, deleteProject: true }),
+  ).toMatchObject({
+    line: "Removes the Stage from this project.",
+    press: "Remove Stage",
+    going: "Removing the Stage…",
+  });
+  expect(stageSaid("demo")).toEqual({ title: "Demo", it: "Demo" });
 });
 
 // witness: apps/web/src/zerops/stage.logic.ts |   if (stage === undefined || stage.source.kind === "main") return undefined; →   if (stage === undefined) return undefined;

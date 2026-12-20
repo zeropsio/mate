@@ -20,7 +20,7 @@ import { randomUUID } from "~/lib/utils";
 
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useAccountOperations } from "./accountOperations";
-import { stageRemovalSaid } from "./stage.logic";
+import { stageRemovalSaid, stageSaid } from "./stage.logic";
 import { useEnvironmentOffers } from "./useAddEnvironment";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
 import { writeTrouble } from "./zeropsWrite";
@@ -108,7 +108,10 @@ export function useStageRemoval(
     going: ours && standing.kind === "going",
     sending,
     trouble:
-      refused ?? (failed === undefined ? undefined : `${input.name} was not removed · ${failed}`),
+      refused ??
+      (failed === undefined
+        ? undefined
+        : `${stageSaid(input.name).title} was not removed · ${failed}`),
     remove,
   };
 }

@@ -22,6 +22,10 @@ export default {
       id: "add-git",
       label: "Only a Git branch can be a Stage here: the sheet leads to the Git form",
     },
+    {
+      id: "add-limit",
+      label: "An unverified organization at its project limit: the limit line, Add a Stage waits",
+    },
     { id: "places", label: "Settings, Places: each Stage and Add a Stage" },
     { id: "settings", label: "One Stage's place page: Demo, How it builds, Remove this Stage" },
     { id: "remove", label: "Remove… pressed: what goes with Demo and what stays" },

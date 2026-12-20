@@ -20,6 +20,7 @@ import {
   StageOwnMateField,
 } from "~/components/zerops/stage/StageForm";
 import { StageRemovalView } from "~/components/zerops/stage/StageRemoval";
+import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import type { StageDraft } from "~/zerops/stage.logic";
 
 import { HarnessAccess } from "./accessFixtures";
@@ -48,10 +49,13 @@ function AddStage({
   draft,
   access = false,
   gitOnly = false,
+  limit = false,
 }: {
   readonly draft: StageDraft;
   readonly access?: boolean;
   readonly gitOnly?: boolean;
+  /** An organization Zerops has not verified, at its project limit: the line, and Add waits. */
+  readonly limit?: boolean;
 }) {
   return (
     <PlaceSheetDialog onClose={noop} open>
@@ -65,6 +69,14 @@ function AddStage({
             />
           }
           form={<StageDraftForm draft={draft} onDraft={noop} problem={undefined} />}
+          limit={
+            limit ? (
+              <CreditForecastLine
+                forecast={{ projects: 2, limit: 2 }}
+                organizationId="org-harness"
+              />
+            ) : undefined
+          }
           model={gitOnly ? GIT_ONLY_MODEL : ADD_STAGE_MODEL}
           ownMate={<StageOwnMateField checked={draft.ownMate} onChange={noop} />}
           onClose={noop}
@@ -155,6 +167,7 @@ type View =
   | "add-own-mate"
   | "add-access"
   | "add-git"
+  | "add-limit"
   | "settings"
   | "places";
 
@@ -192,6 +205,7 @@ function StagesInApp({ view, ...home }: StagesProps) {
       {view === "add-own-mate" ? <AddStage draft={OWN_MATE_DRAFT} /> : null}
       {view === "add-access" ? <AddStage access draft={NEXT_DRAFT} /> : null}
       {view === "add-git" ? <AddStage draft={NEXT_DRAFT} gitOnly /> : null}
+      {view === "add-limit" ? <AddStage draft={NEW_DRAFT} limit /> : null}
     </AppSidebarLayout>
   );
 }
@@ -220,6 +234,7 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     "add-own-mate": at("add-own-mate", projectHomeStages),
     "add-access": at("add-access", projectHomeStages),
     "add-git": at("add-git", projectHomeStages),
+    "add-limit": at("add-limit", projectHomeFixtures["names-mate"]),
     settings: at("settings", projectHomeStages, { tab: "places", place: "almanac-demo" }),
     places: at("places", projectHomeStages, { tab: "places" }),
     remove: at("remove", projectHomeStages),

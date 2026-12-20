@@ -11,6 +11,8 @@ import type { ZeropsEnvironmentServices } from "@t3tools/client-runtime/zerops";
 import type { HqBirthLeft } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 
+import { stageSaid } from "~/zerops/stage.logic";
+
 /** What a Mate on its way off Zerops says: its dialog's button, and its row's line. */
 export const MATE_DELETING_WORD = "Deleting…";
 
@@ -72,13 +74,20 @@ export function deleteMateWords(input: {
   readonly owner: string | undefined;
   /** What stays of its project (`deletionOffer`), its last sentence; absent: it stands in none. */
   readonly stays?: string | undefined;
+  /** HQ's environment name of the Stage this Mate is the own Mate of; absent: it is none's. */
+  readonly stage?: string | undefined;
 }): DeleteMateWords {
   const { name, environment, owner, stays } = input;
   const whose = owner === undefined ? "" : `${name} is ${owner}'s Mate. `;
+  // Its workspace is the Stage's Zerops project, so the Stage goes too (HQ drops it with the Mate).
+  const stage =
+    input.stage === undefined
+      ? ""
+      : `This Mate is ${stageSaid(input.stage).it}'s own, so deleting it removes ${stageSaid(input.stage).it} from this project too. `;
   return {
     title: `Delete ${name}?`,
     body:
-      `${whose}The workspace ${environment} goes from Zerops ${whatGoesWithIt(input.services)}, ` +
+      `${whose}${stage}The workspace ${environment} goes from Zerops ${whatGoesWithIt(input.services)}, ` +
       `and ${name}'s conversations go with it. Anything ${name} hasn't pushed is lost. ` +
       "This can't be undone." +
       (stays === undefined ? "" : ` ${stays}`),

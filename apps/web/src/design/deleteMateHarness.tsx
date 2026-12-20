@@ -48,6 +48,8 @@ import "../index.css";
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "idle";
 const SERVICES = params.get("services") ?? "3";
+/** `&stage=<name>`: Quinn is that Stage's own Mate, and its dialog says the Stage goes with it. */
+const STAGE = params.get("stage") ?? undefined;
 const MENU_WIDTH = 435;
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -698,6 +700,7 @@ function Harness() {
             environment: QUINN.project.name,
             services: QUINN.services?.hostnames.length,
             owner: owner === undefined || owner.isViewer ? undefined : owner.name,
+            stage: STAGE,
             stays:
               ACME_OFFER.kind === "last-mate-only" || ACME_OFFER.kind === "mate"
                 ? ACME_OFFER.stays

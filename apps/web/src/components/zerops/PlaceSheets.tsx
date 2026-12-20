@@ -16,6 +16,7 @@ import { GitEnvironmentForm } from "./GitEnvironmentForm";
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
 import { PutLiveElsewhere, PutLiveSheet } from "./PutLiveSheet";
 import { StageSheet } from "./StageSheet";
+import { ProjectLimit } from "./ZeropsCreditForecast";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
@@ -174,61 +175,66 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
           tier="stage"
         />
       ) : (
-        <StageSheet
-          access={
-            <StageAccessCard
+        <ProjectLimit organizationId={orgId}>
+          {(limit) => (
+            <StageSheet
+              limit={limit}
               access={
-                <ProjectAccessDraft
-                  groupId={groupId}
-                  held={access}
-                  kind="stage"
-                  label="Who can open it"
-                  look="chips"
-                  onChange={KEEP}
+                <StageAccessCard
+                  access={
+                    <ProjectAccessDraft
+                      groupId={groupId}
+                      held={access}
+                      kind="stage"
+                      label="Who can open it"
+                      look="chips"
+                      onChange={KEEP}
+                    />
+                  }
+                  app={project}
+                  disabled={form.disabled}
                 />
               }
-              app={project}
-              disabled={form.disabled}
-            />
-          }
-          findings={findings}
-          form={<StageDraftForm {...form} />}
-          headingRef={heading}
-          model={sheet}
-          ownMate={
-            <StageOwnMateField
-              checked={form.draft.ownMate}
-              disabled={form.disabled}
-              onChange={(ownMate) => form.onDraft({ ...form.draft, ownMate })}
-            />
-          }
-          onClose={close}
-          onEnd={end}
-          onGit={git === undefined ? undefined : () => setFace("git")}
-          onPress={() => {
-            switch (sheet.press?.act) {
-              case "ask-to-fix":
+              findings={findings}
+              form={<StageDraftForm {...form} />}
+              headingRef={heading}
+              model={sheet}
+              ownMate={
+                <StageOwnMateField
+                  checked={form.draft.ownMate}
+                  disabled={form.disabled}
+                  onChange={(ownMate) => form.onDraft({ ...form.draft, ownMate })}
+                />
+              }
+              onClose={close}
+              onEnd={end}
+              onGit={git === undefined ? undefined : () => setFace("git")}
+              onPress={() => {
+                switch (sheet.press?.act) {
+                  case "ask-to-fix":
+                    close();
+                    askToFix();
+                    return;
+                  case "continue":
+                    proceed();
+                    return;
+                  case "add":
+                    void add();
+                    return;
+                  case undefined:
+                    return;
+                }
+              }}
+              onProject={() => {
                 close();
-                askToFix();
-                return;
-              case "continue":
-                proceed();
-                return;
-              case "add":
-                void add();
-                return;
-              case undefined:
-                return;
-            }
-          }}
-          onProject={() => {
-            close();
-            void navigate({ to: "/group/$groupId/settings", params: { groupId } });
-          }}
-          process={process}
-          project={project}
-          reader={reader}
-        />
+                void navigate({ to: "/group/$groupId/settings", params: { groupId } });
+              }}
+              process={process}
+              project={project}
+              reader={reader}
+            />
+          )}
+        </ProjectLimit>
       )}
     </DialogPopup>
   );

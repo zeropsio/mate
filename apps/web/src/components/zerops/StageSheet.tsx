@@ -37,6 +37,7 @@ export function StageSheet({
   onProject,
   onClose,
   headingRef,
+  limit,
 }: {
   readonly model: StageSheetModel;
   readonly project: string;
@@ -61,6 +62,11 @@ export function StageSheet({
   readonly onClose: () => void;
   /** Its title, which takes the focus as the sheet opens, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
+  /**
+   * The line on Zerops' project limit (`CreditForecastLine`): the new Stage is a Zerops project of
+   * the organization, so while the line stands Add a Stage waits.
+   */
+  readonly limit?: ReactNode;
 }) {
   const { press, stage } = model;
   const [ending, setEnding] = useState(false);
@@ -70,11 +76,12 @@ export function StageSheet({
       <>
         {press === undefined ? null : (
           <StepPress
-            onPress={press.held ? undefined : onPress}
+            onPress={press.held || limit != null ? undefined : onPress}
             press={{
               act: press.act === "ask-to-fix" ? "ask-to-fix" : "release",
               label: press.label,
               look: "primary",
+              disabled: limit != null,
             }}
           />
         )}
@@ -145,6 +152,7 @@ export function StageSheet({
               {stage.costs}
             </Text>
           )}
+          {limit}
           {atPress ? null : sayPress}
           {end ? (
             <ZeropsOperationEndDialog

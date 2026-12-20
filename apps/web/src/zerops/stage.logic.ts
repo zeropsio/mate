@@ -7,6 +7,7 @@
  * Pure.
  */
 import type { StageOfRow } from "@t3tools/client-runtime/zerops";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { HqFollowSetting, HqFollowValue } from "@t3tools/shared/hqFollow";
 import {
   stageRuleSaid,
@@ -200,6 +201,15 @@ export function stageStartOf(draft: StageDraft): {
   };
 }
 
+/**
+ * A Stage named as its page names it (`environmentTitle`): its `title` ("Stage", "Demo") and the
+ * same inside a sentence (`it`: "the Stage", "Demo"), never HQ's lowercase environment name.
+ */
+export function stageSaid(name: string): { readonly title: string; readonly it: string } {
+  const title = environmentTitle("stage", name);
+  return { title, it: title === "Stage" ? "the Stage" : title };
+}
+
 /** A Stage's removal as its own page says it: the section, its press, and the confirmation's stays. */
 export const STAGE_REMOVAL_WORDS = {
   title: "Remove this Stage",
@@ -227,13 +237,14 @@ export function stageRemovalSaid(stage: {
 } {
   const project =
     stage.project === undefined ? "Its Zerops project" : `Its Zerops project ${stage.project}`;
+  const { title, it } = stageSaid(stage.name);
   return {
-    line: `Removes ${stage.name} from this project.`,
+    line: `Removes ${it} from this project.`,
     goes: stage.deleteProject
       ? `${project} is deleted with its services and data.`
       : `${project} stays in Zerops as it is; Mate stops deploying to it.`,
-    press: `Remove ${stage.name}`,
-    going: `Removing ${stage.name}…`,
+    press: `Remove ${title}`,
+    going: `Removing ${it}…`,
   };
 }
 
