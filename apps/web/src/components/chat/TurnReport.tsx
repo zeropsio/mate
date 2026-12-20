@@ -176,25 +176,36 @@ function WrongLine({ row, mate }: { readonly row: ResultRow; readonly mate: Mate
   );
 }
 
-/** A page the run checked that no box, card or part carries: a plain grey line. */
+/**
+ * What the run did that no box, card or part carries, a plain grey line: a page it checked, or a
+ * step of it that did not work, why quieter under it.
+ */
 function RunsLine({ row }: { readonly row: ResultRow }) {
   const said = rowSaid(row);
+  const why = row.sub?.kind === "text" ? row.sub.text : null;
   return (
     <Text
       className="flex min-w-0 items-start gap-2"
       data-result-row={row.group}
-      render={<p />}
+      render={<div />}
       variant="voice"
     >
-      {/* A check that passed is green; one that only did not finish rests grey. */}
+      {/* A check that passed is green; one that did not finish or did not work rests grey. */}
       <LineMark>
         <Dot tone={row.tone === "ok" ? "success" : "neutral"} />
       </LineMark>
-      <span className="min-w-0 wrap-break-word">
-        <span className="font-medium text-foreground">{row.title}</span>
-        {said === "" ? null : ` · ${said}`}
-        <OpenLink row={row} />
-      </span>
+      <div className="min-w-0 flex-1">
+        <p className="min-w-0 wrap-break-word">
+          <span className="font-medium text-foreground">{row.title}</span>
+          {said === "" ? null : ` · ${said}`}
+          <OpenLink row={row} />
+        </p>
+        {why === null ? null : (
+          <Text className="wrap-break-word" render={<p />} variant="remark">
+            {why}
+          </Text>
+        )}
+      </div>
     </Text>
   );
 }

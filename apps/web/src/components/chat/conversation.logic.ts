@@ -1966,7 +1966,6 @@ export interface OutcomeNotDone {
   /** "Import failed", "Push failed". */
   readonly word: string;
   readonly reason: string | null;
-  readonly at: string;
   /**
    * A stand-up zcp stopped before it touched anything, by zcp's code: nothing ran, so nothing
    * broke for its Mate to fix, and zcp's words are written for the agent, not the person.
@@ -2730,7 +2729,6 @@ export function deriveOutcome(input: {
         operation.explanation?.reason.replace(/\.$/, "") ??
         operation.closing?.replace(/\.$/, "") ??
         null,
-      at: operation.settledAt ?? operation.anchorAt,
       ...(operation.standupStop === undefined ? {} : { standupStop: operation.standupStop }),
     }));
 

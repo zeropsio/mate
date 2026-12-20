@@ -14,8 +14,6 @@ import { cn } from "~/lib/utils";
 import { Text } from "../ui/text";
 import { useMateBrowserCallFrames } from "../../zerops/browserStreamLinks";
 import { frameImageSrc } from "@t3tools/client-runtime/zerops/browserStream";
-import { FixAction } from "./FixAction";
-import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { Bubble, ROW, rises } from "./RunBubble";
 import { DidMark, type Failure, FailedMark, RunsNow } from "./RunMarks";
 import { RunShimmer } from "./RunShimmer";
@@ -418,37 +416,9 @@ function OperationLine({
               {...(regions === null ? {} : { regions })}
             />
           ) : null}
-          {failed && !undone ? (
-            <OperationFixAction
-              environmentId={ctx.activeThreadEnvironmentId}
-              operation={operation}
-            />
-          ) : null}
         </div>
       ) : null}
     </CallRow>
-  );
-}
-
-function OperationFixAction({
-  environmentId,
-  operation,
-}: {
-  readonly environmentId: EnvironmentId | null;
-  readonly operation: ZeropsOperation;
-}) {
-  const mate = useMateOfEnvironment(environmentId);
-  return (
-    <FixAction
-      mate={mate === undefined ? undefined : { projectId: mate.projectId, groupId: undefined }}
-      problem={{
-        what: operationLineWords(operation),
-        at: operation.settledAt ?? operation.anchorAt,
-        error: operation.explanation?.reason ?? operation.closing,
-        logLines: operation.explanation?.logTail,
-        ask: "Find out why, fix it, and try again.",
-      }}
-    />
   );
 }
 

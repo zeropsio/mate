@@ -152,7 +152,11 @@ const NO_FACTS: ResultFacts = {};
 // The rows
 // ---------------------------------------------------------------------------
 
-/** Where a row stands: broken first, then what waits for the person, then what runs. */
+/**
+ * Where a row stands: broken first, then what waits for the person, then what runs and what the
+ * run tried that did not work. A step of the run that failed is its Mate's evidence, never broken:
+ * its Mate saw it, and its answer says what it did about it.
+ */
 type ResultGroup = "broken" | "waiting" | "running";
 
 const GROUP_ORDER: Readonly<Record<ResultGroup, number>> = { broken: 0, waiting: 1, running: 2 };
@@ -253,7 +257,6 @@ interface CheckedPage {
   readonly takes: ReadonlyArray<ZeropsOperation>;
   /** Why its check failed, while it stays failed; null once a take passed. */
   readonly failure: string | null;
-  readonly failedAt: string | null;
   /** The device its failed take emulated, where it named one. */
   readonly failedOn: string | null;
   /** Its takes that did not finish and no later take of it settled. */
@@ -280,7 +283,6 @@ function checkedPages(takes: ReadonlyArray<ZeropsOperation>): CheckedPage[] {
       url: url?.href ?? null,
       takes: list,
       failure: failed === undefined ? null : (browserCheckFailure(failed) ?? "failed"),
-      failedAt: failed === undefined ? null : (failed.settledAt ?? failed.anchorAt),
       failedOn: failed?.deviceName ?? null,
       unfinished: list.filter((take) => unfinished.includes(take)).length,
     };
@@ -377,38 +379,6 @@ function after(at: string | null, than: string): boolean {
   return Number.isFinite(atMs) && Number.isFinite(thanMs) && atMs > thanMs;
 }
 
-/**
- * What a broken service asks of its Mate: what failed and where, and what to
- * do about it — a build is fixed and deployed again, a dev server started.
- */
-function serviceProblem(service: OutcomeService): FixProblem {
-  const failure = service.failure!;
-  const building = service.word === "Build failing";
-  const what = building
-    ? `The build of ${service.hostname} is failing`
-    : service.word === "Not healthy"
-      ? `${service.hostname} isn't healthy`
-      : service.word.startsWith("Dev server")
-        ? `The dev server on ${service.hostname} isn't running`
-        : `The deploy to ${service.hostname} failed`;
-  return {
-    what,
-    at: failure.at,
-    error: failure.reason,
-    ...(failure.logLines.length > 0
-      ? {
-          logLines: failure.logLines,
-          logName: `${building ? "Build log" : "Log"} · ${service.hostname}`,
-        }
-      : {}),
-    ask: service.word.startsWith("Dev server")
-      ? "Find out why, fix it, and start it again."
-      : service.word === "Not healthy"
-        ? "Find out why, fix it, and check it again."
-        : "Find out why, fix it, and deploy it again.",
-  };
-}
-
 /** What a service the platform says is down asks of its Mate, by how it is down. */
 const PLATFORM_PROBLEM: Readonly<
   Record<"stopped" | "empty" | "failed", (hostname: string, word: string) => FixProblem>
@@ -488,19 +458,18 @@ function serviceRow(
     };
   }
   if (service.tone === "failed") {
+    // A refused sign-in is the person's to fix, and stays broken; any other is the run's own step
+    // that did not work, which its Mate saw: said plainly, never an alarm nor a press to ask it.
+    const persons = service.failure?.forPerson === true;
     return {
       ...base,
-      group: "broken",
-      mark: "alert",
-      tone: "failed",
+      group: persons ? "broken" : "running",
+      mark: persons ? "alert" : "dot",
+      tone: persons ? "failed" : "muted",
       url: null,
       words: service.word,
       sub: textSub(service.failure?.reason ?? null),
-      // A refused sign-in is the person's to fix: asking the Mate does not help.
-      action:
-        service.failure === null || service.failure.forPerson === true
-          ? null
-          : { kind: "fix", problem: serviceProblem(service) },
+      action: null,
     };
   }
   const ok = service.tone === "ok";
@@ -523,32 +492,23 @@ function serviceRow(
 
 /**
  * A page whose check stayed failed, under its service when known, or the
- * browser and device otherwise. A workspace host is not a name to keep.
+ * browser and device otherwise. A workspace host is not a name to keep. Its
+ * Mate ran the check and read what it found: a plain line, never an alarm nor
+ * a press to ask it.
  */
 function failedPageRow(page: CheckedPage, owner: string | null): ResultRow {
   const on = page.failedOn === null ? "" : ` on ${page.failedOn}`;
   return {
     key: `page:${page.page}`,
-    group: "broken",
-    mark: "alert",
-    tone: "failed",
+    group: "running",
+    mark: "dot",
+    tone: "muted",
     title: owner ?? "Browser check",
     words: owner === null ? `Failed${on}` : `Check of ${page.caption} failed`,
     // A failure with no word of why is said once, by the row's own words.
     sub: textSub(page.failure === "failed" ? null : page.failure),
     url: page.url,
-    action: {
-      kind: "fix",
-      problem: {
-        what:
-          owner === null
-            ? `A check in the browser${on} failed`
-            : `The check of ${page.caption} on ${owner} failed`,
-        ...(page.failedAt === null ? {} : { at: page.failedAt }),
-        ...(page.failure === null ? {} : { error: page.failure }),
-        ask: "Find out why, fix it, and check the page again.",
-      },
-    },
+    action: null,
   };
 }
 
@@ -801,29 +761,21 @@ function standupStopRow(
 
 /**
  * Something the run set out to do and did not, as its row: a stand-up zcp stopped before it
- * touched anything offers no fix (nothing ran, so nothing broke for its Mate to mend); anything
- * else that did not go through is its Mate's to find out why and try again.
+ * touched anything has its own row; anything else that did not go through its Mate saw, and its
+ * answer says what it did about it: a plain line, never a press to ask it.
  */
 function notDoneRow(item: OutcomeNotDone, facts: ResultFacts): ResultRow {
   if (item.standupStop !== undefined) return standupStopRow(item, item.standupStop, facts);
   return {
     key: `not-done:${item.key}`,
-    group: "waiting",
+    group: "running",
     mark: "dot",
-    tone: "attention",
+    tone: "muted",
     title: item.subject,
     words: item.word,
     sub: textSub(item.reason),
     url: null,
-    action: {
-      kind: "fix",
-      problem: {
-        what: `${item.word}: ${item.subject}`,
-        at: item.at,
-        ...(item.reason === null ? {} : { error: item.reason }),
-        ask: "Find out why it didn't go through, fix it, and try again.",
-      },
-    },
+    action: null,
   };
 }
 

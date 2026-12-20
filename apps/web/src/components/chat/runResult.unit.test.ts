@@ -28,6 +28,7 @@ import {
   resultRows,
   type ResultFacts,
   type ResultPicture,
+  type ResultRow,
 } from "./runResult.logic";
 
 const reader = {
@@ -686,6 +687,50 @@ it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep st
   expect(asleep).toMatchObject({ mark: "asleep", words: "Asleep", action: null, url: null });
   const [broken] = resultRows(outcome, stopped(false)).filter((row) => row.service === "webpool");
   expect(broken).toMatchObject({ group: "broken", action: { kind: "fix" } });
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |       tone: persons ? "failed" : "muted", →       tone: "failed",
+it("CS-RUNFAILQUIET: A step of the run that did not work, a deploy it left failing or a push that did not go through, is a plain grey line with no press, and only a failure the person alone can fix stays broken; breaks: the report raises a red alarm and offers Ask its Mate to fix it for a failure its Mate saw and answered", () => {
+  const failing = (hostname: string, forPerson: boolean): OutcomeModel["live"][number] => ({
+    hostname,
+    tone: "failed",
+    word: "Deploy failed",
+    url: null,
+    at: "2026-12-20T11:00:00Z",
+    failure: {
+      reason: "The build ended with an error",
+      at: "2026-12-20T11:00:00Z",
+      logLines: [],
+      ...(forPerson ? { forPerson: true as const } : {}),
+    },
+  });
+  const outcome: OutcomeModel = {
+    key: "outcome:t3",
+    turnKey: "t3",
+    live: [failing("appdev", false), failing("apidev", true)],
+    landed: [],
+    checks: null,
+    pictures: [],
+    created: [],
+    notDone: [{ key: "op:push-1", subject: "appdev", word: "Push failed", reason: null }],
+    planLeft: [],
+    changes: [],
+    crewTask: null,
+    activity: [],
+    later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+    cards: [],
+  };
+  const look = (row: ResultRow | undefined) => [row?.group, row?.tone, row?.action?.kind ?? null];
+  const rows = resultRows(outcome);
+  expect([
+    look(rows.find((row) => row.service === "appdev")),
+    look(rows.find((row) => row.key === "not-done:op:push-1")),
+    look(rows.find((row) => row.service === "apidev")),
+  ]).toEqual([
+    ["running", "muted", null],
+    ["running", "muted", null],
+    ["broken", "failed", null],
+  ]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |   for (const name of outcome.created.flatMap((subject) => subject.split(/,\s*/u))) { →   for (const name of outcome.created) {
