@@ -8,6 +8,8 @@
  * none; `guest` — one who sees only what is shared; `?places=1` or `2` — an account with fewer places).
  * `?state=project` opens on the project's name, `?state=edit` on the Mate's edit.
  * `?state=cannot-create` shows the disabled New project press and its reason;
+ * `?unverified=1` or `2` — a free-tier organization holding that many projects (at 2, Zerops' limit,
+ * which the form says too); `?tier=paid` — one a top-up unlocked, whose menu says nothing of it;
  * `?state=kept` is an organization whose one project HQ holds with no Mate, which is a first run like
  * an empty one: one line under the form, or under a waiting reader's words, leads to Git's Kept code.
  * Open it at the owner's 1786 × 1000. `window.__firstRunHarness.create()` walks to the project, names it and
@@ -45,6 +47,7 @@ import { NoMateProjects } from "~/components/zerops/NoMateProjects";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { FirstRunView } from "~/components/zerops/projects/FirstRun";
 import { SidebarFirstRunHint } from "~/components/zerops/SidebarFirstRunHint";
+import { FreeTierCard } from "~/components/zerops/SidebarFreeTier";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { AppRouter } from "~/router";
@@ -58,8 +61,9 @@ const ROLE = params.get("role");
 const NEW_PROJECT_WHY =
   params.get("state") === "cannot-create" ? ASK_TO_CREATE_PROJECTS : undefined;
 const STATE = params.get("state");
-// An unverified organization holding this many projects; at 2, Zerops' limit (`creditForecast`).
-const UNVERIFIED = params.get("unverified");
+// A free-tier organization holding this many projects; at 2, Zerops' limit (`creditForecast`).
+const USED = Number(params.get("unverified") ?? "0") || 0;
+const PAID = params.get("tier") === "paid";
 const OPENS_AT = STATE === "project" || STATE === "edit" ? STATE : "meet";
 const CREATES = NEW_PROJECT_WHY === undefined && ROLE !== "reader" && ROLE !== "guest";
 const NO_MATE = <NoMateProjects count={params.get("state") === "kept" ? 1 : 0} />;
@@ -103,6 +107,17 @@ const menu = (
         <SidebarFirstRunHint />
       </SidebarGroup>
     </SidebarContent>
+    {PAID ? null : (
+      <SidebarGroup className="shrink-0" variant="list">
+        <FreeTierCard
+          tier={{ projects: USED, limit: 2 }}
+          // Only an owner may top up here: every other role is told to ask one.
+          topUp={
+            ORGANIZATION.roleCode === "OWNER" && ROLE === null ? "https://hq.example.com" : null
+          }
+        />
+      </SidebarGroup>
+    )}
     <SidebarFooter>
       <SidebarZeropsAccount
         account={ACCOUNT}
@@ -164,9 +179,9 @@ function Harness() {
               creating: false,
               forecast:
                 // As the projection answers: only at the limit.
-                UNVERIFIED === null || Number(UNVERIFIED) < 2 ? null : (
+                PAID || USED < 2 ? null : (
                   <CreditForecastLine
-                    forecast={{ projects: Number(UNVERIFIED), limit: 2 }}
+                    forecast={{ projects: USED, limit: 2 }}
                     organizationId="acme-org"
                   />
                 ),

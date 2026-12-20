@@ -96,6 +96,7 @@ import { useProjectFlows } from "../zerops/projectFlows";
 import { candidatesNotice, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useZeropsListHeld } from "./useZeropsListHeld";
 import { SidebarFirstRunHint } from "./zerops/SidebarFirstRunHint";
+import { SidebarFreeTier } from "./zerops/SidebarFreeTier";
 import { useAccountFirstRun } from "../zerops/firstRun";
 
 /** A listed Mate by its list key: a project can hold several containers, each a row of its own. */
@@ -683,6 +684,8 @@ export default function Sidebar() {
           {zeropsFirstRun ? <SidebarFirstRunHint /> : null}
         </SidebarGroup>
       </SidebarContent>
+      {/* At the first run the menu's foot says the free tier's room and what a top-up unlocks. */}
+      {zeropsFirstRun ? <SidebarFreeTier /> : null}
       {/* Account notices sit above the pinned footer controls; without one,
           only the normal list-to-footer gutter remains. */}
       {zeropsSignedIn ? <AccountVoiceLine /> : null}

@@ -1,0 +1,4 @@
+["/design-firstrun.html",".logs/look/sidebar-free-tier-none-1440.png","--width","1440","--reload","--wait","[data-zerops-surface=sidebar-free-tier]"]
+["/design-firstrun.html?unverified=2&state=project",".logs/look/sidebar-free-tier-full-1440.png","--width","1440","--reload","--wait","[data-zerops-surface=sidebar-free-tier]"]
+["/design-firstrun.html?role=developer&unverified=1",".logs/look/sidebar-free-tier-member-1440.png","--width","1440","--reload","--wait","[data-zerops-surface=sidebar-free-tier]"]
+["/design-firstrun.html?tier=paid",".logs/look/sidebar-free-tier-paid-1440.png","--width","1440","--reload","--wait","[data-zerops-surface=sidebar-first-run]"]
