@@ -4060,10 +4060,12 @@ function ConversationView(props: ChatViewProps) {
       : crewMessagePlaceholder(activeCrewmate?.crewmate.displayName ?? activeCrewOrigin.crewmate);
   // A crewmate's chat: an earlier conversation points at the one it talks in
   // now and sends nothing, as its send would land there; the current one says
-  // what its next turn brings in.
+  // what the person's next message brings in, where they wrote before.
+  const personWroteHere = activeServerNewestTurn != null;
   const crewNotices = useMemo(
-    () => (activeCrewmate === null ? null : crewChatNotices(activeCrewmate, threadId)),
-    [activeCrewmate, threadId],
+    () =>
+      activeCrewmate === null ? null : crewChatNotices(activeCrewmate, threadId, personWroteHere),
+    [activeCrewmate, threadId, personWroteHere],
   );
   // What stops the person writing takes the composer's own place, with its one way out (S6): the
   // conversation archived, a crewmate's earlier conversation.

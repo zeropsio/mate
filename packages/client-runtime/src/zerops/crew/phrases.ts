@@ -1583,12 +1583,12 @@ export const CREWMATE_EMPTY_WORDS = {
   work: "Its work",
 } as const;
 
-const FRESH_NEXT = "Its next message starts a fresh conversation.";
+const FRESH_NEXT = "Your next message starts a fresh conversation.";
 
 /**
- * What a changed job or goal does to a crewmate's conversation (the probe-22
- * fallback: a resumed session keeps the prompt it began with); `null` while
- * nothing changed.
+ * What a changed job or goal does to a crewmate's conversation the person wrote in (the probe-22
+ * fallback: a resumed session keeps the prompt it began with): their next message starts afresh.
+ * `null` while nothing changed.
  */
 export function crewPendingNotice(pending: {
   readonly brief: number | null;
