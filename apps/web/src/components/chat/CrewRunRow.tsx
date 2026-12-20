@@ -3,12 +3,15 @@
  * it a task started for a Board task, at its chapter's foot whatever else the chapter holds. It is
  * the task's lifecycle card with the crew as its worker (`CrewRunChangeCard`), the lead's plan
  * with Accept and a question's answer on it, and what a Needs you row of the crew's lands on (`crewRunCardId`).
+ * It is the task's one card there (`crewCardTasks`): its chapter's heading draws nothing, so the
+ * card carries the task's press and ways (`TaskHeadWays`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { use } from "react";
 
 import { CrewRunChangeCard, useCrewRunNow } from "../ask/CrewRunCard";
 import { useCrewReportFaces } from "../ask/CrewReport";
+import { TaskHeadWays, type TaskWaysRead } from "../zerops/TaskHeadWays";
 import { useCrewTaskFrame } from "../ask/useCrewTaskCard";
 import { SightedCard } from "../ask/SightedCard";
 import { useCrewTask } from "../../zerops/crew/useCrewRunTask";
@@ -36,7 +39,8 @@ function CrewRunHere({
 }) {
   const { environmentId } = threadRef;
   // Named as the pill and the Crew tab name the run: its Board task, else the crew's brief.
-  const title = useCrewTask(environmentId, run.taskId)?.title ?? run.title;
+  const task = useCrewTask(environmentId, run.taskId);
+  const title = task?.title ?? run.title;
   const { card, dialog, endedAt, ...actions } = useCrewRunNow({
     environmentId,
     crewId: run.crewId,
@@ -45,24 +49,39 @@ function CrewRunHere({
   const { faces, onOpenChat, faceOpens } = useCrewReportFaces(environmentId, threadRef, run.crewId);
   const frame = useCrewTaskFrame(environmentId);
   if (card === null) return null;
+  const drawn = (taskWays: TaskWaysRead | undefined) => (
+    <CrewRunChangeCard
+      {...actions}
+      taskWays={taskWays}
+      card={card}
+      endedAt={endedAt}
+      frame={frame}
+      faces={faces}
+      faceOpens={faceOpens}
+      onOpenChat={onOpenChat}
+      title={title}
+      task={{
+        key: `${environmentId}:run:${run.runId}`,
+        chapterTask: run.taskId,
+        brief: null,
+      }}
+    />
+  );
   return (
     <div className={TEXT_EDGE_OUT}>
       <SightedCard cardId={crewRunCardId(run.runId)}>
-        <CrewRunChangeCard
-          {...actions}
-          card={card}
-          endedAt={endedAt}
-          frame={frame}
-          faces={faces}
-          faceOpens={faceOpens}
-          onOpenChat={onOpenChat}
-          title={title}
-          task={{
-            key: `${environmentId}:run:${run.runId}`,
-            chapterTask: run.taskId,
-            brief: null,
-          }}
-        />
+        {task?.source == null ? (
+          drawn(undefined)
+        ) : (
+          <TaskHeadWays
+            conversationId={threadRef.threadId}
+            environmentId={environmentId}
+            task={task.source}
+            taskId={task.taskId}
+          >
+            {drawn}
+          </TaskHeadWays>
+        )}
       </SightedCard>
       {dialog}
     </div>

@@ -14,6 +14,7 @@ import {
 import {
   type CrewRunCard,
   type CrewRunCardInput,
+  type CrewRunNowInput,
   crewRunCard,
   crewRunNow,
 } from "./crewRunCard.logic";
@@ -161,18 +162,43 @@ it("AK-TASKWAYS: A crew's card that is its Board task's one card in its chapter 
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |     (input.run?.end?.noChanges === true && task.ways.some(({ way }) => way.kind === "done")); →     (input.run?.end?.noChanges === false && task.ways.some(({ way }) => way.kind === "done"));
-it("AK-NOTHINGTOADD: A Board task's card whose crew run finished with nothing to add says why in its lead's words and offers the task's Mark done as its press, Put back behind ···; a run that finished into a Draft offers neither; breaks: the task stays In progress with no ask and its Mark done hidden in a menu, and nothing says why the crew added nothing", () => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |       : { end, say: leadSaysWhy(end, input.crew?.crewmates ?? []) ?? card.say }), →       : {}),
+it("AK-NOTHINGTOADD: A Board task's card whose crew run finished with nothing to add says why in its lead's words and offers the task's Mark done as its press, Put back behind ···, the card a crew ask drew and the run's own card Give it a task draws alike; a run that finished into a Draft offers neither; breaks: the task stays In progress with no ask and its Mark done hidden in a menu, and nothing says why the crew added nothing", () => {
   const why = "The search box already shipped: nothing is left to build.";
-  const ended = (end: CrewRunEndReceipt["end"]) => {
+  // The run's own card, as Give it a task draws it: no card names it, its report comes by its run.
+  const now: CrewRunNowInput = {
+    crew: crewSnapshotFixture({
+      attention: [],
+      board: { ...crewSnapshotFixture().board, tasks: [] },
+      run: { ...crewSnapshotFixture().run!, ask: "card-a", state: "finished" },
+    }),
+    working: new Set(),
+    mateName: "Fen",
+    viewer: { kind: "runs" },
+    ready: true,
+    stops: true,
+    meter: "plan",
+    plan: "your Claude plan",
+    nowMs: Date.parse("2026-09-27T10:00:00.000Z"),
+    clock: "24-hour",
+    opensChanges: true,
+    openLogins: [],
+  };
+  const ended = (end: CrewRunEndReceipt["end"], own = false) => {
+    const report: CrewRunEndReceipt = {
+      run: crewSnapshotFixture().run!.id,
+      ask: "card-a",
+      end,
+      landed: [],
+      summary: why,
+    };
     const card = crewOnCard({
       proposal: null,
       pressed: false,
       copies: null,
-      run: runOf(
-        { state: "finished" },
-        { run: crewSnapshotFixture().run!.id, ask: "card-a", end, landed: [], summary: why },
-      ),
+      run: own
+        ? crewRunNow(now, { report, answered: new Set() })
+        : runOf({ state: "finished" }, report),
       short: null,
       removed: false,
       endedWhen: "11:42 AM",
@@ -197,12 +223,14 @@ it("AK-NOTHINGTOADD: A Board task's card whose crew run finished with nothing to
   };
   expect([
     ended({ kind: "no-draft" }),
+    ended({ kind: "no-draft" }, true),
     ended({
       kind: "draft",
       drafts: [{ host: "webdev", branch: "crew/search", head: "abc123", number: 12 }],
       holding: [],
     }),
   ]).toEqual([
+    { says: why, presses: ["done"], menu: ["release"] },
     { says: why, presses: ["done"], menu: ["release"] },
     { says: null, presses: [], menu: ["done", "release"] },
   ]);

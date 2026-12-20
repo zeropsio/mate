@@ -4,7 +4,7 @@
  * Board's read, `null` while unread. `null` for a run for no task, or with no run on.
  */
 import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import type { CrewRun, EnvironmentId } from "@t3tools/contracts";
+import type { CrewRun, EnvironmentId, MateTaskSource } from "@t3tools/contracts";
 
 import { useTaskRecord } from "../useTaskSourceSettings";
 import { useMateAppId } from "../useTaskSession";
@@ -13,6 +13,8 @@ export interface CrewRunTask {
   readonly appId: string;
   readonly taskId: string;
   readonly title: string | null;
+  /** Where it came from, off the same read: its ways (Mark done, Put back) are read by it. */
+  readonly source: MateTaskSource | null;
 }
 
 export function useCrewRunTask(
@@ -32,5 +34,5 @@ export function useCrewTask(
   // The Board is read only for a run that names a task.
   const { record } = useTaskRecord(taskId === null ? null : appId, taskId);
   if (taskId === null || appId === null) return null;
-  return { appId, taskId, title: record?.title ?? null };
+  return { appId, taskId, title: record?.title ?? null, source: record?.source ?? null };
 }

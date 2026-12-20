@@ -349,11 +349,34 @@ export function crewRunNow(
   });
   if (card === null || ended?.report == null) return card;
   const { report, answered } = ended;
+  // The report ends the run the card draws, never a later run of its crew.
+  const run = input.crew?.run;
+  const end = run == null || run.id === report.run ? crewReportEnd(report, input.mateName) : null;
   return {
     ...card,
     meter: card.meter ?? crewReportRow(report).meter,
     draft: crewTaskDraft({ worked: card.draft, report, answered }),
+    ...(end === null
+      ? {}
+      : { end, say: leadSaysWhy(end, input.crew?.crewmates ?? []) ?? card.say }),
   };
+}
+
+/**
+ * A run that finished with nothing to add says why in its lead's words, under its lead's face: its
+ * card says how it ended already. `null` for any other end, or where its lead said nothing.
+ */
+function leadSaysWhy(
+  end: CrewReportEnd,
+  crewmates: NonNullable<CrewRunCardInput["crew"]>["crewmates"],
+): CrewRunSay | null {
+  return end.noChanges && end.said !== null
+    ? {
+        words: end.said,
+        tone: "quiet",
+        face: crewmates.find((crewmate) => crewmate.kind === "lead")?.handle ?? null,
+      }
+    : null;
 }
 
 /**
@@ -572,21 +595,14 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     words === null ? null : { words, tone, face: standing.sayFace };
 
   const end = standing.reported && report !== null ? crewReportEnd(report, mateName) : null;
-  // A run that finished with nothing to add says why in its lead's words, under its lead's face:
-  // its card says how it ended already.
   const endNotice: CrewRunSay | null =
     end === null
       ? null
-      : end.noChanges && end.said !== null
-        ? {
-            words: end.said,
-            tone: "quiet",
-            face: crewmates.find((crewmate) => crewmate.kind === "lead")?.handle ?? null,
-          }
-        : notice(
-            end.verdict,
-            end.tone === "added" ? "ok" : end.tone === "stopped" ? "held" : "quiet",
-          );
+      : (leadSaysWhy(end, crewmates) ??
+        notice(
+          end.verdict,
+          end.tone === "added" ? "ok" : end.tone === "stopped" ? "held" : "quiet",
+        ));
   if (end !== null && (ownRun === null || standing.progress === null)) {
     return {
       ...base,
