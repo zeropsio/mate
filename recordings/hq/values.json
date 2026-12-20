@@ -28,7 +28,7 @@
             "protocol": 1
           },
           "messages": {
-            "protocol": 5
+            "protocol": 6
           },
           "board": {
             "protocol": 5
