@@ -85,7 +85,7 @@ it("CDS-STAGE-BRANCH: A branch name is refused where Git would refuse it, and ma
   ]);
 });
 
-// witness: apps/web/src/zerops/stage.logic.ts |   if (taken.some((other) => stageSlug(other) === slug)) return `This project already has ${name}.`; →   if (false) return `This project already has ${name}.`;
+// witness: apps/web/src/zerops/stage.logic.ts |   return slug.length > 0 && taken.some((other) => stageSlug(other) === slug); →   return false;
 it("CDS-STAGE-DRAFT: A new Stage needs a name no environment of the project holds, whatever its case, and a branch Git takes; breaks: a second Stage named like the first is refused by HQ as environment_name_taken", () => {
   const taken = ["Production", "QA"];
   expect([

@@ -136,7 +136,8 @@ export function StageConfirm({
         label: press?.label ?? ADD_STAGE_WORDS.press,
         working: press?.act === "add" ? ADD_STAGE_WORDS.working : (press?.label ?? ""),
         sending,
-        held: press === undefined || press.held || limited,
+        // A name the field says no to holds the press with it.
+        held: press === undefined || press.held || limited || name.problem !== undefined,
       }}
       said={said}
       title={ADD_STAGE_WORDS.title(project)}

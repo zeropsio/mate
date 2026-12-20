@@ -175,8 +175,14 @@ export function stageNameProblem(typed: string, taken: ReadonlyArray<string>): s
   if (name.length === 0) return "Name the Stage.";
   const slug = stageSlug(name);
   if (slug.length === 0) return "Start the name with a letter.";
-  if (taken.some((other) => stageSlug(other) === slug)) return `This project already has ${name}.`;
+  if (stageNameTaken(name, taken)) return `This project already has ${name}.`;
   return undefined;
+}
+
+/** The typed name is one this project's Stages already have: said under the field as it is typed, not first at the press. */
+export function stageNameTaken(typed: string, taken: ReadonlyArray<string>): boolean {
+  const slug = stageSlug(typed.trim());
+  return slug.length > 0 && taken.some((other) => stageSlug(other) === slug);
 }
 
 /**

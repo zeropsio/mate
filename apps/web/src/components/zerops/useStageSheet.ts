@@ -26,6 +26,7 @@ import {
   NEW_STAGE_DRAFT,
   newStageName,
   stageNameProblem,
+  stageNameTaken,
   stageDraftProblem,
   stageStartOf,
   type StageDraft,
@@ -345,7 +346,8 @@ export function useStageSheet(groupId: string, follows = false) {
   const form = {
     draft,
     onDraft: setDraft,
-    problem: tried ? problem : undefined,
+    // A taken name is said as it is typed (lead 12-20 16:20); the rest waits for the press.
+    problem: tried || stageNameTaken(draft.name, taken) ? problem : undefined,
     // Sent: what was asked stays as it was asked.
     disabled: pressed && stopped === undefined,
   };
