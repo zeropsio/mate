@@ -532,8 +532,12 @@ export function groupFlowInputOf(input: {
   return {
     ...flow,
     groupId: input.groupId,
-    mates: input.members.flatMap((member) =>
-      member.mate === undefined
+    // A Stage with its own Mate is listed as the Mate and again as the Stage HQ records: one card.
+    mates: input.members.flatMap((member, index) =>
+      member.mate === undefined ||
+      input.members.findIndex(
+        (other) => other.mate !== undefined && other.projectId === member.projectId,
+      ) !== index
         ? []
         : [
             {
