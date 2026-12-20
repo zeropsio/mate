@@ -1308,7 +1308,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       return at("idle", crewCopyWithMate(mateName));
     if (mate.kind === "writer" && (phase === "starting" || row.copy.readying !== null))
       return at("coming", "Getting its copy of the code");
-    if (working.has(handle) && phase !== "paused" && phase !== "limit")
+    // Its turn runs, yet its piece waits its turn and it is at none: its row says Up next, so its
+    // face does not work (a turn still ending holds the next piece back, `lane-busy`).
+    const upNext = building === undefined && ownPiece("next") !== undefined;
+    if (working.has(handle) && !upNext && phase !== "paused" && phase !== "limit")
       return at(
         "working",
         mate.kind === "writer" && building !== undefined
