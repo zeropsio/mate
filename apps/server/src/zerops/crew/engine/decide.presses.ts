@@ -293,12 +293,12 @@ export const pressed = (
     case "taskEdit": {
       const task = b.task(press.taskId);
       if (CREW_FINISHED_TASK_STATES.has(task.state)) {
-        throw wrongState(`#${task.number} is ${task.state}`);
+        throw wrongState(`Piece ${task.number} is ${task.state}`);
       }
       // The person edits from the task they saw: one that moved since is theirs to look at again.
       // An edit that names no read (an older client, V1's press) writes as V1's did.
       if (seen !== undefined && (seen.state !== task.state || seen.attempts !== attemptsOf(task))) {
-        throw wrongState(`#${task.number} is ${task.state}`);
+        throw wrongState(`Piece ${task.number} is ${task.state}`);
       }
       editTask(b, task, press);
       if (press.dependsOn !== undefined && task.state === "queued") {
@@ -311,7 +311,7 @@ export const pressed = (
     case "markFresh": {
       const task = b.task(press.taskId);
       if (task.state !== "queued" && task.state !== "proposed") {
-        throw wrongState(`#${task.number} has started`);
+        throw wrongState(`Piece ${task.number} has started`);
       }
       b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { fresh: true } });
       return;
@@ -331,7 +331,7 @@ export const pressed = (
       } else if (task.state === "parked") {
         stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
       } else {
-        throw wrongState(`#${task.number} is ${task.state}`);
+        throw wrongState(`Piece ${task.number} is ${task.state}`);
       }
       return pump(b, task.owner, { taskId: task.id, principal: as });
     }
@@ -339,7 +339,7 @@ export const pressed = (
     case "planDiscard": {
       const tasks = press.taskIds.map((id) => b.task(id));
       const late = tasks.find((task) => task.state !== "proposed");
-      if (late !== undefined) throw wrongState(`#${late.number} is ${late.state}`);
+      if (late !== undefined) throw wrongState(`Piece ${late.number} is ${late.state}`);
       for (const task of tasks) {
         if (press._tag === "planAccept") step(b, task, { type: "accept" }, { acceptedAt: b.now });
         else step(b, task, { type: "discard" });
@@ -358,7 +358,7 @@ export const pressed = (
     }
     case "review": {
       const task = b.task(press.taskId);
-      if (task.state !== "review") throw wrongState(`#${task.number} is ${task.state}`);
+      if (task.state !== "review") throw wrongState(`Piece ${task.number} is ${task.state}`);
       reviewTask(b, task, press.verdict, press.note, null);
       return;
     }
@@ -371,7 +371,7 @@ export const pressed = (
       const task = b.task(press.taskId);
       const on = press._tag === "askResolve" ? "conflict" : "check-failed";
       if (task.state !== "rework" || task.wait?.on !== on) {
-        throw wrongState(`#${task.number} is ${task.state}`);
+        throw wrongState(`Piece ${task.number} is ${task.state}`);
       }
       requireFreeCopy(b, task.owner);
       const member = b.member(task.owner);
@@ -675,7 +675,7 @@ const answer = (
   }
   const task = b.task(taskId);
   if (task.owner !== handle || task.state !== "blocked") {
-    throw wrongState(`#${task.number} is ${task.state}`);
+    throw wrongState(`Piece ${task.number} is ${task.state}`);
   }
   // The lead owns the run's plan: the person's decision reaches it with its next turn.
   const question = task.report?.question;
@@ -795,7 +795,7 @@ export const editTask = (
 /** Discards a task; an open one's work is kept aside and its copy reset first. */
 export const discard = (b: Builder, task: TaskRecord): void => {
   if (CREW_FINISHED_TASK_STATES.has(task.state)) {
-    throw wrongState(`#${task.number} is ${task.state}`);
+    throw wrongState(`Piece ${task.number} is ${task.state}`);
   }
   if (task.state === "proposed" || task.state === "queued" || task.state === "parked") {
     stepOrRefuse(b, task, { type: "discard" }, { cantStart: null });
@@ -845,7 +845,7 @@ const keepAside = (
  */
 const startAfresh = (b: Builder, task: TaskRecord, as: Principal): void => {
   if (!task.started || task.state === "proposed" || CREW_FINISHED_TASK_STATES.has(task.state)) {
-    throw wrongState(`#${task.number} is ${task.state}`);
+    throw wrongState(`Piece ${task.number} is ${task.state}`);
   }
   const member = b.member(task.owner);
   if (isWorking(b.state, member.handle))

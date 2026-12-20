@@ -362,7 +362,7 @@ export const crewMateAsk = (piece: {
   const on = piece.host === null ? "its copy" : `its copy on ${piece.host}`;
   return {
     text:
-      `${CREW_REPORT_OPENER}\n${piece.builder} waits on you for ${on}, building “${piece.title}” (#${piece.number}): ${why}\n` +
+      `${CREW_REPORT_OPENER}\n${piece.builder} waits on you for ${on}, building “${piece.title}” (piece ${piece.number}): ${why}\n` +
       `Give it what it asks with your platform tools: a variable, a service, a lease, a deploy or a dev server's setup. ` +
       `Then tell ${piece.builder} what you did with crew_answer piece=${piece.number}; if you cannot give it, say why there. ` +
       `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`,

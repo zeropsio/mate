@@ -127,9 +127,12 @@ it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws
   };
   const lines = crewPlanWords(crewSnapshotOf(w.state, view)).split("\n");
   expect([
-    lines.find((line) => line.startsWith("- #1 ")),
-    lines.find((line) => line.startsWith("- #2 ")),
-  ]).toEqual(["- #1 Endpoint: Backend, working", "- #2 Page: Frontend, queued, waits for #1"]);
+    lines.find((line) => line.startsWith("- Piece 1 ")),
+    lines.find((line) => line.startsWith("- Piece 2 ")),
+  ]).toEqual([
+    "- Piece 1 “Endpoint”: Backend, working",
+    "- Piece 2 “Page”: Frontend, queued, waits for piece 1",
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   if (crewRunActive(run)) { →   if (run !== null) {

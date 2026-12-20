@@ -236,7 +236,7 @@ export const stepOrRefuse = (
 ): TaskRecord => {
   const moved = taskTransition({ state: task.state, counters: task.counters }, event);
   if (moved.kind === "held") throw wrongState(moved.reason);
-  if (moved.kind === "illegal") throw wrongState(`#${task.number} is ${task.state}`);
+  if (moved.kind === "illegal") throw wrongState(`Piece ${task.number} is ${task.state}`);
   return step(b, task, event, set)!;
 };
 

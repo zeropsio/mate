@@ -304,7 +304,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         `- @${member.handle} (${member.displayName}), ${member.kind}` +
         `${member.host === null ? "" : ` on ${member.host}`}` +
         `${member.jobFirstLine === "" ? "" : ` — ${member.jobFirstLine}`}` +
-        `${open === undefined ? "" : ` — on #${open.number} ${open.title}`}`
+        `${open === undefined ? "" : ` — on piece ${open.number} “${open.title}”`}`
       );
     });
     // A person's message answered is no piece of the plan: the lead never plans it again.
@@ -315,8 +315,10 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       )
       .map((task) => {
         const done = task.card.doneWhen.trim();
-        const after = task.dependsOn.map((id) => `#${state.tasks[id]?.number ?? "?"}`).join(", ");
-        return `- #${task.number} ${task.title} — @${task.owner} — ${task.state}${after === "" ? "" : ` — after ${after}`}${done === "" ? "" : ` — done when: ${done}`}`;
+        const after = task.dependsOn
+          .map((id) => `piece ${state.tasks[id]?.number ?? "?"}`)
+          .join(", ");
+        return `- Piece ${task.number} “${task.title}” — @${task.owner} — ${task.state}${after === "" ? "" : ` — after ${after}`}${done === "" ? "" : ` — done when: ${done}`}`;
       });
     return text(
       [
@@ -358,7 +360,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
             `@${handle} changes no files, so it has no diff.` +
               (reviews === null
                 ? ""
-                : ` Its piece reviews #${reviews.number}, @${reviews.writer}'s: read that work with crew_diff handle="${reviews.writer}".`),
+                : ` Its piece reviews piece ${reviews.number}, @${reviews.writer}'s: read that work with crew_diff handle="${reviews.writer}".`),
           );
         }
         const changes = yield* inputs.reads.diff(source.host, seatOf(state, handle), input.path);

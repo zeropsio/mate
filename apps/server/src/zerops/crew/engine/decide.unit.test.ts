@@ -3888,6 +3888,25 @@ const leadPlans = (...plan: ReadonlyArray<{ readonly title: string; dependsOn?: 
   return w;
 };
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |   const named = /^(?:piece\s*|#)?(\d+)$/iu.exec(ref.trim()); →   const named = /^#?(\d+)$/iu.exec(ref.trim());
+it('CD-PIECEREF: A lead\'s plan names a piece already in the crew\'s plan as the crew\'s words write it, "piece 2", or as "2" or "#2", and each waits on that piece; breaks: the lead copies the crew\'s own words for a piece and its plan is refused as naming no piece', () => {
+  const w = leadPlans({ title: "Endpoint" });
+  const endpoint = w.task(2).id;
+  w.tool("lead", {
+    tool: "propose",
+    plan: ["piece 2", "2", "#2"].map((ref, index) => ({
+      owner: "backend",
+      title: `Page ${String(index + 1)}`,
+      brief: "A page.",
+      dependsOn: [ref],
+    })),
+  });
+  const waits = ["Page 1", "Page 2", "Page 3"].map(
+    (title) => Object.values(w.state.tasks).find((task) => task.title === title)?.dependsOn,
+  );
+  expect([w.reply()?.isError, waits]).toEqual([false, [[endpoint], [endpoint], [endpoint]]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |   if (task.source !== "lead") →   if (task.source === "lead")
 it("CD136: The lead withdraws pieces it planned that have not landed, as the person's discard takes them, and its builder goes on to the next piece; a call that names the person's piece withdraws nothing; breaks: an obsolete plan holds a builder's queue until the person discards it by hand, or the lead drops the person's own work", () => {
   const w = leadPlans({ title: "Stories" }, { title: "Catalogue" });
@@ -4694,8 +4713,8 @@ it("CD155: A piece under way hears once that another builder's piece landed in t
       ? [
           [
             command.steer !== undefined,
-            command.text.includes("#1 Endpoint"),
-            command.text.includes("#3 Footer"),
+            command.text.includes("piece 1 “Endpoint”"),
+            command.text.includes("piece 3 “Footer”"),
           ],
         ]
       : [],

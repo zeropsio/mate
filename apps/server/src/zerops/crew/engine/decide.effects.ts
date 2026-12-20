@@ -192,7 +192,7 @@ export const settled = (
       else
         b.emit({
           _tag: "ErrorNoted",
-          text: `#${task.number} ${afresh === undefined ? "was not discarded" : "did not start afresh"}: ${kept.detail}`,
+          text: `Piece ${task.number} ${afresh === undefined ? "was not discarded" : "did not start afresh"}: ${kept.detail}`,
           about: `task:${task.id}`,
         });
       return;
@@ -258,7 +258,7 @@ export const settled = (
           b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { landAs: null } });
           b.emit({
             _tag: "ErrorNoted",
-            text: `#${task.number}'s copy could not be committed (${saved._tag})`,
+            text: `Piece ${task.number}'s copy could not be committed (${saved._tag})`,
             about: `task:${task.id}`,
           });
           return;
@@ -329,7 +329,7 @@ export const settled = (
         case "frozen":
           b.emit({
             _tag: "ErrorNoted",
-            text: `${member.host} is redeploying; #${task.number} merges when it is back.`,
+            text: `${member.host} is redeploying; piece ${task.number} merges when it is back.`,
             about: `task:${task.id}`,
           });
           return;
@@ -794,7 +794,7 @@ const landSettled = (
       step(b, task, { type: "index-lock" });
       b.emit({
         _tag: "ErrorNoted",
-        text: `#${task.number} waits to land: ${INDEX_LOCK}`,
+        text: `Piece ${task.number} waits to land: ${INDEX_LOCK}`,
         about: `task:${task.id}`,
       });
       return;

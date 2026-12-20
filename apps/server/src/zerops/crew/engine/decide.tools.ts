@@ -74,21 +74,21 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
     case "review": {
       const task = tasksInOrder(b.state).find((row) => row.number === call.input.task);
       if (task === undefined)
-        return replyError(b, `There is no #${call.input.task} in the crew's plan.`);
+        return replyError(b, `There is no piece ${call.input.task} in the crew's plan.`);
       if (member.kind !== "lead") return readerVerdict(b, member, task, call.input);
       if (task.state !== "review") return notInReview(b, task);
       reviewTask(b, task, call.input.verdict, call.input.note, member.handle);
       if (call.input.verdict === "reject") {
-        return replyText(b, `#${task.number} goes back to @${task.owner} with your note.`);
+        return replyText(b, `Piece ${task.number} goes back to @${task.owner} with your note.`);
       }
       const run = runningRun(b.state);
       if (run === undefined || run.options.landing !== "lead") {
-        return replyText(b, `Accepted — #${task.number} waits for the person to land it`);
+        return replyText(b, `Accepted — piece ${task.number} waits for the person to land it`);
       }
       return replyText(
         b,
         b.state.members[task.owner]?.lane?.stats?.ahead === 0
-          ? `Accepted — #${task.number} had no changes, closed`
+          ? `Accepted — piece ${task.number} had no changes, closed`
           : "Accepted — landing…",
       );
     }
@@ -156,7 +156,7 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
 };
 
 const notInReview = (b: Builder, task: TaskRecord): void =>
-  replyError(b, `#${task.number} is not in review (${task.state}).`);
+  replyError(b, `Piece ${task.number} is not in review (${task.state}).`);
 
 /**
  * A reader's `crew_review` decides nothing: its verdict is kept on its own task, which the lead
@@ -174,7 +174,7 @@ const readerVerdict = (
     return replyError(b, "Your piece reviews no piece: say what you found with crew_report.");
   }
   if (given.id !== task.id) {
-    return replyError(b, `You review only #${given.number}, the piece you were given.`);
+    return replyError(b, `You review only piece ${given.number}, the piece you were given.`);
   }
   if (task.state !== "review") return notInReview(b, task);
   b.emit({
@@ -185,8 +185,8 @@ const readerVerdict = (
   replyText(
     b,
     (leadReviews(b.state)
-      ? `Your verdict on #${task.number} goes to the lead with your piece; the lead's verdict decides. `
-      : `Your verdict on #${task.number} decides it once your piece is done: accepted, it goes to the person; rejected, back to @${task.owner}. `) +
+      ? `Your verdict on piece ${task.number} goes to the lead with your piece; the lead's verdict decides. `
+      : `Your verdict on piece ${task.number} decides it once your piece is done: accepted, it goes to the person; rejected, back to @${task.owner}. `) +
       "Report your piece done with crew_report.",
   );
 };
@@ -306,8 +306,8 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
         return replyError(
           b,
           BUILT_STATES.has(open.state)
-            ? `#${open.number} is built and waits for the person's Accept: say what you need in your answer, or change it and report done again.`
-            : `#${open.number} is ${open.state}.`,
+            ? `Piece ${open.number} is built and waits for the person's Accept: say what you need in your answer, or change it and report done again.`
+            : `Piece ${open.number} is ${open.state}.`,
         );
       }
       if (answered) {
@@ -334,7 +334,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
           ? { report: reported, review: null, wait: null, landAs: null }
           : { report: reported, review: null },
       );
-      if (merging === undefined) return replyError(b, `#${open.number} is ${open.state}.`);
+      if (merging === undefined) return replyError(b, `Piece ${open.number} is ${open.state}.`);
       if (b.state.heldLandings[open.id] !== undefined) {
         b.emit({ _tag: "LandingHeld", taskId: open.id, words: null });
       }
@@ -360,9 +360,18 @@ const reviewsOf = (task: CrewProposedTask): string | undefined =>
     ? undefined
     : task.reviews;
 
+/**
+ * The number a proposal's ref names a piece of the crew's plan by: "piece 3", as the crew's words
+ * write it, or "3" and "#3", as agents still write it; `undefined` for a ref that names no number.
+ */
+const pieceRef = (ref: string): number | undefined => {
+  const named = /^(?:piece\s*|#)?(\d+)$/iu.exec(ref.trim());
+  return named === null ? undefined : Number(named[1]);
+};
+
 /** Why a piece of this plan may not wait on an earlier run's piece that is not in the code. */
 const earlierRunWords = (number: number): string =>
-  `#${number} is an earlier run's piece and isn't in the code: plan what it still needs in this run.`;
+  `Piece ${number} is an earlier run's piece and isn't in the code: plan what it still needs in this run.`;
 
 /** `crew_propose`: pieces into the crew's plan, proposed for the person's Start or queued in a run. */
 const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
@@ -379,7 +388,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
     const owner = b.state.members[task.owner.replace(/^@/u, "")];
     const known = (ref: string) =>
       plan.some((other) => other.title === ref) ||
-      board.some((row) => `#${row.number}` === ref.trim());
+      board.some((row) => row.number === pieceRef(ref));
     const reviews = reviewsOf(task);
     const unknown = [...(task.dependsOn ?? []), ...(reviews === undefined ? [] : [reviews])].filter(
       (ref) => !known(ref),
@@ -388,7 +397,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
       reviews === undefined || !known(reviews)
         ? undefined
         : (plan.find((other) => other.title === reviews)?.owner ??
-          board.find((row) => `#${row.number}` === reviews.trim())!.owner);
+          board.find((row) => row.number === pieceRef(reviews))!.owner);
     return [
       ...(owner === undefined ? [`${task.title}: there is no crewmate @${task.owner}`] : []),
       ...(owner?.kind === "lead" ? [`${task.title}: the lead takes no pieces`] : []),
@@ -396,7 +405,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
         (ref) => `${task.title}: no piece "${ref}" in this proposal or the crew's plan`,
       ),
       ...(task.dependsOn ?? []).flatMap((ref) => {
-        const earlier = board.find((row) => `#${row.number}` === ref.trim());
+        const earlier = board.find((row) => row.number === pieceRef(ref));
         return earlier !== undefined && earlierRunsOpenPiece(b.state, earlier)
           ? [`${task.title}: ${earlierRunWords(earlier.number)}`]
           : [];
@@ -404,7 +413,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
       // Only a review names the writer whose app its reader opens: the lead says whether it is one.
       ...(owner?.kind === "reader" && task.reviews === undefined
         ? [
-            `${task.title}: a reader's piece names what it reviews: the writer's piece in reviews (#N, or a title in this proposal), or reviews "none"`,
+            `${task.title}: a reader's piece names what it reviews: the writer's piece in reviews (piece N, or a title in this proposal), or reviews "none"`,
           ]
         : []),
       ...(reviews !== undefined && owner !== undefined && owner.kind !== "reader"
@@ -451,7 +460,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   for (const task of plan) {
     const row = created.get(task.title)!;
     const idOf = (ref: string) =>
-      created.get(ref)?.id ?? board.find((other) => `#${other.number}` === ref.trim())!.id;
+      created.get(ref)?.id ?? board.find((other) => other.number === pieceRef(ref))!.id;
     const dependsOn = (task.dependsOn ?? []).map(idOf);
     if (dependsOn.length > 0) b.emit({ _tag: "TaskUpdated", taskId: row.id, set: { dependsOn } });
     const reviews = reviewsOf(task);
@@ -460,7 +469,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
     }
   }
   const listed = [...created.values()]
-    .map((row) => `#${row.number} ${row.title} (@${row.owner})`)
+    .map((row) => `piece ${row.number} “${row.title}” (@${row.owner})`)
     .join(", ");
   replyText(
     b,
@@ -473,10 +482,10 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
 /** A piece of the lead's own plan by its number, or why the lead may not change it. */
 const leadPiece = (state: CrewState, number: number): TaskRecord | string => {
   const task = tasksInOrder(state).find((row) => row.number === number);
-  if (task === undefined) return `There is no #${number} in the crew's plan.`;
+  if (task === undefined) return `There is no piece ${number} in the crew's plan.`;
   if (task.source !== "lead")
-    return `#${number} is the person's piece: only the person changes it.`;
-  if (CREW_FINISHED_TASK_STATES.has(task.state)) return `#${number} is ${task.state}.`;
+    return `Piece ${number} is the person's piece: only the person changes it.`;
+  if (CREW_FINISHED_TASK_STATES.has(task.state)) return `Piece ${number} is ${task.state}.`;
   return task;
 };
 
@@ -493,23 +502,23 @@ const withdraw = (b: Builder, numbers: ReadonlyArray<number>): void => {
   }
   for (const task of tasks) discard(b, task);
   const gone = new Set(tasks.map((task) => task.id));
-  const numberOf = (id: string) => `#${b.state.tasks[id]?.number ?? "?"}`;
+  const numberOf = (id: string) => `piece ${b.state.tasks[id]?.number ?? "?"}`;
   const waiting = tasksInOrder(b.state).flatMap((task) => {
     if (gone.has(task.id) || CREW_FINISHED_TASK_STATES.has(task.state)) return [];
     const on = [...task.dependsOn, ...(task.reviews === undefined ? [] : [task.reviews])].filter(
       (id) => gone.has(id),
     );
-    return on.length === 0 ? [] : [`#${task.number} waits on ${on.map(numberOf).join(", ")}`];
+    return on.length === 0 ? [] : [`Piece ${task.number} waits on ${on.map(numberOf).join(", ")}`];
   });
   const later = tasks.filter((task) => b.state.tasks[task.id]?.state !== "discarded");
   replyText(
     b,
     [
-      `Withdrawn: ${tasks.map((task) => `#${task.number}`).join(", ")}.`,
+      `Withdrawn: ${tasks.map((task) => `piece ${task.number}`).join(", ")}.`,
       ...(later.length === 0
         ? []
         : [
-            `${later.map((task) => `#${task.number}`).join(", ")} leave the plan once their work is kept aside.`,
+            `These leave the plan once their work is kept aside: ${later.map((task) => `piece ${task.number}`).join(", ")}.`,
           ]),
       ...(waiting.length === 0
         ? []
@@ -544,16 +553,19 @@ const edit = (b: Builder, input: CrewEditInput): void => {
   if (started !== null) {
     return replyError(
       b,
-      `#${task.number} has started (${started}): message @${task.owner} with crew_message.`,
+      `Piece ${task.number} has started (${started}): message @${task.owner} with crew_message.`,
     );
   }
   const dependsOn: Array<string> = [];
   for (const number of new Set(input.dependsOn ?? [])) {
     const on = tasksInOrder(b.state).find((row) => row.number === number);
-    if (on === undefined) return replyError(b, `There is no #${number} in the crew's plan.`);
+    if (on === undefined) return replyError(b, `There is no piece ${number} in the crew's plan.`);
     if (earlierRunsOpenPiece(b.state, on)) return replyError(b, earlierRunWords(number));
     if (waitsOn(b.state, on.id, task.id)) {
-      return replyError(b, `#${number} waits on #${task.number}: it can't also go first.`);
+      return replyError(
+        b,
+        `Piece ${number} waits on piece ${task.number}: it can't also go first.`,
+      );
     }
     dependsOn.push(on.id);
   }
@@ -563,7 +575,7 @@ const edit = (b: Builder, input: CrewEditInput): void => {
     doneWhen: input.doneWhen,
     dependsOn: input.dependsOn === undefined ? undefined : dependsOn,
   });
-  replyText(b, `#${task.number} is changed.`);
+  replyText(b, `Piece ${task.number} is changed.`);
 };
 
 /**
@@ -583,7 +595,7 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
   const sent = messageCard(open, lead.handle, input.text);
   if (member.active !== null) {
     sendTurn(b, member, sent, member.active.principal, "message", open.id, [], member.active.runId);
-    return replyText(b, `Sent to @${handle} while it works on #${open.number}.`);
+    return replyText(b, `Sent to @${handle} while it works on piece ${open.number}.`);
   }
   if (open.state === "merging" || open.state === "landing" || copyWriting(b.state, handle)) {
     return replyError(b, busyWords(handle));
@@ -593,9 +605,9 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
   if (now !== undefined && BUILT_STATES.has(now)) {
     return replyText(
       b,
-      `Sent to @${handle}. #${open.number} is built and waits for the person's Accept; it changes only if @${handle} reports it done again.`,
+      `Sent to @${handle}. Piece ${open.number} is built and waits for the person's Accept; it changes only if @${handle} reports it done again.`,
     );
   }
-  if (now !== "working") return replyError(b, `#${open.number} is ${now ?? "gone"}.`);
-  replyText(b, `#${open.number} goes on with your message to @${handle}.`);
+  if (now !== "working") return replyError(b, `Piece ${open.number} is ${now ?? "gone"}.`);
+  replyText(b, `Piece ${open.number} goes on with your message to @${handle}.`);
 };

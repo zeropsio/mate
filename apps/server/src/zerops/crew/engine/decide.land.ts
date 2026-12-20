@@ -79,7 +79,7 @@ export const land = (
       b.emit({ _tag: "LandingHeld", taskId: task.id, words: hold });
       b.emit({
         _tag: "ErrorNoted",
-        text: `#${task.number} waits to land: ${hold}`,
+        text: `Piece ${task.number} waits to land: ${hold}`,
         about: `task:${task.id}`,
       });
     }
@@ -107,7 +107,7 @@ export const land = (
     { landAs: principal },
   );
   if (landing === undefined) {
-    if (by === "press") throw wrongState(`#${task.number} is ${task.state}`);
+    if (by === "press") throw wrongState(`Piece ${task.number} is ${task.state}`);
     return;
   }
   if (b.state.heldLandings[task.id] !== undefined) {
@@ -260,7 +260,7 @@ export const checkPassed = (b: Builder, task: TaskRecord, set: TaskPatch = {}): 
       dispatchPrincipal(b.state, review),
       continueCard(
         review,
-        `#${done.number} is back in review after @${done.owner}'s rework: review it again.`,
+        `Piece ${done.number} is back in review after @${done.owner}'s rework: review it again.`,
       ),
       "continue",
     );
@@ -274,7 +274,7 @@ export const checkPassed = (b: Builder, task: TaskRecord, set: TaskPatch = {}): 
 const reviewLeftOver = (state: CrewState, review: TaskRecord): string | undefined => {
   if (review.reviews === undefined || !REVIEW_UNDER_WAY.has(review.state)) return undefined;
   const piece = state.tasks[review.reviews];
-  if (piece?.state === "landed") return `#${piece.number} went in before it was reviewed`;
+  if (piece?.state === "landed") return `Piece ${piece.number} went in before it was reviewed`;
   if (piece === undefined || CREW_FINISHED_TASK_STATES.has(piece.state)) {
     return `the piece it reviews will not go in`;
   }
@@ -351,7 +351,7 @@ export const landPress = (b: Builder, task: TaskRecord, as: Principal): void => 
     // Its reviewer judges it first: the person accepts reviewed work.
     if (builtReviewOf(b.state, task) === "readers") {
       const by = reviewsUnderWay(b.state, task).map((review) => `@${review.owner}`);
-      throw wrongState(`#${task.number} waits for ${by.join(", ")}'s review`);
+      throw wrongState(`Piece ${task.number} waits for ${by.join(", ")}'s review`);
     }
     const accepted = reviewTask(b, task, "accept", "", null);
     return land(b, accepted, as, "press");
@@ -362,14 +362,14 @@ export const landPress = (b: Builder, task: TaskRecord, as: Principal): void => 
     mergeIn(b, merging);
     return;
   }
-  if (task.state !== "ready") throw wrongState(`#${task.number} is ${task.state}`);
+  if (task.state !== "ready") throw wrongState(`Piece ${task.number} is ${task.state}`);
   land(b, task, as, "press");
 };
 
 /** *Land* on a task whose crewmate never reported, or one back as rework, as its copy stands. */
 export const landNow = (b: Builder, task: TaskRecord, as: Principal): void => {
   if (task.state !== "working" && task.state !== "rework") {
-    throw wrongState(`#${task.number} is ${task.state}`);
+    throw wrongState(`Piece ${task.number} is ${task.state}`);
   }
   const member = b.member(task.owner);
   if (isWorking(b.state, member.handle))

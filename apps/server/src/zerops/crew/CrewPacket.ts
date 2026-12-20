@@ -85,7 +85,7 @@ const lines = (...parts: ReadonlyArray<string | undefined>): string =>
 
 const taskPart = (task: PacketTask | undefined): string => {
   if (task === undefined) return lines("## Piece", "No piece is open.");
-  const heading = `## Piece #${task.number} (attempt ${task.attempt}, dispatched at ${task.dispatchCommit})`;
+  const heading = `## Piece ${task.number} (attempt ${task.attempt}, dispatched at ${task.dispatchCommit})`;
   const body = lines(
     task.title,
     task.brief.trim(),
@@ -189,7 +189,7 @@ export const crewResumeDelta = (input: {
   const task =
     input.task === undefined
       ? "No piece is open."
-      : `Piece #${input.task.number} is ${input.task.state}, attempt ${input.task.attempt}.`;
+      : `Piece ${input.task.number} is ${input.task.state}, attempt ${input.task.attempt}.`;
   const facts = groundFacts(input.ground, CREW_DELTA_MAX - head.length - task.length - 2);
   const render = (diffShown: number): string =>
     lines(head, task, facts, diffstatPart(input.ground, diffShown));

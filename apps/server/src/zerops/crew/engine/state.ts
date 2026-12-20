@@ -979,7 +979,7 @@ export const appToOpen = (
       return { refusal: "Your piece reviews no piece, so it opens no app." };
     if (reviewed.owner.handle !== handle) {
       return {
-        refusal: `You open only @${reviewed.owner.handle}'s app: your piece reviews #${reviewed.task.number}.`,
+        refusal: `You open only @${reviewed.owner.handle}'s app: your piece reviews piece ${reviewed.task.number}.`,
       };
     }
   }

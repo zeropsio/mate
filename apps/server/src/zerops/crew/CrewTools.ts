@@ -232,13 +232,13 @@ const ProposedTask = Schema.Struct({
   dependsOn: Schema.optionalKey(
     Schema.Array(Schema.String).annotate({
       description:
-        "Pieces that must land first: titles of pieces in this proposal, or #N of pieces already in the crew's plan.",
+        'Pieces that must land first: titles of pieces in this proposal, or "piece N" for pieces already in the crew\'s plan.',
     }),
   ),
   reviews: Schema.optionalKey(
     Schema.String.annotate({
       description:
-        "Required for a reader's piece: the writer's piece it reviews, a title in this proposal or #N in the crew's plan, or \"none\" for a reader's piece that reviews no piece. A review starts once that piece is in review, opens that writer's app, and its verdict comes to you before yours.",
+        "Required for a reader's piece: the writer's piece it reviews, a title in this proposal or \"piece N\" in the crew's plan, or \"none\" for a reader's piece that reviews no piece. A review starts once that piece is in review, opens that writer's app, and its verdict comes to you before yours.",
     }),
   ),
 });
@@ -258,7 +258,7 @@ const propose: CrewToolDefinition<typeof ProposeInput.Type> = {
 const WithdrawInput = Schema.Struct({
   tasks: Schema.Array(Schema.Int)
     .check(Schema.isMinLength(1))
-    .annotate({ description: "The pieces' numbers, #N in the crew's plan." }),
+    .annotate({ description: "The pieces' numbers in the crew's plan: 3 for piece 3." }),
 });
 const withdraw: CrewToolDefinition<typeof WithdrawInput.Type> = {
   name: "crew_withdraw",
@@ -269,7 +269,9 @@ const withdraw: CrewToolDefinition<typeof WithdrawInput.Type> = {
 };
 
 const EditInput = Schema.Struct({
-  task: Schema.Int.annotate({ description: "The piece's number, #N in the crew's plan." }),
+  task: Schema.Int.annotate({
+    description: "The piece's number in the crew's plan: 3 for piece 3.",
+  }),
   title: Schema.optionalKey(Schema.String.annotate({ description: "A new title." })),
   brief: Schema.optionalKey(Schema.String.annotate({ description: "A new brief." })),
   doneWhen: Schema.optionalKey(Schema.String.annotate({ description: "A new Done when." })),
@@ -303,7 +305,9 @@ const message: CrewToolDefinition<typeof MessageInput.Type> = {
 };
 
 const ReviewInput = Schema.Struct({
-  task: Schema.Int.annotate({ description: "The piece's number, #N in the crew's plan." }),
+  task: Schema.Int.annotate({
+    description: "The piece's number in the crew's plan: 3 for piece 3.",
+  }),
   verdict: Schema.Literals(["accept", "reject"]).annotate({
     description: "accept, or reject with what must change.",
   }),
@@ -579,7 +583,7 @@ const readPlan: CrewMateToolDefinition<object> = {
 
 const AnswerInput = Schema.Struct({
   piece: Schema.Int.annotate({
-    description: "The number of the piece that asked you, as its question names it (#N).",
+    description: "The number of the piece that asked you, as its question names it: 3 for piece 3.",
   }),
   words: TrimmedNonEmptyString.annotate({
     description:

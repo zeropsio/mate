@@ -1512,13 +1512,13 @@ export const CREW_CARRY_ON_MESSAGE = "Carry on with your piece.";
 
 /** *Ask the lead*: one turn of the lead's, as you. */
 export const crewAskLeadToReviewMessage = (taskNumber: number): string =>
-  `Review #${taskNumber} and answer with crew_review.`;
+  `Review piece ${taskNumber} and answer with crew_review.`;
 
 /** *Ask it to rework*: one turn as you, carrying the review's note. */
 export const crewReworkMessage = (taskNumber: number, note: string | null): string =>
   note === null || note.trim() === ""
-    ? `Rework #${taskNumber} after its review.`
-    : `Rework #${taskNumber} after its review: ${note}`;
+    ? `Rework piece ${taskNumber} after its review.`
+    : `Rework piece ${taskNumber} after its review: ${note}`;
 
 /** *Ask Fen to commit them*: a local commit that pushes nothing, so the crew's work can go in. */
 export function crewCommitEditAsk(paths: ReadonlyArray<string>): string {

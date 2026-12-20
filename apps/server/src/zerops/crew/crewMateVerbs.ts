@@ -129,7 +129,7 @@ const mateAnswer = (
       text:
         asks.length === 0
           ? "No piece of the crew waits for you."
-          : `#${verb.piece} doesn't wait for you; ${asks.map((ask) => `#${ask.number}`).join(", ")} does.`,
+          : `Piece ${verb.piece} doesn't wait for you; ${asks.map((ask) => `piece ${ask.number}`).join(", ")} does.`,
     };
   }
   if (asker === null || (asker.kind !== "session" && asker.kind !== "crew")) {
@@ -144,7 +144,7 @@ const mateAnswer = (
       text: mateAnswered(verb.words),
     },
     as: asker,
-    done: `@${asked.handle} has your answer and goes on with #${asked.number}.`,
+    done: `@${asked.handle} has your answer and goes on with piece ${asked.number}.`,
   };
 };
 
@@ -186,12 +186,12 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
         .map((id) => byId.get(id))
         .filter((dependency) => dependency !== undefined)
         .filter((dependency) => !CREW_FINISHED_TASK_STATES.has(dependency.state))
-        .map((dependency) => `#${dependency.number}`);
-      return `- #${task.number} ${task.title}: ${named(task.owner)}, ${task.state}${waits.length > 0 ? `, waits for ${waits.join(", ")}` : ""}`;
+        .map((dependency) => `piece ${dependency.number}`);
+      return `- Piece ${task.number} “${task.title}”: ${named(task.owner)}, ${task.state}${waits.length > 0 ? `, waits for ${waits.join(", ")}` : ""}`;
     });
   const needs = crew.attention.map((row) => {
     const task = row.taskId === null ? undefined : byId.get(row.taskId);
-    return `- ${named(row.handle)}${task === undefined ? "" : ` on #${task.number}`}: ${row.kind}${row.text === null ? "" : `: ${row.text}`}`;
+    return `- ${named(row.handle)}${task === undefined ? "" : ` on piece ${task.number}`}: ${row.kind}${row.text === null ? "" : `: ${row.text}`}`;
   });
   // A start held on the Mate is the Mate's own to clear (`crew_start_again`), never the person's.
   const held = crew.starting?.held ?? [];

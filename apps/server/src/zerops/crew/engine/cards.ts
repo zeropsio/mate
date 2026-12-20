@@ -65,8 +65,8 @@ export interface ReviewedWork {
 }
 
 const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
-  `You review #${work.number} ${work.title}, @${work.owner}'s work: read its changes with ` +
-    `crew_diff (handle ${work.owner}), then give your verdict on #${work.number} with crew_review.`,
+  `You review piece ${work.number} “${work.title}”, @${work.owner}'s work: read its changes with ` +
+    `crew_diff (handle ${work.owner}), then give your verdict on piece ${work.number} with crew_review.`,
   ...(!work.opens
     ? []
     : work.answers
@@ -79,7 +79,7 @@ const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
               `crew_open_app (handle ${work.owner}) reads its pages.`,
         ]
       : [
-          `@${work.owner}'s app did not start on its crew port: judge #${work.number} from its ` +
+          `@${work.owner}'s app did not start on its crew port: judge piece ${work.number} from its ` +
             "changes and its report, and name in your verdict what you could not open.",
         ]),
 ];
@@ -91,7 +91,7 @@ export const taskCard = (
 ): SentCard => {
   const doneWhen = task.card.doneWhen.trim();
   return {
-    text: lines(`#${task.number} ${task.title} · ${SOURCE_LABELS[task.source]}`, [
+    text: lines(`Piece ${task.number} “${task.title}” · ${SOURCE_LABELS[task.source]}`, [
       ...(doneWhen === "" ? [] : [`Done when: ${doneWhen}`]),
       ...(task.card.note === null ? [] : [task.card.note]),
       ...(resetTo === null
@@ -114,19 +114,21 @@ export const taskCard = (
  */
 export const appForReviewCard = (task: TaskRecord, reader: string): SentCard => {
   const why =
-    `@${reader} reviews #${task.number} in your app, and nothing answers on your crew port. ` +
+    `@${reader} reviews piece ${task.number} in your app, and nothing answers on your crew port. ` +
     "Start it from your copy in the background, listening on 0.0.0.0:$CREW_PORT, and leave it " +
     "running; the review starts when this turn ends. If it needs a change to start, make it and " +
     "report done again.";
   return {
-    text: lines(`#${task.number} ${task.title} · run your app for @${reader}'s review`, [why]),
+    text: lines(`Piece ${task.number} “${task.title}” · run your app for @${reader}'s review`, [
+      why,
+    ]),
     card: taskCardOf(task, "message", why, { links: [{ kind: "crewmate", handle: reader }] }),
   };
 };
 
 /** A task carried on: a run going on after a pause, a new session, a restart. */
 export const continueCard = (task: TaskRecord, why: string): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · continues`, [
+  text: lines(`Piece ${task.number} “${task.title}” · continues`, [
     why,
     "",
     "Carry on with your piece from your copy and its history.",
@@ -139,12 +141,12 @@ export const continueCard = (task: TaskRecord, why: string): SentCard => ({
  * the words the turn was sent with.
  */
 export const carriedCard = (task: TaskRecord, why: string, text: string): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · continues`, [why, "", text.trim()]),
+  text: lines(`Piece ${task.number} “${task.title}” · continues`, [why, "", text.trim()]),
   card: taskCardOf(task, "continue", why),
 });
 
 export const resolveCard = (task: TaskRecord, paths: ReadonlyArray<string>): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · resolve the conflicts`, [
+  text: lines(`Piece ${task.number} “${task.title}” · resolve the conflicts`, [
     "Merging your tree's head into your copy stopped on conflicts in:",
     ...paths.map((path) => `- ${path}`),
     "Resolve them in your copy, keeping what both sides meant. The merge is committed once no " +
@@ -156,7 +158,7 @@ export const resolveCard = (task: TaskRecord, paths: ReadonlyArray<string>): Sen
 });
 
 export const fixCard = (task: TaskRecord, command: string, output: string): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · fix the check`, [
+  text: lines(`Piece ${task.number} “${task.title}” · fix the check`, [
     `The check (${command}) failed on the tree that would land:`,
     "```",
     output.trimEnd(),
@@ -167,7 +169,7 @@ export const fixCard = (task: TaskRecord, command: string, output: string): Sent
 });
 
 export const reworkCard = (task: TaskRecord, note: string): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · rework after review`, [
+  text: lines(`Piece ${task.number} “${task.title}” · rework after review`, [
     "The review sent it back:",
     note.trim(),
     "Change it in your copy, then report with crew_report.",
@@ -176,7 +178,7 @@ export const reworkCard = (task: TaskRecord, note: string): SentCard => ({
 });
 
 export const nudgeCard = (task: TaskRecord): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · no report yet`, [
+  text: lines(`Piece ${task.number} “${task.title}” · no report yet`, [
     "Your turn ended without crew_report. If your piece is done, report done. If only the person " +
       "or the lead can unblock you, report blocked with your question. Otherwise carry on.",
   ]),
@@ -187,8 +189,8 @@ export const nudgeCard = (task: TaskRecord): SentCard => ({
 const verdictLine = (reader: TaskRecord, on: TaskRecord): string => {
   const given = verdictOn(reader, on);
   return given === undefined
-    ? `@${reader.owner} gave no verdict on #${on.number}.`
-    : `@${reader.owner}'s verdict on #${on.number}: ${given.verdict}` +
+    ? `@${reader.owner} gave no verdict on piece ${on.number}.`
+    : `@${reader.owner}'s verdict on piece ${on.number}: ${given.verdict}` +
         (given.note.trim() === "" ? "." : ` — ${given.note.trim()}`);
 };
 
@@ -207,16 +209,16 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
     owner?.kind === "writer"
       ? `Read its changes with crew_diff (handle ${task.owner})` +
         (opensApp(owner) ? `, open its app with crew_open_app (handle ${task.owner}),` : "") +
-        ` and give your verdict on #${task.number} with crew_review.`
-      : `It changed no files: give your verdict on #${task.number} with crew_review.`;
+        ` and give your verdict on piece ${task.number} with crew_review.`
+      : `It changed no files: give your verdict on piece ${task.number} with crew_review.`;
   return {
-    text: lines(`#${task.number} ${task.title} · review @${task.owner}'s work`, [
+    text: lines(`Piece ${task.number} “${task.title}” · review @${task.owner}'s work`, [
       ...(report === null ? [] : [`@${task.owner} reports: ${report}`]),
       ...(reviewed === undefined
         ? []
         : [
             verdictLine(task, reviewed),
-            `Only your verdict on #${reviewed.number} lands it: give it with crew_review.`,
+            `Only your verdict on piece ${reviewed.number} lands it: give it with crew_review.`,
           ]),
       ...verdicts,
       "Its check passed on the tree that would land.",
@@ -230,7 +232,7 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
 
 /** The lead's wake for a crewmate's question. */
 export const questionCard = (task: TaskRecord, question: string): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · @${task.owner} asks`, [
+  text: lines(`Piece ${task.number} “${task.title}” · @${task.owner} asks`, [
     question.trim(),
     "",
     `Your reply goes to @${task.owner} as the answer. If only the person can answer it, call ` +
@@ -283,7 +285,7 @@ export const nothingPlannedCard = (): SentCard => {
 /** An answer to a crewmate's question: the lead's reply, or the person's. */
 export const answerCard = (task: TaskRecord, from: string | null, answer: string): SentCard => ({
   text: lines(
-    `#${task.number} ${task.title} · ${from === null ? "answer" : `answer from @${from}`}`,
+    `Piece ${task.number} “${task.title}” · ${from === null ? "answer" : `answer from @${from}`}`,
     from === null
       ? [answer.trim()]
       : [
@@ -300,7 +302,7 @@ export const answerCard = (task: TaskRecord, from: string | null, answer: string
 
 /** The lead's message to a crewmate about its open piece. */
 export const messageCard = (task: TaskRecord, from: string, message: string): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · message from @${from}`, [message.trim()]),
+  text: lines(`Piece ${task.number} “${task.title}” · message from @${from}`, [message.trim()]),
   card: taskCardOf(task, "message", message.trim(), {
     links: [{ kind: "crewmate", handle: from }],
   }),
@@ -314,7 +316,7 @@ export const landedWords = (landed: ReadonlyArray<Omit<LandedMeanwhile, "taskId"
   landed
     .map(
       (piece) =>
-        `Meanwhile @${piece.handle}'s #${piece.number} ${piece.title} landed in the code your piece goes into. Your copy takes it in when you report done, before its check: build on it.`,
+        `Meanwhile @${piece.handle}'s piece ${piece.number} “${piece.title}” landed in the code your piece goes into. Your copy takes it in when you report done, before its check: build on it.`,
     )
     .join("\n");
 
@@ -323,7 +325,7 @@ export const landedCard = (
   task: TaskRecord,
   landed: ReadonlyArray<Omit<LandedMeanwhile, "taskId">>,
 ): SentCard => ({
-  text: lines(`#${task.number} ${task.title} · landed meanwhile`, [landedWords(landed)]),
+  text: lines(`Piece ${task.number} “${task.title}” · landed meanwhile`, [landedWords(landed)]),
   card: taskCardOf(task, "message", landedWords(landed), {
     links: landed.map((piece) => ({ kind: "crewmate" as const, handle: piece.handle })),
   }),

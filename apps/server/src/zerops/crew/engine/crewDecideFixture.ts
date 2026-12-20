@@ -517,7 +517,7 @@ export class CrewWorld {
 
   task(number: number): TaskRecord {
     const task = Object.values(this.state.tasks).find((candidate) => candidate.number === number);
-    if (task === undefined) throw new Error(`no #${number}`);
+    if (task === undefined) throw new Error(`no piece ${number}`);
     return task;
   }
 

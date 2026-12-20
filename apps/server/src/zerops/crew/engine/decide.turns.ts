@@ -138,7 +138,7 @@ const heardWords = (heard: ReadonlyArray<HeardAnswer>): string =>
     "Meanwhile the person answered your crew; their answers decide:",
     ...heard.map(
       (each) =>
-        `- @${each.handle} asked on #${each.number}: ${each.question.trim()}\n  The person answered: ${each.answer.trim()}`,
+        `- @${each.handle} asked on piece ${each.number}: ${each.question.trim()}\n  The person answered: ${each.answer.trim()}`,
     ),
   ].join("\n");
 

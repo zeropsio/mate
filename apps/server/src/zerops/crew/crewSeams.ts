@@ -77,9 +77,9 @@ export interface CrewProposedTask {
   readonly title: string;
   readonly brief: string;
   readonly doneWhen?: string;
-  /** Titles of pieces in the same proposal, or `#N` numbers of pieces in the crew's plan. */
+  /** Titles of pieces in the same proposal, or pieces in the crew's plan by number (`pieceRef`). */
   readonly dependsOn?: ReadonlyArray<string>;
-  /** A reader's piece: the title or `#N` of the writer's piece it reviews. */
+  /** A reader's piece: the writer's piece it reviews, by title or number (`pieceRef`). */
   readonly reviews?: string;
 }
 
