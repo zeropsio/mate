@@ -202,6 +202,11 @@ export const PRODUCTION_SLOT_WORDS = {
   putLive: "Put it live",
   /** The row's press, which opens the confirm (`PutLiveConfirm`). */
   putLiveOpen: "Put it live…",
+  /**
+   * How Production comes, where nothing is merged yet: with the first release, never empty
+   * (Karel 12-20 15:00, "aby ty lidi teda chápali, že pokud chtějí produkci, … mají dělat release").
+   */
+  firstRelease: "Your first release creates Production.",
   /** The row's press after a stop: the confirm again, its answers kept. */
   againOpen: "Start again…",
   /** The run's one word on the row, from the press until its first release is live (F2). */

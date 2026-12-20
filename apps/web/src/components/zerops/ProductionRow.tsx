@@ -23,33 +23,29 @@ import {
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { TooltipWhole } from "../ui/tooltip";
 import { Spinner } from "../ui/spinner";
 import { RunMeter } from "./system/RunMeter";
 import { Text } from "../ui/text";
-import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
 
 /** Production's row on a door, its presses wired: each opens the sheet or the release's review. */
 export function ProductionRow({
   slot,
   density,
   beside,
-  onElsewhere,
 }: {
   readonly slot: ReturnType<typeof useProductionSlot>;
   readonly density: ProductionRowDensity;
   /** It stands beside production's own line (`productionRowsOf`): it names the run. */
   readonly beside: boolean;
-  /** Opens *Already live elsewhere…*, where the reader may say so. */
-  readonly onElsewhere?: (() => void) | undefined;
 }) {
   return (
     <ProductionRowView
       beside={beside}
       density={density}
       onContinue={slot.onContinue}
-      onElsewhere={onElsewhere}
+      elsewhere={slot.elsewhere}
       onOpen={slot.onOpen}
       onReview={slot.onReview}
       slot={slot.slot}
@@ -71,7 +67,7 @@ export function ProductionRowView({
   onOpen,
   onReview,
   onContinue,
-  onElsewhere,
+  elsewhere = "refused",
 }: {
   readonly slot: ProductionSlot;
   readonly density: ProductionRowDensity;
@@ -86,15 +82,17 @@ export function ProductionRowView({
   /** The maker's Continue of a run that waits for them; absent for anyone else. */
   readonly onContinue: (() => void) | undefined;
   /**
-   * Says production already runs elsewhere, where HQ refuses Put it live or nothing is merged to
-   * put live: the sheet that offers it beside *Put it live* does not open then. Absent where the
-   * reader may not.
+   * The reader may say production already runs elsewhere: where HQ refuses Put it live or nothing
+   * is merged, the row's *Put it live…* still opens its dialog, whose first question offers that
+   * way (`PutLiveWays`, Karel 12-20 15:01: one press in one seat in every state). Else the press is
+   * held in its seat, its reason beside it; while HQ's verdict is not read, the dialog reads it.
    */
-  readonly onElsewhere?: (() => void) | undefined;
+  readonly elsewhere?: "allowed" | "refused" | "unknown";
 }) {
   const page = density === "page";
-  const press = (label: string, onPress: (from: HTMLElement) => void) => (
+  const press = (label: string, onPress: (from: HTMLElement) => void, held = false) => (
     <Button
+      disabled={held}
       onClick={(event) => onPress(event.currentTarget)}
       size="sm"
       variant={page ? "primary" : "secondary"}
@@ -112,6 +110,9 @@ export function ProductionRowView({
   );
   const view = rowParts(slot, page, {
     putLive: () => press(WORDS.putLiveOpen, onOpen),
+    // Where it cannot put it live here, the press stays in its seat: it opens the dialog where its
+    // other way, already live elsewhere, is open to the reader, and is held where neither is.
+    putLiveHeld: () => press(WORDS.putLiveOpen, onOpen, elsewhere === "refused"),
     again: () => press(WORDS.againOpen, onOpen),
     review: () => press(WORDS.reviewPress, onReview),
     proceed:
@@ -119,10 +120,6 @@ export function ProductionRowView({
         ? undefined
         : () => press(slot.press ?? "", onContinue),
     quiet,
-    elsewhere:
-      onElsewhere === undefined
-        ? undefined
-        : () => <InlineButton onClick={onElsewhere}>{ALREADY_LIVE_ELSEWHERE}…</InlineButton>,
   });
   // A stop the reader may not put live again opens the sheet, to read where it stopped.
   const opens =
@@ -202,11 +199,11 @@ function rowParts(
   named: boolean,
   presses: {
     readonly putLive: () => ReactNode;
+    readonly putLiveHeld: () => ReactNode;
     readonly again: () => ReactNode;
     readonly review: () => ReactNode;
     readonly proceed: (() => ReactNode) | undefined;
     readonly quiet: (words: string) => ReactNode;
-    readonly elsewhere: (() => ReactNode) | undefined;
   },
 ): { readonly mark: ReactNode; readonly words: string; readonly end: ReactNode } {
   const hollow = <Badge aria-label={WORDS.notLive} dot hollow />;
@@ -225,7 +222,7 @@ function rowParts(
           <>
             {/* HQ's own words: its Put it live verdict names who can, or why not. */}
             {presses.quiet(slot.reason)}
-            {presses.elsewhere?.()}
+            {presses.putLiveHeld()}
           </>
         ),
       };
@@ -235,9 +232,9 @@ function rowParts(
         words: WORDS.notLive,
         end: (
           <>
-            {/* HQ's own words: its Put it live verdict says nothing is merged. */}
-            {presses.quiet(slot.reason)}
-            {presses.elsewhere?.()}
+            {/* How Production comes (with the first release), then HQ's verdict: nothing merged. */}
+            {presses.quiet(`${WORDS.firstRelease} ${slot.reason}`)}
+            {presses.putLiveHeld()}
           </>
         ),
       };

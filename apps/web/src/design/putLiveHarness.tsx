@@ -471,6 +471,7 @@ function Doors() {
             <ProductionRowView
               density="page"
               onContinue={noop}
+              elsewhere="allowed"
               onOpen={noop}
               onReview={noop}
               slot={slot}

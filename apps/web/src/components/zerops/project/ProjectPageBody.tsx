@@ -55,7 +55,6 @@ import { StageFollowSays, StageUpdate } from "./StageFollow";
 import { stageRowOf } from "~/zerops/stage.logic";
 import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
-import { useOpenLiveElsewhere } from "~/zerops/placeSheet";
 import { useProductionSlot } from "~/zerops/putLive";
 import { ProductionRow } from "../ProductionRow";
 import { MERGING_TITLE } from "../projectMerging/projectMerging.logic";
@@ -301,7 +300,6 @@ function ProjectPlaces<T>({
   const groupId = entry.group.groupId;
   const { environments } = facts;
   const productionSlot = useProductionSlot(groupId, facts.productionOffer, entry.flow.production);
-  const openLiveElsewhere = useOpenLiveElsewhere();
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
   // Stages HQ removes now: their rows say so on every device.
@@ -469,14 +467,7 @@ function ProjectPlaces<T>({
           />
         ) : null}
         {rows.slot && !offerAtLine ? (
-          <ProductionRow
-            beside={beside || rows.own}
-            density="page"
-            onElsewhere={
-              facts.outside?.editable === true ? () => openLiveElsewhere(groupId) : undefined
-            }
-            slot={productionSlot}
-          />
+          <ProductionRow beside={beside || rows.own} density="page" slot={productionSlot} />
         ) : null}
       </PlaceCard>
     );

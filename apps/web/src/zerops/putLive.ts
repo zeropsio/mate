@@ -12,6 +12,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 
+import { hqOffer } from "@t3tools/shared/hqOffers";
+
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useOpenPutLive } from "./placeSheet";
@@ -26,6 +28,7 @@ import {
   nextReleaseDoor,
 } from "./putLive.logic";
 import { useOpenReview } from "./review";
+import { useHqStructure } from "./useHqOffers";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
 import { usePersonNames } from "./useZeropsMateOwners";
@@ -55,8 +58,11 @@ export function useProductionSlot(
   readonly onOpen: () => void;
   readonly onReview: (from: HTMLElement) => void;
   readonly onContinue: (() => void) | undefined;
+  /** The reader may say production already runs elsewhere (HQ's structure verb), its other way. */
+  readonly elsewhere: "allowed" | "refused" | "unknown";
 } {
   const standing = usePutLiveStanding(groupId);
+  const structure = useHqStructure();
   // Production's first release's steps, for the run's meter while it releases.
   const production = useProductionPlace(
     (standing.kind === "going" && standing.releasing) || standing.kind === "review"
@@ -99,6 +105,7 @@ export function useProductionSlot(
       removing,
     }),
     onOpen: () => openPutLive(groupId),
+    elsewhere: hqOffer(structure?.apps.find((app) => app.id === groupId)?.can, "structure").kind,
     onReview: (from) => openReview({ kind: "release", groupId }, { from }),
     onContinue:
       standing.kind === "waiting" && operations !== null && orgId !== null
