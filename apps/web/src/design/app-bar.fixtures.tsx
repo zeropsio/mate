@@ -5,6 +5,18 @@ import type {
   MateBarRow,
   MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
+import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import {
+  askGate,
+  failedGate,
+  gateRelease,
+  gateSaid,
+  noProductionGate,
+  nothingGate,
+  readyGate,
+  releasedGate,
+  releasingGate,
+} from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
 import {
@@ -26,63 +38,36 @@ import { PlantReleaseCard, type PlantRelease } from "./release-review.fixtures";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { EvidenceFixture } from "./mount";
 
-/** Nothing merged that Production lacks (the gate's `nothing`, or a release landed over a day ago). */
-const currentRelease = (runs: string | null): MateBarRelease => ({
-  look: "current",
-  said:
-    runs === null ? "Nothing new to release" : `Production runs ${runs} · nothing new to release`,
-  opens: { kind: "card" },
-});
-const NO_RELEASE = currentRelease("v0.4.1");
-
-/** No Production yet (the gate's `noProduction`): the button stands at rest. */
-const NO_PRODUCTION: MateBarRelease = {
-  look: "rest",
-  said: "No production yet",
-  opens: { kind: "card" },
+/** What the card says where there is no release to show, in the gate's own words and press. */
+const saidCard = (gate: MergedGateState, onAll?: () => void) => () => {
+  const { head, detail, setUp } = gateSaid(gate);
+  return (
+    <ReleaseSaidCard
+      detail={detail}
+      head={head}
+      onAll={onAll}
+      setUp={setUp === undefined ? undefined : { label: setUp, onPress: () => undefined }}
+    />
+  );
 };
 
-/** The reader may release `next` (the gate's `ready`). */
-const readyRelease = (count: number, next: string): MateBarRelease => ({
-  look: "offered",
-  said: `You can release ${next} · ${String(count)} ${count === 1 ? "change" : "changes"}`,
-  opens: { kind: "card" },
-});
-
-/** A release on its way (the gate's `releasing`). */
-const releasingRelease = (version: string): MateBarRelease => ({
-  look: "releasing",
-  said: `${version} is going to Production`,
-  opens: { kind: "card" },
-});
-
-/** A release just live (the gate's `released`). */
-const releasedRelease = (version: string): MateBarRelease => ({
-  look: "released",
-  said: `${version} is live`,
-  opens: { kind: "card", tag: version },
-});
-
-/** A roll back to `to` on its way (the gate's `releasing`): it opens its own sheet. */
-const rollingBackRelease = (to: string): MateBarRelease => ({
-  look: "rollingBack",
-  said: `Rolling back to ${to}`,
-  opens: { kind: "rollback", tag: to },
-});
-
-/** A roll back to `to` just landed as `version` (the gate's `released`). */
-const rolledBackRelease = (to: string, version: string): MateBarRelease => ({
-  look: "rolledBack",
-  said: `Rolled back to ${to}`,
-  opens: { kind: "card", tag: version },
-});
-
-/** Production's last release ended without landing (the gate's `failed`). */
-const failedRelease = (version: string): MateBarRelease => ({
-  look: "failed",
-  said: `${version} didn't go live`,
-  opens: { kind: "card", tag: version },
-});
+const NOTHING_GATE = nothingGate;
+const NO_PRODUCTION_GATE = noProductionGate;
+const currentRelease = (runs: string | null): MateBarRelease => gateRelease(nothingGate(runs));
+const NO_RELEASE = currentRelease("v0.4.1");
+const readyRelease = (count: number, next: string): MateBarRelease =>
+  gateRelease(readyGate(count, next));
+const releasingRelease = (version: string): MateBarRelease => gateRelease(releasingGate(version));
+const RELEASED_GATE = releasedGate;
+const releasedRelease = (version: string): MateBarRelease => gateRelease(releasedGate(version));
+/** A roll back to `to` on its way, as v0.4.3: it opens its own sheet. */
+const rollingBackRelease = (to: string): MateBarRelease =>
+  gateRelease(releasingGate("v0.4.3", "v0.4.2"), { "v0.4.3": to });
+/** A roll back to `to` just landed as `version`. */
+const rolledBackRelease = (to: string, version: string): MateBarRelease =>
+  gateRelease(releasedGate(version), { [version]: to });
+const failedRelease = (version: string): MateBarRelease => gateRelease(failedGate(version));
+const ASK_GATE = askGate;
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
@@ -987,31 +972,37 @@ export const appBarFixtures = {
   "release-nothing": stage(
     WIDE,
     { ...BAR, release: NO_RELEASE },
-    {
-      open: "release",
-      releaseCard: () => (
-        <ReleaseSaidCard
-          detail={null}
-          head="Production runs v0.4.1 · nothing new to release"
-          onAll={nothing}
-        />
-      ),
-    },
+    { open: "release", releaseCard: saidCard(NOTHING_GATE("v0.4.1"), nothing) },
   ),
   "release-no-production": stage(
     WIDE,
-    { ...BAR, version: null, release: NO_PRODUCTION },
-    {
-      open: "release",
-      releaseCard: () => (
-        <ReleaseSaidCard
-          detail="Your users reach the app once it has a production."
-          head="No production yet"
-          setUp={{ label: "Put it live", onPress: nothing }}
-        />
-      ),
-    },
+    { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(1)) },
+    { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(1)) },
   ),
+  "release-start": stage(
+    WIDE,
+    { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(0)) },
+    { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(0)) },
+  ),
+  "release-start-390": stage(
+    onPhone(390),
+    { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(0)) },
+    { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(0)) },
+  ),
+  "release-fresh": stage(WIDE, {
+    ...BAR,
+    version: "v0.1.0",
+    release: gateRelease(RELEASED_GATE("v0.1.0", 0)),
+  }),
+  "release-team": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, release: gateRelease(ASK_GATE) },
+      { open: "release", releaseCard: card("notYours") },
+    ),
+  ),
+  "release-offered-bar": stage(WIDE, BAR),
+  "release-offered-bar-390": stage(onPhone(390), BAR),
   "task-detail": stage(WIDE, DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
   "task-detail-390": stage(onPhone(390), DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
   "p136-board-here": stage(WIDE, BAR, { here: "board" }),

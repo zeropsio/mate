@@ -151,6 +151,10 @@
       "types": "./src/zerops/work/changeFold.ts",
       "default": "./src/zerops/work/changeFold.ts"
     },
+    "./zerops/work/__fixtures__/mergedGate": {
+      "types": "./src/zerops/work/__fixtures__/mergedGate.ts",
+      "default": "./src/zerops/work/__fixtures__/mergedGate.ts"
+    },
     "./zerops/work/mergedGate": {
       "types": "./src/zerops/work/mergedGate.ts",
       "default": "./src/zerops/work/mergedGate.ts"
