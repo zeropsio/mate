@@ -18,15 +18,24 @@ function partlyLanded(change: Pick<HqChange, "repos">) {
   return landed.length === 0 ? undefined : `Its merge into ${listWords(landed)} stays on main`;
 }
 
-const aftermathKept = (change: Pick<HqChange, "repos">, sayNothingReached: boolean) => {
+/** What a dropped change leaves: what of it is on main, and that its Mate keeps the rest of its code. */
+const aftermathKept = (
+  change: Pick<HqChange, "repos">,
+  mateName: string,
+  sayNothingReached: boolean,
+) => {
   const landed = partlyLanded(change);
-  if (landed !== undefined) return `${landed}; the rest is kept on its branch.`;
+  if (landed !== undefined) return `${landed}; ${mateName} keeps the rest.`;
   return sayNothingReached
-    ? "Nothing reached main and its code is kept on its branch."
-    : "Its code is kept on its branch.";
+    ? `Nothing reached main; ${mateName} keeps its code.`
+    : `${mateName} keeps its code.`;
 };
 
-/** The consequences of dropping the pinned change the reader has open. */
+/**
+ * The consequences of dropping the pinned change the reader has open: where it never goes, Stage
+ * named only where the application has one, and that its Mate keeps its code; its task, where the
+ * Drop ends it too, can be put back in line (`BoardTaskOffer.putBack`).
+ */
 export function workDropConfirmation({
   action,
   change,
@@ -34,6 +43,7 @@ export function workDropConfirmation({
   mateName,
   waitingTitle,
   deletesBranch,
+  stage,
 }: {
   readonly action: ChangeWrite;
   readonly change: Pick<HqChange, "repos" | "may">;
@@ -42,17 +52,20 @@ export function workDropConfirmation({
   readonly waitingTitle?: string;
   /** The application's setting: a person's Drop also deletes the GitHub branch. */
   readonly deletesBranch: boolean;
+  /** The application has a Stage, which a merge feeds. */
+  readonly stage: boolean;
 }) {
   const endTask = change.may.includes("end-task");
   const openPullRequests = change.repos.filter(
     ({ pullRequest }) => pullRequest?.state === "open",
   ).length;
   const landed = partlyLanded(change);
+  const reaches = stage ? "main, Stage or Production" : "main or Production";
   return {
     action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,
     consequences: [
-      `${landed === undefined ? "Nothing of it reaches main, Stage or production" : `${landed}; the rest never reaches main, Stage or production`}. Its code stays on its branch in Mate, so ${mateName} can start again from it later. You can’t undo this.`,
+      `${landed === undefined ? `Nothing of it reaches ${reaches}` : `${landed}; the rest never reaches ${reaches}`}. ${mateName} keeps its code. You can’t undo this.`,
       ...(openPullRequests === 0
         ? []
         : [
@@ -63,7 +76,7 @@ export function workDropConfirmation({
             ),
           ]),
       ...(waitingTitle === undefined ? [] : [`Then ${mateName} opens “${waitingTitle}”.`]),
-      ...(endTask ? ["The task ends too."] : []),
+      ...(endTask ? ["The task stops too; you can put it back in line."] : []),
     ],
   };
 }
@@ -93,7 +106,7 @@ export function workAftermath(
       meta: [actor === undefined ? "Dropped" : `Dropped by ${actor}`, when]
         .filter(Boolean)
         .join(" · "),
-      line: `${actor === undefined ? "Dropped" : `Dropped by ${actor}`}. ${aftermathKept(change, actor === undefined)}`,
+      line: `${actor === undefined ? "Dropped" : `Dropped by ${actor}`}. ${aftermathKept(change, mateName, actor === undefined)}`,
       ask:
         mayAsk &&
         title !== undefined &&

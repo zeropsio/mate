@@ -26,6 +26,7 @@ const branchLine = (deletesBranch: boolean) =>
     title: KIT_CHANGE.title,
     mateName: "Nova",
     deletesBranch,
+    stage: true,
   }).consequences.find((line) => line.includes("pull request"));
 
 // witness: packages/client-runtime/src/zerops/work/workDrop.ts | ${deletesBranch ? "is deleted" : "stays"} → is deleted
@@ -68,12 +69,13 @@ it("WSA-DROP-LANDED: After the Merge landed one repository and was refused in th
     title: KIT_CHANGE.title,
     mateName: "Nova",
     deletesBranch: false,
+    stage: true,
   });
   expect(drop.consequences[0]).toMatch(
-    /^Its merge into acme\/api stays on main; the rest never reaches main, Stage or production\./,
+    /^Its merge into acme\/api stays on main; the rest never reaches main, Stage or Production\./,
   );
   expect(workAftermath(partly, true, KIT_CHANGE.title, reader, false)).toMatchObject({
-    line: "Dropped. Its merge into acme/api stays on main; the rest is kept on its branch.",
+    line: "Dropped. Its merge into acme/api stays on main; Nova keeps the rest.",
   });
   const missed = missedMergeOf(
     {
@@ -100,6 +102,26 @@ it("WSA-DROP-LANDED: After the Merge landed one repository and was refused in th
       title: "",
       mateName: "Nova",
       deletesBranch: false,
+      stage: true,
     }).consequences[0],
   ).toMatch(/^Nothing of it reaches main/);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workDrop.ts | const reaches = stage ? "main, Stage or Production" : "main or Production"; → const reaches = "main, Stage or Production";
+it("WSA-DROP-STAGE: Drop's question names Stage among the places the change never reaches only where the application has a Stage; breaks: a person whose application has no Stage is told the dropped work never reaches one", () => {
+  const namesStage = (stage: boolean) =>
+    /\bStage\b/u.test(
+      workDropConfirmation({
+        action: DROP,
+        change: KIT_CHANGE,
+        title: KIT_CHANGE.title,
+        mateName: "Nova",
+        deletesBranch: false,
+        stage,
+      }).consequences.join(" "),
+    );
+  expect({ withStage: namesStage(true), withoutStage: namesStage(false) }).toEqual({
+    withStage: true,
+    withoutStage: false,
+  });
 });

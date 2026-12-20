@@ -337,6 +337,7 @@ export function changeSheetOf(
         title: look.title,
         mateName,
         deletesBranch: sources.dropDeletesBranch,
+        stage: (sources.delivery?.ladder?.mainStages.length ?? 0) > 0,
       }),
     /** Acts on a press under its path: opens the change it names, or asks its Mate to repair it. */
     actOnBase: (

@@ -727,7 +727,7 @@ export function changeSheetVerdict(
       return sheet({ body: "", tone: "busy" });
     case "C12":
       return sheet({
-        body: `${changeSide?.kind === "dropped" && changeSide.reason === "on GitHub" ? "Closed on GitHub. " : ""}${change.closedByMate ? `${mateName} dropped it. ` : ""}Its branch stays in ${mateName}'s code.`,
+        body: `${changeSide?.kind === "dropped" && changeSide.reason === "on GitHub" ? "Closed on GitHub. " : ""}${change.closedByMate ? `${mateName} dropped it and keeps its code.` : `${mateName} keeps its code.`}`,
         tone: "done",
       });
     default:
