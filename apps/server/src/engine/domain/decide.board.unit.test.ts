@@ -555,6 +555,17 @@ it("ED188: A taken task HQ stops or puts back ends its chapter: later turns name
   expect(chapterTaskIds(effects)).toEqual(["task-7", "task-7", null, "task-7", "task-7"]);
 });
 
+// witness: apps/server/src/engine/domain/decide.send.ts | run.state !== "ended" && run.stopAsked === null) stop(b, runId); → run.state !== "ended" && run.startedAt === null && run.stopAsked === null) stop(b, runId);
+it("ED-RELEASESTOPS: A taken task HQ stops or puts back while its Mate is at work on it stops that turn, as the person's Stop would; breaks: the Mate works on and opens a Draft for a task the person took from it", () => {
+  const chat = ConversationId.make("ana-chat");
+  const { effects } = atWork(chat, take("task-7"), [
+    { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) },
+  ]);
+  expect(
+    effects.filter((effect) => effect.kind === "provider.interrupt").map(({ runId }) => runId),
+  ).toEqual([runId(chat, 1)]);
+});
+
 // witness: apps/server/src/engine/domain/takeTable.ts | if (take === undefined || TAKE_MOVES.sent[take.state] !== "chapter") return takes; → if (take === undefined) return takes;
 it("ED-TAKE-TABLE: Every state of a take meets every event that befalls its task as the take table declares: its brief, a run of it reaching the agent, another task's run reaching the agent, and HQ releasing it; breaks: a rule outside the table moves a take, as a continuation of a released task's run naming that task to the agent again", () => {
   const chat = ConversationId.make("ana-chat");

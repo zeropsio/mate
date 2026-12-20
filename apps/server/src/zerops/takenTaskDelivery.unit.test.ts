@@ -163,7 +163,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/domain/decide.send.ts | run.startedAt === null && → run.startedAt === null && run.state !== "queued" &&
+// witness: apps/server/src/engine/domain/decide.send.ts | run.state !== "ended" && run.stopAsked → run.state !== "ended" && run.state !== "queued" && run.stopAsked
 it.effect("RH15: A task-stop withdraws the taken brief still queued behind a person's turn", () =>
   Effect.gen(function* () {
     const { world, engine, receive, stop, starts } = yield* inMate;
@@ -180,7 +180,7 @@ it.effect("RH15: A task-stop withdraws the taken brief still queued behind a per
 
 // witness: apps/server/src/engine/store/takenTaskHolds.ts | WHERE engine_task_take.run_id IS NULL AND ${hold.fromHq ? 1 : 0} = 1 → WHERE engine_task_take.run_id IS NOT NULL AND ${hold.fromHq ? 1 : 0} = 1
 it.effect(
-  "RH16: A later taken frame for a released task starts a fresh brief without stopping the delivered turn",
+  "RH16: A later taken frame for a released task starts a fresh brief once the release stopped the delivered turn",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive, stop, starts } = yield* inMate;
@@ -190,7 +190,7 @@ it.effect(
       yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
       yield* receive(task, noCrews);
       yield* world.settle;
-      expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "queued" }]);
+      expect(yield* world.runs).toMatchObject([{ state: "ended" }, { state: "running" }]);
       yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
       expect(world.provider.sends).toHaveLength(2);
       expect(yield* starts).toEqual([

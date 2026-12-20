@@ -149,15 +149,9 @@ export const releaseTaskTake = (
 ): void => {
   const { taskId, runId } = command;
   b.emit({ _tag: "TaskTakeReleased", taskId, runId });
+  // The person took the task from its Mate: its run stops, queued or at work, as their Stop would.
   const run = b.state.runs[runId];
-  if (
-    run !== undefined &&
-    run.state !== "ended" &&
-    run.startedAt === null &&
-    run.stopAsked === null
-  ) {
-    stop(b, runId);
-  }
+  if (run !== undefined && run.state !== "ended" && run.stopAsked === null) stop(b, runId);
 };
 
 /**
