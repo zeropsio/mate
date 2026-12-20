@@ -67,6 +67,7 @@ const sites = (input: {
   readonly building?: boolean;
   readonly setup?: HqOperation | null;
   readonly releasing?: boolean;
+  readonly removing?: ReadonlyArray<string>;
 }) =>
   applicationSites({
     flow: {
@@ -82,6 +83,7 @@ const sites = (input: {
     jobsOf: (stopId) => input.jobs?.[stopId],
     setup: input.setup ?? null,
     releasing: input.releasing === true,
+    removing: input.removing ?? [],
   });
 
 const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
@@ -108,6 +110,19 @@ it("PJ296: A project's menu row says Setting up while HQ's frame shows its appli
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts | ? { ...tagOf("busy", "Setting up", setupWords, stageKey("Stage")), quiet: true } → ? tagOf("busy", "Setting up", setupWords, stageKey("Stage"))
 it("PJ-SETUP-QUIET: A project's menu row marks HQ setting up a Stage quietly, the same dot as the Stage being created; breaks: the menu's chip flips between Setting up and a dot while a Stage is created", () => {
   expect(sites({ setup: operation("environment") }).tag?.quiet).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts |         : input.removing.length > 0 && placed === undefined →         : false
+it("PJ-REMOVING-QUIET: A project's menu row marks a Stage or Production HQ removes with the quiet dot a place being created has, named for the place, and two at once by their count; breaks: the menu shows nothing while a place of the project is removed (Karel 12-20 14:11)", () => {
+  expect({
+    one: sites({ removing: ["Stage 2"] }).tag,
+    two: sites({ removing: ["Stage 2", "Production"] }).tag?.sentence,
+    none: sites({}).tag,
+  }).toEqual({
+    one: { tone: "busy", word: "Being removed", sentence: "Stage 2 is being removed", quiet: true },
+    two: "2 places being removed",
+    none: undefined,
+  });
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts |       input.releasing || →       false ||

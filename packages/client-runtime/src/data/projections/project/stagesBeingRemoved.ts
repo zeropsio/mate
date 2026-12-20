@@ -1,6 +1,9 @@
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { hqOperationOf } from "../hqOperation.ts";
+import { hqNavigation } from "../hqNavigation.ts";
+import type { HqOperation } from "../../../zerops/hq/client.ts";
+import { environmentTitle } from "../../../zerops/work/placeLine.ts";
 
 /**
  * The application's Stages HQ removes now, by HQ environment id, each with when HQ accepted its
@@ -27,4 +30,90 @@ export function stagesBeingRemovedOf(
       return [[entry.id, Number.isNaN(at) ? null : at]];
     }),
   );
+}
+
+/**
+ * A change HQ holds the application for, open now: going, or stopped and waiting for its maker.
+ * HQ takes every Stage and Production change on the whole application (mate-hq S13d, "Every kind
+ * targets app:<appId>"), so while one is open another start is refused (`operation_in_flight`).
+ * `environmentId` names the place it changes, where it is one place's removal.
+ */
+export interface AppChange {
+  readonly environmentId?: string;
+  /** What runs, as its place's page names it: "Removing Stage 2", "Putting Production live". */
+  readonly words: string;
+}
+
+/** What HQ's application operations say while they run, by kind. */
+const APP_CHANGE_WORDS: Readonly<Partial<Record<string, string>>> = {
+  put_live: "Putting Production live",
+  deploy_key: "Setting up the deploy key",
+  app_rename: "Renaming the project",
+  app_deletion: "Deleting the project",
+};
+
+const open = (operation: HqOperation | undefined) => {
+  if (operation === undefined) return false;
+  const kind = hqOperationOf(operation, operation.kind).kind;
+  return kind === "going" || kind === "waiting";
+};
+
+/**
+ * Every change open on the application, from its places' removals and the operation HQ runs on the
+ * application itself, each in the words a removal's dialog says before anything is typed.
+ */
+export function appChangesOf(input: {
+  readonly environments: ReadonlyArray<{
+    readonly id: string;
+    readonly tier: string;
+    readonly name: string;
+    readonly operation?: HqOperation | undefined;
+  }>;
+  readonly appOperation: HqOperation | undefined;
+}): ReadonlyArray<AppChange> {
+  const removals = input.environments.flatMap((entry): ReadonlyArray<AppChange> => {
+    if (entry.tier !== "stage" && entry.tier !== "production") return [];
+    if (!open(entry.operation)) return [];
+    const removal = entry.tier === "stage" ? "stage_removal" : "production_removal";
+    const words =
+      entry.operation?.kind === removal
+        ? `Removing ${environmentTitle(entry.tier, entry.name)}`
+        : `Changing ${environmentTitle(entry.tier, entry.name)}`;
+    return [{ environmentId: entry.id, words }];
+  });
+  const app = input.appOperation;
+  if (!open(app) || app === undefined) return removals;
+  const words =
+    app.kind === "environment"
+      ? app.tier === "production"
+        ? "Adding Production"
+        : "Adding a Stage"
+      : (APP_CHANGE_WORDS[app.kind] ?? "Another change");
+  return [...removals, { words }];
+}
+
+/** `project.changes` · which changes HQ holds the application for now (`appChangesOf`). */
+export function appChangesRead(
+  read: ProjectionReads,
+  key: { readonly orgId: string; readonly appId: string },
+): ReadonlyArray<AppChange> {
+  const environments = appEnvironments.derive(read, key).environments ?? [];
+  const app = read
+    .derived(hqNavigation, key.orgId)
+    .structure?.apps.find(({ id }) => id === key.appId);
+  return appChangesOf({ environments, appOperation: app?.operation });
+}
+
+/**
+ * What a place's removal dialog says while another change holds the application: which one runs,
+ * and that this removal waits for its end. `undefined` where none other is open.
+ */
+export function removalHeldBy(
+  changes: ReadonlyArray<AppChange>,
+  own: { readonly environmentId: string; readonly subject: "Stage" | "Production" },
+): string | undefined {
+  const other = changes.find(({ environmentId }) => environmentId !== own.environmentId);
+  if (other === undefined) return undefined;
+  const which = own.subject === "Stage" ? "this Stage" : "Production";
+  return `${other.words} is under way on this project. Remove ${which} once it ends.`;
 }

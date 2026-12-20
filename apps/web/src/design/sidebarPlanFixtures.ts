@@ -684,6 +684,7 @@ export function projectSitesOfFixture(
     jobsOf: (stopId) => fixture?.stageEnvironments?.find(({ id }) => id === stopId)?.jobs,
     setup: null,
     releasing: false,
+    removing: [],
   });
 }
 

@@ -27,9 +27,9 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
-import { deleteMateConfirmed, type DeleteWords } from "./ZeropsDeleteMateDialog.logic";
+import { deletePressOpen, type DeleteWords } from "./ZeropsDeleteMateDialog.logic";
 import { ZeropsConfirmName } from "./ZeropsConfirmName";
-import { SlideConfirm } from "../ui/slide-confirm";
+import { Text } from "../ui/text";
 
 export function ZeropsDeleteForm({
   name,
@@ -41,13 +41,16 @@ export function ZeropsDeleteForm({
   error,
   onCancel,
   onConfirm,
-  slide,
+  held,
 }: {
   /** Its name, as the field asks for it. */
   readonly name: string;
   readonly subject: "Mate" | "Stage" | "Production";
-  /** A slide that, once the name is typed, arms the red press: Production's Remove. */
-  readonly slide?: { readonly label: string; readonly confirmedLabel: string } | undefined;
+  /**
+   * Another change holds the application, said before anything is typed: which one runs and that
+   * this waits for its end (`removalHeldBy`). The press stays shut until it ends.
+   */
+  readonly held?: string | undefined;
   /** The name is typed before the button deletes: what goes cannot come back. */
   readonly asksName?: boolean;
   readonly words: DeleteWords;
@@ -61,9 +64,7 @@ export function ZeropsDeleteForm({
   readonly onConfirm: () => void;
 }) {
   const [typed, setTyped] = useState("");
-  const [slid, setSlid] = useState(false);
-  const named = !asksName || deleteMateConfirmed(typed, name);
-  const confirmed = named && (slide === undefined || slid);
+  const confirmed = deletePressOpen({ typed, name, asksName, held });
 
   return (
     <form
@@ -82,6 +83,17 @@ export function ZeropsDeleteForm({
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
+        {held === undefined ? null : (
+          <Text
+            className="mb-4"
+            data-zerops-surface="delete-held"
+            render={<p />}
+            role="status"
+            variant="remark"
+          >
+            {held}
+          </Text>
+        )}
         {failed === undefined ? null : (
           <Failure
             cause={failed.line}
@@ -101,16 +113,6 @@ export function ZeropsDeleteForm({
               typed={typed}
             />
           ) : null}
-          {slide === undefined || !named ? null : (
-            <SlideConfirm
-              className="mt-3"
-              confirmed={slid}
-              confirmedLabel={slide.confirmedLabel}
-              label={slide.label}
-              locked={pending}
-              onConfirmedChange={setSlid}
-            />
-          )}
           {error === null ? null : <Failure cause={error} role="alert" size="line" />}
         </div>
       </DialogPanel>

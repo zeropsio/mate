@@ -12,6 +12,7 @@ import {
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { removalHeld } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { useRef, useState } from "react";
 
@@ -24,6 +25,7 @@ import { useEnvironmentOffers } from "./useAddEnvironment";
 import { writeTrouble } from "./zeropsWrite";
 
 const NO_PROJECT = Atom.make(null);
+const NOT_HELD = Atom.make<string | null>(null);
 const UNTOLD = Atom.make<AppEnvironmentsRead>({
   environments: undefined,
   unread: [],
@@ -37,6 +39,8 @@ export interface StageRemovalFacts {
   readonly sending: boolean;
   /** Why HQ refused the last press, said in the dialog under its press. */
   readonly refused: string | undefined;
+  /** Another change holds the application: which one, said before anything is typed. */
+  readonly held?: string | undefined;
   /** Why the removal HQ ran failed, said on the row. */
   readonly failed: string | undefined;
   readonly remove: () => void;
@@ -72,6 +76,14 @@ export function useStageRemoval(
       : read.environments?.find(
           (entry) => entry.target.kind === "zerops" && entry.target.projectId === projectId,
         );
+  // Another change HQ holds the application for: said before anything is typed (`removalHeld`).
+  const held = useProjection(
+    removalHeld,
+    orgId === null || input === undefined
+      ? null
+      : { orgId, appId, environmentId: input.id, subject: "Stage" },
+    NOT_HELD,
+  );
   if (orgId === null || input === undefined || input.tier !== "stage" || input.stage === undefined)
     return undefined;
   const environmentId = input.environmentId;
@@ -113,6 +125,7 @@ export function useStageRemoval(
     going: started !== undefined && failed === undefined,
     sending,
     refused,
+    held: held ?? undefined,
     failed:
       failed === undefined ? undefined : `${stageSaid(title).title} was not removed · ${failed}`,
     remove,

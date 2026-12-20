@@ -27,7 +27,7 @@ import { repositoryLinesOf, type RepositoryLinesRead } from "./repositoryLines.t
 import { intakeDownOfProject } from "./projectIntakeDown.ts";
 import { discordDownOfProject } from "./projectDiscordDown.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
-import { stagesBeingRemovedOf } from "./stagesBeingRemoved.ts";
+import { appChangesRead, removalHeldBy, stagesBeingRemovedOf } from "./stagesBeingRemoved.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import type { MergedGateState } from "../../../zerops/work/mergedGate.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
@@ -293,6 +293,26 @@ export const stagesBeingRemoved: Projection<
   name: "stagesBeingRemoved",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: stagesBeingRemovedOf,
+  equals: sameValue,
+};
+
+/**
+ * What a place's removal dialog says while another change HQ holds the application for runs, before
+ * anything is typed (`removalHeldBy`); `null` where none other is open.
+ */
+export const removalHeld: Projection<
+  {
+    readonly orgId: string;
+    readonly appId: string;
+    readonly environmentId: string;
+    readonly subject: "Stage" | "Production";
+  },
+  string | null
+> = {
+  name: "removalHeld",
+  keyOf: ({ orgId, appId, environmentId, subject }) =>
+    `${orgId}/${appId}/${environmentId}/${subject}`,
+  derive: (read, key) => removalHeldBy(appChangesRead(read, key), key) ?? null,
   equals: sameValue,
 };
 

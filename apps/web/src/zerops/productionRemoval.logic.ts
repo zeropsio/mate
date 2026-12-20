@@ -1,8 +1,8 @@
 /**
  * What removing Production does, in its page's Remove row and the app's delete dialog
  * (`ZeropsDeleteDialog`): what goes with it, what stays, its row while HQ removes it, the name
- * typed and the slide that then arms the red press (Karel, 12-20 10:55: a slide never deletes by
- * itself, `slide-go.tsx`; it arms the press). Production asks its Zerops project's name where the
+ * typed and its one red press, as a Stage's dialog asks (Karel 12-20 14:10: one confirm per
+ * dialog). Production asks its Zerops project's name where the
  * reader's list holds it: it is what serves the application's people.
  */
 export const PRODUCTION_REMOVAL_WORDS = {
@@ -33,10 +33,6 @@ export function productionRemovalSaid(production: {
     // Its page's Remove row says the one word its head and its row on the project say (§1).
     going: PRODUCTION_REMOVAL_WORDS.removing,
     name: production.project ?? "Production",
-    slide: {
-      label: "Slide to arm Remove Production",
-      confirmedLabel: "Remove Production is armed",
-    },
     words: {
       title: "Remove Production?",
       body: `${goes} Stages, main and every change stay as they are.`,

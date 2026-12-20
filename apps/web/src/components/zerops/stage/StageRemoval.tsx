@@ -66,6 +66,7 @@ export function StageRemovalView({
   going,
   sending,
   refused,
+  held,
   failed,
   remove,
   asking,
@@ -103,6 +104,7 @@ export function StageRemovalView({
       )}
       <ZeropsDeleteDialog
         error={refused ?? null}
+        held={held}
         name={said.name}
         onCancel={onCancel}
         onConfirm={remove}

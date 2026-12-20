@@ -44,6 +44,7 @@ import {
 import { runningWork } from "../processes.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { setupOfProject } from "./projectSetup.ts";
+import { appEnvironments } from "../appEnvironments.ts";
 
 /** The tag's ink: red while Production is down, amber for trouble, busy while moving, ok once landed. */
 export type SitesTone = "red" | "amber" | "busy" | "ok";
@@ -295,6 +296,22 @@ function productionMadeTag(stageToo: boolean): PlaceTag {
   };
 }
 
+/** Places HQ removes now, quietly, as one being created is marked. */
+function removedTag(titles: ReadonlyArray<string>): PlaceTag {
+  const [only] = titles;
+  return {
+    ...tagOf(
+      "busy",
+      "Being removed",
+      titles.length === 1 && only !== undefined
+        ? `${only} is being removed`
+        : `${String(titles.length)} places being removed`,
+      only === "Production" ? PRODUCTION : stageKey(only ?? "Stage"),
+    ),
+    quiet: true,
+  };
+}
+
 /**
  * The places tag of one application, from its places as their lines say them: what each place is
  * doing (coming up, serving, deploying), HQ's merge deploys on its Stages, the setup HQ runs, and
@@ -316,6 +333,8 @@ export function applicationSites(input: {
   readonly setup: HqOperation | null;
   /** HQ's Put it live of the project runs. */
   readonly releasing: boolean;
+  /** The places HQ removes now, each as its page heads it ("Stage 2", "Production"). */
+  readonly removing: ReadonlyArray<string>;
 }): ProjectSitesRead {
   const { flow, lines } = input;
   const placeOf = (stop: GroupFlowStop) => lines.places[stop.id];
@@ -371,10 +390,14 @@ export function applicationSites(input: {
       (prodChip?.state === "releasing" &&
         prodChip.git === undefined &&
         prodChip.version === undefined);
+    const quietOrNone = placed === undefined || placed.tone === "busy";
+    // A place being removed is marked as one being created: the same quiet dot (Karel 12-20 14:11).
     const found =
-      making && (placed === undefined || placed.tone === "busy")
+      making && quietOrNone
         ? productionMadeTag(placed?.quiet === true)
-        : placed;
+        : input.removing.length > 0 && placed === undefined
+          ? removedTag(input.removing)
+          : placed;
     return {
       found,
       answer: {
@@ -456,5 +479,12 @@ export function sitesOfApplication(
     jobsOf: (stopId) => environments.find(({ id }) => id === stopId)?.jobs,
     setup: read.derived(setupOfProject, { orgId, appId }),
     releasing: hqOperationOf(app?.operation, "put_live").kind === "going",
+    removing: (read.derived(appEnvironments, { orgId, appId }).environments ?? []).flatMap(
+      (entry) =>
+        (entry.tier === "stage" || entry.tier === "production") &&
+        hqOperationOf(entry.operation, `${entry.tier}_removal`).kind === "going"
+          ? [environmentTitle(entry.tier, entry.name)]
+          : [],
+    ),
   });
 }

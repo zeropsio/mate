@@ -3,8 +3,19 @@ import {
   confirmNameWords,
   deleteMateConfirmed,
   deleteMateWords,
+  deletePressOpen,
   mateDeletionInFlightWords,
 } from "./ZeropsDeleteMateDialog.logic.ts";
+
+// witness: apps/web/src/components/zerops/ZeropsDeleteMateDialog.logic.ts |     input.held === undefined && (!input.asksName → (!input.asksName
+it("MN-DELETE-HELD: A removal's one press stays shut while another change holds the application, its name typed or not, and opens once the name is typed and nothing else runs; breaks: the dialog lets the person type and press, then says another change is running", () => {
+  const typed = { typed: "txt - production", name: "txt - production", asksName: true };
+  expect({
+    held: deletePressOpen({ ...typed, held: "Removing Stage 2 is under way on this project." }),
+    free: deletePressOpen({ ...typed, held: undefined }),
+    untyped: deletePressOpen({ ...typed, typed: "", held: undefined }),
+  }).toEqual({ held: false, free: true, untyped: false });
+});
 
 // witness: apps/web/src/components/zerops/ZeropsDeleteMateDialog.logic.ts |     input.stage === undefined → input.stage !== undefined
 it("MN-STAGE-MATE: Deleting a Stage's own Mate says in one sentence that the Stage goes with it, named as its page names it; breaks: the dialog of a Stage's Mate says nothing of the Stage", () => {

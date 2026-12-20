@@ -111,6 +111,22 @@ export function deleteMateConfirmed(typed: string, name: string): boolean {
 }
 
 /**
+ * Whether the delete dialog's one press takes a press: its name typed where it asks it, and no
+ * other change holding the application (`held`, said before anything is typed). One confirm per
+ * dialog: no slide beside the press (Karel 12-20 14:10).
+ */
+export function deletePressOpen(input: {
+  readonly typed: string;
+  readonly name: string;
+  readonly asksName: boolean;
+  readonly held: string | undefined;
+}): boolean {
+  return (
+    input.held === undefined && (!input.asksName || deleteMateConfirmed(input.typed, input.name))
+  );
+}
+
+/**
  * The name field's accessible label and its one state, including anything else holding Delete.
  * A name matches by `deleteMateConfirmed`: spelled the same, spaces around it aside.
  */

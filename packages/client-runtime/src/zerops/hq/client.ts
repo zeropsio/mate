@@ -2533,7 +2533,7 @@ export function makeHqApi(input: {
         start,
         {
           signIn: "Sign in with your Zerops account to remove this production.",
-          inFlight: "This production is already being removed.",
+          inFlight: "Another change on this project is running. Remove Production once it ends.",
         },
       ),
     startStageRemoval: (appId, name, start) =>
