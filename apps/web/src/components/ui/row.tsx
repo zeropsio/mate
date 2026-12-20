@@ -25,8 +25,8 @@ import { cn } from "~/lib/utils";
  * - `lg-line` — a one-line row among them: their 36 px column and 15 px names, one line tall;
  * - `bar` — the run card's line: the card's 20 px mark column as its lead (kept with no lead),
  *   32 px tall, its title in the body's own ink and its meta (a time, a count) and control on the
- *   card's right text edge. Its ground reaches 6 px past the text edges, so its list stands
- *   `-mx-1.5`, as the card's head's press does.
+ *   card's right text edge. Its ground reaches 6 px past the text edges, above and below a line
+ *   under its title too, so its list stands `-mx-1.5`, as the card's head's press does.
  *
  * With `columns` the row is a list's line of cells instead (`RowColumns`).
  */
@@ -89,7 +89,7 @@ const LEAD_CLASS: Record<RowSize, string> = {
   md: "size-8 [&>svg:not([class*='size-'])]:size-4",
   lg: "size-9 [&>svg:not([class*='size-'])]:size-4",
   "lg-line": "size-9 [&>svg:not([class*='size-'])]:size-4",
-  bar: "w-5 [&>svg:not([class*='size-'])]:size-4",
+  bar: "size-5 [&>svg:not([class*='size-'])]:size-4",
 };
 
 const HEAD_CLASS: Record<RowSize, string> = {
@@ -240,6 +240,9 @@ function RowSlots({
       // The mark stands on the title's line however many lines follow (an `md` row's on its two
       // lines: `leadOnTwoLines`); a one-line row centres it.
       hasDetail || (rowSize === "lg" && !holdLine) ? "items-start" : "items-center",
+      // A bar with a line under its title: its ground reaches as far above and below the words as
+      // it does past their sides.
+      rowSize === "bar" && hasDetail && "py-1.5",
       // A control that leaves the words less than 12rem goes under them, at the row's end.
       endWraps && "flex-wrap",
       lineExtends && "@container",
