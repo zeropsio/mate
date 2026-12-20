@@ -337,9 +337,14 @@ const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
   off: "",
 };
 
-/** A piece's mark: building turns, done ticks, dropped crosses, the rest a hollow ring. */
+/**
+ * A piece's mark: building turns, built stands In review (the reader's mark on it where its next
+ * step is theirs), done ticks, dropped crosses, the rest a hollow ring.
+ */
 function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
   if (piece.tone === "busy") return <Spinner size="xs" tone="busy" />;
+  if (piece.built && piece.tone !== "failed")
+    return <StopGlyph label={piece.place} stop={2} waits={piece.tone === "attention"} />;
   if (piece.done) return <CheckIcon aria-hidden="true" className="size-3.5 text-status-ok" />;
   if (piece.dropped) return <XIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
   return (

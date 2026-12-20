@@ -194,6 +194,8 @@ export interface CrewRunPiece {
   readonly counts: boolean;
   /** It is in the Mate's code, or finished with nothing of its own to add (a review given). */
   readonly done: boolean;
+  /** It is built and waits to go in: its review, its Accept or its landing. */
+  readonly built: boolean;
   /** It was taken off the plan: its work is not added. */
   readonly dropped: boolean;
 }
@@ -946,6 +948,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           // In the Mate's code, or off the plan finished with nothing of its own to add: a review
           // given.
           done: piece.lane === "code" || (piece.lane === "off" && piece.task.state !== "discarded"),
+          built: piece.lane === "review",
           dropped: piece.lane === "off" && piece.task.state === "discarded",
         };
       });
