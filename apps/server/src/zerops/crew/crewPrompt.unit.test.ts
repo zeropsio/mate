@@ -55,3 +55,26 @@ it("CM-CITESTS: No crewmate's rules, the lead's and a reader's included, and no 
     said.every((text) => text.includes("CI")),
   ]).toEqual([[], true]);
 });
+
+const readerPrompt = (platformTools: boolean): string =>
+  crewSessionContext({
+    member: { handle: "Wren", kind: "reader" },
+    brief: { title: "Pricing", text: "Ship the pricing page.", doneWhen: [] },
+    briefVersion: 1,
+    job: JOB,
+    jobVersion: 1,
+    memory: false,
+    platformTools,
+  });
+
+// witness: apps/server/src/zerops/crew/crewPrompt.ts | platformTools ? READER_LOOKS : READER_NO_BROWSER, → platformTools ? READER_NO_BROWSER : READER_LOOKS,
+it("CM-READERLOOKS: A reader whose agent has the platform's tools is told to look at the app it reviews with the browser, once for each width its piece asks for, and a reader whose agent has none is told it has no browser and to name in its verdict what it could not look at; breaks: a reviewer accepts a page's layout it never looked at, or is sent to a browser its agent lacks", () => {
+  const sees = readerPrompt(true);
+  const blind = readerPrompt(false);
+  expect([
+    sees.includes("zerops_browser"),
+    sees.includes('"viewport"'),
+    blind.includes("zerops_browser"),
+    blind.includes("not checked"),
+  ]).toEqual([true, true, false, true]);
+});

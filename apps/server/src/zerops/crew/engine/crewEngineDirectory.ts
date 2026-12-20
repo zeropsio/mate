@@ -237,6 +237,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           ...(spec.persona === undefined ? {} : { persona: spec.persona }),
           memory: hostsCrewTools,
           crewTools: hostsCrewTools,
+          platformTools: agent?.threadProfile?.platformTools === true,
         },
         contextWindow: spec.context ?? CREW_CONTEXT_DEFAULT,
         ...(member.model === null ? {} : { model: member.model }),

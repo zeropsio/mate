@@ -1883,7 +1883,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       // spi/acpThreadProfile.ts: context, crew tools over MCP, the gate on every ask, model. In
       // its default mode agy asks before every Zerops call, offering no "always" (measured, agy
       // 1.5.18).
-      threadProfile: { tools: true },
+      threadProfile: { tools: true, platformTools: true },
     },
     compaction: { type: "slash-command", command: "/compact" },
     startSession,

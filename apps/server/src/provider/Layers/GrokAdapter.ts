@@ -2358,7 +2358,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
       capabilities: {
         sessionModelSwitch: "in-session",
         // spi/acpThreadProfile.ts: context, crew tools over MCP, the gate on every ask, model.
-        threadProfile: { tools: true },
+        threadProfile: { tools: true, platformTools: true },
       },
       compaction: { type: "slash-command", command: "/compact" },
       startSession,

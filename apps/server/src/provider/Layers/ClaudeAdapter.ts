@@ -1160,7 +1160,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       sessionModelSwitch: "in-session",
       inSessionModelOptions: ["effort"],
       closedSendUndelivered: true,
-      threadProfile: { tools: true },
+      threadProfile: { tools: true, platformTools: true },
     },
     compaction: { type: "slash-command", command: "/compact" },
     startSession,

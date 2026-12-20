@@ -99,6 +99,11 @@ export interface ThreadProfileSupport {
    * runs the context, the gate, read-only and the overrides.
    */
   readonly tools: boolean;
+  /**
+   * zcp's tools (its browser among them) reach the model of a profiled
+   * thread and its calls of them reach the gate.
+   */
+  readonly platformTools: boolean;
 }
 
 /**

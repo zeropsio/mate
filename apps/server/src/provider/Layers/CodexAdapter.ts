@@ -2343,7 +2343,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     capabilities: {
       sessionModelSwitch: "in-session",
       inSessionModelOptions: ["reasoningEffort", "serviceTier", "fastMode"],
-      threadProfile: { tools: true },
+      // zcp's MCP server stays off in a profiled thread: the gate answers no MCP approval
+      // (`codexThreadSetup`), so a crewmate here has no browser.
+      threadProfile: { tools: true, platformTools: false },
     },
     startSession,
     sendTurn,

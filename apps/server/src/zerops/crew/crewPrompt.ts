@@ -7,8 +7,8 @@
  * crewmate would otherwise invalidate every prompt), not pieces (they arrive as
  * cards), not memory (the state packet carries it). The rules name only what
  * is fixed after Apply — the handle, the kind, the copy, a pool copy's app
- * address and whether the app's database is shared — so a rename or a
- * model change never touches the prompt; the brief and job text change it
+ * address, whether the app's database is shared and whether the agent has
+ * a browser — so a rename or a model change never touches the prompt; the brief and job text change it
  * only through their versions.
  *
  * The rules are written as facts and name the writer's copy, since the prompt
@@ -55,6 +55,8 @@ export interface CrewPromptInput {
    * Codex crewmate has none in phase C, so its rules name none.
    */
   readonly crewTools?: boolean;
+  /** The crewmate's coding agent has the platform's tools, zcp's browser among them; true when absent. */
+  readonly platformTools?: boolean;
 }
 
 /**
@@ -118,14 +120,27 @@ const writerRules = (
   ];
 };
 
-const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> => [
+/**
+ * How a reviewer sees the app of the work it reviews: as a person does, at each width its piece
+ * asks for, where its agent has a browser; else it says in its verdict what it could not look at.
+ */
+const READER_LOOKS =
+  '- Look at the app the crewmate you review runs from its copy as a person sees it, with zerops_browser at the address your piece\'s card names: one call for each width your piece asks for, with ["set","viewport","<width>","<height>"] among its commands and screenshot true. crew_open_app reads one of its pages\' status and markup. No other address of it is yours to open.';
+const READER_NO_BROWSER =
+  "- You have no browser: read the pages of the app the crewmate you review runs from its copy with crew_open_app, which gives a page's status and markup. In your verdict, name what only a look would show, such as its layout at a width, as not checked.";
+
+const readerRules = (
+  handle: string,
+  crewTools: boolean,
+  platformTools: boolean,
+): ReadonlyArray<string> => [
   `You are @${handle}, a read-only crewmate of this Mate: you have no copy of the code and you never change files.`,
   "",
   ...(crewTools
     ? [
         "- You read files and the crew's changes, and you report what you find with crew_report.",
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it.",
-        "- Open the app the crewmate you review runs from its copy with crew_open_app: other addresses of it are not yours to open.",
+        platformTools ? READER_LOOKS : READER_NO_BROWSER,
         "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, .crew/<crew>-<handle>/ in its service's directory; the service's own tree holds landed work only.",
         "- You never build or test: a writer's check runs on its tree as it lands, and the repository's CI runs the tests on the Draft's pull request.",
       ]
@@ -180,7 +195,7 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
     member.kind === "writer"
       ? writerRules(member.handle, member.lane, crewTools, member.ownApp, member.database)
       : member.kind === "reader"
-        ? readerRules(member.handle, crewTools)
+        ? readerRules(member.handle, crewTools, input.platformTools ?? true)
         : leadRules(member.handle);
   return [
     "# Crew rules",
