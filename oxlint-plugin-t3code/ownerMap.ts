@@ -114,6 +114,17 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // What a running Zerops call runs now (Karel 2026-12-20): the working row's step reads the
+    // project's running processes the call started from this one answer, never on its own.
+    concept: "what a Zerops step runs now",
+    owner: [
+      `${WEB}/components/chat/StepRunsNow.tsx`,
+      `${WEB}/components/chat/stepRunsNow.logic.ts`,
+    ],
+    answer: ["StepRunsNow", "stepRunsNow", "waitsOnPlatform", "operationWaitsOnPlatform"],
+    derive: [],
+  },
+  {
     // Which Drafts a turn is known to work on, each named by its application and number: the
     // turn's head, every Draft's card and sheet and Needs you read this one answer, and two names
     // are the same Draft only as the contracts' equality says.

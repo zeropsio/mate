@@ -61,6 +61,8 @@ import {
   SlotStandsOpenContext,
   useCarried,
 } from "./runCardContext";
+import { StepRunsNow } from "./StepRunsNow";
+import { operationWaitsOnPlatform } from "./stepRunsNow.logic";
 import { RealName } from "~/components/ui/real-name";
 
 /** An operation whose call returned while it runs on: the band under the chat draws it. */
@@ -395,6 +397,9 @@ function OperationLine({
       ) : (
         <div>{head}</div>
       )}
+      {running && inSlot && operationWaitsOnPlatform(operation.kind) ? (
+        <StepRunsNow since={operation.openedAt ?? operation.anchorAt} />
+      ) : null}
       {opens && disclosure.open ? (
         <div
           className={cn(

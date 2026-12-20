@@ -31,6 +31,9 @@ import { useRunsPast } from "./useRunsPast";
 import { opensOnto, stepOutput } from "./opens.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { TimelineRowCtx } from "./timelineContext";
+import { StepRunsNow } from "./StepRunsNow";
+import { waitsOnPlatform } from "./stepRunsNow.logic";
+
 import { stepNowWords } from "~/zerops/runSteps/nowWords";
 import { stepOf, type StepKind, type StepPhrase, type WorkStep } from "~/zerops/runSteps/steps";
 import { stepTime } from "./runStepTime";
@@ -305,6 +308,9 @@ export function StepBubble({
       ) : (
         <div>{headline}</div>
       )}
+      {inSlot && running && waitsOnPlatform(step.entries[0]?.toolName) ? (
+        <StepRunsNow since={step.startedAt} />
+      ) : null}
       {code ? (
         <div className={inSlot || disclosure.open ? "pt-2" : undefined}>
           <CommandCode
