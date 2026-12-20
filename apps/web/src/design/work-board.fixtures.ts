@@ -405,6 +405,8 @@ export function workBoard(
       onWork: () => {},
       sources: null,
       onSources: () => {},
+      mate: null,
+      onMate: () => {},
     },
     route: { path: "/group/$groupId/board", entry: `/group/${APP}/board` },
     evidence: plantShop(tasks),

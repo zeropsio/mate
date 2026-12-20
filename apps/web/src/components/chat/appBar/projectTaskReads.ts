@@ -1,10 +1,10 @@
 /**
- * What a project's app bar lists its Mates' tasks from, as HQ holds them: the Board's tasks, the
- * application's open Work, each open Draft's mark, and whether HQ sent changes this build could not
+ * What a project's app bar lists its Mates' work from, as HQ holds them: the Board's tasks, the
+ * application's open and landed Work, each open Draft's mark, and whether HQ sent changes this build could not
  * read. The bar reads them (`MateAppBar`), and so does a Mate's tasks button off its conversation
  * (`useMateOpenTaskCount`), so both count one list.
  */
-import { appWorkActiveRows, appWorkIsReading } from "@t3tools/client-runtime/data";
+import { appWorkActiveRows, appWorkIsReading, appWorkRows } from "@t3tools/client-runtime/data";
 import {
   draftMarks,
   unreadChanges,
@@ -46,6 +46,15 @@ export function useProjectTaskReads(groupId: string | null) {
     const { making, checked } = appWorkActiveRows(work);
     return [...making, ...checked];
   }, [groupId, work]);
+  // And what landed: what the next release carries, and what the latest one brought live.
+  const landedWork = useMemo(() => {
+    if (groupId === null) return NO_TASKS;
+    if (appWorkIsReading(work)) return null;
+    return [
+      ...appWorkRows(work, work.answer?.release.carries),
+      ...appWorkRows(work, work.answer?.phases.live),
+    ];
+  }, [groupId, work]);
   const orgId = useAccountOrgId();
   // Where each open Draft's card stands: whether its row failed or waits on the reader.
   const marks = useProjection(
@@ -61,7 +70,7 @@ export function useProjectTaskReads(groupId: string | null) {
       ALL_READ,
     ),
   );
-  return { tasks, openWork, marks, unread };
+  return { tasks, openWork, landedWork, marks, unread };
 }
 
 /**

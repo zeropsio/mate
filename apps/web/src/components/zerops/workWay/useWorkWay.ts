@@ -9,19 +9,19 @@ import {
   type WayPoint,
   type WayPress,
   type WayShown,
-} from "./tasksWay.logic";
+} from "./workWay.logic";
 
 /** How long an arrival is drawn before the drawing answers the pointer again. */
 const FLIGHT_MS = 1_100;
 
-export interface TasksWayFollow {
+export interface WorkWayFollow {
   readonly shown: WayShown;
   readonly onPoint: (key: string, on: boolean) => void;
   readonly onPressPoint: (key: string, on: boolean) => void;
   readonly onPending: (key: string, pending: boolean) => void;
 }
 
-export function useTasksWay(groups: ReadonlyArray<MateTaskGroup>): TasksWayFollow {
+export function useWorkWay(groups: ReadonlyArray<MateTaskGroup>): WorkWayFollow {
   const [point, setPoint] = useState<WayPoint>();
   const [presses, setPresses] = useState<ReadonlyMap<string, WayPress>>(new Map());
   const [flight, setFlight] = useState<WayFlight>();

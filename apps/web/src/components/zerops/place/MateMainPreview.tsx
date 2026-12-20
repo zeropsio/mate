@@ -1,8 +1,8 @@
 /**
  * A Mate's main preview (`mateMainPreviewOf`): its own running copy of everything merged, which it
  * builds each change on top of. Said where it appears: one plain line of what it is, how it stands
- * (Up to date, or Behind main with its Update), its tiles, then one press to the Mate's tasks, the
- * panel its app bar's "<Mate>'s tasks" opens. A part that builds or did not
+ * (Up to date, or Behind main with its Update), its tiles, then one press to the Mate's work, the
+ * panel its app bar's "<Mate>'s work" opens. A part that builds or did not
  * build says so on its tile; with nothing merged, or running with no address to open, one line
  * says so. Its card's door opens it as a pop (`form="pop"`), titled with the Mate's name; its own
  * page draws it as its section.
@@ -80,7 +80,7 @@ function MainPreviewState({
 
 /**
  * What it is, an Update that failed, its tiles or that nothing is merged yet,
- * then its Mate's tasks.
+ * then its Mate's work.
  */
 function MainPreviewBody({
   groupId,
@@ -139,7 +139,7 @@ function MainPreviewBody({
           pressable
           render={<button type="button" />}
           size="sm"
-          title={MATE_BAR_WORDS.tasks(read.name)}
+          title={MATE_BAR_WORDS.work(read.name)}
         />
       </div>
     </div>
