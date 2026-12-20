@@ -36,9 +36,8 @@ before the first edit: they bind every change. Claude Code loads them through `C
 - `mate serve` accepts only the launch arguments in `zeropsio/zcp:docs/mate-contract.md` (The launch).
   Add settings through the launch environment.
 - Before a UI edit read the [design guide](docs/internals/zerops/design-system.md)'s §1 whole
-  (its five tests head it), §7's "What a thing is decides how it opens" and §9. Build the act as
-  its existing sibling and name it in the commit message in one line:
-  `Pattern: as <existing surface>; differs: <what, why>`.
+  (its five tests head it), §7's "What a thing is decides how it opens" and §9, and name the
+  sibling a change follows in its commit message: `Pattern: as <existing surface>; differs: <what, why>`.
 - Draw UI flows from the product's components and the kit. Give each key state a name and render
   it with fixtures ([design system §7](docs/internals/zerops/design-system.md#7-building-with-the-kit),
   R25–R28).

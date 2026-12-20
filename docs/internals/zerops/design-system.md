@@ -9,8 +9,9 @@ Five tests every screen passes, before the lines below:
 1. Someone who has never seen the screen can say from it alone what it is, what its one press does
    and what happens next.
 2. The same kind of act is built as its existing sibling.
-3. A press that creates, costs or cannot be undone opens a confirmation saying what it makes, what
-   it costs and who sees it.
+3. A press that creates a place, costs money or cannot be undone opens one confirmation (§7's modal
+   dialog) saying what it makes, what it costs and who sees it. An object's own everyday step
+   (Send, Accept, Merge) acts on its press and shows its word as §9 says.
 4. Options with a default are folded away.
 5. One state has one word on every surface; a run shows on its object's row and its details open
    from there.
