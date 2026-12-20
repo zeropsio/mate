@@ -90,7 +90,8 @@ function Progress({
   /**
    * `md` a row of its own; `sm` inside a line of text: its glyph, words and clock at the line's
    * size, the row no taller than the line, the meter close under it; `inline` one line (a card's
-   * check), a short meter between its words and its clock.
+   * check), a short meter between its words and its clock; in a narrow container (a phone's card)
+   * its words keep the line with the clock and the meter runs under them, full width.
    */
   readonly size?: "md" | "sm" | "inline";
   /** `page`: the one thing on its page, its mark a turning spinner; mark and bar in the page's ink. */
@@ -137,7 +138,13 @@ function Progress({
   const page = look === "page";
   const meter = !drawsMeter ? null : (
     <Meter
-      className={attached ? "h-[3px]" : inline ? "w-28 shrink-0" : undefined}
+      className={
+        attached
+          ? "h-[3px]"
+          : inline
+            ? "w-28 shrink-0 @max-md:order-last @max-md:w-full"
+            : undefined
+      }
       color={(attached || page) && state === "running" ? "var(--foreground)" : undefined}
       label={label}
       role="progressbar"
@@ -159,7 +166,7 @@ function Progress({
         className={cn(
           "flex min-w-0 items-center gap-2",
           attached ? "min-h-5 justify-center px-5" : line ? "min-h-5" : "min-h-7",
-          inline && "gap-3",
+          inline && "gap-3 @max-md:flex-wrap @max-md:gap-y-1.5",
         )}
       >
         <span
@@ -188,7 +195,7 @@ function Progress({
           className={cn(
             "min-w-0 text-foreground",
             line ? "text-line" : page ? "text-emphasis" : "text-body",
-            inline ? "truncate" : !attached && "flex-1",
+            inline ? "truncate @max-md:flex-1 @max-md:basis-0" : !attached && "flex-1",
           )}
           data-slot="progress-words"
           role={state === "failed" ? "alert" : "status"}

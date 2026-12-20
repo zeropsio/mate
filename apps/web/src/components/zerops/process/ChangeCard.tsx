@@ -1081,14 +1081,22 @@ function OpenCard({
                     presses={model.presses}
                   />
                 )}
+                {/* On a narrow card its build leads the row, the quiet ask under it. */}
                 {run === undefined ? null : (
-                  <span className={cn("flex min-w-0", seated && "ms-2")}>{progress(run)}</span>
+                  <span
+                    className={cn(
+                      "flex min-w-0 @max-md:order-first @max-md:basis-full @max-md:*:flex-1",
+                      seated && "ms-2 @max-md:ms-0",
+                    )}
+                  >
+                    {progress(run)}
+                  </span>
                 )}
                 {model.line === undefined || run !== undefined ? null : (
                   <Text
                     className={cn(
-                      "flex min-w-0 items-center gap-x-1.5 gap-y-0.5",
-                      seated && "ms-2",
+                      "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5",
+                      seated && "ms-2 @max-md:ms-0",
                     )}
                     render={<div />}
                     variant="remark"
