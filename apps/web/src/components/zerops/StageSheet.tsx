@@ -76,12 +76,12 @@ export function StageSheet({
       <>
         {press === undefined ? null : (
           <StepPress
-            onPress={press.held || limit != null ? undefined : onPress}
+            onPress={press.held || press.sent === true || limit != null ? undefined : onPress}
             press={{
               act: press.act === "ask-to-fix" ? "ask-to-fix" : "release",
               label: press.label,
               look: "primary",
-              disabled: limit != null,
+              disabled: press.sent === true || limit != null,
             }}
           />
         )}

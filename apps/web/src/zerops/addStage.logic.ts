@@ -45,6 +45,12 @@ export interface StageSheetModel {
         readonly act: "add" | "ask-to-fix" | "continue";
         readonly label: string;
         readonly held: boolean;
+        /**
+         * Pressed here and not yet set up: the press stands where it was, disabled, so the step
+         * keeps its place and size while the Stage is set up under it (Karel, 12-20: the button
+         * "skákalo").
+         */
+        readonly sent?: true;
       }
     | undefined;
   /** Why the press waits, or why the set-up waits for its maker, where it does. */
@@ -148,7 +154,13 @@ export function stageSheetNow(
     hold,
   });
   const { standing } = input;
-  if (input.pressedHere || standing.kind === "going" || input.done === true)
+  if (input.pressedHere && input.done !== true)
+    return {
+      ...model,
+      press: { act: "add", label: ADD, held: false, sent: true },
+      hold: undefined,
+    };
+  if (standing.kind === "going" || input.done === true)
     return { ...model, press: undefined, hold: undefined };
   if (standing.kind === "waiting")
     return {

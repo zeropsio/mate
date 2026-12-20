@@ -381,8 +381,35 @@ export function firstDeployTone(first: FirstDeploy | undefined): "busy" | "faile
   }
 }
 
-/** A stage's line while its creation, or its own import, is under way. */
-export const STAGE_SETTING_UP = "Setting up a stage…";
+/** A stage's line while its creation, or its own import, is under way: its sheet's step's words. */
+export const STAGE_SETTING_UP = "Setting up Stage…";
+
+/**
+ * Whether a Stage is still being made, and how far it has got: HQ still bringing it up (its birth
+ * not ended), or its own import still running. One state from the press until it runs: never what
+ * a running Stage says (what it runs, the changes waiting on it, its deploys), never a key it
+ * awaits while HQ is still keeping one, never "Checking what runs". `step` is how far, in the
+ * coming-up words ("adding the app"), where its evidence says; `undefined` where it is made.
+ */
+export function stageBeingMade(stop: {
+  /** HQ bringing it up (`EnvironmentRow.birth`). */
+  readonly birth?: EnvironmentBirth | null | undefined;
+  /** Where its first deploy stands while it runs nothing (`GroupFlowStop.firstDeploy`). */
+  readonly firstDeploy?: FirstDeploy | undefined;
+  /** A deploy builds on it now. */
+  readonly deploying: boolean;
+  /** Something runs there. */
+  readonly deployed: boolean;
+}): { readonly step: string | undefined } | undefined {
+  const first = stop.firstDeploy;
+  if (first?.kind === "setting-up") return { step: STEP_WORDS[first.step] };
+  if (!beingBorn(stop.birth)) return undefined;
+  // A failure says itself, on every surface: it is no step of being made.
+  if (first?.kind === "failed" || first?.kind === "unresolved") return undefined;
+  if (stop.deploying) return { step: STEP_WORDS.build };
+  if (stop.deployed) return { step: STEP_WORDS.address };
+  return { step: first === undefined ? undefined : STEP_WORDS["deploy-on-its-way"] };
+}
 
 /** A stage whose first deploy failed: its build, as Zerops or HQ ended it, or HQ refusing it. */
 const FIRST_DEPLOY_FAILED = "First deploy failed";

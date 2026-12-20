@@ -56,7 +56,13 @@ import type { Shown } from "./knowledge/known.ts";
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
 import { shortCommit, type ReleaseGate } from "./release.ts";
 import type { MatePart } from "./mateParts.ts";
-import { firstDeploy, stopImport, type FirstDeploy, type PlatformService } from "./stopComing.ts";
+import {
+  firstDeploy,
+  stageBeingMade,
+  stopImport,
+  type FirstDeploy,
+  type PlatformService,
+} from "./stopComing.ts";
 import type { GitDelivery } from "./gitDelivery.ts";
 
 /** One Mate of the project, as the flow's first column shows it. */
@@ -204,6 +210,11 @@ export interface GroupFlowStop {
   readonly firstDeploy?: Exclude<FirstDeploy, { readonly kind: "awaited" }> | undefined;
   /** HQ bringing it up (`EnvironmentRow.birth`), which says whether it is coming up. */
   readonly birth?: EnvironmentBirth | null;
+  /**
+   * A Stage still being made, and how far (`stageBeingMade`): every surface says that one state
+   * until it runs. `undefined` for one that runs, failed, or is no Stage.
+   */
+  readonly beingMade?: { readonly step: string | undefined };
 }
 
 export type GroupFlowProduction =
@@ -367,6 +378,18 @@ const awaitingAccess = (deployment: Shown<Deployment> | undefined): boolean =>
   deployment?.state === "withheld" && deployment.reason === "access-unverified";
 
 /** A stage known to run nothing, with where its first deploy stands (`stageFirstDeploy`). */
+/** A Stage still being made says so, and how far (`GroupFlowStop.beingMade`). */
+function withBeingMade(stop: GroupFlowStop, input: GroupFlowStopInput): GroupFlowStop {
+  if (input.tier !== "stage" || stop.git !== undefined) return stop;
+  const made = stageBeingMade({
+    birth: stop.birth,
+    firstDeploy: stop.firstDeploy,
+    deploying: stop.state === "deploying",
+    deployed: stop.state === "deployed",
+  });
+  return made === undefined ? stop : { ...stop, beingMade: made };
+}
+
 function withFirstDeploy(stop: GroupFlowStop, input: GroupFlowStopInput): GroupFlowStop {
   if (input.row?.target?.kind === "git") return stop;
   // Only a stage that runs nothing, or nothing known yet, waits for a first deploy.
@@ -434,6 +457,9 @@ export function stageFirstDeploy(input: {
   if (deployment?.state !== "known") return undefined;
   if (input.deploys === undefined) return undefined;
   const first = firstDeploy({ deploys: input.deploys, keyGap: input.keyGap });
+  // HQ keeps the Stage's deploy key as it brings it up: no key yet is a step of that, never an
+  // ask to finish it (the frame walk of 12-20 read "Stage awaits a deploy key" for seconds).
+  if (first.kind === "held" && input.birth?.ended === false) return { kind: "on-its-way" };
   return first.kind === "awaited" ? undefined : first;
 }
 
@@ -523,7 +549,7 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
     releaseSummary: input.release.summary,
     notLiveAtLeast: input.release.waitingAtLeast,
   };
-  const stops = input.stops.map((stop) => withFirstDeploy(stopOf(stop), stop));
+  const stops = input.stops.map((stop) => withBeingMade(withFirstDeploy(stopOf(stop), stop), stop));
   const stages = stops.filter((_, index) => input.stops[index]?.tier === "stage");
   const stagesById = new Map(stages.map((stop) => [stop.id, stop]));
   const mainStages = input.mainStages?.flatMap(({ id }) => {

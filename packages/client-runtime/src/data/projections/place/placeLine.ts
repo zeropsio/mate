@@ -491,6 +491,9 @@ function stageStopChip(input: {
   const version = stageVersion(stop);
   if (serving.kind === "down") return chipOf("stage", "down", { version });
   if (serving.kind === "stopped") return chipOf("stage", "stopped", { version });
+  // Still being made: one word from the press until it runs, never the platform's "Unknown ·
+  // weather Creating", "Not deployed yet" or "Checking what runs here…" (frame walk, 12-20).
+  if (stop.beingMade !== undefined) return chipOf("stage", "creating");
   if (serving.kind === "unknown" && stop.readFailed !== true)
     return serving.blocked === undefined
       ? UNKNOWN

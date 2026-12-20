@@ -876,3 +876,27 @@ it("MN-NEXT-RELEASE-DOOR: While the application has no production, the doors to 
   expect(nextReleaseDoor({ firstProduction: true })).toBe("put-live");
   expect(nextReleaseDoor({ firstProduction: false })).toBe("release");
 });
+
+// witness: apps/web/src/zerops/addStage.logic.ts |   if (input.pressedHere && input.done !== true) →   if (false)
+it("MN-STAGE-PRESS-STAYS: Pressed here, Add a Stage stands where it was, disabled, until the Stage is set up; once set up nothing is left to press; breaks: the press band turns into a shorter Started row at the press and the sheet jumps (Karel, 12-20)", () => {
+  const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
+  const input = {
+    pressedHere: true,
+    standing: { kind: "none" } as const,
+    otherSetup: false,
+    zeropsStage: true,
+    waits: undefined,
+    refused: undefined,
+  };
+  expect(stageSheetNow(model, input).press).toEqual({
+    act: "add",
+    label: "Add a Stage",
+    held: false,
+    sent: true,
+  });
+  expect(stageSheetNow(model, { ...input, done: true }).press).toBeUndefined();
+  expect(
+    stageSheetNow(model, { ...input, pressedHere: false, standing: { kind: "going" } as never })
+      .press,
+  ).toBeUndefined();
+});

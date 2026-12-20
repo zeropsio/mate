@@ -236,6 +236,8 @@ export function useStageSheet(groupId: string) {
     setTried(true);
     if (problem !== undefined) return;
     const before = standing.kind === "failed" ? standing.id : undefined;
+    // What was pressed is what stays: the next free name moves on as the Stage it names arrives.
+    setDraft(draft);
     setPress({ kind: "sending", at: now, before });
     const run = await create(stageCreation(entry, recipe.tier, chosen ?? people.userRoles, draft));
     setPress(
@@ -251,9 +253,13 @@ export function useStageSheet(groupId: string) {
     if (asker !== undefined && fix !== undefined) askMateToFix(asker.mateProjectId, fix.problem);
   };
   // Who started it: the reader, pressed here; else its maker where HQ names one, from any device.
+  // While its press stands sent (`sheet.press.sent`), the press is the step: no Started row yet.
+  const sent = sheet.press?.sent === true && pressed;
   const started =
     pressed && standing.kind !== "waiting"
-      ? { by: reader.person, at: new Date(press.at).toISOString() }
+      ? sent
+        ? undefined
+        : { by: reader.person, at: new Date(press.at).toISOString() }
       : (going || standing.kind === "waiting") &&
           stageOperation !== undefined &&
           maker !== undefined
@@ -272,9 +278,11 @@ export function useStageSheet(groupId: string) {
           ? { state: "done" }
           : standing.kind === "waiting"
             ? { state: "next" }
-            : started !== undefined
-              ? { state: "now", since: Date.parse(started.at) }
-              : { state: "next" },
+            : sent
+              ? { state: "now", since: press.at }
+              : started !== undefined
+                ? { state: "now", since: Date.parse(started.at) }
+                : { state: "next" },
     parts: sheet.stage.creates?.map(({ hostname }) => hostname) ?? [],
   };
   /** Its maker's Continue of a set-up that waits for them. */

@@ -424,8 +424,12 @@ function usePlaceWork({
     atMainHead: stage && sameCommit(view.version?.sha, mainHead),
     keyGap,
     firstDeploy,
+    birth: stop.birth,
     notCreated,
   });
+  // Still being made: one plain state from the press until it runs — its setting up, how far in
+  // Running now — and nothing a running Stage says (the changes waiting on it, its deploys).
+  const making = verdict.settingUp === true;
   // The changes that go next. While a release is on its way, the ones it carries; what merged
   // after it waits for the next and is only counted.
   const waitingChanges = !flow.changesKnown
@@ -549,6 +553,7 @@ function usePlaceWork({
       : verdict;
   const verdictShown =
     down ||
+    making ||
     verdict.tone === "failed" ||
     (view.version === undefined &&
       (verdict.detail !== undefined || verdict.tone === "busy") &&
@@ -913,7 +918,7 @@ function usePlaceWork({
     next: (
       <>
         <RunningNow lines={runningNow ?? NOTHING_RUNNING} />
-        {next}
+        {making ? null : next}
         {verbs.trouble === null ? null : (
           // A verb that refused says so at the top, where the place's next step stands.
           <Failure cause={verbs.trouble} role="alert" size="line" />
@@ -924,7 +929,7 @@ function usePlaceWork({
       <>
         <ProjectReadFailures recipe={recipeFailure} comparison={flow.release.comparisonFailure} />
         {releaseSection}
-        {deploysSection}
+        {making ? null : deploysSection}
       </>
     ),
     turnOn: (serviceId) =>

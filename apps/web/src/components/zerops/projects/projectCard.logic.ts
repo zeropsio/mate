@@ -13,6 +13,7 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   addressComing,
+  STAGE_SETTING_UP,
   flowStandingLine,
   flowWorkStep,
   mateStartQuestion,
@@ -299,6 +300,17 @@ function stagePlaceLine(
   read: CanonicalProjectFlow | undefined,
 ): PlaceLine {
   const base = { projectId: stop.id, kind: "stage" as const, name: stop.name, addresses };
+  // Being made: it says so and how far, as its page does, from the press until it runs — never
+  // "Checking what runs here…" with a grey dot (Karel, 12-20: "nevidím, že se něco děje").
+  const making = stop.beingMade;
+  if (making !== undefined && chip?.state !== "down")
+    return {
+      ...base,
+      dot: "releasing",
+      words: making.step === undefined ? [STAGE_SETTING_UP] : [STAGE_SETTING_UP, making.step],
+      trouble: false,
+      nothingDeployed: true,
+    };
   const serviceState =
     chip?.state === "down" || chip?.state === "stopped" || chip?.state === "unverified"
       ? chip.state

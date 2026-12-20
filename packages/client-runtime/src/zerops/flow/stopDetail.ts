@@ -12,9 +12,11 @@
 import {
   firstDeployLine,
   firstDeployTone,
+  stageBeingMade,
   STAGE_SETTING_UP,
   type FirstDeploy,
 } from "../stopComing.ts";
+import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { GroupEnvironmentTier } from "../groupEnvironments.ts";
 import type { GitDelivery } from "../gitDelivery.ts";
 import type { ReleaseCreationFailure, ReleaseDeployFailure } from "../groupDeploys.ts";
@@ -72,6 +74,11 @@ export interface StopVerdict {
   readonly reviewNext?: true;
   /** HQ's own words for the cause the sentence names, where it recorded some. */
   readonly why?: string | undefined;
+  /**
+   * A Stage still being made (`stageBeingMade`): its page says that one state and nothing a
+   * running Stage says (the changes waiting on it, its deploys) until it runs.
+   */
+  readonly settingUp?: true;
 }
 
 /**
@@ -200,6 +207,8 @@ export function stopVerdict(input: {
     | undefined;
   /** A stage that runs nothing: where its first deploy stands (`GroupFlowStop.firstDeploy`). */
   readonly firstDeploy?: FirstDeploy | undefined;
+  /** HQ bringing the stop up (`EnvironmentRow.birth`). */
+  readonly birth?: EnvironmentBirth | null | undefined;
   /** The release that put nothing live for want of a service (`releaseNotCreated`). */
   readonly notCreated?: ReleaseNotCreated | undefined;
 }): StopVerdict {
@@ -217,6 +226,18 @@ export function stopVerdict(input: {
       verb: null,
     };
   const quiet = { detail: undefined, verb: null } as const;
+  // Still being made, from the press until it runs: one plain state, how far said by Running now.
+  // Never what HQ's half-made Stage reads meanwhile ("It has no deploy key yet", "Deploying").
+  if (
+    tier === "stage" &&
+    stageBeingMade({
+      birth: input.birth,
+      firstDeploy: input.firstDeploy,
+      deploying: view.tone === "pending",
+      deployed: view.version !== undefined && view.tone !== "pending",
+    }) !== undefined
+  )
+    return { tone: "busy", text: STAGE_SETTING_UP, ...quiet, settingUp: true };
   if (tier === "production" && input.releasing !== undefined)
     return { tone: "busy", text: releaseInFlightReason(input.releasing), ...quiet };
   if (view.tone === "pending") return { tone: "busy", text: view.word, ...quiet };
