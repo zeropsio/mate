@@ -10,6 +10,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import { mateServicesRead, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
+import { matePageOffers } from "~/components/settingsNext/mates/mates.logic";
+import { useHeldCandidate } from "~/components/settingsNext/mates/useMateConfigurationReading";
 /**
  * What can be done to a Mate, from wherever a Mate is listed.
  *
@@ -1124,15 +1126,18 @@ export function useMateActions(input?: MateActionsInput): MateActions {
     mateOffer?.kind === "mate" || mateOffer?.kind === "last-mate-only"
       ? mateOffer.stays
       : undefined;
-  // The Stage whose project this Mate's workspace is, by HQ's name: it goes with the Mate.
+  // The Stage whose project this Mate's workspace is: it goes with the Mate. Its page heads it by
+  // the Mate's own placement name (`placeLine`'s nameOf), so the dialog names it so too,
+  // never by HQ's environment name.
   const deletingStage =
-    dialog?.kind === "delete"
-      ? deleteEnvironments.environments?.find(
-          (entry) =>
-            entry.tier === "stage" &&
-            entry.target.kind === "zerops" &&
-            entry.target.projectId === dialog.candidate.project.id,
-        )?.name
+    dialog?.kind === "delete" &&
+    deleteEnvironments.environments?.some(
+      (entry) =>
+        entry.tier === "stage" &&
+        entry.target.kind === "zerops" &&
+        entry.target.projectId === dialog.candidate.project.id,
+    ) === true
+      ? rowName(mateRows, dialog.candidate.project.id)
       : undefined;
   const deletionLine = mateDeletionLine(deletion);
   const failedDeletion =
@@ -1469,4 +1474,29 @@ function definitiveRefusal(fault: unknown): boolean {
     fault !== null &&
     (fault as { readonly outcome?: unknown }).outcome === "definitive-refusal"
   );
+}
+
+/**
+ * The own Mate of a project's Stage and its Delete, for the Stage's page that removes the Stage
+ * through it: its name as the menu names it, its press (`undefined` while held), and the dialogs
+ * the caller mounts. `undefined` where the project holds no Mate.
+ */
+export function useOwnMateDelete(projectId: string):
+  | {
+      readonly name: string;
+      readonly onDelete: (() => void) | undefined;
+      readonly dialogs: ReactNode;
+    }
+  | undefined {
+  const candidate = useHeldCandidate(projectId);
+  const actions = useMateActions();
+  const { activeOrganization } = useZeropsSession();
+  const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
+  if (candidate === undefined) return undefined;
+  const press = matePageOffers(actions.actionsFor(candidate).entries).delete;
+  return {
+    name: rowName(mateRows, candidate.project.id),
+    onDelete: press === undefined || press.disabled === true ? undefined : press.onSelect,
+    dialogs: actions.dialogs,
+  };
 }

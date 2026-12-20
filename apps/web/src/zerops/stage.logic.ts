@@ -267,6 +267,14 @@ export function stageRemovalSaid(stage: {
   };
 }
 
+/**
+ * The Remove row's line of a Stage that holds its own Mate: HQ removes it only with that Mate
+ * (`mate_inside`), so the row says so before any press and presses that Mate's Delete.
+ */
+export function stageOwnMateSaid(stage: string, mate: string): string {
+  return `It holds its own Mate, ${mate}. Delete that Mate and ${stageSaid(stage).it} goes with it.`;
+}
+
 /** One repository a Stage runs, as its Deploys lists it: the commit, what put it there and who, and when. */
 export interface StageDeployRow {
   readonly key: string;

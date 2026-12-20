@@ -11,6 +11,7 @@ import {
   stageRuleChoices,
   stageDraftWords,
   newStageName,
+  stageOwnMateSaid,
   stageRemovalSaid,
   stageSaid,
   stageStartOf,
@@ -187,6 +188,16 @@ it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog w
     stageRemovalSaid({ name: "Demo", project: undefined, deleteProject: false }).words.body,
   ).toBe(
     "Its Zerops project stays in Zerops as it is; Mate stops deploying to it. Production, main and every change stay as they are.",
+  );
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts | Delete that Mate and ${stageSaid(stage).it} goes with it. → Delete that Mate.
+it("CDS-STAGE-REMOVAL-OWN-MATE: a Stage holding its own Mate says before any press that it goes by deleting that Mate, and names the Mate; breaks: the row offers a Remove HQ can only refuse", () => {
+  expect(stageOwnMateSaid("Stage 2", "Stage 2")).toBe(
+    "It holds its own Mate, Stage 2. Delete that Mate and Stage 2 goes with it.",
+  );
+  expect(stageOwnMateSaid("stage", "Ada")).toBe(
+    "It holds its own Mate, Ada. Delete that Mate and the Stage goes with it.",
   );
 });
 

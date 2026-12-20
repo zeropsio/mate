@@ -1121,9 +1121,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/zerops/mateActions/useMateActions.tsx`,
       `${WEB}/components/zerops/mateActions/mateMenu.logic.ts`,
     ],
-    answer: ["useMateActions", "mateOperationPresses"],
+    answer: ["useMateActions", "mateOperationPresses", "useOwnMateDelete"],
     derive: [],
-    read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws",
+    read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws; `useOwnMateDelete(projectId)`: a Stage's own Mate, its name and its Delete, for the Stage's page that is removed through it",
   },
   {
     concept: "a press too late to go on with the run that broke off",

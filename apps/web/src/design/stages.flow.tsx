@@ -134,7 +134,7 @@ function StageRemovalAt({ at }: { readonly at: RemovalView }) {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
       <StageRemovalView
-        asking={at !== "remove" && at !== "removing"}
+        asking={at !== "remove" && at !== "removing" && at !== "remove-own-mate"}
         failed={undefined}
         going={at === "removing"}
         onAsk={noop}
@@ -143,6 +143,7 @@ function StageRemovalAt({ at }: { readonly at: RemovalView }) {
         remove={noop}
         stage={{ name: "Demo", project: "almanac-demo", deleteProject: at !== "remove-keeps" }}
         sending={false}
+        {...(at === "remove-own-mate" ? { ownMate: { name: "Demo", onDelete: noop } } : {})}
       />
     </div>
   );
@@ -152,13 +153,20 @@ function StageRemovalAt({ at }: { readonly at: RemovalView }) {
 const STAGE_HOLDS_ITS_MATE =
   "This Stage holds its own Mate, so it isn't removed on its own. Delete that Mate and the Stage goes with it.";
 
-type RemovalView = "remove" | "remove-open" | "remove-keeps" | "removing" | "remove-refused";
+type RemovalView =
+  | "remove"
+  | "remove-open"
+  | "remove-keeps"
+  | "removing"
+  | "remove-refused"
+  | "remove-own-mate";
 const REMOVAL_VIEWS: ReadonlyArray<string> = [
   "remove",
   "remove-open",
   "remove-keeps",
   "removing",
   "remove-refused",
+  "remove-own-mate",
 ] satisfies ReadonlyArray<RemovalView>;
 const isRemoval = (view: View): view is RemovalView => REMOVAL_VIEWS.includes(view);
 
@@ -244,5 +252,6 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     "remove-keeps": at("remove-keeps", projectHomeStages),
     removing: at("removing", projectHomeStages),
     "remove-refused": at("remove-refused", projectHomeStages),
+    "remove-own-mate": at("remove-own-mate", projectHomeStages),
   },
 });

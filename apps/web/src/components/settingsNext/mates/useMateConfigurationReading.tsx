@@ -282,7 +282,7 @@ function ComingMateRowReading({
 }
 
 /** The project's held row, as every Mate surface reads it. */
-function useHeldCandidate(projectId: string) {
+export function useHeldCandidate(projectId: string) {
   return useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
 }
 

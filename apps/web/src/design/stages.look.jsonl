@@ -34,3 +34,5 @@
 ["/design-stages.html?state=add-git&bare=1",".logs/look/stages-add-git-390.png","--width","390","--wait","[data-kit-state=\"add-git\"]","--within","60s"]
 ["/design-stages.html?state=add-limit&bare=1",".logs/look/stages-add-limit-1440.png","--width","1440","--wait","[data-kit-state=\"add-limit\"]","--within","60s"]
 ["/design-stages.html?state=add-limit&bare=1",".logs/look/stages-add-limit-390.png","--width","390","--wait","[data-kit-state=\"add-limit\"]","--within","60s"]
+["/design-stages.html?state=remove-own-mate&bare=1",".logs/look/stages-remove-own-mate-1440.png","--width","1440","--wait","[data-kit-state=\"remove-own-mate\"]","--within","60s"]
+["/design-stages.html?state=remove-own-mate&bare=1",".logs/look/stages-remove-own-mate-390.png","--width","390","--wait","[data-kit-state=\"remove-own-mate\"]","--within","60s"]

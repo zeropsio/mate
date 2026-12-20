@@ -74,7 +74,7 @@ export function deleteMateWords(input: {
   readonly owner: string | undefined;
   /** What stays of its project (`deletionOffer`), its last sentence; absent: it stands in none. */
   readonly stays?: string | undefined;
-  /** HQ's environment name of the Stage this Mate is the own Mate of; absent: it is none's. */
+  /** The Stage this Mate is the own Mate of, as its page heads it; absent: it is none's. */
   readonly stage?: string | undefined;
 }): DeleteWords {
   const { name, environment, owner, stays } = input;

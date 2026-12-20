@@ -39,5 +39,9 @@ export default {
     },
     { id: "removing", label: "Demo being removed: the row says so" },
     { id: "remove-refused", label: "Remove refused in the dialog: the Stage holds its own Mate" },
+    {
+      id: "remove-own-mate",
+      label: "A Stage holding its own Mate: the row says so and presses Delete Demo…",
+    },
   ],
 } as const;
