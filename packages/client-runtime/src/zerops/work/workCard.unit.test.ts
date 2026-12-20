@@ -3066,3 +3066,35 @@ it("WSA-RELEASEVERB: A merged change's card offers its way out by the Release ca
   };
   expect([presses(false), presses(true)]).toEqual([["Release"], ["Release…"]]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           const line = mainNow === undefined ? releasing : { ...releasing, next: `· ${mainNow}` }; →           const line = releasing;
+it("WSA-RELEASEMAIN: A merged change whose release is on its way still says, after it, where its Mate's main preview stands with it; with no main preview read, the release alone; breaks: DocMate's card says only Releasing v0.1.0 while main's preview rebuilds, so Karel finds no preview anywhere", () => {
+  const line = (mainMerge: "updating" | undefined) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("merged"),
+        mergedAt: "2026-12-06T15:19:00Z",
+        record: { work: { stands: { stage: true, release: "pending" } } },
+        check: [],
+        merger: { kind: "person", person: dana },
+        nextRelease: {
+          release: { tag: "v0.1.5", inFlight: "v0.1.5", reason: null, carries: null },
+        },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const drawn = changeCard(process, reader(dana), {
+      number: 23,
+      app: "web",
+      production: true,
+      ...(mainMerge === undefined ? {} : { mainMerge }),
+    });
+    return [drawn.line?.version?.tag, drawn.line?.next];
+  };
+  expect([line("updating"), line(undefined)]).toEqual([
+    ["v0.1.5", "· Serving the previous version · Updating"],
+    ["v0.1.5", undefined],
+  ]);
+});

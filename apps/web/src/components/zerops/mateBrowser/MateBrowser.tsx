@@ -35,11 +35,13 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
+import { Alert } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { PanelBar } from "~/components/ui/panel-bar";
+import { Spinner } from "~/components/ui/spinner";
 import { StopGlyph } from "~/components/ui/stops";
 import { ChangeName } from "~/components/zerops/ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
@@ -52,6 +54,7 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import {
+  browserBuilding,
   browserVersions,
   browserView,
   DEVICE_WIDTHS,
@@ -183,6 +186,8 @@ export function MateBrowser({
   const widths = deviceWidthsFor(room);
   const widest = widths.at(-1);
   const tried = device !== undefined && widths.includes(device) ? device : widest;
+  // Its place builds a newer version: the page framed is the one before, said over it.
+  const building = framed === undefined ? undefined : browserBuilding(view);
   const width = tried === undefined || tried === widest ? undefined : DEVICE_WIDTHS[tried];
   return (
     <section
@@ -278,6 +283,11 @@ export function MateBrowser({
           </Button>
         ) : null}
       </PanelBar>
+      {building === undefined ? null : (
+        <Alert data-mate-browser-building="" icon={<Spinner />} surface="band" variant="info">
+          {building}
+        </Alert>
+      )}
       <div className="flex min-h-0 flex-1">
         <div
           className={cn(

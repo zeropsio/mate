@@ -679,3 +679,36 @@ it("ZV557: A place row and an address group read the stop's ladder word; Stage r
   // The Overview's place rows name their stop by PHASE_WORDS[kind] (settingsNext PlacesView's PlaceMark).
   expect([PHASE_WORDS.stage, PHASE_WORDS.production]).toEqual(["Merged", "Live"]);
 });
+
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts |       ...(run.state === "building" ? { building: true as const } : {}), →       ...{},
+it("ZV-ADDRESSBUILDING: A main's preview whose run builds a newer version stands building at its address, the page there being the version before, and one that runs stands as it is; breaks: the browser frames a Stage's old placeholder while main rebuilds as if it were the final page", () => {
+  const addressOf = (state: HqRun["state"]) => {
+    const { sites } = mateAddressSites({
+      projectId: wren.projectId,
+      routes: [],
+      hostnames: [],
+      controlPlane: undefined,
+      pools: [],
+      leases: [],
+      poolPairs: [],
+      yourApp: {
+        runs: [
+          {
+            repo,
+            part: "webstage",
+            commit: null,
+            state,
+            slot: "main",
+            host: "webstage",
+            address: "https://webstage.sprig.example",
+          },
+        ],
+        changes: [],
+        history: undefined,
+      },
+    });
+    return appAddresses({ places: [], mates: [{ ...wren, sites }], ...unreadServices })[0]
+      ?.building;
+  };
+  expect([addressOf("building"), addressOf("running")]).toEqual([true, undefined]);
+});

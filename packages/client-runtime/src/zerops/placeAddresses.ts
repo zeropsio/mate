@@ -64,6 +64,11 @@ export interface AppAddress {
    * Browser's versions and a review's addresses list by it.
    */
   readonly listed: boolean;
+  /**
+   * A newer version of it builds while it serves the one before (its place deploying, its run
+   * building): what opens at it is that previous version until the build ends. Absent otherwise.
+   */
+  readonly building?: true;
   readonly tab: string;
   readonly line: ReadonlyArray<string>;
   readonly versionKey: string | undefined;

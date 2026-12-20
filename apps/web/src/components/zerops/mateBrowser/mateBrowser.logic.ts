@@ -119,6 +119,19 @@ export function tabCopy(
   return address === undefined ? undefined : addressCopy(address);
 }
 
+/**
+ * What the browser says over a page whose place builds a newer version (`AppAddress.building`):
+ * the page is the version before, never a final one, until the build ends; nothing otherwise.
+ */
+export function browserBuilding(view: BrowserView): string | undefined {
+  return view.kind === "target" && view.target.building === true
+    ? BROWSER_BUILDING_WORDS
+    : undefined;
+}
+
+export const BROWSER_BUILDING_WORDS =
+  "Updating: this is the previous version until the new one is built.";
+
 /** What the browser says after a Draft's title where nothing of it runs to show (`draft-away`). */
 export const DRAFT_AWAY_WORDS = {
   checking: "is being checked: its Preview opens here once it is built.",

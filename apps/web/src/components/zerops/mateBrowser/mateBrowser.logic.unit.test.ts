@@ -20,6 +20,8 @@ import { BrowserOverAppHost } from "./BrowserOverAppHost";
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { previewFrameNavigation } from "~/zerops/previewFrame";
 import {
+  BROWSER_BUILDING_WORDS,
+  browserBuilding,
   browserShows,
   browserVersions,
   browserView,
@@ -346,5 +348,15 @@ it("MB-START: A stopped part's tile reads Stopped with Start, Starting with no p
     { mark: "busy", words: "Starting" },
     { mark: "stopped", words: "Didn't start", action: "Start" },
     { mark: "stopped", words: "Didn't start", action: "Start", reason: "Mate is away." },
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts |   return view.kind === "target" && view.target.building === true →   return view.kind === "target"
+it("MB-BUILDING: The browser says over a page whose place builds a newer version that it shows the version before until the build ends, and nothing over one that serves its latest; breaks: Karel reads DocMate's Stage placeholder while main's docs build, with nothing anywhere saying it is rebuilding", () => {
+  const shown = (address: AppAddress) =>
+    browserBuilding(browserView([address], address.host, "ready", application));
+  expect([shown({ ...stage, building: true }), shown(stage)]).toEqual([
+    BROWSER_BUILDING_WORDS,
+    undefined,
   ]);
 });

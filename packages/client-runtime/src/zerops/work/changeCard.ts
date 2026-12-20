@@ -1114,7 +1114,13 @@ export function changeCard(
             ...press,
             label: CHANGE_CARD_WORDS.seeRelease,
           }));
-          return own({ line: releasing, word: releasing }, { presses: follow, pulse: true });
+          // Its Mate's main preview still says what it serves of it, after the release (#1400).
+          const mainNow =
+            facts.mainMerge === undefined
+              ? undefined
+              : mergedMainWords(facts.mainMerge, facts.number);
+          const line = mainNow === undefined ? releasing : { ...releasing, next: `· ${mainNow}` };
+          return own({ line, word: releasing }, { presses: follow, pulse: true });
         }
         // Its line says what its Mate's main preview serves of it now: the version before while
         // it builds, never a gap told as a build (#1194); its folded row, where it goes.

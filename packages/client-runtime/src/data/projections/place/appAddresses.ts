@@ -65,6 +65,8 @@ type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
       Partial<Pick<GroupFlowAddress, "ownDomain" | "frontDoor">>
   >;
   readonly versionKey: string | undefined;
+  /** It deploys a newer version while it serves the one before (`AppAddress.building`). */
+  readonly building?: true;
 };
 
 export interface AppPlaceAddressRead {
@@ -98,6 +100,9 @@ export function appPlaceStops(
     );
     if (version === undefined && stop.addresses.length === 0) return [];
     const evidence = {
+      ...(stop.state === "deploying" && stop.served !== undefined
+        ? { building: true as const }
+        : {}),
       environmentId: stop.id,
       projectId: environment?.target.kind === "zerops" ? environment.target.projectId : stop.id,
       addresses: stop.addresses,
@@ -152,6 +157,8 @@ type AddressSite = {
   readonly service: string;
   readonly url: string | undefined;
   readonly routePort?: number | undefined;
+  /** Its run builds a newer version while it serves the one before (`AppAddress.building`). */
+  readonly building?: true;
 } & (
   | {
       readonly kind: "draft";
@@ -328,7 +335,12 @@ export function mateAddressSites(mate: MateAddressFacts) {
   // A change's previews and the main's previews, each at the address zcp reports it serves at.
   for (const run of yourApp?.runs ?? []) {
     if (run.address === undefined || run.slot === "dev") continue;
-    const site = { key: `run:${run.host}`, service: run.host, url: run.address };
+    const site = {
+      key: `run:${run.host}`,
+      service: run.host,
+      url: run.address,
+      ...(run.state === "building" ? { building: true as const } : {}),
+    };
     if (run.slot === "main") add({ ...site, kind: "main" }, []);
     else if (run.change !== undefined && yourApp !== undefined)
       add(
@@ -523,6 +535,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             part: source.service,
             ownDomain: source.ownDomain === true,
             ...(source.frontDoor === undefined ? {} : { frontDoor: source.frontDoor }),
+            ...(place.building === true ? { building: true as const } : {}),
             tab: placeTab(place),
             versionKey: place.versionKey,
           },
@@ -579,6 +592,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
                     ...(site.kind !== "main" && site.part !== undefined ? { part: site.part } : {}),
                   },
                 }),
+            ...(site.building === true ? { building: true as const } : {}),
             tab: siteTab(site, name),
             versionKey: siteVersion(site, deployments.get(site.service)),
           },
