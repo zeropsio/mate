@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { releaseAskOf, releaseOfferWords, releaserOf } from "./appOffers.ts";
+import { firstReleaseAsks, releaseAskOf, releaseOfferWords, releaserOf } from "./appOffers.ts";
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | const releaser = app?.releaseOffer?.releaser; → const releaser = app?.releaseOffer?.gate;
 it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for the reader, whatever the offer holds, its refusal in HQ's words; while HQ says nothing of it nothing is claimed; breaks: a reader who may roll back is told someone else must, because nothing new waits to release", () => {
@@ -96,4 +96,24 @@ it("ZV-GATE-OTHER-TIERS: A release gate closed because what is merged since the 
     "What's merged since the last release changes nothing Production runs; the next release takes it along.",
     "Production already runs what is merged.",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/appOffers.ts | return putLive !== undefined && !putLive.allow && FIRST_ASKING_REFUSALS.has(codeOf(putLive)); → return putLive !== undefined && !putLive.allow;
+it("ZV-FIRSTASK: Before Production, a developer HQ's Put it live refuses on authority alone (their role may not create projects, or they are outside the merge limit) may ask for the first release, and one it refuses for what main holds or a reader's role may not; breaks: a reader is offered an ask HQ refuses, or a developer outside the limit has no way to ask for the first release", () => {
+  const refused = (code: string) => ({ allow: false, reason: "HQ's sentence.", code }) as const;
+  expect({
+    role: firstReleaseAsks(refused("cannot_create_projects")),
+    limit: firstReleaseAsks(refused("not_app_merger")),
+    reader: firstReleaseAsks(refused("not_app_developer")),
+    empty: firstReleaseAsks(refused("nothing_merged")),
+    allowed: firstReleaseAsks({ allow: true }),
+    unsaid: firstReleaseAsks(undefined),
+  }).toEqual({
+    role: true,
+    limit: true,
+    reader: false,
+    empty: false,
+    allowed: false,
+    unsaid: false,
+  });
 });

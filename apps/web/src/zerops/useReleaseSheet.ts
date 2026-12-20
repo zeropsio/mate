@@ -451,6 +451,8 @@ export interface ReleaseSheetProject {
   readonly board: number | null;
   readonly onProject: () => void;
   readonly onBoard: () => void;
+  /** The project's ask to release, for a release or the first one the reader may only ask for. */
+  readonly ask: ReleaseAsking;
 }
 
 export function useReleaseSheetProject(groupId: string, onClose: () => void): ReleaseSheetProject {
@@ -459,6 +461,7 @@ export function useReleaseSheetProject(groupId: string, onClose: () => void): Re
   return {
     name: useProjectName(groupId),
     board: boardCount(tasks.state === "known" ? tasks.held : null),
+    ask: useReleaseAsking(groupId),
     onProject: () => {
       onClose();
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
@@ -484,13 +487,33 @@ export type RollbackSheetDataProps = ReleaseSheetDataProps & {
   readonly tag: string;
 };
 
-export type ReleaseAskView = {
-  readonly ask: ReleaseAsk;
-  readonly askedBy: "you" | string | null;
+/** The ask to release's press: whether it is on its way, HQ's refusal, and the press. */
+export type ReleaseAsking = {
   readonly asking: boolean;
   readonly refused: string | undefined;
   readonly onAsk: () => void;
 };
+
+export type ReleaseAskView = ReleaseAsking & {
+  readonly ask: ReleaseAsk;
+  readonly askedBy: "you" | string | null;
+};
+
+/** The ask to release of an application (`POST /api/apps/:appId/release/ask`), as one press. */
+function useReleaseAsking(groupId: string): ReleaseAsking {
+  const verbs = useFlowVerbs();
+  const [refused, setRefused] = useState<string>();
+  return {
+    asking: verbs.pending.has(flowVerbKey({ kind: "ask-release", groupId })),
+    refused,
+    onAsk: () => {
+      setRefused(undefined);
+      void verbs.askRelease(groupId).then((answer) => {
+        if (!answer.ok) setRefused(answer.reason);
+      });
+    },
+  };
+}
 
 /** The ask to roll back where HQ does not let the reader roll back (`rollbackAskOf`). */
 export type RollbackAskView = {
@@ -570,19 +593,11 @@ export function useReleaseSheetData({
   const work = useAppWork(flow.groupId);
   const { offered, halves } = useProjectRelease(flow.groupId);
   const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
-  const [askRefused, setAskRefused] = useState<string>();
   const { ask } = flow.release;
   const askView: ReleaseAskView = {
+    ...useReleaseAsking(flow.groupId),
     ask,
     askedBy: ask.kind !== "asked" ? null : ask.by === viewer ? "you" : (nameOf(ask.by) ?? null),
-    asking: verbs.pending.has(flowVerbKey({ kind: "ask-release", groupId: flow.groupId })),
-    refused: askRefused,
-    onAsk: () => {
-      setAskRefused(undefined);
-      void verbs.askRelease(flow).then((answer) => {
-        if (!answer.ok) setAskRefused(answer.reason);
-      });
-    },
   };
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;

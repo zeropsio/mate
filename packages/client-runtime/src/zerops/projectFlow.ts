@@ -821,6 +821,10 @@ export const RELEASE_ASK_PRESS = {
   running: "Asking…",
   sentence:
     "Whoever can release sees your ask when they open Release. You'll see the release start here.",
+  /** The one person HQ names who can release: the ask is theirs by name. */
+  labelTo: (name: string): string => `Ask ${name} to release`,
+  sentenceTo: (name: string): string =>
+    `${name} sees your ask when they open Release. You'll see the release start here.`,
 } as const;
 
 /** The ask to roll back (`rollbackAskOf`): what its press says, and that the ask stands. */

@@ -38,6 +38,8 @@ export interface MergedGateRelease {
    * `putLive`), which the first release does. Absent: HQ said nothing of it.
    */
   readonly putLive?: boolean;
+  /** That verdict refuses the reader on authority alone, so they may ask for the first release. */
+  readonly putLiveAsks?: boolean;
 }
 
 /** A person the gate names, by their Zerops user id and name; `you`: the reader. */
@@ -153,9 +155,26 @@ export type MergedGateState =
    * The application has no Production yet: its first release makes it. `putLive`: HQ's Put it
    * live verdict lets the reader make that release now.
    */
-  | { readonly g: "noProduction"; readonly count: number; readonly putLive: boolean }
+  | { readonly g: "noProduction"; readonly count: number; readonly first: FirstReleaser }
   /** Production is deployed outside Mate. */
   | { readonly g: "outside" };
+
+/**
+ * Who makes the first release, before Production exists, as HQ's Put it live verdict and its
+ * offer's `releasers` and `asked` say: the reader (`yours`); someone else, whom the reader may ask
+ * (`ask`), already asked (`asked`, the same to every reader), or nobody may now (`nobody`); or it
+ * waits on nothing the reader can do (`waits`: nothing merged, or no role to ask with).
+ */
+export type FirstReleaser =
+  | { readonly kind: "yours" }
+  | { readonly kind: "ask"; readonly releasers: ReadonlyArray<GatePerson> | null }
+  | {
+      readonly kind: "asked";
+      readonly by: GatePerson;
+      readonly releasers: ReadonlyArray<GatePerson> | null;
+    }
+  | { readonly kind: "nobody" }
+  | { readonly kind: "waits" };
 
 /**
  * The gate's state from HQ's release offer for the reader and its Work answer's release: a release
@@ -189,7 +208,7 @@ export function mergedGateOf(
   if (release.hidden) return { g: "hidden", count };
   switch (work?.release.reason) {
     case "first-setup":
-      return { g: "noProduction", count, putLive: release.putLive === true };
+      return { g: "noProduction", count, first: firstReleaseOf(release, count, asked, person) };
     case "outside-production":
       return { g: "outside" };
     case "pending":
@@ -217,6 +236,20 @@ export function mergedGateOf(
   if (releasers?.length === 0) return { g: "noReleaser", count, runs };
   if (asked !== null) return { g: "asked", count, by: asked, releasers, runs };
   return { g: reader.develops ? "ask" : "noRelease", count, says: release.says, releasers, runs };
+}
+
+/** Who makes the first release (`FirstReleaser`): HQ's Put it live verdict first, then its ask. */
+function firstReleaseOf(
+  release: MergedGateRelease,
+  count: number,
+  asked: GatePerson | null,
+  person: (id: string) => GatePerson,
+): FirstReleaser {
+  if (release.putLive === true) return { kind: "yours" };
+  if (release.putLiveAsks !== true || count === 0) return { kind: "waits" };
+  const releasers = release.releasers?.map(person) ?? null;
+  if (releasers?.length === 0) return { kind: "nobody" };
+  return asked === null ? { kind: "ask", releasers } : { kind: "asked", by: asked, releasers };
 }
 
 /**
@@ -296,10 +329,23 @@ export function releaseCardLine(gate: MergedGateState, clock: HourClock): Releas
     case "noReleaser":
       return said("Nobody can release now", "an Owner or Admin sets who releases");
     case "noProduction":
-      if (gate.putLive) return said(CAN, FIRST_RELEASE);
-      return gate.count === 0
-        ? said("Merge a change into main first", FIRST_RELEASE)
-        : said(CANNOT, FIRST_RELEASE);
+      switch (gate.first.kind) {
+        case "yours":
+          return said(CAN, FIRST_RELEASE);
+        case "ask":
+          return said(CANNOT, canRelease(gate.first.releasers) ?? FIRST_RELEASE);
+        case "asked": {
+          const can = canRelease(gate.first.releasers);
+          const by = asker(gate.first.by);
+          return said(CANNOT, can === null ? `${by} for it` : `${by} · ${can}`);
+        }
+        case "nobody":
+          return said("Nobody can release now", "an Owner or Admin sets who releases");
+        case "waits":
+          return gate.count === 0
+            ? said("Merge a change into main first", FIRST_RELEASE)
+            : said(CANNOT, FIRST_RELEASE);
+      }
     case "releasing":
       return said(
         gate.version,
@@ -548,7 +594,7 @@ export function mergedGateView(
       // Production comes with the first release, which Put it live makes; nothing is released
       // before something is merged. The count may leave out changes outside production's setup,
       // so HQ's Put it live verdict, not the count, says whether the first release waits.
-      if (gate.putLive)
+      if (gate.first.kind === "yours")
         return {
           head: FIRST_HEAD,
           detail:

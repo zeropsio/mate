@@ -61,7 +61,7 @@ const gateCard =
     return (
       <ReleaseCardFor
         clock="24-hour"
-        first={{ rows: offer, onOpenChange: nothing, onRelease: nothing }}
+        first={{ rows: offer, onOpenChange: nothing, onRelease: nothing, ask: NOT_ASKING }}
         gate={gate}
         nowMs={FIXTURE_NOW}
         onAll={onAll}
@@ -91,6 +91,11 @@ const rolledBackRelease = (to: string, version: string): MateBarRelease =>
   gateRelease(releasedGate(version), { [version]: to });
 const failedRelease = (version: string): MateBarRelease => gateRelease(failedGate(version));
 const ASK_GATE = askGate;
+/** Two changes merged before Production; the first release is Ana's, and the reader may ask her. */
+const FIRST_FOR_ANA = NO_PRODUCTION_GATE(2, {
+  kind: "ask",
+  releasers: [{ id: "ana", name: "Ana", you: false }],
+});
 /** Fifteen changes wait for Ana's release; the reader may ask her. */
 const ASK_TWELVE: MergedGateState = {
   g: "ask",
@@ -102,6 +107,8 @@ const ASK_TWELVE: MergedGateState = {
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
+/** The ask to release at rest: nothing on its way, nothing refused. */
+const NOT_ASKING = { asking: false, refused: undefined, onAsk: nothing } as const;
 
 const LARK: BarFace = { name: "Lark", tint: "violet", state: "idle" };
 const SHOP = { name: "Plant shop" } as const satisfies AppBarViewProps["project"];
@@ -1101,8 +1108,8 @@ const WIDE_FIXTURES = {
   ),
   "release-first-team": stage(
     WIDE,
-    { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(2, false)) },
-    { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(2, false)) },
+    { ...BAR, version: null, release: gateRelease(FIRST_FOR_ANA) },
+    { open: "release", releaseCard: saidCard(FIRST_FOR_ANA) },
   ),
   "release-offered-bar": stage(WIDE, BAR),
   "release-offered-bar-390": stage(onPhone(390), BAR),

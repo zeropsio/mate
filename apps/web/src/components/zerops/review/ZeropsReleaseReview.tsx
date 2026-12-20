@@ -154,6 +154,7 @@ import {
   useRollbackSheetData,
   type OutsideCommits,
   type ReleaseAskView,
+  type ReleaseAsking,
   type ReleaseSheetDataProps,
   type ReleaseSheetGit,
   type ReleaseSheetPlanWait,
@@ -888,24 +889,44 @@ function ReleaseAskFoot({ view }: { readonly view: ReleaseAskView | undefined })
     case "nobody":
       return <SheetLine words={NOBODY_RELEASES} />;
     case "ask":
-      return (
-        <>
-          {/* What the press does is said beside it, not behind a hover: who sees the ask, and where. */}
-          <div className="grid justify-items-start gap-1.5" data-release-ask="">
-            <PressWithSentence
-              disabled={view.asking}
-              label={view.asking ? RELEASE_ASK_PRESS.running : RELEASE_ASK_PRESS.label}
-              onClick={view.onAsk}
-              size="sm"
-            />
-            <Text render={<p />} variant="remark">
-              {RELEASE_ASK_PRESS.sentence}
-            </Text>
-          </div>
-          {view.refused === undefined ? null : <SheetLine tone="failed" words={view.refused} />}
-        </>
-      );
+      return <ReleaseAskPress asking={view} />;
   }
+}
+
+/**
+ * The ask to release, its press with what it does said beside it, not behind a hover (who sees
+ * the ask, and where), and HQ's refusal under it: the one ask, of a release and of the first one.
+ */
+export function ReleaseAskPress({
+  asking,
+  to,
+}: {
+  readonly asking: ReleaseAsking;
+  /** The one person HQ names who can release, when it names one: the ask is to them. */
+  readonly to?: string | undefined;
+}) {
+  return (
+    <>
+      <div className="grid justify-items-start gap-1.5" data-release-ask="">
+        <PressWithSentence
+          disabled={asking.asking}
+          label={
+            asking.asking
+              ? RELEASE_ASK_PRESS.running
+              : to === undefined
+                ? RELEASE_ASK_PRESS.label
+                : RELEASE_ASK_PRESS.labelTo(to)
+          }
+          onClick={asking.onAsk}
+          size="sm"
+        />
+        <Text render={<p />} variant="remark">
+          {to === undefined ? RELEASE_ASK_PRESS.sentence : RELEASE_ASK_PRESS.sentenceTo(to)}
+        </Text>
+      </div>
+      {asking.refused === undefined ? null : <SheetLine tone="failed" words={asking.refused} />}
+    </>
+  );
 }
 
 /** That an ask to roll back stands, and when: the reader's own, or whoever made it first. */

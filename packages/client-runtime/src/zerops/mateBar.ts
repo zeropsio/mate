@@ -237,7 +237,7 @@ export function mateBarRelease(
       return { look: "offered", said, opens: card, waits: { can: true, count: null } };
     case "noProduction":
       // HQ's Put it live verdict says the first release is the reader's, whatever the count.
-      if (gate.putLive)
+      if (gate.first.kind === "yours")
         return {
           look: "offered",
           said,

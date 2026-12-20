@@ -12,6 +12,7 @@ import { mateBarRelease, type MateBarRelease } from "../../mateBar.ts";
 import {
   mergedGateView,
   releaseCardLine,
+  type FirstReleaser,
   type MergedGateState,
   type MergedGateView,
   type ReleaseCardLine,
@@ -54,13 +55,13 @@ export const gateLine = (gate: MergedGateState): ReleaseCardLine | null =>
 export const nothingGate = (runs: string | null): MergedGateState => ({ g: "nothing", runs });
 
 /**
- * No Production yet, `count` changes merged; `putLive`: HQ lets the reader make the first release.
+ * No Production yet, `count` changes merged; `first`: who makes the first release, by default the
+ * reader wherever something is merged.
  */
-export const noProductionGate = (count: number, putLive = count > 0): MergedGateState => ({
-  g: "noProduction",
-  count,
-  putLive,
-});
+export const noProductionGate = (
+  count: number,
+  first: FirstReleaser = count > 0 ? { kind: "yours" } : { kind: "waits" },
+): MergedGateState => ({ g: "noProduction", count, first });
 
 /** The reader may release `next`, carrying `count` changes. */
 export const readyGate = (count: number, next: string): MergedGateState => ({

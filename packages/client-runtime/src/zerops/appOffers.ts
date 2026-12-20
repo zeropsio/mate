@@ -142,6 +142,21 @@ const ASKING_REFUSALS: ReadonlySet<string> = new Set(["not_releaser", "not_app_m
 
 const NO_ASK: ReleaseAsk = { kind: "none" };
 
+/**
+ * Before a first Production, HQ's Put it live refusals an ask answers: a developer whose role may
+ * not create projects, or outside the limit on who merges (`cannot_create_projects`,
+ * `not_app_merger`). HQ then takes the same ask to release, to whoever its `releasers` name.
+ */
+const FIRST_ASKING_REFUSALS: ReadonlySet<string> = new Set([
+  "cannot_create_projects",
+  "not_app_merger",
+]);
+
+/** HQ's Put it live verdict refuses the reader on authority alone: they may ask for the first release. */
+export function firstReleaseAsks(putLive: HqDecision | undefined): boolean {
+  return putLive !== undefined && !putLive.allow && FIRST_ASKING_REFUSALS.has(codeOf(putLive));
+}
+
 export function releaseAskOf(
   offer:
     | {

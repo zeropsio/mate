@@ -29,7 +29,11 @@ import {
   ReleaseCardRows,
   ReleaseLookContext,
 } from "~/components/zerops/review/ReleaseCard";
-import { ReleaseChangeRows, ReleaseData } from "~/components/zerops/review/ZeropsReleaseReview";
+import {
+  ReleaseAskPress,
+  ReleaseChangeRows,
+  ReleaseData,
+} from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import { ReleaseSeatRead } from "~/components/zerops/review/ReleaseSeat";
 import { Button } from "~/components/ui/button";
@@ -45,6 +49,7 @@ import {
   useOfferReviewRows,
   useReleaseSheetProject,
   useReleaseSheetRead,
+  type ReleaseAsking,
 } from "~/zerops/useReleaseSheet";
 
 /** The gates with no release to show: their words, and before Production its list, are the card. */
@@ -73,6 +78,10 @@ export interface FirstReleaseOffer {
   readonly label: string | undefined;
   readonly onRelease: () => void;
   readonly onOpenChange: ((row: ReviewReleaseRow) => void) | undefined;
+  /** The first release is someone else's whom the reader may ask: the ask's press. */
+  readonly ask: ReleaseAsking | undefined;
+  /** The one person HQ names who can release it, when it names one: the ask is to them. */
+  readonly askTo?: string | undefined;
 }
 
 /** What the gate says where there is no release to show, and what it leads to. */
@@ -101,6 +110,7 @@ export function ReleaseSaidCard({
     >
       {rows.length === 0 &&
       pressed === undefined &&
+      first?.ask === undefined &&
       (sites === undefined || sites === null) ? null : (
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5">
           {sites}
@@ -114,6 +124,9 @@ export function ReleaseSaidCard({
             >
               <ReleaseChangeRows onOpen={first?.onOpenChange} rows={rows} />
             </ReleaseCardRows>
+          )}
+          {first?.ask === undefined ? null : (
+            <ReleaseAskPress asking={first.ask} to={first.askTo} />
           )}
           {pressed === undefined ? null : (
             // The one press, with what it does beside it: the first release also creates Production.
@@ -153,7 +166,9 @@ export function ReleaseCardFor({
   readonly tag: string | undefined;
   readonly onAll: (() => void) | undefined;
   /** Before Production: the offer's rows and the first release's press. */
-  readonly first: Omit<FirstReleaseOffer, "can" | "label"> | undefined;
+  readonly first:
+    | (Omit<FirstReleaseOffer, "can" | "label" | "ask"> & { readonly ask: ReleaseAsking })
+    | undefined;
   /** What Production runs, `runs`, where it is: its sites. */
   readonly seat: (runs: string) => ReactNode;
   readonly release: ReactNode | undefined;
@@ -179,8 +194,13 @@ export function ReleaseCardFor({
               ? undefined
               : {
                   ...first,
-                  can: gate.putLive,
+                  can: gate.first.kind === "yours",
                   label: view.presses.find((each) => each.press === "setUp")?.label,
+                  ask: gate.first.kind === "ask" ? first.ask : undefined,
+                  askTo:
+                    gate.first.kind === "ask" && gate.first.releasers?.length === 1
+                      ? gate.first.releasers[0]?.name
+                      : undefined,
                 }
           }
           head={view.head}
@@ -256,6 +276,7 @@ export function AppReleaseCard({
       first={{
         rows: offerRows ?? [],
         onOpenChange,
+        ask: project.ask,
         // The first release's own sheet: the size, the review and the confirm stay there.
         onRelease: () => {
           onClose();

@@ -320,7 +320,7 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       return said(CANNOT, canRelease(gate.releasers) ?? gate.says); →       return said(CAN, canRelease(gate.releasers) ?? gate.says);
-it("WSA-CARDLINE: The Release card's line starts with whether the reader can release, You can release or You can't release, then who can or what Production runs; before Production it says the same of the first release; a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, or a landed release says no version", () => {
+it("WSA-CARDLINE: The Release card's line starts with whether the reader can release, You can release or You can't release, then who can or what Production runs; before Production it says the same of the first release, and to a developer HQ's Put it live refuses on authority alone who can make it and that they asked; a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, or a landed release says no version", () => {
   const line = (release: Partial<MergedGateRelease>, reader?: MergedGateReader, live?: boolean) => {
     const gateOf = mergedGateOf(
       { ...open, ...release },
@@ -338,9 +338,13 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
     develops: true,
   };
   const closed = { offered: false, refused: true, releasers: ["ana"] };
-  const first = (putLive: boolean) => {
+  const first = (putLive: boolean, asks: Partial<MergedGateRelease> = {}) => {
     const said = releaseCardLine(
-      mergedGateOf({ ...open, offered: false, refused: true, putLive }, work("first-setup")),
+      mergedGateOf(
+        { ...open, offered: false, refused: true, putLive, ...asks },
+        work("first-setup"),
+        ana,
+      ),
       "24-hour",
     );
     return said === null ? null : [said.who, said.then];
@@ -353,6 +357,13 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
     landed: line({ offered: false, refused: true, count: 0 }, undefined, true)?.[0],
     firstYours: first(true),
     firstTeam: first(false),
+    firstAsk: first(false, { putLiveAsks: true, releasers: ["ana"] }),
+    firstAsked: first(false, {
+      putLiveAsks: true,
+      releasers: ["ana"],
+      asked: { by: "you", at: "2026-12-20T13:00:00.000Z" },
+    }),
+    firstNobody: first(false, { putLiveAsks: true, releasers: [] }),
   }).toEqual({
     yours: ["You can release", "Production runs v0.4.1"],
     ana: ["You can't release", "Ana can"],
@@ -361,5 +372,8 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
     landed: "v0.4.2",
     firstYours: ["You can release", "the first release creates Production"],
     firstTeam: ["You can't release", "the first release creates Production"],
+    firstAsk: ["You can't release", "Ana can"],
+    firstAsked: ["You can't release", "You asked · Ana can"],
+    firstNobody: ["Nobody can release now", "an Owner or Admin sets who releases"],
   });
 });

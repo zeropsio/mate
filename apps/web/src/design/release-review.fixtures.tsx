@@ -49,12 +49,14 @@ const FERNWOOD: ReleaseSheetProject = {
   board: 2,
   onProject: noop,
   onBoard: noop,
+  ask: { asking: false, refused: undefined, onAsk: noop },
 };
 const PLANT_SHOP: ReleaseSheetProject = {
   name: "Plant shop",
   board: 3,
   onProject: noop,
   onBoard: noop,
+  ask: { asking: false, refused: undefined, onAsk: noop },
 };
 const IDLE: ReviewPress = { kind: "idle" };
 const OFFERED = { kind: "offered" } as const;
