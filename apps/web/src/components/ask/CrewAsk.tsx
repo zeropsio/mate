@@ -40,6 +40,7 @@ import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
+import { useCrewCardTask } from "~/zerops/crew/crewCardTask";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewOfAsk, useMateCrew } from "~/zerops/crew/useCrew";
@@ -134,6 +135,8 @@ function CrewAskCard({
   const item = use(WordsItemContext);
   // The taken Board task whose chapter it stands in: the card is that task's, and Start names it.
   const chapter = use(ChapterTaskContext);
+  // The Board task its Start is for: the taken one its fence names, else its chapter's.
+  const task = useCrewCardTask(environmentId, threadRef.threadId, ask.task, chapter);
   const whoLivesHere = useZeropsMate(environmentId);
   const catalog = useServerConfigs().get(environmentId)?.providers;
   const providers = catalog ?? NO_PROVIDERS;
@@ -222,7 +225,7 @@ function CrewAskCard({
     draftClosed: false,
     start: {
       key: ask.key,
-      from: crewRunFrom(threadRef.threadId, chapter, item),
+      from: crewRunFrom(threadRef.threadId, task, item),
       ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
       before: async () => true,
       after: null,
@@ -324,7 +327,7 @@ function CrewAskCard({
       definition,
       places,
       options,
-      from: crewRunFrom(threadRef.threadId, chapter, item),
+      from: crewRunFrom(threadRef.threadId, task, item),
     });
   })();
   const missing = crewAskMissing(runsOn);
@@ -393,7 +396,7 @@ function CrewAskCard({
       (await commands.send({
         ...startOf(),
         ask: ask.key,
-        from: crewRunFrom(threadRef.threadId, chapter, item),
+        from: crewRunFrom(threadRef.threadId, task, item),
         ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
         // The lead is told to plan it as the run begins: now, or once the crew at work is done.
         goal: goal.title,

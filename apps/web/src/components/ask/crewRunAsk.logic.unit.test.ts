@@ -82,14 +82,15 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |     ...(chapter === null ? {} : { task: chapter.taskId }), →     ...{},
-it("AK22: A crew run card sends the conversation and its chapter's Board task to Start, and a card outside a task's chapter sends the conversation alone; breaks: HQ never gets the run's progress on its task, or a chat's run is pinned to a task nobody took there", () => {
-  const chapter = { taskId: "task-7", title: "Fix the sign-in redirect" };
-  expect(crewRunFrom("conversation-1", chapter, null)).toEqual({
-    conversationId: "conversation-1",
-    task: "task-7",
-  });
-  expect(crewRunFrom("conversation-1", null, null)).toEqual({ conversationId: "conversation-1" });
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |     ...(task === null ? {} : { task }), →     ...{},
+it("AK22: A crew card sends Start the conversation and the Board task it is for, and a card for no task sends the conversation alone; breaks: HQ never gets the run's progress on its task, or a chat's run is pinned to a task nobody took there", () => {
+  expect([
+    crewRunFrom("conversation-1", "task-7", null),
+    crewRunFrom("conversation-1", null, null),
+  ]).toEqual([
+    { conversationId: "conversation-1", task: "task-7" },
+    { conversationId: "conversation-1" },
+  ]);
 });
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts |     ...(item === null ? {} : { item }), →     ...{},
@@ -141,7 +142,7 @@ it("AK-PROPOSEDAGAIN: A crew's card is proposed again where a later answer in it
       text: `The docs crew can take it.\n\n${fence("run", { title: "Run the docs", crew: "Docs crew", goal: "Write the docs." })}`,
     },
     { id: "a3", text: `Here it is again.\n\n${setUp("catalogue crew", "claude-fable-5-2")}` },
-    { id: "a4", text: '\`\`\`crew-run\n{"title":"Run the docs","crew":"Docs crew"' },
+    { id: "a4", text: '`\``crew-run\n{"title":"Run the docs","crew":"Docs crew"' },
   ];
   const newest = crewCardsNewest(
     answers.map(({ id, text }) => ({ id, crews: crewCardCrews(text) })),

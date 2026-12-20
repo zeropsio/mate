@@ -250,6 +250,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The Board task a crew card's Start is for: the taken task its fence names, else its
+    // chapter's. The cards' Starts read this answer, never the conversation's takes themselves.
+    concept: "a crew card's Board task",
+    owner: [`${WEB}/zerops/crew/crewCardTask.ts`],
+    answer: ["useCrewCardTask"],
+    derive: [],
+  },
+  {
     // Whether a Mate's terminals are listed for a new terminal to take an id beside them, or were
     // waited for long enough: the list's reader alone says so.
     concept: "terminal list standing",

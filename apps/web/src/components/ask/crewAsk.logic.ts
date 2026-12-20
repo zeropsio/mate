@@ -83,6 +83,8 @@ export interface CrewAsk {
   readonly crew: ReadonlyArray<CrewAskCrewmate>;
   /** What its first run builds on, as the fence says it (`crewRunBase`). */
   readonly draft: CrewFenceBase;
+  /** The Board task its fence says the run does, by HQ's id (`useCrewCardTask`). */
+  readonly task: string | undefined;
 }
 
 /**
@@ -194,6 +196,7 @@ export function parseCrewAsk(source: string): CrewAsk | null {
     goal,
     crew: crew as ReadonlyArray<CrewAskCrewmate>,
     draft,
+    task: line(fields.task, LONGEST_PART),
   };
 }
 

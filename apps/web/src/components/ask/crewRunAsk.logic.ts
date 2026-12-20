@@ -12,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 
-import type { ChapterTask } from "../chat/chapterTask";
 import { crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { askKeyOf } from "./ask.logic";
 import { crewAskGoalLead, parseCrewAsk } from "./crewAsk.logic";
@@ -32,6 +31,8 @@ export interface CrewRunAsk {
   readonly draft: CrewFenceBase;
   /** The crew its fence names, by the name the person sees; none leaves it to `crewRunCrewOf`. */
   readonly crew: string | undefined;
+  /** The Board task its fence says the run does, by HQ's id (`useCrewCardTask`). */
+  readonly task: string | undefined;
 }
 
 function text(value: unknown, longest: number): string | undefined {
@@ -64,6 +65,7 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
     goal,
     draft,
     crew: text(fields.crew, LONGEST_TITLE),
+    task: text(fields.task, LONGEST_TITLE),
   };
 }
 
@@ -129,19 +131,18 @@ export function crewRunBrief(ask: Pick<CrewRunAsk, "goal">): {
 }
 
 /**
- * Where Start says the run comes from: the card's conversation, which the run reports to, and,
- * for a card standing in a taken Board task's chapter, that task, so the Mate reports the run's
- * progress on it to HQ.
+ * Where Start says the run comes from: the card's conversation, which the run reports to, and the
+ * Board task it is for (`useCrewCardTask`), so the Mate reports the run's progress on it to HQ.
  */
 export function crewRunFrom(
   conversationId: string,
-  chapter: Pick<ChapterTask, "taskId"> | null,
+  task: string | null,
   /** The conversation's item the card stands in (`WordsItemContext`), which it keeps in view. */
   item: string | null,
 ): CrewRunFrom {
   return {
     conversationId,
-    ...(chapter === null ? {} : { task: chapter.taskId }),
+    ...(task === null ? {} : { task }),
     ...(item === null ? {} : { item }),
   };
 }

@@ -5,7 +5,7 @@
  * alone behind ···; Start with saves the goal as the crew's brief and starts the crew on it
  * from this conversation, which the run reports to when it ends. The run names this card, so the
  * card follows it in place (`crewRunCard`) to how it ended. A card in a taken Board task's chapter
- * is that task's, and Start names it (`crewRunFrom`). It is for the crew its fence names, and with
+ * is that task's, and Start names it, or the taken task its fence names (`useCrewCardTask`). It is for the crew its fence names, and with
  * several crews and none named the person picks on the card (`crewRunCrewOf`).
  */
 import {
@@ -22,6 +22,7 @@ import { type ChapterTask, ChapterTaskContext, WordsItemContext } from "../chat/
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { useCrew, useCrewOfRunAsk } from "~/zerops/crew/useCrew";
 import { useCrewLandingRead } from "~/zerops/crew/useCrewLandingRead";
+import { useCrewCardTask } from "~/zerops/crew/crewCardTask";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
@@ -90,7 +91,8 @@ function CrewRunAskCard({
 }) {
   const { environmentId } = threadRef;
   // A client's thread is its engine conversation, which the run reports to.
-  const from = crewRunFrom(threadRef.threadId, chapter, item);
+  const task = useCrewCardTask(environmentId, threadRef.threadId, ask.task, chapter);
+  const from = crewRunFrom(threadRef.threadId, task, item);
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const openDrafts = useMateOpenDrafts(mate);
