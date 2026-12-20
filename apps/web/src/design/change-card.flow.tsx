@@ -380,7 +380,7 @@ export default defineFlow(states, {
     checking: {
       process: {
         ...work,
-        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
@@ -489,7 +489,7 @@ export default defineFlow(states, {
     "try-checking": signedIn({
       process: {
         ...work,
-        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
@@ -509,7 +509,7 @@ export default defineFlow(states, {
     "try-building": signedIn({
       process: {
         ...work,
-        step: hqStep("checked", "checking · 2 of 2", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:38") },
         check: [
@@ -828,7 +828,7 @@ export default defineFlow(states, {
     "minimised-building": signedIn({
       process: {
         ...work,
-        step: hqStep("checked", "checking · 1 of 2", { tone: "busy" }),
+        step: hqStep("checked", "checking", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [

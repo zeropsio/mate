@@ -295,7 +295,7 @@ it("WSA163: An accepted Draft whose HQ Work state is still making stands In prog
     { mate: lark, owner: dana },
     {
       number: 23,
-      step: hq("making", "checking · 1 of 3", { tone: "busy" }),
+      step: hq("making", "checking", { tone: "busy" }),
       record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
       check: [{ name: "Preview", state: "running" }],
       merger: { kind: "person", person: dana },
@@ -307,7 +307,7 @@ it("WSA163: An accepted Draft whose HQ Work state is still making stands In prog
     "checking",
     1,
     "In progress",
-    "Checking · 1 of 3",
+    "Checking",
     true,
   ]);
 });
@@ -557,6 +557,10 @@ it("WSA196: A running check's bar is paced by its application's usual check time
           phase: "build" as const,
           state: "started" as const,
         })),
+        selection: Array.from({ length: parts }, (_, index) => ({
+          repo: "shop",
+          part: `part${String(index)}stage`,
+        })),
       },
     };
     const process = workMoment(
@@ -604,6 +608,7 @@ it("WSA177: A running Preview check names each part as people read it, its stage
         at: "2026-12-09T21:45:16Z",
         state: "building",
         steps,
+        selection: steps.map(({ part }) => ({ repo: "shop", part })),
       },
     };
     const process = workMoment(
@@ -629,6 +634,30 @@ it("WSA177: A running Preview check names each part as people read it, its stage
   ]).toEqual([
     ["Building the Preview"],
     ["Building api, web · 1 of 2", "Building api, web · 2 of 2"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (open && build.selection === undefined && parts.size > 0) →   if (false && build.selection === undefined && parts.size > 0)
+it("WSA-CHECKSETKNOWN: A running Preview check counts its parts only where its Mate stated them before it began, those not reached yet waiting; one whose parts arrive as the build reaches them is the Preview alone; breaks: the Board row and the sheet read Checking 1 of 3, then 4 of 5, the total growing while it counts", () => {
+  const build = (selection?: ReadonlyArray<string>) =>
+    ({
+      id: "b",
+      number: 7,
+      repos: [{ repo: "shop", head: "a".repeat(40) }],
+      origin: "accept",
+      at: "2026-12-09T21:45:16Z",
+      state: "building",
+      steps: [{ part: "apistage", phase: "build", state: "started" }],
+      ...(selection === undefined
+        ? {}
+        : { selection: selection.map((part) => ({ repo: "shop", part })) }),
+    }) as const;
+  expect([previewCheck(build()), previewCheck(build(["apistage", "webstage"]))]).toEqual([
+    [{ name: "Preview", state: "running" }],
+    [
+      { name: "api", state: "running" },
+      { name: "web", state: "queued" },
+    ],
   ]);
 });
 
@@ -693,6 +722,7 @@ it("WSA-THENMERGES: A Preview build that an Accept and merge or an Update and me
         at: "2026-12-09T21:45:16Z",
         state: "building",
         steps,
+        selection: steps.map(({ part }) => ({ repo: "shop", part })),
       },
     };
     const process = workMoment(

@@ -15,7 +15,6 @@ import { changeReviewLook } from "../draftLook.ts";
 import {
   NEED_WORDS,
   workCellText,
-  workStepWords,
   workTurnWord,
   WORK_PRESS_WORDS,
   type WorkCellId,
@@ -816,11 +815,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       return cell("C10", {}, writesWith(fix ?? (ask === "rebuild" ? again : undefined)));
     }
     if (busy.includes("preview") || draft?.kind === "accepting" || change?.kind === "rebuilding") {
-      const index = build?.steps?.findIndex(({ state }) => state === "started") ?? -1;
-      const progress =
-        index < 0 || build?.steps === undefined
-          ? undefined
-          : workStepWords(index + 1, build.steps.length, true);
       // An update that carries a waiting merge: HQ offers Not now only while that merge waits.
       const automatic =
         (draft?.kind === "accepting" &&
@@ -829,7 +823,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       return cell(
         automatic ? "C2" : "C1",
         {
-          progress,
           rebuilding: change?.kind === "rebuilding",
           moved: change?.kind === "rebuilding" ? change.repo : undefined,
           goesLive: draft?.kind === "accepting" && draft.note === "then puts live",

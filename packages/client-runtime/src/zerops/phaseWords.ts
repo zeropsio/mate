@@ -431,10 +431,6 @@ export const PROCESS_PRESS_WORDS = {
   }),
 } as const;
 
-export function workStepWords(step: number, of: number, batch = false): string {
-  return `${batch ? "" : "step "}${step} of ${of}`;
-}
-
 const YOUR_TURN = " · your turn";
 
 export function workTurnWord(word: string, waits: boolean): string {
@@ -787,8 +783,7 @@ export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
 /** HQ builds an accepted change's preview again because main moved under it. */
 export const BUILDING_AGAIN_WORD = "Building again on today’s main";
-const checking = (progress?: string) =>
-  progress === undefined ? "checking" : `checking · ${progress}`;
+const checking = "checking";
 const because = (line: string, reason?: string) =>
   reason === undefined ? `${line}.` : `${line}. ${reason.replace(/[.!?]$/u, "")}.`;
 
@@ -811,7 +806,6 @@ interface CellEvidence {
   /** The repositories of such a change whose merge HQ has not learned yet. */
   readonly unknownIn?: ReadonlyArray<string> | undefined;
   readonly count?: number | undefined;
-  readonly progress?: string | undefined;
   readonly stage?:
     | {
         readonly word?: string | undefined;
@@ -940,27 +934,24 @@ export const WORK_CELLS = {
           `${actor} pushed to it`,
           `${actor === "you" ? "You" : actor} pushed to its branch. ${mate} takes that push into its work; Accept appears when it’s ready.`,
         ),
-  C1: ({ mate, progress, rebuilding, moved }) =>
+  C1: ({ mate, rebuilding, moved }) =>
     rebuilding === true
       ? running(
-          progress === undefined ? BUILDING_AGAIN_WORD : `${BUILDING_AGAIN_WORD} · ${progress}`,
+          BUILDING_AGAIN_WORD,
           (moved === undefined ? "" : `Other work reached ${moved} since it was built. `) +
             "Merge waits for it; main is untouched until you merge.",
         )
       : running(
-          checking(progress),
+          checking,
           `${mate} checks the accepted version with a clean build. Main is untouched until you merge.`,
         ),
-  C2: ({ progress, goesLive }) =>
+  C2: ({ goesLive }) =>
     goesLive === true
       ? running(
-          `${checking(progress)} · then it merges and goes out with the next release`,
+          `${checking} · then it merges and goes out with the next release`,
           "When the check passes it merges into main, then goes out with the next release.",
         )
-      : running(
-          `${checking(progress)} · then it merges`,
-          "When the check passes it merges into main.",
-        ),
+      : running(`${checking} · then it merges`, "When the check passes it merges into main."),
   C3: ({ actor, acceptance, at, canMerge }) => {
     const text = quiet(
       actor === undefined ? checked : `accepted by ${actor}${at === undefined ? "" : ` ${at}`}`,

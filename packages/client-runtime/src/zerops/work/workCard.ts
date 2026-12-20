@@ -1061,12 +1061,16 @@ function runningCheck(change: WorkChangeRecord): {
 /**
  * Its Preview check part by part (`partName`): each part's last step, done once its health check
  * passed. A part runs only while its build is open: once the build ended, a step it left started
- * reads done where the build passed and failed where it did not.
+ * reads done where the build passed and failed where it did not. While it runs, its parts are
+ * counted only where the set is known from the start, the parts its Mate stated it builds
+ * (`selection`); without one the build reports parts as it reaches them, so it is the Preview alone,
+ * failed where a part already failed, and no count grows while it counts.
  */
 export function previewCheck(build: HqChange["previewBuild"]): ReadonlyArray<ProcessCheckPart> {
   if (build === undefined) return [{ name: PLACE_WORDS.preview, state: "queued" }];
   const open = build.state === "queued" || build.state === "building";
   const parts = new Map<string, ProcessCheckPart["state"]>();
+  for (const { part } of open ? (build.selection ?? []) : []) parts.set(part, "queued");
   for (const step of build.steps ?? []) {
     if (parts.get(step.part) === "failed") continue;
     parts.set(
@@ -1080,6 +1084,13 @@ export function previewCheck(build: HqChange["previewBuild"]): ReadonlyArray<Pro
             : "failed",
     );
   }
+  if (open && build.selection === undefined && parts.size > 0)
+    return [
+      {
+        name: PLACE_WORDS.preview,
+        state: [...parts.values()].includes("failed") ? "failed" : "running",
+      },
+    ];
   if (parts.size > 0)
     return [...parts].map(([hostname, state]) => ({ name: partName(hostname), state }));
   const state =

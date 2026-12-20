@@ -151,7 +151,6 @@ export {
   WORK_BATCH_WORDS,
   WORK_PRESS_WORDS,
   type WorkReleaseSelection,
-  workStepWords,
 } from "./phaseWords.ts";
 export { knownWorkState, type WorkState } from "./phaseWords.ts";
 export { works } from "./work/works.ts";
