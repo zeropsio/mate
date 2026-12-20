@@ -48,8 +48,9 @@ it("ZV-LOGINCREWS: A Mate's login names who of every one of its crews runs on it
       { crewmates: [seat("ines", "Ines", "claudeAgent"), seat("theo", "Theo", "claudeAgent")] },
       { crewmates: [seat("theo", "Theo", "claudeAgent"), seat("mira", "Mira", "codex")] },
     ],
+    null,
   );
-  expect(rows.map((row) => [row.id, row.crewmates])).toEqual([
+  expect(rows.map((row) => [row.id, row.names])).toEqual([
     ["claudeAgent", ["Ines", "Theo"]],
     ["codex", ["Mira"]],
   ]);
@@ -84,9 +85,10 @@ it("ZV79: A Mate's logins are those its feed lists, each with the crewmates that
       login({ id: "codex", agent: "codex", default: true, state: "not-authorized" }),
     ]),
     [crew],
+    null,
   );
 
-  expect(rows.map((row) => [row.id, row.crewmates, row.lead])).toEqual([
+  expect(rows.map((row) => [row.id, row.names, row.lead])).toEqual([
     ["claudeAgent", ["Backend"], null],
     ["claudeAgent-work", ["Frontend"], null],
     ["codex", [], null],
@@ -95,13 +97,31 @@ it("ZV79: A Mate's logins are those its feed lists, each with the crewmates that
   const defaultRows = mateLoginRows(
     snapshot([login({ id: "claudeAgent", default: true, signedInBy: EVA })]),
     [base],
+    null,
   );
-  expect(defaultRows.map((row) => [row.crewmates, row.lead])).toEqual([
+  expect(defaultRows.map((row) => [row.names, row.lead])).toEqual([
     [["Lead", "Backend", "Frontend"], "Lead"],
   ]);
 
-  expect(mateLoginRows(snapshot(undefined), [])).toEqual([]);
-  expect(mateLoginRows(null, [])).toEqual([]);
+  expect(mateLoginRows(snapshot(undefined), [], null)).toEqual([]);
+  expect(mateLoginRows(null, [], null)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/logins.ts | ...(mate?.instanceId === loginId ? [mate.name] : []), → ...(mate?.instanceId === loginId ? [] : []),
+it("ZV-LOGINMATE: A Mate's login names the Mate itself first where its own conversation runs on it, then its crewmates; breaks: the Agents card says Claude Code runs only the lead and leaves out the Mate that runs on it too", () => {
+  const [lead] = crewSnapshotFixture().crewmates;
+  const rows = mateLoginRows(
+    snapshot([
+      login({ id: "claudeAgent", default: true, signedInBy: EVA }),
+      login({ id: "codex", agent: "codex", default: true, signedInBy: EVA }),
+    ]),
+    [{ crewmates: [{ ...lead!, displayName: "Gael", login: { id: "claudeAgent", label: "" } }] }],
+    { name: "Lark", instanceId: "claudeAgent" },
+  );
+  expect(rows.map((row) => [row.id, row.names])).toEqual([
+    ["claudeAgent", ["Lark", "Gael"]],
+    ["codex", []],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/logins.ts | return login.signedInBy === viewerId → return login.signedInBy !== viewerId
@@ -112,7 +132,7 @@ it("ZV80: A person's crew may run on a login they signed in themselves, authoriz
     [login({ id: "claudeAgent-cleo", signedInBy: JAN }), false],
     [login({ id: "claudeAgent-y" }), false],
   ] as const) {
-    const [choice] = mateLoginChoices(mateLoginRows(snapshot([row]), []), EVA);
+    const [choice] = mateLoginChoices(mateLoginRows(snapshot([row]), [], null), EVA);
     expect(choice?.use.usable).toBe(usable);
   }
 });
@@ -120,7 +140,7 @@ it("ZV80: A person's crew may run on a login they signed in themselves, authoriz
 // witness: packages/client-runtime/src/zerops/logins.ts | if (login.token) return { usable: true }; → if (false) return { usable: true };
 it("ZV81: A login a project token authorizes may be run by any member's crew, though no sign-in is recorded on it", () => {
   const row = login({ id: "codex", agent: "codex", default: true, token: true });
-  const [choice] = mateLoginChoices(mateLoginRows(snapshot([row]), []), EVA);
+  const [choice] = mateLoginChoices(mateLoginRows(snapshot([row]), [], null), EVA);
   expect(choice?.use.usable).toBe(true);
 });
 
@@ -131,7 +151,7 @@ it("ZV82: A login that is not signed in, or must be signed in again, may be run 
     login({ id: "claudeAgent-mine", signedInBy: EVA, state: "needs-reauth" }),
     login({ id: "claudeAgent-mine", signedInBy: EVA, state: "reconnect" }),
   ]) {
-    const [choice] = mateLoginChoices(mateLoginRows(snapshot([row]), []), EVA);
+    const [choice] = mateLoginChoices(mateLoginRows(snapshot([row]), [], null), EVA);
     expect(choice?.use.usable).toBe(false);
   }
 });

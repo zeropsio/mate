@@ -23,9 +23,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
-  crewmatesOnLogin,
   mateLoginRows,
   type MateLoginRow,
+  type MateRunsOn,
+  runsOnLogin,
 } from "@t3tools/client-runtime/zerops/logins";
 import * as Schema from "effect/Schema";
 import { useCallback, useState } from "react";
@@ -50,10 +51,10 @@ interface MateLoginStatus {
 }
 
 interface UseMateLogins {
-  /** The logins the feed lists, each with who of every crew of the Mate runs on it (`mateLoginRows`). */
+  /** The logins the feed lists, each with who runs on it, the Mate and its crewmates (`mateLoginRows`). */
   readonly rowsOf: (snapshot: ZeropsAgentAuthSnapshot | null) => ReadonlyArray<MateLoginRow>;
   /** Who of every crew of the Mate runs on an agent's instance no login lists (OpenCode's). */
-  readonly crewmatesOn: (instanceId: string) => CrewRunsOn;
+  readonly runsOn: (instanceId: string) => CrewRunsOn;
   /** Resolves the new login's id, or `undefined` when the server refused it (`addError` says why). */
   readonly add: (input: ZeropsLoginAddInput) => Promise<string | undefined>;
   readonly addError: string | undefined;
@@ -62,7 +63,11 @@ interface UseMateLogins {
   readonly statusFor: (loginId: string) => MateLoginStatus;
 }
 
-export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogins {
+/** `mate`: the Mate itself and the instance its own conversation runs on, once read. */
+export function useMateLogins(
+  environmentId: EnvironmentId | null,
+  mate: MateRunsOn | null,
+): UseMateLogins {
   const crews = useCrewsOfMate(environmentId).flatMap(({ crew }) =>
     crew.snapshot === null ? [] : [crew.snapshot],
   );
@@ -139,9 +144,9 @@ export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogin
     (login: MateLoginRow) => {
       if (environmentId === null) return;
       const crewmates =
-        login.crewmates.length === 0
+        login.names.length === 0
           ? ""
-          : ` ${login.crewmates.join(", ")} run${oneOrMany(login.crewmates.length, "s", "")} on it and will need another login.`;
+          : ` ${login.names.join(", ")} run${oneOrMany(login.names.length, "s", "")} on it and will need another login.`;
       confirmThen(
         login,
         {
@@ -157,8 +162,8 @@ export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogin
   );
 
   return {
-    rowsOf: (snapshot) => mateLoginRows(snapshot, crews),
-    crewmatesOn: (instanceId) => crewmatesOnLogin(crews, instanceId),
+    rowsOf: (snapshot) => mateLoginRows(snapshot, crews, mate),
+    runsOn: (instanceId) => runsOnLogin(crews, instanceId, mate),
     add,
     addError,
     signOut,

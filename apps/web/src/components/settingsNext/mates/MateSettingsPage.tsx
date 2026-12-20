@@ -398,6 +398,7 @@ function ExistingMatePage({
         automatedKey === undefined ? (
           <ZeropsAgentSettings
             environmentId={agentEnvironment}
+            mateName={name}
             openAgentSignIn={signIn.openFor}
             orgId={orgId ?? undefined}
             projectId={projectId}

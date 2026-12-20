@@ -86,12 +86,12 @@ function TryAgainButton({
 export function OpenCodeAgentKeys({
   environmentId,
   writable,
-  crewmatesOn,
+  runsOn,
 }: {
   readonly environmentId: EnvironmentId;
   readonly writable: boolean;
-  /** Who of the Mate's crews runs on an agent's instance (`crewmatesOnLogin`). */
-  readonly crewmatesOn: (instanceId: string) => CrewRunsOn;
+  /** Who runs on an agent's instance, the Mate and its crewmates (`runsOnLogin`). */
+  readonly runsOn: (instanceId: string) => CrewRunsOn;
 }) {
   const environment = useEnvironment(environmentId);
   const settings = useEnvironmentSettings(environmentId);
@@ -112,7 +112,7 @@ export function OpenCodeAgentKeys({
         keyNames={keys.map(({ name }) => name)}
         models={models}
         modelCount={snapshot?.models.length ?? 0}
-        runs={snapshot === undefined ? undefined : crewmatesOn(snapshot.instanceId)}
+        runs={snapshot === undefined ? undefined : runsOn(snapshot.instanceId)}
         manage={
           writable &&
           (unreached !== null ? (

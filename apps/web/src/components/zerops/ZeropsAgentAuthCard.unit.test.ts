@@ -119,7 +119,7 @@ it("MN-OPENCODE-RUNS: OpenCode's row names the crewmates that run on it, as ever
     keyNames: [],
     models: "usable",
     modelCount: 10,
-    runs: { crewmates: ["Quill"], lead: null },
+    runs: { names: ["Quill"], lead: null },
   });
   expect(line).toContain("Quill");
   expect(line).toContain("10");

@@ -47,6 +47,7 @@ const EMPTY = Atom.make(() => undefined);
 /** Hooks are scoped to this Mate. An HQ digest can name a signer before its own feed answers. */
 export function ZeropsAgentSettings({
   environmentId,
+  mateName,
   projectId,
   orgId,
   writable,
@@ -55,6 +56,8 @@ export function ZeropsAgentSettings({
   openAgentSignIn,
 }: {
   readonly environmentId: EnvironmentId | null;
+  /** The Mate's name, which its agent rows name among who runs on each. */
+  readonly mateName?: string | undefined;
   readonly projectId?: string | undefined;
   readonly orgId?: string | undefined;
   readonly writable: boolean;
@@ -81,7 +84,6 @@ export function ZeropsAgentSettings({
   const nameOf = usePersonNames(orgId);
   const cancel = useAgentLoginCancel(environmentId);
   const signOut = useAgentSignOut(environmentId);
-  const logins = useMateLogins(environmentId);
   const checkAuth = useAtomCommand(zeropsCommands.agentAuthCheck, "zerops agent auth check");
   const digest = useAtomValue(
     projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
@@ -97,12 +99,19 @@ export function ZeropsAgentSettings({
   );
   const mainId = useAtomValue(
     projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
-    (answer) => (signInDemanded ? answer?.main?.id : undefined),
+    (answer) => answer?.main?.id,
   );
   const main = useThreadShell(
     environmentId === null || mainId === undefined ? null : { environmentId, threadId: mainId },
   );
   const mainInstance = main?.modelSelection.instanceId;
+  // The Mate itself runs on an agent too: its row names it with the crewmates.
+  const logins = useMateLogins(
+    environmentId,
+    mateName === undefined || mainInstance === undefined
+      ? null
+      : { name: mateName, instanceId: mainInstance },
+  );
   const preferred =
     agentIdForDriverKind(
       environment?.serverConfig?.providers.find(({ instanceId }) => instanceId === mainInstance)
@@ -160,11 +169,7 @@ export function ZeropsAgentSettings({
   );
   const openCode =
     environmentId === null || openCodeInstalled !== true ? null : (
-      <OpenCodeAgentKeys
-        crewmatesOn={logins.crewmatesOn}
-        environmentId={environmentId}
-        writable={writable}
-      />
+      <OpenCodeAgentKeys runsOn={logins.runsOn} environmentId={environmentId} writable={writable} />
     );
 
   let content;

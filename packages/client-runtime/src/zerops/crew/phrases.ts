@@ -1748,27 +1748,28 @@ export function crewsSaid(
 
 /** The crewmates that run on a login or an agent's instance, by name, and its lead among them. */
 export interface CrewRunsOn {
-  readonly crewmates: ReadonlyArray<string>;
+  /** Who runs on it, by name: the Mate itself first where it does, then its crewmates. */
+  readonly names: ReadonlyArray<string>;
   /** The lead's name when the lead is one of them. */
   readonly lead: string | null;
 }
 
-/** Which crewmates run on a login, by name, the lead said as the lead. */
+/** Who runs on a login, by name, the lead said as the lead. */
 export function crewLoginRunsWord(names: ReadonlyArray<string>, lead: string | null): string {
   return `Runs: ${names
     .map((name) => (name === lead && name.toLowerCase() !== "lead" ? `${name} (lead)` : name))
     .join(", ")}`;
 }
 
-/** An agent row's line, then who of the Mate's crews runs on it: every agent row alike. */
+/** An agent row's line, then who runs on it, the Mate and its crewmates: every agent row alike. */
 export function crewRunsLine(
   line: string | undefined,
   runs: CrewRunsOn | undefined,
 ): string | undefined {
   const runsOn =
-    runs === undefined || runs.crewmates.length === 0
+    runs === undefined || runs.names.length === 0
       ? undefined
-      : crewLoginRunsWord(runs.crewmates, runs.lead);
+      : crewLoginRunsWord(runs.names, runs.lead);
   return [line, runsOn].filter(Boolean).join(" · ") || undefined;
 }
 
