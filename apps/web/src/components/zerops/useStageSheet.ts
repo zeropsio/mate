@@ -214,12 +214,14 @@ export function useStageSheet(groupId: string, follows = false) {
   const grants = chosen ?? again?.chosen ?? null;
   const problem = stageDraftProblem(draft, taken);
   const done = press.kind === "started" && standing.kind === "none" && stages > press.stages;
-  // The confirm holds its press until the row shows the run: HQ's operation under its id, its
-  // Stage itself, or its stop (`useHeldUntilShown`).
+  // The confirm holds its press until the row shows the run (`useHeldUntilShown`): the Stage's
+  // row is drawn from HQ's environment list, which can arrive seconds after the operation itself
+  // (measured on production 12-20: the operation at 1.5 s, the row at 3.5 s), so the new Stage in
+  // that list, or its stop, lets go; never the operation alone.
   const held = useHeldUntilShown(
     press.kind === "started",
     press.kind === "started" &&
-      (press.id === undefined || operation?.id === press.id || done || stopped !== undefined),
+      (press.id === undefined || stages > press.stages || stopped !== undefined),
   );
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
