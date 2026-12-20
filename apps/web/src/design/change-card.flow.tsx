@@ -813,8 +813,13 @@ export default defineFlow(states, {
     "merged-next": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
     },
+    // Two of its four steps done, as HQ counts a release's press and the steps before Production answers.
     "merged-releasing": {
-      process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "running" } },
+      process: {
+        ...mergedWith,
+        others: 2,
+        release: { tag: "v0.2.1", state: "running", done: 2, total: 4 },
+      },
       facts: facts({
         production: true,
         releaseGate: releasingGate("v0.2.1"),
