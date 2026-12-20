@@ -18,7 +18,7 @@ import { Skeleton } from "./skeleton";
  * it (a `Button variant="bare"` that opens the viewer) its hairline firms on hover.
  *
  * `size` is its corner: `card` for a picture standing in a conversation or a report, `control` for
- * a thumbnail in a strip or a row. `tone` is its edge's ink: `attention` for a picture of a check
+ * a thumbnail in a strip or a row, `mark` for a thumbnail at a line's height beside its words. `tone` is its edge's ink: `attention` for a picture of a check
  * that was retried, `failed` for one that failed.
  */
 const pictureFrameVariants = cva(
@@ -29,6 +29,7 @@ const pictureFrameVariants = cva(
       size: {
         card: "rounded-card after:rounded-card",
         control: "rounded-control after:rounded-control",
+        mark: "rounded-mark after:rounded-mark",
       },
       tone: {
         default: "after:inset-ring-foreground/10 [:hover>&]:after:inset-ring-foreground/20",

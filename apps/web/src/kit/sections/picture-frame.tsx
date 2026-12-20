@@ -35,6 +35,11 @@ function PictureFrameSpecimens() {
               <SamplePage />
             </PictureFrame>
           </Specimen>
+          <Specimen label='size="mark"' note="A thumbnail at a line's height beside its words">
+            <PictureFrame className="h-6 w-9" size="mark">
+              <SamplePage />
+            </PictureFrame>
+          </Specimen>
           <Specimen label="(empty)" note="Its ground, until its picture is there">
             <PictureFrame className="h-20 w-32" size="control" />
           </Specimen>

@@ -10,8 +10,8 @@ export default definePlayground({
   controls: {
     size: {
       kind: "enum",
-      options: ["card", "control"],
-      note: "card: a picture in a conversation; control: a thumbnail",
+      options: ["card", "control", "mark"],
+      note: "card: a picture in a conversation; control: a thumbnail; mark: one at a line's height",
     },
     tone: {
       kind: "enum",
