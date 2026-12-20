@@ -24,13 +24,12 @@ export interface AddressesContext {
   readonly placeName: string;
   /** Presses under way, by the control they hold (`addressControlOf`), with the kind of each. */
   readonly busy: ReadonlyMap<string, AddressWrite["kind"]>;
+  /** Why each control's last write stopped, said at the control that pressed it where it has one. */
+  readonly trouble: ReadonlyMap<string, string>;
   /** Lets go of why a key's last write failed: the person moved on from it. */
   readonly forget: (key: string) => void;
-  /**
-   * Resolves `true` once Zerops took the write, `false` where it did not (the trouble says why,
-   * unless the page asked by itself: `quiet`).
-   */
-  readonly onWrite: (write: AddressWrite, how?: { readonly quiet: boolean }) => Promise<boolean>;
+  /** Resolves `true` once Zerops took the write, `false` where it did not (the trouble says why). */
+  readonly onWrite: (write: AddressWrite) => Promise<boolean>;
   /**
    * Ends the change a write was asked from, once Zerops took it — only while that change is
    * still the one shown: an answer never closes what the person opened meanwhile.

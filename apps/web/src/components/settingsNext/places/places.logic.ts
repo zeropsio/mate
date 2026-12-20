@@ -17,6 +17,7 @@ import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology
 import type { StatusTone } from "~/components/ui/status-mark";
 import {
   domainFaceWords,
+  needsRecords,
   ZEROPS_ADDRESS_WORDS,
   type FaceTone,
 } from "~/components/zerops/addresses/addresses.logic";
@@ -281,7 +282,7 @@ export function placeParts(
       url: address.url,
       host: address.host,
       standing: addressStanding(address, domain),
-      waiting: domain?.face === "dns" ? domain : undefined,
+      waiting: domain !== undefined && needsRecords(domain.face) ? domain : undefined,
     });
   }
   return [...parts.values()];

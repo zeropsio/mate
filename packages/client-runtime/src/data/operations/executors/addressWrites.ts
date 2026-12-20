@@ -11,7 +11,6 @@ import type { ZeropsPortRoutingWrite } from "../../../zerops/api/routing.ts";
 import type { Family, OperationReceipt } from "../../model.ts";
 import type { PortRoutingWrite } from "../addressWrites.ts";
 import type { IntentOf } from "../kind.ts";
-import { answeredReceipt } from "./answered.ts";
 import { processReceipt } from "./serviceWrites.ts";
 import { verb } from "./write.ts";
 
@@ -98,10 +97,10 @@ export function addressWritesExecutor(platform: AddressPlatform) {
               sslEnabled: intent.sslEnabled,
             }),
       ),
+    // Zerops's answer only starts the look: the routing's next check ends it.
     checkDomainDns: (requestId: string, intent: IntentOf<"check-domain-dns">) =>
-      Effect.as(
-        verb(() => platform.checkPublicHttpRoutingDns(intent.routingId)),
-        answeredReceipt(requestId, { family: "publicRouting", id: intent.routingId }),
+      routed(requestId, { family: "publicRouting", id: intent.routingId }, () =>
+        platform.checkPublicHttpRoutingDns(intent.routingId),
       ),
     disableSubdomainAccess: (requestId: string, intent: IntentOf<"disable-subdomain-access">) =>
       Effect.map(

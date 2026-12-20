@@ -12,6 +12,7 @@ import type {
   PlaceAddresses,
   ZeropsAddress,
 } from "@t3tools/client-runtime/data/projections/place";
+import { comparableIp } from "@t3tools/client-runtime/zerops";
 
 import { RANGE_WORDS, RESERVED_WORDS, type AddressWrite } from "~/zerops/addressWrite";
 
@@ -164,6 +165,8 @@ export const ZEROPS_ADDRESS_WORDS = {
 const DOMAIN_FACE: Readonly<Record<DomainFace, { word: string; tone: FaceTone }>> = {
   adding: { word: "Adding", tone: "busy" },
   removing: { word: "Removing", tone: "busy" },
+  "setting-up": { word: "Zerops is setting it up", tone: "busy" },
+  checking: { word: "Checking its DNS", tone: "busy" },
   dns: { word: "Waiting for your DNS", tone: "warn" },
   elsewhere: { word: "Points elsewhere", tone: "warn" },
   certificate: { word: "Getting a certificate", tone: "busy" },
@@ -174,6 +177,10 @@ const DOMAIN_FACE: Readonly<Record<DomainFace, { word: string; tone: FaceTone }>
 export function domainFaceWords(face: DomainFace): { word: string; tone: FaceTone } {
   return DOMAIN_FACE[face];
 }
+
+/** Whether a domain in place still needs the person's DNS records: every surface that lists them. */
+export const needsRecords = (face: DomainFace) =>
+  face === "setting-up" || face === "checking" || face === "dns" || face === "elsewhere";
 
 const PORT_FACE: Readonly<Record<DirectPort["face"], { word: string; tone: FaceTone }>> = {
   opening: { word: "Opening", tone: "busy" },
@@ -344,19 +351,6 @@ export function dnsProvider(nameServers: ReadonlyArray<string>): DnsProvider {
 /** Whether the records are kept at Cloudflare, whose proxy stands in front unless turned off. */
 export const atCloudflare = (provider: DnsProvider) =>
   provider.kind === "known" && provider.name === "Cloudflare";
-
-/** An address as compared: an IPv6 one written out in full, so two spellings of one are equal. */
-function comparableIp(address: string): string {
-  const text = address.trim().toLowerCase();
-  if (!text.includes(":")) return text;
-  const [head = "", tail] = text.split("::");
-  const left = head === "" ? [] : head.split(":");
-  const right = tail === undefined || tail === "" ? [] : tail.split(":");
-  const gap = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
-  return [...left, ...Array.from({ length: gap }, () => "0"), ...right]
-    .map((group) => group.replace(/^0+(?=.)/u, ""))
-    .join(":");
-}
 
 /** How the page names one record of a table. */
 export const recordKey = (record: Pick<DnsRecord, "type" | "name">) =>

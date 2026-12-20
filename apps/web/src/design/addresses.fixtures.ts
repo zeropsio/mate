@@ -225,6 +225,7 @@ function fixture(
     placeKind: "production",
     placeName: "Production",
     projectId: "p1",
+    removed: [],
     startAdding: false,
     trouble: new Map(),
     unsure: new Set(),
@@ -316,6 +317,25 @@ export default {
     { ...fresh, domains: [domain("own:shop.example", "shop.example", "adding")] },
     { busy: new Map([["add-domain", "add-domain"]]) },
   ),
+  "domain-setting-up": fixture(
+    {
+      ...fresh,
+      ips: addresses.ips,
+      domains: [domain("rt-n", "shop.example", "setting-up")],
+    },
+    { domain: "shop.example" },
+  ),
+  "domain-checking": fixture(
+    {
+      ...fresh,
+      ips: addresses.ips,
+      domains: [domain("rt-n", "shop.example", "checking", { checkedAt })],
+    },
+    { domain: "shop.example", busy: new Map([["check:rt-n", "check-domain-dns"]]) },
+  ),
+  "domain-removed": fixture(fresh, {
+    removed: [{ control: "remove:shop.example", domainName: "shop.example" }],
+  }),
   "domain-removing": fixture(
     { ...addresses, domains: [{ ...liveDomain, face: "removing" }] },
     { busy: new Map([["remove:shop.example", "remove-domain"]]) },

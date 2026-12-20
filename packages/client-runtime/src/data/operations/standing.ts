@@ -12,6 +12,7 @@
  * @module data/operations/standing
  */
 import type { DetailDemand } from "../demand.ts";
+import type { OperationReceipt } from "../model.ts";
 import { familySpec } from "../families/index.ts";
 import { operationProgressOf } from "../projections/operation.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
@@ -61,6 +62,7 @@ export function holdStandingDemands(options: {
     const read = readsOfState(state);
     const open = new Map<string, ReadonlyArray<DetailDemand>>();
     const afresh: Array<DetailDemand> = [];
+    const succeeded: Array<OperationReceipt> = [];
     for (const [requestId, record] of state.operations) {
       const { receipt } = record;
       if (receipt === null || receipt.acceptance.kind !== "accepted") continue;
@@ -71,9 +73,19 @@ export function holdStandingDemands(options: {
             if (listing.member === true)
               options.revalidate({ family, listing: listing.suffix, ownerId: id });
       }
-      const stage = read.derived(progress, requestId).stage;
-      if (stage === "done" || stage === "refused") continue;
+      const end = read.derived(progress, requestId);
+      const stage = end.stage;
       const kind = operationKind(kinds, record.intent);
+      // A success the owner's facts showed is kept in its receipt: facts that change later (the
+      // routing an add put in place removed again) never make the operation open again.
+      if (
+        end.stage === "done" &&
+        end.outcome === "succeeded" &&
+        receipt.outcome.kind === "pending" &&
+        kind.endsReflected !== true
+      )
+        succeeded.push(receipt);
+      if (stage === "done" || stage === "refused") continue;
       const observed = kind.observedIn?.(record.intent, receipt) ?? null;
       const reflection = kind.reflectedIn?.(record.intent, receipt) ?? null;
       if (
@@ -99,6 +111,14 @@ export function holdStandingDemands(options: {
         held.set(requestId, () => releases.forEach((release) => release()));
       }
     for (const demand of afresh) options.revalidate(demand);
+    for (const receipt of succeeded)
+      store.dispatch({
+        kind: "operation-receipt",
+        receipt: {
+          ...receipt,
+          outcome: { kind: "succeeded", evidence: "Its owner's facts showed it done." },
+        },
+      });
   };
 
   const stopListening = store.subscribe(reconcile);

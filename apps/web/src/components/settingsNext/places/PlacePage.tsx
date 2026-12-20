@@ -158,7 +158,7 @@ function PlaceFacts({
       }
       addressesLink={
         opens && projectId !== undefined ? (
-          <PlacePageLink groupId={groupId} place={projectId} sub="addresses" />
+          <PlacePageLink groupId={groupId} intent="add-domain" place={projectId} sub="addresses" />
         ) : undefined
       }
       groupId={groupId}

@@ -406,13 +406,16 @@ const choice = (service: ServiceValue, port: { port: number; protocol?: string }
   protocol: port.protocol ?? "tcp",
 });
 
+/** Whether a routing is one of the person's own domains, as the page draws them. */
+export const drawnRouting = (routing: PublicRoutingValue) => routing.isEditable === true;
+
 function domainsOf(
   routings: ReadonlyArray<{ readonly id: string; readonly value: PublicRoutingValue }>,
   names: ReadonlyMap<string, string>,
   ips: PlaceIps,
 ): ReadonlyArray<AddressDomain> {
   return routings
-    .filter(({ value }) => value.isEditable === true)
+    .filter(({ value }) => drawnRouting(value))
     .flatMap(({ id, value }) => {
       const targets = value.locations.map((location) => ({
         serviceId: location.serviceStackId,

@@ -3,9 +3,11 @@
  * lists by its kind and project (`projectOperationsKey`), the last of each control the one that
  * counts. One whose end is not known yet holds its control busy and is drawn on the place at once
  * (a domain or port being added appears, one being removed or changed says so): the organization's
- * search finds a write seconds after Zerops took it, and the end is read from those facts. One that
- * ended refused or failed says why until the person lets go of it (`operation-dismissed`); one
- * whose answer was lost may have landed, so it is not offered again.
+ * search finds a write seconds after Zerops took it, and the end is read from those facts. One whose
+ * end is out of sight (the routings not observed for now) stays under way: it was sent, and the
+ * facts settle it once they are seen again. One that ended refused or failed says why until the
+ * person lets go of it (`operation-dismissed`); one whose answer was lost may have landed, so it is
+ * not offered again. A domain removed says so until let go of: its DNS records are the person's.
  *
  * @module data/projections/place/placeWrites
  */
@@ -47,6 +49,12 @@ export interface PlaceWrites {
   readonly stops: ReadonlyArray<AddressStop>;
   /** Controls whose last write's answer was lost: it may have landed. */
   readonly unsure: ReadonlyArray<string>;
+  /** Domains whose removal ended done, the place not holding them again; none let go of. */
+  readonly removed: ReadonlyArray<{
+    readonly control: string;
+    readonly requestId: string;
+    readonly domainName: string;
+  }>;
 }
 
 const byName = (left: AddressDomain, right: AddressDomain) =>
@@ -173,21 +181,29 @@ export function placeWritesOf(read: ProjectionReads, key: ProjectKey): PlaceWrit
   const own: AddressWriteIntent[] = [];
   const stops: AddressStop[] = [];
   const unsure: string[] = [];
+  const removedNames: Array<PlaceWrites["removed"][number]> = [];
   for (const [control, { requestId, intent, record }] of lastOfEachControl(read, key)) {
     const end = read.derived(operationEnd, { requestId, orgId: key.orgId });
-    if (end === null) {
+    // Under way, or sent and out of sight for now: drawn as under way until its facts are seen.
+    if (end === null || end.stage === "unobserved") {
       busy[control] = intent.kind;
       own.push(intent);
       continue;
     }
-    // Out of sight: nothing to say of it, and nothing held.
-    if (end.stage === "unobserved") continue;
     if (end.stage === "uncertain") unsure.push(control);
     if (record.dismissed === true) continue;
-    if (end.stage === "done" && end.outcome === "succeeded") continue;
+    if (end.stage === "done" && end.outcome === "succeeded") {
+      if (intent.kind === "remove-domain")
+        removedNames.push({ control, requestId, domainName: intent.domainName });
+      continue;
+    }
     stops.push({ control, requestId, write: intent, end });
   }
-  return { place: withOwnWrites(read.derived(addressesOfPlace, key), own), busy, stops, unsure };
+  const place = withOwnWrites(read.derived(addressesOfPlace, key), own);
+  const removed = removedNames.filter(
+    ({ domainName }) => !place.domains.some((domain) => domain.domainName === domainName),
+  );
+  return { place, busy, stops, unsure, removed };
 }
 
 /** The door's `placeWrites`, defined beside its rule. */

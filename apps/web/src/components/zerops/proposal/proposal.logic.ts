@@ -26,6 +26,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/model";
 
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops";
+import { needsRecords } from "../addresses/addresses.logic";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ProjectAccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import { asOrgRole, projectReach, type ProjectReach } from "@t3tools/shared/zeropsRoles";
@@ -274,6 +275,8 @@ export function proposalTitle(proposal: ZeropsProposal): string {
 const FACE_ORDER: ReadonlyArray<DomainFace> = [
   "removing",
   "adding",
+  "setting-up",
+  "checking",
   "dns",
   "elsewhere",
   "certificate-failed",
@@ -298,9 +301,7 @@ export function domainProposalRecords(
 ): DomainDns | undefined {
   if (place.state !== "ready") return undefined;
   const waiting = place.domains.filter(
-    (each) =>
-      proposal.params.domains.includes(each.domainName) &&
-      (each.face === "dns" || each.face === "elsewhere"),
+    (each) => proposal.params.domains.includes(each.domainName) && needsRecords(each.face),
   );
   if (waiting.length === 0) return undefined;
   // Each waiting domain's records, as one list the provider's form takes.
@@ -335,6 +336,13 @@ export function domainProposalState(
       return { tone: "waiting", words: `${name} is being removed.` };
     case "adding":
       return { tone: "working", words: `Putting ${name} in place…` };
+    case "setting-up":
+      return {
+        tone: "working",
+        words: `Zerops is putting ${name} in place. Add its records at your DNS provider now.`,
+      };
+    case "checking":
+      return { tone: "working", words: `Zerops is looking up ${name}'s DNS…` };
     case "dns":
       return {
         tone: "waiting",

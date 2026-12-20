@@ -57,6 +57,7 @@ const NO_WRITES = Atom.make<PlaceWrites>({
   busy: {},
   stops: [],
   unsure: [],
+  removed: [],
 });
 
 const NOTHING_TO_TRY = () => {};
@@ -107,13 +108,14 @@ export interface PlaceWritesView {
   readonly trouble: ReadonlyMap<string, string>;
   /** Controls whose last write may have landed: not offered again. */
   readonly unsure: ReadonlySet<string>;
+  /** Domains removed, by the control that removed them: their DNS records are the person's. */
+  readonly removed: PlaceWrites["removed"];
   /**
    * Resolves `true` once Zerops took the write, or its answer was lost and is being asked again;
-   * `false` where it was refused (the trouble says why) or its control is busy already. One the
-   * page asks by itself (`quiet`) is let go of at once: nobody pressed, so a refusal is not said.
+   * `false` where it was refused (the trouble says why) or its control is busy already.
    */
-  readonly write: (write: AddressWrite, how?: { readonly quiet: boolean }) => Promise<boolean>;
-  /** Lets go of why a control's last write stopped: the person moved on from it. */
+  readonly write: (write: AddressWrite) => Promise<boolean>;
+  /** Lets go of how a control's last write ended: the person moved on from it. */
   readonly forget: (control: string) => void;
 }
 
@@ -133,18 +135,16 @@ export function usePlaceWrites(key: {
     PROJECT_ROUTINGS_LISTING,
     answer.place.readsProject ? key.projectId : null,
   );
-  const { busy, stops, unsure } = answer;
+  const { busy, stops, unsure, removed } = answer;
   const write = useCallback(
-    async (write: AddressWrite, how?: { readonly quiet: boolean }): Promise<boolean> => {
+    async (write: AddressWrite): Promise<boolean> => {
       if (busy[addressControlOf(write)] !== undefined) return false;
       const requestId = randomUUID();
-      const quiet = how?.quiet === true;
-      const answered = operations.submit({ ...write, orgId: key.orgId } as Intent, requestId);
-      // Recorded as the submit starts: let go of before any refusal can be drawn.
-      if (quiet) operations.dismiss(requestId);
       try {
-        const { progress, evidence } = await answered;
-        if (quiet) operations.dismiss(requestId);
+        const { progress, evidence } = await operations.submit(
+          { ...write, orgId: key.orgId } as Intent,
+          requestId,
+        );
         // A lost answer is asked again: followed to its end like a taken one.
         return (
           progress.stage === "uncertain" || addressStopWords(progress, evidence, write) === null
@@ -157,10 +157,10 @@ export function usePlaceWrites(key: {
   );
   const forget = useCallback(
     (control: string) => {
-      const stop = stops.find((each) => each.control === control);
-      if (stop !== undefined) operations.dismiss(stop.requestId);
+      for (const each of [...stops, ...removed])
+        if (each.control === control) operations.dismiss(each.requestId);
     },
-    [operations, stops],
+    [operations, removed, stops],
   );
   return useMemo(
     () => ({
@@ -168,10 +168,11 @@ export function usePlaceWrites(key: {
       busy: new Map(Object.entries(busy)),
       trouble: troubleOf(stops),
       unsure: new Set(unsure),
+      removed,
       write,
       forget,
     }),
-    [answer.place, busy, forget, stops, unsure, write],
+    [answer.place, busy, forget, removed, stops, unsure, write],
   );
 }
 

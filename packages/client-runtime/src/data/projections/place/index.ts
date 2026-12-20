@@ -64,7 +64,7 @@ export type {
   VersionsFrom,
   ZeropsAddress,
 } from "../../../zerops/placeAddresses.ts";
-export type {
+/** Two spellings of one address compare equal: the one comparison the DNS verdicts use. */ export type {
   ChipLabel,
   ChipState,
   PlaceLineFacts,

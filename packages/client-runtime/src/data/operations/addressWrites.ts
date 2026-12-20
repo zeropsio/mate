@@ -15,13 +15,9 @@
  */
 import type { ZeropsPortRoutingWrite } from "../../zerops/api/routing.ts";
 import { portRoutingsScope, type PublicPortRoutingValue } from "../families/publicPortRouting.ts";
-import {
-  PROJECT_ROUTINGS_LISTING,
-  projectRoutingsScope,
-  routingsScope,
-} from "../families/publicRouting.ts";
+import { PROJECT_ROUTINGS_LISTING } from "../families/publicRouting.ts";
 import type { OperationReceipt, ScopeKey } from "../model.ts";
-import { projectRoutings } from "../projections/place/applicationPlaces.ts";
+import { drawnRouting, projectRoutings } from "../projections/place/applicationPlaces.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
 import { historyHolding, settledByProcess } from "./processEnd.ts";
@@ -56,7 +52,11 @@ declare module "../model.ts" {
       }>;
       readonly sslEnabled: boolean;
     };
-    readonly "check-domain-dns": InProject & { readonly routingId: string };
+    readonly "check-domain-dns": InProject & {
+      readonly routingId: string;
+      /** The routing's latest DNS check when the person pressed; absent, it was never checked. */
+      readonly lastCheckedAt?: string;
+    };
     readonly "enable-subdomain-access": InProject & { readonly serviceId: string };
     readonly "disable-subdomain-access": InProject & { readonly serviceId: string };
     readonly "open-port": InProject & PortRoutingWrite;
@@ -81,7 +81,10 @@ const DOMAIN_KINDS: ReadonlySet<AddressKind> = new Set(["add-domain", "remove-do
 
 type Rows<V> = ReadonlyArray<{ readonly id: string; readonly value: V }>;
 
-/** The project's domain routings as a complete listing holds them; `null` while none does. */
+/**
+ * The project's domain routings as a complete listing holds them, from the one source the page
+ * draws them from (`projectRoutings`); `null` while it is not complete.
+ */
 function routingsIn(read: ProjectionReads, orgId: string, projectId: string) {
   const routings = projectRoutings(read, { orgId, projectId });
   return routings.kind === "read" && routings.complete ? routings.rows : null;
@@ -150,8 +153,10 @@ const SHOWS: {
   "add-domain": (read, intent) => {
     const routings = routingsIn(read, intent.orgId, intent.projectId);
     if (routings === null) return null;
+    // Shown once the page would draw it: an add is never done while its row is not there yet.
     const ours = routings.filter(
       ({ value }) =>
+        drawnRouting(value) &&
         sameSet(
           value.domains.map(({ domainName }) => domainName),
           intent.domains,
@@ -167,16 +172,16 @@ const SHOWS: {
   },
   "remove-domain": (read, intent) => {
     const fact = read.fact("publicRouting", intent.routingId);
-    if (intent.keep.length === 0)
+    if (intent.keep.length === 0) {
+      // Gone once the listing the page draws from no longer holds it: settled from another
+      // listing, the page would draw the routing again after its removal ended.
+      const routings = routingsIn(read, intent.orgId, intent.projectId);
       return removal(
         `address:gone:${intent.routingId}`,
         fact,
-        leftListing(
-          read,
-          [routingsScope(intent.orgId), projectRoutingsScope(intent.orgId, intent.projectId)],
-          intent.routingId,
-        ),
+        routings === null ? null : !routings.some(({ id }) => id === intent.routingId),
       );
+    }
     if (fact.kind !== "known") return null;
     return {
       shown: sameSet(
@@ -328,11 +333,48 @@ const changePort = addressKind("change-port");
 export const closePort = addressKind("close-port");
 export const requestIpv4 = addressKind("request-ipv4");
 
-/** Looking a domain up again: Zerops's answer is its end; the next check's row is its evidence. */
+/** The latest DNS check of a routing's domains, on Zerops's clock. */
+function latestCheck(domains: ReadonlyArray<{ readonly lastDnsCheckAt?: string }>) {
+  let latest: number | undefined;
+  for (const { lastDnsCheckAt } of domains) {
+    const at = lastDnsCheckAt === undefined ? Number.NaN : Date.parse(lastDnsCheckAt);
+    if (!Number.isNaN(at) && (latest === undefined || at > latest)) latest = at;
+  }
+  return latest;
+}
+
+/**
+ * Whether Zerops answered the look the person asked for: the routing's domains were checked after
+ * the check they had when pressed, and none is being checked now. A routing gone has nothing left
+ * to look up.
+ */
+function checkAnswered(read: ProjectionReads, intent: IntentOf<"check-domain-dns">) {
+  const routings = routingsIn(read, intent.orgId, intent.projectId);
+  if (routings === null) return false;
+  const routing = routings.find(({ id }) => id === intent.routingId);
+  // Gone from the listing the page draws: nothing is left to look up.
+  if (routing === undefined) return true;
+  const { domains } = routing.value;
+  if (domains.some(({ dnsCheckStatus }) => dnsCheckStatus === "CHECKING")) return false;
+  const latest = latestCheck(domains);
+  const before = intent.lastCheckedAt === undefined ? Number.NaN : Date.parse(intent.lastCheckedAt);
+  return latest !== undefined && (Number.isNaN(before) || latest > before);
+}
+
+/**
+ * Looking a domain up again: Zerops's answer to the press only starts the look; it is done once
+ * the routing's row carries a check newer than the one shown at the press (pushed by the routings'
+ * update stream).
+ */
 const checkDomainDns: OperationKind<"check-domain-dns"> = {
   kind: "check-domain-dns",
   executor: "zerops",
-  reflected: () => true,
+  reflected: checkAnswered,
+  settledBy: (read, intent) => (checkAnswered(read, intent) ? { kind: "succeeded" } : null),
+  observedIn: (intent, receipt) =>
+    receipt.outcome.kind === "pending"
+      ? { family: "publicRouting", listing: PROJECT_ROUTINGS_LISTING, ownerId: intent.projectId }
+      : null,
 };
 
 export const ADDRESS_WRITE_KINDS = [

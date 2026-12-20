@@ -1,5 +1,5 @@
 import type { ZeropsProject } from "../../../zerops/api/project.ts";
-import type { DomainFace, PlaceIps } from "../../../zerops/placeAddresses.ts";
+import { comparableIp, type DomainFace, type PlaceIps } from "../../../zerops/placeAddresses.ts";
 import type { PublicRoutingDomain, PublicRoutingValue } from "../../families/publicRouting.ts";
 
 /**
@@ -31,18 +31,25 @@ export function placeIps(project: ZeropsProject): PlaceIps {
 
 /** Whether the DNS check found the domain at an address that is none of the project's. */
 function foundElsewhere(domain: PublicRoutingDomain, ips: PlaceIps): boolean {
-  const ours = new Set([ips.v6, ips.ownV4, ips.sharedV4].filter((ip) => ip !== undefined));
+  const ours = new Set(
+    [ips.v6, ips.ownV4, ips.sharedV4].filter((ip) => ip !== undefined).map(comparableIp),
+  );
   const found = domain.resolvedIps ?? [];
-  return found.some((ip) => !ours.has(ip));
+  return found.some((ip) => !ours.has(comparableIp(ip)));
 }
 
-/** A routed domain's face, from its DNS check and certificate alone. */
+/**
+ * A routed domain's face, from its DNS check and certificate alone: each of Zerops's check states
+ * its own (`PENDING` is Zerops putting it in place, `CHECKING` its look under way).
+ */
 export function domainFace(
   routing: PublicRoutingValue,
   domain: PublicRoutingDomain,
   ips: PlaceIps,
 ): DomainFace {
   if (domain.sslError !== undefined) return "certificate-failed";
+  if (domain.dnsCheckStatus === "PENDING") return "setting-up";
+  if (domain.dnsCheckStatus === "CHECKING") return "checking";
   if (domain.dnsCheckStatus !== "OK")
     return domain.dnsCheckStatus === "FAILED" && foundElsewhere(domain, ips) ? "elsewhere" : "dns";
   if (!routing.sslEnabled) return "live";

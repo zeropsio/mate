@@ -21,7 +21,7 @@ import { ZeropsMark } from "../../ZeropsMark";
 import { possessive } from "../MatePanelPlaces.logic";
 import { placeRunsNothing, priceWords, type AddressWrite } from "./addresses.logic";
 import { AddressesDirect, type DirectMode } from "./AddressesDirect";
-import { AddressesDomains, type WebMode } from "./AddressesDomains";
+import { AddressesDomains, EMPTY_DRAFT, type DomainDraft, type WebMode } from "./AddressesDomains";
 import { Confirm, Face, AddressesSection, type AddressesContext } from "./AddressesBits";
 import { AddressesZerops } from "./AddressesZerops";
 
@@ -54,6 +54,9 @@ export interface AddressesPageProps {
   readonly trouble: ReadonlyMap<string, string>;
   readonly forget: (key: string) => void;
   readonly unsure: ReadonlySet<string>;
+  /** Domains removed, until the person lets go of them (`forget` by control). */
+  readonly removed: ReadonlyArray<{ readonly control: string; readonly domainName: string }>;
+  /** The link asked for the add form: it opens, and stays the person's to close. */
   readonly startAdding: boolean;
   readonly zeropsUrl: string;
   readonly onWrite: AddressesContext["onWrite"];
@@ -62,18 +65,26 @@ export interface AddressesPageProps {
 
 type IpMode = { readonly kind: "list" } | { readonly kind: "ipv4" };
 
-/** One change asked or filled in at a time, wherever in the page it is. */
+/** One confirmation asked at a time, wherever in the page it is; the domain form is apart. */
 type Mode = WebMode | DirectMode | IpMode;
+
+/** Trouble said at the control that pressed it (the form, a domain's row), not in the footer. */
+const saidAtControl = (control: string) =>
+  control === "add-domain" || control.startsWith("remove:") || control.startsWith("check:");
 
 const LIST = { kind: "list" } as const;
 
 const isWeb = (mode: Mode): mode is WebMode =>
-  mode.kind === "add-domain" || mode.kind === "remove" || mode.kind === "close-zerops";
+  mode.kind === "remove" || mode.kind === "close-zerops";
 
 const isDirect = (mode: Mode): mode is DirectMode =>
   mode.kind === "open-port" || mode.kind === "change-port" || mode.kind === "close-port";
 
-/** One place's addresses as a page in the column (rule A); keyed by its place and domain. */
+/**
+ * One place's addresses as a page in the column (rule A); keyed by its place. What the person
+ * holds (the domain form and its draft, the domains open, the confirmation asked) lives here,
+ * above every branch the reads choose, so no read, refusal or answer takes it away.
+ */
 export function AddressesPage({
   again,
   busy,
@@ -88,17 +99,39 @@ export function AddressesPage({
   placeKind,
   placeName,
   projectId,
+  removed,
   startAdding,
   trouble,
   unsure,
   zeropsUrl,
 }: AddressesPageProps) {
-  const [mode, setMode] = useState<Mode>(startAdding ? { kind: "add-domain" } : LIST);
+  const [mode, setMode] = useState<Mode>(LIST);
+  const [adding, setAdding] = useState(startAdding);
+  const [draft, setDraft] = useState<DomainDraft>(EMPTY_DRAFT);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(
+    () => new Set(domain === undefined ? [] : [domain]),
+  );
+  // The link seeds them: a later link opens the form or the domain it names, and nothing else does.
+  const [seeded, setSeeded] = useState({ startAdding, domain });
+  if (seeded.startAdding !== startAdding || seeded.domain !== domain) {
+    setSeeded({ startAdding, domain });
+    if (startAdding) setAdding(true);
+    if (domain !== undefined && !opened.has(domain)) setOpened(new Set([...opened, domain]));
+  }
+  const setOpen = (name: string, open: boolean) =>
+    setOpened((rows) => {
+      if (rows.has(name) === open) return rows;
+      const next = new Set(rows);
+      if (open) next.add(name);
+      else next.delete(name);
+      return next;
+    });
   const title = possessive(placeName, "addresses");
   const ctx: AddressesContext = {
     projectId,
     placeName,
     busy,
+    trouble,
     forget,
     onWrite,
     settle: (asked) => setMode((current) => (current === asked ? LIST : current)),
@@ -106,7 +139,7 @@ export function AddressesPage({
     hold: !canWrite || place.state !== "ready",
     nowMs,
   };
-  const lastFailure = [...trouble.entries()].at(-1);
+  const lastFailure = [...trouble.entries()].findLast(([control]) => !saidAtControl(control));
   const portsFailed = place.portsState === "failed";
   const firstRead =
     place.state === "reading" &&
@@ -149,10 +182,17 @@ export function AddressesPage({
       ) : (
         <>
           <AddressesDomains
+            adding={adding}
             ctx={ctx}
             domain={domain}
+            draft={draft}
             inviting={placeKind === "production"}
             mode={isWeb(mode) ? mode : LIST}
+            opened={opened}
+            removed={removed}
+            setAdding={setAdding}
+            setDraft={setDraft}
+            setOpen={setOpen}
             onOwnIpv4={
               canBuyIpv4 && place.ips.ownV4 === undefined
                 ? () => setMode({ kind: "ipv4" })

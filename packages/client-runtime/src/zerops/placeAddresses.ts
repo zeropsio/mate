@@ -134,7 +134,9 @@ export type PlaceDoor = Pick<
  * How far a domain is from answering, in the order a new one goes through:
  * - `adding`: our own add, sent and not in the routings yet;
  * - `removing`: our own removal, sent and still in the routings;
- * - `dns`: the person's DNS not pointing here yet (checking, or pointing nowhere);
+ * - `setting-up`: Zerops has not put it in place on its balancer yet (`PENDING`): no DNS problem;
+ * - `checking`: Zerops is looking its DNS up now (`CHECKING`);
+ * - `dns`: the person's DNS not pointing here yet (pointing nowhere, or not at every address);
  * - `elsewhere`: the DNS check found it at another address;
  * - `certificate`: the DNS is right, its certificate on its way;
  * - `certificate-failed`: the certificate could not be installed;
@@ -143,6 +145,8 @@ export type PlaceDoor = Pick<
 export type DomainFace =
   | "adding"
   | "removing"
+  | "setting-up"
+  | "checking"
   | "dns"
   | "elsewhere"
   | "certificate"
@@ -318,6 +322,19 @@ export interface DomainDns {
   readonly cnames: ReadonlyArray<DnsRecord & { readonly ipv4: boolean }>;
   /** What a wildcard's certificate needs, whichever way it points. */
   readonly certificates: ReadonlyArray<DnsRecord>;
+}
+
+/** An address as compared: an IPv6 one written out in full, so two spellings of one are equal. */
+export function comparableIp(address: string): string {
+  const text = address.trim().toLowerCase();
+  if (!text.includes(":")) return text;
+  const [head = "", tail] = text.split("::");
+  const left = head === "" ? [] : head.split(":");
+  const right = tail === undefined || tail === "" ? [] : tail.split(":");
+  const gap = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+  return [...left, ...Array.from({ length: gap }, () => "0"), ...right]
+    .map((group) => group.replace(/^0+(?=.)/u, ""))
+    .join(":");
 }
 
 /**

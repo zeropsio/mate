@@ -549,3 +549,4 @@ export {
   type GitRepositoryDelivery,
 } from "./gitDelivery.ts";
 export { repoListWords } from "./mergeRefusal.ts";
+export { comparableIp } from "./placeAddresses.ts";

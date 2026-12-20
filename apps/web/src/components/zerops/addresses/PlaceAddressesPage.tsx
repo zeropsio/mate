@@ -88,13 +88,15 @@ export function PlaceAddressesPage({
   readonly domain?: string | undefined;
 }) {
   const key = useMemo(() => ({ orgId, projectId }), [orgId, projectId]);
-  const shownKey = `${orgId}/${projectId}/${intent ?? ""}/${domain ?? ""}`;
+  // The place alone keys the page: the link's intent and domain seed what the person holds (the
+  // form, the rows open) and never remount it over what they typed.
+  const shownKey = `${orgId}/${projectId}`;
   const { operate, administer } = useProjectCapabilities(projectId);
   const again = useAccountDataOptional()?.retry;
   useDetailDemand("projectAddons", undefined, administer ? orgId : null);
   const facts = useProjection(placeFacts, key, NO_FACTS);
   const nowMs = useNowMs();
-  const { place: shown, busy, trouble, unsure, write, forget } = usePlaceWrites(key);
+  const { place: shown, busy, trouble, unsure, removed, write, forget } = usePlaceWrites(key);
   return (
     <AddressesPage
       again={again}
@@ -111,6 +113,7 @@ export function PlaceAddressesPage({
       placeKind={place.kind}
       placeName={place.name}
       projectId={projectId}
+      removed={removed}
       startAdding={intent === "add-domain"}
       trouble={trouble}
       unsure={unsure}
