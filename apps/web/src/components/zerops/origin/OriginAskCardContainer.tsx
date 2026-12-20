@@ -221,6 +221,7 @@ function AskCard({
       mateName={mate?.name ?? "Your Mate"}
       onAnswer={onAnswer}
       visibility={visibility}
+      settings={appId ?? undefined}
       state={originAskState({
         state: ask.state,
         pending,

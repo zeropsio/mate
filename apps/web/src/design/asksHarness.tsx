@@ -867,6 +867,7 @@ function Choose() {
         }}
         mateName={MATE}
         onAnswer={async () => null}
+        settings="app-shop"
         visibility={state === "private" ? "hidden" : "public"}
         state={originAskState({
           state:

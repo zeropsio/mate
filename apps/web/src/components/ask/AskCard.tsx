@@ -37,6 +37,7 @@ import { MOTION } from "@t3tools/shared/brand";
 import {
   Children,
   type ComponentType,
+  Fragment,
   type MouseEvent,
   type ReactNode,
   use,
@@ -99,6 +100,8 @@ interface AskCardProps {
   readonly footer: ReactNode;
   /** Not now, under ··· on the card's head while it waits on the reader. */
   readonly onNotNow?: (() => void) | undefined;
+  /** Quiet words right after the title, on its line: what a folded card became. */
+  readonly titleAfter?: ReactNode;
   /**
    * It waits on the reader, so its glyph wears their mark; absent, while its state waits. `false`
    * for a form the reader opened themselves (adding a tool).
@@ -229,7 +232,8 @@ export function AskCard(props: AskCardProps) {
         ) : undefined
       }
       onGround={details === undefined ? open?.onOpen : undefined}
-      titlePresses={details !== undefined || open !== undefined}
+      // A folded card's title carries what it became: it stands whole, never clamped mid-answer.
+      titlePresses={details !== undefined || open !== undefined || props.titleAfter !== undefined}
       title={
         <>
           <span className="sr-only">
@@ -259,7 +263,20 @@ export function AskCard(props: AskCardProps) {
               </span>
             </Button>
           ) : open === undefined ? (
-            title
+            props.titleAfter === undefined ? (
+              title
+            ) : (
+              // A narrow card breaks the address only between its parts, never mid-word.
+              <span>
+                {title.split(/(?<=[./])/).map((part, at) => (
+                  <Fragment key={at}>
+                    {at > 0 && <wbr />}
+                    {part}
+                  </Fragment>
+                ))}
+                {props.titleAfter}
+              </span>
+            )
           ) : (
             <Button
               aria-label={open.name}

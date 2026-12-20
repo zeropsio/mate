@@ -104,6 +104,11 @@ export function placePageLocation(groupId: string, place: string) {
 }
 
 /** Places, whose Dev card holds each Mate's card with its cost. */
+/** The project's Code tab: its repositories and where each one's code is kept. */
+export function codeTabLocation(groupId: string) {
+  return { to: "/group/$groupId/settings", params: { groupId }, search: { tab: "code" } } as const;
+}
+
 /** A repository in our Git under the Code tab, on Changes while it has open changes. */
 export function repositoryLocation(groupId: string, repo: string, query: RepositoryQuery = {}) {
   return {

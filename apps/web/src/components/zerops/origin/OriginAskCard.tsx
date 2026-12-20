@@ -4,18 +4,26 @@
  * through the organization's GitHub app, or in Mate, GitHub only followed. Both are answers, so
  * there is no Not now. A repository outside GitHub is only kept in Mate. Closing the sheet before
  * HQ mounts it leaves the ask open. Answered, its line says where the code is kept, who picked and
- * when. Props only: the container reads the engine's record and HQ, and tells the engine the pick.
+ * when, folded to its question and that line, with a small line saying the project's Code settings change it (Karel 12-20 16:55). Props only: the container reads the engine's record and HQ, and tells the engine the pick.
  */
+import { useRouter } from "@tanstack/react-router";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { AskState } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Dialog, DialogPopup } from "../../ui/dialog";
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import { appBasePath } from "~/basePath";
+import { codeTabLocation } from "../../settingsNext/settingsNext.logic";
 import { OriginGithubSheet, type OriginGithubProps } from "./OriginGithubSheet";
-import { type OriginAskSaid, originAskQuestion } from "./originAsk.logic";
+import {
+  type OriginAskSaid,
+  originAskQuestion,
+  originAskSubject,
+  originKeptWords,
+} from "./originAsk.logic";
 import { type OriginVisibility, originAskDetails } from "./originVisibility";
 import type { OriginAskActivityPayload } from "@t3tools/client-runtime/data";
 import { Text } from "~/components/ui/text";
@@ -34,6 +42,8 @@ export interface OriginAskCardProps {
   readonly onAnswer: (outcome: OriginAskSaid) => Promise<string | null>;
   /** Whether GitHub shows the repository to anyone: a private one is given access on GitHub. */
   readonly visibility?: OriginVisibility | undefined;
+  /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
+  readonly settings?: string | undefined;
 }
 
 export function OriginAskCard({
@@ -43,6 +53,7 @@ export function OriginAskCard({
   github,
   onAnswer,
   visibility = "unknown",
+  settings,
 }: OriginAskCardProps) {
   const [sheet, setSheet] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -52,6 +63,7 @@ export function OriginAskCard({
   };
   const repository = githubName(ask.url);
   const waiting = state.kind === "waiting";
+  const kept = originKeptWords(state);
   const inMate = { label: "Keep the code in Mate", onPress: () => void answer("declined") };
 
   // The sheet outlives the card's answer: HQ's mount answers on GitHub, and the sheet goes on to
@@ -62,30 +74,32 @@ export function OriginAskCard({
         <AskCard
           askId={ask.url}
           footer={
-            <AskFooter
-              also={
-                repository === null ? undefined : (
-                  <Button
-                    className="@max-md:flex-1"
-                    onClick={inMate.onPress}
-                    size="md"
-                    variant="secondary"
-                  >
-                    {inMate.label}
-                  </Button>
-                )
-              }
-              main={
-                repository === null
-                  ? inMate
-                  : {
-                      label: "Keep the code on GitHub",
-                      onPress: () => setSheet(true),
-                      disabled: github === undefined,
-                    }
-              }
-              state={state}
-            />
+            kept !== null ? null : (
+              <AskFooter
+                also={
+                  repository === null ? undefined : (
+                    <Button
+                      className="@max-md:flex-1"
+                      onClick={inMate.onPress}
+                      size="md"
+                      variant="secondary"
+                    >
+                      {inMate.label}
+                    </Button>
+                  )
+                }
+                main={
+                  repository === null
+                    ? inMate
+                    : {
+                        label: "Keep the code on GitHub",
+                        onPress: () => setSheet(true),
+                        disabled: github === undefined,
+                      }
+                }
+                state={state}
+              />
+            )
           }
           // What each choice means, one press away while it waits.
           details={
@@ -97,9 +111,29 @@ export function OriginAskCard({
           }
           kind="origin"
           state={state.kind}
-          title={originAskQuestion(ask.url)}
+          // Answered, the card folds to one row: the repository, where its code is kept, who and when.
+          title={kept === null ? originAskQuestion(ask.url) : originAskSubject(ask.url)}
+          titleAfter={
+            kept === null ? undefined : (
+              <span className="font-normal text-muted-foreground" data-origin-kept="">
+                {" · "}
+                {kept}
+                {settings === undefined ? null : (
+                  <>
+                    {" · "}
+                    <ChangeInSettings appId={settings} />
+                  </>
+                )}
+              </span>
+            )
+          }
           where={{ scope: "mate", detail: null }}
-          why={ask.reason === null ? null : { who: mateName, words: ask.reason }}
+          // The why served the ask: answered, it is gone.
+          why={
+            ask.reason === null || state.kind === "done"
+              ? null
+              : { who: mateName, words: ask.reason }
+          }
         >
           {waiting && visibility === "hidden" ? (
             <Text data-origin-private="" render={<p />} variant="description">
@@ -122,6 +156,41 @@ export function OriginAskCard({
         </Dialog>
       )}
     </>
+  );
+}
+
+/** Where an answered card's choice is changed later: the project's Code settings, one small line. */
+function ChangeInSettings({ appId }: { readonly appId: string }) {
+  // Without a router (a design page) it is a plain address; with one, a plain click is the app's own navigation.
+  const router = useRouter({ warn: false });
+  const at = codeTabLocation(appId);
+  const href = `${appBasePath()}/group/${encodeURIComponent(appId)}/settings?tab=code`;
+  return (
+    <span data-origin-settings="">
+      <InlineButton
+        className="inline whitespace-normal"
+        render={
+          <a
+            href={href}
+            onClick={(event) => {
+              if (
+                router === undefined ||
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              void router.navigate(at);
+            }}
+          />
+        }
+      >
+        Change in Code settings
+      </InlineButton>
+    </span>
   );
 }
 

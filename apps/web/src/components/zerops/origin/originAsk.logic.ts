@@ -291,6 +291,16 @@ export function originAddress(url: string): string {
   return url.replace(/^https:\/\//iu, "").replace(/\.git\/?$/u, "");
 }
 
+/** What an answered card folds to: where the code is kept, who, when; `null` for any other state. */
+export function originKeptWords(state: AskState): string | null {
+  return state.kind === "done" && state.words.startsWith("Kept ") ? state.words : null;
+}
+
+/** The card's subject once answered: the repository, and the branch asked about. */
+export function originAskSubject(url: string, ref?: string): string {
+  return ref === undefined ? originAddress(url) : `${originAddress(url)}, branch ${ref}`;
+}
+
 /** The card's question. */
 export function originAskQuestion(url: string): string {
   return `Where do you keep the code of ${originAddress(url)}?`;
