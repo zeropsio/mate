@@ -25,7 +25,6 @@
  * and while the crew leads, its words and presses where the change's would stand. Ended with its
  * crew and no Draft, it is the ended row.
  */
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { AnimatedHeight } from "~/components/AnimatedHeight";
 import {
   CHANGE_CARD_WORDS,
@@ -69,7 +68,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
@@ -503,19 +501,10 @@ const mayWait = (model: ChangeCardModel): boolean =>
   !model.mateAtIt && model.seat?.pending !== true;
 
 /**
- * The reader's mark in words (`WaitsOnYou`), where the work waits on them: the one label the
- * folded row and the path's end both wear. Work that broke says so in its own ink, never as a
- * request, so it wears none.
- */
-function NeedsYou({ tone }: { readonly tone: StopGlyphTone }) {
-  return tone === "failed" ? null : <Badge tone="warning">{NEEDS_YOU_WORD}</Badge>;
-}
-
-/**
  * The card folded to one row: its stop's glyph (breathing while someone works on it, the reader's
  * mark where the step is theirs), its number, its title, its words short, and where the step is
- * the reader's the mark's label (`NeedsYou`) and its one press, saying in a tooltip what it does.
- * Picked, it has no press: the open panel holds them.
+ * the reader's its one press, saying in a tooltip what it does: the mark and the press say whose
+ * move it is, never a label. Picked, it has no press: the open panel holds them.
  */
 function MinimisedCard({
   model,
@@ -605,7 +594,6 @@ function MinimisedCard({
             <CardWords mate={mate} words={model.word} />
           </Text>
         )}
-        {yours ? <NeedsYou tone={tone} /> : null}
         {crewPress === undefined ? null : (
           <Tooltip disabled={crewPress.does === null}>
             <TooltipTrigger
@@ -1627,7 +1615,7 @@ type PathSize = "card" | "sheet";
  * In progress · In review · Merged · Live, where it stands; with `toward`, the arrow draws from it
  * to the stop a hovered press takes it to, and the stops it moves through stand in one tinted band.
  * The move only paints: no stop, connector or line moves. While the work waits on the reader the
- * stop it stands at wears their mark, and the line ends in the mark's words (Needs you).
+ * stop it stands at wears their mark, the one sign of it: no label says it again.
  */
 function Path({
   at: stands,
@@ -1695,11 +1683,6 @@ function Path({
           />
         </Fragment>
       ))}
-      {waits ? (
-        <span className="ms-auto flex ps-3 empty:hidden">
-          <NeedsYou tone={glyphTone(tone)} />
-        </span>
-      ) : null}
     </div>
   );
 }
