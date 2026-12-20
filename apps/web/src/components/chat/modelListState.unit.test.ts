@@ -1,7 +1,7 @@
 import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { agentModels, modelListState } from "./modelListState";
+import { agentModels, agentPanel, modelListState } from "./modelListState";
 
 const reachable: ServerProvider = {
   instanceId: ProviderInstanceId.make("opencode"),
@@ -35,7 +35,7 @@ it("CS-UNREACHED: The picker offers Try again in place of an agent's models only
   expect(modelListState({ ...unreachable, installed: false })).toBeNull();
 });
 
-// witness: apps/web/src/components/chat/modelListState.ts | if (status.inventory === "pending") return "loading"; → if (status.inventory !== "pending") return "loading";
+// witness: apps/web/src/components/chat/modelListState.ts |   if (status.inventory === "pending") →   if (status.inventory !== "pending")
 it("CS-MODELSCOMING: A signed-in agent whose first model read has not answered says its models are loading instead of an empty list, and one that already has models to show shows them", () => {
   const pending: ServerProvider = { ...reachable, models: [], inventory: "pending" };
   expect(modelListState(pending)).toBe("loading");
@@ -104,4 +104,31 @@ it("CS-CHECKING-ROW: An agent's settings row reads its models as loading while i
   expect(agentModels(beforeFirstCheck)).toBe("loading");
   const { inventory: _answered, ...checkedMissing } = beforeFirstCheck;
   expect(agentModels(checkedMissing)).toBeNull();
+});
+
+// witness: apps/web/src/components/chat/modelListState.ts |   if (availability !== undefined && availability.kind !== "ready" && agentId !== undefined) →   if (availability !== undefined && availability.kind === "unknown" && agentId !== undefined)
+it("CS-SIGNIN-FIRST: In the composer's model picker and a crewmate's alike, an agent the Mate's sign-in facts say needs signing in shows its sign-in, even while its first model read has not answered; one signed in shows its models' state; breaks: the crewmate's picker says Loading Codex's models while the composer's says Codex needs sign-in", () => {
+  const codex: ServerProvider = {
+    ...reachable,
+    instanceId: ProviderInstanceId.make("codex"),
+    driver: ProviderDriverKind.make("codex"),
+    models: [],
+    inventory: "pending",
+  };
+  const entry = { driverKind: "codex", snapshot: codex };
+  expect([
+    agentPanel(entry, { kind: "needs-sign-in", signInKind: "not-authorized" })?.kind,
+    agentPanel(entry, { kind: "ready" })?.kind,
+    agentPanel({ ...entry, snapshot: reachable }, { kind: "ready" }),
+  ]).toEqual(["sign-in", "models", null]);
+});
+
+// witness: apps/web/src/components/chat/modelListState.ts |     return nowMs !== undefined && nowMs - Date.parse(status.checkedAt) > MODEL_LIST_WAIT_MS →     return nowMs !== undefined && nowMs - Date.parse(status.checkedAt) > 60 * MODEL_LIST_WAIT_MS
+it("CS-LOADING-BOUND: A first model read still unanswered half a minute after the Mate began it offers Try again in place of loading; breaks: the picker says Loading Codex's models for as long as the read never answers", () => {
+  const pending: ServerProvider = { ...reachable, models: [], inventory: "pending" };
+  const began = Date.parse(pending.checkedAt);
+  expect([
+    modelListState(pending, began + 10_000),
+    modelListState(pending, began + 5 * 60_000),
+  ]).toEqual(["loading", "unreachable"]);
 });

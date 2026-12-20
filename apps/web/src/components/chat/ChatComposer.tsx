@@ -55,16 +55,13 @@ import {
 } from "@t3tools/shared/model";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
-import { useAgentLoginCancel } from "../../zerops/useAgentLoginCancel";
 import { useZeropsAgentSignInDialog } from "../zerops/useZeropsAgentSignInDialog";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
-import { ZeropsAgentPickerPanel } from "../zerops/ZeropsAgentPickerPanel";
 import { automatedMateEntries, automatedRunsOnLine } from "../../zerops/automatedMate.logic";
 import { CrewRunsOnControl } from "../zerops/crew/CrewRunsOnControl";
 import { mateMentionText, type MentionableMate } from "../../zerops/mateMentions";
 import {
   memo,
-  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -248,7 +245,7 @@ import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { CircleAlertIcon } from "lucide-react";
 import { providerAvailability, providerNameOf } from "./providerAvailability.logic";
 import { useAgentLimitClock } from "./agentUsageLimit";
-import { useModelListPanel } from "./ModelListPanel";
+import { useAgentPickerPanel } from "./ModelListPanel";
 import { UnavailableAgentControl } from "./AgentAvailability";
 import {
   applyProviderInstanceSettings,
@@ -763,7 +760,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ],
   );
   const zeropsSignInDialog = useZeropsAgentSignInDialog(environmentId);
-  const cancelZeropsAgentLogin = useAgentLoginCancel(environmentId);
   const openZeropsAgentSignIn = zeropsSignInDialog.openFor;
   // The instance a started conversation runs on now: another agent's continues it.
   const runsOn =
@@ -779,40 +775,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const threadAgentId = agentIdForDriverKind(threadDriver);
     return threadAgentId === undefined ? undefined : ZEROPS_AGENT_NAMES[threadAgentId];
   }, [threadDriver]);
-  const modelListPanel = useModelListPanel(environmentId);
+  const runsOnAgentName = useCallback(
+    (entry: ProviderInstanceEntry) =>
+      threadZeropsAgentName !== undefined && entry.driverKind !== threadDriver
+        ? threadZeropsAgentName
+        : undefined,
+    [threadDriver, threadZeropsAgentName],
+  );
   // An agent's own panel in the picker: its sign-in while it cannot run, else its model list's
   // state while its models cannot be shown.
-  const renderInstancePanel = useCallback(
-    (entry: ProviderInstanceEntry, requestClosePicker: () => void): ReactNode | null => {
-      const availability = zeropsAgentAvailabilityByInstanceId?.get(entry.instanceId);
-      const agentId = agentIdForDriverKind(entry.driverKind);
-      if (availability !== undefined && availability.kind !== "ready" && agentId !== undefined) {
-        const runsOnAgentName =
-          threadZeropsAgentName !== undefined && entry.driverKind !== threadDriver
-            ? threadZeropsAgentName
-            : undefined;
-        return (
-          <ZeropsAgentPickerPanel
-            agentId={agentId}
-            availability={availability}
-            runsOnAgentName={runsOnAgentName}
-            onCancel={cancelZeropsAgentLogin}
-            onOpenDialog={openZeropsAgentSignIn}
-            requestClosePicker={requestClosePicker}
-          />
-        );
-      }
-      return modelListPanel(entry);
-    },
-    [
-      cancelZeropsAgentLogin,
-      modelListPanel,
-      threadDriver,
-      threadZeropsAgentName,
-      openZeropsAgentSignIn,
-      zeropsAgentAvailabilityByInstanceId,
-    ],
-  );
+  const renderInstancePanel = useAgentPickerPanel({
+    environmentId,
+    availability: zeropsAgentAvailabilityByInstanceId,
+    onSignIn: openZeropsAgentSignIn,
+    runsOn: runsOnAgentName,
+  });
   const selectedInstanceId =
     selectedProviderEntry?.instanceId ?? NO_PROVIDER_MODEL_SELECTION.instanceId;
   const providerState = providerChrome({

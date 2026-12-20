@@ -51,7 +51,7 @@ import {
   crewmateSaveCommand,
   crewPersonaKept,
 } from "./CrewEditors.logic";
-import { useModelListPanel } from "../../chat/ModelListPanel";
+import { useMateAgentPicker } from "../../chat/ModelListPanel";
 import { CrewmatePage } from "./CrewmatePage";
 import { CREW_ORIGIN } from "./CrewRows.logic";
 
@@ -146,7 +146,8 @@ export function CrewmateJob({
   const [refused, setRefused] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const catalog = providers ?? [];
-  const modelListPanel = useModelListPanel(environmentId);
+  // Its picker reads each agent's sign-in as the composer's does: an agent that needs one says so.
+  const agentPicker = useMateAgentPicker(environmentId, providers);
   const places = [...devHosts.map((host) => host.host), ...(pools ?? [])];
   const tint =
     draft.tint ??
@@ -222,73 +223,77 @@ export function CrewmateJob({
 
   const job = draft.howItWorks === "" ? draft.job : `${draft.job}\n${draft.howItWorks}`;
   return (
-    <CrewmatePage
-      need={need}
-      agentRefused={agentRefused}
-      showFailed={standing === undefined ? null : crewShowFailedWords(standing)}
-      // Add holds until the project's dev pools are read: a builder is never seated from unread ones.
-      busy={adding || commands.pending || pools === undefined}
-      catalog={catalog}
-      modelListPanel={modelListPanel}
-      crewName={crewName}
-      job={job}
-      model={page}
-      name={draft.displayName}
-      onAdd={() => {
-        if (pools === undefined) return;
-        setAdding(true);
-        void apply(draft, seat).finally(() => setAdding(false));
-      }}
-      onBack={onBack}
-      onClear={() => {
-        if (known !== undefined) {
-          void commands.send(
-            { _tag: "startFresh", handle: known.handle },
-            CREW_ORIGIN.crewmate(known.handle),
-          );
+    <>
+      <CrewmatePage
+        need={need}
+        agentRefused={agentRefused}
+        showFailed={standing === undefined ? null : crewShowFailedWords(standing)}
+        // Add holds until the project's dev pools are read: a builder is never seated from unread ones.
+        busy={adding || commands.pending || pools === undefined}
+        catalog={catalog}
+        agentPanel={agentPicker.panel}
+        crewName={crewName}
+        job={job}
+        model={page}
+        name={draft.displayName}
+        onAdd={() => {
+          if (pools === undefined) return;
+          setAdding(true);
+          void apply(draft, seat).finally(() => setAdding(false));
+        }}
+        onBack={onBack}
+        onClear={() => {
+          if (known !== undefined) {
+            void commands.send(
+              { _tag: "startFresh", handle: known.handle },
+              CREW_ORIGIN.crewmate(known.handle),
+            );
+          }
+        }}
+        onJob={(text) => {
+          const [first = "", ...rest] = text.split("\n");
+          setDraft((current) => ({ ...current, job: first, howItWorks: rest.join("\n") }));
+        }}
+        onJobDone={() => change({})}
+        onName={(displayName) => change({ displayName })}
+        onOpenConversation={() => {
+          if (standing?.currentThreadId == null) return;
+          void navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(scopeThreadRef(environmentId, standing.currentThreadId)),
+          });
+        }}
+        onPersona={(persona) => change({ persona })}
+        onPlace={(place) =>
+          // Anywhere keeps its copy where it stands; a place pins it there.
+          change(
+            place === null
+              ? { pinned: false }
+              : devHosts.some((host) => host.host === place)
+                ? { host: place, pool: "", pinned: true }
+                : { host: "", pool: place, pinned: true },
+          )
         }
-      }}
-      onJob={(text) => {
-        const [first = "", ...rest] = text.split("\n");
-        setDraft((current) => ({ ...current, job: first, howItWorks: rest.join("\n") }));
-      }}
-      onJobDone={() => change({})}
-      onName={(displayName) => change({ displayName })}
-      onOpenConversation={() => {
-        if (standing?.currentThreadId == null) return;
-        void navigate({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(scopeThreadRef(environmentId, standing.currentThreadId)),
-        });
-      }}
-      onPersona={(persona) => change({ persona })}
-      onPlace={(place) =>
-        // Anywhere keeps its copy where it stands; a place pins it there.
-        change(
-          place === null
-            ? { pinned: false }
-            : devHosts.some((host) => host.host === place)
-              ? { host: place, pool: "", pinned: true }
-              : { host: "", pool: place, pinned: true },
-        )
-      }
-      onRemove={() => {
-        if (known !== undefined) onRemove(known.handle);
-      }}
-      onRunsOn={(runsOn) => change(runsOn)}
-      onSeat={(kind) => change({}, kind)}
-      onTint={(next) => change({ tint: next })}
-      org={org}
-      persona={draft.persona}
-      place={draft.pinned ? draft.pool || draft.host : null}
-      places={places}
-      refused={
-        refused ??
-        (known === undefined ? null : commands.errorAt(CREW_ORIGIN.crewmate(known.handle)))
-      }
-      runsOn={{ login: draft.login, model: draft.model, effort: draft.effort }}
-      seat={seat}
-      tint={tint}
-    />
+        onRemove={() => {
+          if (known !== undefined) onRemove(known.handle);
+        }}
+        onRunsOn={(runsOn) => change(runsOn)}
+        onSeat={(kind) => change({}, kind)}
+        onTint={(next) => change({ tint: next })}
+        org={org}
+        persona={draft.persona}
+        place={draft.pinned ? draft.pool || draft.host : null}
+        places={places}
+        refused={
+          refused ??
+          (known === undefined ? null : commands.errorAt(CREW_ORIGIN.crewmate(known.handle)))
+        }
+        runsOn={{ login: draft.login, model: draft.model, effort: draft.effort }}
+        seat={seat}
+        tint={tint}
+      />
+      {/* Outside the picker, which closes as its sign-in opens. */}
+      {agentPicker.dialog}
+    </>
   );
 }

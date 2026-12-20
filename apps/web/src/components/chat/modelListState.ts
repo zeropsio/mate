@@ -1,9 +1,16 @@
 /**
- * Whether an agent's models can be used or shown, and the press that has the Mate read them again:
- * one answer for the composer's and a crewmate's model pickers, the composer's availability note
- * and the agent's settings row.
+ * Whether an agent's models can be used or shown, what its place in a model picker shows instead,
+ * and the press that has the Mate read them again: one answer for the composer's and a crewmate's
+ * model pickers, the composer's availability note and the agent's settings row.
  */
-import type { EnvironmentId, ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
+import type { ZeropsAgentAvailability } from "@t3tools/client-runtime/zerops/agentAvailability";
+import {
+  agentIdForDriverKind,
+  type EnvironmentId,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type ZeropsAgentId,
+} from "@t3tools/contracts";
 import { useCallback } from "react";
 
 import { serverEnvironment } from "../../state/server";
@@ -20,14 +27,52 @@ import { useAtomCommand } from "../../state/use-atom-command";
  */
 export type ModelListState = "updating" | "unreachable" | "loading" | "none";
 
-export function modelListState(status: ServerProvider): ModelListState | null {
+/**
+ * How long a first read of an agent's models may take, from when the Mate began it (its
+ * snapshot's `checkedAt`), before the picker stops saying it loads and offers Try again.
+ */
+const MODEL_LIST_WAIT_MS = 30_000;
+
+/**
+ * `nowMs`: the reader's clock, where the surface follows one; a first read still unanswered
+ * {@link MODEL_LIST_WAIT_MS} after it began reads as `unreachable` then, so loading has a bound.
+ */
+export function modelListState(status: ServerProvider, nowMs?: number): ModelListState | null {
   if (!status.enabled || agentInstall(status) === "missing") return null;
   const update = status.updateState?.status;
   if (update === "queued" || update === "running") return "updating";
   if (status.inventory === "unreachable") return "unreachable";
   if (status.models.length > 0) return null;
-  if (status.inventory === "pending") return "loading";
+  if (status.inventory === "pending")
+    return nowMs !== undefined && nowMs - Date.parse(status.checkedAt) > MODEL_LIST_WAIT_MS
+      ? "unreachable"
+      : "loading";
   return status.status === "ready" ? "none" : null;
+}
+
+/**
+ * What an agent's place in a model picker shows in place of its models, the composer's and a
+ * crewmate's alike: its sign-in while the Mate's sign-in facts say it cannot run (`availability`,
+ * `resolveZeropsProviderAvailability`), whatever its model list says; else its model list's state
+ * (`modelListState`); `null` where its models are what there is to show.
+ */
+export type AgentPanel =
+  | {
+      readonly kind: "sign-in";
+      readonly agentId: ZeropsAgentId;
+      readonly availability: Exclude<ZeropsAgentAvailability, { readonly kind: "ready" }>;
+    }
+  | { readonly kind: "models" }
+  | null;
+
+export function agentPanel(
+  entry: { readonly driverKind: string; readonly snapshot: ServerProvider },
+  availability: ZeropsAgentAvailability | undefined,
+): AgentPanel {
+  const agentId = agentIdForDriverKind(entry.driverKind);
+  if (availability !== undefined && availability.kind !== "ready" && agentId !== undefined)
+    return { kind: "sign-in", agentId, availability };
+  return modelListState(entry.snapshot) === null ? null : { kind: "models" };
 }
 
 /**

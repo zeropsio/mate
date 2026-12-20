@@ -9,7 +9,7 @@ import { useMemo } from "react";
 
 import { deriveProviderInstanceEntries } from "../../../providerInstances";
 import { ComposerEffortChoices } from "../../chat/ComposerModelControl";
-import type { useModelListPanel } from "../../chat/ModelListPanel";
+import type { useAgentPickerPanel } from "../../chat/ModelListPanel";
 import { ProviderModelPicker } from "../../chat/ProviderModelPicker";
 import type { ModelEsque } from "../../chat/providerIconUtils";
 import { crewEffortOptions, crewLoginOptions, crewRunsOnChoice } from "./CrewEditors.logic";
@@ -27,7 +27,7 @@ export function CrewmateRunsOn({
   lead,
   value,
   onChange,
-  modelListPanel,
+  agentPanel,
 }: {
   /** The Mate's coding agents. */
   readonly catalog: ReadonlyArray<ServerProvider>;
@@ -36,7 +36,7 @@ export function CrewmateRunsOn({
   readonly value: CrewmateRunsOnValue;
   readonly onChange: (next: CrewmateRunsOnValue) => void;
   /** An agent's panel where its models cannot be shown, as the composer's picker draws it. */
-  readonly modelListPanel?: ReturnType<typeof useModelListPanel>;
+  readonly agentPanel?: ReturnType<typeof useAgentPickerPanel>;
 }) {
   const entries = useMemo(() => {
     const offered = new Set(crewLoginOptions(catalog, lead).map((login) => login.id));
@@ -73,7 +73,7 @@ export function CrewmateRunsOn({
       instanceEntries={entries}
       model={shown.model}
       modelOptionsByInstance={models}
-      {...(modelListPanel ? { renderInstancePanel: modelListPanel } : {})}
+      {...(agentPanel ? { renderInstancePanel: agentPanel } : {})}
       onInstanceModelChange={(login, model) => {
         if (login === value.login && model === shown.model) return;
         onChange({ login, model, effort: null });
