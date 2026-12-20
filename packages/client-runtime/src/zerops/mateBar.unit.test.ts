@@ -857,8 +857,8 @@ it("ZV-BACKLOG: A Mate's work lists the Board's whole Backlog, the tasks taken i
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null || work.mate !== mateProjectId) return []; →     if (stop === undefined || change === null) return [];
-it("ZV-LANDED: A Mate's work lists the project's changes HQ's Work stands Merged and Live, every Mate's, each under its lane and opening its change, and never a change still open or a task with no change; breaks: the Task Board's Merged leaves out a colleague's Mate's change, or a change In review stands as Merged too", () => {
+// witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null) return []; →     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
+it("ZV-LANDEDLANES: A Mate's work lists the project's changes HQ's Work stands Merged and Live, every Mate's, each under its lane and opening its change, and never a change still open or a task with no change; breaks: the Task Board's Merged leaves out a colleague's Mate's change, or a change In review stands as Merged too", () => {
   const bar = mateBar(
     input({
       landedWork: [

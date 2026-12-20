@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Spinner } from "~/components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -269,7 +270,7 @@ function PlaceRow({
       <circle
         className={cn(
           place.tone === undefined ? "fill-muted" : TONE_FILL[place.tone],
-          place.moving ? "animate-pulse motion-reduce:animate-none" : undefined,
+          place.moving ? "animate-status-pulse motion-reduce:animate-none" : undefined,
         )}
         cx={plan.place}
         cy={y}
@@ -381,15 +382,22 @@ function WayStepPlace({
             onPress === undefined ? (
               <span aria-label={`${name}. ${said}`} className="absolute inset-0" role="img" />
             ) : (
-              <button
+              <Button
                 aria-label={`${name}. ${said}`}
-                className="absolute inset-0 cursor-pointer rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:hover:bg-foreground/4"
+                className="group/place absolute inset-0"
                 onClick={onPress}
-                type="button"
+                variant="bare"
               />
             )
           }
         >
+          {onPress === undefined ? null : (
+            // The press's ground, lit under the pointer as every pressable item lights.
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 rounded-control transition-colors duration-150 pointer-fine:group-hover/place:bg-item-hover"
+            />
+          )}
           {children}
         </TooltipTrigger>
         <TooltipPopup side={side}>{said}</TooltipPopup>

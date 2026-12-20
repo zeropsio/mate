@@ -793,14 +793,8 @@ export function mateBar(input: MateBarInput): MateBar {
         },
       ];
     if (work.task === null) return [];
-    return [
-      {
-        ...row,
-        key: `task:${work.task}`,
-        knownBy: "task",
-        open: { kind: "task", taskId: work.task },
-      },
-    ];
+    const task = { ...row, key: `task:${work.task}`, knownBy: "task" } as const;
+    return [{ ...task, open: { kind: "task", taskId: work.task } }];
   });
   // The project's landed changes, at the stop HQ's Work stands them: Merged, then Live.
   const landed = (input.landedWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {

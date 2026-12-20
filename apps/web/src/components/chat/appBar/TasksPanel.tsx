@@ -30,7 +30,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
-import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Empty, EmptyHeader } from "~/components/ui/empty";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
@@ -327,7 +327,6 @@ export function TasksList({
   const { active, rest, backlog: backlogCount, drafts, review, merged, unread } = view;
   // The other Mates' work under way stands folded, its one count alone, until opened.
   const [othersOpen, setOthersOpen] = useState(false);
-  const othersId = useId();
   const groups = useMemo(() => [...active, ...rest], [active, rest]);
   const others = rest.filter((group) => group.others === true);
   const backlog = rest.filter((group) => group.others !== true && group.id === "queued");
@@ -430,13 +429,7 @@ export function TasksList({
         {others.length === 0 ? null : (
           <Collapsible onOpenChange={setOthersOpen} open={othersOpen}>
             <section aria-label={MATE_BAR_WORDS.otherMates} className="grid min-w-0 gap-6">
-              <Button
-                aria-controls={othersId}
-                aria-expanded={othersOpen}
-                className="flex h-7 w-full min-w-0 items-center gap-2.5 rounded-control ps-2 pe-1.5 text-start pointer-fine:hover:bg-item-hover"
-                onClick={() => setOthersOpen((was) => !was)}
-                variant="bare"
-              >
+              <CollapsibleTrigger className="flex h-7 w-full min-w-0 items-center gap-2.5 rounded-control ps-2 pe-1.5 text-start outline-none transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-fine:hover:bg-item-hover">
                 <span aria-hidden="true" className={GLYPH_COLUMN}>
                   <ChevronRightIcon
                     className={cn(
@@ -469,9 +462,9 @@ export function TasksList({
                       );
                     })}
                 </span>
-              </Button>
-              <CollapsiblePanel className="grid min-w-0 gap-6" id={othersId}>
-                {others.map(lane)}
+              </CollapsibleTrigger>
+              <CollapsiblePanel>
+                <div className="grid min-w-0 gap-6">{others.map(lane)}</div>
               </CollapsiblePanel>
             </section>
           </Collapsible>
