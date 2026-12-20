@@ -6,42 +6,45 @@ import { carriedCard, taskCard } from "./engine/cards.ts";
 import type { TaskRecord } from "./engine/state.ts";
 import { landingMessage } from "./crewTrailers.ts";
 
+/** A queued piece with this card, as the engine keeps it. */
+const taskOf = (card: TaskRecord["card"]): TaskRecord => ({
+  id: "task-12",
+  number: 12,
+  title: "Camera rig",
+  owner: "backend",
+  state: "queued",
+  source: "you",
+  createdBy: "user-1",
+  createdAt: 0,
+  updatedAt: 0,
+  dependsOn: [],
+  fresh: false,
+  card,
+  counters: { attempt: 1, reworks: 0, remerges: 0, requeues: 0, rotations: 0 },
+  started: false,
+  wait: null,
+  report: null,
+  askedAt: null,
+  review: null,
+  check: null,
+  landedCommit: null,
+  landedHost: null,
+  landedAt: null,
+  cantStart: null,
+  midway: null,
+  starting: null,
+  landAs: null,
+  nudgedAttempt: null,
+  landRetriedAttempt: null,
+  checkpointing: false,
+  runId: null,
+});
+
 // witness: apps/server/src/zerops/crew/engine/cards.ts | [CREW_CARD_OPENER, head, ...body].join("\n"); → [head, CREW_CARD_OPENER, ...body].join("\n");
 it("CM59: A task's card and a task carried into a new conversation reach the crewmate under the crew card opener, with the person's brief, Done when and text whole", () => {
   const brief = "Follow the player.";
   const doneWhen = "the camera follows the player; `npm test` passes";
-  const task: TaskRecord = {
-    id: "task-12",
-    number: 12,
-    title: "Camera rig",
-    owner: "backend",
-    state: "queued",
-    source: "you",
-    createdBy: "user-1",
-    createdAt: 0,
-    updatedAt: 0,
-    dependsOn: [],
-    fresh: false,
-    card: { brief, doneWhen, note: null },
-    counters: { attempt: 1, reworks: 0, remerges: 0, requeues: 0, rotations: 0 },
-    started: false,
-    wait: null,
-    report: null,
-    askedAt: null,
-    review: null,
-    check: null,
-    landedCommit: null,
-    landedHost: null,
-    landedAt: null,
-    cantStart: null,
-    midway: null,
-    starting: null,
-    landAs: null,
-    nudgedAttempt: null,
-    landRetriedAttempt: null,
-    checkpointing: false,
-    runId: null,
-  };
+  const task = taskOf({ brief, doneWhen, note: null });
   const card = taskCard(task, null).text;
   expect(card.split("\n")[0]).toBe(CREW_CARD_OPENER);
   expect(card).toContain(brief);
@@ -221,4 +224,26 @@ it("CM-BUILDERNOTE: A builder's own piece that landed with no run on has its Mat
     open.slice(0, open.indexOf("Once")).includes("handover=true"),
     open.slice(open.indexOf("Once")).includes("handover=true"),
   ]).toEqual([true, false, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/cards.ts | while it works, at ${work.app}; ` + → while it works; ` +
+it("CM-REVIEWAPP: A reviewer's card names the address its writer's running app answers at, where the reviewer's browser opens; with that address unknown it says no browser reaches the app, to read its pages with crew_open_app and to name in the verdict what it could not look at; breaks: a reviewer has nowhere to point its browser, or looks for one that cannot reach the app", () => {
+  const review = taskOf({ brief: "Check the pricing copy.", doneWhen: "", note: null });
+  const reviewed = (app: string | null) =>
+    taskCard(review, null, {
+      number: 4,
+      title: "Pricing copy",
+      owner: "Quill",
+      opens: true,
+      answers: true,
+      app,
+    }).text;
+  const known = reviewed("http://quill-pool-1:3001");
+  const unknown = reviewed(null);
+  expect([
+    known.includes("http://quill-pool-1:3001"),
+    unknown.includes("crew_open_app"),
+    unknown.includes("no browser"),
+    unknown.includes("could not look at"),
+  ]).toEqual([true, true, true, true]);
 });

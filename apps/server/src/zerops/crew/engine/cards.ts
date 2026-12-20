@@ -71,11 +71,12 @@ const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
     ? []
     : work.answers
       ? [
-          `@${work.owner} runs its own app from its copy while it works: open its pages with ` +
-            `crew_open_app (handle ${work.owner})` +
-            (work.app === null
-              ? "."
-              : `, or at ${work.app} with zerops_browser where you have it.`),
+          work.app === null
+            ? `@${work.owner} runs its own app from its copy while it works, at an address the ` +
+              `crew does not know, so no browser reaches it: read its pages with crew_open_app ` +
+              `(handle ${work.owner}), and name in your verdict what you could not look at.`
+            : `@${work.owner} runs its own app from its copy while it works, at ${work.app}; ` +
+              `crew_open_app (handle ${work.owner}) reads its pages.`,
         ]
       : [
           `@${work.owner}'s app did not start on its crew port: judge #${work.number} from its ` +
