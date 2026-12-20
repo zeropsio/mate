@@ -102,6 +102,10 @@ import {
 } from "~/components/zerops/system";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import {
+  placeUnderWay,
+  type PlaceLine as PlaceLineData,
+} from "~/components/zerops/projects/projectCard.logic";
+import {
   ProjectReadFailures,
   UNREAD_DEPLOYMENT,
   useStageFirstDeploys,
@@ -153,6 +157,11 @@ export interface PlaceWorkParts {
    * its own row of the place's services, with its *Delete* (`withTierStops`).
    */
   readonly tierStops: ReadonlyArray<StopTierStop>;
+  /**
+   * Its line while it is being created or removed (`placeUnderWay`), as its row and the menu say
+   * it: the page's head draws it, and drops what Zerops runs and what a running place says.
+   */
+  readonly run?: PlaceLineData | undefined;
 }
 
 const NO_ROUTE_NAVIGATION = Atom.make(undefined);
@@ -429,7 +438,9 @@ function usePlaceWork({
   });
   // Still being made: one plain state from the press until it runs — its setting up, how far in
   // Running now — and nothing a running Stage says (the changes waiting on it, its deploys).
-  const making = verdict.settingUp === true;
+  // Its row's run line, when it is under way: the page then says that line alone, as its row does.
+  const run = appPlace !== undefined && placeUnderWay(appPlace) ? appPlace : undefined;
+  const making = verdict.settingUp === true || run !== undefined;
   // The changes that go next. While a release is on its way, the ones it carries; what merged
   // after it waits for the next and is only counted.
   const waitingChanges = !flow.changesKnown
@@ -914,10 +925,11 @@ function usePlaceWork({
     void route.enable(projectId, serviceId);
   };
   return {
-    verdict: verdictNode,
+    verdict: run === undefined ? verdictNode : null,
+    run,
     next: (
       <>
-        <RunningNow lines={runningNow ?? NOTHING_RUNNING} />
+        {run === undefined ? <RunningNow lines={runningNow ?? NOTHING_RUNNING} /> : null}
         {making ? null : next}
         {verbs.trouble === null ? null : (
           // A verb that refused says so at the top, where the place's next step stands.

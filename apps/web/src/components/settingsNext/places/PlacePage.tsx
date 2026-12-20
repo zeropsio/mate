@@ -54,6 +54,7 @@ import {
 import { PlaceWork, type PlaceWorkParts } from "./PlaceWork";
 import { TierStopDelete } from "./TierStopDelete";
 import { PlaceFooterLine } from "./PlacesView";
+import { PlaceLine } from "~/components/zerops/system/PlaceLine";
 import type { OpeningPlace } from "@t3tools/client-runtime/zerops";
 
 const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
@@ -260,14 +261,16 @@ export function PlacePageView({
   // Production's live release is said once, by its row in Releases; another place says what
   // runs and since when, in short parts each kept whole, so a wrapped line opens on a part.
   const production = row.kind === "production";
-  const line = production
-    ? []
-    : [
-        row.version === undefined ? undefined : <Version key="version">{row.version}</Version>,
-        when(row.when),
-      ].filter((part) => part !== undefined);
+  // Under way, its line at its head says where it stands: no version, nor why it stands so.
+  const line =
+    production || work?.run !== undefined
+      ? []
+      : [
+          row.version === undefined ? undefined : <Version key="version">{row.version}</Version>,
+          when(row.when),
+        ].filter((part) => part !== undefined);
   // Why it stands where it does: a sentence, on its own line.
-  const about = production ? undefined : (row.why ?? row.git?.line);
+  const about = production || work?.run !== undefined ? undefined : (row.why ?? row.git?.line);
   return (
     <div className="@container/places grid min-w-0 gap-8" data-place-page={row.kind}>
       <header className="grid min-w-0 gap-1" data-place-head="">
@@ -275,7 +278,13 @@ export function PlacePageView({
           <Text className="min-w-0" render={<h2 />} truncate variant="title">
             {row.name}
           </Text>
-          {row.state === undefined ? null : <StatePill state={row.state} />}
+          {work?.run !== undefined ? (
+            // Under way, its head says its row's line (n of N, its meter, its clock), never
+            // Zerops's own state of the project.
+            <PlaceLine density="header" groupId={groupId} line={work.run} />
+          ) : row.state === undefined ? null : (
+            <StatePill state={row.state} />
+          )}
           {platformHref === undefined ? null : (
             <span className="ms-auto flex shrink-0 items-center">
               <PlatformLink href={platformHref} />

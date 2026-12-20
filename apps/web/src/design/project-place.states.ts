@@ -27,6 +27,16 @@ export default {
       label: "Nursery Demo Stage: a build running, changes next, a declared service to add",
     },
     {
+      id: "nursery-place-stage-created",
+      label:
+        "Nursery Demo Stage being created: its head says its row's line, 2 of 4 on a meter and its clock",
+    },
+    {
+      id: "nursery-place-stage-removed",
+      label:
+        "Nursery Demo Stage being removed: its head says Being removed with its clock, nothing else runs",
+    },
+    {
       id: "p2red-place-production",
       label: "p2-red Production: its deploy failed, the raw error under Details, its fixing verbs",
     },

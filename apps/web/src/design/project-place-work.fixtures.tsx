@@ -21,6 +21,7 @@ import { STAGE_SEAT_WORDS } from "~/components/zerops/place/StageSeat";
 import { StageMissing } from "~/components/zerops/place/StageMissing";
 import { RunningNow } from "~/components/zerops/system/RunningLine";
 import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
+import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 
 /**
  * What slice 6b put on a place's page, as each state shows it: its next step, what runs now, its
@@ -36,7 +37,9 @@ export type PlaceWorkKey =
   | "stage-running"
   | "inside"
   | "many-parts"
-  | "no-key";
+  | "no-key"
+  | "stage-being-created"
+  | "stage-being-removed";
 
 const SHA = (digit: string) => digit.repeat(40);
 const NOTHING = new Set<string>();
@@ -213,7 +216,35 @@ const services = (slots: ReadonlyArray<string>) => (
   />
 );
 
+/** A Stage under way, as its row says it: the page's head draws that line, and nothing else runs. */
+const underWay = (line: Pick<PlaceLine, "words" | "run" | "clock">): PlaceWorkParts => ({
+  verdict: null,
+  next: null,
+  history: null,
+  turnOn: none,
+  tierStops: NO_TIER_STOPS,
+  services: null,
+  run: {
+    projectId: "nursery-stage",
+    kind: "stage",
+    name: "Stage",
+    dot: "releasing",
+    trouble: false,
+    addresses: [],
+    nothingDeployed: true,
+    ...line,
+  },
+});
+// A run started a minute ago, as the running line above counts.
+const RUN_SINCE = Date.now() - 64_000;
+
 export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> = {
+  "stage-being-created": underWay({
+    words: ["Being created"],
+    run: { done: 2, total: 4 },
+    clock: { since: RUN_SINCE },
+  }),
+  "stage-being-removed": underWay({ words: ["Being removed"], clock: { since: RUN_SINCE } }),
   releases: {
     verdict: null,
     next: nextRelease(false),

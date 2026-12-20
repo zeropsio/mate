@@ -816,6 +816,38 @@ export function cardChanges(input: {
   return [...open, ...merged].slice(0, input.limit);
 }
 
+/**
+ * Every Stage HQ removes now said so on its line (`stageRemovingLine`), keyed by its environment
+ * as `stagesBeingRemoved` answers: the one place a surface's lines take it from, so the card, the
+ * project page, the menu and the place's own page say the same at the same moment.
+ */
+export function withStagesRemoving(
+  lines: ReadonlyArray<PlaceLine>,
+  removing: Readonly<Record<string, number | null>>,
+): ReadonlyArray<PlaceLine> {
+  return lines.map((line) =>
+    (line.kind === "stage" || line.kind === "production") &&
+    line.projectId !== undefined &&
+    line.projectId in removing
+      ? stageRemovingLine(line, removing[line.projectId] ?? undefined)
+      : line,
+  );
+}
+
+/**
+ * A place under way, being created or removed: its line is then what its own page says at its
+ * head, in place of its state pill, its verdict and what Zerops runs (Karel, 12-20 11:52: the
+ * Stage's page read "Unknown · project Deleting" and "Running now: Delete" while its row said
+ * Being removed).
+ */
+export function placeUnderWay(line: Pick<PlaceLine, "run" | "words">): boolean {
+  return (
+    line.run !== undefined ||
+    line.words[0] === STAGE_BEING_REMOVED ||
+    line.words[0] === STAGE_SETTING_UP
+  );
+}
+
 /** A Stage's line while HQ removes it, on every device: busy, its words, its clock from HQ's `acceptedAt`. */
 export function stageRemovingLine(line: PlaceLine, since: number | undefined): PlaceLine {
   return {

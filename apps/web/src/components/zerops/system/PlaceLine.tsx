@@ -264,11 +264,9 @@ function Sep() {
 function PlaceClock({ since }: { readonly since: number }) {
   const nowMs = useSecondsNowMs(true);
   return (
-    <>
-      <Sep />
-      <span className="shrink-0 text-muted-foreground tabular-nums">
-        {formatElapsed(nowMs - since)}
-      </span>
-    </>
+    // Its clock stands beside its word as the run meter's does, no separator between (§1).
+    <span className="shrink-0 text-muted-foreground tabular-nums">
+      {formatElapsed(nowMs - since)}
+    </span>
   );
 }

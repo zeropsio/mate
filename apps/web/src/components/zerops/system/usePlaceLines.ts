@@ -2,8 +2,9 @@ import { useMemo } from "react";
 
 import { useAppPlaceAddresses } from "~/zerops/useAppAddresses";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { placeLines } from "../projects/projectCard.logic";
+import { placeLines, withStagesRemoving } from "../projects/projectCard.logic";
 import { useAddressTime } from "./useAddressTime";
+import { useStagesBeingRemoved } from "./useStagesBeingRemoved";
 
 const stageTitle = (name: string) => environmentTitle("stage", name);
 
@@ -37,6 +38,8 @@ export function usePlaceLines(
     production !== undefined && "stop" in production ? production.stop.id : undefined;
   const productionSince =
     prodStopId === undefined ? undefined : facts?.lines?.places[prodStopId]?.since;
+  // Stages HQ removes now, said by every surface's lines alike.
+  const removing = useStagesBeingRemoved(groupFlow?.groupId ?? "");
   const appPlaceAddresses = useAppPlaceAddresses(
     { groupFlow, flow: facts?.read, productionSince },
     readers,
@@ -46,7 +49,10 @@ export function usePlaceLines(
     () =>
       groupFlow === undefined
         ? []
-        : placeLines({ ...facts, flow: groupFlow, ...appPlaceAddresses }),
-    [facts, groupFlow, appPlaceAddresses],
+        : withStagesRemoving(
+            placeLines({ ...facts, flow: groupFlow, ...appPlaceAddresses }),
+            removing,
+          ),
+    [facts, groupFlow, appPlaceAddresses, removing],
   );
 }

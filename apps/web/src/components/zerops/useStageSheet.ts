@@ -217,12 +217,12 @@ export function useStageSheet(groupId: string) {
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
   const model = stageSheet({ project, recipe: recipe.state, yaml: recipe.tier?.yaml });
-  // Its maker as HQ's operation names them, on any device: "You" only for the reader. HQ names a
-  // Stage set-up's maker only while it waits for them (`continueBy`): `madeBy` is Put it live's.
+  // Its maker as HQ's operation names them, on any device: "You" only for the reader. HQ names
+  // every environment start's maker (`madeBy`, mate-hq ee3653be63), Stage and Production alike.
   const maker =
     stageOperation === undefined
       ? undefined
-      : makerOf(stageOperation.madeBy ?? stageOperation.continueBy, reader.person, personOf);
+      : makerOf(stageOperation.madeBy, reader.person, personOf);
   const sheet = stageSheetNow(model, {
     // Taken, and not yet shown by HQ's navigation either way: still under way.
     pressedHere: pressed && !done && stopped === undefined && standing.kind !== "waiting",
