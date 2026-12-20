@@ -639,7 +639,8 @@ export default function Sidebar() {
           ) : undefined
         }
       />
-      <SidebarContent>
+      {/* At the first run the menu's empty place fills what the list leaves, its words centred there. */}
+      <SidebarContent className={zeropsFirstRun ? "min-h-full" : undefined}>
         <SidebarGroup variant="list">
           {zeropsChiefTop(false)}
           {zeropsSignedIn && !zeropsFirstRun ? (
@@ -681,8 +682,8 @@ export default function Sidebar() {
               onSelect={zeropsRowVerbs.select}
             />
           ) : null}
-          {zeropsFirstRun ? <SidebarFirstRunHint /> : null}
         </SidebarGroup>
+        {zeropsFirstRun ? <SidebarFirstRunHint /> : null}
       </SidebarContent>
       {/* At the first run the menu's foot says the free tier's room and what a top-up unlocks. */}
       {zeropsFirstRun ? <SidebarFreeTier /> : null}

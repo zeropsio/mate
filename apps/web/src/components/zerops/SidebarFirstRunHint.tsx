@@ -1,37 +1,79 @@
-import { cn } from "~/lib/utils";
+import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
 
 import { Card } from "../ui/card";
 import { Dot } from "../ui/dot";
+import { EmptyState } from "../ui/empty";
 import { Separator } from "../ui/separator";
-import { Text } from "../ui/text";
-
-/** What each project holds, in the order its work walks them: its Mates' Drafts, Stage, Production. */
-const HOLDS = ["Mate", "Stage", "Production"] as const;
+import { MateFace } from "./primitives";
 
 /**
- * The menu at an account's first run (`useAccountFirstRun`): nothing to list yet, said where the
- * first project will stand, as a place to fill (`Card variant="slot"`) holding the shape every
- * project takes, each part a hollow dot (nothing there yet) on its line. Words and marks, never grey
- * bars: rows in grey read as rows still loading. The press that fills it is the page's own.
+ * The menu at an account's first run (`useAccountFirstRun`): nothing to list yet, said in the
+ * middle of the empty menu as an empty place says it (`EmptyState`): its drawing, its name, one
+ * line of what will stand there. The press that fills it is the page's own, beside it, so the
+ * menu offers none of its own.
  */
 export function SidebarFirstRunHint() {
   return (
-    <Card className="mt-1 gap-2.5" data-zerops-surface="sidebar-first-run" size="sm" variant="slot">
-      <Text render={<p />} variant="heading">
-        Your projects stand here
-      </Text>
-      <ol aria-label="Each project holds" className="flex min-w-0 items-center gap-1.5">
-        {HOLDS.map((part, index) => (
-          <li
-            className={cn("flex min-w-0 items-center gap-1.5", index === 0 ? "shrink-0" : "flex-1")}
-            key={part}
-          >
-            {index === 0 ? null : <Separator className="min-w-2 flex-1" />}
+    <EmptyState
+      data-zerops-surface="sidebar-first-run"
+      level={2}
+      mark={<ProjectsDrawing />}
+      title="No projects yet"
+    >
+      Each project you start stands here, with its own Mate.
+    </EmptyState>
+  );
+}
+
+/** One card of the drawing: a project as the menu will hold it, its Mate's face on it. */
+function ProjectCard({
+  tint,
+  asleep,
+  className,
+}: {
+  readonly tint: MateTintId;
+  readonly asleep: boolean;
+  readonly className: string;
+}) {
+  return (
+    <Card className={className}>
+      <span className="flex flex-1 flex-col items-center justify-center gap-3">
+        <MateFace
+          shape={MATE_SHAPE_OF_TINT[tint]}
+          size={asleep ? 32 : 44}
+          state={asleep ? "sleep" : "idle"}
+          tint={tint}
+        />
+        {asleep ? null : (
+          // The shape every project takes: its Mate (here), then Stage and Production, not yet.
+          <span className="flex w-16 items-center gap-1">
+            <Dot size="sm" tone="neutral" />
+            <Separator className="flex-1" />
             <Dot hollow size="sm" tone="neutral" />
-            <Text variant="meta">{part}</Text>
-          </li>
-        ))}
-      </ol>
+            <Separator className="flex-1" />
+            <Dot hollow size="sm" tone="neutral" />
+          </span>
+        )}
+      </span>
     </Card>
+  );
+}
+
+/**
+ * What a first run's menu will hold, drawn: three projects' cards fanned out, their Mates asleep
+ * behind the one awake in front. Mate's own faces and the kit's cards, so it reads as the product
+ * in both themes; a picture, so it says nothing to a screen reader the words beside it do not.
+ */
+function ProjectsDrawing() {
+  return (
+    <span aria-hidden="true" className="relative block h-32 w-60">
+      <ProjectCard asleep className="absolute top-5 left-2 h-24 w-20 -rotate-12" tint="sky" />
+      <ProjectCard asleep className="absolute top-5 right-2 h-24 w-20 rotate-12" tint="coral" />
+      <ProjectCard
+        asleep={false}
+        className="absolute top-1 left-1/2 h-28 w-24 -translate-x-1/2"
+        tint="olive"
+      />
+    </span>
   );
 }

@@ -102,10 +102,8 @@ const menu = (
       brand={<SidebarOverviewLink current />}
       isElectron={false}
     />
-    <SidebarContent>
-      <SidebarGroup variant="list">
-        <SidebarFirstRunHint />
-      </SidebarGroup>
+    <SidebarContent className="min-h-full">
+      <SidebarFirstRunHint />
     </SidebarContent>
     {PAID ? null : (
       <SidebarGroup className="shrink-0" variant="list">

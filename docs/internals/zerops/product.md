@@ -143,7 +143,8 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
   - _First run_: the page beside the menu while an account holds nothing. One who may start a
     project meets its first Mate by name and names the project on the New project form itself;
     one who may not is told why the list is empty (`projects/firstRun.logic.ts`). The menu beside
-    it draws where projects will stand and, on the free tier, its foot shows the room used of the
+    it draws its empty state (three projects' cards with their Mates' faces) centred in the column and, on
+    the free tier, its foot shows the room used of the
     2 and what a $10 top-up unlocks, with Top up in HQ or Ask an owner (`SidebarFreeTier.tsx`).
   - _New project_: name, Mate, region and access, Start only by its button (Enter in Add people's
     search picks a person, never creates). Region tiles mark the nearest _Fastest_ once every
