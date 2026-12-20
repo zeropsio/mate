@@ -154,11 +154,15 @@ export interface ConversationView {
   readonly lastAgent: { readonly text: string; readonly at: number } | null;
   /** The newest call of the run on, while it runs. */
   readonly liveCall: ViewCall | null;
-  /** Background work alive after its turn: a helper or a shell (`working`), only monitors. */
+  /**
+   * Background work alive after its turn: a helper's (`working`), or only work nobody waits on
+   * (`monitoring`): a monitor, or a command the Mate itself left running in the background.
+   */
   readonly background: "working" | "monitoring" | null;
   /**
-   * The background work that keeps it working (`background`), oldest first: every alive piece but
-   * a monitor, which watches for hours and is never waited on. Absent: none named.
+   * The background work that keeps it working (`background`), oldest first: its helpers and their
+   * own jobs; never a monitor, which watches for hours, nor a command the Mate left running as its
+   * turn ended. Absent: none named.
    */
   readonly work?: ReadonlyArray<BackgroundWorkItem>;
   /** A helper is still running in this conversation, including after its turn ended. */
@@ -467,16 +471,19 @@ export const readConversationView = (conversationId: ConversationId) =>
     const helpersAlive = new Set(
       alive.flatMap(({ body }) => (body.workKind === "helper" ? [body.work] : [])),
     );
-    const named = alive.flatMap(({ body, row }): ReadonlyArray<BackgroundWorkItem> =>
-      body.workKind === "monitor" || (row.helper_id !== null && helpersAlive.has(row.helper_id))
+    // What the conversation waits on after its turn: its helpers, agents doing the turn's work,
+    // and what they started. A command the Mate itself left running is its job, not its turn's
+    // work: its turn's end is the agent's word that it is done, so it keeps no Draft from Accept
+    // and no Mate working (Karel, 2026-12-20: Finn's `zcp work`, moved to the background at its
+    // timeout, held Draft #1's Accept and his Stop after he said it was ready). Its end wakes the agent,
+    // whose turn then works as any other.
+    const waitedOn = alive.filter(
+      ({ body, row }) => body.workKind === "helper" || row.by_kind === "helper",
+    );
+    const named = waitedOn.flatMap(({ body, row }): ReadonlyArray<BackgroundWorkItem> =>
+      row.helper_id !== null && helpersAlive.has(row.helper_id)
         ? []
-        : [
-            {
-              title: body.title,
-              of: body.workKind === "helper" || row.by_kind === "helper" ? "helper" : "mate",
-              since: row.at,
-            },
-          ],
+        : [{ title: body.title, of: "helper", since: row.at }],
     );
     const asks = yield* lastAsks;
     const now = yield* Clock.currentTimeMillis;
@@ -493,14 +500,12 @@ export const readConversationView = (conversationId: ConversationId) =>
         : [],
     );
     // The runs at work: the one on (admitted, on its way, running or waiting); each whose
-    // background work runs on (never a monitor, which watches for hours and keeps no turn
-    // working); each whose finished work its agent's turn is due on, from the moment the work
-    // ends; and each a wake due now goes on from.
+    // helpers' work runs on (never a monitor or a command the Mate left running, which keep no
+    // turn working); each whose finished work its agent's turn is due on, from the moment the
+    // work ends; and each a wake due now goes on from.
     const atWork = new Set<string>([
       ...(activeRun === null ? [] : [activeRun.id]),
-      ...alive.flatMap(({ body, row }) =>
-        body.workKind === "monitor" || row.run_id === null ? [] : [row.run_id],
-      ),
+      ...waitedOn.flatMap(({ row }) => (row.run_id === null ? [] : [row.run_id])),
       ...state.reportsDue,
       ...wakesDue.flatMap((wake) => (wake.joins === null ? [] : [wake.joins])),
     ]);

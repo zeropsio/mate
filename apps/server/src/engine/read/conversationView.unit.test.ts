@@ -371,6 +371,16 @@ it.effect(
     }).pipe(Effect.provide(crewEngine)),
 );
 
+/** A helper run `n`'s turn started, still working. */
+const helperWorks = (n: number) =>
+  signal({
+    kind: "work-upserted",
+    work: `helper-${n}`,
+    origin: turn(n),
+    workKind: "helper",
+    status: "running",
+    title: "Check the build",
+  });
 /** A background command run `n`'s turn started, still running. */
 const commandRuns = (n: number) =>
   signal({
@@ -392,19 +402,19 @@ const aimedAt = (number: number, text: string): Command => ({
 const numbers = (about: ReadonlyArray<RunDraft> | undefined) =>
   about?.map((draft) => (draft.appId === APP ? draft.number : `${draft.appId}#${draft.number}`));
 
-// witness: apps/server/src/engine/read/conversationView.ts |         body.workKind === "monitor" || row.run_id === null ? [] : [row.run_id], →         [],
+// witness: apps/server/src/engine/read/conversationView.ts |       ...waitedOn.flatMap(({ row }) => (row.run_id === null ? [] : [row.run_id])), →       ...[],
 it.effect(
-  "RS-ABOUTATWORK: A conversation is about what its runs at work are about: the run on, and each run whose background work still runs, never a run that ended with no work left; breaks: a free turn's background job keeps a Draft a later aimed turn handed over reading as being changed, with no Accept",
+  "RS-ABOUTATWORK: A conversation is about what its runs at work are about: the run on, and each run whose helpers still work, never a run that ended with only a command it left running, which is the Mate's job and keeps nothing working; breaks: Finn's `zcp work`, moved to the background at its timeout, held Draft #1's Accept and read as Finn working after he said it was ready",
   () =>
     Effect.gen(function* () {
       // Each case on a store of its own.
-      const about = (first: Command) =>
+      const about = (first: Command, left: Command) =>
         Effect.gen(function* () {
           const store = yield* EngineStore;
           const started = yield* drive(
             store,
             initialState(conversation),
-            [first, prepared(1), opened(1), sent(1), commandRuns(1), ended(1)],
+            [first, prepared(1), opened(1), sent(1), left, ended(1)],
             T0,
           );
           yield* drive(
@@ -416,11 +426,13 @@ it.effect(
           const view = yield* readConversationView(conversation);
           return { background: view?.background, about: numbers(view?.about) };
         }).pipe(Effect.provide(engine));
-      const free = yield* about(send("Run the tests in the background"));
-      const aimed = yield* about(aimedAt(5, "Run #5's tests in the background"));
-      expect({ free, aimed }).toStrictEqual({
+      const free = yield* about(send("Run the tests in the background"), helperWorks(1));
+      const aimed = yield* about(aimedAt(5, "Check #5's build"), helperWorks(1));
+      const command = yield* about(aimedAt(5, "Run #5's tests"), commandRuns(1));
+      expect({ free, aimed, command }).toStrictEqual({
         free: { background: "working", about: [] },
         aimed: { background: "working", about: [5] },
+        command: { background: "monitoring", about: [] },
       });
     }),
 );
@@ -477,10 +489,10 @@ const aboutAfter = (...stages: ReadonlyArray<ReadonlyArray<Command>>) =>
 
 // witness: apps/server/src/engine/read/conversationView.ts |       ...state.reportsDue, →       ...[],
 it.effect(
-  "RS-ABOUTDUE: A run whose background work finished between its agent's turns stays at work until the agent's own turn takes up the result, and that turn works on what the run did; breaks: a Draft a rework's build is for offers Accept the moment the build finishes, then is being changed again as the agent's turn on it opens",
+  "RS-ABOUTDUE: A run whose background command finished between its agent's turns is at work from its end until the agent's own turn takes up the result, and that turn works on what the run did; while the command ran, the run's turn over, nothing held it; breaks: a Draft a rework's build is for offers Accept the moment the build finishes, then is being changed again as the agent's turn on it opens",
   () =>
     Effect.gen(function* () {
-      expect(yield* aboutAfter(buildLeft, [buildDone], [ownTurn])).toStrictEqual([[6], [6], [6]]);
+      expect(yield* aboutAfter(buildLeft, [buildDone], [ownTurn])).toStrictEqual([[], [6], [6]]);
     }),
 );
 
@@ -579,7 +591,7 @@ it.effect(
       ]);
       expect({ filed, restarted, held }).toStrictEqual({
         filed: [
-          { kind: "working", about: [6] },
+          { kind: "idle", about: [] },
           { kind: "queued", about: [6] },
           { kind: "queued", about: [] },
           { kind: "working", about: [] },
@@ -588,7 +600,7 @@ it.effect(
           { kind: "working", about: [6] },
           { kind: "queued", about: [6] },
         ],
-        held: [{ kind: "queued", about: [6] }],
+        held: [{ kind: "queued", about: [] }],
       });
     }),
 );
@@ -604,7 +616,7 @@ const work = (workKind: "shell" | "monitor", status: "running" | "completed") =>
     title: workKind === "monitor" ? "watch the deploy" : "pnpm build",
   });
 
-// witness: apps/server/src/engine/read/conversationView.ts |         body.workKind === "monitor" || row.run_id === null ? [] : [row.run_id], →         row.run_id === null ? [] : [row.run_id],
+// witness: apps/server/src/engine/read/conversationView.ts |       ({ body, row }) => body.workKind === "helper" || row.by_kind === "helper", →       () => true,
 it.effect(
   "RS-RESULTLATE: A free message's turn works on nothing a result handed into it was for: a watcher an aimed run left keeps no run at work while it watches, and neither it nor a build that run left, finishing in the free turn, makes that turn about the aimed run's Draft; breaks: days after a rework, the watcher it started ends while the person asks for something else, and that turn's head names the rework's merged Draft",
   () =>
@@ -636,8 +648,8 @@ it.effect(
           { kind: "working", about: [] },
         ],
         build: [
-          { kind: "working", about: [6] },
-          { kind: "working", about: [6] },
+          { kind: "idle", about: [] },
+          { kind: "working", about: [] },
           { kind: "working", about: [] },
         ],
       });
@@ -710,7 +722,7 @@ it.effect(
 
 // witness: apps/server/src/engine/read/conversationView.ts |     const pauseAbout = yield* aboutOf(pauseRuns); →     const pauseAbout = yield* aboutOf(new Set([...pauseRuns, ...atWork]));
 it.effect(
-  "RS-PAUSEBUILD: A Draft whose aimed run's build still runs while a later free message waits out a usage limit is at work through that build, on the paused row's own about, never on the pause, which names what waits for the reset; breaks: a Draft being built reads as waiting on a resume that is not for it",
+  "RS-PAUSEBUILD: A Draft whose aimed run's helper still works while a later free message waits out a usage limit is at work through that helper's work, on the paused row's own about, never on the pause, which names what waits for the reset; breaks: a Draft a helper works on reads as waiting on a resume that is not for it",
   () =>
     Effect.gen(function* () {
       expect(
@@ -719,7 +731,7 @@ it.effect(
           prepared(1),
           opened(1),
           sent(1),
-          commandRuns(1),
+          helperWorks(1),
           ended(1),
           send("Tidy the README"),
           prepared(2),

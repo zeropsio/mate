@@ -858,6 +858,24 @@ it("PJ105: Background work reads by its kind and its status: a running helper is
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | (item.value.workKind === "helper" || item.value.by.kind === "helper") → (item.value.workKind !== "monitor")
+it("PJ-LEFTCOMMAND: A card whose runs are over waits on the helpers they left working, never on a command its Mate left running in the background; breaks: Finn's `zcp work`, moved to the background at its timeout, held Draft #1's Accept as waiting while Finn works, after he said it was ready", () => {
+  const waitsOn = (workKind: "helper" | "shell") =>
+    engineRunCards.derive(
+      readsOfState(
+        held({
+          runs: [engineRun("thread-ada", 1)],
+          items: [workItem(run1, 2, { workKind, status: "running" })],
+        }),
+      ),
+      key,
+    )?.[run1]?.waitsOn;
+  expect({ helper: waitsOn("helper"), shell: waitsOn("shell") }).toEqual({
+    helper: { helpers: 1 },
+    shell: undefined,
+  });
+});
+
 const shellOf = (threads: ReadonlyArray<Record<string, unknown>>) =>
   ({
     snapshot: Option.some({

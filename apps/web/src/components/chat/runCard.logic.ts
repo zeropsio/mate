@@ -1004,21 +1004,8 @@ export function severalCallsWords(calls: ReadonlyArray<LiveCall>): string {
   return steps.length === calls.length ? severalWords(steps) : `Running ${calls.length} steps`;
 }
 
-/** "a background command", "2 background commands". */
-function commandsWords(count: number): string {
-  return oneOrMany(count, "a background command", `${count} background commands`);
-}
-
-/**
- * What a run whose turns are over waits on, in words: its helpers, unless its engine names a
- * command it sent to the background — a 17-second wait on a `sleep` read "Waiting for its helpers"
- * while its one helper had long reported (Milo's stress run).
- */
-function afterWords(on: AfterWait | undefined): string {
-  if (on === undefined || on.commands === 0) return "Waiting for its helpers";
-  if (on.helpers === 0) return `Waiting for ${commandsWords(on.commands).replace(/^a /, "its ")}`;
-  return `Waiting for its helpers and ${commandsWords(on.commands)}`;
-}
+/** What a run whose turns are over waits on, in words: its helpers, the only work waited on. */
+const AFTER_WORDS = "Waiting for its helpers";
 
 /**
  * What a Mate whose turn is over waits on, in its menu row's words, where its row names the work
@@ -1066,7 +1053,7 @@ export function nowLineWords(line: NowLine): string {
     case "waiting":
       return waitingWords(line.on);
     case "after":
-      return afterWords(line.on);
+      return AFTER_WORDS;
     case "starting":
       return startingWords(line.on);
     case "writing":

@@ -93,8 +93,9 @@ where a test sentence names that row, and updates the row in the same commit.
 - A Draft's card holds while its Mate is at work on it: no Accept, nobody's turn. Its Mate is at
   work on it only while the server says its conversation's runs at work are about it
   (`ConversationRowState.about`, on a working, queued, waiting or paused row: the run on, one
-  waiting on the person included, each whose background work runs or whose finished work the agent's
-  own turn is due on, and each a wake other than a usage wake due now goes on from; about what their
+  waiting on the person included, each whose helpers still work or whose finished background work the
+  agent's own turn is due on (a command the Mate itself left running as its turn ended holds nothing
+  while it runs: the turn's end is the agent's word that it is done), and each a wake other than a usage wake due now goes on from; about what their
   delivered aimed messages and notices name, the Draft the wake that queued it names (a merged
   Draft's wake), what the run each joins or continues was about (not when the agent's own turn joins
   only the latest run that ran), and, for a message Claude took into the turn a steer into another
@@ -117,7 +118,8 @@ where a test sentence names that row, and updates the row in the same commit.
   run that broke off joins it, or is refused when a run already went on with it or newer work came
   after. _Why:_ A Draft stood Ready to accept while its Mate was already retrying it; a free message
   about something else named an open Draft on its head and held that Draft's Accept; feedback typed
-  after a hand-over edits the bound copy before anything is pushed; a rework that outlived its
+  after a hand-over edits the bound copy before anything is pushed; a command Finn left running in
+  the background held Draft #1's Accept and read as Finn working after he said it was ready; a rework that outlived its
   Mate's move to another application held that application's Draft of the same number. _Held by:_
   PJ307, PJ-ATWORKROW, PJ-ATWORKOPEN, PJ-ATWORKQUEUED, PJ-ATWORKCOPY, PJ-COPYWAITS, PJ-ATWORKPAUSED,
   PJ-ATWORKWAITING, PJ-NOCOPYHOLD, WSA-WAITSRESUME, WSA-RESUMEPAST, WSA-WAITSASK, WSA-PAUSEDASK,

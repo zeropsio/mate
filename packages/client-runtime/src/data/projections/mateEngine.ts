@@ -1851,10 +1851,12 @@ export interface EngineRunCard {
   readonly waitsOn?: EngineCardWait;
 }
 
-/** What a card whose runs are over still waits on: its helpers, and the commands it backgrounded. */
+/**
+ * What a card whose runs are over still waits on: its helpers. A command the Mate left running
+ * as its turn ended is its job, never waited on (the server's row reads the same).
+ */
 export interface EngineCardWait {
   readonly helpers: number;
-  readonly commands: number;
 }
 
 /** An engine conversation whose record has not come yet: it holds no runs. */
@@ -1918,10 +1920,10 @@ export const engineRunCards: Projection<
       card.limitWaits = limitWaitsOf(card.runs);
       const about = turnSubject(card.runs.flatMap((run) => run.about ?? []));
       if (about.length > 0) card.about = about;
-      // What its runs left running in the background, once they are over (a monitor watches for
-      // hours: never waited on).
+      // The helpers its runs left working, once they are over: a monitor watches for hours, and a
+      // command the Mate left running is its job, not its turn's work (Karel, 2026-12-20: Finn's
+      // leftover `zcp work` held Draft #1's Accept); neither is waited on.
       let helpers = 0;
-      let commands = 0;
       const liveItems: Item[] = [];
       for (const run of card.runs)
         for (const itemId of read.index(
@@ -1947,11 +1949,12 @@ export const engineRunCards: Projection<
           card.holdsWork = true;
           // What runs, or waits on the person, as the server's row reads it (`WORK_ALIVE`): an idle
           // helper rests, resumable, so its card closes (the helpers' surface says Idle).
-          if (!WORK_ALIVE.has(item.value.status) || item.value.workKind === "monitor") continue;
-          // A helper's own command is its helper's work, never one the Mate sent (Milo's third
-          // stress run waited on "its helpers and 2 background commands": the helper's own).
-          if (item.value.workKind === "helper" || item.value.by.kind === "helper") helpers += 1;
-          else commands += 1;
+          // A helper's own command is its helper's work (Milo's third stress run).
+          if (
+            WORK_ALIVE.has(item.value.status) &&
+            (item.value.workKind === "helper" || item.value.by.kind === "helper")
+          )
+            helpers += 1;
         }
       const live = liveRunActivity(
         liveItems.sort((a, b) => a.seq - b.seq),
@@ -1965,8 +1968,7 @@ export const engineRunCards: Projection<
           words: call.words,
           toolName: call.tool.name,
         }));
-      if (card.runs.at(-1)?.state === "ended" && helpers + commands > 0)
-        card.waitsOn = { helpers, commands };
+      if (card.runs.at(-1)?.state === "ended" && helpers > 0) card.waitsOn = { helpers };
       const ranOn = card.runs.findLast((run) => run.agent !== undefined)?.agent;
       const switched = card.runs.some((run) => run.agent?.switched === true);
       const agent = ranOn !== undefined && switched ? agentNameOf(ranOn.driver) : null;
