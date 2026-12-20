@@ -20,6 +20,8 @@ it("AK15: The crew's end report says how its run ended first, then where each pi
   expect(crewReportEnd(stopped, "Wren")).toEqual({
     tone: "stopped",
     verdict: "Stopped before it finished",
+    noChanges: false,
+    said: null,
     landed: [
       {
         heading: "Landed",

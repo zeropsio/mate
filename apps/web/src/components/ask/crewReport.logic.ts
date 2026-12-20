@@ -42,6 +42,10 @@ export interface CrewReportEnd {
    * place by its name where it went to several; never a branch.
    */
   readonly verdict: string;
+  /** It finished with nothing to add (`no-draft`): nothing of the crew's carries its task on. */
+  readonly noChanges: boolean;
+  /** Its lead's own words as it finished: how the brief is met, or why nothing was needed. */
+  readonly said: string | null;
   /** By place, each in the order the receipt first names it. */
   readonly landed: ReadonlyArray<CrewReportLanded>;
   /** By crewmate, in the order the receipt first names each. */
@@ -110,6 +114,8 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
   return {
     tone,
     verdict,
+    noChanges: end.kind === "no-draft",
+    said: receipt.summary ?? null,
     landed: groups.map(({ heading, next, tasks }) => ({
       heading,
       next,

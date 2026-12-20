@@ -389,7 +389,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
     edit: (member, input) => tool(member, { tool: "edit", input }),
     message: (member, input) => tool(member, { tool: "message", input }),
     review: (member, input) => tool(member, { tool: "review", input }),
-    finish: (member) => tool(member, { tool: "finish" }),
+    finish: (member, input) => tool(member, { tool: "finish", summary: input.summary }),
     memory: (member, op) =>
       Effect.gen(function* () {
         const state = yield* inputs.state;

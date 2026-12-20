@@ -459,6 +459,11 @@ export interface RunRecord {
    * (`finishUnverifiable`): no finish can verify it, and stopping keeps and reports what landed.
    */
   readonly finishRefused?: true;
+  /**
+   * Its lead's words at its latest `crew_finish`: how the brief is met, or why nothing was needed.
+   * Its report carries them to the person and the Mate. Absent for a run its lead never finished.
+   */
+  readonly summary?: string;
 }
 
 /** A run whose builders' trees are being brought to its Draft: it starts once each is there. */

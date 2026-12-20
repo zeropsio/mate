@@ -2227,6 +2227,8 @@ const reportRun = (
     ...goalOf(b.state),
     ...(why === undefined ? {} : { why }),
     ...(shippedTo === undefined ? {} : { shippedTo }),
+    // Only a finish speaks for the run: a stop's report says what the person stopped.
+    ...(ended === "finished" && run.summary !== undefined ? { summary: run.summary } : {}),
     ...(end.kind === "draft" ? { pools: leasedHosts(b.state, end.drafts) } : {}),
     ended,
     end,

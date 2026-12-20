@@ -314,6 +314,12 @@ function CrewReportEndView({
         <Dot tone={REPORT_TONE[end.tone]} />
         <Text variant="heading">{end.verdict}</Text>
       </p>
+      {/* Why it added nothing, in its lead's words. */}
+      {end.noChanges && end.said !== null ? (
+        <Text render={<p />} variant="description">
+          {end.said}
+        </Text>
+      ) : null}
       <CrewReportGroups end={end} faces={faces} onOpenChat={onOpenChat} />
     </div>
   );

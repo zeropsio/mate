@@ -85,7 +85,8 @@ export type CrewToolCall =
   | { readonly tool: "withdraw"; readonly tasks: ReadonlyArray<number> }
   | { readonly tool: "edit"; readonly input: CrewEditInput }
   | { readonly tool: "message"; readonly input: CrewMessageInput }
-  | { readonly tool: "finish" }
+  /** `summary`: the lead's words of how the brief is met, or why nothing was needed. */
+  | { readonly tool: "finish"; readonly summary: string }
   | { readonly tool: "show-on-dev"; readonly reason: string | null }
   | { readonly tool: "memory"; readonly op: unknown };
 

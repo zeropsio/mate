@@ -322,7 +322,8 @@ const review: CrewToolDefinition<typeof ReviewInput.Type> = {
 
 const FinishInput = Schema.Struct({
   summary: Schema.String.annotate({
-    description: "How each Done when line of the brief is met.",
+    description:
+      "How each Done when line of the brief is met, or, with nothing to land, why nothing was needed. The person and the Mate read it as the run's end, in plain words.",
   }),
 });
 const finish: CrewToolDefinition<typeof FinishInput.Type> = {

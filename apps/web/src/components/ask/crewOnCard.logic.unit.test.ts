@@ -129,7 +129,7 @@ it("AK-FINISHEDPASSED: A task's card whose run finished with no Draft is over as
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |       task.done && bare →       task.done
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |       byHand && bare →       byHand
 it("AK-TASKWAYS: A crew's card that is its Board task's one card in its chapter carries the task's ways behind ···, and Mark done as its press only where the task is done by hand and the card offers nothing else, else behind ···; breaks: Mark done stands beside the plan's Accept as a second press, or the chapter's ways vanish with its heading", () => {
   const ended = runOf({ state: "finished" }, null);
   // Its pieces wait for the reader's review: the card offers that press.
@@ -158,6 +158,53 @@ it("AK-TASKWAYS: A crew's card that is its Board task's one card in its chapter 
   expect([drawn(ended), drawn(asking)]).toEqual([
     { done: true, presses: 1, menu: ["board"] },
     { done: false, presses: 2, menu: ["done", "board"] },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |     (input.run?.end?.noChanges === true && task.ways.some(({ way }) => way.kind === "done")); →     (input.run?.end?.noChanges === false && task.ways.some(({ way }) => way.kind === "done"));
+it("AK-NOTHINGTOADD: A Board task's card whose crew run finished with nothing to add says why in its lead's words and offers the task's Mark done as its press, Put back behind ···; a run that finished into a Draft offers neither; breaks: the task stays In progress with no ask and its Mark done hidden in a menu, and nothing says why the crew added nothing", () => {
+  const why = "The search box already shipped: nothing is left to build.";
+  const ended = (end: CrewRunEndReceipt["end"]) => {
+    const card = crewOnCard({
+      proposal: null,
+      pressed: false,
+      copies: null,
+      run: runOf(
+        { state: "finished" },
+        { run: crewSnapshotFixture().run!.id, ask: "card-a", end, landed: [], summary: why },
+      ),
+      short: null,
+      removed: false,
+      endedWhen: "11:42 AM",
+      mateName: "Fen",
+      task: {
+        done: false,
+        ways: [
+          { label: "Mark done", way: { kind: "done" } },
+          { label: "Put back", way: { kind: "release" } },
+        ],
+      },
+    });
+    return {
+      says: card?.notice?.words ?? null,
+      presses: (card?.presses ?? []).flatMap((press) =>
+        press.act.kind === "task" ? [press.act.way.kind] : [],
+      ),
+      menu: (card?.menu ?? []).flatMap((item) =>
+        item.action.kind === "task" ? [item.action.way.kind] : [],
+      ),
+    };
+  };
+  expect([
+    ended({ kind: "no-draft" }),
+    ended({
+      kind: "draft",
+      drafts: [{ host: "webdev", branch: "crew/search", head: "abc123", number: 12 }],
+      holding: [],
+    }),
+  ]).toEqual([
+    { says: why, presses: ["done"], menu: ["release"] },
+    { says: null, presses: [], menu: ["done", "release"] },
   ]);
 });
 

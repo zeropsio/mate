@@ -995,7 +995,7 @@ it("CD-FINISHMOVED: A lead's finish whose read of the branch heads no longer fin
     _tag: "Tool",
     handle: "lead",
     runId: null,
-    call: { tool: "finish" },
+    call: { tool: "finish", summary: "Every Done when line is met." },
     finishRead: { runId, integrations: [] },
   });
   const refused = w.reply()?.isError;
@@ -1996,6 +1996,33 @@ it("CD98: Finishing tells the starting Mate once, at the verified head, even if 
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     ...(ended === "finished" && run.summary !== undefined ? { summary: run.summary } : {}), →     ...(ended === "stopped" && run.summary !== undefined ? { summary: run.summary } : {}),
+it("CD-FINISHSAYS: A run its lead finishes with nothing landed reports the lead's own words of why, to the Mate and on the run's end card; breaks: the person is told only that nothing landed, with no reason, and cannot tell whether the task is done", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  w.run("lead");
+  const runId = w.state.run!.id;
+  const why = "The search box already shipped in Draft #12: nothing is left to build.";
+  w.tell({
+    _tag: "Tool",
+    handle: "lead",
+    runId: null,
+    call: { tool: "finish", summary: `  ${why}\n` },
+    finishRead: { runId, integrations: [] },
+  });
+  const [report, ...more] = w.delivered.flatMap(({ command, handle }) =>
+    handle === null && command._tag === "Send" ? [command] : [],
+  );
+  expect([
+    more.length,
+    report?.card?.runEnd?.end,
+    report?.card?.runEnd?.summary,
+    report?.text.includes(why),
+  ]).toEqual([0, { kind: "no-draft" }, why, true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |             : verified.branch === MAIN_BRANCH, →             : false,
 it("CD-SHIPBRANCH: A finished run in no Draft, landed on a dev service's main, pushes that head to a branch of its own before it reports, and its report has the Mate open the Draft from that branch with the dev service left on main; breaks: the Mate ships by checking a new branch out on the dev service, and the crew up next is refused because that dev service is off main", () => {
   const w = new CrewWorld();
@@ -2109,7 +2136,7 @@ it("CD99: A crew on two dev services finishes when each head proves its own land
       _tag: "Tool",
       handle: "lead",
       runId: null,
-      call: { tool: "finish" },
+      call: { tool: "finish", summary: "Every Done when line is met." },
       finishRead: { runId: run.id, integrations },
     });
   const reports = () =>
@@ -2135,6 +2162,7 @@ it("CD99: A crew on two dev services finishes when each head proves its own land
       crewName: "Game team",
       end: { kind: "draft", drafts: [api, web], holding: [] },
       landed: ["Navigation API", "Navigation page"],
+      summary: "Every Done when line is met.",
     },
   ]);
 });

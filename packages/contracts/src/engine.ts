@@ -598,6 +598,8 @@ export const CrewRunEndReceipt = Schema.Struct({
   crewName: Schema.optionalKey(TrimmedNonEmptyString),
   end: CrewRunEnd,
   landed: Schema.Array(Schema.String),
+  /** Its lead's words as it finished the run: how the brief is met, or why nothing was needed. */
+  summary: Schema.optionalKey(TrimmedNonEmptyString),
   places: Schema.optionalKey(
     Schema.Array(Schema.Struct({ task: Schema.String, place: CrewLandedPlace })),
   ),

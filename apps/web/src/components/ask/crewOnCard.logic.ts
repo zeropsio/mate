@@ -608,12 +608,17 @@ export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
   const { task } = input;
   if (task === undefined) return seated;
   // Its task's Mark done is a press only where the work is done by hand and the card offers
-  // nothing else; its task's ways stand behind ··· after the crew's.
+  // nothing else; its task's ways stand behind ··· after the crew's. A run that finished with
+  // nothing to add leaves its task done by hand, as its Mate's reply without a change does.
   const bare = card.presses.length === 0 && card.reply === null && card.progress === null;
+  const byHand =
+    task.done ||
+    (input.run?.end?.noChanges === true && task.ways.some(({ way }) => way.kind === "done"));
+  const ways = byHand && bare ? task.ways.filter(({ way }) => way.kind !== "done") : task.ways;
   return {
     ...seated,
     presses:
-      task.done && bare
+      byHand && bare
         ? [
             {
               act: { kind: "task", way: { kind: "done" } },
@@ -634,7 +639,7 @@ export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
             },
           ]
         : []),
-      ...task.ways.map(({ label, way }) => ({ label, action: { kind: "task" as const, way } })),
+      ...ways.map(({ label, way }) => ({ label, action: { kind: "task" as const, way } })),
     ],
   };
 }

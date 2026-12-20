@@ -129,6 +129,8 @@ const workDescription = (
   ended: "finished" | "stopped",
   shippedTo: string | undefined,
   pools: Readonly<Record<string, string>>,
+  /** Its lead said how it finished (`leadWords`). */
+  said: boolean,
 ): string => {
   switch (end.kind) {
     case "draft":
@@ -142,7 +144,9 @@ const workDescription = (
         )
         .join(" ");
     case "no-draft":
-      return "The run has no changes to describe.";
+      return said
+        ? "The run has no changes to describe: tell the person why, from its lead's words below."
+        : "The run has no changes to describe.";
     case "not-finished":
       return "The run's work is unfinished.";
     case "unknown":
@@ -173,6 +177,10 @@ const boardTaskLine = (task: string, goal: string | undefined): string =>
  */
 const briefBlock = (brief: string): string =>
   `\n\nThe crew's brief, the words its lead worked from. Take the work's facts and what its Done when asks from here when you describe the Draft:\n${brief}`;
+
+/** Its lead's own words as it finished the run, whole, which the Mate passes on to the person. */
+const leadWords = (summary: string): string =>
+  `\n\nIts lead's words as it finished the run:\n${summary}`;
 
 /** Why a run stopped without the person's Stop, as its report says it. */
 const STOP_WHY = {
@@ -230,8 +238,9 @@ export const crewRunReport = (
     ...(holding.length === 0
       ? []
       : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
-    workDescription(end, run.ended, run.shippedTo, pools),
+    workDescription(end, run.ended, run.shippedTo, pools, run.summary !== undefined),
   ].join(" ");
+  const said = run.summary === undefined ? "" : leadWords(run.summary);
   // A Draft the run worked in holds the crew's work already: its own sentence says what is next.
   const ownTrees =
     end.kind === "draft" ? end.drafts.filter(({ number }) => number === undefined) : [];
@@ -274,7 +283,7 @@ export const crewRunReport = (
           .join(" ")}`
       : "");
   return {
-    text: `${CREW_REPORT_OPENER}\n${summary}${instruction}${
+    text: `${CREW_REPORT_OPENER}\n${summary}${instruction}${said}${
       run.ended === "finished" && run.task !== undefined && end.kind === "draft"
         ? boardTaskLine(run.task.id, run.goal)
         : ""
@@ -284,7 +293,7 @@ export const crewRunReport = (
       taskId: null,
       number: null,
       title: "Crew run",
-      why: summary,
+      why: `${summary}${said}`,
       doneWhen: null,
       links: [],
       runEnd: {
@@ -294,6 +303,7 @@ export const crewRunReport = (
         ...(run.crewName === undefined ? {} : { crewName: run.crewName }),
         end,
         landed,
+        ...(run.summary === undefined ? {} : { summary: run.summary }),
         ...(places === undefined ? {} : { places }),
       },
     },

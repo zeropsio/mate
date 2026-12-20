@@ -109,9 +109,13 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
           b.emit({ _tag: "RunUpdated", set: { finishRefused: true } });
         return replyError(b, FINISH_UNVERIFIABLE);
       }
+      // Its words go with the run to its report, whenever the run gets there.
+      const summary = call.summary.trim();
+      if (summary !== "" && summary !== run.summary)
+        b.emit({ _tag: "RunUpdated", set: { summary } });
       return replyText(
         b,
-        finishRun(b, run) === "finished"
+        finishRun(b, runningRun(b.state) ?? run) === "finished"
           ? "The run is finished."
           : "The crew's work is going into its Draft. The run finishes once it is there.",
       );
