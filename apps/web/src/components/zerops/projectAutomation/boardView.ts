@@ -40,6 +40,11 @@ export interface BoardVerbs {
   readonly onRetry: (taskId: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */
   readonly onDropNeed: (taskId: string, neededId: string) => void;
+  /**
+   * Puts a task that ended stopped or dropped back in line as a new task with its title and brief
+   * (`putBackRequest`), its put under way or refused standing in its press (`pressOf`).
+   */
+  readonly onPutBack: (taskId: string) => void;
   /** Where the task's words stand in its panel: read, edited in place, or told (`taskWordsPress`). */
   readonly wordsOf: (taskId: string) => WordsPress;
   /** Opens its words for an edit in place, or its message box to tell its Mate. */

@@ -29,6 +29,10 @@ export default {
     },
     { id: "live-with-pull-request", label: "The same task, live in production" },
     { id: "ended-without-change", label: "A task its Mate answered without a change" },
+    {
+      id: "dropped-with-its-draft",
+      label: "A task its person dropped with its Draft: Stopped, Put back in line",
+    },
     { id: "p41-piece-review", label: "A crew piece built, waiting for its Accept" },
     { id: "p56-crew-draft-ready", label: "A crew's Draft, ready to accept" },
     { id: "p57-crew-draft-wide", label: "The Draft opened wide, Now beside its files" },

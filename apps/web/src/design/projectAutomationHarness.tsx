@@ -74,7 +74,11 @@ import { randomUUID } from "~/lib/utils";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { boardTaskOffer, monthSpend, type BoardTaskOffer } from "@t3tools/client-runtime/data";
 import { boardTaskOf, type HqAppTask, type HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import type { BoardMate, PermissionFacts } from "@t3tools/shared/zeropsPermissions";
+import {
+  putTaskPermission,
+  type BoardMate,
+  type PermissionFacts,
+} from "@t3tools/shared/zeropsPermissions";
 import {
   connectionMissing,
   sourceRows,
@@ -396,9 +400,11 @@ function offers(
 ) {
   const byId = new Map(tasks.map((each) => [each.id, boardTaskOf(each)] as const));
   const who = facts(roleCode);
+  // A New task's own rule, as the Board's head press reads it: wherever she develops.
+  const put = putTaskPermission(who, []).allow;
   return (taskId: string): BoardTaskOffer | undefined => {
     const board = byId.get(taskId);
-    return board === undefined ? undefined : boardTaskOffer(who, board, mates);
+    return board === undefined ? undefined : boardTaskOffer(who, board, mates, put);
   };
 }
 /**
@@ -458,6 +464,7 @@ const VERBS: BoardVerbs = {
   onDismiss: nothing,
   onRetry: nothing,
   onDropNeed: nothing,
+  onPutBack: nothing,
   wordsOf: () => ({ kind: "reading" }),
   onWords: nothing,
   onWordsClose: nothing,

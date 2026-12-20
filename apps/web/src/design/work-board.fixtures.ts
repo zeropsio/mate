@@ -190,6 +190,30 @@ export const MERGED_BY_LARK = sheetTask({
   source: { kind: "board", putBy: DANA, title: SHEET_MERGED.title },
 });
 
+/**
+ * Dana took it into her Lark and dropped its Draft #60 with the task: HQ reads it stopped, by her.
+ * Its words go in line again as a new task with Put back in line.
+ */
+export const DROPPED_TASK = sheetTask({
+  id: "79",
+  title: "Show stock levels on each plant",
+  state: "stopped",
+  brief: "Show how many of each plant are in stock on its page, and Sold out when none are.",
+  ...LARK,
+  source: { kind: "board", putBy: DANA, title: "Show stock levels on each plant" },
+  startedAt: minutesAgo(3 * 60),
+  endedAt: minutesAgo(20),
+  change: { repo: "shop", number: 60 },
+  stoppedBy: DANA,
+  // Ended, it opens by its own key, as a press on its row picks it.
+  work: {
+    key: "t:79",
+    title: "Show stock levels on each plant",
+    state: "ended",
+    stands: null,
+  },
+});
+
 /** Dana's Board of the plant shop: a task in every lane the Board draws. */
 export const LANES_TASKS: ReadonlyArray<HqAppTask> = [
   sheetTask({ id: "70", title: "Show opening hours", state: "queued", position: 1 }),

@@ -1694,9 +1694,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ManualTaskDraft",
       "useManualTaskPut",
       "useBoardPutsHere",
+      "putBackRequest",
+      "usePutBackInLine",
     ],
     derive: [],
-    read: "`useComposerBoardTask`, `useManualTaskPut` and `useBoardPutsHere` from `zerops/useComposerTask.ts`; the mode chip's words from `zerops/composerTask.ts`",
+    read: "`useComposerBoardTask`, `useManualTaskPut`, `usePutBackInLine` and `useBoardPutsHere` from `zerops/useComposerTask.ts`; the mode chip's words and `putBackRequest` from `zerops/composerTask.ts`",
   },
   {
     concept: "change token",

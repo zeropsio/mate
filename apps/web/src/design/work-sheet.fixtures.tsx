@@ -16,6 +16,7 @@ import {
   ANSWERED_TASK,
   BACKLOG_TASK,
   CREW_TASK,
+  DROPPED_TASK,
   LANES_TASKS,
   MERGED_BY_LARK,
   MERGED_TASK,
@@ -178,6 +179,7 @@ export const workSheetFixtures = {
   "merged-with-pull-request": workBeside(MERGED_TASK),
   "live-with-pull-request": workBeside(MERGED_TASK, true),
   "ended-without-change": workBoard([ANSWERED_TASK], ANSWERED_TASK),
+  "dropped-with-its-draft": workBoard([DROPPED_TASK], DROPPED_TASK),
   "p41-piece-review": {
     label: "Wrapped mark on the packing slip",
     sheet: (

@@ -48,6 +48,7 @@ import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable"
 import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
 
 import { pullRequestName } from "~/zerops/automatedMate.logic";
+import { putBackRequest } from "~/zerops/composerTask";
 import {
   stageWorkStatus,
   type ChangeStatus,
@@ -1562,6 +1563,8 @@ export const TAKEN_TASK_PRESSES = {
   release: "Put back",
   /** Put back's accessible name: where it goes. */
   releaseName: "Put back on the Board",
+  /** A task that ended stopped or dropped, again as a new task in line (`taskVerbs`' `putBack`). */
+  putBack: "Put back in line",
   /** A task's holder on its sheet, pressed to open its chat: "Chat with your Lark". */
   conversation: (who: string) => `Chat with ${who}`,
   /** A crew that works it, pressed to open the chat its card stands in: "Signup crew in your Lark’s chat". */
@@ -1578,8 +1581,8 @@ export type TaskVerb = "approve" | "drop" | "take" | "review" | "done" | "answer
  * their next act (`primary`) — Accept a task held for approval where HQ asks the reader that (and
  * beside it in the panel, Dismiss), Let its Mate try a failed run again where HQ asks the reader that,
  * Drop a need that broke, Take, Review its change, Mark done, Answer its Mate — and beside it in
- * the panel, the rest the rules let them: Put back, Mark done, Stop. A write under way offers
- * nothing until it lands.
+ * the panel, the rest the rules let them: Put back, Mark done, Stop, and on a task that ended
+ * stopped or dropped, Put back in line. A write under way offers nothing until it lands.
  */
 export function taskVerbs(input: {
   readonly row: BoardRow;
@@ -1598,6 +1601,11 @@ export function taskVerbs(input: {
    * the task, comes first, since only that tells them whether it is done; Mark done stands beside.
    */
   readonly reply: boolean;
+  /**
+   * It ended stopped or dropped: a new task with its title and brief goes in line, where the rules
+   * offer it (`BoardTaskOffer.putBack`) and those pass the put's check (`putBackRequest`).
+   */
+  readonly putBack: boolean;
 } {
   const { row, offer, press } = input;
   if (offer === undefined || press.kind === "working")
@@ -1608,6 +1616,7 @@ export function taskVerbs(input: {
       stop: false,
       dismiss: false,
       reply: false,
+      putBack: false,
     };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
   // Only HQ's ask says who may accept a task from outside the team.
@@ -1634,6 +1643,7 @@ export function taskVerbs(input: {
     stop: offer.stop && row.status !== "stopping",
     dismiss: approves,
     reply: primary === "done" && row.answered && row.route !== null,
+    putBack: offer.putBack && putBackRequest(row) !== null,
   };
 }
 
@@ -1762,6 +1772,7 @@ const UNDER_WAY: Readonly<Partial<Record<TaskSourceWrite["kind"], string>>> = {
   "task-approve": "Accepting…",
   "task-dismiss": "Dismissing…",
   "task-retry": "Asking it to try again…",
+  "task-put": "Putting it back in line…",
 };
 
 /**

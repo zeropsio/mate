@@ -9,7 +9,8 @@
  * where it came from outside the team (who put it is History's). Then its card's line grown into
  * its steps where its host knows them (`ChangeCardExpanded`), else what waits on the reader and its
  * presses — a task nobody has taken, what it needs and Take (Edit and ··· beside it); a task its
- * Mate answered, the way to that answer in its chat, Mark done beside it. Its folds: Description (what its Mate
+ * Mate answered, the way to that answer in its chat, Mark done beside it; a task that ended stopped
+ * or dropped, Put back in line. Its folds: Description (what its Mate
  * said it did), Files (what its Mate's copy holds while it is made), Pieces, Brief (open while
  * nobody has it), History. A task whose work is a Draft or
  * a change in Mate opens as that change's sheet, the one the chat opens (`TaskWorkSheet`).
@@ -157,7 +158,8 @@ export function TaskSheet({
     else verbs.onSaveWords(row.id, request);
   };
   const pressesShown =
-    press.kind !== "idle" || (verbs !== undefined && (primary !== null || (editable && !editing)));
+    press.kind !== "idle" ||
+    (verbs !== undefined && (primary !== null || (editable && !editing) || can.putBack));
   const presses = !pressesShown ? null : (
     <Presses
       board={board}
@@ -757,8 +759,9 @@ function Refs({
 
 /**
  * Its presses, at its head under where it stands: the reader's next act in the primary ink where
- * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it; Put back, Mark
- * done and Stop stand in the head's ··· alone. Stop asks for confirmation in place. The question holds its own answer press. An
+ * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it, and on a task
+ * that ended stopped or dropped, Put back in line; Put back, Mark done and Stop stand in the head's
+ * ··· alone. Stop asks for confirmation in place. The question holds its own answer press. An
  * active write or HQ refusal appears under the presses.
  */
 function Presses({
@@ -801,7 +804,7 @@ function Presses({
         </Button>
       </div>
     );
-  const own = verbs !== undefined && (primary !== null || edit !== null);
+  const own = verbs !== undefined && (primary !== null || edit !== null || can.putBack);
   if (!own) return press.kind === "idle" ? null : <PressWords press={press} />;
   return (
     <div className="grid min-w-0 gap-2">
@@ -830,6 +833,18 @@ function Presses({
             variant="secondary"
           >
             Dismiss
+          </Button>
+        ) : null}
+        {verbs !== undefined && can.putBack ? (
+          // It ended stopped or dropped: a new task with its words goes in line; this one stays.
+          <Button
+            onClick={() => {
+              verbs.onPutBack(row.id);
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            {TAKEN_TASK_PRESSES.putBack}
           </Button>
         ) : null}
         {edit}

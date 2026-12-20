@@ -154,6 +154,25 @@ export function manualTaskPut(input: {
 }
 
 /**
+ * A task that ended stopped or dropped put back in line (`BoardTaskOffer.putBack`): a new task with
+ * its title and brief, put on the Board as a New task is, for any Mate; `null` where they would not
+ * pass the put's check (`manualTaskPut`), as for a task read without its brief.
+ */
+export function putBackRequest(task: {
+  readonly title: string;
+  readonly brief: string | null;
+}): HqPutTaskRequest | null {
+  if (task.brief === null) return null;
+  const checked = manualTaskPut({
+    title: task.title,
+    brief: task.brief,
+    over: Math.max(0, task.brief.trim().length - BOARD_BRIEF_MAX),
+    choice: ANY_MATE_NORMAL,
+  });
+  return checked.kind === "ready" ? checked.request : null;
+}
+
+/**
  * Where in its conversation a task is put: at the conversation's last item, the newest of its
  * messages, never a thought (drawn inside its turn, no row of its own); none in a conversation
  * with none yet.

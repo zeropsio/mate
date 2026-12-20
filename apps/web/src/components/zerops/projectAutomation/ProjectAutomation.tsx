@@ -58,6 +58,7 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
+import { usePutBackInLine } from "~/zerops/useComposerTask";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import {
@@ -386,6 +387,8 @@ function useTaskBoard(
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
   // Take, as every place a task stands offers it; also whether each Mate holding a task is at work.
   const take = useTaskTake(groupId, { taskIds: shownIds, held });
+  // Put back in line, on a task that ended stopped or dropped: its put stands in the task's press.
+  const putBack = usePutBackInLine(groupId, held);
   const { takeable, working, takeMenuOf } = take;
   // The crew of the reader's Mate that holds each row's task, which the row and its sheet name.
   const crewOnOf = useCrewOnTask(takeable);
@@ -511,7 +514,7 @@ function useTaskBoard(
               taskRowPress({
                 taskId,
                 asking,
-                action: take.writeOf(taskId),
+                action: putBack.writeOf(taskId) ?? take.writeOf(taskId),
               }),
             onAsk: (taskId) => {
               setAsking(taskId);
@@ -544,6 +547,7 @@ function useTaskBoard(
             onDropNeed: (taskId, neededId) => {
               void writes?.dropNeed(taskId, neededId);
             },
+            onPutBack: putBack.press,
             wordsOf: (taskId) =>
               taskWordsPress({ taskId, open: words, action: stops.stops[taskId] }),
             onWords: (taskId, kind) => {

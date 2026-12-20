@@ -1,17 +1,21 @@
 /**
  * The composer's task entry as a conversation reads it (`composerTask.ts`): where it may put a task
- * and who may take it, the manual put through HQ (the Board's New task's too), and the tasks put
- * from the conversation as written.
+ * and who may take it, the manual put through HQ (the Board's New task's and Put back in line's
+ * too), and the tasks put from the conversation as written.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
+import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
 import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
 import { briefOfDraft, briefOverBy } from "./boardBrief";
+import { randomUUID } from "~/lib/utils";
+
 import {
   boardPutsHere,
   manualTaskPut,
+  putBackRequest,
   type BoardPutHere,
   type ComposerTaskChoice,
   type ComposerTaskTaker,
@@ -98,6 +102,49 @@ export function useManualTaskPut(appId: string | null, card: string) {
         writes === null ? Promise.resolve(null) : writes.put(card, request, files),
     }),
     [card, put, writes],
+  );
+}
+
+/**
+ * Put back in line on application `appId`'s Board, among its `tasks` as HQ answered them: `press`
+ * puts a task that ended stopped or dropped in line again as a new task (`putBackRequest`), through
+ * the put New task makes; `writeOf` is that put while it is under way or refused, for the task it
+ * was pressed on, and `undefined` for any other or once the Board holds the new task. Each press
+ * mints its card (`boardPutRequestId`), kept until its put is done, so a press again after a refusal
+ * or a lost answer is the same put and HQ makes one task.
+ */
+export function usePutBackInLine(
+  appId: string | null,
+  tasks: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly brief?: string | undefined;
+  }> | null,
+) {
+  const writes = useBoardTaskWrites(appId);
+  const [pressed, setPressed] = useState<{
+    readonly taskId: string;
+    readonly card: string;
+  } | null>(null);
+  const put = useAppTaskPut(appId, pressed?.card ?? "");
+  return useMemo(
+    () => ({
+      writeOf: (taskId: string): TaskWriteAction | undefined =>
+        taskId === pressed?.taskId && put.kind !== "idle" && put.kind !== "done" ? put : undefined,
+      press: (taskId: string) => {
+        const task = tasks?.find((each) => each.id === taskId);
+        const request =
+          task === undefined
+            ? null
+            : putBackRequest({ title: task.title, brief: task.brief ?? null });
+        if (request === null || writes === null) return;
+        const card =
+          pressed?.taskId === taskId && put.kind !== "done" ? pressed.card : randomUUID();
+        setPressed({ taskId, card });
+        void writes.put(card, request);
+      },
+    }),
+    [pressed, put, tasks, writes],
   );
 }
 
