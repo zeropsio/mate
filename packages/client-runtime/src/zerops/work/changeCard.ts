@@ -361,6 +361,20 @@ export const CHANGE_CARD_WORDS = {
       word: `${lead === undefined || lead === "" ? "Check failed" : lead}${where}`,
     };
   },
+  /**
+   * Its check passed and its Merge did not land: that it did not, then why, where HQ says. Where
+   * it touches several repositories, its step's words name the one that did not merge first (C9),
+   * so they lead.
+   */
+  notMerged: (why: string | undefined, repo?: string) => ({
+    line:
+      repo === undefined
+        ? why === undefined
+          ? "Didn’t merge"
+          : `Didn’t merge. ${why}`
+        : (why ?? `${repo} didn’t merge`),
+    word: repo === undefined ? "Didn’t merge" : `Didn’t merge in ${repo}`,
+  }),
   /** Failed, and its Mate pushes to it again: after the cause, its face at work. */
   fixing: (mate: string) => `${mate} is fixing it`,
   /** Failed, and its Mate took the notice: after the cause, its face at rest. */
@@ -1450,7 +1464,7 @@ function cardHoldPresses(reader: ProcessReader, hold: ProcessHold): ChangeCardPr
 }
 
 /**
- * A failed check: its cause first, after one cross, in plain words. Its Mate pushing to it again, it is fixing
+ * A failed check, or a Merge that did not land: its cause first, after one cross, in plain words. Its Mate pushing to it again, it is fixing
  * it, its face at work and no press. Otherwise, where HQ asks the reader for its next step, their
  * press, as Needs you lists it: a Mate that took the notice and ended its turn waits on them too.
  * Told while HQ asks nobody, who is on it and no press; while HQ asks someone else, the cause alone.
@@ -1468,7 +1482,10 @@ function failedModel(
 ): CardState {
   // HQ's word for the hold says why only where it says more than that the check did not pass.
   const why = hold.reason ?? (hold.word === CHECK_NOT_PASSED_WORD ? undefined : hold.word);
-  const failed = CHANGE_CARD_WORDS.failed(why, hold.repo);
+  const failed =
+    hold.merge === true
+      ? CHANGE_CARD_WORDS.notMerged(hold.reason, hold.repo)
+      : CHANGE_CARD_WORDS.failed(why, hold.repo);
   if (hold.failed && changing) {
     const fixing = CHANGE_CARD_WORDS.fixing(mate);
     return own(

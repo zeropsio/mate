@@ -1431,6 +1431,46 @@ it("WSA-FAILWORD: A failed check's word, the one a row shows, says why without t
   });
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     hold.merge === true →     hold.merge !== true
+it("WSA-NOTMERGED: A change whose check passed and whose Merge did not land says on its card that it didn't merge and why, the repository HQ refused it in first where it touches several, never that its check failed; breaks: a Merge another landing raced to main reads \"The check failed: didn't merge\" on a change whose Preview passed", () => {
+  const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana" };
+  const card = (repos: ReadonlyArray<string>) => {
+    const change = {
+      ...navigationStandingLiteral(31, "Colours", standingLiterals.notMergedRefusedMerger),
+      repos: repos.map((repo) => ({ repo, hasHead: true })),
+      mergeRefusal: { reason: "main_moved", repo: repos.at(-1)! },
+    };
+    const step = changeWorkStep(change, standingReader);
+    const people = changeWorkPeople(
+      change,
+      { accept: false, merge: false, waits: step.waits },
+      standingReader,
+    );
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: [] },
+      { ...standingReader, mate: lark },
+    );
+    if (process === null) throw new Error("no moment");
+    const shown = changeCard(process, reader(people.reader), {
+      number: 31,
+      app: "web",
+      production: true,
+    });
+    return { line: shown.line, word: shown.word };
+  };
+  expect([card(["web"]), card(["api", "web"])]).toEqual([
+    {
+      line: { flag: "Didn’t merge. Other work reached main while it was merging." },
+      word: { flag: "Didn’t merge" },
+    },
+    {
+      line: { flag: "web didn’t merge. Other work reached main while it was merging." },
+      word: { flag: "Didn’t merge in web" },
+    },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (hold.told === true && press === undefined) { → if (hold.told === true) {
 it("WSA-TOLDWAITS: A Draft whose check failed and whose Mate took the notice and stopped offers the reader HQ asks the same press Needs you does, and never says its Mate is on it while HQ asks anyone; breaks: the card says the Mate is on it with no press while Needs you lists the fix", () => {
   const presses = (who: ProcessPerson) => {

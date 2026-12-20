@@ -64,6 +64,8 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
       }>
     | undefined;
   readonly merge?: Pick<NonNullable<HqChange["merge"]>, "repos"> | undefined;
+  /** Why HQ refused its last Merge, and in which repository. */
+  readonly mergeRefusal?: Pick<NonNullable<HqChange["mergeRefusal"]>, "repo"> | undefined;
   readonly mergedAt?: string | null | undefined;
   readonly heldBy?: number | undefined;
   /** The Drafts HQ combined into it, among those it holds. */
@@ -162,6 +164,11 @@ function newerWorkOf(
   return { by: describer ?? reader.mateName, version: change.acceptedVersion?.number };
 }
 
+/** The repository HQ refused its Merge in, where it touches several (the one C9's words name). */
+function mergeRefusedRepo(change: ChangeWorkRecord): string | undefined {
+  return (change.repos?.length ?? 0) > 1 ? change.mergeRefusal?.repo : undefined;
+}
+
 /**
  * The one moment a change stands at, for its Mate and the reader: its Accepts as HQ offers them in
  * HQ's order, its pull request, its Preview check, its hold, its merge, Stage and release.
@@ -177,7 +184,7 @@ export function changeWorkProcess(
     // A repair its Mate is on is its step, whomever HQ names next (`mateRepairs`).
     who: step.mateRepairs === true ? MATE : people.holder,
     reason: previewFailureReason(change.previewBuild),
-    repo: previewFailedRepo(change.previewBuild),
+    repo: step.cell === "C9" ? mergeRefusedRepo(change) : previewFailedRepo(change.previewBuild),
     told:
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",

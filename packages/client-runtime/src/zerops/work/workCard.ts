@@ -356,7 +356,7 @@ function holdPress(
  * that runs, a merge to press).
  */
 export function workHold(
-  step: Pick<WorkStep, "cell" | "word" | "tone" | "waits" | "primary" | "secondary">,
+  step: Pick<WorkStep, "cell" | "word" | "explain" | "tone" | "waits" | "primary" | "secondary">,
   ask: HqWorkAsk | null | undefined,
   {
     mateName,
@@ -375,7 +375,7 @@ export function workHold(
     readonly newer?: { readonly by: string; readonly version?: number | undefined } | undefined;
     /** Why its check failed, where its build says. */
     readonly reason?: string | undefined;
-    /** The repository whose check failed, where the Preview builds several (`previewFailedRepo`). */
+    /** The repository whose check failed (`previewFailedRepo`), or, on C9, whose Merge HQ refused, where there are several. */
     readonly repo?: string | undefined;
     /** Its Mate took HQ's notice of the failure. */
     readonly told?: boolean | undefined;
@@ -407,12 +407,16 @@ export function workHold(
   // it holds the change short of its merge until an Accept puts it there.
   if (!failed && act !== "ask-to-fix" && step.cell !== "C10-not-yet") return undefined;
   const review = holdReviewPress(step.primary);
+  // A Merge that did not land (C9) failed at the merge, its check passed: why is the merge's own.
+  const merge = step.cell === "C9";
+  const why = merge ? step.explain : reason;
   return {
     word,
     failed,
     who,
     ...(review === undefined ? {} : { also: review }),
-    ...(failed && reason !== undefined ? { reason } : {}),
+    ...(merge ? { merge: true } : {}),
+    ...(failed && why !== undefined ? { reason: why } : {}),
     ...(failed && repo !== undefined ? { repo } : {}),
     ...(failed && told === true ? { told: true } : {}),
     ...(act === undefined || ask == null

@@ -617,10 +617,12 @@ export interface ProcessHold {
   readonly press?: ProcessPress | undefined;
   /** The other way out beside it (Disconnect beside Unarchive on GitHub), drawn after it. */
   readonly also?: ProcessPress | undefined;
-  /** Why its check failed, where its build says. */
+  /** Why it failed: why its check did, where its build says, or why its Merge did (`merge`). */
   readonly reason?: string | undefined;
-  /** The repository whose check failed, where the Preview builds several. */
+  /** The repository whose check failed, or whose Merge did not land (`merge`), where there are several. */
   readonly repo?: string | undefined;
+  /** Its check passed and its Merge did not land (HQ refused or ended it): the failure is the merge's. */
+  readonly merge?: true | undefined;
   /** Its Mate took HQ's notice of the failure: it knows and is on it. */
   readonly told?: true | undefined;
   /** A quiet line after whose step it is: newer work its Mate has not handed over, and the version the press takes. */
