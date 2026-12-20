@@ -2016,6 +2016,32 @@ it("CD175: A run's report names the crew whose run it was, by its id and by its 
   ).toEqual([["fix", "Game team"]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   const text = state.applied?.definition.brief.text.trim(); →   const text = state.applied?.definition.brief.title.trim();
+it("CD-TASKBRIEF: A run for a Board task reports to the Mate the crew's brief whole, the words its lead worked from; breaks: the Mate describing a Board-given run's Draft knows the task only by its id, guesses its facts and leaves out what its Done when asks", () => {
+  const w = new CrewWorld();
+  const brief = [
+    "Footer: a line for questions",
+    "",
+    "Add the line “Questions about the beta? Write to hello@example.com” to the footer.",
+    "",
+    "Done when the home page shows it on desktop and phone widths.",
+  ].join("\n");
+  w.apply({
+    ...home(writer("backend")),
+    brief: { title: "Footer: a line for questions", text: `${brief}\n`, doneWhen: [] },
+  });
+  w.press({
+    _tag: "start",
+    ...OPTIONS,
+    from: { conversationId: "mate-thread", task: "board-1" },
+  });
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  const reports = w.delivered.flatMap(({ command, handle }) =>
+    handle === null && command._tag === "Send" ? [command.text] : [],
+  );
+  expect(reports.map((text) => text.endsWith(`\n${brief}`))).toEqual([true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const verified = integrations.find(({ draft }) => draft.host === host); → const verified = integrations.find(({ draft }) => draft.host === host || integrations.length > 1);
 it("CD99: A crew on two dev services finishes when each head proves its own landings. A landing on the wrong host leaves the run open", () => {
   const w = new CrewWorld();

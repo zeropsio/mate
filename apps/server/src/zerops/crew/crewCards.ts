@@ -159,10 +159,20 @@ const landedWhere = (places: NonNullable<CrewRunEndReceipt["places"]>): Readonly
 
 /**
  * The Board task a finished run was for, as its report tells the Mate: only the Mate opens the
- * Draft that holds the run's work, so only it can link that Draft to the task.
+ * Draft that holds the run's work, so only it can link that Draft to the task. Its id is zcp's
+ * argument; the person knows the task by its title.
  */
-const boardTaskLine = (task: string): string =>
-  ` This run was for Board task ${task}: pass task=${task} to zerops_workflow action="open-change" for the Draft that holds its work; on a Draft already open, open-change again with task=${task} links it.`;
+const boardTaskLine = (task: string, goal: string | undefined): string =>
+  ` This run was for the Board task${goal === undefined ? "" : ` “${goal}”`}: pass task=${task} to zerops_workflow action="open-change" for the Draft that holds its work; on a Draft already open, open-change again with task=${task} links it. ` +
+  "The id is for zcp alone: to the person, name the task by its title.";
+
+/**
+ * The crew's brief, whole, as its lead was given it: a run for a Board task works from the task's
+ * own words, which the Mate never received as a turn of its own (the crew held the task) and its
+ * board read does not tell. The Mate describes the run's work against them.
+ */
+const briefBlock = (brief: string): string =>
+  `\n\nThe crew's brief, the words its lead worked from. Take the work's facts and what its Done when asks from here when you describe the Draft:\n${brief}`;
 
 /** Why a run stopped without the person's Stop, as its report says it. */
 const STOP_WHY = {
@@ -171,14 +181,16 @@ const STOP_WHY = {
 
 /**
  * A run's report: what it was for, what landed and what did not, where its work is, and, for a
- * finished run for a Board task (`task`), that task, which the Draft holding its work names.
+ * run for a Board task (`task`), the crew's brief, and for a finished one that task, which the
+ * Draft holding its work names.
  */
 export const crewRunReport = (
   run: CrewRunEndReceipt & {
     readonly run: string;
     readonly crew: string;
     readonly ended: "finished" | "stopped";
-    readonly task?: string | undefined;
+    /** The Board task the run was for, and the crew's brief its lead worked from (`briefBlock`). */
+    readonly task?: { readonly id: string; readonly brief?: string } | undefined;
     /** What the run was for: the crew's brief title. */
     readonly goal?: string | undefined;
     /** Why a run stopped that no Stop of the person's stopped. */
@@ -264,9 +276,9 @@ export const crewRunReport = (
   return {
     text: `${CREW_REPORT_OPENER}\n${summary}${instruction}${
       run.ended === "finished" && run.task !== undefined && end.kind === "draft"
-        ? boardTaskLine(run.task)
+        ? boardTaskLine(run.task.id, run.goal)
         : ""
-    }`,
+    }${run.task?.brief === undefined ? "" : briefBlock(run.task.brief)}`,
     card: {
       kind: "run-end",
       taskId: null,

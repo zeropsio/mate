@@ -91,7 +91,7 @@ it("CM-BOARD-TASK: A finished run's report names the Board task it was for, for 
         holding: [],
       },
       landed: ["Footer line"],
-      task,
+      task: { id: task },
     }).text;
   expect([report("finished").includes(`task=${task}`), report("stopped").includes(task)]).toEqual([
     true,

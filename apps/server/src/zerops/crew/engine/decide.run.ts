@@ -824,6 +824,12 @@ const goalOf = (state: Builder["state"]): { readonly goal?: string } => {
   return title === undefined || title === "" ? {} : { goal: title };
 };
 
+/** The crew's brief whole, as its lead is given it; none for a crew without one. */
+const briefOf = (state: Builder["state"]): { readonly brief?: string } => {
+  const text = state.applied?.definition.brief.text.trim();
+  return text === undefined || text === "" ? {} : { brief: text };
+};
+
 const changesRead = (b: Builder): MateChangesRead => {
   const input = b.envelope.input;
   return input._tag === "Press" || input._tag === "Tool" || input._tag === "YourTurn"
@@ -2215,7 +2221,7 @@ const reportRun = (
   const { text, card } = crewRunReport({
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
-    ...(run.from?.task === undefined ? {} : { task: run.from.task }),
+    ...(run.from?.task === undefined ? {} : { task: { id: run.from.task, ...briefOf(b.state) } }),
     crew: crewIdOfOwner(b.state.ownerId),
     ...crewNameOf(b.state),
     ...goalOf(b.state),
