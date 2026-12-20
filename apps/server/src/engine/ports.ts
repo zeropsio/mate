@@ -6,8 +6,8 @@
  * session of a thread resumes (`ThreadResume`) and what each provider
  * reports of its signed-in account's usage (`ProviderUsageFeed`) and how an archived conversation's
  * branch goes back to its pool (`LeaseRelease`), the task zcp keeps on a lease (`LeaseTask`), what HQ
- * is told of a taken task (`TakenTasks`), and where the work stands (`WorkWhere`). The engine imports
- * these ports and `ProviderService`.
+ * is told of a taken task (`TakenTasks`), and where the work stands (`WorkWhere`, `OpenCrewRuns`).
+ * The engine imports these ports and `ProviderService`.
  * `zerops/engineAdapters.ts` implements them, and outside Zerops they allow
  * and read nothing.
  *
@@ -277,6 +277,17 @@ export class WorkWhere extends Context.Service<
     readonly read: (leases: ReadonlyArray<string>) => Effect.Effect<string | null>;
   }
 >()("t3/engine/ports/WorkWhere") {}
+
+/**
+ * The Mate's crews' open runs, a line each, as a run in one of the Mate's own conversations hears
+ * them beside zcp's where; none in a crewmate's. Absent where no crew runs.
+ */
+export class OpenCrewRuns extends Context.Service<
+  OpenCrewRuns,
+  {
+    readonly read: (conversationId: ConversationId) => Effect.Effect<ReadonlyArray<string>>;
+  }
+>()("t3/engine/ports/OpenCrewRuns") {}
 
 /**
  * Items a conversation's window keeps in view whatever runs it holds: the card a live crew run was

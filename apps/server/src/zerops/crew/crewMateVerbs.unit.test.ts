@@ -2,7 +2,7 @@ import { SessionSubject, ZeropsUserId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
-import { crewMatePress, crewPlanWords } from "./crewMateVerbs.ts";
+import { crewMatePress, crewOpenRunLine, crewPlanWords } from "./crewMateVerbs.ts";
 import {
   CrewWorld,
   OPTIONS,
@@ -130,4 +130,32 @@ it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws
     lines.find((line) => line.startsWith("- #1 ")),
     lines.find((line) => line.startsWith("- #2 ")),
   ]).toEqual(["- #1 Endpoint: Backend, working", "- #2 Page: Frontend, queued, waits for #1"]);
+});
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   if (crewRunActive(run)) { →   if (run !== null) {
+it("CM-OPENRUN: Every turn of a Mate hears each of its crews' open runs, also one the person started from the Board: the crew, its task and what it waits on the person for, as its card says it; a run that ended is heard no more; breaks: asked about its open work, the Mate denies its own crew's run, or names one long over", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({
+    _tag: "start",
+    ...OPTIONS,
+    from: { conversationId: "mate-thread", task: "t-board" },
+    goal: "Space shooter",
+  });
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Ship hull", brief: "Ship hull." }],
+  });
+  const view = { crews: [], epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const open = crewOpenRunLine(crewSnapshotOf(w.state, { ...view, nowMs: w.now }));
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  const ended = crewOpenRunLine(crewSnapshotOf(w.state, { ...view, nowMs: w.now }));
+  expect([
+    ["Game team", "Space shooter", "t-board", "Accept Lead's plan"].filter(
+      (fact) => !open?.includes(fact),
+    ),
+    ended,
+  ]).toEqual([[], null]);
 });

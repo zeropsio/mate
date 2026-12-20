@@ -71,7 +71,12 @@ import {
 import type { Conversations } from "../../../engine/Conversations.ts";
 import { EngineEffectExtensions } from "../../../engine/effects/index.ts";
 import { conversationOfThread, MateEngine } from "../../../engine/MateEngine.ts";
-import { WindowPins, WorkspaceUnavailable, type WorkspaceSetup } from "../../../engine/ports.ts";
+import {
+  OpenCrewRuns,
+  WindowPins,
+  WorkspaceUnavailable,
+  type WorkspaceSetup,
+} from "../../../engine/ports.ts";
 import { ClaudeThreadExtensionRegistry } from "../../../spi/claudeThreadProfile.ts";
 import { ProviderInstances } from "../../../spi/providerInstances.ts";
 import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
@@ -109,7 +114,7 @@ import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
-import { crewMatePress, crewPlanWords } from "../crewMateVerbs.ts";
+import { crewMatePress, crewOpenRunLine, crewPlanWords } from "../crewMateVerbs.ts";
 import {
   CrewMateHost,
   CrewThreadDirectory,
@@ -204,6 +209,8 @@ export interface CrewFront {
   readonly mateCopies: CrewDeliveryContextShape["mateCopies"];
   /** The cards in a conversation that live runs of the Mate's crews were started from. */
   readonly cardItemsIn: (conversationId: ConversationId) => Effect.Effect<ReadonlyArray<string>>;
+  /** The Mate's crews' open runs, a line each, for a run of a conversation (`OpenCrewRuns`). */
+  readonly openRunsFor: (conversationId: ConversationId) => Effect.Effect<ReadonlyArray<string>>;
 }
 
 /** The engine's hooks and the crew's front, joined once the front is built. */
@@ -330,6 +337,13 @@ export const crewEngineHooksLayer = Layer.effectContext(
         itemsIn: (conversationId) =>
           Effect.flatMap(frontNow, (found) =>
             Option.isSome(found) ? found.value.cardItemsIn(conversationId) : Effect.succeed([]),
+          ),
+      }),
+      // A run prepared before the front is up hears no crew: the next one does.
+      Context.add(OpenCrewRuns, {
+        read: (conversationId) =>
+          Effect.flatMap(frontNow, (found) =>
+            Option.isSome(found) ? found.value.openRunsFor(conversationId) : Effect.succeed([]),
           ),
       }),
     );
@@ -2092,6 +2106,18 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           }
           return items;
         }),
+      // Each crew's line from the projection its card draws; a crewmate's own turns hear none.
+      openRunsFor: (conversationId) =>
+        crewOfConversation(conversationId) !== undefined
+          ? Effect.succeed([])
+          : Effect.map(
+              Effect.forEach([...fronts.values()], (front) => front.service.latest),
+              (crews) =>
+                crews.flatMap((crew) => {
+                  const line = crewOpenRunLine(crew);
+                  return line === null ? [] : [line];
+                }),
+            ),
     });
 
     /* ------------------------------------------------------- boot */

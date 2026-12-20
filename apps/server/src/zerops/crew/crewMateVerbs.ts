@@ -7,7 +7,9 @@
  * command, judged at the same door and decided the same way as their press on the crew's card. A
  * turn nobody at the keyboard asked for (a crew's report, another Mate's message, a task, a wake)
  * never steers the crew, and neither does the crew's own work: a crewmate's thread has no verb.
- * Reading the crew's plan presses nothing, so any turn may read it (`crewPlanWords`).
+ * Reading the crew's plan presses nothing, so any turn may read it (`crewPlanWords`). And every
+ * turn hears each crew's open run in a line (`crewOpenRunLine`), whoever opened it, since a run the
+ * person started from the Board or the crew's card tells the Mate nothing until its report.
  *
  * Two verbs are the Mate's own, which the crew's own turn in the Mate's conversation carries:
  * answering a piece that asked it for its copy's environment (`asks`), as the person's answer press
@@ -16,6 +18,11 @@
  *
  * @module crewMateVerbs
  */
+import {
+  crewRunActive,
+  crewRunPieceCount,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewNeedOf } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
   CREW_FINISHED_TASK_STATES,
   type CrewCommand,
@@ -202,4 +209,44 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
     "Waiting on the person:",
     ...(needs.length === 0 ? ["- nothing"] : needs),
   ].join("\n");
+};
+
+/**
+ * A crew's open run as each turn of its Mate hears it, one line: the crew, its task, where the run
+ * stands by the count its card shows (`crewRunPieceCount`), and the first thing it waits on the
+ * person for in the words its card says it (`crewNeedOf`). A start still bringing its copies to the
+ * code, or up next behind another crew, is open too. Never the plan itself: `crew_read_plan` reads
+ * it. `null` while the crew holds no run.
+ */
+export const crewOpenRunLine = (crew: CrewSnapshot): string | null => {
+  if (crew.status !== "applied" || crew.crew === null) return null;
+  const name = `Your crew "${crew.crew.name}"`;
+  const title = crew.crew.briefTitle.trim();
+  const task = (titled: string, board: string | undefined) =>
+    `${titled === "" ? "its goal" : `"${titled}"`}${board === undefined ? "" : ` (Board task ${board})`}`;
+  const need = crewNeedOf(crew.attention, crew.crewmates);
+  const waits = need === null ? "" : `; waits on the person: ${need}`;
+  if (crew.starting !== undefined) {
+    const stands =
+      (crew.starting.held ?? []).length > 0
+        ? "it waits on you to clear a builder's copy, then crew_start_again"
+        : "its builders' copies are getting the code";
+    return `${name} is starting a run on ${task(title, crew.starting.task)}: ${stands}${waits}.`;
+  }
+  const run = crew.run;
+  if (crewRunActive(run)) {
+    const { inCode, total } = crewRunPieceCount(crew.board.tasks, run);
+    const stands = [
+      ...(run.state === "running" ? [] : [run.state]),
+      total === 0
+        ? "no pieces planned yet"
+        : `${inCode} of ${total} ${total === 1 ? "piece" : "pieces"} in the code`,
+    ].join(", ");
+    const draft = run.draft === undefined ? "" : `, in Draft #${run.draft.number}`;
+    return `${name} has a run open on ${task(title, run.from?.task)}${draft}: ${stands}${waits}.`;
+  }
+  const upNext = crew.upNext;
+  if (upNext === undefined) return null;
+  const behind = upNext.behind === undefined ? "" : ` once crew "${upNext.behind}" ends its turn`;
+  return `${name} starts a run on ${task(upNext.task ?? title, upNext.from?.task)}${behind}.`;
 };
