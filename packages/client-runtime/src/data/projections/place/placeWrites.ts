@@ -212,4 +212,7 @@ export const writesOfPlace: Projection<ProjectKey, PlaceWrites> = {
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: placeWritesOf,
   equals: sameValue,
+  // It draws the place, so it holds what the place is read from: a page opened by its link alone
+  // (a phone, no menu beside it) reads its own facts.
+  demand: (read, key) => addressesOfPlace.demand?.(read, key) ?? [],
 };

@@ -2,7 +2,8 @@ import { expect, it } from "vite-plus/test";
 
 import { accountOf } from "../__fixtures__/operations.ts";
 import { readsOfState } from "../store.ts";
-import { placeWritesOf } from "./place/placeWrites.ts";
+import { addressesOfPlace } from "./place/applicationPlaces.ts";
+import { placeWritesOf, writesOfPlace } from "./place/placeWrites.ts";
 
 const KEY = { orgId: "org", projectId: "p1" };
 const ADD = {
@@ -54,4 +55,12 @@ it("PJ-INFLIGHT: An address write the store records holds its control and shows 
   store.dispatch({ kind: "operation-recorded", requestId: "add-2", intent: ADD, sentAt: 4 });
   expect(view().busy).toEqual({ "add-domain": "add-domain" });
   expect(view().stops).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeWrites.ts | demand: (read, key) => addressesOfPlace.demand?.(read, key) ?? [], → demand: () => [],
+it("PJ-WRITESHOLD: The Addresses page's answer holds what its place is read from, as the place page's does; breaks: the page opened by its link alone, nothing else drawn beside it, reads forever", () => {
+  const reads = readsOfState(accountOf([]).state());
+  const held = addressesOfPlace.demand?.(reads, KEY) ?? [];
+  expect(held.length).toBeGreaterThan(0);
+  expect(writesOfPlace.demand?.(reads, KEY)).toEqual(held);
 });
