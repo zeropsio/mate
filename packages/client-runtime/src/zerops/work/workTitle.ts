@@ -34,27 +34,51 @@ export function changeWorkTitle(change: {
   return workTitleOf(change, change.work);
 }
 
+/** How many of a request's pictures its quote shows; the rest it counts (`QuotedPictures`). */
+const QUOTED_PICTURES = 3;
+
+/** A request's pictures as its quote draws them, after its words: the first few, then how many more. */
+export interface QuotedPictures<P> {
+  readonly shown: ReadonlyArray<P>;
+  readonly more: number;
+}
+
 /**
  * What work with no Draft yet is known by: the Board task it was taken from, a name; else only the
  * person's own request, which is no title. `more` is the request whole, where it says more than
- * `words` do: what its sheet shows under them.
+ * `words` do: what its sheet shows under them. A request's pictures are quoted as pictures after
+ * its words (a request of pictures alone, by them alone), never by a label standing in for them.
  */
-export type DraftlessName = {
+export type DraftlessName<P = never> = {
   readonly kind: "task" | "request";
   readonly words: string;
   readonly more?: string | undefined;
+  readonly pictures?: QuotedPictures<P> | undefined;
 };
 
 /**
  * What work with no Draft yet is known by (`DraftlessName`): its Board task's title where it
- * stands in a taken task's chapter, else the first line of the request that began it.
+ * stands in a taken task's chapter, else the first line of the words of the request that began it
+ * (`request`, no picture's label among them) and its pictures.
  */
-export function draftlessName(request: string, taskTitle: string | undefined): DraftlessName {
+export function draftlessName<P = never>(
+  request: string,
+  taskTitle: string | undefined,
+  pictures: ReadonlyArray<P> = [],
+): DraftlessName<P> {
   const whole = request.trim();
   const words = taskTitle ?? whole.split("\n")[0] ?? "";
   return {
     kind: taskTitle === undefined ? "request" : "task",
     words,
     ...(whole === "" || whole === words ? {} : { more: whole }),
+    ...(taskTitle !== undefined || pictures.length === 0
+      ? {}
+      : {
+          pictures: {
+            shown: pictures.slice(0, QUOTED_PICTURES),
+            more: Math.max(0, pictures.length - QUOTED_PICTURES),
+          },
+        }),
   };
 }
