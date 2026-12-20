@@ -270,7 +270,7 @@ it("PJ261: The mine view is unread while HQ's person facts are, and once read li
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | if (read.derived(mateRow, { orgId, projectId }).automated) return []; → if (false) return [];
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | if (row.automated) return []; → if (false) return [];
 it("PJ262: Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

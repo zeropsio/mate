@@ -105,20 +105,31 @@ export function findMateMentions(
   return found;
 }
 
-/** What the Mate hears of one Mate its person named: who it is and how to ask it. */
-function mateMentionNote(mate: MentionableMate): string {
+/**
+ * What the Mate hears of one Mate its person named: who it is, whether it works on the same
+ * application as the Mate, and that the person addressed it, so the Mate asks it rather than
+ * answering for it.
+ */
+function mateMentionNote(mate: MentionableMate, ownAppId: string | undefined): string {
   const project = mate.project?.trim();
-  const where = project ? `, in the project "${project}"` : "";
-  return `@${mate.name} is ${mate.name}, another Mate of your person${where} (projectId ${mate.projectId}). To ask it something, use zerops_message_mate with to set to that projectId.`;
+  const where =
+    ownAppId !== undefined && mate.appId === ownAppId
+      ? ", working on the same app as you"
+      : project
+        ? `, in the project "${project}"`
+        : "";
+  return `@${mate.name} is ${mate.name}, another Mate of your person${where} (projectId ${mate.projectId}). Your person addressed ${mate.name}: ask ${mate.name} with zerops_message_mate (to set to that projectId) and tell your person what it answers, rather than answering for it.`;
 }
 
 /**
- * A line for each Mate the person's words name with `@`, each Mate once, in the order named. Two
- * Mates of one name both get a line: the Mate asks which one is meant.
+ * A line for each Mate the person's words name with `@`, each Mate once, in the order named, told
+ * whether it shares the application `ownAppId` the conversation's Mate works on. Two Mates of one
+ * name both get a line: the Mate asks which one is meant.
  */
 export function mateMentionNotes(
   text: string,
   mates: ReadonlyArray<MentionableMate>,
+  ownAppId: string | undefined,
 ): ReadonlyArray<string> {
   const seen = new Set<string>();
   const notes: string[] = [];
@@ -126,7 +137,7 @@ export function mateMentionNotes(
     for (const mate of piece.mates) {
       if (seen.has(mate.projectId)) continue;
       seen.add(mate.projectId);
-      notes.push(mateMentionNote(mate));
+      notes.push(mateMentionNote(mate, ownAppId));
     }
   }
   return notes;

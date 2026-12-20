@@ -434,6 +434,8 @@ export interface MentionableMate {
   readonly name: string;
   /** The project it belongs to, as HQ names it. */
   readonly project: string | undefined;
+  /** HQ's id of the application it works on; none where HQ places it in none. */
+  readonly appId: string | undefined;
   readonly tint: MateTintId;
   readonly shape: MateShapeId;
 }
@@ -453,9 +455,10 @@ export const mentionableMates: Projection<string, ReadonlyArray<MentionableMate>
     const mates = mine.flatMap((projectId): ReadonlyArray<MentionableMate> => {
       const identity = identities[projectId];
       if (identity === undefined || identity.name.trim() === "") return [];
-      if (read.derived(mateRow, { orgId, projectId }).automated) return [];
+      const row = read.derived(mateRow, { orgId, projectId });
+      if (row.automated) return [];
       const { name, project, tint, shape } = identity;
-      return [{ projectId, name, project, tint, shape }];
+      return [{ projectId, name, project, appId: row.application?.id, tint, shape }];
     });
     return mates.sort(
       (a, b) => a.name.localeCompare(b.name) || a.projectId.localeCompare(b.projectId),

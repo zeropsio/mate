@@ -1874,7 +1874,7 @@ function ConversationView(props: ChatViewProps) {
   const ownMate = useZeropsMate(environmentId);
   // Put on board, from Send's menu or `/board`: a person's own Mate's chat (never a crewmate's, nor
   // an automated Mate's), in an application whose Board the rule lets them put on.
-  const ownMateAutomated = useProjection(
+  const ownMateRow = useProjection(
     mateRow,
     admissionSignersOrgId === null ||
       ownMate.kind !== "mate" ||
@@ -1882,7 +1882,10 @@ function ConversationView(props: ChatViewProps) {
       ? null
       : { orgId: admissionSignersOrgId, projectId: ownMate.mate.projectId },
     NO_MATE_ROW,
-  ).automated;
+  );
+  const ownMateAutomated = ownMateRow.automated;
+  // A Mate named with `@` that works on this application is told as this Mate's colleague on it.
+  const ownAppId = ownMateRow.application?.id;
   const boardMateProjectId =
     ownMate.kind === "mate" && !ownMateAutomated && (activeThreadShell?.crew ?? null) === null
       ? ownMate.mate.projectId
@@ -1905,7 +1908,7 @@ function ConversationView(props: ChatViewProps) {
           ...addressTurn.lines,
         ],
         vaultTurn.changes,
-        mateMentionNotes(text, mentionableMates),
+        mateMentionNotes(text, mentionableMates, ownAppId),
       );
       return { notes: context.lines, vaultChanges: context.told };
     },
@@ -1914,6 +1917,7 @@ function ConversationView(props: ChatViewProps) {
       agentSpokeAt,
       changeLandedEvents,
       mentionableMates,
+      ownAppId,
       productionLive,
       releasesEnded,
       vaultTurn.changes,

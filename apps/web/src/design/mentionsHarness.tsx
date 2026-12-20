@@ -33,12 +33,27 @@ import "../index.css";
 import { harnessAppearance } from "./harnessPage";
 
 const MATES: ReadonlyArray<MentionableMate> = [
-  { projectId: "p-fia-7Kq2", name: "Fia", project: "Mate Web", tint: "violet", shape: "gem" },
-  { projectId: "p-juno-3Rm8", name: "Juno", project: "Shop", tint: "olive", shape: "clover" },
+  {
+    projectId: "p-fia-7Kq2",
+    name: "Fia",
+    project: "Mate Web",
+    appId: "app-web",
+    tint: "violet",
+    shape: "gem",
+  },
+  {
+    projectId: "p-juno-3Rm8",
+    name: "Juno",
+    project: "Shop",
+    appId: "app-shop",
+    tint: "olive",
+    shape: "clover",
+  },
   {
     projectId: "p-otto-9Ln4",
     name: "Otto",
     project: "Billing API",
+    appId: undefined,
     tint: "amber",
     shape: "hexagon",
   },
@@ -180,7 +195,7 @@ function Sent() {
         className="whitespace-pre-wrap font-mono text-muted-foreground text-caption"
         data-agent-context
       >
-        {mateMentionNotes(SENT, MATES).join("\n")}
+        {mateMentionNotes(SENT, MATES, "app-web").join("\n")}
       </pre>
     </div>
   );
