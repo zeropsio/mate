@@ -1,5 +1,6 @@
 import type { ChangeCardLinks, ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   noProductionGate,
@@ -234,7 +235,7 @@ function cardProps({
   title = TITLE,
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
-    standingOf: held ? () => "held" as const : undefined,
+    standingOf: held ? () => ({ held: CHANGE_PRESS_WORDS.reconnecting }) : undefined,
     facts: making === undefined ? given : { ...given, number: undefined },
     knownBy: making?.knownBy,
     pictures: making?.pictures,

@@ -766,11 +766,17 @@ export function ChangeReviewView({
   // A write on its way waits; a held one is drawn held and, pressed, says why (`press`).
   const writeDisabled = pressState?.kind === "on-its-way";
   const writeHeld = pressState?.kind === "held";
-  const pressLine = said?.failed === false ? said.line : undefined;
-  const standingOf = writeHeld
-    ? (act: ProcessAct): PressStanding =>
-        stepPressWrite(act, writes, firstAccept) === undefined ? "free" : "held"
-    : undefined;
+  const heldWhy = pressState?.kind === "held" ? pressState.why : undefined;
+  // Held, its why stands beside the card's presses: said there once.
+  const pressLine =
+    said?.failed === false && !(process !== undefined && said.line === heldWhy)
+      ? said.line
+      : undefined;
+  const standingOf =
+    heldWhy === undefined
+      ? undefined
+      : (act: ProcessAct): PressStanding =>
+          stepPressWrite(act, writes, firstAccept) === undefined ? "free" : { held: heldWhy };
   const selected = props.selectedVersion;
   const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
   const onProcessPress = (press: ProcessPress) => {

@@ -158,7 +158,7 @@ export default {
     { id: "minimised", label: "Minimised to one row: merged, its short words" },
     { id: "minimised-ready", label: "Minimised, ready: Accept on the row, no words" },
     { id: "minimised-held", label: "Minimised, ready while HQ is away: Accept held, no line" },
-    { id: "ready-held", label: "Ready while HQ is away: presses held, no line" },
+    { id: "ready-held", label: "Ready while HQ is away: presses held, Reconnecting… beside them" },
     { id: "minimised-at-work", label: "Minimised, ready, its Mate at work on it: no Accept" },
     { id: "picked", label: "Its side panel open: on the picked ground" },
     { id: "minimised-picked", label: "Minimised and picked: no press, the panel holds it" },

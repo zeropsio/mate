@@ -141,9 +141,8 @@ export interface ChangeCardProps {
   readonly pressing?: boolean | undefined;
   /**
    * How a press of an act stands (`changePressState`): `held`, it cannot be sent and is drawn
-   * held, yet still takes the press, which says why (`said`); `waits`, another press is on its way
-   * and it stands disabled. The card says nothing of why before a press: never a line that comes
-   * and goes as HQ is read.
+   * held, yet still takes the press, its why beside it on the open card ("Reconnecting…");
+   * `waits`, another press is on its way and it stands disabled.
    */
   readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
   /** What came of the reader's last press (`changePressSaid`), said on the card until the next. */
@@ -168,8 +167,23 @@ export interface ChangeCardProps {
   readonly piecesOpen?: boolean | undefined;
 }
 
-/** How a press stands (`ChangeCardProps.standingOf`): free, drawn held, or waiting on another. */
-export type PressStanding = "free" | "held" | "waits";
+/**
+ * How a press stands (`ChangeCardProps.standingOf`): free, waiting on another, or drawn held with
+ * why it cannot be sent (`held`).
+ */
+export type PressStanding = "free" | "waits" | { readonly held: string };
+
+/** Why the first held press of `presses` cannot be sent, where one is held. */
+function heldWhy(
+  presses: ReadonlyArray<ChangeCardPress>,
+  standingOf: ((act: ProcessAct) => PressStanding) | undefined,
+): string | undefined {
+  for (const press of presses) {
+    const standing = standingOf?.(press.act);
+    if (typeof standing === "object") return standing.held;
+  }
+  return undefined;
+}
 
 /** A crew drawn with no host for its presses: every press is drawn and does nothing. */
 const NO_CREW_ACTIONS: CrewCardActions = {
@@ -619,7 +633,7 @@ function MinimisedCard({
             <TooltipTrigger
               render={
                 <Button
-                  aria-disabled={standing === "held" || undefined}
+                  aria-disabled={typeof standing === "object" || undefined}
                   disabled={pressing || standing === "waits"}
                   onClick={() => onPress(press.act)}
                   size="xs"
@@ -913,6 +927,9 @@ function OpenCard({
   );
   // A press stands in the seat: what it waits for keeps a step apart from it.
   const seated = !leads && (model.presses.length > 0 || model.seat !== undefined);
+  // Held, its why stands beside its presses in place of what it waits for, said once.
+  const held = leads ? undefined : heldWhy(model.presses, standingOf);
+  const pressSaid = said?.line === held ? undefined : said;
   const menu = crew?.menu ?? [];
   // The crew's one line stands on the card: its pieces open under it.
   const lined =
@@ -1073,7 +1090,7 @@ function OpenCard({
                     {progress(run)}
                   </span>
                 )}
-                {model.line === undefined || run !== undefined ? null : (
+                {model.line === undefined || run !== undefined || held !== undefined ? null : (
                   <Text
                     className={cn(
                       "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5",
@@ -1087,7 +1104,7 @@ function OpenCard({
                 )}
               </div>
             )}
-            {turn || said === undefined ? null : <PressLine said={said} />}
+            {turn || pressSaid === undefined ? null : <PressLine said={pressSaid} />}
           </div>
         )}
       </div>
@@ -1209,9 +1226,12 @@ function CardPresses({
   readonly onHover: (press: ChangeCardPress | undefined) => void;
   readonly onPress: (press: ChangeCardPress) => void;
 }) {
-  // Waiting on another press, it stands disabled; held, it is drawn held and takes the press.
+  // Waiting on another press, it stands disabled; held, it is drawn held and takes the press, its
+  // why beside the presses with its mark turning.
   const waitsPress = (press: ChangeCardPress) => disabled || standingOf?.(press.act) === "waits";
-  const heldPress = (press: ChangeCardPress) => standingOf?.(press.act) === "held";
+  const heldPress = (press: ChangeCardPress) => typeof standingOf?.(press.act) === "object";
+  const why = heldWhy(presses, standingOf);
+  const note = why === undefined ? null : <HeldNote why={why} />;
   const destinations = presses.filter((press) => press.toward !== undefined);
   const [lead] = destinations;
   const pathPress = (press: ChangeCardPress) => (
@@ -1225,7 +1245,12 @@ function CardPresses({
     />
   );
   if (lead === undefined || destinations.length < 2 || number === undefined)
-    return presses.map(pathPress);
+    return (
+      <>
+        {presses.map(pathPress)}
+        {note}
+      </>
+    );
   const howFar = CHANGE_CARD_WORDS.howFar(number);
   return (
     <>
@@ -1240,6 +1265,7 @@ function CardPresses({
           <MenuTrigger
             render={
               <Button
+                aria-disabled={heldPress(lead) || undefined}
                 aria-label={howFar}
                 disabled={destinations.every(waitsPress)}
                 size="icon-md"
@@ -1278,7 +1304,25 @@ function CardPresses({
         </Menu>
       </Group>
       {presses.filter((press) => press.toward === undefined).map(pathPress)}
+      {note}
     </>
+  );
+}
+
+/** Why its presses are held, beside them: its mark turns until they can be sent. */
+function HeldNote({ why }: { readonly why: string }) {
+  return (
+    <Text
+      className="ms-2 flex min-w-0 items-center gap-1.5 @max-md:ms-0"
+      render={<div role="status" />}
+      variant="remark"
+    >
+      <CircleDashedIcon
+        aria-hidden="true"
+        className="size-3.5 shrink-0 animate-turn motion-reduce:animate-none"
+      />
+      <span className="min-w-0">{why}</span>
+    </Text>
   );
 }
 

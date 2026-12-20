@@ -294,7 +294,11 @@ function useChangePresses({
     const presses = act === "ask-to-change" ? undefined : CARD_PRESSES[act];
     if (presses === undefined) return "free";
     const state = operation.stateOfAct(presses);
-    return state.kind === "held" ? "held" : state.kind === "on-its-way" ? "waits" : "free";
+    return state.kind === "held"
+      ? { held: state.why }
+      : state.kind === "on-its-way"
+        ? "waits"
+        : "free";
   };
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
   // failed check's request to fix it; what its send does besides (`onSent`).

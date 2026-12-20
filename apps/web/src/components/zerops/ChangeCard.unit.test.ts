@@ -82,8 +82,8 @@ it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the ca
   }
 });
 
-// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |   const line = said; →   const line = said ?? (standing === "held" ? { line: "Reading it from HQ…", failed: false } : undefined);
-it("MN-HELDQUIET: A card whose presses are held while HQ is read, reconnected or moves on keeps every element, class and word it has when they can be sent, open or folded, its presses only drawn held, still taking the press that says why; breaks: a card grows a line about a press nobody pressed and shrinks again a moment later, the folded row 50 to 70 px", async () => {
+// witness: apps/web/src/components/zerops/process/ChangeCard.tsx |   const note = why === undefined ? null : <HeldNote why={why} />; →   const note = null;
+it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held with its Accept, while its folded row keeps every element, class and word it has when they can be sent, its press only drawn held; breaks: a held Accept reads as a press that does nothing until pressed, or the folded row grows a line", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   const drawn = async (state: string) => {
@@ -92,20 +92,24 @@ it("MN-HELDQUIET: A card whose presses are held while HQ is read, reconnected or
     if (card === null) throw new Error(`the ${state} state draws no card`);
     return {
       layout: layout(card),
+      seat: card.querySelector("[data-change-seat]")?.textContent ?? "",
       held: [...card.querySelectorAll("button")]
-        .filter((press) => press.textContent.trim() === "Accept")
-        .map((press) => press.getAttribute("aria-disabled") === "true" && !press.disabled),
+        .filter((press) => press.getAttribute("aria-disabled") === "true" && !press.disabled)
+        .map((press) => press.getAttribute("aria-label") ?? press.textContent.trim()),
     };
   };
   try {
-    const open = { sent: await drawn("ready"), held: await drawn("ready-held") };
+    const open = await drawn("ready-held");
     const folded = { sent: await drawn("minimised-ready"), held: await drawn("minimised-held") };
     expect({
-      open: [open.held.layout, open.sent.held, open.held.held],
+      open: [
+        open.seat.includes("Reconnecting…"),
+        open.held.some((label) => label.startsWith("How far")),
+      ],
       folded: [folded.held.layout, folded.sent.held, folded.held.held],
     }).toEqual({
-      open: [open.sent.layout, [false], [true]],
-      folded: [folded.sent.layout, [false], [true]],
+      open: [true, true],
+      folded: [folded.sent.layout, [], ["Accept"]],
     });
   } finally {
     await act(() => root.unmount());
