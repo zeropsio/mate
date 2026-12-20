@@ -562,7 +562,10 @@ function PlacePartRow({
                   <Text render={<p />} variant="meta">
                     {line.waiting.checkedAt === undefined
                       ? "Not checked yet."
-                      : `Checked ${when(line.waiting.checkedAt) ?? ""}: not found yet. Zerops adds free HTTPS once it is.`}
+                      : line.waiting.face === "elsewhere"
+                        ? // Its Domains row's word: found, at an address that is none of Production's.
+                          `Checked ${when(line.waiting.checkedAt) ?? ""}: it points elsewhere. Zerops adds free HTTPS once it points here.`
+                        : `Checked ${when(line.waiting.checkedAt) ?? ""}: not found yet. Zerops adds free HTTPS once it is.`}
                   </Text>
                 </div>
               )}
