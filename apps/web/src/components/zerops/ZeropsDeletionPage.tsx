@@ -24,6 +24,7 @@ import { randomUUID } from "~/lib/utils";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useProjection } from "~/zerops/accountData";
+import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useAppBirthDeletes } from "~/zerops/sharedBirths";
@@ -101,6 +102,7 @@ const NO_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({
   jobsWhole: false,
 });
 const SERVICES_UNREAD = Atom.make(false);
+const NOT_HELD = Atom.make<string | null>(null);
 
 const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
@@ -117,6 +119,7 @@ export function ZeropsDeletionPage({
   holdingsFailure,
   pending,
   error,
+  held,
   waiting,
   canGoBack,
   onReturn,
@@ -145,6 +148,11 @@ export function ZeropsDeletionPage({
   readonly pending: boolean;
   /** Why the last press did not start; `null` where it did not fail. */
   readonly error: string | null;
+  /**
+   * Another change holds the application, said before anything is chosen or typed: which one runs
+   * and that the deletion waits for its end (`changeHeldBy`). Delete stays shut until it ends.
+   */
+  readonly held?: string | undefined;
   readonly waiting?:
     | {
         /** Whom it waits for, as `deletionWaitingPerson` says it. */
@@ -341,10 +349,15 @@ export function ZeropsDeletionPage({
     (row) => row.kind !== "mate" && row.kind !== "code" && row.kind !== "setup",
   );
   const code = review.rows.filter((row) => row.kind === "code" || row.kind === "setup");
-  const canDelete = review.ready && !pending;
+  const canDelete = review.ready && !pending && held === undefined;
   return (
     <div className="contents" data-zerops-surface="delete-page-form">
       <PageHeader line={page.line} title={page.title} trail={back} />
+      {held === undefined ? null : (
+        <Text data-zerops-surface="delete-held" render={<p />} role="status" variant="remark">
+          {held}
+        </Text>
+      )}
       {failed === undefined ? null : (
         <Failure
           cause={failed.line}
@@ -418,7 +431,7 @@ export function ZeropsDeletionPage({
           </Card>
           <Card size="md" variant="flat">
             <ZeropsConfirmName
-              hold={review.missing}
+              hold={review.missing ?? held ?? null}
               name={project.name}
               onTyped={(projectName) => setChoice((held) => ({ ...held, projectName }))}
               pending={pending}
@@ -473,6 +486,14 @@ export function ZeropsDeletionPageContainer({
     NO_ENVIRONMENTS,
   );
   const deletion = hqOperationOf(useAtomValue(applicationOperationAtom(appId)), "app_deletion");
+  // HQ holds the whole application for one change: a Stage or Production being added or removed
+  // refuses the deletion `operation_in_flight`, so the page says which runs before anything is typed.
+  const held =
+    useProjection(
+      changeHeld,
+      orgId === undefined ? null : { orgId, appId, press: { act: "delete-project" } },
+      NOT_HELD,
+    ) ?? undefined;
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const { listing } = useZeropsCandidates();
   const candidates = heldCandidates(listing).rows;
@@ -773,6 +794,7 @@ export function ZeropsDeletionPageContainer({
         holdingsFailure={holdingsFailure}
         pending={pressing || chain !== undefined || (state.kind === "form" && formAccepted)}
         error={error}
+        held={held}
         waiting={waiting}
         initial={failedFormId === undefined ? againChoice : undefined}
         canGoBack={canGoBack}

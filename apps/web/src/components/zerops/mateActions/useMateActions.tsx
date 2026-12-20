@@ -151,6 +151,9 @@ import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
 import { mateOperationEndTargetName } from "../ZeropsOperationEnd.logic";
 import { noticeDoor } from "~/lib/notices";
+import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
+
+const NOT_HELD = Atom.make<string | null>(null);
 
 /** Which Mate a dialog is about, and which dialog it is. */
 type MateDialog =
@@ -377,6 +380,18 @@ export function useMateActions(input?: MateActionsInput): MateActions {
   );
   const deleteAppId =
     dialog?.kind === "delete" ? rowAppId(mateRows, dialog.candidate.project.id) : undefined;
+  // HQ refuses a Mate's rename `operation_in_flight` while its application holds another change (a
+  // Stage or Production being added or removed): the dialog says which before anything is typed.
+  const renameAppId =
+    dialog?.kind === "rename" ? rowAppId(mateRows, dialog.candidate.project.id) : undefined;
+  const renameHeld =
+    useProjection(
+      changeHeld,
+      activeOrganization === null || activeOrganization === undefined || renameAppId === undefined
+        ? null
+        : { orgId: activeOrganization.id, appId: renameAppId, press: { act: "rename-mate" } },
+      NOT_HELD,
+    ) ?? undefined;
   const deleteEnvironments = useProjection(
     appEnvironments,
     activeOrganization === null || deleteAppId === undefined
@@ -1266,6 +1281,13 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           open
           submitLabel="Rename"
           title={`Rename ${rowName(mateRows, dialog.candidate.project.id)}`}
+          holds={() =>
+            renameHeld === undefined ? undefined : (
+              <span data-zerops-surface="rename-held" role="status">
+                {renameHeld}
+              </span>
+            )
+          }
           validate={(value) =>
             validateBotName(value, taken, {
               current: rowName(mateRows, dialog.candidate.project.id),

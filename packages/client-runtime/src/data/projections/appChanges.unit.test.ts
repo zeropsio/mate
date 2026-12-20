@@ -5,7 +5,7 @@ import {
   appChangesOf,
   environmentNameOf,
   placeBeingRemoved,
-  removalHeldBy,
+  changeHeldBy,
 } from "./project/stagesBeingRemoved.ts";
 
 const AT = "2026-12-20T13:00:00Z";
@@ -25,15 +25,44 @@ const stage2 = {
 };
 const production = { id: "env-p", tier: "production", name: "txt - production" };
 
-// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   const other = changes.find(({ environmentId }) => environmentId !== own.environmentId); →   const other = changes[0];
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |   const other = read.changes.find((change) => !ownChange(change, press)); →   const other = read.changes[0];
 it("PJ-CHANGE-HELD: A place's removal dialog names the other change HQ holds the application for, before anything is typed, and none for its own removal; breaks: Remove Production says nothing until pressed, or says it is itself being removed while a Stage is (Karel 12-20 14:10)", () => {
   const changes = appChangesOf({ environments: [stage2, production], appOperation: undefined });
+  const read = { appName: "txt", changes };
   expect({
-    production: removalHeldBy(changes, { environmentId: "env-p", subject: "Production" }),
-    own: removalHeldBy(changes, { environmentId: "env-s2", subject: "Stage" }),
+    production: changeHeldBy(read, { act: "remove-production", environmentId: "env-p" }),
+    own: changeHeldBy(read, { act: "remove-stage", environmentId: "env-s2" }),
   }).toEqual({
-    production: "Removing Stage 2 is under way on this project. Remove Production once it ends.",
+    production: "Removing Stage 2 is under way on txt. Remove Production once it ends.",
     own: undefined,
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/stagesBeingRemoved.ts |       return change.kind === "app_deletion"; →       return true;
+it("PJ-CHANGE-HELD-APP: The project's Delete, its Rename and a Mate's Rename name the change that holds the application before anything is typed, and a deletion or rename already running is its own page's or dialog's run, never a hold; breaks: Delete the project says This project is already being deleted while a Stage is being created (Karel 12-20 17:02)", () => {
+  const creating = {
+    appName: "Sachy",
+    changes: appChangesOf({
+      environments: [],
+      appOperation: operation("environment", { tier: "stage" }),
+    }),
+  };
+  const deleting = {
+    appName: "Sachy",
+    changes: appChangesOf({ environments: [], appOperation: operation("app_deletion") }),
+  };
+  expect({
+    deletion: changeHeldBy(creating, { act: "delete-project" }),
+    rename: changeHeldBy(creating, { act: "rename-project" }),
+    mate: changeHeldBy(deleting, { act: "rename-mate" }),
+    ownDeletion: changeHeldBy(deleting, { act: "delete-project" }),
+    untold: changeHeldBy({ ...creating, appName: undefined }, { act: "delete-project" }),
+  }).toEqual({
+    deletion: "Adding a Stage is under way on Sachy. Delete the project once it ends.",
+    rename: "Adding a Stage is under way on Sachy. Rename the project once it ends.",
+    mate: "Deleting the project is under way on Sachy. Rename the Mate once it ends.",
+    ownDeletion: undefined,
+    untold: "Adding a Stage is under way on this project. Delete the project once it ends.",
   });
 });
 

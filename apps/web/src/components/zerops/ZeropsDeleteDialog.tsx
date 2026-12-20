@@ -48,7 +48,7 @@ export function ZeropsDeleteForm({
   readonly subject: "Mate" | "Stage" | "Production";
   /**
    * Another change holds the application, said before anything is typed: which one runs and that
-   * this waits for its end (`removalHeldBy`). The press stays shut until it ends.
+   * this waits for its end (`changeHeldBy`). The press stays shut until it ends.
    */
   readonly held?: string | undefined;
   /** The name is typed before the button deletes: what goes cannot come back. */

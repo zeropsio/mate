@@ -66,6 +66,8 @@ export function placeBeingRemoved(
  */
 export interface AppChange {
   readonly environmentId?: string;
+  /** HQ's kind of the operation that runs (`stage_removal`, `environment`, `app_deletion`). */
+  readonly kind: string;
   /** What runs, as its place's page names it: "Removing Stage 2", "Putting Production live". */
   readonly words: string;
 }
@@ -105,7 +107,7 @@ export function appChangesOf(input: {
       entry.operation?.kind === removal
         ? `Removing ${environmentTitle(entry.tier, entry.name)}`
         : `Changing ${environmentTitle(entry.tier, entry.name)}`;
-    return [{ environmentId: entry.id, words }];
+    return [{ environmentId: entry.id, kind: entry.operation?.kind ?? "", words }];
   });
   const app = input.appOperation;
   if (!open(app) || app === undefined) return removals;
@@ -115,7 +117,7 @@ export function appChangesOf(input: {
         ? "Adding Production"
         : "Adding a Stage"
       : (APP_CHANGE_WORDS[app.kind] ?? "Another change");
-  return [...removals, { words }];
+  return [...removals, { kind: app.kind, words }];
 }
 
 /**
@@ -135,34 +137,70 @@ export function environmentNameOf(
   return project?.kind === "known" ? nameUnderApp(project.value.name, appName) : entry.name;
 }
 
-/** `project.changes` · which changes HQ holds the application for now (`appChangesOf`). */
+/** `project.changes` · which changes HQ holds the application for now (`appChangesOf`), with its name. */
 export function appChangesRead(
   read: ProjectionReads,
   key: { readonly orgId: string; readonly appId: string },
-): ReadonlyArray<AppChange> {
+): { readonly appName: string | undefined; readonly changes: ReadonlyArray<AppChange> } {
   const environments = appEnvironments.derive(read, key).environments ?? [];
   const app = read
     .derived(hqNavigation, key.orgId)
     .structure?.apps.find(({ id }) => id === key.appId);
-  return appChangesOf({
-    environments: environments.map((entry) => ({
-      ...entry,
-      name: environmentNameOf(read, entry, app?.name),
-    })),
-    appOperation: app?.operation,
-  });
+  return {
+    appName: app?.name,
+    changes: appChangesOf({
+      environments: environments.map((entry) => ({
+        ...entry,
+        name: environmentNameOf(read, entry, app?.name),
+      })),
+      appOperation: app?.operation,
+    }),
+  };
 }
 
 /**
- * What a place's removal dialog says while another change holds the application: which one runs,
- * and that this removal waits for its end. `undefined` where none other is open.
+ * A press HQ refuses `operation_in_flight` while another change holds the application (mate-hq
+ * S13c/S13d): a place's removal, the project's deletion, its rename, a rename of a Mate it places. Each is held by every open
+ * change but its own, which its dialog or page already draws as its run.
  */
-export function removalHeldBy(
-  changes: ReadonlyArray<AppChange>,
-  own: { readonly environmentId: string; readonly subject: "Stage" | "Production" },
+export type ChangeHeldPress =
+  | { readonly act: "remove-stage" | "remove-production"; readonly environmentId: string }
+  | { readonly act: "delete-project" | "rename-project" | "rename-mate" };
+
+const HELD_VERB: Readonly<Record<ChangeHeldPress["act"], string>> = {
+  "remove-stage": "Remove this Stage",
+  "remove-production": "Remove Production",
+  "delete-project": "Delete the project",
+  "rename-project": "Rename the project",
+  "rename-mate": "Rename the Mate",
+};
+
+/** Whether a change is the press's own run, which its surface already shows. */
+const ownChange = (change: AppChange, press: ChangeHeldPress): boolean => {
+  switch (press.act) {
+    case "remove-stage":
+    case "remove-production":
+      return change.environmentId === press.environmentId;
+    case "delete-project":
+      return change.kind === "app_deletion";
+    case "rename-project":
+      return change.kind === "app_rename";
+    case "rename-mate":
+      return false;
+  }
+};
+
+/**
+ * What a destructive or app-wide press says while another change holds the application, before
+ * anything is typed: which change runs, on which project, and that this waits for its end (Karel
+ * 12-20 17:02: "stačí to oznámit pravdivě"). `undefined` where none other is open.
+ */
+export function changeHeldBy(
+  read: { readonly appName: string | undefined; readonly changes: ReadonlyArray<AppChange> },
+  press: ChangeHeldPress,
 ): string | undefined {
-  const other = changes.find(({ environmentId }) => environmentId !== own.environmentId);
+  const other = read.changes.find((change) => !ownChange(change, press));
   if (other === undefined) return undefined;
-  const which = own.subject === "Stage" ? "this Stage" : "Production";
-  return `${other.words} is under way on this project. Remove ${which} once it ends.`;
+  const where = read.appName === undefined ? "this project" : read.appName;
+  return `${other.words} is under way on ${where}. ${HELD_VERB[press.act]} once it ends.`;
 }

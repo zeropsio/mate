@@ -31,6 +31,11 @@ import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { APP_RENAME, appRenameView, renameAttemptFor } from "./ZeropsRenameProjectDialog.logic";
 import { ZeropsRenameDialog } from "./ZeropsRenameDialog";
 import { useProjectName } from "~/zerops/projectDoor";
+import { useProjection } from "~/zerops/accountData";
+import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
+import { Atom } from "effect/reactivity";
+
+const NOT_HELD = Atom.make<string | null>(null);
 
 /** Whom a stopped rename waits for, by the member list's name of them; mounted only for one. */
 function RenameWaitingWords({
@@ -58,6 +63,17 @@ export function ZeropsRenameProjectDialog({
   // Every project the account holds, one the grant withholds included: it is a member still.
   const { projects } = useZeropsInventory();
   const operation = useAtomValue(applicationOperationAtom(groupId));
+  // A Stage or Production being added or removed holds the application: HQ would refuse the rename
+  // `operation_in_flight`, so the dialog says which change runs before anything is typed.
+  const heldOrg = activeOrganization?.id;
+  const held =
+    useProjection(
+      changeHeld,
+      heldOrg === undefined
+        ? null
+        : { orgId: heldOrg, appId: groupId, press: { act: "rename-project" } },
+      NOT_HELD,
+    ) ?? undefined;
   const standing = hqOperationOf(operation, APP_RENAME);
   // HQ's name of the application, the one it renames; absent while unread.
   const hqName = useProjectName(groupId);
@@ -131,6 +147,12 @@ export function ZeropsRenameProjectDialog({
       submitLabel="Rename"
       title="Rename the project"
       holds={(value) => {
+        if (held !== undefined)
+          return (
+            <span data-zerops-surface="rename-held" role="status">
+              {held}
+            </span>
+          );
         const check = names.check(value);
         return check.kind === "taken" || check.kind === "too_long" ? (
           <LeaveDialogContext value={close}>

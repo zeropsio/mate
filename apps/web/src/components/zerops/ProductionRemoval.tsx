@@ -27,7 +27,7 @@ import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { ZeropsDeleteDialog } from "./ZeropsDeleteDialog";
-import { useRemovalHeld } from "./system/useStagesBeingRemoved";
+import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
 import { PRODUCTION_REMOVAL_WORDS, productionRemovalSaid } from "~/zerops/productionRemoval.logic";
 
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
@@ -222,6 +222,7 @@ function GitProductionRemoval({
 }
 
 const NO_PROJECT = Atom.make(null);
+const NOT_HELD = Atom.make<string | null>(null);
 
 /** Whom a stopped removal waits for, by the member list's name of them; mounted only for one. */
 function RemovalWaitingWords({
@@ -239,7 +240,7 @@ function RemovalWaitingWords({
  * Production's Remove on its own page (Karel, 12-20 10:55), as a Stage's stands on its page: one row
  * that says what goes, its red *Remove Production…* that opens the app's delete dialog with the
  * project's name typed and its one press, held while another change holds the application
- * (`removalHeldBy`). One start at HQ
+ * (`changeHeldBy`). One start at HQ
  * (`start-production-removal`) on the person's access token carries the fate they reviewed
  * (`deleteProjectOnRemoval`: its project goes too). HQ retires its deploy token and lets go of
  * it — deleting its project for that fate — as its operation, which the row shows on every device
@@ -291,7 +292,14 @@ function ZeropsProductionRemoval({
   const allowed = hqOffer(can, "remove_production").kind === "allowed";
   // HQ holds the whole application for one Stage or Production change: the dialog says the one
   // that runs before anything is typed, and holds its press until it ends.
-  const held = useRemovalHeld(appId, environment.id, "Production");
+  const held =
+    useProjection(
+      changeHeld,
+      orgId === null
+        ? null
+        : { orgId, appId, press: { act: "remove-production", environmentId: environment.id } },
+      NOT_HELD,
+    ) ?? undefined;
   if (operations === null || orgId === null || target.kind !== "zerops") return null;
   const removal = hqOperationOf(environment.operation, "production_removal");
   const details = removal.kind === "failed" ? operationFailureDetails(removal.failure) : null;

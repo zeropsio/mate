@@ -2551,7 +2551,7 @@ export function makeHqApi(input: {
     startAppDeletion: (appId, start) =>
       startWithCommit(`/api/apps/${encodeURIComponent(appId)}/deletion`, start, {
         signIn: "Sign in with your Zerops account to delete this project.",
-        inFlight: "This project is already being deleted.",
+        inFlight: "Another change on this project is running. Delete the project once it ends.",
         heldChanged:
           "What this project holds changed since you reviewed it. Review what goes and what stays, then press Delete.",
       }),

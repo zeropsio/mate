@@ -12,7 +12,7 @@ import {
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { removalHeld } from "@t3tools/client-runtime/data/projections/project";
+import { changeHeld } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { useRef, useState } from "react";
 
@@ -76,12 +76,12 @@ export function useStageRemoval(
       : read.environments?.find(
           (entry) => entry.target.kind === "zerops" && entry.target.projectId === projectId,
         );
-  // Another change HQ holds the application for: said before anything is typed (`removalHeld`).
+  // Another change HQ holds the application for: said before anything is typed (`changeHeld`).
   const held = useProjection(
-    removalHeld,
+    changeHeld,
     orgId === null || input === undefined
       ? null
-      : { orgId, appId, environmentId: input.id, subject: "Stage" },
+      : { orgId, appId, press: { act: "remove-stage", environmentId: input.id } },
     NOT_HELD,
   );
   if (orgId === null || input === undefined || input.tier !== "stage" || input.stage === undefined)
