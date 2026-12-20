@@ -137,15 +137,16 @@ const inDraft = changedIn("draft");
 const inPreview = changedIn("preview");
 /**
  * Its preview's build under way, or done with a part that did not build: every part in its seat,
- * the entry part that comes along unchanged first, none a link yet.
+ * the entry part that comes along unchanged first, each a link only where its copy still runs.
  */
 const ofBuild = (
   kind: "building" | "failed",
   unchanged: ChangePart,
   changed: ChangePart,
+  place: "draft" | "preview" = "preview",
 ): ChangeCardLinks => ({
   kind,
-  place: "preview",
+  place,
   parts: [
     { ...unchanged, changed: false },
     { ...changed, changed: true },
@@ -478,7 +479,8 @@ export default defineFlow(states, {
         }),
       }),
     }),
-    // Its first build: no usual time yet, a clock only; each part keeps its seat, none a link.
+    // Its first build: no usual time yet, a clock only; the Draft's copy runs until its Preview is
+    // up, so each part's tile keeps opening it.
     "try-checking": signedIn({
       process: {
         ...work,
@@ -491,14 +493,11 @@ export default defineFlow(states, {
         ],
       },
       facts: facts({
-        links: ofBuild(
-          "building",
-          part("app", undefined, BUILDING),
-          part("api", undefined, BUILDING),
-        ),
+        links: ofBuild("building", part("app", APP_DEV), part("api", API_DEV), "draft"),
       }),
     }),
-    // A later build knows its usual length: a meter and a clock; the part that is built says so.
+    // A later build knows its usual length, its copy no longer serving: each part in its build, a
+    // meter and a clock; the part that is built says so.
     "try-building": signedIn({
       process: {
         ...work,
@@ -529,13 +528,10 @@ export default defineFlow(states, {
         checkFrom: at("16:39"),
         rebuilding: true,
       },
+      // Its Preview runs on until the new build is up: its tiles keep opening it.
       facts: facts({
         checkUsualMs: 120_000,
-        links: ofBuild(
-          "building",
-          part("app", undefined, BUILDING),
-          part("api", undefined, BUILDING),
-        ),
+        links: ofBuild("building", part("app", APP_PREVIEW), part("api", API_PREVIEW)),
       }),
     }),
     "try-preview": signedIn({

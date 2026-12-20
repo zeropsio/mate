@@ -220,7 +220,9 @@ it("ZV-CARDLINKS: A change's card offers every service a person opens of its ope
     ],
   ]);
   const quiet = quietOpen("preview", ofChange(runs));
-  expect(cardLinks({ state: open, open: quiet, previewBuild: acceptingPreviewBuild })).toEqual([
+  expect(
+    cardLinks({ state: open, open: quiet, previewBuild: acceptingPreviewBuild }, unaddressed),
+  ).toEqual([
     "building",
     "preview",
     [
@@ -1069,4 +1071,20 @@ it("ZV-STOPPED: A Draft's dev copy part asleep with no address to open reads Sto
     [["stopped", "Stopped", start, true]],
     [["asleep", "Asleep", undefined, false]],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     return kept.get(tile.name) ?? { ...tile, ...(standing ?? { mark: "busy" }) }; →     return { ...tile, ...(standing ?? { mark: "busy" }) };
+it("ZV-BUILDOPENS: While a Draft's Accept builds its Preview, each part whose Draft copy still serves keeps opening that copy, as a Draft, and a browser opened on it stays there; a part with nothing serving builds; breaks: the card's tiles go pale with nothing to open while the Draft still runs (Karel 2026-12-20)", () => {
+  const open = "open" as const;
+  const accepting = { state: open, open: offering("dev"), previewBuild: acceptingPreviewBuild };
+  expect(cardLinks(accepting)).toEqual([
+    "building",
+    "draft",
+    [
+      ["api", false, "running", "apistage-a001-3000.prg1.zerops.app"],
+      ["app", true, "busy", undefined],
+      ["web", true, "asleep", "webpool-a001-4003.prg1.zerops.app"],
+    ],
+  ]);
+  expect(followed(accepting, "webstage")).toBe("webpool-a001-4003.prg1.zerops.app");
 });

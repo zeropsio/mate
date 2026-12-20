@@ -3,10 +3,10 @@
  * its Draft's dev copies before Accept and after newer work, its preview after a passing Accept,
  * none once it is merged or closed (main's previews are the Mate's, `mateMainSites`), with every
  * affected part of it in order, the change's entry part first. Its card and its sheet show every
- * one with an address as the same tiles (`changeCardLinks`), else, while its Accept builds, the
- * build, and where that failed, the part that did not build. A part opens only
- * where it runs the change's code now: one that builds or did not build offers nothing to open, so
- * no tile points at something not built yet. The runs come from its Mate's runs report (zcp
+ * one with an address as the same tiles (`changeCardLinks`); while its Accept builds, the copy
+ * that still runs beside the build, and where that failed, the part that did not build. A part
+ * opens only where it runs the change's code now: one that builds or did not build offers nothing
+ * to open, so no tile points at something not built yet. The runs come from its Mate's runs report (zcp
  * `docs/spec-mate.md` §2.8e): those the change changed, and its callers that run as on main beside
  * them. Each opens where every address opens, where opening an asleep one wakes it. A Mate's own
  * main's previews are judged against main's head (`mateMainSites`): with a Stage's doors
@@ -391,7 +391,9 @@ export interface CardPart extends ChangePart {
  * every part of the copy HQ's `open` offers that has an address, or where none has one, each part
  * of the copy that runs, in its state, and of a Preview each part its build names besides
  * (`buildParts`); while its Accept or a Rebuild builds (HQ stands its Draft accepting, or its build
- * is queued or building), each part of the copy and of the build in its build's state, nothing to
+ * is queued or building), each part of the copy that still serves or stopped as the copy draws it,
+ * opening the copy that runs (HQ keeps a Draft's dev copy, and a Rebuild's previews, until the new
+ * Preview is up), and each other part of the copy and of the build in its build's state, nothing to
  * open; where its build failed, each part of it, the one that did not build saying so; none once
  * it is merged or closed.
  */
@@ -524,7 +526,8 @@ function buildParts(
 
 /**
  * The parts of a build, each once: the copy's tiles it keeps the seats of (`seats`), then each
- * part the build names (`buildParts`). A part nothing says of yet builds while the build runs;
+ * part the build names (`buildParts`). While the build runs, a part whose copy still serves or
+ * stopped keeps the copy's tile, which opens or starts it, and a part nothing says of yet builds;
  * once it failed, every part but the one that did not build is off.
  */
 function buildTiles(
@@ -540,6 +543,17 @@ function buildTiles(
       placed.set(name, { tile: { key: name, name, changed, mark: "busy" }, part });
   };
   for (const seat of seats) place(seat.tile.name, seat.part, seat.tile.changed);
+  // The copy that runs stays until the new Preview is up (zcp releases a Draft's dev copies only at
+  // the take): its tile keeps opening it, the card's step telling the build beside it.
+  const kept = new Map(
+    running
+      ? seats.flatMap(({ tile }) =>
+          tile.address !== undefined || tile.start !== undefined
+            ? [[tile.name, tile] as const]
+            : [],
+        )
+      : [],
+  );
   const seated = new Set(seats.map(({ part }) => partName(part)));
   for (const { part, changed } of buildParts(build, runs))
     if (!seated.has(partName(part))) place(partName(part), part, changed);
@@ -562,7 +576,7 @@ function buildTiles(
   return inPartOrder([...placed.values()], order).map((tile) => {
     const standing = standings.get(tile.key);
     if (!running) return { ...tile, ...(standing?.mark === "failed" ? standing : OFF) };
-    return { ...tile, ...(standing ?? { mark: "busy" }) };
+    return kept.get(tile.name) ?? { ...tile, ...(standing ?? { mark: "busy" }) };
   });
 }
 
@@ -688,12 +702,15 @@ export function changeCardLinks(
       parts: inPartOrder(all, order),
     };
   })();
-  if (previewCheckRuns(change))
+  if (previewCheckRuns(change)) {
+    const parts = buildTiles(build, copy?.seats ?? [], true, runs, order);
+    const opensCopy = parts.some((part) => part.address !== undefined || part.start !== undefined);
     return {
       kind: "building",
-      place: "preview",
-      parts: buildTiles(build, copy?.seats ?? [], true, runs, order),
+      place: opensCopy && copy !== undefined ? copy.place : "preview",
+      parts,
     };
+  }
   // A failed build whose Accept HQ keeps outranks every copy, the Mate's repair in a new dev copy
   // included: its parts are the build's own.
   const failed = (): ChangeCardLinks => ({
@@ -745,7 +762,6 @@ export function copyFollow(input: {
       .find((run) => ofPart(run) && run.address !== undefined)?.address;
     return url === undefined ? { kind: "merged" } : { kind: "runs", url };
   }
-  if (links.kind === "building") return { kind: "checking" };
   if (links.kind === "failed") return { kind: "failed" };
   if (links.kind === "none") return { kind: "gone" };
   // The run of its part in the copy that runs now; a tile opens it only while it serves.
@@ -755,7 +771,8 @@ export function copyFollow(input: {
     ),
   );
   const tile = links.parts.find(({ address }) => address !== undefined && hosts.has(address.host));
-  return tile?.address === undefined ? { kind: "gone" } : { kind: "runs", url: tile.address.url };
+  if (tile?.address !== undefined) return { kind: "runs", url: tile.address.url };
+  return { kind: links.kind === "building" ? "checking" : "gone" };
 }
 
 /**

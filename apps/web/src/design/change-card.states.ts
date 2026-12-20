@@ -68,7 +68,7 @@ export default {
     },
     {
       id: "try-checking",
-      label: "Accepted, its first build: each part in its seat, a clock and no meter",
+      label: "Accepted, its first build: its Draft's copy still opens, a clock and no meter",
     },
     { id: "try-building", label: "Accepted, a later build: a meter and a clock, one part built" },
     { id: "try-rebuilding", label: "Main moved: its preview builds again on today's main" },
