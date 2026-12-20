@@ -132,7 +132,7 @@ export function HelperCard({
       onImageExpand: NOOP,
       // It works under the Mate, in the Mate's colour, with no face of its
       // own (`helper`); its row above names it.
-      speaker: { name: "Helper", tint: mate?.tint ?? "slate", shape: mate?.shape, helper: true },
+      speaker: { name: "Subagent", tint: mate?.tint ?? "slate", shape: mate?.shape, helper: true },
       standUpAsk: null,
       livePauseId: null,
       usagePause: null,

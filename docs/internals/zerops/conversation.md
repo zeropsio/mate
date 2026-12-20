@@ -93,7 +93,7 @@ where a test sentence names that row, and updates the row in the same commit.
 - A Draft's card holds while its Mate is at work on it: no Accept, nobody's turn. Its Mate is at
   work on it only while the server says its conversation's runs at work are about it
   (`ConversationRowState.about`, on a working, queued, waiting or paused row: the run on, one
-  waiting on the person included, each whose helpers still work or whose finished background work the
+  waiting on the person included, each whose subagents still work or whose finished background work the
   agent's own turn is due on (a command the Mate itself left running as its turn ended holds nothing
   while it runs: the turn's end is the agent's word that it is done), and each a wake other than a usage wake due now goes on from; about what their
   delivered aimed messages and notices name, the Draft the wake that queued it names (a merged
@@ -113,7 +113,7 @@ where a test sentence names that row, and updates the row in the same commit.
   moved between them holds under the same number; a crew's run names its Draft by number alone, read
   in the application being read. Nothing else names a Draft, and a turn's head never names a Draft
   for its copy alone. A turn's head names, while it works or waits on the person, what its own runs
-  are about of that; once over, what its runs were about and each Draft it or its helpers pushed to,
+  are about of that; once over, what its runs were about and each Draft it or its subagents pushed to,
   handed over or were refused on; a Draft merged meanwhile stays on it. A press that goes on with a
   run that broke off joins it, or is refused when a run already went on with it or newer work came
   after. _Why:_ A Draft stood Ready to accept while its Mate was already retrying it; a free message
@@ -133,16 +133,16 @@ where a test sentence names that row, and updates the row in the same commit.
   undid it. A release offered mid-run stands only once that run stops working. _Why:_ A refusal the
   Mate was already acting on read as an alarm. _Held by:_ CS33, CS36
 - A run's background jobs stand once, on the command that sent them; after a turn the tray stands
-  only for helpers. _Why:_ Each job was said three times. _Held by:_ CS34, CS35
+  only for subagents. _Why:_ Each job was said three times. _Held by:_ CS34, CS35
 - A run's thoughts stand under their name, Working notes. _Why:_ Thoughts read as the answer. _Held
   by:_ run card tests
 - One change card per #N, from request to Live, at the turn that last left its Draft, never earlier
   than its task's brief. It folds once its person sends a later prompt. _Why:_ A card stood above
   the words explaining it, or under work three days old. _Held by:_ CS8, CS13, CS28-CS32
-- Helpers: one tray, from one turn-bounded roster before and after the answer. A helper record opens
-  at its call's group, a helper's helper stands under its parent, and a helper's record is live
+- Subagents: one tray, from one turn-bounded roster before and after the answer. A subagent record opens
+  at its call's group, a subagent's subagent stands under its parent, and a subagent's record is live
   while it runs, settled once it ended or failed, and stopped once cancelled. _Why:_ The tray, the
-  record and the Helpers page each said who waits on what their own way. _Held by:_ CS16-CS18,
+  record and the Subagents page each said who waits on what their own way. _Held by:_ CS16-CS18,
   CS22-CS24, CS-HELPER-RECORD
 - Loading earlier turns keeps the row being read in place: the first row in sight of the turns read,
   never a line of time or a row kept from earlier turns. Rows read in are placed, never opened as

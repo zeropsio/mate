@@ -32,7 +32,7 @@ export function lastKnownMateWords(
             : held.kind === "planReady"
               ? `${name} had a plan ready for review.`
               : held.waitsOnHelpers === true
-                ? `${name} was waiting for its helpers.`
+                ? `${name} was waiting for its subagents.`
                 : held.kind === "working" ||
                     held.kind === "connecting" ||
                     held.kind === "monitoring"

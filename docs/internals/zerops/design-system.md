@@ -87,7 +87,8 @@ One word for each thing:
 - **coding agent** — Claude, Codex and the others, only where a Mate is signed in. Source: provider, agent. Say
   "Sign {Mate} in with Claude or ChatGPT", or "Sign this Mate in"; never "Sign in an agent". Every agent sign-in
   uses the one sign-in modal.
-- **helpers** — a Mate's own sub-agents; on a crew they are crewmates.
+- **subagents** — the agents a Mate's coding agent starts for parts of its work; on a crew they are crewmates.
+  Never "helpers".
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is a page of
   the Mate's side panel (its dial), never a control in the composer; Mate Settings draws the same page.

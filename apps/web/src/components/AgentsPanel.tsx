@@ -608,8 +608,8 @@ export function AgentsPanel({
     return (
       <div className="flex h-full flex-col">
         <EmptyState mark={<Bot aria-hidden className="size-6 text-muted-foreground" />}>
-          No helpers yet. When {mate?.name ?? "this Mate"} starts helpers, each shows here with what
-          it does now.
+          No subagents yet. When {mate?.name ?? "this Mate"} starts subagents, each shows here with
+          what it does now.
         </EmptyState>
       </div>
     );
@@ -628,7 +628,7 @@ export function AgentsPanel({
                 onClick={() => select({ kind: "group", id: groupOfCard.id })}
               >
                 <ChevronLeft aria-hidden />
-                Helpers
+                Subagents
               </Button>
               <HelperCard
                 key={helper.id}
@@ -637,7 +637,7 @@ export function AgentsPanel({
                 startedBy={
                   helper.spawnedBy === null
                     ? (mate?.name ?? "the Mate")
-                    : (parent?.title ?? "another helper")
+                    : (parent?.title ?? "another subagent")
                 }
                 threadRef={threadRef}
                 waitingOn={waitingOn}
@@ -652,7 +652,7 @@ export function AgentsPanel({
                   <section
                     key={group.id}
                     tabIndex={-1}
-                    aria-label={oneOrMany(group.count, "1 helper", `${group.count} helpers`)}
+                    aria-label={oneOrMany(group.count, "1 subagent", `${group.count} subagents`)}
                     className="min-w-0 rounded-card focus-visible:outline-ring"
                     data-helper-group={group.id}
                   >

@@ -300,7 +300,7 @@ function HelpersLine({
   readonly onOpenAgents: () => void;
 }) {
   const opens = usePanelDraws({ kind: "agents" });
-  const count = `${line.count} ${oneOrMany(line.count, "helper", "helpers")}`;
+  const count = `${line.count} ${oneOrMany(line.count, "subagent", "subagents")}`;
   const prefix = [count, ...helpersLineStates(line), ...(line.done ? ["done"] : [])].join(" · ");
   const names = line.names.join(", ");
   const label = [prefix, names, line.now ?? ""].filter(Boolean).join(" · ");
@@ -997,7 +997,7 @@ function HelpersTray({
   return (
     <section
       ref={roomRef}
-      aria-label={`${speaker.name}'s helpers at work`}
+      aria-label={`${speaker.name}'s subagents at work`}
       className={cn(
         RUN_TRAY_WHOLE,
         "@container/panel text-card-foreground",

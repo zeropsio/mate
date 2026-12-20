@@ -43,7 +43,7 @@ export function mateUpdateQuestion(
     const what =
       latest === null
         ? `This installs it now, without stopping any work; each of ${name === "this Mate" ? "its" : `${name}'s`} conversations picks it up once it comes to rest.`
-        : `${who} finishes the work it's doing first, its helpers' too, then restarts on the new version, which takes about a minute. Its conversations stay. The update waits for that work however long it takes, and never stops it.`;
+        : `${who} finishes the work it's doing first, its subagents' too, then restarts on the new version, which takes about a minute. Its conversations stay. The update waits for that work however long it takes, and never stops it.`;
     return {
       title: `Update ${name} to ${target}?`,
       description: `${held ? `Your organisation holds automatic updates; this updates ${name} anyway, this once. ` : ""}${what}`,
@@ -63,7 +63,7 @@ export function mateUpdateQuestion(
       : "then its container restarts to install it, which takes a few minutes";
   return {
     title: `Update ${name} to ${target}?`,
-    description: `${held ? `Your organisation holds automatic updates; this updates ${name} anyway, this once. ` : ""}${who} finishes the work it's doing first, its helpers' too, ${how}. Its conversations stay. If that work isn't done within ${MATE_UPDATE_DRAIN_MINUTES} minutes, ${mateName ?? "it"} doesn't update and keeps working.`,
+    description: `${held ? `Your organisation holds automatic updates; this updates ${name} anyway, this once. ` : ""}${who} finishes the work it's doing first, its subagents' too, ${how}. Its conversations stay. If that work isn't done within ${MATE_UPDATE_DRAIN_MINUTES} minutes, ${mateName ?? "it"} doesn't update and keeps working.`,
     confirm,
     tone: "primary",
   };

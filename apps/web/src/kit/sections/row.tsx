@@ -199,7 +199,7 @@ function RowSpecimens() {
       </SpecimenBlock>
       <SpecimenBlock note="The run card's one line." title="Bar">
         <SpecimenGrid size="lg">
-          <Specimen label='size="bar" lead meta' note="Helpers at work">
+          <Specimen label='size="bar" lead meta' note="Subagents at work">
             <ul className="w-full max-w-96">
               <Row
                 lead={<Badge aria-label="Working" dot tone="info" />}
@@ -208,7 +208,7 @@ function RowSpecimens() {
                 size="bar"
                 title={
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="font-medium">2 helpers</span>
+                    <span className="font-medium">2 subagents</span>
                     <span className="truncate text-muted-foreground">List the top-level files</span>
                   </span>
                 }
