@@ -15,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { findCandidate, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type ModelSelection, type ThreadId } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -106,6 +106,11 @@ const mateMainAtom = Atom.family((environmentId: EnvironmentId) =>
 /** The Mate's main conversation once its list and shell have arrived. */
 export function useMateMainConversation(environmentId: EnvironmentId): ThreadId | undefined {
   return useAtomValue(mateMainAtom(environmentId), (found) => found?.main?.id);
+}
+
+/** What the Mate itself runs on: its main conversation's model, as that conversation's composer says it. */
+export function useMateModel(environmentId: EnvironmentId): ModelSelection | undefined {
+  return useAtomValue(mateMainAtom(environmentId), (found) => found?.main?.modelSelection);
 }
 
 /** Any Mate's main conversation as it stands at a press, for a press that names its Mate then. */

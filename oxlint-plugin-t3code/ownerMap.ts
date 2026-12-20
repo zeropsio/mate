@@ -790,6 +790,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Someone new in a crew starts on what the Mate itself runs, where its seat allows that login.
+    concept: "what someone new in a crew runs on",
+    owner: [`${WEB}/components/zerops/crew/CrewEditors.logic.ts`, `${WEB}/zerops/useBoardTasks.ts`],
+    answer: ["crewNewRunsOn", "useMateModel"],
+    derive: [],
+    read: "`useMateModel` from `zerops/useBoardTasks.ts`: the Mate's main conversation's model selection; `crewNewRunsOn` turns it into a new crewmate's login, model and effort",
+  },
+  {
     concept: "crew task sheet",
     owner: [`${WEB}/zerops/useCrewTaskSheet.ts`, `${WEB}/zerops/crew/crewmateFace.ts`],
     answer: [

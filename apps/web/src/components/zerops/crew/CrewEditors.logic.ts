@@ -16,6 +16,7 @@ import {
   type CrewMemberKind,
   type CrewSnapshot,
   type Crewmate,
+  type ModelSelection,
   type ProviderOptionDescriptor,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -134,6 +135,30 @@ export function crewEffortOptions(
     description: option.description,
     isDefault: option.isDefault === true,
   }));
+}
+
+/**
+ * What someone new runs on until its *Runs on* is picked: what the Mate itself runs (its main
+ * conversation's model and effort, `useMateModel`) where a crewmate in its seat may run on that
+ * login (`crewLoginOptions`); else the crew's default login on its own default model.
+ */
+export function crewNewRunsOn(
+  providers: ReadonlyArray<ServerProvider>,
+  lead: boolean,
+  mate: Pick<ModelSelection, "instanceId" | "model" | "options"> | undefined,
+): { readonly login: string; readonly model: string | null; readonly effort: string | null } {
+  if (
+    mate === undefined ||
+    !crewLoginOptions(providers, lead).some((login) => login.id === mate.instanceId)
+  )
+    return { login: CREW_DEFAULT_LOGIN, model: null, effort: null };
+  const descriptor = effortDescriptor(providers, mate.instanceId, mate.model);
+  const effort = mate.options?.find((option) => option.id === descriptor?.id)?.value;
+  return {
+    login: mate.instanceId,
+    model: mate.model,
+    effort: typeof effort === "string" ? effort : null,
+  };
 }
 
 /**

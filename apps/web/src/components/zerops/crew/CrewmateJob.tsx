@@ -49,8 +49,10 @@ import {
   crewmateNeedsFresh,
   crewmatePage,
   crewmateSaveCommand,
+  crewNewRunsOn,
   crewPersonaKept,
 } from "./CrewEditors.logic";
+import { useMateModel } from "../../../zerops/useBoardTasks";
 import { useMateAgentPicker } from "../../chat/ModelListPanel";
 import { CrewmatePage } from "./CrewmatePage";
 import { CREW_ORIGIN } from "./CrewRows.logic";
@@ -127,10 +129,13 @@ export function CrewmateJob({
   const org = useOrgPersonaTemplates();
   const known = definition.members.find((member) => member.handle === target.handle);
   const fresh = known === undefined;
+  const mateModel = useMateModel(environmentId);
   const [draft, setDraft] = useState<CrewmateDraft>(() =>
     known === undefined
       ? {
           ...emptyCrewmateDraft(false),
+          // Someone new runs on what the Mate itself runs, until its Runs on is picked.
+          ...crewNewRunsOn(providers ?? [], target.seat === "lead", mateModel),
           displayName: "",
           handle: "",
           // Someone new is given a face no crewmate of the Mate wears, at once.
