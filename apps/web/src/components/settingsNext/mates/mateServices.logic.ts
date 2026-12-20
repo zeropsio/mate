@@ -24,10 +24,12 @@ export const MATE_SERVICE_WORDS = {
   computer: (mate: string) => `${mate}'s computer`,
   pool: "Draft pool",
   mainPreview: "Main preview",
+  /** The version its computer runs is the Mate's own, not its service's (zcp). */
+  version: (version: string) => `Mate ${version}`,
 } as const;
 
 /**
- * A Mate's services list (`bandServiceRows`) named by role: its computer (with the Mate's version
+ * A Mate's services list (`bandServiceRows`) named by role: its computer (with "Mate <version>"
  * after its hostname), its Draft pools, its main's previews, then the rest as they were, each
  * with its hostname under the role. How each stands: a main preview as its run says; a stopped
  * pool is asleep, since a Draft wakes it; any other stopped service is stopped; one that runs is
@@ -47,7 +49,9 @@ export function mateServiceLines(
         ? [
             0,
             MATE_SERVICE_WORDS.computer(facts.mate),
-            facts.version === undefined ? row.name : `${row.name} · ${facts.version}`,
+            facts.version === undefined
+              ? row.name
+              : `${row.name} · ${MATE_SERVICE_WORDS.version(facts.version)}`,
           ]
         : mark === "pool"
           ? [1, MATE_SERVICE_WORDS.pool, row.name]

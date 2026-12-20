@@ -196,9 +196,12 @@ function ServiceLineRow({
         <span className="flex min-w-0 flex-col text-body text-foreground @2xl/services:flex-row @2xl/services:items-baseline @2xl/services:gap-2">
           {name}
           {line.detail === undefined ? null : (
-            <Text className="min-w-0 shrink-[2]" truncate variant="meta">
-              {line.detail}
-            </Text>
+            // Narrow it wraps under the name, as the role does; wide it is cut on the name's line.
+            <span className="min-w-0 shrink-[2] @2xl/services:truncate">
+              <Text render={<span />} variant="meta">
+                {line.detail}
+              </Text>
+            </span>
           )}
         </span>
         <span

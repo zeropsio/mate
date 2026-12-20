@@ -7,6 +7,8 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import { Card } from "~/components/ui/card";
 import { Loading } from "~/components/ui/loading";
+import { Text } from "~/components/ui/text";
+import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import {
   mateMainPreviewHosts,
   matePage,
@@ -14,6 +16,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateServices, type MateService } from "@t3tools/client-runtime/data/projections/place";
 import type { MainPreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
+import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateRow } from "~/zerops/useMateRow";
@@ -33,6 +36,10 @@ export interface MateServicesView {
   readonly rows: ReadonlyArray<BandServiceRow>;
   /** The project's last 30 days, in whole cents; none where billing named none. */
   readonly cents: number | undefined;
+  /** The Mate's name, as the list's head says whose project they live in. */
+  readonly mate: string;
+  /** The Mate's project on Zerops, where these services live. */
+  readonly projectUrl: string;
 }
 
 /**
@@ -48,7 +55,7 @@ export function useMateServices(projectId: string | undefined): MateServicesView
   const viewer = useAccountDataOptional()?.viewer;
   const roles = useProjection(mateServices, key === null ? null : { ...key, viewer }, NO_ROLES);
   const mainPreview = useProjection(mateMainPreviewHosts, projectId ?? null, NO_MAIN_PREVIEW);
-  return facts.resources === undefined
+  return facts.resources === undefined || projectId === undefined
     ? undefined
     : {
         rows: mateServiceLines(bandServiceRows(facts.resources, facts.spend), {
@@ -58,13 +65,28 @@ export function useMateServices(projectId: string | undefined): MateServicesView
           roles,
         }),
         cents: facts.spend.kind === "read" ? facts.spend.totalCents : undefined,
+        mate: name,
+        projectUrl: zeropsProjectUrl(projectId),
       };
 }
 
-/** The list itself, as wide as its box: its own columns, as on a place's page. */
+/**
+ * The list itself, as wide as its box: its own columns, as on a place's page, under a head that
+ * says they live in the Mate's own Zerops project and opens it there, with the platform's Z.
+ * Each row opens its own service there.
+ */
 export function MateServiceList({ services }: { readonly services: MateServicesView }) {
   return (
-    <div className="@container/places min-w-0">
+    <div className="@container/places flex min-w-0 flex-col gap-2">
+      <div
+        className="flex min-w-0 items-center justify-between gap-3 ps-1"
+        data-mate-services-head=""
+      >
+        <Text className="min-w-0" render={<p />} variant="meta">
+          {`These run in ${services.mate}'s own Zerops project.`}
+        </Text>
+        <PlatformLink href={services.projectUrl} marked />
+      </div>
       <Card size="rows">
         <PlaceServiceList rows={services.rows} totalCents={services.cents} />
       </Card>
