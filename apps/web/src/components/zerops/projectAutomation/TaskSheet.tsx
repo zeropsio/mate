@@ -3,7 +3,8 @@
  * anatomy every piece of work's sheet has (`WorkCardSheet`), drawn from the Board's row and
  * nothing more — nothing here is fetched or kept. Its head is the Board's mark where a Draft's
  * `#N` stands, its title, ··· and ×; under it the card's path (In progress lit once a Mate has
- * it, no stop before), where it stands where the path does not say it, and its facts in words
+ * it, no stop before; none once it ended, whose outcome says it), where it stands where the path
+ * does not say it, and its facts in words
  * (`TaskSheetFacts`): who holds it, which leads to its conversation, its pull request on GitHub,
  * where it came from outside the team (who put it is History's). Then its card's line grown into
  * its steps where its host knows them (`ChangeCardExpanded`), else what waits on the reader and its
@@ -46,7 +47,7 @@ import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
-import { sheetFacts } from "../board/taskLife.logic";
+import { sheetFacts, taskSheetPath } from "../board/taskLife.logic";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
 import { ProcessLine } from "../process/ProcessLine";
 import { CopyFilesFold, type CopyHeld } from "../review/CopyFilesFold";
@@ -298,6 +299,7 @@ export function TaskSheet({
     </div>
   );
   const facts = { number: undefined, app: work.app, production: undefined };
+  const path = taskSheetPath(life);
   const card =
     process !== undefined ? (
       <ChangeCardExpanded
@@ -319,16 +321,19 @@ export function TaskSheet({
       />
     ) : (
       // No steps known: the card's path, lit once a Mate has it, then what waits and its presses.
+      // Ended, its outcome stands in the path's place, as on its card.
       <>
-        <WorkPath
-          app={work.app}
-          at={life.at < 0 ? null : 0}
-          failed={life.tone === "danger"}
-          mate={work.mate}
-          pulse={life.pulse}
-          reader={work.reader}
-          waits={life.yours}
-        />
+        {path === null ? null : (
+          <WorkPath
+            app={work.app}
+            at={path.at}
+            failed={life.tone === "danger"}
+            mate={work.mate}
+            pulse={life.pulse}
+            reader={work.reader}
+            waits={life.yours}
+          />
+        )}
         {note}
         {now}
       </>

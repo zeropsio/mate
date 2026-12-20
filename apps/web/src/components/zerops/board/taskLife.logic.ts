@@ -525,6 +525,18 @@ function standingOf(
 }
 
 /**
+ * The path a task's sheet stands while no steps of its work are known, as its card draws its line
+ * (`workLine`): none for ended work, whose outcome stands in its place; else lit at its first stop
+ * once a Mate has it, unlit before.
+ */
+export function taskSheetPath(
+  life: Pick<TaskLife, "stops" | "at">,
+): { readonly at: 0 | null } | null {
+  if (life.stops.length === 0) return null;
+  return { at: life.at < 0 ? null : 0 };
+}
+
+/**
  * A plan's task as its card's row says it: while it waits for other tasks, what it waits for in
  * the plan's own numbers (`after`, "After task 1") in place of the general words, so the row says
  * its wait once; otherwise its life as it is.

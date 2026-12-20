@@ -777,7 +777,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work sheet facts",
     owner: [`${WEB}/components/zerops/board/taskLife.logic.ts`],
-    answer: ["SheetFacts", "SheetSubject", "pullRequestLink", "sheetFacts"],
+    answer: ["SheetFacts", "SheetSubject", "pullRequestLink", "sheetFacts", "taskSheetPath"],
     derive: [],
     read: "a work sheet's facts under its stops come from `sheetFacts`, a task's and a change's alike",
   },

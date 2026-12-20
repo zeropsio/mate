@@ -26,7 +26,7 @@ import {
 import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
 import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
-import { APPROVAL_WORDS, sheetFacts, taskLife } from "./board/taskLife.logic.ts";
+import { APPROVAL_WORDS, sheetFacts, taskLife, taskSheetPath } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
@@ -852,6 +852,26 @@ const lifeOf = (
   });
 const stopOf = (life: ReturnType<typeof taskLife>) =>
   life.at === -1 ? "none" : (life.stops[life.at]?.name ?? "none");
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   if (life.stops.length === 0) return null; →   if (life.stops.length < 0) return null;
+it("MN-DONE-NO-PATH: A task marked done with no change stands its outcome in its sheet with no path of stops, as its card does, while a task a Mate works on lights its path's first stop and one in Backlog leaves it unlit; breaks: the sheet says Done just now under four hollow stops that say nothing was reached", () => {
+  const rows = lifeRows([
+    task({ id: "q", state: "queued", position: 1, source: put }),
+    task({ id: "w", state: "working", mate: sol }),
+    task({ id: "done", state: "done", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
+  ]);
+  const sheet = (id: string) => {
+    const row = rows.find((each) => each.id === id);
+    if (row === undefined) throw new Error(`Missing task ${id}`);
+    const life = lifeOf(row);
+    return { path: taskSheetPath(life), outcome: life.outcome?.word ?? null };
+  };
+  expect({ queued: sheet("q"), working: sheet("w"), done: sheet("done") }).toEqual({
+    queued: { path: { at: null }, outcome: null },
+    working: { path: { at: 0 }, outcome: null },
+    done: { path: null, outcome: "Done" },
+  });
+});
 
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, row.reach); →   const line = workLine("making", row.reach);
 it("MN363: On a task card or sheet, the four-stop ladder follows the Work phase. Backlog leaves it unlit, failure keeps its phase, and a finished, stopped or dropped task has an outcome instead", () => {
