@@ -19,7 +19,7 @@ import { randomUUID } from "~/lib/utils";
 
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useAccountOperations } from "./accountOperations";
-import { stageRemovalSaid, stageSaid } from "./stage.logic";
+import { STAGE_BEING_REMOVED, stageRemovalSaid, stageSaid } from "./stage.logic";
 import { useEnvironmentOffers } from "./useAddEnvironment";
 import { writeTrouble } from "./zeropsWrite";
 
@@ -119,4 +119,4 @@ export function useStageRemoval(
   };
 }
 
-export const STAGE_BEING_REMOVED = "Being removed";
+export { STAGE_BEING_REMOVED };

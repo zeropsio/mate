@@ -173,7 +173,7 @@ it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog w
   expect(stageRemovalSaid({ name: "Demo", project: "almanac-demo", deleteProject: true })).toEqual({
     line: "Its Zerops project, services and data go with it",
     open: "Remove Demo…",
-    going: "Removing Demo…",
+    going: "Being removed",
     name: "Demo",
     words: {
       title: "Remove Demo?",
@@ -211,7 +211,7 @@ it("CDS-STAGE-REMOVAL-NAME: a Stage's removal names it as its page does, never b
   ).toMatchObject({
     open: "Remove Stage…",
     name: "Stage",
-    going: "Removing the Stage…",
+    going: "Being removed",
   });
   expect(stageSaid("demo")).toEqual({ title: "Demo", it: "Demo" });
 });

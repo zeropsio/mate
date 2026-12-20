@@ -30,7 +30,8 @@ export function productionRemovalSaid(production: {
       ? "Its Zerops project, services and data go with it"
       : "Its Zerops project stays in Zerops",
     open: "Remove Production…",
-    going: "Removing Production…",
+    // Its page's Remove row says the one word its head and its row on the project say (§1).
+    going: PRODUCTION_REMOVAL_WORDS.removing,
     name: production.project ?? "Production",
     slide: {
       label: "Slide to arm Remove Production",

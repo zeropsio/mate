@@ -17,6 +17,9 @@ import {
 } from "@t3tools/shared/hqStage";
 
 /** A Stage as its row carries it: HQ's record and its environment's name, which writes take. */
+/** A Stage's (or Production's) one word while HQ removes it, on its row, its page head and its Remove row. */
+export const STAGE_BEING_REMOVED = "Being removed";
+
 export type StageRecord = StageOfRow;
 
 /** The branch a Stage builds from, by name. */
@@ -248,7 +251,7 @@ export function stageRemovalSaid(stage: {
 } {
   const project =
     stage.project === undefined ? "Its Zerops project" : `Its Zerops project ${stage.project}`;
-  const { title, it } = stageSaid(stage.name);
+  const { title } = stageSaid(stage.name);
   // A Stage holding its own Mate goes with that Mate's workspace, its own Zerops project.
   const whole = stage.deleteProject || stage.mate !== undefined;
   const goes = whole
@@ -259,7 +262,8 @@ export function stageRemovalSaid(stage: {
       ? "Its Zerops project, services and data go with it"
       : "Its Zerops project stays in Zerops",
     open: `Remove ${title}…`,
-    going: `Removing ${it}…`,
+    // Its page's Remove row says the one word its head and its row on the project say (§1).
+    going: STAGE_BEING_REMOVED,
     name: title,
     words: {
       title: `Remove ${title}?`,

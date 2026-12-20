@@ -11,7 +11,7 @@ import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { Navigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -55,6 +55,7 @@ import { PlaceWork, type PlaceWorkParts } from "./PlaceWork";
 import { TierStopDelete } from "./TierStopDelete";
 import { PlaceFooterLine } from "./PlacesView";
 import { PlaceLine } from "~/components/zerops/system/PlaceLine";
+import { useStagesBeingRemoved } from "~/components/zerops/system/useStagesBeingRemoved";
 import type { OpeningPlace } from "@t3tools/client-runtime/zerops";
 
 const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
@@ -79,6 +80,20 @@ export function PlacePage({
   readonly when: (at: string | undefined) => string | undefined;
 }) {
   const { row, page } = placeRowOf(rows.rows, place);
+  // A place this page saw being removed and now gone leads back to its project's places, where
+  // its row went: never "This place is not here" after its own removal (walk of 12-20).
+  const removing = useStagesBeingRemoved(groupId);
+  const [removed, setRemoved] = useState(false);
+  if (!removed && place in removing) setRemoved(true);
+  if (row === undefined && removed)
+    return (
+      <Navigate
+        params={{ groupId }}
+        replace
+        search={{ tab: "places" }}
+        to="/group/$groupId/settings"
+      />
+    );
   if (page !== undefined && page !== place)
     return (
       <Navigate
