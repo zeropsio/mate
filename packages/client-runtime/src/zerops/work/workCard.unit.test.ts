@@ -47,7 +47,7 @@ import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
 import { changeCardLinks } from "../changeSites.ts";
 import { noProductionGate, readyGate } from "./__fixtures__/mergedGate.ts";
-import { releaseCardLine, type MergedGateState } from "./mergedGate.ts";
+import type { MergedGateState } from "./mergedGate.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -3101,12 +3101,12 @@ it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ'
   };
   expect(drawn(readyGate(1, "v0.1.5"))).toEqual([["Release"], undefined]);
   expect(drawn({ g: "noRelease", count: 1, says: null, releasers: [ada], runs: "v0.1.4" })).toEqual(
-    [
-      [],
-      `· ${releaseCardLine({ g: "noRelease", count: 1, says: null, releasers: [ada], runs: "v0.1.4" })}`,
-    ],
+    [[], "· You can't release · Ada K. can"],
   );
-  expect(drawn(noProductionGate(1, false))).toEqual([[], "· Ana can release"]);
+  expect(drawn(noProductionGate(1, { kind: "theirs", releasers: [ada] }))).toEqual([
+    [],
+    "· You can't release · Ada K. can",
+  ]);
   expect(drawn(undefined)).toEqual([[], undefined]);
 });
 

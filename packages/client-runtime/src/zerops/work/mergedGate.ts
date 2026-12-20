@@ -274,18 +274,25 @@ export interface ReleaseCardLine {
   readonly everyone?: ReadonlyArray<string> | undefined;
 }
 
-export function releaseCardLine(gate: MergedGateState, clock: HourClock): ReleaseCardLine | null {
-  const said = (who: string, then: string | null = null): ReleaseCardLine => ({ who, then });
-  /** The reader can't: who can, by name, else `otherwise`. */
-  const cannot = (
-    people: ReadonlyArray<GatePerson> | null,
-    otherwise: string | null,
-  ): ReleaseCardLine => {
-    const can = whoCan(people);
-    return can === null
-      ? said(CANNOT, otherwise)
-      : { who: CANNOT, then: `${can.words} can`, everyone: can.everyone };
-  };
+const said = (who: string, then: string | null = null): ReleaseCardLine => ({ who, then });
+
+/** The reader can't: who can, by name, else `otherwise`. */
+function cannot(
+  people: ReadonlyArray<GatePerson> | null,
+  otherwise: string | null,
+): ReleaseCardLine {
+  const can = whoCan(people);
+  return can === null
+    ? said(CANNOT, otherwise)
+    : { who: CANNOT, then: `${can.words} can`, everyone: can.everyone };
+}
+
+/**
+ * The Release card's line where it says only whether the reader may release and who can
+ * (`releaseCardLine`, which reads no clock for it): a merged change's card says the same line
+ * (`releaseWayOf`). `null` for a gate whose line tells a release instead.
+ */
+export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
   switch (gate.g) {
     case "ready":
     case "unknown":
@@ -314,6 +321,19 @@ export function releaseCardLine(gate: MergedGateState, clock: HourClock): Releas
             ? said("Merge a change into main first", FIRST_RELEASE)
             : said(CANNOT, FIRST_RELEASE);
       }
+    default:
+      return null;
+  }
+}
+
+export function releaseCardLine(gate: MergedGateState, clock: HourClock): ReleaseCardLine | null {
+  switch (gate.g) {
+    case "ready":
+    case "unknown":
+    case "noRelease":
+    case "noReleaser":
+    case "noProduction":
+      return releaserLine(gate);
     case "releasing":
       return said(
         gate.version,

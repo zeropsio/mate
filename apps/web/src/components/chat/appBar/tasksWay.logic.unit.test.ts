@@ -99,7 +99,7 @@ it("AB-WAYMERGEDCOUNT: The tasks' drawing counts Merged as HQ's release offer do
         look: "offered",
         said: "",
         opens: { kind: "card" },
-        waits: { whose: "yours", count },
+        waits: { can: true, count },
       },
     }).merged;
   expect([offered(3), offered(null), tasksPanelView(bar).merged]).toEqual([3, null, null]);

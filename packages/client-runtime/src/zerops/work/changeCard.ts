@@ -33,7 +33,7 @@ import {
   type SetupMerged,
   type WorkStop,
 } from "../phaseWords.ts";
-import { releaseCardLine, type MergedGateState } from "./mergedGate.ts";
+import { releaserLine, type MergedGateState } from "./mergedGate.ts";
 import {
   draftAcceptor,
   holdPresses,
@@ -837,7 +837,7 @@ const NO_RELEASE_WAY: ReleaseWay = {};
  * What HQ's release offer gives the reader of a merged change (`mergedGateOf`): the first release's
  * dialog where HQ lets them make it, the next release's sheet where it offers them the release or
  * one runs or stopped they may release again, else the Release card's own line of who can
- * (`releaseCardLine`), so the card and the Release card never tell it apart. Unread, nothing to
+ * (`releaserLine`), so the card and the Release card never tell it apart. Unread, nothing to
  * release or Production hidden: neither.
  */
 export function releaseWayOf(gate: MergedGateState | undefined): ReleaseWay {
@@ -850,21 +850,21 @@ export function releaseWayOf(gate: MergedGateState | undefined): ReleaseWay {
     case "failed":
       return gate.next === null ? NO_RELEASE_WAY : { press: "next" };
     case "noProduction":
-      return gate.putLive
-        ? { press: "first" }
-        : gate.says === null
-          ? NO_RELEASE_WAY
-          : { who: gate.says };
-    case "ask":
+      if (gate.first.kind === "yours") return { press: "first" };
+      return whoReleases(gate);
     case "noRelease":
-    case "asked":
-    case "noReleaser": {
-      const who = releaseCardLine(gate);
-      return who === null ? NO_RELEASE_WAY : { who };
-    }
+    case "noReleaser":
+      return whoReleases(gate);
     default:
       return NO_RELEASE_WAY;
   }
+}
+
+/** The Release card's own line of who can, as one line: "You can't release · Ana can". */
+function whoReleases(gate: MergedGateState): ReleaseWay {
+  const line = releaserLine(gate);
+  if (line === null) return NO_RELEASE_WAY;
+  return { who: line.then === null ? line.who : `${line.who} · ${line.then}` };
 }
 
 /** The path's stop for a Work stop: Backlog has none of its own, a change stands at least in progress. */
