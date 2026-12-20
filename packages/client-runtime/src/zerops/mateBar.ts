@@ -142,12 +142,13 @@ export type ReleaseOpens =
   | { readonly kind: "put-live" };
 
 /**
- * What waits for a release, as the Release button marks it: merged changes the reader may release
- * now (`yours`), or that wait for a release someone else makes (`team`); `count`: how many,
- * `null` where the number would mislead (none counted, or nobody can tell what Production has).
+ * What waits for a release, as the Release button marks it: merged changes the reader can release
+ * now (`can`), or that wait for a release someone else makes; `count`: how many, `null` where the
+ * number would mislead (none counted, or nobody can tell what Production has). Whether a change is
+ * the reader's own is the card's to say (its rows and Yours filter), never this mark's.
  */
 export interface ReleaseWaitMark {
-  readonly whose: "yours" | "team";
+  readonly can: boolean;
   readonly count: number | null;
 }
 
@@ -158,6 +159,8 @@ export interface MateBarRelease {
   readonly opens: ReleaseOpens;
   /** What waits for a release; `null`: nothing does, or a release runs (its look says it). */
   readonly waits: ReleaseWaitMark | null;
+  /** Beside the word of a release that just landed: its version. */
+  readonly version?: string;
 }
 
 const counted = (count: number): number | null => (count > 0 ? count : null);
@@ -197,10 +200,7 @@ export function mateBarRelease(
         said,
         opens: gate.next === null ? { kind: "card", tag: gate.version } : card,
         // The changes it carried still wait: the count stays, the reader's where they may go again.
-        waits:
-          gate.count === 0
-            ? null
-            : { whose: gate.next === null ? "team" : "yours", count: gate.count },
+        waits: gate.count === 0 ? null : { can: gate.next !== null, count: gate.count },
       };
     case "released": {
       // Just live for a day (the gate's own clock), and only a release that carried changes: a
@@ -209,7 +209,13 @@ export function mateBarRelease(
       if (view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined))
         return { look: "current", said, opens: card, waits: null };
       return wentBackTo === undefined
-        ? { look: "released", said, opens: { kind: "card", tag: gate.version }, waits: null }
+        ? {
+            look: "released",
+            said,
+            opens: { kind: "card", tag: gate.version },
+            waits: null,
+            version: gate.version,
+          }
         : {
             look: "rolledBack",
             said: MATE_BAR_WORDS.rolledBackTo(wentBackTo),
@@ -224,11 +230,11 @@ export function mateBarRelease(
         look: "offered",
         said,
         opens: card,
-        waits: { whose: "yours", count: counted(gate.count) },
+        waits: { can: true, count: counted(gate.count) },
       };
     case "unknown":
       // Nobody can tell which merged changes Production has: a number would claim it.
-      return { look: "offered", said, opens: card, waits: { whose: "yours", count: null } };
+      return { look: "offered", said, opens: card, waits: { can: true, count: null } };
     case "noProduction":
       // HQ's Put it live verdict says the first release is the reader's, whatever the count.
       if (gate.putLive)
@@ -236,13 +242,13 @@ export function mateBarRelease(
           look: "offered",
           said,
           opens: card,
-          waits: { whose: "yours", count: counted(gate.count) },
+          waits: { can: true, count: counted(gate.count) },
         };
       return {
         look: "rest",
         said,
         opens: card,
-        waits: gate.count === 0 ? null : { whose: "team", count: gate.count },
+        waits: gate.count === 0 ? null : { can: false, count: gate.count },
       };
     case "ask":
     case "asked":
@@ -252,7 +258,7 @@ export function mateBarRelease(
         look: "rest",
         said,
         opens: card,
-        waits: { whose: "team", count: counted(gate.count) },
+        waits: { can: false, count: counted(gate.count) },
       };
     default:
       return { look: "rest", said, opens: card, waits: null };
@@ -851,11 +857,9 @@ export const MATE_BAR_WORDS = {
     failed: "Release failed",
   },
   /** What the Release button's mark says to a screen reader, after the button's word. */
-  releaseWaits: ({ whose, count }: ReleaseWaitMark) => {
+  releaseWaits: ({ can, count }: ReleaseWaitMark) => {
     const what = count === null ? "Merged changes" : countWords(count, "change");
-    return whose === "yours"
-      ? `${what} ready for you to release`
-      : `${what} wait for a release by someone else`;
+    return can ? `${what} ready for you to release` : `${what} wait for a release by someone else`;
   },
   /** What a roll back says while it runs, and once it landed: the release it goes back to. */
   rollingBackTo: (tag: string) => `Rolling back to ${tag}`,

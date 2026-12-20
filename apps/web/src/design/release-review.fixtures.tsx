@@ -32,7 +32,7 @@ import type {
   ReleaseSeatView,
   ReleaseValueWrite,
 } from "~/zerops/releaseSheet.logic";
-import { ReleaseLookContext } from "~/components/zerops/review/ReleaseCard";
+import { ReleaseLookContext, useReleaseLook } from "~/components/zerops/review/ReleaseCard";
 import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import { organizationEvidence } from "./add-mate.fixtures";
@@ -175,7 +175,7 @@ const MANY_TITLES = [
   "Resend a bounced confirmation from the admin with the reason it bounced",
   "Index the docs for search",
 ];
-const MANY_ROWS = MANY_TITLES.map((title, index) => {
+export const MANY_ROWS = MANY_TITLES.map((title, index) => {
   const [mate, tint] = TEN_MATES[index % TEN_MATES.length]!;
   return {
     key: `many-${String(index)}`,
@@ -184,6 +184,8 @@ const MANY_ROWS = MANY_TITLES.map((title, index) => {
     mateProjectId: `p-${mate.toLowerCase()}`,
     mergedAt: minutesAgo(30 + index * 50),
     stage: "on-stage" as const,
+    // Every fourth is the reader's own: All mixes them with the team's, Yours keeps these.
+    ...(index % 4 === 0 ? { mine: true } : {}),
     face: { tint },
     mate,
     sub: `${mate} · merged today`,
@@ -375,7 +377,7 @@ const RELEASE_READER: ProcessReader = {
  * on web and api, production at plantshop.example, Dana reading it.
  */
 const PLANT_READER: ProcessReader = { ...RELEASE_READER, person: { id: "you", name: "Dana" } };
-const PLANT_ROWS = [
+export const PLANT_ROWS = [
   {
     key: "w1",
     title: "Offer gift wrapping at checkout",
@@ -672,6 +674,7 @@ export type PlantRelease =
   | "noStage"
   | "stageFailed"
   | "many"
+  | "manyTeam"
   | "halves";
 
 const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = {
@@ -694,27 +697,38 @@ const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = 
   noStage: () => ({ over: { ...PLANT, seat: NO_STAGE } }),
   stageFailed: () => ({ over: { ...PLANT, seat: FERNWOOD_STAGE_FAILED } }),
   many: () => ({ over: { ...PLANT, rows: MANY_ROWS, seat: STAGE_TWELVE } }),
+  manyTeam: () => ({
+    over: {
+      ...PLANT,
+      ...NOT_RELEASER,
+      ask: releaseAsk({ kind: "ask" }),
+      rows: MANY_ROWS,
+      seat: STAGE_TWELVE,
+    },
+  }),
   halves: () => ({ over: { ...PLANT, halves: PLANT_HALVES } }),
 };
 
+/**
+ * Plant shop's release in one state, drawn as the card it stands in (`ReleaseCardFor`, which gives
+ * it the line from its gate); alone, as a card with no line.
+ */
 export function PlantReleaseCard({
   state,
   onClose,
   onRelease = noop,
   onOpenChange = noop,
-  line,
 }: {
   readonly state: PlantRelease;
   readonly onClose: () => void;
-  /** The line under its title, as the Merged gate says it (`releaseCardLine`). */
-  readonly line?: string | null;
   /** Opens a change it lists, as the app does. */
   readonly onOpenChange?: ReleaseProps["onOpenChange"];
   readonly onRelease?: () => void;
 }) {
   const { over, ...props } = PLANT_CARD[state]();
+  const outer = useReleaseLook();
   return (
-    <ReleaseLookContext value={{ ...CARD_LOOK, line }}>
+    <ReleaseLookContext value={outer.kind === "card" ? outer : CARD_LOOK}>
       <Release {...props} onOpenChange={onOpenChange} over={{ ...over, onClose, onRelease }} />
     </ReleaseLookContext>
   );

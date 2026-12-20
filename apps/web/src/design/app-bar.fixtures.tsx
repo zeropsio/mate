@@ -7,11 +7,10 @@ import type {
 } from "@t3tools/client-runtime/zerops/mateBar";
 import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import {
+  FIXTURE_NOW,
   askGate,
   failedGate,
-  gateLine,
   gateRelease,
-  gateSaid,
   noProductionGate,
   nothingGate,
   readyGate,
@@ -29,28 +28,51 @@ import {
   type MatePopoverRow,
 } from "~/components/chat/appBar/AppBarPopovers";
 
-import { ReleaseSaidCard } from "~/components/chat/appBar/AppReleaseCard";
+import { ReleaseCardFor } from "~/components/chat/appBar/AppReleaseCard";
 import type { ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
 
 import { TaskReviewFixture } from "./change-review.fixtures";
-import { PlantReleaseCard, type PlantRelease } from "./release-review.fixtures";
+import {
+  MANY_ROWS,
+  PLANT_ROWS,
+  PlantReleaseCard,
+  type PlantRelease,
+} from "./release-review.fixtures";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { EvidenceFixture } from "./mount";
 
+/**
+ * The Release card for one gate state, through the card's own dispatch (`ReleaseCardFor`), opened as
+ * the bar's button opens it for that gate (its `tag`): said alone where the product says it alone,
+ * else Plant shop's release in `state`. Before Production, the offer lists `gate.count` rows.
+ */
+const gateCard =
+  (
+    gate: MergedGateState,
+    state: PlantRelease = "offered",
+    onAll: (() => void) | undefined = nothing,
+  ) =>
+  ({ close }: { readonly close: () => void }) => {
+    const opens = gateRelease(gate).opens;
+    const offer =
+      gate.g === "noProduction" ? [...PLANT_ROWS, ...MANY_ROWS].slice(0, gate.count) : [];
+    return (
+      <ReleaseCardFor
+        clock="24-hour"
+        first={{ rows: offer, onOpenChange: nothing, onRelease: nothing }}
+        gate={gate}
+        nowMs={FIXTURE_NOW}
+        onAll={onAll}
+        release={<PlantReleaseCard onClose={close} state={state} />}
+        seat={() => null}
+        tag={opens.kind === "card" ? opens.tag : undefined}
+      />
+    );
+  };
 /** What the card says where there is no release to show, in the gate's own words and press. */
-const saidCard = (gate: MergedGateState, onAll?: () => void) => () => {
-  const { head, detail, setUp } = gateSaid(gate);
-  return (
-    <ReleaseSaidCard
-      detail={detail}
-      head={head}
-      onAll={onAll}
-      setUp={setUp === undefined ? undefined : { label: setUp, onPress: () => undefined }}
-    />
-  );
-};
+const saidCard = (gate: MergedGateState, onAll?: () => void) => gateCard(gate, "offered", onAll);
 
 const NOTHING_GATE = nothingGate;
 const NO_PRODUCTION_GATE = noProductionGate;
@@ -69,6 +91,14 @@ const rolledBackRelease = (to: string, version: string): MateBarRelease =>
   gateRelease(releasedGate(version), { [version]: to });
 const failedRelease = (version: string): MateBarRelease => gateRelease(failedGate(version));
 const ASK_GATE = askGate;
+/** Fifteen changes wait for Ana's release; the reader may ask her. */
+const ASK_TWELVE: MergedGateState = {
+  g: "ask",
+  count: 15,
+  runs: "v0.4.1",
+  says: null,
+  releasers: [{ id: "ana", name: "Ana", you: false }],
+};
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
@@ -794,14 +824,33 @@ const AT_WORK_BAR: MateBar = { ...QUIET_BAR, inProgress: [HOURS_ROW, quiet(DATE_
 const AT_WORK_WORDS = { [DATE_ROW.key]: "Lark is changing it" };
 
 /**
- * The release's card over the plant shop's v0.4.2, in one of its states, its line in the words the
- * Merged gate says for `gate` (by default, three changes the reader may release).
+ * The gates each of Plant shop's release states stands for: a harness state that pairs a release
+ * with a gate the product never draws it for throws, so it cannot show what production does not.
  */
-const card =
-  (state: PlantRelease, gate: MergedGateState = readyGate(3, "v0.4.2")) =>
-  ({ close }: { readonly close: () => void }) => (
-    <PlantReleaseCard line={gateLine(gate)} onClose={close} state={state} />
-  );
+const PLANT_GATES: Readonly<Record<PlantRelease, ReadonlyArray<MergedGateState["g"]>>> = {
+  offered: ["ready", "unknown"],
+  pressed: ["ready", "unknown"],
+  value: ["ready", "unknown"],
+  noStage: ["ready", "unknown"],
+  stageFailed: ["ready", "unknown"],
+  many: ["ready", "unknown"],
+  halves: ["ready", "unknown"],
+  notYours: ["ask", "noRelease", "asked", "noReleaser"],
+  manyTeam: ["ask", "noRelease", "asked", "noReleaser"],
+  releasing: ["releasing"],
+  failed: ["failed"],
+  released: ["released"],
+};
+
+/**
+ * The release's card over the plant shop's v0.4.2, in one of its states, under the gate it stands
+ * for (by default, three changes the reader may release).
+ */
+const card = (state: PlantRelease, gate: MergedGateState = readyGate(3, "v0.4.2")) => {
+  if (!PLANT_GATES[state].includes(gate.g))
+    throw new Error(`Plant shop's ${state} release never shows under a ${gate.g} gate`);
+  return gateCard(gate, state);
+};
 /** A state whose Release card draws tiles: a tile opens for a signed-in viewer. */
 const signedIn = (props: AppBarStageProps): EvidenceFixture<AppBarStageProps> => ({
   kind: "evidence",
@@ -974,14 +1023,32 @@ const WIDE_FIXTURES = {
     release: rolledBackRelease("v0.4.1", "v0.4.3"),
   }),
   "release-not-yours": signedIn(
-    stage(WIDE, BAR, { open: "release", releaseCard: card("notYours", ASK_GATE) }),
+    stage(
+      WIDE,
+      { ...BAR, release: gateRelease(ASK_GATE) },
+      { open: "release", releaseCard: card("notYours", ASK_GATE) },
+    ),
   ),
   "release-value": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("value") })),
   "release-no-stage": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("noStage") })),
   "release-stage-failed": signedIn(
     stage(WIDE, BAR, { open: "release", releaseCard: card("stageFailed") }),
   ),
-  "release-many": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("many") })),
+  "release-many": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, release: gateRelease(readyGate(15, "v0.4.2")) },
+      { open: "release", releaseCard: card("many", readyGate(15, "v0.4.2")) },
+    ),
+  ),
+  // A reader who can't release, over fifteen changes, some theirs: All lists the team's undimmed.
+  "release-many-team": signedIn(
+    stage(
+      WIDE,
+      { ...BAR, release: gateRelease(ASK_TWELVE) },
+      { open: "release", releaseCard: card("manyTeam", ASK_TWELVE) },
+    ),
+  ),
   "release-halves": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("halves") })),
   "release-nothing": stage(
     WIDE,
@@ -1065,4 +1132,7 @@ export const appBarFixtures = {
   "release-first-going-390": at390(WIDE_FIXTURES["release-first-going"]),
   "p66-releasing-390": at390(WIDE_FIXTURES["p66-releasing"]),
   "p98-failed-390": at390(WIDE_FIXTURES["p98-failed"]),
+  "release-many-390": at390(WIDE_FIXTURES["release-many"]),
+  "release-many-team-390": at390(WIDE_FIXTURES["release-many-team"]),
+  "release-not-yours-390": at390(WIDE_FIXTURES["release-not-yours"]),
 };

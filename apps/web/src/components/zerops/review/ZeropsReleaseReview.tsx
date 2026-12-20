@@ -80,6 +80,7 @@ import {
   RELEASE_CARD_WORDS,
   ReleaseCardAll,
   ReleaseCardFrame,
+  ReleaseCardLineText,
   ReleaseCardRows,
   ReleaseSlide,
   ReleaseVersionMenu,
@@ -687,11 +688,8 @@ export function ReleaseChangeRows({
   rows,
   onOpen,
   appId,
-  dimOthers = false,
 }: {
   readonly rows: ReadonlyArray<ReviewReleaseRow>;
-  /** The reader's own go out beside the team's: the team's rows stand back whole. */
-  readonly dimOthers?: boolean;
   readonly onOpen?: ((row: ReviewReleaseRow) => void) | undefined;
   readonly appId?: string | undefined;
 }) {
@@ -699,12 +697,7 @@ export function ReleaseChangeRows({
     <ul className={ROWS}>
       {rows.map((row) => (
         <li className="col-span-full grid grid-cols-subgrid" key={row.key}>
-          <ReleaseChangeRow
-            appId={appId}
-            dim={dimOthers && row.mine !== true}
-            onOpen={onOpen}
-            row={row}
-          />
+          <ReleaseChangeRow appId={appId} onOpen={onOpen} row={row} />
         </li>
       ))}
     </ul>
@@ -727,12 +720,7 @@ function ReleaseRowMaker({ row }: { readonly row: ReviewReleaseRow }) {
         />
       )}
       {row.mate === undefined ? null : (
-        <Text
-          className={row.mine === true ? "text-foreground" : undefined}
-          render={<span />}
-          truncate
-          variant="description"
-        >
+        <Text render={<span />} truncate variant="description">
           {row.mate}
         </Text>
       )}
@@ -752,16 +740,14 @@ function ReleaseChangeRow({
   row,
   onOpen,
   appId,
-  dim,
 }: {
   readonly row: ReviewReleaseRow;
-  readonly dim: boolean;
   readonly onOpen: ((row: ReviewReleaseRow) => void) | undefined;
   readonly appId: string | undefined;
 }) {
   const card = useReleaseLook().kind === "card";
   const parts = (
-    <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover", dim && "opacity-60")}>
+    <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
       {row.change === undefined ? <span /> : <ReleaseChangeChip number={row.change.number} />}
       <ReleaseRowMaker row={row} />
       <Text
@@ -904,14 +890,17 @@ function ReleaseAskFoot({ view }: { readonly view: ReleaseAskView | undefined })
     case "ask":
       return (
         <>
-          <div className="flex items-center gap-2" data-release-ask="">
+          {/* What the press does is said beside it, not behind a hover: who sees the ask, and where. */}
+          <div className="grid justify-items-start gap-1.5" data-release-ask="">
             <PressWithSentence
               disabled={view.asking}
               label={view.asking ? RELEASE_ASK_PRESS.running : RELEASE_ASK_PRESS.label}
               onClick={view.onAsk}
-              sentence={RELEASE_ASK_PRESS.sentence}
               size="sm"
             />
+            <Text render={<p />} variant="remark">
+              {RELEASE_ASK_PRESS.sentence}
+            </Text>
           </div>
           {view.refused === undefined ? null : <SheetLine tone="failed" words={view.refused} />}
         </>
@@ -1255,9 +1244,7 @@ function ReleaseSheet(props: {
         }
         line={
           look.line == null || nothing || props.rollback === true ? undefined : (
-            <Text render={<p />} variant="description">
-              {look.line}
-            </Text>
+            <ReleaseCardLineText line={look.line} />
           )
         }
         live={live}
@@ -1801,7 +1788,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               : outcome.kind === "released"
                 ? RELEASE_CARD_WORDS.shipped(rows.length, yours, splits && onlyYours)
                 : offered
-                  ? RELEASE_CARD_WORDS.goesLive(rows.length, yours, splits && onlyYours)
+                  ? (releaser === undefined
+                      ? RELEASE_CARD_WORDS.goesLive
+                      : RELEASE_CARD_WORDS.waits)(rows.length, yours, splits && onlyYours)
                   : RELEASE_CARD_WORDS.carried(rows.length, yours, splits && onlyYours)
           }
         >
@@ -1813,12 +1802,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               <ReleaseRowsSkeleton count={props.expected ?? 1} />
             ) : null
           ) : rows.length === 0 ? null : (
-            <ReleaseChangeRows
-              appId={props.appId}
-              dimOthers={splits}
-              onOpen={props.onOpenChange}
-              rows={shown}
-            />
+            <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={shown} />
           )}
           {listed.length > shown.length ? (
             <Button onClick={() => setAllRows(true)} size="sm" variant="ghost">

@@ -210,6 +210,23 @@ export function releaseOfferRows(
 }
 
 /**
+ * HQ's current offer as a release lists it, each row with its Mate's face: what the first release
+ * carries, before Production exists to record a release (the card and the first release's sheet).
+ */
+export function useOfferReviewRows(groupId: string): ReadonlyArray<ReviewReleaseRow> | undefined {
+  const work = useAppWork(groupId);
+  const mates = useZeropsReviewMates(groupId);
+  const mateNames = useMateNames();
+  const now = useNowMs();
+  return useMemo(() => {
+    const rows = releaseOfferRows(work);
+    return rows === undefined
+      ? undefined
+      : reviewRowsOf(rows, { mates, mateNames, now, ages: false });
+  }, [mateNames, mates, now, work]);
+}
+
+/**
  * What a release's sheet lists. A release HQ recorded lists HQ's record of it, its changes by the
  * titles it recorded, and nothing joined from current Work: the release it shows is not the offer.
  * Before HQ records it, the rows held from the press, else HQ's current offer (`releaseOfferRows`).

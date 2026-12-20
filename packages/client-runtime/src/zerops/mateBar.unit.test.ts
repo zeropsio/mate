@@ -721,7 +721,7 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | if (view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined)) → if (gate.count === 0 && wentBackTo === undefined)
-it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so on every bar: for a day after a release landed it is that release, opening its card, then current, opening what Production runs, as where nothing was ever released; breaks: a day after a release the bar offers Release with nothing to release", () => {
+it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so on every bar: for a day after a release landed it is that release, its version beside the word, opening its card, then current, opening what Production runs, as where nothing was ever released; breaks: a day after a release the bar offers Release with nothing to release", () => {
   const landed: MergedGateState = {
     g: "released",
     version: "v0.4.1",
@@ -735,7 +735,13 @@ it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so 
     dayOver: release(landed, "neutral"),
     nothing: release({ g: "nothing", runs: "v0.4.1" }, "neutral"),
   }).toEqual({
-    today: { look: "released", said: "said", opens: { kind: "card", tag: "v0.4.1" }, waits: null },
+    today: {
+      look: "released",
+      said: "said",
+      opens: { kind: "card", tag: "v0.4.1" },
+      waits: null,
+      version: "v0.4.1",
+    },
     dayOver: { look: "current", said: "said", opens: { kind: "card" }, waits: null },
     nothing: { look: "current", said: "said", opens: { kind: "card" }, waits: null },
   });
@@ -749,9 +755,9 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
     return { look: bar?.look, waits: bar?.waits, word: bar && MATE_BAR_WORDS.release[bar.look] };
   };
   expect({
-    start: pick({ g: "noProduction", count: 0, putLive: false, says: null }),
-    firstYours: pick({ g: "noProduction", count: 0, putLive: true, says: null }),
-    firstTeam: pick({ g: "noProduction", count: 2, putLive: false, says: null }),
+    start: pick({ g: "noProduction", count: 0, putLive: false }),
+    firstYours: pick({ g: "noProduction", count: 0, putLive: true }),
+    firstTeam: pick({ g: "noProduction", count: 2, putLive: false }),
     ready: pick({ g: "ready", next: "v0.4.2", count: 3, runs: null, halves: null, asked: null }),
     unknown: pick({
       g: "unknown",
@@ -766,11 +772,11 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
     nothing: pick({ g: "nothing", runs: "v0.4.1" }),
   }).toEqual({
     start: { look: "rest", waits: null, word: "Release" },
-    firstYours: { look: "offered", waits: { whose: "yours", count: null }, word: "Release" },
-    firstTeam: { look: "rest", waits: { whose: "team", count: 2 }, word: "Release" },
-    ready: { look: "offered", waits: { whose: "yours", count: 3 }, word: "Release" },
-    unknown: { look: "offered", waits: { whose: "yours", count: null }, word: "Release" },
-    ask: { look: "rest", waits: { whose: "team", count: 3 }, word: "Release" },
+    firstYours: { look: "offered", waits: { can: true, count: null }, word: "Release" },
+    firstTeam: { look: "rest", waits: { can: false, count: 2 }, word: "Release" },
+    ready: { look: "offered", waits: { can: true, count: 3 }, word: "Release" },
+    unknown: { look: "offered", waits: { can: true, count: null }, word: "Release" },
+    ask: { look: "rest", waits: { can: false, count: 3 }, word: "Release" },
     fresh: { look: "current", waits: null, word: "Release" },
     nothing: { look: "current", waits: null, word: "Release" },
   });

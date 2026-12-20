@@ -117,29 +117,26 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       if (gate.putLive) → if (gate.count > 0)
-it("WSA-FIRSTRELEASE: Before Production, the gate offers Put it live, the one way the first release makes it, only where HQ's Put it live verdict lets the reader, even where the count leaves the changes out; merged work whose first release is someone else's says HQ's why and offers nothing; breaks: the card offers to set up an empty Production at zero merged, or hides the first release the reader may make", () => {
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |           presses: [{ press: "setUp", label: "Release…", primary: true }], →           presses: [],
+it("WSA-FIRSTRELEASE: Before Production, the gate offers Release, the one verb of every release, its first one making Production, only where HQ's Put it live verdict lets the reader, even where the count leaves the changes out; merged work whose first release is someone else's says the same head and offers nothing; breaks: the card offers to set up an empty Production at zero merged, or hides the first release the reader may make", () => {
   expect({
     yours: gate({ offered: false, refused: true, count: 2, putLive: true }, "first-setup"),
     uncounted: gate({ offered: false, refused: true, count: 0, putLive: true }, "first-setup"),
-    team: gate(
-      { offered: false, refused: true, count: 2, says: "Ben or Ana can release" },
-      "first-setup",
-    ),
+    team: gate({ offered: false, refused: true, count: 2 }, "first-setup"),
   }).toEqual({
     yours: {
-      head: "Ready for your first release",
+      head: "Ready for the first release",
       detail: "2 changes in main · the first release creates Production",
-      presses: ["Put it live…"],
+      presses: ["Release…"],
     },
     uncounted: {
-      head: "Ready for your first release",
+      head: "Ready for the first release",
       detail: "Your first release creates Production",
-      presses: ["Put it live…"],
+      presses: ["Release…"],
     },
     team: {
-      head: "Waiting for the first release",
-      detail: "2 changes in main · Ben or Ana can release",
+      head: "Ready for the first release",
+      detail: "2 changes in main · the first release creates Production",
       presses: [],
     },
   });
@@ -322,27 +319,47 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       return releasers === null ? gate.says : `${releasers} can release`; →       return gate.says;
-it("WSA-CARDLINE: The Release card's line says who may release in one pattern, You can release for the reader and the releasers' names for anyone else; a release on its way or stopped names its version with what Production runs meanwhile, and a stopped one also that its changes still wait; breaks: a reader HQ refuses is told only that they lack access, or a failed release reads as a dead end with nothing waiting", () => {
-  const line = (release: Partial<MergedGateRelease>, reader?: MergedGateReader) =>
-    releaseCardLine(mergedGateOf({ ...open, ...release }, work(), reader));
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       return said(CANNOT, canRelease(gate.releasers) ?? gate.says); →       return said(CAN, canRelease(gate.releasers) ?? gate.says);
+it("WSA-CARDLINE: The Release card's line starts with whether the reader can release, You can release or You can't release, then who can or what Production runs; before Production it says the same of the first release; a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, or a landed release says no version", () => {
+  const line = (release: Partial<MergedGateRelease>, reader?: MergedGateReader, live?: boolean) => {
+    const gateOf = mergedGateOf(
+      { ...open, ...release },
+      live === true
+        ? { ...work("nothing-new"), live: { tag: "v0.4.2", at: "2026-12-03T09:59:00Z" } }
+        : work(),
+      reader,
+    );
+    const said = releaseCardLine(gateOf, "24-hour");
+    return said === null ? null : [said.who, said.then];
+  };
   const ana: MergedGateReader = {
     id: "you",
     nameOf: (id) => (id === "ana" ? "Ana" : undefined),
     develops: true,
   };
   const closed = { offered: false, refused: true, releasers: ["ana"] };
+  const first = (putLive: boolean) => {
+    const said = releaseCardLine(
+      mergedGateOf({ ...open, offered: false, refused: true, putLive }, work("first-setup")),
+      "24-hour",
+    );
+    return said === null ? null : [said.who, said.then];
+  };
   expect({
     yours: line({}),
     ana: line(closed, ana),
     going: line({ inFlight: "v0.4.2" }),
     failed: line({ failed: "v0.4.2", offered: false, refused: true }),
-    again: line({ failed: "v0.4.2", suggestion: "v0.4.3" }),
+    landed: line({ offered: false, refused: true, count: 0 }, undefined, true)?.[0],
+    firstYours: first(true),
+    firstTeam: first(false),
   }).toEqual({
-    yours: "You can release · Production runs v0.4.1",
-    ana: "Ana can release",
-    going: "v0.4.2 · Production runs v0.4.1 until it's live",
-    failed: "v0.4.2 · Production still runs v0.4.1 · 3 changes still wait",
-    again: "v0.4.2 didn't go live · Production still runs v0.4.1",
+    yours: ["You can release", "Production runs v0.4.1"],
+    ana: ["You can't release", "Ana can"],
+    going: ["v0.4.2", "Production runs v0.4.1 until it's live"],
+    failed: ["v0.4.2 didn't go live", "last full release v0.4.1"],
+    landed: "v0.4.2",
+    firstYours: ["You can release", "the first release creates Production"],
+    firstTeam: ["You can't release", "the first release creates Production"],
   });
 });

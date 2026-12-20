@@ -14,6 +14,7 @@ import {
   releaseCardLine,
   type MergedGateState,
   type MergedGateView,
+  type ReleaseCardLine,
 } from "../mergedGate.ts";
 
 /** The harness's clock: 2026-12-20 14:00 UTC. */
@@ -46,7 +47,8 @@ export function gateSaid(
 }
 
 /** The line under the Release card's title for a gate state, as the card draws it. */
-export const gateLine = (gate: MergedGateState): string | null => releaseCardLine(gate);
+export const gateLine = (gate: MergedGateState): ReleaseCardLine | null =>
+  releaseCardLine(gate, "24-hour");
 
 /** Nothing merged that Production, running `runs`, lacks. */
 export const nothingGate = (runs: string | null): MergedGateState => ({ g: "nothing", runs });
@@ -58,7 +60,6 @@ export const noProductionGate = (count: number, putLive = count > 0): MergedGate
   g: "noProduction",
   count,
   putLive,
-  says: putLive ? null : "Ana can release",
 });
 
 /** The reader may release `next`, carrying `count` changes. */

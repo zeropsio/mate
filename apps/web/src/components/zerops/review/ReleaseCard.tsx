@@ -5,6 +5,7 @@
  * steps; live, what shipped. What the card has no shape of its own for (values production lacks,
  * a refusal, a release that stopped) stands in the sheet's own words and presses.
  */
+import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { ArrowRightIcon, CheckIcon, SettingsIcon } from "lucide-react";
 import { createContext, use, type ReactNode } from "react";
@@ -22,8 +23,8 @@ export type ReleaseLook =
   | {
       readonly kind: "card";
       readonly onAll: (() => void) | undefined;
-      /** Under its title: who may release, or the version and what Production runs meanwhile. */
-      readonly line?: string | null | undefined;
+      /** Under its title: whether the reader can release, or the version and what Production took. */
+      readonly line?: ReleaseCardLine | null | undefined;
     };
 
 export const ReleaseLookContext = createContext<ReleaseLook>({ kind: "sheet" });
@@ -53,7 +54,8 @@ export const RELEASE_CARD_WORDS = {
   settings: "Release settings",
   version: "Version number",
   title: {
-    offered: "Release to production",
+    // The same for every reader: the line under it says whether the release is theirs to make.
+    offered: "Ready to release",
     releasing: "Releasing to production",
     released: "Released to production",
     failed: "Release failed",
@@ -64,6 +66,9 @@ export const RELEASE_CARD_WORDS = {
    */
   goesLive: (changes: number, yours: number, onlyYours: boolean) =>
     share(changes, yours, onlyYours, oneOrMany(changes, "goes live", "go live"), true),
+  /** What waits for a release the reader can't make: the same list, its verb not theirs. */
+  waits: (changes: number, yours: number, onlyYours: boolean) =>
+    share(changes, yours, onlyYours, oneOrMany(changes, "waits", "wait"), true),
   /** What a live release took; its version is the line under the title. */
   shipped: (changes: number, yours: number, onlyYours: boolean) =>
     share(changes, yours, onlyYours, "shipped"),
@@ -142,6 +147,19 @@ export function ReleaseCardFrame({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The line under the card's title: who acts in the line's own ink, then what follows, muted, so
+ * "You can release" and "You can't release" read first and alike in every state.
+ */
+export function ReleaseCardLineText({ line }: { readonly line: ReleaseCardLine }) {
+  return (
+    <Text render={<p />} variant="description">
+      <span className="font-medium text-foreground">{line.who}</span>
+      {line.then === null ? null : ` · ${line.then}`}
+    </Text>
   );
 }
 

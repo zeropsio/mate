@@ -279,7 +279,11 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
 function ReleaseCount({ waits }: { readonly waits: ReleaseWaitMark | null }) {
   if (waits === null || waits.count === null) return null;
   return (
-    <span aria-hidden="true" className="contents" data-zerops-release-waits={waits.whose}>
+    <span
+      aria-hidden="true"
+      className="contents"
+      data-zerops-release-waits={waits.can ? "can" : "waits"}
+    >
       <Badge count tone="neutral">
         {String(waits.count)}
       </Badge>
@@ -288,10 +292,13 @@ function ReleaseCount({ waits }: { readonly waits: ReleaseWaitMark | null }) {
 }
 
 /** The button's words to a screen reader: its word, then what waits. */
-const releaseLabel = (release: MateBarRelease): string =>
-  release.waits === null
-    ? MATE_BAR_WORDS.release[release.look]
-    : `${MATE_BAR_WORDS.release[release.look]}, ${MATE_BAR_WORDS.releaseWaits(release.waits)}`;
+const releaseLabel = (release: MateBarRelease): string => {
+  const word =
+    release.version === undefined
+      ? MATE_BAR_WORDS.release[release.look]
+      : `${MATE_BAR_WORDS.release[release.look]} ${release.version}`;
+  return release.waits === null ? word : `${word}, ${MATE_BAR_WORDS.releaseWaits(release.waits)}`;
+};
 
 /** Release: the release's card under it, or at once the sheet of what has no card. */
 function ReleasePart({
@@ -313,8 +320,14 @@ function ReleasePart({
   const glyph = mark ?? <RocketIcon aria-hidden="true" />;
   const words = (
     <>
-      {release.waits?.whose === "yours" ? <WaitsOnYou loud>{glyph}</WaitsOnYou> : glyph}
+      {release.waits?.can === true ? <WaitsOnYou loud>{glyph}</WaitsOnYou> : glyph}
       <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
+      {/* What just went live, quietly beside the word; the card names it whole. */}
+      {release.version === undefined ? null : (
+        <Text className="hidden @md/app-bar:inline" render={<span />} variant="meta">
+          {release.version}
+        </Text>
+      )}
       <ReleaseCount waits={release.waits} />
     </>
   );

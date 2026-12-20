@@ -819,7 +819,8 @@ export function flowVerbKey(verb: FlowVerb): string {
 export const RELEASE_ASK_PRESS = {
   label: "Ask to release",
   running: "Asking…",
-  sentence: "The people who may release see that you asked for this release.",
+  sentence:
+    "Whoever can release sees your ask when they open Release. You'll see the release start here.",
 } as const;
 
 /** The ask to roll back (`rollbackAskOf`): what its press says, and that the ask stands. */
