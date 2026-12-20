@@ -3101,11 +3101,11 @@ it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ'
   };
   expect(drawn(readyGate(1, "v0.1.5"))).toEqual([["Release"], undefined]);
   expect(drawn({ g: "noRelease", count: 1, says: null, releasers: [ada], runs: "v0.1.4" })).toEqual(
-    [[], "· You can't release · Ada K. can"],
+    [[], "You can't release · Ada K. can"],
   );
   expect(drawn(noProductionGate(1, { kind: "theirs", releasers: [ada] }))).toEqual([
     [],
-    "· You can't release · Ada K. can",
+    "You can't release · Ada K. can",
   ]);
   expect(drawn(undefined)).toEqual([[], undefined]);
 });

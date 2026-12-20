@@ -509,6 +509,8 @@ function CardWords({
           )}
         </span>
       )}
+      {/* Its dot an item of its own, a space's width from each side as the dots inside words are. */}
+      {words.next === undefined ? null : <span className={cn("-mx-0.5", wordsGo)}>·</span>}
       {words.next === undefined ? null : <span className={wordsGo}>{words.next}</span>}
     </>
   );

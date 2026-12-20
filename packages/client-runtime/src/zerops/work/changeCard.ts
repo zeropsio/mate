@@ -86,7 +86,7 @@ export interface ChangeCardWords {
   readonly person?: ProcessPerson | undefined;
   /** The version it runs in, after `said`, once live. */
   readonly version?: { readonly tag: string } | undefined;
-  /** What comes next, after `said`, where nothing of it can be opened yet: its Draft. */
+  /** What comes next, after `said` and a dot, where nothing of it can be opened yet. */
   readonly next?: string | undefined;
 }
 
@@ -1198,7 +1198,7 @@ export function changeCard(
         // Its line says how it reaches its users: the release that carries it, or who can release.
         const told = said(words, words);
         return own(
-          way.who === undefined ? told : { ...told, line: { ...told.line, next: `· ${way.who}` } },
+          way.who === undefined ? told : { ...told, line: { ...told.line, next: way.who } },
           { presses: release },
         );
       }
