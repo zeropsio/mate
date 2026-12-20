@@ -1437,13 +1437,16 @@ export const RepoListEntry = Schema.Struct({
   follows: Schema.optionalKey(HqRemoteUrl),
   /**
    * How HQ's mirror last followed its remote: when it last pushed or fetched (`syncedAt`, `null`
-   * before it has) and since when the histories split. Absent or `null` with no mirrored remote.
+   * before it has), since when the histories split, and the branch there HQ's `main` follows
+   * (`branch`, GitHub's default branch when the remote was kept; absent from an older HQ). Absent
+   * or `null` with no mirrored remote.
    */
   mirror: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
         syncedAt: Schema.NullOr(Schema.String),
         divergedSince: Schema.NullOr(Schema.String),
+        branch: Schema.optionalKey(Schema.String),
       }),
     ),
   ),

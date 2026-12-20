@@ -131,7 +131,20 @@ const CHANGES: ReadonlyArray<HqChange> = [
   landed(5, "2026-12-13T08:40:00Z", "Pay by card", MAIN),
 ];
 
-const evidence = (runs: ReadonlyArray<HqRun>, stage: HqMateStage | undefined): FlowEvidence => {
+/** Its repositories kept on GitHub: app's default branch there is press, api's main (HQ's `mirror.branch`). */
+const KEPT: Readonly<Record<string, string>> = { app: "press", api: "main" };
+const kept = (name: string): RepoListEntry => ({
+  ...repo(name),
+  ...(KEPT[name] === undefined
+    ? {}
+    : { mirror: { syncedAt: at, divergedSince: null, branch: KEPT[name] } }),
+});
+
+const evidence = (
+  runs: ReadonlyArray<HqRun>,
+  stage: HqMateStage | undefined,
+  repos: (name: string) => RepoListEntry = repo,
+): FlowEvidence => {
   const placement = matePlacement(MATE_LINKS.groupId, MATE_LINKS.mateProjectId, MATE_LINKS.name);
   return projectEvidence({
     apps: [
@@ -186,7 +199,7 @@ const evidence = (runs: ReadonlyArray<HqRun>, stage: HqMateStage | undefined): F
           family: "hqAppDetail",
           id: `${MATE_LINKS.groupId}/repos`,
           revision: hqRevision,
-          value: { kind: "repos", value: PARTS.map(repo) },
+          value: { kind: "repos", value: PARTS.map(repos) },
         },
         {
           family: "hqAppDetail",
@@ -213,10 +226,14 @@ const evidence = (runs: ReadonlyArray<HqRun>, stage: HqMateStage | undefined): F
   });
 };
 
-const fixture = (runs: ReadonlyArray<HqRun>, stage?: HqMateStage): EvidenceFixture<object> => ({
+const fixture = (
+  runs: ReadonlyArray<HqRun>,
+  stage?: HqMateStage,
+  repos?: (name: string) => RepoListEntry,
+): EvidenceFixture<object> => ({
   kind: "evidence",
   props: {},
-  evidence: evidence(runs, stage),
+  evidence: evidence(runs, stage, repos),
 });
 
 export const mateLinksFixtures = {
@@ -231,4 +248,9 @@ export const mateLinksFixtures = {
   // Its parts run main, but their services have no public address (zcp reports such main runs).
   "no-address": fixture([unaddressed(main("app", "running")), unaddressed(main("api", "running"))]),
   "eight-parts": fixture(PARTS.map((part) => main(part, "running"))),
+  // Its code kept on GitHub, where app's default branch is press: it names the branch it calls main.
+  github: fixture([main("app", "running"), main("api", "running")], undefined, kept),
+  "github-one": fixture([main("app", "running")], undefined, (name) =>
+    name === "app" ? kept(name) : repo(name),
+  ),
 };

@@ -33,7 +33,9 @@ import {
 import {
   mainPreviewReport,
   mainPreviewBehindBy,
+  mainPreviewFollows,
   mainPreviewStanding,
+  type MainPreviewFollow,
   mergedMainStanding,
   type MergedMainStanding,
   type MainPreviewReport,
@@ -680,6 +682,8 @@ export interface MateMainPreviewRead {
   readonly mayUpdate: boolean;
   /** Behind main: the merged changes it lacks (`mainPreviewBehindBy`); none where not counted. */
   readonly behindBy?: number | undefined;
+  /** The GitHub branches its main follows (`mainPreviewFollows`); none where none is kept there. */
+  readonly follows?: ReadonlyArray<MainPreviewFollow> | undefined;
 }
 
 /**
@@ -707,6 +711,8 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
         mayUpdate,
       };
     const behindRepos = stageBehindRepos(main.stage);
+    const detail = read.derived(hqAppDetail, { orgId, appId });
+    const follows = mainPreviewFollows(detail.repos);
     const standing = mainPreviewStanding({
       reading: false,
       runs: main.part.runs,
@@ -721,12 +727,9 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
       mayUpdate,
       behindBy:
         standing === "behind"
-          ? mainPreviewBehindBy(
-              behindRepos,
-              main.runs,
-              read.derived(hqAppDetail, { orgId, appId }).changes,
-            )
+          ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)
           : undefined,
+      ...(follows.length === 0 ? {} : { follows }),
     };
   },
   equals: sameValue,

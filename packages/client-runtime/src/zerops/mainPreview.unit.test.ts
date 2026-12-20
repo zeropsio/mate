@@ -6,6 +6,7 @@ import {
   MAIN_PREVIEW_WORDS,
   mainPreviewBehindBy,
   mainPreviewFailure,
+  mainPreviewFollows,
   mainPreviewReport,
   mainPreviewStanding,
   mergedMainStanding,
@@ -165,4 +166,30 @@ it("ZV-MAINBEHINDBY: A held main preview counts the changes merged after the one
 // witness: packages/client-runtime/src/zerops/mainPreview.ts | running in ${mate}'s workspace.` → running in ${mate}'s project.`
 it("ZV-MAINIS: A Mate's main preview says what it runs and where, the app's merged code in the Mate's workspace, and never how it stands, which its badge says (#1214); breaks: the line claims every merged change next to N changes behind", () => {
   expect(MAIN_PREVIEW_WORDS.is("Kit")).toBe("Your app's merged code, running in Kit's workspace.");
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |         : [{ repo: name, branch: mirror.branch }], →         : [{ repo: name, branch: "main" }],
+it("ZV-FOLLOWS: A Mate's merged app names the GitHub branch its merged code follows for each repository HQ mirrors, as HQ names it, and says every push there updates it; a repository kept on no GitHub, or by an HQ that names no branch, names none; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
+  const follows = mainPreviewFollows([
+    { name: "app", mirror: { branch: "press" } },
+    { name: "docs", mirror: null },
+    { name: "web" },
+    { name: "old", mirror: {} },
+  ]);
+  expect([
+    follows,
+    MAIN_PREVIEW_WORDS.follows(follows),
+    MAIN_PREVIEW_WORDS.follows(
+      mainPreviewFollows([
+        { name: "web", mirror: { branch: "main" } },
+        { name: "api", mirror: { branch: "master" } },
+      ]),
+    ),
+    mainPreviewFollows(undefined),
+  ]).toEqual([
+    [{ repo: "app", branch: "press" }],
+    "Follows the press branch on GitHub: every push there updates it.",
+    "Follows api's master and web's main branches on GitHub: every push there updates it.",
+    [],
+  ]);
 });

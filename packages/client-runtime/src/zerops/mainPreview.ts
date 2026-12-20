@@ -7,7 +7,7 @@
  * runs value*: a `main` run is `failed` while its newest deploy failed). A change's card says
  * none of it: the main preview is not the change's.
  */
-import { countWords } from "@t3tools/shared/listWords";
+import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   mainMergesOf,
   runsMainSince,
@@ -118,7 +118,44 @@ export const MAIN_PREVIEW_WORDS = {
   none: LINK_WORDS.nothing,
   /** It runs main, but no part of it has a public address to open (`MainPreviewReport.runs`). */
   noAddress: "It runs, with no address to open.",
+  /**
+   * Which GitHub branch its merged code is, HQ's `main` there, and that every push there moves it
+   * (`mainPreviewFollows`): a repository kept on GitHub names its branch; several name each one's.
+   */
+  follows: (follows: ReadonlyArray<MainPreviewFollow>) =>
+    `Follows ${oneOrMany(
+      follows.length,
+      `the ${follows[0]?.branch ?? ""} branch`,
+      `${listWords(follows.map(({ repo, branch }) => `${repo}'s ${branch}`))} branches`,
+    )} on GitHub: every push there updates it.`,
 } as const;
+
+/** A repository kept on GitHub, and the branch there HQ's `main` follows. */
+export interface MainPreviewFollow {
+  readonly repo: string;
+  readonly branch: string;
+}
+
+/**
+ * The GitHub branches a Mate's main follows, one per repository whose mirror HQ names its branch,
+ * by repository name; none where no repository is kept on GitHub or HQ names no branch.
+ */
+export function mainPreviewFollows(
+  repos:
+    | ReadonlyArray<{
+        readonly name: string;
+        readonly mirror?: { readonly branch?: string } | null;
+      }>
+    | undefined,
+): ReadonlyArray<MainPreviewFollow> {
+  return (repos ?? [])
+    .flatMap(({ name, mirror }) =>
+      mirror?.branch === undefined || mirror.branch === ""
+        ? []
+        : [{ repo: name, branch: mirror.branch }],
+    )
+    .sort((left, right) => left.repo.localeCompare(right.repo));
+}
 
 /** A Mate's main preview as its runs report says: its tiles, what did not build, whether it runs. */
 export interface MainPreviewReport {
