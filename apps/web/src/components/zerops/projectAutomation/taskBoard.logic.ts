@@ -1370,6 +1370,19 @@ function standingWord(status: Pick<ChangeStatus, "word" | "summary">): string | 
   return phase === "" ? null : capitalized(phase);
 }
 
+/** HQ's ask of the reader on a change, in its card's words for it; none for any other ask. */
+function readerMoveStanding(need: BoardChangeRow["need"]): string | undefined {
+  switch (need) {
+    case "merge":
+      return WORK_CARD_WORDS.readyToMerge;
+    case "accept":
+    case "accept-merge":
+      return WORK_CARD_WORDS.readyToAccept;
+    default:
+      return undefined;
+  }
+}
+
 /** Parts said one after another on a line's hover, each once, the empty ones left out. */
 const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
   parts
@@ -1437,7 +1450,9 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     const lead = changeLead(item);
     const ledByHolder =
       holder.kind === "person" && lead.kind === "person" && lead.userId === holder.userId;
-    // Where it stands: a landed change only by where Stage stands with it, or its failure.
+    // Where it stands: a landed change only by where Stage stands with it, or its failure; a
+    // move HQ asks of the reader by the word its sheet's card says it (Ready to merge), as a
+    // task's row does.
     const standing =
       failedTask !== null
         ? FAILED_WORD
@@ -1445,7 +1460,8 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
           ? null
           : failed
             ? capitalized(workWordWithoutTurn(status.word))
-            : ((ledByHolder ? heldMoveStanding(change.pull.next?.move) : undefined) ??
+            : (readerMoveStanding(change.need) ??
+              (ledByHolder ? heldMoveStanding(change.pull.next?.move) : undefined) ??
               standingWord(status));
     return {
       phase,
