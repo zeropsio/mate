@@ -5,7 +5,7 @@ import type {
   MateRefusalNotice,
   MateSettledNoticeItem,
 } from "@t3tools/contracts";
-import { type HqChange, MateBranchChange } from "@t3tools/shared/hqChanges";
+import { CLASHES_WITH_MAIN, type HqChange, MateBranchChange } from "@t3tools/shared/hqChanges";
 import type { LinkedMate } from "@t3tools/shared/mateLink";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -31,7 +31,9 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
  * Only the currently open, still conflicting Accepted version can start this notice's run: its
  * standing a clash with main, or a Merge that stopped on one (`not-merged`, reason `conflict`); while
  * HQ is merging or sending that version (both short-lived, ranked above conflict) the notice waits.
- * The branch read admits work. The link can name how a change that left the branch ended.
+ * A Draft's own notice (`version` 0) starts its run while the Draft side still reads that it clashes
+ * with main and the change stands at the notice's head in its repository. The branch read admits
+ * work. The link can name how a change that left the branch ended.
  */
 export function conflictNoticeDelivery(
   id: string,
@@ -42,7 +44,13 @@ export function conflictNoticeDelivery(
   if (branch === undefined) return "wait";
   const own = branch?.appId === about.appId && branch.number === about.number ? branch : null;
   const standing = own?.standing?.change;
-  if (own?.acceptedVersion?.number === about.conflict.version) {
+  if (own != null && about.conflict.version === 0) {
+    const draft = own.standing?.draft;
+    if (draft?.kind === "unknown") return "wait";
+    const head = own.repos?.find((entry) => entry.repo === about.repo)?.head;
+    if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && head === about.head)
+      return "run";
+  } else if (own?.acceptedVersion?.number === about.conflict.version) {
     if (
       standing == null ||
       standing.kind === "unknown" ||

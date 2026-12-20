@@ -15,9 +15,10 @@ import * as Schema from "effect/Schema";
 
 /**
  * The protocol a Mate that takes messages advertises in its overview (`identity.messages`): 5 reads
- * a refusal notice, which HQ sends no link below it.
+ * a refusal notice, which HQ sends no link below it; 6 admits a handed-over Draft's own conflict
+ * notice (`version` 0), which HQ keeps for no Mate below it.
  */
-export const MATE_MESSAGES_PROTOCOL = 5;
+export const MATE_MESSAGES_PROTOCOL = 6;
 
 /** How long a conversation shows it waits for another Mate's answer at most. */
 export const MATE_ANSWER_WAIT_MS = 24 * 60 * 60_000;

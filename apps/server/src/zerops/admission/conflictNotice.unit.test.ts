@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { ConversationId, mateMessageItemOf, type MateMessage } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import { CLASHES_WITH_MAIN } from "@t3tools/shared/hqChanges";
 
 import type { Command } from "../../engine/domain/command.ts";
 import { initialState } from "../../engine/domain/state.ts";
@@ -308,7 +309,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |     if (standing.kind === "not-merged" && standing.reason === "conflict") return "run"; →     if (standing.kind === "not-merged" && standing.reason === "never") return "run";
-it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge stopped on a clash with main (not-merged, reason conflict) runs, as one standing in conflict does, while a Merge stopped for another reason settles it; breaks: a person's Ask ‹Mate› to bring it up to date on a failed Merge answers yes and nothing repairs it", () => {
+it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge stopped on a clash with main (not-merged, reason conflict) runs, as one standing in conflict does, while a Merge stopped for another reason settles it; breaks: a clash HQ tells of a failed Merge is settled and nothing repairs it", () => {
   const { id, about } = notice;
   const at = (standing: { readonly kind: "not-merged"; readonly reason: string }) => ({
     appId: about.appId,
@@ -322,6 +323,33 @@ it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge stopped
   expect(
     conflictNoticeDelivery(id, about, at({ kind: "not-merged", reason: "refused" }), undefined),
   ).not.toBe("run");
+});
+
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |     if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && head === about.head) →     if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN)
+it("TA-DRAFTCLASH: A handed-over Draft's own conflict notice (version 0) runs while its Draft side still reads that it clashes with main at the notice's head; once a push moved that head, or the clash is gone, it settles without a run; breaks: a Mate spends a turn merging main into a Draft it already repaired", () => {
+  const { id } = notice;
+  const about = { ...notice.about, conflict: { version: 0, paths: ["nav.ts"] } };
+  const at = (head: string, note?: typeof CLASHES_WITH_MAIN) => ({
+    appId: about.appId,
+    number: about.number,
+    repos: [{ repo: about.repo, head }],
+    standing: {
+      draft: {
+        kind: "ready" as const,
+        ...(note === undefined ? {} : { note, repo: about.repo, notice: "taken" as const }),
+      },
+      change: null,
+    },
+  });
+  expect(conflictNoticeDelivery(id, about, at(about.head, CLASHES_WITH_MAIN), undefined)).toBe(
+    "run",
+  );
+  expect(
+    conflictNoticeDelivery(id, about, at("b".repeat(40), CLASHES_WITH_MAIN), undefined),
+  ).toMatchObject({ settled: "obsolete" });
+  expect(conflictNoticeDelivery(id, about, at(about.head), undefined)).toMatchObject({
+    settled: "obsolete",
+  });
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |   if (head === about.head) { →   if (head !== undefined) {

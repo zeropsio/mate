@@ -458,8 +458,9 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
 
 /**
  * A Draft whose head Git judges to clash with a `main` of its repositories, as HQ notes it on a
- * `working`, `accepting` or `ready` side (with `repo`, the first such repository in merge order):
- * Accept stays possible, and its Mate merges `main` in only when its person asks it to.
+ * `working`, `accepting` or `ready` side (with `repo`, the first such repository in merge order).
+ * A handed-over Draft's clash is told to its Mate at once (`notice`, as on a failed build): Accept
+ * waits while it brings `main` in. Where HQ tells it nothing, Accept stays possible.
  */
 export const CLASHES_WITH_MAIN = "clashes with main";
 // The Accept's wish past its check, as HQ notes it: `merge` reads then merges, `live` then puts
@@ -477,6 +478,7 @@ export const HqDraftStanding = Schema.Union([
     kind: Schema.Literal("working"),
     note: Schema.optionalKey(Schema.Literal(CLASHES_WITH_MAIN)),
     repo: ClashRepo,
+    notice: Notice,
   }),
   Schema.Struct({ kind: Schema.Literal("rule-stopped") }),
   Schema.Struct({ kind: Schema.Literal("failed"), notice: Notice }),
@@ -485,6 +487,7 @@ export const HqDraftStanding = Schema.Union([
     reason: Schema.Literal("building"),
     note: AcceptanceNote,
     repo: ClashRepo,
+    notice: Notice,
   }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
@@ -492,6 +495,7 @@ export const HqDraftStanding = Schema.Union([
     wait: Schema.Literal("offline"),
     note: AcceptanceNote,
     repo: ClashRepo,
+    notice: Notice,
   }),
   Schema.Struct({
     kind: Schema.Literal("accepting"),
@@ -499,6 +503,7 @@ export const HqDraftStanding = Schema.Union([
     retryAt: Instant,
     note: AcceptanceNote,
     repo: ClashRepo,
+    notice: Notice,
   }),
   // HQ transfers open code changes with a personal Mate. Blocked describes included work.
   Schema.Struct({
@@ -510,6 +515,7 @@ export const HqDraftStanding = Schema.Union([
     /** One of {@link HqReadyNote} today; a note HQ adds later decodes and reads as a plain ready. */
     note: Schema.optionalKey(Schema.String),
     repo: ClashRepo,
+    notice: Notice,
   }),
   UnrecognizedStanding,
 ]);
