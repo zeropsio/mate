@@ -170,8 +170,10 @@ const NONE: ReadonlyArray<BoardPutHere> = [];
 /**
  * The tasks the person put from conversation `conversationId` of Mate `mateProjectId` as written,
  * from application `appId`'s Board (the read opening the Mate makes already): each one's trace
- * card. A task a board ask of the conversation put (`boardAsks`' `put`) is that ask's card. None
- * while the Board is not read, or where there is no application (`appId` `null`).
+ * card. A task a board ask of the conversation put (`boardAsks`' `put`) is that ask's card. Those
+ * are the asks of the turns loaded so far: a put naming no item stands nowhere until every turn is
+ * (`placeAttached`). None while the Board is not read, or where there is no application (`appId`
+ * `null`).
  */
 export function useBoardPutsHere(
   appId: string | null,

@@ -3245,19 +3245,21 @@ export function holdsItem(row: MessagesTimelineRow, itemId: string): boolean {
 }
 
 /**
- * The rows other parts made in the conversation, each where its keys say: at the foot of its
- * task's chapter (before the next task's heading, and the date over it), whatever else the chapter
- * holds; else after the item it was made at, or after the card holding the item's run when the
- * page holds the card but not that item yet, before the first thing that opened after that; one
- * that names neither at the conversation's end, in the order given, except a run that ended: with
- * neither held here it is not drawn. One whose item is in the turns not loaded yet stands there,
- * not here, unless it is live: a live one stands no higher than the loaded turns' line
- * (`seam:earlier`), right under it when its item is above. Never inside another card: a card's
- * rows (`cardRanges`) move down under it. No clock places one where it began: HQ's, the crew's,
- * the Mate's and the browser's disagree. Its work changed since (`changedAt`), it follows that
- * change down as a Draft's card follows the turn that changed it: after the newest item the Mate
- * drew before the change, within its chapter, before the first thing that opened after that, so
- * what is said later stacks under it. The Mate's own clock dates both that change and its items.
+ * The rows other parts made in the conversation, each where its keys say: at the foot of its task's
+ * chapter (before the next task's heading, and the date over it), whatever else the chapter holds;
+ * else after the item it was made at, or after the card holding the item's run when the page holds
+ * the card but not that item yet, before the first thing that opened after that; one that names
+ * neither at the conversation's end, in the order given, except a run that ended: with neither held
+ * here it is not drawn. One whose item is in the turns not loaded yet stands there, not here, and
+ * so does one that names neither while turns are not loaded, as it may have been made among them (a
+ * board ask's put, whose ask is in them), unless it is live: a live one stands no higher than the
+ * loaded turns' line (`seam:earlier`), right under it when its item is above. Never inside another
+ * card: a card's rows (`cardRanges`) move down under it. No clock places one where it began: HQ's,
+ * the crew's, the Mate's and the browser's disagree. Its work changed since (`changedAt`), it
+ * follows that change down as a Draft's card follows the turn that changed it: after the newest
+ * item the Mate drew before the change, within its chapter, before the first thing that opened
+ * after that, so what is said later stacks under it. The Mate's own clock dates both that change
+ * and its items.
  */
 function placeAttached(
   rows: MessagesTimelineRow[],
@@ -3293,7 +3295,7 @@ function placeAttached(
           );
     const item = Math.max(began, changed);
     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0;
-    const above = head < 0 && itemId !== null && item < 0 && !allLoaded;
+    const above = head < 0 && item < 0 && !allLoaded && (itemId !== null || live !== true);
     // Not live, it stands among the turns not loaded yet; live, under the load-earlier line, at the
     // top of the loaded turns where that line is drawn over the rows.
     if (above && !live) continue;

@@ -213,6 +213,32 @@ it("CS-PUT-AT-ITEM: A task put as written stands after the item it was put at, w
   ).toEqual(["ask", "answer", "next"]);
 });
 
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     const above = head < 0 && item < 0 && !allLoaded && (itemId !== null || live !== true); →     const above = head < 0 && item < 0 && !allLoaded && itemId !== null;
+it("CS-PUT-UNPLACED: A task put from a conversation that names no item, a board ask's put whose ask is in the turns not loaded yet among them, is not drawn among the loaded turns, and once every turn is loaded its ask's card stands for it; breaks: after a reload a task the Mate proposed hours ago stands under the latest answer as if just put, and every later message lands above it", () => {
+  const timelineEntries = [
+    said("ask", "10:00", "user"),
+    said("answer", "10:01", "assistant"),
+    said("next", "10:20", "user"),
+  ];
+  // Moss proposed t-proposed at 09:00, in a turn the page has not loaded: its ask is not held, and
+  // HQ's Board gives the put back naming no item.
+  const tasks = [task("t-proposed", at("09:01"), fromHere)];
+  const order = (earlierFrom: string | null, asked: ReadonlyArray<string>) =>
+    deriveMessagesTimelineRows({
+      runCards: turnRunCards(timelineEntries),
+      timelineEntries,
+      isWorking: false,
+      activeTurnStartedAt: null,
+      earlierFrom,
+      boardPuts: boardPutsHere(tasks, FROM, new Set(asked)),
+    }).flatMap((row) =>
+      row.kind === "board-put" ? [row.taskId] : row.kind === "message" ? [row.message.id] : [],
+    );
+  expect(order(at("10:00"), [])).toEqual(["ask", "answer", "next"]);
+  // Every turn loaded: its ask's card is held and follows the task, so no trace stands for it.
+  expect(order(null, ["t-proposed"])).toEqual(["ask", "answer", "next"]);
+});
+
 // witness: apps/web/src/zerops/composerTask.ts |   return last === undefined ? {} : { itemId: last }; →   return {};
 it("CS-PUT-NAMES-ITEM: A task put as written from a conversation names the conversation's last message, never a thought drawn after it, and HQ's Board gives it back with the put; breaks: its trace card has no item to stand after and falls to the conversation's end", () => {
   const from = { ...FROM, ...putAtItem([{ id: "m-ask" }, { id: "m-answer" }]) };
