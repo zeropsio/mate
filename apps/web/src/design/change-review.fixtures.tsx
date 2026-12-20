@@ -101,8 +101,8 @@ function Change({
   readonly landed?: ReadonlyArray<LandedRelease>;
   /** The application's next release. */
   readonly next?: WorkNextRelease;
-  /** Who HQ recorded it is by, over the reader's own change. */
-  readonly by?: Partial<Pick<HqChange, "authorUserId" | "merge" | "work">>;
+  /** Who HQ recorded it is by and where each repository landed, over the reader's own change. */
+  readonly by?: Partial<Pick<HqChange, "authorUserId" | "merge" | "work" | "repos">>;
   readonly described?: boolean;
   readonly readout?: ReviewReadout;
   readonly open?: ReadonlyArray<string>;
@@ -288,6 +288,18 @@ const PR_14 = {
   checks: "passing",
 } as const;
 
+/** One of a change's two repositories merged, on GitHub outside Mate or by Mate's Merge. */
+const landed = (repo: string, outside: boolean) =>
+  ({
+    repo,
+    head: (outside ? "a" : "b").repeat(40),
+    mergedSha: (outside ? "c" : "d").repeat(40),
+    landedHead: (outside ? "a" : "b").repeat(40),
+    mergeability: "already_merged",
+    behind: false,
+    landedOutside: outside,
+  }) as const;
+
 /** Merged two hours ago, as a merged change's page reads it. */
 const MERGED = {
   merged: true,
@@ -384,6 +396,40 @@ export const changeReviewFixtures = {
           repos: [{ repo: "appdev", pullRequest: { ...PR_14, state: "merged" } }],
         }}
         readout={REVIEW_READ_3}
+      />
+    ),
+  },
+  "page-landed-outside": {
+    page: true,
+    sheet: (
+      <Change
+        by={{
+          work: { key: "c:2", title: "Change #2", state: "checked", stands: null },
+          repos: [landed("api", true), { ...landed("web", false), mergedSha: null }],
+        }}
+        frame="page"
+        readout={REVIEW_READ_3}
+      />
+    ),
+  },
+  "page-merged-landed-outside": {
+    page: true,
+    sheet: (
+      <Change
+        by={{
+          repos: [landed("api", true), landed("web", false)],
+          merge: {
+            id: "merge-15",
+            version: 1,
+            by: "u-ada",
+            state: "merged",
+            repos: [{ repo: "web", via: "github", state: "merged" }],
+          },
+        }}
+        frame="page"
+        over={{ merged: true, mergedAt: minutesAgo(2), state: "closed" }}
+        readout={REVIEW_READ_3}
+        standing="mergedOnGitHub"
       />
     ),
   },

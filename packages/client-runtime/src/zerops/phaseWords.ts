@@ -325,6 +325,8 @@ export const PROCESS_STEP_WORDS = {
     repos.length < 2
       ? (repos[0] ?? "")
       : `${repos.slice(0, -1).join(", ")}, then ${repos.at(-1) ?? ""}`,
+  /** One repository of a change already merged, and where: "api merged on GitHub", "web merged in Mate". */
+  repoMerged: (repo: string, where: "in Mate" | "on GitHub") => `${repo} merged ${where}`,
   githubChecks: "GitHub's checks",
   /** Its merge landed: the stop's own name, never the branch's. */
   intoMain: STOP_WORDS[2],

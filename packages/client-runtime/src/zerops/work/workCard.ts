@@ -63,6 +63,7 @@ import type {
   ProcessWho,
   ProcessPress,
   ProcessReader,
+  ProcessRepoMerge,
   ProcessWorkStep,
   WorkProcess,
 } from "./processSteps.ts";
@@ -662,8 +663,8 @@ export interface WorkChangeFacts {
   readonly merger: ProcessWho;
   /** What HQ's Merge does here, where its delivery says more than the plain words (Stage follows). */
   readonly mergeSays?: string | undefined;
-  /** The repositories its merge goes into one after another, in HQ's order, where it has several. */
-  readonly mergeOrder?: ReadonlyArray<string> | undefined;
+  /** Its repositories in HQ's merge order, each merged or not and where, where it has several. */
+  readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
   readonly mergedAt?: string | null | undefined;
   /** It merged through GitHub, as HQ's merge record says (`via`). */
   readonly mergedOnGithub?: boolean | undefined;
@@ -876,7 +877,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           : {}),
         merger: change.merger,
         mergeSays: change.mergeSays,
-        ...(change.mergeOrder === undefined ? {} : { mergeOrder: change.mergeOrder }),
+        ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(change.mayMerge === true ? { mayMerge: true } : {}),
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
         ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
@@ -892,6 +893,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         at: "merged",
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(stage === undefined ? {} : { stage }),
         ...(before.length === 0 ? {} : { history: before }),
         ...(release === undefined ? {} : { release }),
@@ -911,6 +913,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         at: "live",
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(stage === undefined ? {} : { stage }),
         ...(before.length === 0 ? {} : { history: before }),
         ...(change.releases?.live === undefined ? {} : { live: change.releases.live }),

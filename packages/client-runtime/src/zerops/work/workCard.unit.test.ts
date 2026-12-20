@@ -2078,9 +2078,9 @@ it("WSA-STOPPED: A Draft whose check a press stopped draws its check stopped by 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |         ...(change.mergeOrder === undefined ? {} : { mergeOrder: change.mergeOrder }), →         ...(change.mergeOrder === undefined ? {} : { mergeOrder: [...change.mergeOrder].reverse() }),
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const left = repos.flatMap(({ repo, merged }) => (merged === undefined ? [repo] : [])); →   const left = repos.flatMap(({ repo, merged }) => (merged === undefined ? [repo] : [])).reverse();
 it("WSA-MERGE-ORDER: A checked change that merges into several repositories says on its Merge step the order HQ merges them in, called parts first, whoever merges; breaks: a person merges api and web with nothing saying api goes first", () => {
-  const remarkOf = (merger: ProcessPerson, mergeOrder?: ReadonlyArray<string>) => {
+  const remarkOf = (merger: ProcessPerson, repos?: ReadonlyArray<string>) => {
     const process = workMoment(
       { mate: lark, owner: dana },
       {
@@ -2093,7 +2093,7 @@ it("WSA-MERGE-ORDER: A checked change that merges into several repositories says
         ],
         merger: { kind: "person", person: merger },
         mayMerge: merger === dana,
-        ...(mergeOrder === undefined ? {} : { mergeOrder }),
+        ...(repos === undefined ? {} : { repoMerges: repos.map((repo) => ({ repo })) }),
       },
     );
     if (process === null) throw new Error("no moment");
@@ -2801,4 +2801,55 @@ it("WSA-NEWERBUILDING: A change HQ calls checked whose Mate is making a newer ve
     ],
     "Accept",
   ]);
+});
+
+/** A change across two repositories as its detail reads, eval2 landed on GitHub outside Mate. */
+const outsideMerged = (
+  answer: Parameters<typeof navigationStandingLiteral>[2],
+  tst123: { readonly mergedSha: string | null; readonly landedOutside?: boolean },
+) => {
+  const change = {
+    ...navigationStandingLiteral(28, "Greeting", answer),
+    repos: [
+      { repo: "eval2", mergedSha: "a".repeat(40), landedOutside: true },
+      { repo: "tst123", ...tst123 },
+    ],
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: true, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: ["merge"] },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  return processSteps(process, reader(dana)).steps.map((item) => [
+    item.key,
+    "remark" in item ? item.remark : undefined,
+    item.kind === "step" ? item.actor : undefined,
+  ]);
+};
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |             mergedSha == null →             mergedSha === undefined
+it("WSA-OUTSIDELEFT: An open change one of whose repositories was merged on GitHub outside Mate names on its Merge step only the repositories left to merge, then the one merged on GitHub; breaks: the card says Merge eval2, then tst123 for a repository GitHub already merged", () => {
+  expect(
+    outsideMerged(standingLiterals.mergeableAuthor, { mergedSha: null }).find(
+      ([key]) => key === "merge",
+    )?.[1],
+  ).toBe("tst123 · eval2 merged on GitHub");
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (!repos.some(({ merged }) => merged === "on GitHub")) return undefined; →   if (repos.some(({ merged }) => merged === "on GitHub")) return undefined;
+it("WSA-MERGEDWHERE: A merged change whose home repository GitHub merged outside Mate and whose other one Mate merged says on In main who merged each, not GitHub for both; breaks: the card reads Merged · GitHub though Mate merged tst123", () => {
+  expect(
+    outsideMerged(standingLiterals.mergedInMate, {
+      mergedSha: "b".repeat(40),
+      landedOutside: false,
+    }).find(([key]) => key === "in-main"),
+  ).toEqual(["in-main", "eval2 merged on GitHub · tst123 merged in Mate", undefined]);
 });

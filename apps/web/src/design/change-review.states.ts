@@ -7,6 +7,14 @@ export default {
     { id: "page-pr", label: "The change's page, mirrored to GitHub" },
     { id: "page-pr-merged", label: "The change's page, merged on GitHub" },
     { id: "page-by", label: "The change's page, by a colleague and merged by the reader" },
+    {
+      id: "page-landed-outside",
+      label: "Checked, api merged on GitHub outside Mate: Merge names web, the one left",
+    },
+    {
+      id: "page-merged-landed-outside",
+      label: "Merged, api on GitHub and web in Mate: In main says who merged each",
+    },
     { id: "page-reading", label: "The change's page, everything HQ answers still being read" },
     {
       id: "live-earlier",

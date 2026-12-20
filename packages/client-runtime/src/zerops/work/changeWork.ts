@@ -57,6 +57,10 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
         readonly repo: string;
         readonly mergeRoute?: HqMergeRoute | undefined;
         readonly pullRequest?: Pick<HqPullRequest, "number" | "state" | "url"> | undefined;
+        /** Its landing there, `null` until it merged; its detail carries it, navigation does not. */
+        readonly mergedSha?: string | null | undefined;
+        /** Once merged there: whether GitHub merged a head no person merged in Mate. */
+        readonly landedOutside?: boolean | undefined;
       }>
     | undefined;
   readonly merge?: Pick<NonNullable<HqChange["merge"]>, "repos"> | undefined;
@@ -237,9 +241,16 @@ export function changeWorkProcess(
     ...(pullRequest === undefined ? {} : { pullRequest }),
     check: previewCheck(change.previewBuild),
     merger: people.merger,
-    // Several repositories merge one after another, in HQ's order: the Merge step says it.
+    // Several repositories merge one after another, in HQ's order: the Merge step names those left
+    // and each merged, in Mate or on GitHub outside it (HQ's `landedOutside`).
     ...(change.repos !== undefined && change.repos.length > 1
-      ? { mergeOrder: change.repos.map(({ repo }) => repo) }
+      ? {
+          repoMerges: change.repos.map(({ repo, mergedSha, landedOutside }) =>
+            mergedSha == null
+              ? { repo }
+              : { repo, merged: landedOutside === true ? "on GitHub" : "in Mate" },
+          ),
+        }
       : {}),
     mergeSays: local.mergeSays,
     merging: local.merging,

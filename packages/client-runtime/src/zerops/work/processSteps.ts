@@ -142,6 +142,15 @@ export interface ProcessCheckPart {
   readonly tookMs?: number | undefined;
 }
 
+/**
+ * One repository of a change with several, in HQ's merge order: still to merge, or merged there and
+ * where (`in Mate`, or `on GitHub` where GitHub merged a head no person merged in Mate).
+ */
+export interface ProcessRepoMerge {
+  readonly repo: string;
+  readonly merged?: "in Mate" | "on GitHub" | undefined;
+}
+
 /** Where Stage stands with a merged change; none where HQ holds no Stage evidence: it draws no row. */
 export type ProcessStage = "running" | "done" | "failed";
 
@@ -263,8 +272,8 @@ type WorkMoment =
       readonly mayMerge?: true | undefined;
       /** What Merge does here, where HQ's delivery says more than the plain words (Stage follows). */
       readonly mergeSays?: string | undefined;
-      /** The repositories its merge goes into one after another, in HQ's order, where it has several. */
-      readonly mergeOrder?: ReadonlyArray<string> | undefined;
+      /** Its repositories in HQ's merge order, where it has several: the Merge step names those left. */
+      readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
       readonly hold?: ProcessHold | undefined;
       /** Its check failed and its Mate pushes to it again. */
       readonly changing?: true | undefined;
@@ -315,6 +324,8 @@ type WorkMoment =
       readonly inMainAt?: string | undefined;
       /** It reached main through GitHub (its pull request merged there): GitHub is the step's actor. */
       readonly onGithub?: boolean | undefined;
+      /** Its repositories, where it has several: In main says who merged each where GitHub merged one. */
+      readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
       /** Each time a release took it live and a roll back took it out, oldest first. */
@@ -343,6 +354,8 @@ type WorkMoment =
       readonly inMainAt?: string | undefined;
       /** It reached main through GitHub (its pull request merged there): GitHub is the step's actor. */
       readonly onGithub?: boolean | undefined;
+      /** Its repositories, where it has several: In main says who merged each where GitHub merged one. */
+      readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
       /** Each time a release took it live and a roll back took it out before, oldest first. */
@@ -1240,9 +1253,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           step("merge", "waiting", merge.label, { actor: personActor(work.owner, reader) }),
         ];
       }
-      // Several repositories merge one after another, called parts first: the step says the order.
-      const order =
-        work.mergeOrder === undefined ? {} : { remark: PROCESS_STEP.mergeOrder(work.mergeOrder) };
+      // Several repositories merge one after another, called parts first: the step says the order
+      // of those left, then each already merged and where (one merged on GitHub never blocks it).
+      const remark = work.repoMerges === undefined ? undefined : mergeRemark(work.repoMerges);
+      const order = remark === undefined ? {} : { remark };
       if (work.merging === true)
         return [
           ...head,
@@ -1271,9 +1285,16 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       ];
     case "merged":
     case "live": {
+      // Where GitHub merged one of its repositories outside Mate, In main says who merged each,
+      // in place of one actor for them all.
+      const mergedBy = work.repoMerges === undefined ? undefined : mergedRemark(work.repoMerges);
       const head = [
         step("in-main", "done", PROCESS_STEP.inMain, {
-          ...(work.onGithub === true ? { actor: GITHUB } : {}),
+          ...(mergedBy !== undefined
+            ? { remark: mergedBy }
+            : work.onGithub === true
+              ? { actor: GITHUB }
+              : {}),
           time: work.inMainAt === undefined ? undefined : reader.clock(work.inMainAt),
           presses: [whatChanged],
         }),
@@ -1360,6 +1381,28 @@ function productionMoveStep(
  * The merger's Merge, the step a change ready to merge waits at: a role merges with nobody named;
  * a person's step offers Merge only where HQ offers it to the reader on the version read.
  */
+/** An open change's Merge remark: its repositories left, in order, then each merged and where. */
+function mergeRemark(repos: ReadonlyArray<ProcessRepoMerge>): string | undefined {
+  const left = repos.flatMap(({ repo, merged }) => (merged === undefined ? [repo] : []));
+  const parts = [
+    ...(left.length === 0 ? [] : [PROCESS_STEP.mergeOrder(left)]),
+    ...repos.flatMap(({ repo, merged }) =>
+      merged === undefined ? [] : [PROCESS_STEP.repoMerged(repo, merged)],
+    ),
+  ];
+  return parts.length === 0 ? undefined : parts.join(" · ");
+}
+
+/** A merged change's In main remark, only where GitHub merged one of its repositories: who merged each. */
+function mergedRemark(repos: ReadonlyArray<ProcessRepoMerge>): string | undefined {
+  if (!repos.some(({ merged }) => merged === "on GitHub")) return undefined;
+  return repos
+    .flatMap(({ repo, merged }) =>
+      merged === undefined ? [] : [PROCESS_STEP.repoMerged(repo, merged)],
+    )
+    .join(" · ");
+}
+
 function mergerStep(
   work: {
     readonly merger: ProcessWho;
