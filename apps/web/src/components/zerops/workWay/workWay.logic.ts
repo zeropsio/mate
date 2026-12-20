@@ -206,13 +206,15 @@ export const WAY = {
   /** Under the last row, its words included. */
   foot: 32,
   /** The widest the drawing is planned for, and the narrowest. */
-  widest: 456,
+  widest: 720,
   narrowest: 300,
 } as const;
 
 /** Where each column stands at a width: the steps closer together where the room is short. */
 export interface WayPlan {
   readonly width: number;
+  /** The Backlog's count, left of the lead on main's line. */
+  readonly backlog: number;
   readonly lead: number;
   readonly drafts: number;
   readonly review: number;
@@ -226,29 +228,43 @@ export interface WayPlan {
   readonly nameRoom: number;
 }
 
+const clamp = (min: number, value: number, max: number) => Math.min(max, Math.max(min, value));
+
 /** A character of a place's name, as the drawing's caption type sets it, on average. */
 const NAME_LETTER = 6.8;
 
-/** The plan at a width (`WAY.narrowest`..`WAY.widest`): the room past the steps goes to names. */
-export function wayPlan(width: number): WayPlan {
+/**
+ * The plan at a width (`WAY.narrowest`..`WAY.widest`) for places whose longest line (a name, or the
+ * word under it) is `nameChars` long: the names get the column they need, and the steps spread over
+ * the rest of the room, so the drawing fills its card rather than bunching at its start.
+ */
+export function wayPlan(width: number, nameChars: number): WayPlan {
   const room = Math.min(WAY.widest, Math.max(WAY.narrowest, Math.round(width)));
-  // Clear of the edge for the Backlog's name over its count.
-  const lead = 28;
-  const step = room < 380 ? 48 : 60;
-  const merged = lead + 3 * step;
-  const trunk = merged + 26;
-  const place = trunk + 16;
-  const words = place + 16;
+  const narrow = room < 380;
+  const backlog = 26;
+  const lead = backlog + clamp(32, Math.round(room / 12), 60);
+  // Clear of main's name under its count.
+  const trunkGap = clamp(28, Math.floor(room * 0.055), 34);
+  const toWords = narrow ? 25 : 32;
+  const names = Math.ceil((clamp(8, nameChars, 24) + 1) * NAME_LETTER);
+  const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 96);
+  const drafts = lead + step;
+  const review = drafts + step;
+  const merged = review + step;
+  const trunk = merged + trunkGap;
+  const place = trunk + (narrow ? 12 : 16);
+  const words = place + (narrow ? 13 : 16);
   return {
     width: room,
+    backlog,
     lead,
-    drafts: lead + step,
-    review: lead + 2 * step,
+    drafts,
+    review,
     merged,
     trunk,
     place,
     words,
-    nameRoom: Math.max(8, Math.floor((room - words - 12) / NAME_LETTER)),
+    nameRoom: Math.max(8, Math.floor((room - words - 6) / NAME_LETTER)),
   };
 }
 

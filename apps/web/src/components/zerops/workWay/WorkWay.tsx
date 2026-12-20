@@ -50,7 +50,11 @@ interface Route {
 }
 
 /** The two ways a press sends a work: its line, and the point half way where it waits for HQ. */
-function routesOf(plan: WayPlan): Readonly<Record<WayRoute, Route>> {
+/** main's ring: a count's, or a commit's where no number is known. */
+const mainRing = (merged: number | null) => (merged === null ? COMMIT_R : R);
+const COMMIT_R = 9;
+
+function routesOf(plan: WayPlan, end: number): Readonly<Record<WayRoute, Route>> {
   const bend = (plan.merged - plan.review) * 0.6;
   return {
     accept: {
@@ -60,10 +64,15 @@ function routesOf(plan: WayPlan): Readonly<Record<WayRoute, Route>> {
       y: WAY.work,
     },
     merge: {
-      line: `M${String(plan.review + R)} ${String(WAY.work)}C${String(plan.review + bend)} ${String(WAY.work)} ${String(plan.merged - bend)} ${String(WAY.main)} ${String(plan.merged - R)} ${String(WAY.main)}`,
+      line: `M${String(plan.review + R)} ${String(WAY.work)}C${String(plan.review + bend)} ${String(WAY.work)} ${String(plan.merged - bend)} ${String(WAY.main)} ${String(plan.merged - end)} ${String(WAY.main)}`,
       half: 0.5,
       x:
-        (plan.review + R + 3 * (plan.review + bend) + 3 * (plan.merged - bend) + plan.merged - R) /
+        (plan.review +
+          R +
+          3 * (plan.review + bend) +
+          3 * (plan.merged - bend) +
+          plan.merged -
+          end) /
         8,
       y: (WAY.work + 3 * WAY.work + 3 * WAY.main + WAY.main) / 8,
     },
@@ -119,13 +128,11 @@ function CountStep({
         )}
         cx={x}
         cy={y}
-        r={R}
+        r={mainRing(count)}
         strokeWidth="1.5"
       />
-      {count === null ? (
-        // No number known: the branch's head, as a commit stands on it; its name says it is a branch.
-        <circle className="fill-muted-foreground" cx={x} cy={y} r="3.5" />
-      ) : (
+      {/* No number known: a commit's ring, the branch's head; its name says it is a branch. */}
+      {count === null ? null : (
         <text
           className={cn(
             "text-caption tabular-nums transition-[fill] duration-150",
@@ -447,29 +454,36 @@ export function WorkWay({
   const { flight } = shown;
   const { frame, width } = useFrameWidth();
   const layout = useMemo(() => wayLayout(places), [places]);
+  // The places' longest line, a name or the word under it, which the names' column holds.
+  const nameChars = Math.max(
+    0,
+    ...places.map((place) => Math.max(place.name.length, place.word?.length ?? 0)),
+  );
   const { height } = layout;
   return (
     <Card
       className="[--way-line:color-mix(in_oklab,var(--color-foreground)_32%,var(--color-popover))]"
       variant="well"
     >
-      <div className="relative w-full" data-work-way="" ref={frame} style={{ height }}>
-        {width === undefined ? null : (
-          <WayDrawing
-            backlog={backlog}
-            drafts={drafts}
-            flight={flight}
-            layout={layout}
-            lead={lead}
-            merged={merged}
-            onPlace={onPlace}
-            onStep={onStep}
-            plan={wayPlan(width)}
-            review={review}
-            shown={shown}
-            words={words}
-          />
-        )}
+      <div className="px-3 py-2">
+        <div className="relative w-full" data-work-way="" ref={frame} style={{ height }}>
+          {width === undefined ? null : (
+            <WayDrawing
+              backlog={backlog}
+              drafts={drafts}
+              flight={flight}
+              layout={layout}
+              lead={lead}
+              merged={merged}
+              onPlace={onPlace}
+              onStep={onStep}
+              plan={wayPlan(width, nameChars)}
+              review={review}
+              shown={shown}
+              words={words}
+            />
+          )}
+        </div>
       </div>
     </Card>
   );
@@ -503,10 +517,12 @@ function WayDrawing({
   readonly onPlace: ((place: WayPlace) => void) | undefined;
 }) {
   const { height, rows, trunks } = layout;
-  const route = routesOf(plan);
+  const ring = mainRing(merged);
+  const route = routesOf(plan, ring);
   const mergedName = merged === null ? "main" : `${String(merged)} merged`;
   const press = (step: WayStep) => (onStep === undefined ? undefined : () => onStep(step));
   const toPlace = plan.place - PLACE_R;
+  const fork = 0.6 * (plan.drafts - plan.lead);
   return (
     <div className="relative mx-auto h-full" style={{ width: plan.width }}>
       <svg
@@ -522,8 +538,15 @@ function WayDrawing({
           strokeLinejoin="round"
           strokeWidth="1.5"
         >
-          {/* main, from the lead's line to its count. */}
-          <path d={`M${String(plan.lead + 14)} ${String(WAY.main)}H${String(plan.merged - R)}`} />
+          {/* main, from the lead to its count. */}
+          <path
+            d={`M${String(plan.lead + 13)} ${String(WAY.main)}H${String(plan.merged - ring)}`}
+          />
+          {/* The Backlog's tasks come to the lead, not on main yet. */}
+          <path
+            d={`M${String(plan.backlog + R)} ${String(WAY.main)}H${String(plan.lead - 13)}`}
+            strokeDasharray="4 5"
+          />
           {/* Each branch's trunk, down from its first place to its last. */}
           {trunks.map((trunk) => (
             <path
@@ -534,7 +557,7 @@ function WayDrawing({
           {rows.map((row) =>
             row.first ? (
               <path
-                d={`M${String(row.tag === undefined ? plan.merged + R : plan.merged + 24)} ${String(row.y)}H${String(toPlace)}`}
+                d={`M${String(row.tag === undefined ? plan.merged + ring : plan.trunk - 4)} ${String(row.y)}H${String(toPlace)}`}
                 key={row.place.id}
               />
             ) : (
@@ -544,13 +567,9 @@ function WayDrawing({
               />
             ),
           )}
-          {/* The lead takes from the Backlog over it; the work's own line runs on into Drafts. */}
+          {/* The lead forks its work off main up into Drafts, as PRs come back down into it. */}
           <path
-            d={`M${String(plan.lead)} ${String(WAY.main - 14)}V${String(WAY.work + R)}`}
-            strokeDasharray="4 5"
-          />
-          <path
-            d={`M${String(plan.lead + R)} ${String(WAY.work)}H${String(plan.drafts - R)}`}
+            d={`M${String(plan.lead + 13)} ${String(WAY.main)}C${String(plan.lead + fork)} ${String(WAY.main)} ${String(plan.drafts - fork)} ${String(WAY.work)} ${String(plan.drafts - R)} ${String(WAY.work)}`}
             strokeDasharray="4 5"
           />
           <path
@@ -566,8 +585,8 @@ function WayDrawing({
           bump={false}
           count={backlog}
           lit={shown.step === "queued"}
-          x={plan.lead}
-          y={WAY.work}
+          x={plan.backlog}
+          y={WAY.main}
         />
         <CountStep
           bump={false}
@@ -595,7 +614,7 @@ function WayDrawing({
         {rows.map((row) => (
           <g key={row.place.id}>
             {row.tag === undefined ? null : (
-              <BranchTag end={plan.merged + 24} name={row.tag} y={row.y} />
+              <BranchTag end={plan.trunk - 4} name={row.tag} y={row.y} />
             )}
             <PlaceRow
               lit={row.place.kind === "production" && shown.step === "live"}
@@ -619,8 +638,8 @@ function WayDrawing({
         <text
           className={cn(LABEL, shown.step === "queued" ? INK : QUIET)}
           textAnchor="middle"
-          x={plan.lead}
-          y={WAY.work - 21}
+          x={plan.backlog}
+          y={WAY.names}
         >
           {words.backlogName}
         </text>
@@ -656,11 +675,11 @@ function WayDrawing({
       )}
       <ol className="absolute inset-0 m-0 list-none p-0">
         <WayStepPlace
-          box={[plan.lead - 22, 6, 44, 52]}
+          box={[plan.backlog - 22, 66, 44, 60]}
           name={`${String(backlog)} ${words.backlogName}`}
           onPress={press("queued")}
           said={words.backlog}
-          side="bottom"
+          side="top"
         />
         <WayStepPlace
           box={[plan.lead - 16, WAY.main - 16, 32, 32]}

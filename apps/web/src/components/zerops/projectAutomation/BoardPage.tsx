@@ -73,8 +73,8 @@ const NO_BOARD_HISTORY = Atom.make<BoardHistory>({
   releasesMore: false,
 });
 
-/** The page's column: wide enough for the Backlog's column beside the other lanes (`BoardLanes`). */
-const COLUMN = "max-w-[calc(var(--container-6xl)_-_3rem)]";
+/** The page's column: the project page's (`Page`'s `page` width less its gutters). */
+const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
 
 export function BoardPage({
   groupId,

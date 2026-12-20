@@ -30,6 +30,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Empty, EmptyHeader } from "~/components/ui/empty";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
@@ -136,6 +137,14 @@ export function TaskPress({
   );
 }
 
+/**
+ * The panel's one left edge: a section's or a toggle's glyph centred in the column its rows' marks
+ * stand in, its words where their titles start.
+ */
+const GLYPH_COLUMN = "flex w-8 shrink-0 justify-center";
+/** A section's head: hugging its first lane. */
+const SECTION_HEAD = "-mb-1 flex h-9 min-w-0 items-center gap-2.5 ps-2 pe-1.5";
+
 /** What a row's press tells the drawing over the list: pointed at, and on its way. */
 interface RowWay {
   readonly onPressPoint: (on: boolean) => void;
@@ -156,6 +165,7 @@ function OtherMate({ face }: { readonly face: ReturnType<TasksPanelContent["mate
 function TaskRow({
   row,
   press,
+  muted = false,
   end,
   onOpen,
   onPoint,
@@ -164,6 +174,8 @@ function TaskRow({
 }: {
   readonly row: MatePopoverRow;
   readonly press: ReactNode;
+  /** A landed change's row: its title quieter than the work under way. */
+  readonly muted?: boolean;
   /** What stands at its end in place of where it stands (another Mate's row: that Mate). */
   readonly end?: ReactNode;
   readonly onOpen: () => void;
@@ -202,7 +214,15 @@ function TaskRow({
           ) : (
             <WorkLead row={row} />
           )}
-          <Text className="min-w-0 flex-1 font-normal" render={<span />} truncate variant="heading">
+          <Text
+            className={cn(
+              "min-w-0 flex-1 font-normal",
+              muted ? "text-muted-foreground" : undefined,
+            )}
+            render={<span />}
+            truncate
+            variant="heading"
+          >
             {row.title}
           </Text>
           {press === null ? (
@@ -213,9 +233,10 @@ function TaskRow({
         </span>
       </Button>
       {press === null ? null : <RowWayContext value={way}>{press}</RowWayContext>}
+      {/* Its open is shown where the row is pointed at, so the ends share one quiet edge. */}
       <ChevronRightIcon
         aria-hidden="true"
-        className="pointer-events-none size-4 shrink-0 text-muted-foreground"
+        className="pointer-events-none size-4 shrink-0 text-muted-foreground opacity-0 group-focus-within/row:opacity-100 pointer-coarse:opacity-100 pointer-fine:group-hover/row:opacity-100"
       />
     </li>
   );
@@ -267,6 +288,7 @@ function WorkLane({
               end={
                 each.mate === undefined ? undefined : <OtherMate face={content.mateOf(each.mate)} />
               }
+              muted={group.id === "merged" || group.id === "live"}
               press={
                 !others && (group.id === "progress" || group.id === "review")
                   ? content.press(row)
@@ -344,7 +366,7 @@ export function TasksList({
         <XIcon aria-hidden="true" />
       </Button>
       <div
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
+        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
         data-review-body=""
       >
         {content.places((places) => (
@@ -363,17 +385,11 @@ export function TasksList({
             shown={way.shown}
           />
         ))}
-        <div className="flex min-w-0 items-center gap-2.5 ps-2 pe-1">
-          <span aria-hidden="true" className="flex shrink-0">
+        <div className={SECTION_HEAD}>
+          <span aria-hidden="true" className={GLYPH_COLUMN}>
             {face}
           </span>
-          <Text
-            className="min-w-0 flex-1 font-medium"
-            id={titleId}
-            render={<h2 />}
-            truncate
-            variant="title"
-          >
+          <Text className="min-w-0 flex-1" id={titleId} render={<h2 />} truncate variant="headline">
             {MATE_BAR_WORDS.work(mateName)}
           </Text>
         </div>
@@ -388,10 +404,12 @@ export function TasksList({
           </p>
         )}
         {active.map(lane)}
-        {active.length === 0 ? null : <Separator className="mx-2 w-auto" />}
-        <div className="flex min-w-0 items-center gap-2.5 ps-2 pe-1">
-          <SquareKanbanIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <Text className="min-w-0 flex-1 font-medium" render={<h2 />} truncate variant="heading">
+        {active.length === 0 ? null : <Separator className="mx-2 my-1 w-auto" />}
+        <div className={SECTION_HEAD}>
+          <span aria-hidden="true" className={GLYPH_COLUMN}>
+            <SquareKanbanIcon className="size-4 text-muted-foreground" />
+          </span>
+          <Text className="min-w-0 flex-1" render={<h2 />} truncate variant="headline">
             {projectName === null
               ? MATE_BAR_WORDS.taskBoard
               : MATE_BAR_WORDS.projectBoard(projectName)}
@@ -410,26 +428,53 @@ export function TasksList({
         </div>
         {backlog.map(lane)}
         {others.length === 0 ? null : (
-          <section aria-label={MATE_BAR_WORDS.otherMates} className="grid min-w-0 gap-3">
-            <Button
-              aria-controls={othersId}
-              aria-expanded={othersOpen}
-              className="h-7 justify-start gap-2 self-start px-2"
-              onClick={() => setOthersOpen((was) => !was)}
-              size="xs"
-              variant="ghost-muted"
-            >
-              <ChevronRightIcon
-                aria-hidden="true"
-                className={cn("transition-transform", othersOpen ? "rotate-90" : undefined)}
-              />
-              {MATE_BAR_WORDS.otherMates}
-              <span>{others.reduce((sum, group) => sum + group.rows.length, 0)}</span>
-            </Button>
-            <div className="grid min-w-0 gap-5" hidden={!othersOpen} id={othersId}>
-              {others.map(lane)}
-            </div>
-          </section>
+          <Collapsible onOpenChange={setOthersOpen} open={othersOpen}>
+            <section aria-label={MATE_BAR_WORDS.otherMates} className="grid min-w-0 gap-6">
+              <Button
+                aria-controls={othersId}
+                aria-expanded={othersOpen}
+                className="flex h-7 w-full min-w-0 items-center gap-2.5 rounded-control ps-2 pe-1.5 text-start pointer-fine:hover:bg-item-hover"
+                onClick={() => setOthersOpen((was) => !was)}
+                variant="bare"
+              >
+                <span aria-hidden="true" className={GLYPH_COLUMN}>
+                  <ChevronRightIcon
+                    className={cn(
+                      "size-3.5 text-muted-foreground transition-transform",
+                      othersOpen ? "rotate-90" : undefined,
+                    )}
+                  />
+                </span>
+                <Text className="flex min-w-0 flex-1 gap-2" render={<span />} variant="meta">
+                  {MATE_BAR_WORDS.otherMates}
+                  <span>{others.reduce((sum, group) => sum + group.rows.length, 0)}</span>
+                </Text>
+                <span aria-hidden="true" className="flex shrink-0 -space-x-1">
+                  {[
+                    ...new Set(
+                      others.flatMap((group) => group.rows.flatMap((row) => row.mate ?? [])),
+                    ),
+                  ]
+                    .slice(0, 3)
+                    .map((mate) => {
+                      const its = content.mateOf(mate);
+                      return (
+                        <MateFace
+                          key={mate}
+                          shape={its.shape}
+                          size={16}
+                          state="idle"
+                          tint={its.tint}
+                        />
+                      );
+                    })}
+                </span>
+              </Button>
+              <CollapsiblePanel className="grid min-w-0 gap-6" id={othersId}>
+                {others.map(lane)}
+              </CollapsiblePanel>
+            </section>
+          </Collapsible>
         )}
         {landed.map(lane)}
         {groups.length === 0 ? (

@@ -247,13 +247,15 @@ it("AB-WAYLAYOUT: The work's drawing stands main's places a row apart down main'
   expect(branchOnly.rows[0]?.y).toBe(WAY.firstTag);
 });
 
-// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |   const step = room < 380 ? 48 : 60; →   const step = 60;
-it("AB-WAYPLAN: The work's drawing keeps its marks and type at their size at every width: on a phone its steps stand closer together, and the room past them goes to the places' names, between its narrowest and widest plan; breaks: on a phone the places' names are cut to a few letters", () => {
-  const plan = (width: number) => {
-    const { width: room, drafts, merged, words, nameRoom } = wayPlan(width);
+// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |   const step = clamp(36, Math.floor((room - lead - trunkGap - toWords - names - 6) / 3), 96); →   const step = 60;
+it("AB-WAYPLAN: The work's drawing keeps its marks and type at their size at every width: its places' names get the column their longest line needs, and its steps spread over the rest of the room, closer together on a phone, so the drawing fills its card; breaks: the drawing bunches at its start with the card's right half empty, or on a phone the places' names are cut to a few letters", () => {
+  const plan = (width: number, chars: number) => {
+    const { width: room, drafts, merged, words, nameRoom } = wayPlan(width, chars);
     return [room, drafts, merged, words, nameRoom];
   };
-  expect(plan(456)).toEqual([456, 88, 208, 266, 26]);
-  expect(plan(342)).toEqual([342, 76, 172, 230, 14]);
-  expect([wayPlan(1200).width, wayPlan(120).width]).toEqual([WAY.widest, WAY.narrowest]);
+  // "Behind release": the longest line of a Stage behind its branch.
+  expect(plan(456, 14)).toEqual([456, 138, 286, 346, 15]);
+  expect(plan(342, 14)).toEqual([342, 99, 181, 234, 15]);
+  expect(plan(720, 14)).toEqual([720, 182, 374, 440, 40]);
+  expect([wayPlan(1200, 14).width, wayPlan(120, 14).width]).toEqual([WAY.widest, WAY.narrowest]);
 });

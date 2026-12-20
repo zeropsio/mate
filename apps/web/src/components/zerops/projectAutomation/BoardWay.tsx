@@ -4,6 +4,7 @@
  * (`WorkWay`), its counts the lanes' own, main's the release's, then the places main and other
  * branches build. A step opens its lane; a place, its page.
  */
+import { cn } from "~/lib/utils";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { UsersIcon } from "lucide-react";
 
@@ -25,10 +26,15 @@ export interface BoardWayMate {
 }
 
 /** Everyone's work, in a face's room. */
-function EveryoneFace() {
+function EveryoneFace({ size }: { readonly size: 16 | 20 }) {
   return (
-    <span className="grid size-5 place-items-center rounded-full bg-foreground/12 text-foreground">
-      <UsersIcon aria-hidden="true" className="size-3.5" />
+    <span
+      className={cn(
+        "grid place-items-center rounded-full bg-foreground/12 text-foreground",
+        size === 16 ? "size-4" : "size-5",
+      )}
+    >
+      <UsersIcon aria-hidden="true" className={size === 16 ? "size-3" : "size-3.5"} />
     </span>
   );
 }
@@ -57,7 +63,7 @@ export function BoardWay({
   const mate = mates.find((each) => each.projectId === picked);
   const lead: WayLead =
     mate === undefined
-      ? { face: <EveryoneFace />, name: words.everyone, said: words.everyoneWorks }
+      ? { face: <EveryoneFace size={20} />, name: words.everyone, said: words.everyoneWorks }
       : {
           face: <MateFace shape={mate.shape} size={20} state="idle" tint={mate.tint} />,
           name: mate.name,
@@ -78,7 +84,7 @@ export function BoardWay({
             value={[picked ?? EVERYONE]}
           >
             <Toggle value={EVERYONE}>
-              <EveryoneFace />
+              <EveryoneFace size={16} />
               {words.everyone}
             </Toggle>
             {mates.map((each) => (

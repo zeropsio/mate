@@ -1392,10 +1392,6 @@ export function BoardLanes({
       </section>
     );
   };
-  // The Backlog, where the Board has one, stands in a column of its own beside the other lanes
-  // once the Board is wide enough for both; narrower, it leads the one column.
-  const backlog = lanes.filter((lane) => lane.id === "queued");
-  const others = lanes.filter((lane) => lane.id !== "queued");
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
       {head === undefined || !known ? null : head(way)}
@@ -1411,10 +1407,7 @@ export function BoardLanes({
       {hold === undefined || changes === undefined ? null : (
         <BoardHoldPress changes={changes} hold={hold} />
       )}
-      <div className={backlog.length === 0 ? LANE_STACK : LANE_COLUMNS}>
-        {backlog.length === 0 ? null : <div className={LANE_STACK}>{backlog.map(laneSection)}</div>}
-        <div className={LANE_STACK}>{others.map(laneSection)}</div>
-      </div>
+      {lanes.map(laneSection)}
       {!known && changes?.reconnecting === true ? (
         <div className={LINE}>
           <Loading label={BOARD_RECONNECTING_WORDS} shape="words" />
@@ -1489,10 +1482,6 @@ const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-e
  * more than twice as far from the rows above as its rows stand from each other.
  */
 const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12";
-/** Lanes one under another. */
-const LANE_STACK = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12";
-/** The Backlog's column and the other lanes' beside it, on a Board wide enough for both. */
-const LANE_COLUMNS = `${LANE_STACK} @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @5xl:items-start @5xl:gap-x-12`;
 /** A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge. */
 const LANE = "grid min-w-0 gap-0.5";
 /** A lane's head on the page's edge, hugging its first row. */

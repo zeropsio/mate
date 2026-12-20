@@ -13,7 +13,7 @@ export default {
     { id: "O-empty", shows: "read", label: "No open changes" },
     { id: "O-legend", shows: "read", label: "Open changes and a draft in progress" },
     { id: "O-legend-wren", shows: "read", label: "The same Board showing Wren's work alone" },
-    { id: "O-backlog", shows: "read", label: "Open changes beside a Backlog of five issues" },
+    { id: "O-backlog", shows: "read", label: "Open changes and a Backlog of five issues" },
     { id: "O-stage", shows: "read", label: "Merged changes going on Stage, on Stage and failed" },
     { id: "O-preview-builds", shows: "read", label: "Accept and rebuild on the Preview" },
     { id: "tea-asked", shows: "read", label: "Asked to merge" },
