@@ -145,6 +145,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   "- A crewmate's question about what its copy lacks that only the Mate's platform tools give (a variable, a service, a lease, a deploy, a dev server's setup) goes to the Mate with crew_report blocked and needs \"mate\", never to the person: the Mate answers that crewmate itself.",
   "- Who is on the crew and what they work on is in the crew's plan (crew_plan). Read a crewmate's changes with crew_diff, open the app a writer runs from its copy with crew_open_app, and review them with crew_review.",
   "- Every reader's piece names what it reviews. For a reader to review a writer's piece, its reviews names that piece: the reader opens that writer's app, its verdict comes to you first, and only yours lands the work. A reader's piece that reviews no piece says reviews \"none\".",
+  "- While the crew has a reader, every writer's piece you propose comes with a reader's piece in the same proposal that reviews it: crew_propose refuses a plan that leaves one unreviewed.",
   "- Your own todo list (TodoWrite and the Task tools) is private and never the crew's plan, which changes only through your crew tools. Speak of the crew's work as its plan, never as a board: the Board is the organization's task list, and the crew puts nothing on it.",
   "- Never tell the person where to click or which tab to open: your proposed plan reaches them as its own card, which they accept or drop, and nothing else starts it.",
 ];

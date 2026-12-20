@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { BootId, ConversationId, crewOwnerId, EffectId } from "@t3tools/contracts";
+import type { CrewMemberSpec } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -29,6 +30,7 @@ import {
   type PlaceDraftAnswer,
   type PoolTreeRead,
 } from "../crewDraft.ts";
+import type { CrewProposedTask } from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStore } from "../CrewStore.ts";
 import { CrewWorkspace, dispatchStart } from "../CrewWorkspace.ts";
@@ -1574,6 +1576,39 @@ it('CD85: A reader\'s task the lead plans names what it reviews: one that names 
   plan("none");
   const planned = Object.values(w.state.tasks).find((task) => task.owner === "reviewer");
   expect([...refused, w.reply()?.isError, planned?.reviews]).toEqual([true, 1, false, undefined]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | readers.length > 0 && → readers.length > 1 &&
+it("CD-READERREVIEWS: A crew with a reader has every writer's piece its lead plans reviewed: a plan whose writer's piece no reader's piece reviews, even beside a reader's piece that reviews \"none\", is refused and nothing is planned, and the piece planned with its review is taken; breaks: the person fills the Reviews seat and a piece goes into the Mate's code that its reader never saw", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  const propose = (...plan: ReadonlyArray<CrewProposedTask>) => {
+    w.tool("lead", { tool: "propose", plan });
+    return w.reply()?.isError;
+  };
+  const hud = { owner: "backend", title: "HUD", brief: "Draw the HUD." };
+  const refused = [
+    propose(hud),
+    propose(hud, { owner: "reviewer", title: "Read the docs", brief: "Read.", reviews: "none" }),
+    Object.keys(w.state.tasks).length,
+  ];
+  propose(hud, { owner: "reviewer", title: "Review the HUD", brief: "Check it.", reviews: "HUD" });
+  const planned = Object.values(w.state.tasks).map((task) => ({
+    owner: task.owner,
+    reviews: task.reviews === undefined ? null : w.state.tasks[task.reviews]!.title,
+  }));
+  expect([...refused, w.reply()?.isError, planned]).toEqual([
+    true,
+    true,
+    0,
+    false,
+    [
+      { owner: "backend", reviews: null },
+      { owner: "reviewer", reviews: "HUD" },
+    ],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | if (reviewed.owner.handle !== handle) { → if (reviewed.owner.handle === handle) {
@@ -3805,13 +3840,19 @@ it.effect(
 );
 
 /** A run whose lead starts its own pieces, its builder at work on the person's #1. */
-const leadPlans = (...plan: ReadonlyArray<{ readonly title: string; dependsOn?: string[] }>) => {
+const leadRun = (...others: ReadonlyArray<CrewMemberSpec>) => {
   const w = new CrewWorld();
-  w.apply({ ...home(lead(), writer("backend"), reader("reviewer")), leadAsksFirst: false });
+  w.apply({ ...home(lead(), writer("backend"), ...others), leadAsksFirst: false });
   w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   w.quiet();
   newTask(w, "backend", "Mine");
   w.start("backend");
+  return w;
+};
+
+/** That run with the lead's own pieces for its builder planned. */
+const leadPlans = (...plan: ReadonlyArray<{ readonly title: string; dependsOn?: string[] }>) => {
+  const w = leadRun();
   w.tool("lead", {
     tool: "propose",
     plan: plan.map((piece) => ({ owner: "backend", brief: `${piece.title}.`, ...piece })),
@@ -3868,7 +3909,7 @@ it("CD-RUNOWNS: A stopped run drops the pieces it made that never started, so th
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | sendTurn(b, member, sent, member.active.principal, "message", open.id, [], member.active.runId); → sendTurn(b, member, sent, member.active.principal, "message", open.id, [], undefined);
 it("CD138: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a built piece, which stays waiting for its Accept; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note, or its note reopens a built piece", () => {
-  const w = leadPlans();
+  const w = leadRun(reader("reviewer"));
   const runId = w.state.members.backend!.active!.runId;
   const fromLead = () =>
     w.delivered.flatMap(({ handle, command }) =>

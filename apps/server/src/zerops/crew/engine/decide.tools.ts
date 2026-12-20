@@ -21,6 +21,7 @@ import {
   earlierRunsOpenPiece,
   leadAnswered,
   leadReviews,
+  membersInOrder,
   openTaskOf,
   questionKey,
   runningRun,
@@ -363,6 +364,13 @@ const earlierRunWords = (number: number): string =>
 const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   const board = tasksInOrder(b.state);
   const titles = plan.map((task) => task.title);
+  const kindOf = (task: CrewProposedTask) => b.state.members[task.owner.replace(/^@/u, "")]?.kind;
+  // A crew with a reader in its Reviews seat has every writer's piece reviewed: the seat the person
+  // filled is a promise the plan keeps, never the lead's choice. New pieces only exist here, so
+  // their review is planned with them.
+  const readers = membersInOrder(b.state)
+    .filter((member) => member.kind === "reader")
+    .map((member) => `@${member.handle}`);
   const problems = plan.flatMap((task, index) => {
     const owner = b.state.members[task.owner.replace(/^@/u, "")];
     const known = (ref: string) =>
@@ -400,6 +408,13 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
         : []),
       ...(reviewed !== undefined && b.state.members[reviewed.replace(/^@/u, "")]?.kind !== "writer"
         ? [`${task.title}: "${reviews}" is not a writer's piece`]
+        : []),
+      ...(owner?.kind === "writer" &&
+      readers.length > 0 &&
+      !plan.some((other) => kindOf(other) === "reader" && reviewsOf(other) === task.title)
+        ? [
+            `${task.title}: the crew has a reader, so every writer's piece is reviewed: add a piece for ${readers.join(" or ")} whose reviews names "${task.title}"`,
+          ]
         : []),
       ...(titles.indexOf(task.title) === index
         ? []
