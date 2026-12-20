@@ -221,7 +221,16 @@ export interface BoardTaskRef {
 
 /** One moment of a task, as its history says it: what happened, and how long ago. */
 interface BoardEvent {
-  readonly kind: "put" | "taken" | "handed" | "asked" | "answered" | "ready" | "edited" | "ended";
+  readonly kind:
+    | "put"
+    | "taken"
+    | "released"
+    | "handed"
+    | "asked"
+    | "answered"
+    | "ready"
+    | "edited"
+    | "ended";
   readonly words: string;
   /** "4m ago", "2d ago". */
   readonly at: string;
@@ -1731,9 +1740,9 @@ function waitersOf(
 
 /**
  * What happened to a task so far, from what the Board's read carries, oldest first: where it came
- * from, its needs met, a person taking it or HQ handing it to a pool Mate, each question its Mate
- * asked and each answer its putter gave (who, never what), each edit of its words (who), and how it
- * ended.
+ * from, its needs met, each person's take (who, into which Mate) and put back (who), HQ handing it
+ * to a pool Mate, each question its Mate asked and each answer its putter gave (who, never what),
+ * each edit of its words (who), and how it ended.
  */
 function historyOf(
   task: HqAppTask,
@@ -1757,13 +1766,7 @@ function historyOf(
       : `Came from ${task.label}`,
     task.createdAt,
   );
-  if (holder?.kind === "person")
-    add(
-      "taken",
-      `Taken by ${holder.name}${holder.mate === null ? "" : ` into ${holder.mate}`}`,
-      task.takenAt,
-    );
-  else if (task.startedAt !== null)
+  if (holder?.kind !== "person" && task.startedAt !== null)
     add("handed", `Handed to ${holderName ?? "a Mate"}`, task.startedAt);
   const putter =
     source?.kind === "conversation" || source?.kind === "board"
@@ -1777,6 +1780,12 @@ function historyOf(
       add("answered", `${putter.charAt(0).toUpperCase()}${putter.slice(1)} answered`, event.at);
     else if (event.kind === "edited")
       add("edited", `Edited by ${personWords(event.by, context)}`, event.at);
+    else if (event.kind === "taken") {
+      const mate = (context.mateName ?? nobody)(event.mateProjectId);
+      const into = mate === undefined ? "" : ` into ${mate}`;
+      add("taken", `Taken by ${personWords(event.by, context)}${into}`, event.at);
+    } else if (event.kind === "released")
+      add("released", `Put back by ${personWords(event.by, context)}`, event.at);
     else add("ready", "Its needs were met", event.at);
   }
   add("ended", taskStatusWords(status === "review" ? "done" : status), task.endedAt);

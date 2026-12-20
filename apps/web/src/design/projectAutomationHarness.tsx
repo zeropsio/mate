@@ -604,6 +604,12 @@ const REPOT = task({
   ...putFrom(RHEA, "p-moss", "Add a repotting guide to every plant page"),
   taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
   takenAt: ago(2 * HOUR),
+  // Rhea took it into her Mate first and put it back; Mara took it into Lark.
+  history: [
+    { kind: "taken", at: ago(DAY), by: RHEA, mateProjectId: "p-moss" },
+    { kind: "released", at: ago(5 * HOUR), by: RHEA },
+    { kind: "taken", at: ago(2 * HOUR), by: ME, mateProjectId: "p-lark" },
+  ],
   startedAt: ago(2 * HOUR),
 });
 const STALE = task({
@@ -615,6 +621,7 @@ const STALE = task({
   ...putFrom(ME, "p-quill", "Move the newsletter sign-up to the footer"),
   taker: { kind: "person", userId: RHEA, mateProjectId: "p-moss" },
   takenAt: ago(6 * DAY),
+  history: [{ kind: "taken", at: ago(6 * DAY), by: RHEA, mateProjectId: "p-moss" }],
   startedAt: ago(6 * DAY),
 });
 const FERTILISER = task({
@@ -640,6 +647,7 @@ const WISHLIST = task({
   ...putFrom(ME, "p-quill", "Let people keep a wishlist"),
   taker: { kind: "person", userId: ME, mateProjectId: "p-quill" },
   takenAt: ago(DAY),
+  history: [{ kind: "taken", at: ago(DAY), by: ME, mateProjectId: "p-quill" }],
   startedAt: ago(DAY),
   changes: [47],
 });
@@ -697,6 +705,7 @@ const RETURNS = task({
   ...putOnBoard(ME, "Explain the returns policy on the checkout page"),
   taker: { kind: "person", userId: RHEA, mateProjectId: "p-moss" },
   takenAt: ago(5 * HOUR),
+  history: [{ kind: "taken", at: ago(5 * HOUR), by: RHEA, mateProjectId: "p-moss" }],
   startedAt: ago(5 * HOUR),
 });
 /** Care labels with the brief Rhea wrote. */
@@ -936,6 +945,7 @@ const releaseBoardTasks = (released: boolean): ReadonlyArray<HqAppTask> => [
     ...putFrom(ME, "p-lark", "Remember the last address at checkout"),
     taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
     takenAt: ago(20),
+    history: [{ kind: "taken", at: ago(20), by: ME, mateProjectId: "p-lark" }],
     // Taken into Lark, next after its gift notes: HQ's Work has it not started.
     work: { key: "t:73", title: "Work title", state: "notStarted", stands: null },
   }),
@@ -947,6 +957,7 @@ const releaseBoardTasks = (released: boolean): ReadonlyArray<HqAppTask> => [
     ...putFrom(ME, "p-lark", "Add gift notes at checkout"),
     taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
     takenAt: ago(16),
+    history: [{ kind: "taken", at: ago(16), by: ME, mateProjectId: "p-lark" }],
     startedAt: ago(16),
   }),
   ended(

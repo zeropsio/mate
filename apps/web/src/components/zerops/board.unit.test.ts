@@ -388,6 +388,14 @@ it("MN150: A task's history says where it came from, who took it or which Mate i
         createdAt: "2026-11-27T11:00:00Z",
         taker: ivo,
         takenAt: "2026-11-26T12:00:00Z",
+        history: [
+          {
+            kind: "taken",
+            at: "2026-11-26T12:00:00.000Z",
+            by: ivo.userId,
+            mateProjectId: ivo.mateProjectId,
+          },
+        ],
       }),
     ],
     NOW,
@@ -451,6 +459,40 @@ it("MN154: A task's history also says when its needs were met, each question its
     "Handed to Sol",
     "Sol asked: Weekly or all-time?",
     "You answered",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     } else if (event.kind === "released") →     } else if (event.kind === "ready")
+it("MN-RETAKEN: A task's history says every take, by who into which Mate, and every put back on the Board, by who, in order; breaks: a task taken into one Mate, put back and taken into another reads as if only its last taker ever had it", () => {
+  const { lanes } = boardOf(
+    [
+      task({
+        id: "1",
+        state: "taken",
+        source: put,
+        createdAt: "2026-11-27T09:00:00Z",
+        taker: { kind: "person", userId: "u-rhea", mateProjectId: "p-wren" },
+        takenAt: "2026-11-27T11:00:00Z",
+        history: [
+          { kind: "taken", at: "2026-11-27T09:10:00.000Z", by: "u-ivo", mateProjectId: "p-fern" },
+          { kind: "released", at: "2026-11-27T10:00:00.000Z", by: "u-ivo" },
+          { kind: "taken", at: "2026-11-27T11:00:00.000Z", by: "u-rhea", mateProjectId: "p-wren" },
+        ],
+      }),
+    ],
+    NOW,
+    {
+      appId: "shop",
+      viewerId: "u-rhea",
+      personName: (userId) => (userId === "u-ivo" ? "Ivo" : undefined),
+      mateName: (projectId) => ({ "p-fern": "Fern", "p-wren": "Wren" })[projectId],
+    },
+  );
+  expect(lanes.progress[0]?.history.map((event) => event.words)).toEqual([
+    "Put on board by you",
+    "Taken by Ivo into Fern",
+    "Put back by Ivo",
+    "Taken by you into Wren",
   ]);
 });
 

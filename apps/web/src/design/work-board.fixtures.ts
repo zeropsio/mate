@@ -110,6 +110,7 @@ export const REPLIED_TASK = sheetTask({
   ...LARK,
   startedAt: minutesAgo(40),
   takenAt: minutesAgo(41),
+  history: [{ kind: "taken", at: minutesAgo(41), by: DANA, mateProjectId: "p-lark" }],
   source: { kind: "board", putBy: DANA, title: "Which plants are safe for cats?" },
 });
 
@@ -122,6 +123,7 @@ export const READY_TASK = sheetTask({
   ...LARK,
   startedAt: minutesAgo(26),
   takenAt: minutesAgo(26),
+  history: [{ kind: "taken", at: minutesAgo(26), by: DANA, mateProjectId: "p-lark" }],
   workedMs: 14 * 60_000,
   change: { repo: "shop", number: FOOTER_WORK.number },
 });
@@ -187,6 +189,7 @@ export const MERGED_BY_LARK = sheetTask({
   ...LARK,
   mate: null,
   takenAt: SHEET_MERGED.startedAt,
+  history: [{ kind: "taken", at: SHEET_MERGED.startedAt, by: DANA, mateProjectId: "p-lark" }],
   source: { kind: "board", putBy: DANA, title: SHEET_MERGED.title },
 });
 
