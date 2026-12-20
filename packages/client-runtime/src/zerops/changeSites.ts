@@ -439,40 +439,38 @@ export interface PartOrder {
 
 /**
  * A tile of a change's row with the part it is of (`HqRun.part`, the hostname of the part's
- * main's preview) and whether it is an item of the revision's Try, which leads the row.
+ * main's preview).
  */
 interface Seat {
   readonly tile: CardPart;
   readonly part: string;
-  readonly tried: boolean;
 }
 
 /**
  * A change's tiles in their one order, whatever its state: its copy's runs, its check's steps
  * and results, and its Preview's runs each come in their own order (HQ's report's, the order the
- * Mate built them in), so a row drawn in theirs reorders as its change moves. The revision's Try
- * leads in its own order; then the application's front door, the parts the change changed, those
- * it brings along unchanged, each a part before the parts it calls, then by name.
+ * Mate built them in), so a row drawn in theirs reorders as its change moves. The order rests only
+ * on what no state changes: the application's front door, then each part before the parts it
+ * calls, then by name. Whether the change changed a part is no part of it: a Draft's copy says so
+ * of its own runs (a part of the same repository it runs as on main reads unchanged), its check of
+ * every part of each repository it covers. Nor is the revision's Try, which its copy offers and its
+ * check does not: a Try item stands at its part's place, before that part's own page.
  */
 function inPartOrder(seats: ReadonlyArray<Seat>, order: PartOrder): ReadonlyArray<CardPart> {
-  const rank = ({ tile, part }: Seat) => {
-    const name = partName(part);
+  const rank = (seat: Seat) => {
+    const name = partName(seat.part);
     return [
       order.frontDoor !== undefined && name === partName(order.frontDoor) ? 0 : 1,
-      tile.changed ? 0 : 1,
       order.called.has(name) ? 1 : 0,
     ] as const;
   };
   const byPart = (left: Seat, right: Seat): number => {
     const [a, b] = [rank(left), rank(right)];
-    for (const at of [0, 1, 2] as const) if (a[at] !== b[at]) return a[at] - b[at];
+    for (const at of [0, 1] as const) if (a[at] !== b[at]) return a[at] - b[at];
     const [l, r] = [partName(left.part), partName(right.part)];
     return l < r ? -1 : l > r ? 1 : 0;
   };
-  return [
-    ...seats.filter(({ tried }) => tried),
-    ...seats.filter(({ tried }) => !tried).sort(byPart),
-  ].map(({ tile }) => tile);
+  return [...seats].sort(byPart).map(({ tile }) => tile);
 }
 
 /**
@@ -512,14 +510,14 @@ function buildTiles(
   order: PartOrder,
 ): ReadonlyArray<CardPart> {
   const placed = new Map<string, Seat>();
-  const place = (name: string, part: string, changed: boolean, tried: boolean) => {
+  const place = (name: string, part: string, changed: boolean) => {
     if (!placed.has(name))
-      placed.set(name, { tile: { key: name, name, changed, mark: "busy" }, part, tried });
+      placed.set(name, { tile: { key: name, name, changed, mark: "busy" }, part });
   };
-  for (const seat of seats) place(seat.tile.name, seat.part, seat.tile.changed, seat.tried);
+  for (const seat of seats) place(seat.tile.name, seat.part, seat.tile.changed);
   const seated = new Set(seats.map(({ part }) => partName(part)));
   for (const { part, changed } of buildParts(build, runs))
-    if (!seated.has(partName(part))) place(partName(part), part, changed, false);
+    if (!seated.has(partName(part))) place(partName(part), part, changed);
   // Nothing names a part yet: the build stands as its preview.
   if (placed.size === 0)
     return [
@@ -638,7 +636,6 @@ export function changeCardLinks(
             {
               tile: tile(service.run, service.changed, offer),
               part: service.run.part,
-              tried: offer.kind === "try",
             },
           ];
     });
@@ -654,7 +651,6 @@ export function changeCardLinks(
                   {
                     tile: { key: part, name: partName(part), changed, ...OFF },
                     part,
-                    tried: false,
                   },
                 ],
           )
