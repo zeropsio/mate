@@ -19,9 +19,11 @@ import {
   changePressOutcomeStands,
   changePressState,
   changePressUnderWay,
+  mergeAttemptOutcome,
   type ChangePressesSent,
   type ChangePressOutcome,
 } from "@t3tools/client-runtime/zerops/work/changePress";
+import { changeEnding } from "@t3tools/client-runtime/zerops/work/workStep";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -156,28 +158,35 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
       return;
     sending.current = false;
     setLast({
-      outcome: answer === "moved" ? { kind: "moved" } : { kind: answer, reason: answerReason },
+      outcome:
+        answer === "moved" || answer === "not-sent"
+          ? { kind: answer }
+          : { kind: answer, reason: answerReason },
       press: pressed,
     });
     setRequest(null);
   }, [answer, answerReason, pressed]);
 
-  // A Merge's own attempt ended: merged, the change's record says so; otherwise what it came to.
+  // A Merge's own attempt ended: merged, Merge runs in place until the change's record, read
+  // again, holds it (the sheet draws that record, which lags HQ's merge by a read); otherwise what
+  // it came to (`mergeAttemptOutcome`).
   const mergeStage = merging ? merge.stage : undefined;
-  const mergeSaid =
-    merging && merge.stage === "failed"
-      ? merge.code === "revision_moved"
-        ? ({ kind: "moved" } as const)
-        : ({ kind: "refused", reason: merge.reason ?? undefined } as const)
-      : merging && merge.stage === "unconfirmed"
-        ? ({ kind: "unanswered", reason: merge.next ?? undefined } as const)
-        : undefined;
+  const mergeSaid = merging ? mergeAttemptOutcome(merge) : undefined;
   useEffect(() => {
     if (!merging || mergeStage === undefined || mergeStage === "working") return;
+    if (
+      mergeStage === "done" &&
+      read.kind === "read" &&
+      changeEnding(read.detail.change) === undefined
+    ) {
+      setReadingFrom(read.generation);
+      return;
+    }
     sending.current = false;
     if (mergeSaid !== undefined) setLast({ outcome: mergeSaid, press: "merge" });
     setRequest(null);
-    // mergeSaid is derived from mergeStage and its words, read with it.
+    // mergeSaid is derived from mergeStage and its words, read with it; the record is read once,
+    // as the attempt ends.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [merging, mergeStage]);
 
@@ -202,7 +211,7 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
       (read.kind === "read" &&
         !read.refreshing &&
         !read.unavailable &&
-        read.generation > readingFrom);
+        (read.generation > readingFrom || changeEnding(read.detail.change) !== undefined));
     if (!refreshed) return;
     sending.current = false;
     setReadingFrom(undefined);

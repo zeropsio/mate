@@ -48,6 +48,8 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Stops } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import {
+  CHANGE_PRESS_WORDS,
+  changePressFailure,
   changePressSaid,
   type ChangePressOutcome,
   type ChangePressState,
@@ -688,17 +690,10 @@ export function ChangeReviewView({
     outcome === undefined || outcome.kind === "moved" ? undefined : changePressSaid(outcome);
   const failure =
     baseRefusal !== undefined
-      ? { what: "HQ could not complete the request.", reason: baseRefusal }
-      : outcome?.kind === "refused"
-        ? { what: "HQ refused the request.", reason: outcome.reason ?? "It gave no reason." }
-        : outcome?.kind === "not-sent"
-          ? { what: "Not sent.", reason: outcome.reason ?? "HQ was out of reach." }
-          : outcome?.kind === "unanswered"
-            ? {
-                what: "HQ did not confirm the request.",
-                reason: outcome.reason ?? "It may or may not have arrived.",
-              }
-            : undefined;
+      ? { what: CHANGE_PRESS_WORDS.refused, reason: baseRefusal }
+      : outcome === undefined
+        ? undefined
+        : changePressFailure(outcome);
   const refused = failure?.reason;
   const pressWrite = (action: WriteAction) => {
     setBaseRefusal(undefined);

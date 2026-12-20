@@ -27,12 +27,16 @@ export type ActState =
   | { readonly stage: "working"; readonly sinceMs: number | null }
   /** Its answer lost, or out of sight: what the owner says to do next, if anything. */
   | { readonly stage: "unconfirmed"; readonly taken: boolean; readonly next: string | null }
-  /** Refused, or taken and failed: the owner's code and words. */
+  /**
+   * Refused, or taken and failed: the owner's code and words. `unsent`: it never reached its owner
+   * (no answer came), so nothing was refused and it may be pressed again.
+   */
   | {
       readonly stage: "failed";
       readonly code: string | null;
       readonly reason: string | null;
       readonly taken: boolean;
+      readonly unsent?: true;
     }
   /** Ended as it should: the owner's typed answer, where it gave one. */
   | { readonly stage: "done"; readonly result: unknown };
@@ -90,7 +94,13 @@ function settledAct(
     case "reflected":
       return { stage: "working", sinceMs };
     case "unsent":
-      return { stage: "failed", code: null, reason: progress.reason ?? null, taken: false };
+      return {
+        stage: "failed",
+        code: null,
+        reason: progress.reason ?? null,
+        taken: false,
+        unsent: true,
+      };
     case "refused":
       return {
         stage: "failed",

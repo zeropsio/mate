@@ -8,6 +8,7 @@ import {
   changePressUnderWay,
   type ChangePressesSent,
   type ChangePressRead,
+  mergeAttemptOutcome,
 } from "./changePress.ts";
 
 const settled: ChangePressRead = { kind: "read", refreshing: false, unavailable: false };
@@ -130,14 +131,27 @@ it("WSA-PRESSSETTLING: While a press is asked again, or the change's record is r
   ]).toEqual([true, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { line: CHANGE_PRESS_WORDS.notSent(outcome.reason), failed: true }; →       return { line: CHANGE_PRESS_WORDS.refused(outcome.reason), failed: true };
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { what: CHANGE_PRESS_WORDS.notSent, reason: CHANGE_PRESS_WORDS.pressAgain }; →       return { what: CHANGE_PRESS_WORDS.refused, reason: CHANGE_PRESS_WORDS.pressAgain };
 it("WSA-PRESSNOTSENT: A press answered in the tab because HQ was out of reach is said as not sent, never as HQ's refusal; breaks: the card says HQ refused a request HQ never received", () => {
-  expect(
-    changePressSaid({ kind: "not-sent", reason: "HQ is not reachable. Try again shortly." }),
-  ).toEqual({
-    line: "Not sent: HQ is not reachable. Try again shortly.",
+  expect(changePressSaid({ kind: "not-sent" })).toEqual({
+    line: "It didn't go through. Nothing changed. Press it again.",
     failed: true,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts |       if (act.unsent === true) return { kind: "not-sent" }; →       if (act.unsent === true) return { kind: "refused", reason: act.reason ?? undefined };
+it("WSA-MERGEUNSENT: A Merge whose attempt never reached HQ is not sent and may be pressed again, and one HQ refused is refused; breaks: a Merge HQ was not answering said as HQ refusing it", () => {
+  const notAnswering = "HQ is not answering right now.";
+  expect([
+    mergeAttemptOutcome({
+      stage: "failed",
+      code: null,
+      reason: notAnswering,
+      unsent: true,
+    }),
+    mergeAttemptOutcome({ stage: "failed", code: "conflict", reason: "Main moved." }),
+    mergeAttemptOutcome({ stage: "working" }),
+  ]).toEqual([{ kind: "not-sent" }, { kind: "refused", reason: "Main moved." }, undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { line: CHANGE_PRESS_WORDS.moved, failed: false }; →       return { line: CHANGE_PRESS_WORDS.moved, failed: true };

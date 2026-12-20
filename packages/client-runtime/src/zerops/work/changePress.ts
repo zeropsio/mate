@@ -61,8 +61,8 @@ export type ChangePressOutcome =
   | { readonly kind: "refused"; readonly reason: string | undefined }
   /** The change moved under the press: nothing was done. */
   | { readonly kind: "moved" }
-  /** It never left this tab: HQ was out of reach, so nothing was sent. */
-  | { readonly kind: "not-sent"; readonly reason: string | undefined }
+  /** It never reached HQ (out of reach, or not answering): nothing was done, and it may be pressed again. */
+  | { readonly kind: "not-sent" }
   /** HQ did not confirm it: it may or may not have arrived. */
   | { readonly kind: "unanswered"; readonly reason: string | undefined }
   /** It could not be sent: why its press stands held (`ChangePressState`). */
@@ -83,21 +83,19 @@ export function changePressOutcomeStands(
 
 export const CHANGE_PRESS_WORDS = {
   connecting: "Connecting to your account…",
-  reading: "Reading it from HQ…",
-  reconnecting: "Reconnecting to HQ…",
-  notAnswering: "HQ is not answering right now. The press comes back when it does.",
-  gone: "HQ no longer has this change.",
-  unreadable: (reason: string) => `HQ could not read it: ${reason}`,
+  reading: "Reading it…",
+  reconnecting: "Reconnecting…",
+  notAnswering: "It can't be sent right now. The press comes back on its own.",
+  gone: "This change is gone.",
+  unreadable: (reason: string) => `Couldn't read it: ${reason}`,
   notOffered: "This is no longer offered: it changed since. Its new state is on its way.",
-  refused: (reason: string | undefined) =>
-    reason === undefined ? "HQ refused the request." : `HQ refused the request: ${reason}`,
-  notSent: (reason: string | undefined) =>
-    reason === undefined ? "Not sent: HQ is out of reach." : `Not sent: ${reason}`,
+  refused: "It wasn't done.",
+  noReason: "No reason was given.",
+  notSent: "It didn't go through.",
+  pressAgain: "Nothing changed. Press it again.",
   moved: "It changed since you saw it, so nothing was done.",
-  unanswered: (reason: string | undefined) =>
-    reason === undefined
-      ? "HQ did not confirm the request."
-      : `HQ did not confirm the request: ${reason}`,
+  unanswered: "It may not have gone through.",
+  readAgain: "Read it again to see where it stands.",
 } as const;
 
 const READY: ChangePressState = { kind: "ready" };
@@ -222,21 +220,72 @@ const heldAwaited = (cause: ChangePressHeld, why: string): ChangePressAwaited =>
   why,
 });
 
+/**
+ * A press that came to nothing, as every surface says it: what happened, then why or what to do.
+ * None for an outcome that is no failure (moved under it, or held).
+ */
+export function changePressFailure(
+  outcome: ChangePressOutcome,
+): { readonly what: string; readonly reason: string } | undefined {
+  switch (outcome.kind) {
+    case "refused":
+      return {
+        what: CHANGE_PRESS_WORDS.refused,
+        reason: outcome.reason ?? CHANGE_PRESS_WORDS.noReason,
+      };
+    case "not-sent":
+      return { what: CHANGE_PRESS_WORDS.notSent, reason: CHANGE_PRESS_WORDS.pressAgain };
+    case "unanswered":
+      return {
+        what: CHANGE_PRESS_WORDS.unanswered,
+        reason: outcome.reason ?? CHANGE_PRESS_WORDS.readAgain,
+      };
+    case "moved":
+    case "held":
+      return undefined;
+  }
+}
+
 /** What a surface says of a press's outcome: its line, and whether it says something failed. */
 export function changePressSaid(outcome: ChangePressOutcome): {
   readonly line: string;
   readonly failed: boolean;
 } {
   switch (outcome.kind) {
-    case "refused":
-      return { line: CHANGE_PRESS_WORDS.refused(outcome.reason), failed: true };
-    case "not-sent":
-      return { line: CHANGE_PRESS_WORDS.notSent(outcome.reason), failed: true };
-    case "unanswered":
-      return { line: CHANGE_PRESS_WORDS.unanswered(outcome.reason), failed: true };
     case "moved":
       return { line: CHANGE_PRESS_WORDS.moved, failed: false };
     case "held":
       return { line: outcome.why, failed: false };
+  }
+  const failure = changePressFailure(outcome);
+  return { line: `${failure?.what ?? ""} ${failure?.reason ?? ""}`.trim(), failed: true };
+}
+
+/**
+ * What a Merge's own attempt came to where it ended short of merged (`actState`): moved under it,
+ * never received (HQ out of reach or not answering, so the press is offered again), refused in
+ * HQ's words, or unconfirmed; none while it works or once it merged.
+ */
+export function mergeAttemptOutcome(
+  act:
+    | { readonly stage: "working" | "done" }
+    | {
+        readonly stage: "failed";
+        readonly code: string | null;
+        readonly reason: string | null;
+        readonly unsent?: true;
+      }
+    | { readonly stage: "unconfirmed"; readonly next: string | null },
+): ChangePressOutcome | undefined {
+  switch (act.stage) {
+    case "failed":
+      if (act.code === "revision_moved") return { kind: "moved" };
+      if (act.unsent === true) return { kind: "not-sent" };
+      return { kind: "refused", reason: act.reason ?? undefined };
+    case "unconfirmed":
+      return { kind: "unanswered", reason: act.next ?? undefined };
+    case "working":
+    case "done":
+      return undefined;
   }
 }
