@@ -875,7 +875,7 @@ const STATES: Readonly<Record<string, CrewState>> = {
     }),
     attention: [
       need("stalled", SERVER.handle, CLOCK, {
-        text: "when it neared 80 % of your Claude plan's limit",
+        text: "when it neared 80% of your Claude plan's limit",
         at: minutesAgo(8),
       }),
       need("sent-back", SYSTEMS.handle, WEATHER, { text: "rain falls upward on slopes" }),

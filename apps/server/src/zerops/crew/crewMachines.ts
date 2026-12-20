@@ -249,7 +249,7 @@ export const NO_REPORT = {
 
 /**
  * Why a task stopped mid-way when the crew stopped working on its own, as its
- * row says it: "Stopped mid-way when it neared 80 % of your Claude plan's
+ * row says it: "Stopped mid-way when it neared 80% of your Claude plan's
  * limit." — a clause opening with *when*, in the person's words and with the
  * stop's own figure. No engine noun: the person never meets a *run*.
  */
@@ -265,7 +265,7 @@ const runStopWords = (reason: CrewRunReason, stopAtUsagePercent: number | null):
     case "usage":
       return stopAtUsagePercent === null
         ? "when it neared your Claude plan's limit"
-        : `when it neared ${stopAtUsagePercent} % of your Claude plan's limit`;
+        : `when it neared ${stopAtUsagePercent}% of your Claude plan's limit`;
     case "refused":
       return "when its next turn was refused";
   }

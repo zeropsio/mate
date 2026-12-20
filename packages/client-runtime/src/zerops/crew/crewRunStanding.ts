@@ -257,7 +257,7 @@ export function crewPieceStory(
   };
 }
 
-/** Where a run the person starts stops: at 80 % of a plan where a plan limits the crew. */
+/** Where a run the person starts stops: at 80% of a plan where a plan limits the crew. */
 export const crewUsageStop = (meter: CrewMeter): number | null =>
   crewShowsPlan(meter) ? 80 : null;
 
@@ -1185,7 +1185,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       ? [
           {
             kind: "plan" as const,
-            words: `${options.stopAtUsagePercent} % of ${crewPlanLabel(plan)}`,
+            words: `${options.stopAtUsagePercent}% of ${crewPlanLabel(plan)}`,
           },
         ]
       : [];

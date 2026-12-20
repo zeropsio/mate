@@ -349,7 +349,7 @@ const amount = (value: number): string =>
 /** Why a paused run cannot go on under this usage stop, in the section's words. */
 const resumeRefusal = (state: CrewState, run: RunRecord): string | undefined =>
   reachedUsageStop(state, run)
-    ? `The usage window is at ${amount(usagePercentOf(state) ?? 0)} % — raise the stop or turn it off to resume`
+    ? `The usage window is at ${amount(usagePercentOf(state) ?? 0)}% — raise the stop or turn it off to resume`
     : undefined;
 
 /** Stops every running crew turn. */

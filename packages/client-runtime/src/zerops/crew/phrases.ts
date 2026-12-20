@@ -128,13 +128,13 @@ export const crewOnItsOwnWord = (at: "working" | "waiting-on-you" | "between"): 
 /** The plan's usage a run stands against, as its words and how far along it is. */
 export interface CrewRunLimitPart {
   readonly kind: "plan";
-  /** "35 % of your Claude plan". */
+  /** "35% of your Claude plan". */
   readonly words: string;
   /** What it is of, beside its figure: "Claude plan". */
   readonly label: string;
-  /** Its figure after that label: "35 %". */
+  /** Its figure after that label: "35%". */
   readonly figure: string;
-  /** Where a plan's use stops, said after its figure: "stops at 80 %"; `null` for none. */
+  /** Where a plan's use stops, said after its figure: "stops at 80%"; `null` for none. */
   readonly stops: string | null;
   /** How far it is, 0 to 1. */
   readonly used: number;
@@ -155,9 +155,9 @@ export const crewPlanLabel = (plan: string = NEUTRAL_PLAN): string => {
 
 /**
  * The limit a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of where
- * its use stops) and not yet reached it: its stop, "Claude plan is nearly at its stop: 66 %, stops
- * at 80 %"; with its stop off (Keep going past it), the plan's own end, "Claude plan nearly used
- * up: 85 %". `null` while it is far, or reached (the run's pause says that).
+ * its use stops) and not yet reached it: its stop, "Claude plan is nearly at its stop: 66%, stops
+ * at 80%"; with its stop off (Keep going past it), the plan's own end, "Claude plan nearly used
+ * up: 85%". `null` while it is far, or reached (the run's pause says that).
  */
 export function crewLimitNearWords(parts: ReadonlyArray<CrewRunLimitPart>): string | null {
   const near = parts.find(
@@ -186,10 +186,10 @@ export function crewRunLimitParts(
   return [
     {
       kind: "plan",
-      words: `${Math.round(run.usagePercent)} % of ${plan}`,
+      words: `${Math.round(run.usagePercent)}% of ${plan}`,
       label: crewPlanLabel(plan),
-      figure: `${Math.round(run.usagePercent)} %`,
-      stops: stopAtUsagePercent === null ? null : `stops at ${stopAtUsagePercent} %`,
+      figure: `${Math.round(run.usagePercent)}%`,
+      stops: stopAtUsagePercent === null ? null : `stops at ${stopAtUsagePercent}%`,
       used: run.usagePercent / 100,
       stop: stopAtUsagePercent === null ? null : stopAtUsagePercent / 100,
       reached: stopAtUsagePercent !== null && run.usagePercent >= stopAtUsagePercent,
@@ -199,7 +199,7 @@ export function crewRunLimitParts(
 
 /**
  * Where the crew's next run stops, said at rest where a run's use stands while it works — "Stops
- * at 80 % of your Claude plan": the plan's stop only where a plan limits the crew (`crewMetered`).
+ * at 80% of your Claude plan": the plan's stop only where a plan limits the crew (`crewMetered`).
  */
 export function crewRunKeepsWords(
   options: Pick<CrewRunOptions, "stopAtUsagePercent">,
@@ -207,7 +207,7 @@ export function crewRunKeepsWords(
   plan: string = NEUTRAL_PLAN,
 ): string {
   return crewShowsPlan(meter) && options.stopAtUsagePercent !== null
-    ? `Stops at ${options.stopAtUsagePercent} % of ${plan}`
+    ? `Stops at ${options.stopAtUsagePercent}% of ${plan}`
     : "Stops only when you stop it";
 }
 
@@ -239,7 +239,7 @@ export function crewStoppedWords(
       return `${stopped}: its time ran out`;
     case "usage": {
       const percent = Math.round(run.usagePercent ?? run.options.stopAtUsagePercent ?? 0);
-      return `${stopped}: ${crewPlanLabel(plan)} at ${percent} %`;
+      return `${stopped}: ${crewPlanLabel(plan)} at ${percent}%`;
     }
     case "refused":
       return run.reasonDetail === null || run.reasonDetail.trim() === ""
@@ -1064,7 +1064,7 @@ export function crewPlanStartLine(
 ): string {
   if (options === null) return "Accept asks how the crew works before it starts.";
   return crewShowsPlan(meter) && options.stopAtUsagePercent !== null
-    ? `Accepting lets the crew work on its own until ${plan} is at ${options.stopAtUsagePercent} %.`
+    ? `Accepting lets the crew work on its own until ${plan} is at ${options.stopAtUsagePercent}%.`
     : "Accepting lets the crew work on its own.";
 }
 

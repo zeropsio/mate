@@ -140,7 +140,7 @@ export default {
       group: "At work",
       label: "Every piece in, its finish refused as the code moved on: Stop and keep its work",
     },
-    { id: "near", group: "At work", label: "A limit at 80 %: it comes up, alone" },
+    { id: "near", group: "At work", label: "A limit at 80%: it comes up, alone" },
     {
       id: "limit",
       group: "At work",
