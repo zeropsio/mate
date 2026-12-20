@@ -7,6 +7,7 @@ import {
   type SVGProps,
 } from "react";
 
+import { FAILED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 
@@ -444,25 +445,24 @@ export function stopInk(stop: StopIndex, tone: StopGlyphTone = "own"): string {
  * top-end edge of the glyph it holds, cut out of `--mark-ground` like every corner dot. The glyph
  * under it keeps its phase's ink and shape; where the work waits on someone else, or on nobody,
  * nothing is drawn. The menu row, the pill, the Board row, the chat card's stop and Settings › Mates
- * say the wait with this mark. `loud` draws it larger and red, for the app bar's tasks press, the one
- * place it has to be seen from across the screen.
+ * say the wait with this mark. It is never red: red is only for what failed (`FailedOnIt`), and
+ * a list that holds only waits (Needs you) or a press that carries a count says it without it.
  */
-function WaitsOnYou({
-  children,
-  loud = false,
-}: {
-  readonly children: ReactNode;
-  readonly loud?: boolean;
-}) {
+function WaitsOnYou({ children }: { readonly children: ReactNode }) {
   return (
     <span className="relative inline-flex shrink-0" data-slot="waits-on-you">
       {children}
-      <Dot
-        aria-label={NEEDS_YOU_WORD}
-        corner="top-end"
-        size={loud ? "md" : "sm"}
-        tone={loud ? "danger" : "warning"}
-      />
+      <Dot aria-label={NEEDS_YOU_WORD} corner="top-end" size="sm" tone="warning" />
+    </span>
+  );
+}
+
+/** What failed: the red corner dot on the glyph it holds, beside the words that say what broke. */
+function FailedOnIt({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="relative inline-flex shrink-0" data-slot="failed-mark">
+      {children}
+      <Dot aria-label={FAILED_WORD} corner="top-end" size="sm" tone="danger" />
     </span>
   );
 }
@@ -520,4 +520,4 @@ function WorkCount({ count, waits }: { readonly count: number; readonly waits: b
   return waits ? <WaitsOnYou>{figure}</WaitsOnYou> : figure;
 }
 
-export { StopGlyph, Stops, WaitsOnYou, WorkCount };
+export { FailedOnIt, StopGlyph, Stops, WaitsOnYou, WorkCount };

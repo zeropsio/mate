@@ -2,6 +2,7 @@ export default {
   title: "Needs you",
   area: "Menu",
   states: [
+    { id: "failed-and-waits", label: "A failed change and a stopped Mate among what waits" },
     { id: "p73-across-mates", label: "Two asks across Mates, the list open" },
     { id: "p62-release-ready", label: "A ready release: never a need" },
     { id: "p98-release-failed", label: "A release the viewer pressed that failed" },

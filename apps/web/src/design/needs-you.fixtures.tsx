@@ -412,7 +412,32 @@ const overBoard = (items: ReadonlyArray<WaitingItem>) => ({
   }),
 });
 
+/** What failed beside what waits: a change whose check failed and a Mate that stopped, red. */
+const FAILED_AND_WAITS: ReadonlyArray<WaitingItem> = [
+  {
+    ...larkChange(7, "Show stock left on each plant", "accept", "checked"),
+    stand: { state: "checked", number: 7, failed: true },
+  } as WaitingItem,
+  GIFT,
+  {
+    kind: "question",
+    key: "q:wren",
+    mate: {
+      ...wren,
+      face: "needs",
+      kind: "question",
+      text: "Should an item without a due date go first or last?",
+    },
+  },
+  {
+    kind: "failed",
+    key: "f:moss",
+    mate: { ...moss, face: "needs", kind: "failed", text: "Moss stopped" },
+  } as WaitingItem,
+];
+
 export const needsYouFixtures = {
+  "failed-and-waits": head(FAILED_AND_WAITS),
   "p73-across-mates": head([GIFT, NEWSLETTER]),
   // Merged and ready to release, Lark's work is an offer: only Moss's plan waits.
   "p62-release-ready": head([NEWSLETTER]),

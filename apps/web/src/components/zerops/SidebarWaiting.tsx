@@ -45,7 +45,8 @@ import { LogoTile } from "../ui/logo-tile";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
 import { SectionHeader } from "../ui/section";
-import { WaitsOnYou } from "../ui/stops";
+import { FAILED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { FailedOnIt } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { pressDraft } from "../chat/pressDraft";
@@ -167,17 +168,17 @@ export function SidebarWaitingCount({
       // where it stands (`fadeFillIn`).
       ref={fadeFillIn}
       shape="round"
-      // Its seat draws its red.
+      // Its seat draws its amber.
       variant="bare"
     />
   );
   return (
-    // An 18 px circle in the theme's own red, the one every other count in the app wears, so it
-    // reads from across the screen. Its seat: beside Overview in the open menu; on the rail's
+    // An 18 px circle in the amber that means "waits for you" everywhere (red is only for what
+    // failed), so it reads from across the screen as the app's one count of what waits. Its seat: beside Overview in the open menu; on the rail's
     // Overview's corner, the menu's ground around it cutting it out of the square.
     <span
       className={cn(
-        "grid flex-none *:grid *:h-4.5 *:min-w-4.5 *:place-items-center *:rounded-full *:bg-destructive! *:px-1.25 *:text-2xs *:leading-3.5 *:font-bold *:text-fill-ink! *:tabular-nums *:transition-[background-color,scale] *:duration-150 *:ease-out-strong pointer-fine:*:hover:bg-destructive/90! *:data-popup-open:bg-destructive/90! motion-safe:*:active:scale-96",
+        "grid flex-none *:grid *:h-4.5 *:min-w-4.5 *:place-items-center *:rounded-full *:bg-status-attention! *:px-1.25 *:text-2xs *:leading-3.5 *:font-bold *:text-fill-ink! *:tabular-nums *:transition-[background-color,scale] *:duration-150 *:ease-out-strong pointer-fine:*:hover:bg-status-attention/90! *:data-popup-open:bg-status-attention/90! motion-safe:*:active:scale-96",
         seat === "rail" ? "absolute -top-1.5 -right-1.5 rounded-full bg-sidebar p-0.5" : "ms-2",
       )}
     >
@@ -369,21 +370,16 @@ function ProjectTile({ name }: { readonly name: string }) {
  * else the project's tile.
  */
 function leadOf(item: WaitingItem): ReactNode {
+  // Every row here waits on the reader, so no row wears the waiting mark; only what failed is marked.
   const face = (tint: MateTintId, shape: MateShapeId) => (
-    <WaitsOnYou>
-      <MateFace shape={shape} size={20} state="needs" tint={tint} />
-    </WaitsOnYou>
+    <MateFace shape={shape} size={20} state="needs" tint={tint} />
   );
   const tile = (name: string) => <ProjectTile name={name} />;
   switch (item.kind) {
     case "release":
       return tile(item.release.name);
     case "rollback":
-      return (
-        <WaitsOnYou>
-          <PersonAvatar name={item.rollback.by} size={20} />
-        </WaitsOnYou>
-      );
+      return <PersonAvatar name={item.rollback.by} size={20} />;
     case "work":
       return tile(item.change.title);
     case "asked":
@@ -393,6 +389,8 @@ function leadOf(item: WaitingItem): ReactNode {
       return face(item.crew.crewmate.tint, item.crew.crewmate.shape);
     case "task":
       return face(item.task.tint, item.task.shape);
+    case "failed":
+      return <FailedOnIt>{face(item.mate.tint, item.mate.shape)}</FailedOnIt>;
     default:
       return face(item.mate.tint, item.mate.shape);
   }
@@ -541,7 +539,9 @@ function WaitingRow({
                   leadOf(item)
                 ) : (
                   <Chip form="change" ink={row.mark.tone}>
-                    {WORK_CARD_WORDS.number(row.mark.number)}
+                    {row.mark.tone === "failed"
+                      ? `${WORK_CARD_WORDS.number(row.mark.number)} ${FAILED_WORD.toLowerCase()}`
+                      : WORK_CARD_WORDS.number(row.mark.number)}
                   </Chip>
                 )}
               </span>

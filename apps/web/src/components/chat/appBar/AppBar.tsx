@@ -50,7 +50,6 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
 import { Sheet, SheetPopup, SheetTrigger } from "~/components/ui/sheet";
 import { Spinner } from "~/components/ui/spinner";
-import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { FaceCluster, MateFace, type MateFaceProps } from "~/components/zerops/primitives";
@@ -320,7 +319,7 @@ function ReleasePart({
   const glyph = mark ?? <RocketIcon aria-hidden="true" />;
   const words = (
     <>
-      {release.waits?.can === true ? <WaitsOnYou loud>{glyph}</WaitsOnYou> : glyph}
+      {glyph}
       <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
       {/* What just went live, quietly beside the word; the card names it whole. */}
       {release.version === undefined ? null : (
@@ -619,13 +618,8 @@ export function AppBarView({
               }}
               variant="secondary"
             >
-              {waits ? (
-                <WaitsOnYou loud>
-                  <SquareKanbanIcon aria-hidden="true" />
-                </WaitsOnYou>
-              ) : (
-                <SquareKanbanIcon aria-hidden="true" />
-              )}
+              {/* Its count alone: that something waits on the reader is the Needs you count's to say. */}
+              <SquareKanbanIcon aria-hidden="true" />
               <span className="hidden @2xl/app-bar:inline">{MATE_BAR_WORDS.tasks(mate.name)}</span>
               {openTasks === 0 ? null : (
                 <span className="hidden @2xl/app-bar:inline-flex">
