@@ -171,6 +171,40 @@ function withoutFileLabels(text: string, fileCount: number): string {
     .replace(/^\n+|\n+$/gu, "");
 }
 
+/**
+ * A request as its work is quoted while it has no name: what the person wrote
+ * (`pictureWords`) and its pictures apart, each image in order, then one for
+ * each label the message holds no image for (`null`): still a picture, which a
+ * reader counts and cannot show, never words. Only the composer writes a
+ * label's line (`escapePictureWords`), so none of the person's words goes.
+ */
+export function quotedRequest<
+  A extends {
+    readonly type: string;
+    readonly mimeType: string;
+    readonly source?: { readonly _tag: string } | undefined;
+  },
+>(
+  text: string,
+  attachments: ReadonlyArray<A>,
+): {
+  readonly words: string;
+  readonly pictures: ReadonlyArray<Extract<A, { readonly type: "image" }> | null>;
+} {
+  const images = attachments.filter(
+    (attachment): attachment is Extract<A, { readonly type: "image" }> =>
+      attachment.type === "image",
+  );
+  const lines = pictureWords(text, images.length, messageFiles(text, attachments).length).split(
+    "\n",
+  );
+  const lost = lines.filter((line) => LABEL_PATTERN.test(line)).length;
+  return {
+    words: lines.filter((line) => !LABEL_PATTERN.test(line)).join("\n"),
+    pictures: [...images, ...Array.from({ length: lost }, () => null)],
+  };
+}
+
 export interface MessagePicture<A> {
   readonly n: number;
   readonly image: A;
