@@ -3,7 +3,7 @@
  * and who may take it, the manual put through HQ (the Board's New task's and Put back in line's
  * too), and the tasks put from the conversation as written.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
@@ -16,6 +16,7 @@ import {
   boardPutsHere,
   manualTaskPut,
   putBackRequest,
+  putBackStanding,
   type BoardPutHere,
   type ComposerTaskChoice,
   type ComposerTaskTaker,
@@ -109,8 +110,9 @@ export function useManualTaskPut(appId: string | null, card: string) {
  * Put back in line on application `appId`'s Board, among its `tasks` as HQ answered them: `press`
  * puts a task that ended stopped or dropped in line again as a new task (`putBackRequest`), through
  * the put New task makes; `writeOf` is that put while it is under way or refused, for the task it
- * was pressed on, and `undefined` for any other or once the Board holds the new task. Each press
- * mints its card (`boardPutRequestId`), kept until its put is done, so a press again after a refusal
+ * was pressed on, and `undefined` for any other. Once the Board holds the task HQ answered it made
+ * (`putBackStanding`), `onPut` is told that task's id, once. Each press mints its card
+ * (`boardPutRequestId`), kept until then, so a press again while it is under way, after a refusal
  * or a lost answer is the same put and HQ makes one task.
  */
 export function usePutBackInLine(
@@ -125,26 +127,41 @@ export function usePutBackInLine(
   const [pressed, setPressed] = useState<{
     readonly taskId: string;
     readonly card: string;
+    /** The task HQ answered that the put made; `null` until it answers. */
+    readonly made: string | null;
+    readonly onPut: (madeId: string) => void;
   } | null>(null);
   const put = useAppTaskPut(appId, pressed?.card ?? "");
+  const madeId = pressed?.made ?? null;
+  const standing = useMemo(() => putBackStanding(put, madeId), [put, madeId]);
+  const made = standing.kind === "made" ? standing.taskId : null;
+  const putDone = useEffectEvent((madeId: string) => {
+    setPressed(null);
+    pressed?.onPut(madeId);
+  });
+  useEffect(() => {
+    if (made !== null) putDone(made);
+  }, [made]);
   return useMemo(
     () => ({
       writeOf: (taskId: string): TaskWriteAction | undefined =>
-        taskId === pressed?.taskId && put.kind !== "idle" && put.kind !== "done" ? put : undefined,
-      press: (taskId: string) => {
+        taskId === pressed?.taskId && standing.kind === "pressed" ? standing.put : undefined,
+      press: (taskId: string, onPut: (madeId: string) => void) => {
         const task = tasks?.find((each) => each.id === taskId);
         const request =
           task === undefined
             ? null
             : putBackRequest({ title: task.title, brief: task.brief ?? null });
         if (request === null || writes === null) return;
-        const card =
-          pressed?.taskId === taskId && put.kind !== "done" ? pressed.card : randomUUID();
-        setPressed({ taskId, card });
-        void writes.put(card, request);
+        const card = pressed?.taskId === taskId ? pressed.card : randomUUID();
+        setPressed({ taskId, card, made: pressed?.card === card ? pressed.made : null, onPut });
+        void writes.put(card, request).then((answered) => {
+          if (answered !== null)
+            setPressed((now) => (now?.card === card ? { ...now, made: answered.id } : now));
+        });
       },
     }),
-    [pressed, put, tasks, writes],
+    [pressed, standing, tasks, writes],
   );
 }
 

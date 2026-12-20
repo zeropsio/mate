@@ -836,10 +836,13 @@ function Presses({
           </Button>
         ) : null}
         {verbs !== undefined && can.putBack ? (
-          // It ended stopped or dropped: a new task with its words goes in line; this one stays.
+          // It ended stopped or dropped: a new task with its words goes in line; this one stays
+          // as history, and the sheet moves to the new one once the Board holds it.
           <Button
             onClick={() => {
-              verbs.onPutBack(row.id);
+              verbs.onPutBack(row.id, (madeId) => {
+                board.onPick?.(madeId);
+              });
             }}
             size="sm"
             variant="secondary"

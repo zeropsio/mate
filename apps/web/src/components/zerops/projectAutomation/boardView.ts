@@ -42,9 +42,10 @@ export interface BoardVerbs {
   readonly onDropNeed: (taskId: string, neededId: string) => void;
   /**
    * Puts a task that ended stopped or dropped back in line as a new task with its title and brief
-   * (`putBackRequest`), its put under way or refused standing in its press (`pressOf`).
+   * (`putBackRequest`), its put under way or refused standing in its press (`pressOf`); `onPut` is
+   * told the new task's id once the Board holds it.
    */
-  readonly onPutBack: (taskId: string) => void;
+  readonly onPutBack: (taskId: string, onPut: (madeId: string) => void) => void;
   /** Where the task's words stand in its panel: read, edited in place, or told (`taskWordsPress`). */
   readonly wordsOf: (taskId: string) => WordsPress;
   /** Opens its words for an edit in place, or its message box to tell its Mate. */

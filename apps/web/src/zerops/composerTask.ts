@@ -16,6 +16,7 @@
  * Offered only where the conversation's Mate may put on its Board (`boardOffers.putFrom`, never a
  * Reader's); elsewhere the composer is Chat alone.
  */
+import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 
@@ -170,6 +171,26 @@ export function putBackRequest(task: {
     choice: ANY_MATE_NORMAL,
   });
   return checked.kind === "ready" ? checked.request : null;
+}
+
+/**
+ * Where a Put back in line stands for the task it was pressed on, from its put (`appTaskPut`) and
+ * the task HQ answered that it made (`made`, `null` until it answers): nothing pressed; the put
+ * under way or refused, in the task's press; or, once the Board's read holds the task it made, that
+ * task, where its sheet moves. A put done whose task is not known yet still stands under way.
+ */
+export type PutBackStanding =
+  | { readonly kind: "rests" }
+  | { readonly kind: "pressed"; readonly put: TaskWriteAction }
+  | { readonly kind: "made"; readonly taskId: string };
+
+export function putBackStanding(put: TaskWriteAction, made: string | null): PutBackStanding {
+  if (put.kind === "idle") return { kind: "rests" };
+  if (put.kind === "done")
+    return made === null
+      ? { kind: "pressed", put: { kind: "working", verb: put.verb } }
+      : { kind: "made", taskId: made };
+  return { kind: "pressed", put };
 }
 
 /**
