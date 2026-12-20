@@ -201,15 +201,15 @@ export function nextReleaseDoor(release: {
 /** The slot's words, the same on both doors. */
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",
-  /** The confirm's press: the first release, which also creates Production (one verb, Release). */
-  putLive: "Release",
+  /** The confirm's press: the first release, its own step since it creates Production (Put live). */
+  putLive: "Put live",
   /** The row's press, which opens the confirm (`PutLiveConfirm`). */
-  putLiveOpen: "First release…",
+  putLiveOpen: "Put live…",
   /**
    * How Production comes, where nothing is merged yet: with the first release, never empty
    * (Karel 12-20 15:00, "aby ty lidi teda chápali, že pokud chtějí produkci, … mají dělat release").
    */
-  firstRelease: "Your first release creates Production.",
+  firstRelease: "Putting it live creates Production.",
   /** The row's press after a stop: the confirm again, its answers kept. */
   againOpen: "Start again…",
   /** The run's one word on the row, from the press until its first release is live (F2). */

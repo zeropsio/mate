@@ -35,7 +35,7 @@ export const LIVE_CREATES = [
 const READY: PutLiveSheetView = {
   at: "ready",
   title: "First release",
-  press: { act: "put-live", label: "Release", held: true },
+  press: { act: "put-live", label: "Put live", held: true },
   hold: undefined,
   note: undefined,
   elsewhere: true,
@@ -45,14 +45,14 @@ const READY: PutLiveSheetView = {
 
 export const LIVE_VIEW = {
   unpicked: READY,
-  picked: { ...READY, press: { act: "put-live", label: "Release", held: false } },
+  picked: { ...READY, press: { act: "put-live", label: "Put live", held: false } },
   /** Nothing merged: HQ's verdict holds the press with its sentence, nothing to ask yet. */
   unmerged: { ...READY, hold: "Nothing is merged to put live yet.", shapeOpen: false },
   /** No setup file for Production on main, though changes are merged. */
   setupMissing: { ...READY, hold: "No setup files for Production yet.", shapeOpen: false },
   checking: {
     ...READY,
-    press: { act: "put-live", label: "Release", held: true },
+    press: { act: "put-live", label: "Put live", held: true },
     hold: "Checking that its first release can go out…",
   },
   moved: {

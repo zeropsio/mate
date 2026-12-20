@@ -146,7 +146,7 @@ export default {
       label: "Merged, HQ counts nothing beside it: In v0.2.1, the version its slide makes",
     },
     { id: "merged-unread", label: "Merged, the release's version unread: Waits for a release" },
-    { id: "merged-first-release", label: "Merged, no Production yet: Release… sets one up" },
+    { id: "merged-first-release", label: "Merged, no Production yet: Put live… sets one up" },
     {
       id: "merged-outside",
       label: "Merged, Production deployed outside Mate: goes live with your own deploy",

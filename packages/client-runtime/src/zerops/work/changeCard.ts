@@ -28,7 +28,7 @@ import {
   type WorkCellId,
   type WorkStop,
 } from "../phaseWords.ts";
-import { releaserLine, type MergedGateState } from "./mergedGate.ts";
+import { FIRST_PRESS, releaserLine, type MergedGateState } from "./mergedGate.ts";
 import { WAIT_FOR_GITHUB } from "../standingTable.ts";
 import {
   draftAcceptor,
@@ -275,10 +275,10 @@ export const CHANGE_CARD_WORDS = {
   /** The part of its preview that did not build, on the folded row: its tile says it on the card. */
   didNotBuild: (part: string) => `${part} didn’t build`,
   /**
-   * A merged change's way to its release, one verb as the Release card says it: the first
-   * release's dialog (it asks before it sets Production up), or the next release's sheet.
+   * A merged change's way to the first release, as the Release card says it: its own step, Put
+   * live, whose dialog asks before it sets Production up.
    */
-  putLive: "Release…",
+  putLive: FIRST_PRESS,
   reviewRelease: "Release",
   /** The same sheet while the release that carries it is on its way: it shows how far it got. */
   openRelease: "Open release",

@@ -60,11 +60,11 @@ const SAID_ALONE: ReadonlySet<MergedGateState["g"]> = new Set([
 /** The card reads where Production's page is and offers none of its row's asks. */
 const NO_ASKER = { kind: "none" } as const;
 
-/** What the first release's press does, said beside it: it creates Production, then releases. */
+/** What the first release's press, Put live, does, said beside it: it creates Production with what goes. */
 export const firstReleaseSentence = (changes: number): string =>
   changes === 0
-    ? "Creates Production, then releases what main holds."
-    : `Creates Production, then releases ${oneOrMany(changes, "this change", `these ${countWords(changes, "change")}`)}.`;
+    ? "Creates Production and puts what main holds live."
+    : `Creates Production and puts ${oneOrMany(changes, "this change", `these ${countWords(changes, "change")}`)} live.`;
 
 /** The first release's list and press, before Production exists: what it carries, and its one act. */
 export interface FirstReleaseOffer {

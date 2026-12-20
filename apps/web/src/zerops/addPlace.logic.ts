@@ -33,21 +33,21 @@ export const PLACE_STOPPED_WORDS = {
 } as const;
 
 export const PUT_LIVE_WORDS = {
-  /** The first release, which also creates Production: one verb, Release (Fable's release card §2). */
-  title: (project: string) => `First release of ${project}`,
+  /** The first release, its own step since it creates Production: Put live (Aleš, Karel 12-20 23:12). */
+  title: (project: string) => `Put ${project} live`,
   line: "Your app at its public address, for the people who use it.",
-  press: "Release",
-  working: "Releasing…",
-  open: "First release…",
+  press: "Put live",
+  working: "Putting it live…",
+  open: "Put live…",
   /** The press waits for who it is for, never answered for the person. */
   chooseWay: "Choose how it goes live.",
   setupMissing: {
     title: "No setup files for Production yet",
-    line: "Ask the Mate to add them, then release.",
+    line: "Ask the Mate to add them, then put it live.",
   },
   nothingMerged: {
     title: "Nothing to release yet",
-    line: "Merge a change, then release it.",
+    line: "Merge a change, then put it live.",
   },
 } as const;
 

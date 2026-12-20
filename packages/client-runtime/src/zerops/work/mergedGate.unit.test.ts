@@ -110,32 +110,32 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
     },
     noProduction: {
       head: "Nothing to release yet",
-      detail: "Merge a change into main first · the first release creates Production",
+      detail: "Merge a change into main first · putting it live creates Production",
       presses: [],
     },
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |           presses: [{ press: "setUp", label: "Release…", primary: true }], →           presses: [],
-it("WSA-FIRSTRELEASE: Before Production, the gate offers Release, the one verb of every release, its first one making Production, only where HQ's Put it live verdict lets the reader, even where the count leaves the changes out; merged work whose first release is someone else's says the same head and offers nothing; breaks: the card offers to set up an empty Production at zero merged, or hides the first release the reader may make", () => {
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |           presses: [{ press: "setUp", label: FIRST_PRESS, primary: true }], →           presses: [],
+it("WSA-FIRSTRELEASE: Before Production, the gate offers Put live, the first release as its own step since it makes Production, only where HQ's Put it live verdict lets the reader, even where the count leaves the changes out; merged work whose first release is someone else's says the same head and offers nothing; breaks: the card offers to set up an empty Production at zero merged, or hides the first release the reader may make", () => {
   expect({
     yours: gate({ offered: false, refused: true, count: 2, putLive: true }, "first-setup"),
     uncounted: gate({ offered: false, refused: true, count: 0, putLive: true }, "first-setup"),
     team: gate({ offered: false, refused: true, count: 2 }, "first-setup"),
   }).toEqual({
     yours: {
-      head: "Ready for the first release",
-      detail: "2 changes in main · the first release creates Production",
-      presses: ["Release…"],
+      head: "Ready to put live",
+      detail: "2 changes in main · putting it live creates Production",
+      presses: ["Put live…"],
     },
     uncounted: {
-      head: "Ready for the first release",
-      detail: "Your first release creates Production",
-      presses: ["Release…"],
+      head: "Ready to put live",
+      detail: "Putting it live creates Production",
+      presses: ["Put live…"],
     },
     team: {
-      head: "Ready for the first release",
-      detail: "2 changes in main · the first release creates Production",
+      head: "Ready to put live",
+      detail: "2 changes in main · putting it live creates Production",
       presses: [],
     },
   });
@@ -287,7 +287,7 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (names.length <= NAMED_AT_MOST) return { words: listWords(names, "or") }; →   if (names.length > 0) return { words: listWords(names, "or") };
-it("WSA-CARDLINE: The Release card's line starts with whether the reader can release, You can release or You can't release, then who can, by name for a few and past three two names and a count with everyone listed, or what Production runs; before Production it says the same of the first release; a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, many releasers run on as one long line, or a landed release says no version", () => {
+it("WSA-CARDLINE: The Release card's line starts with whether the reader can release, You can release or You can't release, then who can, by name for a few and past three two names and a count with everyone listed, or what Production runs; before Production it says the same of putting it live; a release on its way or stopped names its version first, a landed one its version and when it landed; breaks: a reader HQ refuses reads as one who may release, many releasers run on as one long line, or a landed release says no version", () => {
   const line = (release: Partial<MergedGateRelease>, reader?: MergedGateReader, live?: boolean) => {
     const gateOf = mergedGateOf(
       { ...open, ...release },
@@ -348,11 +348,11 @@ it("WSA-CARDLINE: The Release card's line starts with whether the reader can rel
     going: ["v0.4.2", "Production runs v0.4.1 until it's live"],
     failed: ["v0.4.2 didn't go live", "last full release v0.4.1"],
     landed: "v0.4.2",
-    firstYours: ["You can release", "the first release creates Production"],
-    firstTeam: ["You can't release", "the first release creates Production"],
-    firstTheirs: ["You can't release", "Ana can"],
-    firstNobody: ["Nobody can release now", "an Owner or Admin sets who releases"],
-    firstEmptyOthers: ["Merge a change into main first", "the first release creates Production"],
-    firstEmpty: ["Merge a change into main first", "the first release creates Production"],
+    firstYours: ["You can put it live", "it creates Production"],
+    firstTeam: ["You can't put it live", "it creates Production"],
+    firstTheirs: ["You can't put it live", "Ana can"],
+    firstNobody: ["Nobody can put it live now", "an Owner or Admin sets who releases"],
+    firstEmptyOthers: ["Merge a change into main first", "putting it live creates Production"],
+    firstEmpty: ["Merge a change into main first", "putting it live creates Production"],
   });
 });

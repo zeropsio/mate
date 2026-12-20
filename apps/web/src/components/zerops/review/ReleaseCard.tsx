@@ -233,9 +233,13 @@ export function ReleaseCardRows({
           {filter}
         </div>
       )}
-      <ScrollArea className="min-h-0" scrollFade>
-        {children}
-      </ScrollArea>
+      {/* The rows' hover reaches past the card's text edge (`-mx-2.5`): the scroll's box reaches
+          as far, so a row truncates inside it and never scrolls sideways. */}
+      <div className="-mx-2.5 flex min-h-0 flex-col">
+        <ScrollArea className="min-h-0" scrollFade>
+          <div className="px-2.5">{children}</div>
+        </ScrollArea>
+      </div>
     </section>
   );
 }

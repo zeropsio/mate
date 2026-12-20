@@ -276,15 +276,16 @@ export interface ReleaseCardLine {
 
 const said = (who: string, then: string | null = null): ReleaseCardLine => ({ who, then });
 
-/** The reader can't: who can, by name, else `otherwise`. */
+/** The reader can't (`who`): who can, by name, else `otherwise`. */
 function cannot(
   people: ReadonlyArray<GatePerson> | null,
   otherwise: string | null,
+  who: string = CANNOT,
 ): ReleaseCardLine {
   const can = whoCan(people);
   return can === null
-    ? said(CANNOT, otherwise)
-    : { who: CANNOT, then: `${can.words} can`, everyone: can.everyone };
+    ? said(who, otherwise)
+    : { who, then: `${can.words} can`, everyone: can.everyone };
 }
 
 /**
@@ -311,15 +312,15 @@ export function releaserLine(gate: MergedGateState): ReleaseCardLine | null {
     case "noProduction":
       switch (gate.first.kind) {
         case "yours":
-          return said(CAN, FIRST_RELEASE);
+          return said(CAN_FIRST, FIRST_THEN);
         case "theirs":
-          return cannot(gate.first.releasers, FIRST_RELEASE);
+          return cannot(gate.first.releasers, FIRST_THEN, CANNOT_FIRST);
         case "nobody":
-          return said("Nobody can release now", "an Owner or Admin sets who releases");
+          return said("Nobody can put it live now", "an Owner or Admin sets who releases");
         case "waits":
           return gate.first.empty
             ? said("Merge a change into main first", FIRST_RELEASE)
-            : said(CANNOT, FIRST_RELEASE);
+            : said(CANNOT_FIRST, FIRST_THEN);
       }
     default:
       return null;
@@ -355,6 +356,13 @@ export function releaseCardLine(gate: MergedGateState, clock: HourClock): Releas
 
 const CAN = "You can release";
 const CANNOT = "You can't release";
+/** Before Production, the first release is put live: the same line in its own verb. */
+const CAN_FIRST = "You can put it live";
+const CANNOT_FIRST = "You can't put it live";
+/** What follows the reader's line before Production: the first release's one consequence. */
+const FIRST_THEN = "it creates Production";
+/** The first release's press, wherever it is offered (the Release card, a merged change's card). */
+export const FIRST_PRESS = "Put live…";
 
 /** What the gate offers: the release's sheet, its log, or setting up Production. */
 export type MergedGatePress = "release" | "log" | "setUp";
@@ -429,10 +437,13 @@ const withHalves = (line: string, halves: string | null): string =>
 const waiting = (count: number): string => `${changes(count)} in main wait for a release`;
 
 /** What the first release does, where Production is not made yet. */
-const FIRST_RELEASE = "the first release creates Production";
-const FIRST_SAID = "Your first release creates Production";
-/** The first release's head, the same for every reader: the line says whether it is theirs to make. */
-const FIRST_HEAD = "Ready for the first release";
+const FIRST_RELEASE = "putting it live creates Production";
+const FIRST_SAID = "Putting it live creates Production";
+/**
+ * The first release's head, the same for every reader: the line says whether it is theirs to make.
+ * It is its own step, since it creates Production: its head, line and press say Put live.
+ */
+const FIRST_HEAD = "Ready to put live";
 
 /** How long a landed release reads as just released: a day; after it, the gate says what Production runs. */
 const RELEASED_FOR_MS = 24 * 60 * 60 * 1000;
@@ -571,8 +582,8 @@ export function mergedGateView(
             gate.count === 0 ? FIRST_SAID : `${changes(gate.count)} in main · ${FIRST_RELEASE}`,
           tone: "neutral",
           pill: null,
-          // One verb for every release: the first one also creates Production, which its sentence says.
-          presses: [{ press: "setUp", label: "Release…", primary: true }],
+          // The first release is its own step, Put live: it creates Production, which its sentence says.
+          presses: [{ press: "setUp", label: FIRST_PRESS, primary: true }],
         };
       const empty = gate.first.kind === "waits" && gate.first.empty;
       return {
