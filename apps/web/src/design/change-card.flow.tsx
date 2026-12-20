@@ -9,8 +9,10 @@ import {
 
 import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
+import type { QuotedRequestPictures } from "~/components/zerops/process/QuotedRequest";
 
 import { organizationEvidence } from "./add-mate.fixtures";
+import { sketches } from "./request-pictures.fixtures";
 import { defineFlow } from "./mount";
 import { at, crew, dana, hqStep, lark, readerAt } from "./work.fixtures";
 import states from "./change-card.states";
@@ -40,8 +42,12 @@ interface CardState {
   readonly process: WorkProcess;
   readonly facts?: ChangeCardFacts;
   readonly minimised?: boolean;
-  /** No Draft yet: what it is known by, and in what words. */
-  readonly making?: { readonly knownBy: "task" | "request"; readonly words: string };
+  /** No Draft yet: what it is known by, in what words, and a request's pictures. */
+  readonly making?: {
+    readonly knownBy: "task" | "request";
+    readonly words: string;
+    readonly pictures?: QuotedRequestPictures;
+  };
   /** No Draft yet, until the press under the card opens one: the moment its number arrives. */
   readonly opens?: boolean;
   /** Its side panel is open. */
@@ -196,6 +202,12 @@ const nothing = () => {};
 const makingIt: WorkProcess = { ...work, at: "building", tookMs: 64_000 };
 /** Asked in the chat: the work is known only by Dana's own words. */
 const REQUEST = { knownBy: "request", words: "feel free to do the weather dashboard" } as const;
+/** Asked with a sketch alone: the request is the picture. */
+const PICTURE_ONLY = {
+  knownBy: "request",
+  words: "",
+  pictures: sketches(1),
+} as const;
 
 /**
  * The ready Draft as `changeWorkProcess` stands it while a run of Lark's known to work on it is at
@@ -225,6 +237,7 @@ function cardProps({
     standingOf: held ? () => "held" as const : undefined,
     facts: making === undefined ? given : { ...given, number: undefined },
     knownBy: making?.knownBy,
+    pictures: making?.pictures,
     minimised,
     nowMs: Date.parse(at("16:40")),
     number: making === undefined ? NUMBER : undefined,
@@ -379,6 +392,23 @@ export default defineFlow(states, {
         knownBy: "request",
         words:
           "can you make the dashboard show the next five days too, with the rain chance for each day and a small icon, and keep today's card the biggest one",
+      },
+    },
+    "making-request-picture": { process: makingIt, making: PICTURE_ONLY },
+    "making-request-pictures": {
+      process: makingIt,
+      making: {
+        knownBy: "request",
+        words: "make the dashboard look like this",
+        pictures: sketches(2),
+      },
+    },
+    "making-request-many-pictures": {
+      process: makingIt,
+      making: {
+        knownBy: "request",
+        words: "these five are what the dashboard should feel like",
+        pictures: sketches(3, 2),
       },
     },
     "making-task": { process: makingIt, making: { knownBy: "task", words: TITLE } },
@@ -896,6 +926,16 @@ export default defineFlow(states, {
       minimised: true,
     },
     "minimised-making": { process: makingIt, minimised: true, making: REQUEST },
+    "minimised-making-picture": { process: makingIt, minimised: true, making: PICTURE_ONLY },
+    "minimised-making-pictures": {
+      process: makingIt,
+      minimised: true,
+      making: {
+        knownBy: "request",
+        words: "can you make the dashboard look like these, with the rain chance for each day",
+        pictures: sketches(3, 1),
+      },
+    },
     "minimised-making-task": {
       process: makingIt,
       minimised: true,

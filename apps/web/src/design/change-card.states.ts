@@ -30,6 +30,18 @@ export default {
       label: "No Draft yet, asked in the chat: the request as the person's words, its Draft next",
     },
     { id: "making-request-long", label: "No Draft yet, a long request: two lines of it" },
+    {
+      id: "making-request-picture",
+      label: "No Draft yet, asked with only a picture: the picture in the quoted seat",
+    },
+    {
+      id: "making-request-pictures",
+      label: "No Draft yet, asked with words and two pictures: the words, then the pictures",
+    },
+    {
+      id: "making-request-many-pictures",
+      label: "No Draft yet, asked with words and five pictures: three, then +2",
+    },
     { id: "making-task", label: "No Draft yet, a Board task taken: the Board's mark, its title" },
     { id: "making-picked", label: "No Draft yet, its side panel open: on the picked ground" },
     { id: "opening", label: "No Draft yet, its Mate opening its Draft" },
@@ -164,6 +176,14 @@ export default {
     { id: "minimised-merging", label: "Minimised, merging: Merge runs on the row" },
     { id: "minimised-live", label: "Minimised, live: the version it runs in" },
     { id: "minimised-making", label: "Minimised, no Draft yet: the request, who makes it" },
+    {
+      id: "minimised-making-picture",
+      label: "Minimised, no Draft yet, asked with a picture: the picture where the words stood",
+    },
+    {
+      id: "minimised-making-pictures",
+      label: "Minimised, no Draft yet, a long request and four pictures: words cut, three and +1",
+    },
     { id: "minimised-making-task", label: "Minimised, no Draft yet: a Board task taken" },
   ],
 } as const;

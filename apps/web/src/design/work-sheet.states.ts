@@ -14,6 +14,14 @@ export default {
       label: "No Draft yet, a one-line request: the head says it whole, no Request fold",
     },
     {
+      id: "making-request-pictures",
+      label: "No Draft yet, asked with words and two pictures: the head quotes both",
+    },
+    {
+      id: "making-request-picture",
+      label: "No Draft yet, asked with only a picture: the head quotes the picture",
+    },
+    {
       id: "making-stopped",
       label: "No Draft yet, its Mate stopped: it says so, with Open a Draft",
     },

@@ -11,6 +11,7 @@ import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskRev
 
 import type { EvidenceFixture } from "./mount";
 import type { ProjectBoardProps } from "./project-board.fixtures";
+import { sketches } from "./request-pictures.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
 import {
   ANSWERED_TASK,
@@ -55,13 +56,14 @@ const NONE_OPEN: ReadonlyArray<string> = [];
  * Work Lark makes for Dana's request, no Draft yet: its sheet as its conversation hands it; with
  * `stopped`, once Lark stopped with no Draft.
  */
-function making(words: string, more?: string, stopped = false): WorkSheetStateProps {
+function making(words: string, more?: string, stopped = false, pictures = 0): WorkSheetStateProps {
   const read: DraftlessPanelRead = {
     name: {
       kind: "request",
       words,
       ...(more === undefined ? {} : { more: `${words}\n\n${more}` }),
     },
+    pictures: pictures === 0 ? undefined : sketches(pictures),
     mate: lark,
     process: stopped
       ? null
@@ -164,6 +166,8 @@ export const workSheetFixtures = {
     "Show the next five days, the rain chance for each, and keep today's card the biggest one. Use the icons we already have.",
   ),
   "making-request-short": making("feel free to do the weather dashboard"),
+  "making-request-pictures": making("make the dashboard look like this", undefined, false, 2),
+  "making-request-picture": making("", undefined, false, 1),
   "making-stopped": making("feel free to do the weather dashboard", undefined, true),
   "task-change-with-brief": change(SHEET_READY, { ...LARK_DRAFT, work: FOOTER_TASK_WORK }),
   "p6-backlog-task": workBoard([BACKLOG_TASK], BACKLOG_TASK),
