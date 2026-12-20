@@ -21,6 +21,7 @@ import { CodeBlock } from "~/components/ui/code-block";
 import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
+import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { StatePill, StatusMark } from "~/components/ui/status-mark";
@@ -536,10 +537,16 @@ function PlacePartRow({
               <div className="flex min-h-7 min-w-0 items-center gap-2">
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
                   <Text className="flex min-w-0" variant="description">
-                    <AddressLink
-                      address={{ url: line.url, place, groupId, mateProjectId: undefined }}
-                      host={line.host}
-                    />
+                    {line.open ? (
+                      <AddressLink
+                        address={{ url: line.url, place, groupId, mateProjectId: undefined }}
+                        host={line.host}
+                      />
+                    ) : (
+                      // Not answering yet (pointed elsewhere, waiting for its records, its service
+                      // stopped): named, never offered as a link that opens nothing of the place's.
+                      <RealName className="min-w-0 [overflow-wrap:anywhere]">{line.host}</RealName>
+                    )}
                   </Text>
                   {line.standing === undefined ? null : (
                     <Text className="flex min-w-0" variant="meta">

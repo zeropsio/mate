@@ -198,6 +198,8 @@ export interface AddressStanding {
 export interface PlacePartLine {
   readonly url: string;
   readonly host: string;
+  /** Whether it is offered as a link: the place's one verdict that it answers (`open`). */
+  readonly open: boolean;
   /** How it stands, only while it does not answer yet; how its service stands is its part's. */
   readonly standing: AddressStanding | undefined;
   /** Its domain while it waits for the person's DNS records, which stand under it. */
@@ -281,6 +283,7 @@ export function placeParts(
     part.lines.push({
       url: address.url,
       host: address.host,
+      open: address.open,
       standing: addressStanding(address, domain),
       waiting: domain !== undefined && needsRecords(domain.face) ? domain : undefined,
     });

@@ -435,7 +435,7 @@ it("PJ24: A service its own domain reaches is never offered to the internet, tho
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | : domainFace(routing, domain, ips) === "live", → : certificateServes(domain),
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | if (routing.isEditable !== false) return domainFace(routing, domain, ips) === "live"; → if (routing.isEditable !== false) return certificateServes(domain);
 it("PJ186: An active certificate offers a custom domain only after its DNS check passes", () => {
   const projectId = "p1";
   const base = liveZerops({
@@ -481,6 +481,74 @@ it("PJ186: An active certificate offers a custom domain only after its DNS check
       .map(({ host }) => host)
       .sort(),
   ).toEqual(["failed-dns.example.test", "failed-tls.example.test", "missing-dns.example.test"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: domainServes(routing, domain, ips) ? "live" : "pending", → state: routing.domains.every((each) => domainServes(routing, each, ips)) ? "live" : "pending",
+it("PJ-ONEVERDICT: A place's own domain is open on Production exactly where its Domains face says live: an apex found and certified serves while its www still waits, and a domain found pointing elsewhere is never open; breaks: Production offers a link that opens someone else's site, or the apex reads live on Domains and not yet on Production", () => {
+  const projectId = "p1";
+  const inputs = [
+    ...liveZerops({
+      running: [],
+      projects: [{ id: projectId, publicZone: ZONE, publicIpV4Shared: true, publicIpV6: V6 }],
+      services: [
+        {
+          id: "s1",
+          projectId,
+          name: "web",
+          activeAppVersion: { id: "v1", source: "GIT" },
+          ports: [{ port: 80, scheme: "http" }],
+        },
+      ],
+    }),
+    ...routings({
+      pair: {
+        projectId,
+        isEditable: true,
+        sslEnabled: true,
+        domains: [
+          { domainName: "shop.example.test", dnsCheckStatus: "OK", sslStatus: "ACTIVE" },
+          { domainName: "www.shop.example.test", dnsCheckStatus: "PENDING" },
+        ],
+        locations: [{ path: "/", port: 80, serviceStackId: "s1" }],
+      },
+      away: {
+        projectId,
+        isEditable: true,
+        sslEnabled: true,
+        domains: [
+          {
+            domainName: "away.example.test",
+            dnsCheckStatus: "FAILED",
+            resolvedIps: ["203.0.113.9"],
+          },
+        ],
+        locations: [{ path: "/", port: 80, serviceStackId: "s1" }],
+      },
+    }),
+  ];
+  const place = placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), {
+    orgId: ORG,
+    projectId,
+  });
+  const own = place.addresses.filter(({ ownDomain }) => ownDomain);
+  expect(
+    own
+      .map(({ host, state, open }) => ({ host, state, open }))
+      .sort((a, b) => a.host.localeCompare(b.host)),
+  ).toEqual([
+    { host: "away.example.test", state: "pending", open: false },
+    { host: "shop.example.test", state: "live", open: true },
+    { host: "www.shop.example.test", state: "pending", open: false },
+  ]);
+  expect(place.domains.map(({ domainName, face }) => ({ domainName, face }))).toEqual([
+    { domainName: "away.example.test", face: "elsewhere" },
+    { domainName: "shop.example.test", face: "live" },
+    { domainName: "www.shop.example.test", face: "setting-up" },
+  ]);
+  for (const address of own)
+    expect(address.open).toBe(
+      place.domains.find(({ domainName }) => domainName === address.host)?.face === "live",
+    );
 });
 
 const environment = (

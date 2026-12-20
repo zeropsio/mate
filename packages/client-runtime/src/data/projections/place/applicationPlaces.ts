@@ -54,6 +54,7 @@ import {
   PROJECT_ROUTINGS_LISTING,
   projectRoutingsScope,
   routingsScope,
+  type PublicRoutingDomain,
   type PublicRoutingValue,
 } from "../../families/publicRouting.ts";
 import { linkKeys } from "../../model.ts";
@@ -130,18 +131,19 @@ export function projectRoutings(
     : { kind: "reading", readsProject: false };
 }
 
-/** Whether a routing serves: its domains say, the platform's rows saying nothing else of it. */
-function serves(routing: PublicRoutingValue, ips: PlaceIps): boolean {
-  return (
-    routing.domains.length > 0 &&
-    routing.domains.every((domain) =>
-      routing.isEditable === false
-        ? routing.sslEnabled
-          ? certificateServes(domain)
-          : domain.dnsCheckStatus === "OK"
-        : domainFace(routing, domain, ips) === "live",
-    )
-  );
+/**
+ * Whether a routing serves at one of its domains: each domain carries its own DNS check and
+ * certificate, so an apex found and certified serves while its pair still waits. The one verdict
+ * both the place's addresses (`state`, then `open`) and its Domains (`face`) read: a person's own
+ * domain by its face, a platform one by its certificate or DNS alone.
+ */
+function domainServes(
+  routing: PublicRoutingValue,
+  domain: PublicRoutingDomain,
+  ips: PlaceIps,
+): boolean {
+  if (routing.isEditable !== false) return domainFace(routing, domain, ips) === "live";
+  return routing.sslEnabled ? certificateServes(domain) : domain.dnsCheckStatus === "OK";
 }
 
 const reachable = (service: ServiceValue) => service.isSystem !== true && !isZcpService(service);
@@ -161,8 +163,8 @@ const byDoorThenOwnThenServiceThenPort =
 const STATE_ORDER = { live: 0, pending: 1, off: 2 } as const;
 
 /**
- * The one rule: every address of one project and where it stands. A routing's domains are live
- * where it serves, pending where it does not; a service's switch only corroborates publication,
+ * The one rule: every address of one project and where it stands. Each of a routing's domains is live
+ * where it serves (`domainServes`), pending where it does not; a service's switch only corroborates publication,
  * so its zerops.app address without a serving routing is pending (including the gap between a
  * routing's delete and the switch's off push). A web service reached by none, its switch off, is
  * offered at the address turning it on publishes. The front door's first, then own domains, then
@@ -189,12 +191,12 @@ function publicAddresses(
       byUrl.set(address.url, address);
   };
   for (const routing of routings) {
-    const state = serves(routing, ips) ? "live" : "pending";
     for (const location of routing.locations) {
       const service = byId.get(location.serviceStackId);
       if (service === undefined) continue;
       const answers = serviceAnswers(service);
-      for (const { domainName } of routing.domains) {
+      for (const domain of routing.domains) {
+        const { domainName } = domain;
         const url = `${routing.sslEnabled ? "https" : "http"}://${domainName}${location.path === "/" ? "" : location.path}`;
         put({
           service: service.name,
@@ -203,7 +205,7 @@ function publicAddresses(
           url,
           host: url.replace(/^https?:\/\//u, ""),
           ownDomain: !isPlatformSubdomain(domainName),
-          state,
+          state: domainServes(routing, domain, ips) ? "live" : "pending",
           answers,
         });
       }

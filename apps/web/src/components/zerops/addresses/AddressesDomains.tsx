@@ -317,7 +317,6 @@ function DomainRow({
             {live || removing ? null : (
               <DomainJourney ctx={ctx} domain={domain} ips={ips} onOwnIpv4={onOwnIpv4} />
             )}
-            {removing ? <Text variant="note">Removing…</Text> : null}
             {stopped.map(({ control, words }) => (
               <div className="flex min-w-0 flex-wrap items-center gap-2" key={control}>
                 <Text role="alert" variant="error">
