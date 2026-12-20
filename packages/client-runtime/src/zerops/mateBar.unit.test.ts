@@ -685,7 +685,12 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
     next,
     count: 3,
   });
-  const releasing: MergedGateState = { g: "releasing", version: "v0.4.3", count: 0 };
+  const releasing: MergedGateState = {
+    g: "releasing",
+    version: "v0.4.3",
+    count: 0,
+    runs: "v0.4.1",
+  };
   const landed: MergedGateState = { g: "released", version: "v0.4.3", count: 0, at: null };
   const rolledBack = { "v0.4.3": "v0.4.1" };
   const table: ReadonlyArray<

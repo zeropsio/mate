@@ -1,8 +1,10 @@
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
+import { mateBarRelease } from "../mateBar.ts";
 import {
   mergedGateOf,
+  mergedGateRuns,
   mergedGateView,
   type MergedGateReader,
   type MergedGateRelease,
@@ -111,6 +113,27 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
       detail: "Production is made once, then each release goes there",
       presses: ["Set up Production"],
     },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (inFlight !== null) return { g: "releasing", version: inFlight, count, runs }; →   if (inFlight !== null) return { g: "releasing", version: inFlight, count, runs: inFlight };
+it("WSA-RUNS-ONCE: While a release is on its way the project's label names the version Production ran before as live, and the released one only as the Release button stops saying Releasing; breaks: the label says v0.4.2 is live while the button still says Releasing for the release's last step", () => {
+  const ends = (inFlight: string | null, live: string, reason: HqWork["release"]["reason"]) => {
+    const state = mergedGateOf(
+      { ...open, offered: false, inFlight },
+      { ...work(reason), live: { tag: live, at: "2026-12-03T09:59:00Z" } },
+    );
+    return {
+      live: mergedGateRuns(state),
+      button: mateBarRelease(state, mergedGateView(state, NOW, "24-hour"), {})?.look,
+    };
+  };
+  expect({
+    going: ends("v0.4.2", "v0.4.1", null),
+    landed: ends(null, "v0.4.2", "nothing-new"),
+  }).toEqual({
+    going: { live: "v0.4.1", button: "releasing" },
+    landed: { live: "v0.4.2", button: "released" },
   });
 });
 

@@ -48,7 +48,7 @@ import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
-import { mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import { mergedGateRuns, mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import {
   SurfaceMenuItems,
   SurfaceSheetRows,
@@ -298,16 +298,16 @@ function useProjectParts(groupId: string | null) {
   const putLive = usePutLiveStanding(groupId ?? "");
   const openPutLive = useOpenPutLive();
   // A roll back says its own act, and on its way opens its own sheet: HQ's roll backs name where
-  // each goes back to. What production runs is the same door's chip, as the menu and the project's
-  // places say it.
-  const { releases, production: productionChip } = useAtomValue(placeLineAtom(groupId ?? ""));
+  // each goes back to.
+  const { releases } = useAtomValue(placeLineAtom(groupId ?? ""));
   const rollbacks = releases.kind === "answered" ? releases.rollbacks : NO_ROLLBACKS;
   return {
     tasks,
     openWork,
     marks,
     unread,
-    live: productionChip?.version ?? null,
+    // What production runs is the gate's, as its Release button is: the two turn in one step.
+    live: mergedGateRuns(gate),
     // No application, nothing to release; otherwise none until its Merged gate is read.
     release:
       groupId === null

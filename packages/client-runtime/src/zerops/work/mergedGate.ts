@@ -107,6 +107,7 @@ export type MergedGateState =
   | {
       readonly g: "noRelease";
       readonly count: number;
+      readonly runs: string | null;
       readonly says: string | null;
       readonly releasers: ReadonlyArray<GatePerson> | null;
     }
@@ -114,6 +115,7 @@ export type MergedGateState =
   | {
       readonly g: "ask";
       readonly count: number;
+      readonly runs: string | null;
       readonly says: string | null;
       readonly releasers: ReadonlyArray<GatePerson> | null;
     }
@@ -121,13 +123,19 @@ export type MergedGateState =
   | {
       readonly g: "asked";
       readonly count: number;
+      readonly runs: string | null;
       readonly by: GatePerson;
       readonly releasers: ReadonlyArray<GatePerson> | null;
     }
   /** Merged work waits, and the limit on who releases names nobody who may release now. */
-  | { readonly g: "noReleaser"; readonly count: number }
-  /** `version` is on its way to Production. */
-  | { readonly g: "releasing"; readonly version: string; readonly count: number }
+  | { readonly g: "noReleaser"; readonly count: number; readonly runs: string | null }
+  /** `version` is on its way to Production, which runs `runs` until it lands. */
+  | {
+      readonly g: "releasing";
+      readonly version: string;
+      readonly count: number;
+      readonly runs: string | null;
+    }
   /** Production's last release, `version`, ended without landing; `next` where the reader may release again. */
   | {
       readonly g: "failed";
@@ -161,7 +169,7 @@ export function mergedGateOf(
   const count = release.count;
   const runs = work?.live?.tag ?? null;
   const inFlight = release.inFlight ?? work?.release.inFlight ?? null;
-  if (inFlight !== null) return { g: "releasing", version: inFlight, count };
+  if (inFlight !== null) return { g: "releasing", version: inFlight, count, runs };
   if (release.failed !== null)
     return {
       g: "failed",
@@ -198,9 +206,29 @@ export function mergedGateOf(
     return { g: "ready", next: release.suggestion, count, runs, halves: release.halves, asked };
   if (!release.refused || count === 0) return { g: "nothing", runs };
   const releasers = release.releasers?.map(person) ?? null;
-  if (releasers?.length === 0) return { g: "noReleaser", count };
-  if (asked !== null) return { g: "asked", count, by: asked, releasers };
-  return { g: reader.develops ? "ask" : "noRelease", count, says: release.says, releasers };
+  if (releasers?.length === 0) return { g: "noReleaser", count, runs };
+  if (asked !== null) return { g: "asked", count, by: asked, releasers, runs };
+  return { g: reader.develops ? "ask" : "noRelease", count, says: release.says, releasers, runs };
+}
+
+/**
+ * The version Production runs, as the gate says it: the last release that landed, so a release on
+ * its way leaves it the one before until it lands, and the label that names it turns with the
+ * Release button in one step. `null` where the gate names none: unread, nothing released yet,
+ * Production hidden from the reader, outside Mate or not made.
+ */
+export function mergedGateRuns(gate: MergedGateState): string | null {
+  switch (gate.g) {
+    case "released":
+      return gate.version;
+    case "unread":
+    case "hidden":
+    case "noProduction":
+    case "outside":
+      return null;
+    default:
+      return gate.runs;
+  }
 }
 
 /** A release's step as the gate draws it while the release runs: its word and where it stands. */

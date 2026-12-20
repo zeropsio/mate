@@ -240,7 +240,7 @@ export interface MateBarInput {
   readonly builderWork: ReadonlyArray<MateBarBuilderPiece>;
   /** The Mate's crews in the order they were made; `null` until each one's feed is read. */
   readonly crews: ReadonlyArray<MateBarCrewInput> | null;
-  /** The version production runs; `null` where nothing runs there yet. */
+  /** The version production runs, as the Merged gate says it (`mergedGateRuns`); `null`: none named. */
   readonly live: string | null;
   /**
    * The Release button; `null` until the application's Merged gate is read. It is the project's,
