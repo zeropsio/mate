@@ -416,8 +416,8 @@ export function deriveCanonicalGroups(
       continue;
     }
     // Only a decoded target replaces a placement; refusal and partial records prove no removal.
-    if ((role === "stage" || role === "prod") && targetsByApp.get(groupId)?.has(project.id))
-      continue;
+    // A Stage with its own Mate is that environment's project: one row, not the Mate and the Stage.
+    if (role !== undefined && targetsByApp.get(groupId)?.has(project.id)) continue;
     const member: CanonicalGroupEnvironment = { kind: "project", project, role };
     const bucket = members.get(groupId);
     if (bucket) bucket.push(member);

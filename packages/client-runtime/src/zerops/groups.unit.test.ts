@@ -76,3 +76,28 @@ it("ZV-RENAMEDINZEROPS: A Mate renamed in Zerops behind HQ's back is renamed aga
     renamedProjectName(project, "Dana"),
   ]).toEqual(["Dana", "Acme Shop - Bob", undefined]);
 });
+
+// witness: packages/client-runtime/src/zerops/groups.ts | if (role !== undefined && targetsByApp.get(groupId)?.has(project.id)) continue; → if ((role === "stage" || role === "prod") && targetsByApp.get(groupId)?.has(project.id)) continue;
+it("ZV-STAGEMATE-ONCE: A Stage with its own Mate, placed as a Mate and recorded as the application's Stage, is one row of its application; breaks: the left menu lists the Stage's Mate twice", () => {
+  const mate = { face: "rose:flower" } as unknown as NonNullable<ZeropsProject["hq"]>["mate"];
+  const stageMate: ZeropsProject = {
+    id: "stage-mate",
+    name: "Shop - Stage",
+    status: "ACTIVE",
+    hq: { appId: "shop", appName: "Shop", kind: "mate", mate },
+  };
+  const stage = {
+    id: "env-stage",
+    name: "Stage",
+    tier: "stage",
+    order: 0,
+    target: { kind: "zerops", projectId: "stage-mate" },
+  };
+  const tree = deriveCanonicalGroups([stageMate], {
+    order: "name",
+    apps: [{ id: "shop", name: "Shop", environments: [stage] }],
+  } as unknown as Parameters<typeof deriveCanonicalGroups>[1]);
+  expect(
+    tree.groups.map((group) => group.environments.map((entry) => [entry.kind, entry.project?.id])),
+  ).toEqual([[["managed", "stage-mate"]]]);
+});
