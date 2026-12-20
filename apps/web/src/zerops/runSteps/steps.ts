@@ -595,8 +595,6 @@ function stepKind(entry: WorkLogEntry): StepKind {
   ) {
     return "read";
   }
-  // A search or a read of the web is known by its name before the files a
-  // call names: the folder a search looks in is no file it changed.
   if (named === "Grep" || named === "Glob") return "search";
   if (named === "WebFetch" || named === "WebSearch" || entry.itemType === "web_search") {
     return /\bgrep\b/i.test(entry.toolTitle ?? entry.label) ? "search" : "web";
@@ -607,8 +605,7 @@ function stepKind(entry: WorkLogEntry): StepKind {
     named === "Write" ||
     named === "NotebookEdit" ||
     entry.itemType === "file_change" ||
-    entry.requestKind === "file-change" ||
-    (entry.changedFiles?.length ?? 0) > 0
+    entry.requestKind === "file-change"
   ) {
     return "edit";
   }

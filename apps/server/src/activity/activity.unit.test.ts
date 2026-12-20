@@ -25,6 +25,7 @@ import {
 } from "../zerops/ZeropsBrowserStream.ts";
 import { make, type CompletedWrite } from "../zerops/ThreadFileWrites.ts";
 import { readFileWrites } from "../zerops/fileWrites.ts";
+import { classifyToolItemType } from "../provider/claude/ClaudeToolItems.ts";
 import { projectActivityPayload } from "./ActivityPayloadProjection.ts";
 import { ZEROPS_RESULT_TEXT_LIMIT, projectZeropsResult } from "./zeropsActivityResult.ts";
 
@@ -286,4 +287,84 @@ it("AC6: A stored command or MCP tool call whose item failed keeps the status fa
     const projected = projectActivityPayload(activity);
     expect((projected.payload as { status: unknown }).status).toBe("failed");
   }
+});
+
+/** The files a stored call names as changed, once projected. */
+const filesOf = (itemType: string, data: Record<string, unknown>): unknown =>
+  (
+    projectActivityPayload({
+      id: EventId.make(`files-${itemType}`),
+      tone: "tool",
+      kind: "tool.completed",
+      summary: "Tool",
+      payload: { itemType, status: "completed", data },
+      turnId: null,
+      createdAt: "2026-12-20T00:00:00.000Z",
+    } as unknown as OrchestrationThreadActivity).payload as { data: { files?: unknown } }
+  ).data.files;
+
+// witness: apps/server/src/activity/ActivityPayloadProjection.ts | payload.itemType === "file_change" → payload.itemType !== "command_execution"
+it("AC-READ-NO-FILE: A call that only opens, reads or searches names no changed file, though its input names a path", () => {
+  const readers: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+    // A read-only crewmate opening the app's root.
+    ["mcp_tool_call", { toolName: "mcp__crew__crew_open_app", input: { path: "/" } }],
+    ["dynamic_tool_call", { toolName: "Grep", input: { pattern: "status", path: "src" } }],
+    [
+      "dynamic_tool_call",
+      { tool: "read", state: { status: "completed", input: { filePath: "src/app.ts" } } },
+    ],
+    [
+      "dynamic_tool_call",
+      { toolCallId: "call-1", kind: "read", locations: [{ path: "src/app.ts" }] },
+    ],
+  ];
+  for (const [itemType, data] of readers) {
+    expect(filesOf(itemType, data)).toBeUndefined();
+  }
+});
+
+// witness: apps/server/src/activity/ActivityPayloadProjection.ts | for (const path of written === null ? [] : readFileWritePaths(written)) { → for (const path of [] as string[]) {
+it("AC-EDIT-FILES: Every driver's edit names the files it changed", () => {
+  const edits: ReadonlyArray<readonly [Record<string, unknown>, ReadonlyArray<string>]> = [
+    [
+      { toolName: "Edit", input: { file_path: "src/a.ts", old_string: "a", new_string: "b" } },
+      ["src/a.ts"],
+    ],
+    [
+      {
+        item: {
+          type: "fileChange",
+          changes: [{ path: "src/b.ts", kind: { type: "update" }, diff: "@@ -1 +1 @@\n-a\n+b" }],
+        },
+      },
+      ["src/b.ts"],
+    ],
+    [
+      { tool: "edit", state: { input: { filePath: "src/c.ts", oldString: "a", newString: "b" } } },
+      ["src/c.ts"],
+    ],
+    [
+      {
+        tool: "apply_patch",
+        state: {
+          input: {
+            patchText: "*** Begin Patch\n*** Update File: src/d.ts\n@@\n-a\n+b\n*** End Patch",
+          },
+        },
+      },
+      ["src/d.ts"],
+    ],
+    [{ toolCallId: "call-2", kind: "edit", locations: [{ path: "src/e.ts" }] }, ["src/e.ts"]],
+  ];
+  for (const [data, files] of edits) {
+    expect(filesOf("file_change", data)).toEqual(files.map((path) => ({ path })));
+  }
+});
+
+// witness: apps/server/src/provider/claude/ClaudeToolItems.ts | if (normalized.startsWith("mcp__")) { → if (normalized.startsWith("mcp__crew__")) {
+it("AC-MCP-NO-EDIT: A Claude MCP tool named for editing or deleting is an MCP call, never a file change", () => {
+  for (const name of ["mcp__crew__crew_edit", "mcp__zerops__zerops_delete"]) {
+    expect(classifyToolItemType(name, { path: "plan.md" })).toBe("mcp_tool_call");
+  }
+  expect(classifyToolItemType("Edit", { file_path: "src/a.ts" })).toBe("file_change");
 });

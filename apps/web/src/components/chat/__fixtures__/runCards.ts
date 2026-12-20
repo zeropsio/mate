@@ -190,12 +190,7 @@ function summaryStepOf(call: WorkLogEntry): string | null {
     (call.itemType === "dynamic_tool_call" && call.toolTitle === "Read File")
   )
     return "read";
-  if (
-    call.requestKind === "file-change" ||
-    call.itemType === "file_change" ||
-    (call.changedFiles?.length ?? 0) > 0
-  )
-    return "edit";
+  if (call.requestKind === "file-change" || call.itemType === "file_change") return "edit";
   if (call.requestKind === "command" || call.itemType === "command_execution" || call.command)
     return "command";
   if (call.itemType === "web_search")

@@ -1,9 +1,9 @@
-import type { OrchestrationThreadActivity } from "@t3tools/contracts";
+import type { CallRecord, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
 
 import { sniffToolCallShape } from "../spi/toolCall.ts";
 import { callRecord } from "../spi/callRecord.ts";
-import { hasFileWrites } from "../zerops/fileWrites.ts";
+import { hasFileWrites, readFileWritePaths } from "../zerops/fileWrites.ts";
 import { projectZeropsToolCall, type ZeropsActivityResult } from "./zeropsActivityResult.ts";
 import { isZeropsToolName } from "../zerops/zeropsToolResult.ts";
 
@@ -108,6 +108,22 @@ function collectChangedFiles(
       return;
     }
   }
+}
+
+/**
+ * The files a file-changing call changed: the paths its driver's item names (Codex's `changes`,
+ * an ACP edit's `locations`, OpenCode's `filePath`), then those its record shows it wrote
+ * (Claude's `file_path`, a patch's files). Only a `file_change` item is asked: a read, a search
+ * or an open names a path it only looked at, never one it changed.
+ */
+function filesChanged(data: Record<string, unknown>, written: CallRecord | null): string[] {
+  const files: string[] = [];
+  const seen = new Set<string>();
+  collectChangedFiles(data, files, seen, 0);
+  for (const path of written === null ? [] : readFileWritePaths(written)) {
+    pushChangedFile(files, seen, path);
+  }
+  return files;
 }
 
 function projectCommandData(data: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -411,12 +427,6 @@ function projectMcpToolCallData(data: Record<string, unknown>): Record<string, u
     projectedData.kind = data.kind;
   }
 
-  const changedFiles: string[] = [];
-  collectChangedFiles(data, changedFiles, new Set<string>(), 0);
-  if (changedFiles.length > 0) {
-    projectedData.files = changedFiles.map((path) => ({ path }));
-  }
-
   return projectedData;
 }
 
@@ -502,8 +512,8 @@ export function projectActivityPayload(
    * A `zerops_*` result is a document the client decodes into a card, not
    * output to skim, so a bounded copy survives the slimming below. The gate is
    * the tool NAME and it sits HERE rather than inside the mcp branch, because
-   * Claude types `mcp__zerops__zerops_delete` as `file_change` — an
-   * mcp-branch-only hook would drop exactly the calls that rename around it.
+   * OpenCode and the ACP agents type an MCP call as a generic call — an
+   * mcp-branch-only hook would drop every Zerops call of theirs.
    *
    * This activity has no `provider` field (`OrchestrationThreadActivity` is
    * driver-agnostic) to call the SPI's provider-keyed `readToolCall` with, so
@@ -601,21 +611,17 @@ export function projectActivityPayload(
       projectedData.imageDimensions = { width: dimensions.width, height: dimensions.height };
   }
 
-  const changedFiles: string[] = [];
-  collectChangedFiles(
-    callInput === null ? data : { ...data, input: callInput },
-    changedFiles,
-    new Set<string>(),
-    0,
-  );
-  if (changedFiles.length > 0) {
-    // Both clients discover file names by walking objects with path-like keys.
-    projectedData.files = changedFiles.map((path) => ({ path }));
-  }
-
   // What a call wrote stays here; the mark says its row opens onto it
   // (`threads.fileWrites`). A row stored projected keeps the mark it has.
   const written = callRecord(data);
+  const changedFiles =
+    payload.itemType === "file_change"
+      ? filesChanged(callInput === null ? data : { ...data, input: callInput }, written)
+      : [];
+  if (changedFiles.length > 0) {
+    // The one list of the files a call changed: both clients read it, and nothing else.
+    projectedData.files = changedFiles.map((path) => ({ path }));
+  }
   if (data.wrote === true || (written !== null && hasFileWrites(written))) {
     projectedData.wrote = true;
   }

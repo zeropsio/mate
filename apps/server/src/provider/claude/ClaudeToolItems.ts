@@ -39,6 +39,11 @@ export function classifyToolItemType(
   if (readToolImagePath(toolName, input)) {
     return "image_view";
   }
+  // An MCP tool is a call to its server whatever its name says: `crew_edit` edits a plan and
+  // `zerops_delete` a service, neither a file.
+  if (normalized.startsWith("mcp__")) {
+    return "mcp_tool_call";
+  }
   if (normalized.includes("agent")) {
     return "collab_agent_tool_call";
   }

@@ -322,11 +322,7 @@ export function toolGroupAction(entry: WorkLogPresentationEntry): ToolGroupActio
   ) {
     return "read";
   }
-  if (
-    entry.requestKind === "file-change" ||
-    entry.itemType === "file_change" ||
-    (entry.changedFiles?.length ?? 0) > 0
-  ) {
+  if (entry.requestKind === "file-change" || entry.itemType === "file_change") {
     return "edit";
   }
   if (entry.requestKind === "command" || entry.itemType === "command_execution" || entry.command) {

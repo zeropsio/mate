@@ -364,8 +364,10 @@ function toToolLifecycleItemType(toolName: string): ToolLifecycleItemType {
     case "shell":
       return "command_execution";
     case "edit":
+    case "multiedit":
     case "write":
     case "patch":
+    case "apply_patch":
       return "file_change";
     case "webfetch":
     case "websearch":

@@ -10,11 +10,7 @@
  *   (`provider/claude/ClaudeMessages.ts`, `handleUserMessage`;
  *   `ClaudeSdkMessages.ts`, `toolResultBlocksFromUserMessage`). So the reader
  *   below is gated on the DATA shape (does `data.toolName` exist?), never on
- *   the classified `itemType` — Claude's `classifyToolItemType`
- *   (`provider/claude/ClaudeToolItems.ts`, `classifyToolItemType`) is an
- *   ordered substring match that tests
- *   `…delete…` before `…mcp…`, so `mcp__zerops__zerops_delete` arrives typed
- *   `file_change`; an `itemType` gate would drop it.
+ *   the classified `itemType`, which only sorts native tools by kind.
  * - Codex's MCP tool calls put the raw `V2Item(Started|Completed)Notification`
  *   there, whose `item` is the `mcpToolCall` variant (`CodexAdapter.ts:466-501`).
  *   Its `commandExecution` and `fileChange` items are its own shell and
