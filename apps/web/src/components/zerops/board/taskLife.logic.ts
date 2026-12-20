@@ -472,8 +472,11 @@ function standingOf(
           case "waiting":
             return taker === "you"
               ? {
+                  // Its row says the wait, never "No Draft yet" under its mark; the act itself
+                  // where the reader reads the crew (`named`: "Signup crew · Accept Wren's plan").
                   words: NEEDS_YOU_WORD,
                   tone: "neutral",
+                  standing: true,
                   yours: true,
                   waiting: true,
                   fact: "Its crew waits on your answer",
