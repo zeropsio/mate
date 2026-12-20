@@ -734,6 +734,10 @@ export default defineFlow(states, {
     "merged-next": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
     },
+    "merged-releasing": {
+      process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "running" } },
+      facts: facts({ production: true, mainMerge: "updating" }),
+    },
     "merged-rolled-back": {
       process: {
         ...mergedWith,

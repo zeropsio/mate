@@ -23,6 +23,7 @@ import {
   CHECK_NOT_PASSED_WORD,
   CHECKING_WORD,
   LINK_WORDS,
+  PLACE_STATE_WORDS,
   PLACE_WORDS,
   PROCESS_PRESS_WORDS,
   setupMergedWhere,
@@ -1068,6 +1069,16 @@ export function changeCard(
                   look: "secondary",
                 },
               ];
+        // The release carrying it on its way to Production says so, by its version, as the app
+        // bar's Release and the menu's project row do: its stop breathes until it lands.
+        if (process.release?.state === "running" && process.outsideProduction !== true) {
+          const releasing = {
+            said: PLACE_STATE_WORDS.releasing,
+            building: true as const,
+            ...(process.release.tag === undefined ? {} : { version: { tag: process.release.tag } }),
+          };
+          return own({ line: releasing, word: releasing }, { presses: release, pulse: true });
+        }
         // Its line says what its Mate's main preview serves of it now: the version before while
         // it builds, never a gap told as a build (#1194); its folded row, where it goes.
         const main =

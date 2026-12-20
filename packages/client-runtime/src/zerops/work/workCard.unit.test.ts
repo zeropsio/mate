@@ -2046,6 +2046,38 @@ it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries i
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.release?.state === "running" && process.outsideProduction !== true) { → if (process.release?.state === "ready" && process.outsideProduction !== true) {
+it("WSA-RELEASING: A merged change whose release is on its way says Releasing with that release's version on its card, while its Mate's main preview still updates, and its Release review stays one press away; breaks: the card says only that the main preview serves the previous version while the app bar and the menu say Releasing", () => {
+  const card = (inFlight: string | null) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("merged"),
+        mergedAt: "2026-12-06T15:19:00Z",
+        record: { work: { stands: { stage: true, release: "carried" } } },
+        check: [],
+        merger: { kind: "person", person: dana },
+        nextRelease: {
+          release: { tag: "v0.1.5", inFlight, reason: null, carries: ["c:23", "c:26"] },
+        },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const shown = changeCard(process, reader(dana), {
+      number: 23,
+      app: "web",
+      production: true,
+      mainMerge: "updating",
+    });
+    return [shown.line?.said, shown.line?.version?.tag, shown.presses.map(({ act }) => act)];
+  };
+  expect([card(null), card("v0.1.5")]).toEqual([
+    ["Serving the previous version · Updating", undefined, ["open-release"]],
+    ["Releasing", "v0.1.5", ["open-release"]],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | return [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)].map( → return [hold.press!].map(
 it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask that would wake its Mate where that Mate needs the reader's sign-in, as its steps do; breaks: the change's sheet asks a signed-out Mate to fix it over its own Sign in", () => {
   const record = brokenOnMain("fix");

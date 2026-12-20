@@ -73,6 +73,7 @@ import {
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork } from "../appWork.ts";
+import { gateOfMerged } from "../project/mergedGate.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail, mainHeadsOf, mateTierHosts } from "../hqAppDetail.ts";
 import {
@@ -175,8 +176,11 @@ export const nextRelease: Projection<
   name: "nextRelease",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, key) => {
-    const release = read.derived(appWork, key).answer?.release;
-    const inFlight = release?.inFlight ?? null;
+    const work = read.derived(appWork, key).answer?.release;
+    // On its way as the Merged gate says it, the one answer the app bar's Release reads too.
+    const gate = read.derived(gateOfMerged, key);
+    const inFlight = gate.g === "releasing" ? gate.version : null;
+    const release = work === undefined ? undefined : { ...work, inFlight };
     // HQ's steps of the next release in production while it is on its way: a merged change's line measures it.
     const steps =
       inFlight === null
