@@ -27,7 +27,7 @@ import { CheckIcon, CodeXmlIcon, MinusIcon, RotateCcwIcon, XIcon } from "lucide-
 import { useLayoutEffect, useRef, useState } from "react";
 import { mateImageSource } from "@t3tools/client-runtime/data/mateImage";
 import { useImageIntent } from "~/assets/MateImages";
-import { AssetImage } from "~/assets/AssetImage";
+import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -156,9 +156,14 @@ function TakeThumbnail({ src, aspect }: { readonly src: string; readonly aspect:
 // The takes' pictures load eagerly: each waits for its place itself (`useNearViewport`) or is a
 // frame already in hand, and a picture left waiting by `loading="lazy"` is an observer of the
 // browser's that costs every animation on the page a main-thread frame per tick.
+// A take whose picture does not load shows the failed picture's mark in its frame, never the frame
+// left empty as if the picture were still coming.
 function LocalTakeThumbnail({ src, aspect }: { readonly src: string; readonly aspect: number }) {
   const { ref, near } = useNearViewport<HTMLImageElement>();
   const thumbnail = useTakeThumbnail(near ? src : undefined, aspect);
+  const [unshown, setUnshown] = useState<string>();
+  if (thumbnail !== undefined && unshown === thumbnail)
+    return <ImageUnavailable className="size-full" reason="The screenshot couldn't load." />;
   return (
     <img
       ref={ref}
@@ -166,6 +171,7 @@ function LocalTakeThumbnail({ src, aspect }: { readonly src: string; readonly as
       decoding="async"
       alt=""
       className="block size-full object-cover object-top"
+      onError={() => setUnshown(thumbnail)}
       src={thumbnail}
     />
   );

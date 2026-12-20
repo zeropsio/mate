@@ -91,7 +91,7 @@ import {
 } from "./chat/externalLinkContextMenu";
 import { hasSpecificPierreIconForFileName, syntheticFileNameForLanguageId } from "../pierre-icons";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
-import { Button } from "./ui/button";
+import { Button, InlineButton } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./ui/collapsible";
 import { ScrollArea } from "./ui/scroll-area";
@@ -1396,19 +1396,65 @@ const CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME = cn(
   "my-1 block! rounded-control border border-border/40",
 );
 
-function ChatMarkdownImageFallback(props: {
-  readonly alt: string;
-  readonly reason?: string | undefined;
-}) {
+/**
+ * A text's picture that cannot be shown: its own frame, saying so, never a room left as if it were
+ * still loading. An address a browser opens stays a way to it.
+ */
+function ChatMarkdownImageFallback(props: { readonly alt: string; readonly href?: string }) {
   return (
-    // The picture's own frame, holding why it is not there.
     <PictureFrame className="my-1 inline-flex max-w-full" size="control">
       <Text className="inline-flex min-w-0 items-center gap-1.5 px-2 py-1" variant="note">
         <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-        {props.alt.length > 0 ? `Image unavailable · ${props.alt}` : "Image unavailable"}
-        {props.reason ? ` · ${props.reason}` : null}
+        {props.alt.length > 0 ? `Picture couldn't load · ${props.alt}` : "Picture couldn't load"}
+        {props.href === undefined ? null : (
+          <InlineButton render={<a href={props.href} rel="noreferrer" target="_blank" />}>
+            Open
+          </InlineButton>
+        )}
       </Text>
     </PictureFrame>
+  );
+}
+
+/** The address of a picture a browser opens by itself; none for one only the app reads. */
+function openableAddress(url: string): string | undefined {
+  return /^https?:\/\//iu.test(url) ? url : undefined;
+}
+
+/**
+ * The room a text's picture stood in, kept while its file is read and once it cannot be shown,
+ * the words that say so in it: nothing under it moves when it comes or never does.
+ */
+function PictureRoom({
+  room,
+  reading,
+  alt,
+  children,
+}: {
+  readonly room: ReturnType<typeof useImageRoom>;
+  readonly reading: boolean;
+  readonly alt: string;
+  readonly children?: ReactNode;
+}) {
+  const row = use(MarkdownPictureRowContext);
+  return (
+    <span
+      {...(reading
+        ? { role: "status", "aria-busy": true, "aria-label": alt || "The picture" }
+        : {})}
+      className={cn(
+        "my-1 block max-w-full rounded-control",
+        room.width === undefined &&
+          (row ? "aspect-video w-120" : "aspect-video w-full max-w-[30rem]"),
+      )}
+      style={
+        room.width === undefined || room.height === undefined
+          ? undefined
+          : { ...room.style, aspectRatio: `${room.width} / ${room.height}` }
+      }
+    >
+      {children}
+    </span>
   );
 }
 
@@ -1534,44 +1580,37 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
     true,
     assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined,
   );
-  const row = use(MarkdownPictureRowContext);
   // A room drawn while its picture was read stays when the read fails, the words that say so in
   // it. Taken down to the words' line after the conversation had shown, two rooms took 236 px
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
   // 2,786 px lower and glided back for 1.9 s. A read already failed when first drawn holds none.
   const [roomDrawn, setRoomDrawn] = useState(false);
+  // The address whose picture could not be shown: its room says so (`AssetImage`).
+  const [unshown, setUnshown] = useState<string>();
   const reading = assetUrl._tag !== "Success" && assetUrl._tag !== "Failure";
   if (reading && !roomDrawn) setRoomDrawn(true);
   if (assetUrl._tag === "Failure" && !roomDrawn)
-    return <ChatMarkdownImageFallback alt={props.alt} reason={assetUrl.reason} />;
-  if (assetUrl._tag !== "Success") {
+    return <ChatMarkdownImageFallback alt={props.alt} />;
+  if (assetUrl._tag !== "Success" || unshown === assetUrl.url) {
     // Reserve the size already observed for this conversation occurrence.
     return (
-      <span
-        {...(reading
-          ? { role: "status", "aria-busy": true, "aria-label": props.alt || "The picture" }
-          : {})}
-        className={cn(
-          "my-1 block max-w-full rounded-control",
-          room.width === undefined &&
-            (row ? "aspect-video w-120" : "aspect-video w-full max-w-[30rem]"),
+      <PictureRoom alt={props.alt} reading={reading} room={room}>
+        {reading ? null : (
+          <ChatMarkdownImageFallback
+            alt={props.alt}
+            {...(assetUrl._tag === "Success" && openableAddress(assetUrl.url) !== undefined
+              ? { href: assetUrl.url }
+              : {})}
+          />
         )}
-        style={
-          room.width === undefined || room.height === undefined
-            ? undefined
-            : { ...room.style, aspectRatio: `${room.width} / ${room.height}` }
-        }
-      >
-        {assetUrl._tag === "Failure" ? (
-          <ChatMarkdownImageFallback alt={props.alt} reason={assetUrl.reason} />
-        ) : null}
-      </span>
+      </PictureRoom>
     );
   }
+  const url = assetUrl.url;
   return (
     <OpenableMarkdownImage alt={props.alt} source={props.source} block roomed={room.openerRoomed}>
       <AssetImage
-        src={assetUrl.url}
+        src={url}
         alt={props.alt}
         data-markdown-src={props.source}
         loading="lazy"
@@ -1580,6 +1619,8 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
         className={cn(CHAT_MARKDOWN_WORKSPACE_IMAGE_CLASS_NAME, room.className)}
         data-markdown-image
         height={room.height}
+        onError={() => setUnshown(url)}
+        onUnavailable={() => setUnshown(url)}
         onLoad={room.onLoad}
         style={room.style}
         width={room.width}
@@ -1610,6 +1651,23 @@ function DirectMarkdownImage({
     mateAsset,
     width > 0 && height > 0 ? { width, height } : undefined,
   );
+  // The address whose picture could not be shown: it says so, in the room it held.
+  const [unshown, setUnshown] = useState<string>();
+  if (unshown === uri) {
+    const fallback = (
+      <ChatMarkdownImageFallback
+        alt={alt}
+        {...(openableAddress(uri) === undefined ? {} : { href: uri })}
+      />
+    );
+    return mateAsset ? (
+      <PictureRoom alt={alt} reading={false} room={room}>
+        {fallback}
+      </PictureRoom>
+    ) : (
+      fallback
+    );
+  }
   return (
     <OpenableMarkdownImage alt={alt} source={source} block={mateAsset} roomed={room.openerRoomed}>
       <AssetImage
@@ -1622,6 +1680,8 @@ function DirectMarkdownImage({
         className={cn(className, CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME, room.className)}
         data-markdown-image
         height={room.height ?? props.height}
+        onError={() => setUnshown(uri)}
+        onUnavailable={() => setUnshown(uri)}
         onLoad={room.onLoad}
         style={room.style ?? props.style}
         width={room.width ?? props.width}
