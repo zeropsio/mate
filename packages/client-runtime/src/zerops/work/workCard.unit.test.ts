@@ -2010,22 +2010,32 @@ const pausedCard = (resumesAt: number | null) => {
     app: "web",
     production: true,
   });
-  return { line: model.line?.said, presses: model.presses.map(({ act }) => act) };
+  return {
+    line: model.line?.said,
+    presses: model.presses.map(({ act }) => act),
+    ...(model.line?.resting === true ? { rests: !model.pulse } : {}),
+  };
 };
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |                 : process.mateWait?.on === "resume" →                 : false
 it("WSA-WAITSRESUME: A ready Draft whose rework a usage limit paused waits until its Mate resumes, saying when where the limit says, with no Accept; breaks: a rework paused for hours offers its Draft's Accept, or reads as its Mate changing it while nothing runs", () => {
   expect([pausedCard(Date.parse("2026-12-06T19:00:00Z")), pausedCard(null)]).toEqual([
-    { line: "Waits until Lark resumes, 19:00", presses: [] },
-    { line: "Waits until Lark resumes", presses: [] },
+    { line: "Lark resumes at 19:00", presses: [], rests: true },
+    { line: "Lark resumes soon", presses: [], rests: true },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           const rests = crew === undefined && process.mateWait?.on === "resume"; →           const rests = false;
+it("WSA-RESTS: A Draft whose rework waits out a usage limit draws its Mate's face asleep and its stop still, while nothing works on it; breaks: a rework paused for hours breathes and shows its Mate at work", () => {
+  expect(pausedCard(Date.parse("2026-12-06T19:00:00Z")).rests).toBe(true);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |                       process.mateWait.at === null || process.mateWait.at <= reader.now →                       process.mateWait.at === null
 it("WSA-RESUMEPAST: A paused rework's Draft whose reset time has passed says only that it waits until its Mate resumes, naming no time; breaks: a Mate that has not come back yet reads as resuming at a time already gone", () => {
   expect(pausedCard(Date.parse("2026-12-06T16:00:00Z"))).toEqual({
-    line: "Waits until Lark resumes",
+    line: "Lark resumes soon",
     presses: [],
+    rests: true,
   });
 });
 
@@ -3102,5 +3112,90 @@ it("WSA-QUIETFAIL: A failed check says its cause after one cross in the line's o
       false,
       ["Ask Lark to change it"],
     ],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           .toSorted((a, b) => a.toward - b.toward) →           .toSorted((a, b) => b.toward - a.toward)
+it("WSA-MAINMOVEDPRESS: A change behind main offers its merger one press: Update Preview leads toward In review, Update and merge under it toward Merged, beside why; breaks: Update and merge leads, so the first press merges a version nobody looked at on today's main", () => {
+  const behind: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("checked", "behind main", { waits: true, cell: "C10-main-moved" }),
+    at: "checked",
+    accepted: { by: dana },
+    checkParts: 1,
+    merger: { kind: "person", person: dana },
+    hold: {
+      word: "behind main",
+      failed: false,
+      who: { kind: "person", person: dana },
+      press: { act: "update-merge", label: "Update and merge", look: "primary" },
+      also: { act: "update-preview", label: "Update Preview", look: "secondary" },
+    },
+  };
+  const card = changeCard(behind, reader(dana), { number: 103, app: "web", production: true });
+  expect([card.line?.said, card.presses.map(({ act, toward }) => [act, toward])]).toEqual([
+    CHANGE_CARD_WORDS.mainMoved,
+    [
+      ["update-preview", 1],
+      ["update-merge", 2],
+    ],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       asked || hold.who.kind === "mate" →       true
+it("WSA-GITHUBWHOM: A change GitHub's lost connection holds says its merge needs GitHub: with the reader's Reconnect where HQ asks them, else naming whom it waits for; breaks: a member reads Can't merge with nobody named and nothing to do", () => {
+  const blocked = standingLiterals.blockedGitHubDisconnected;
+  const cardOf = (asks: boolean) => {
+    const change = navigationStandingLiteral(22, "Show opening hours", { ...blocked, asks });
+    const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana" };
+    const step = changeWorkStep(change, standingReader);
+    const named = changeWorkPeople(
+      change,
+      { accept: false, merge: false, waits: step.waits },
+      standingReader,
+    );
+    const process = workMoment(
+      { mate: lark, owner: named.owner },
+      {
+        number: 22,
+        step,
+        record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
+        check: [{ name: "Preview", state: "done" }],
+        merger: named.merger,
+        hold: workHold(step, change.work?.ask, { mateName: "Opal", who: named.holder }),
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const card = changeCard(process, reader(named.reader), {
+      number: 22,
+      app: "web",
+      production: true,
+    });
+    return [card.line?.said, card.line?.next, card.presses.map(({ act }) => act)];
+  };
+  expect([cardOf(true), cardOf(false)]).toEqual([
+    [CHANGE_CARD_WORDS.githubNeeded, undefined, ["reconnect-github"]],
+    [CHANGE_CARD_WORDS.githubNeeded, "· Waits for an Owner or Admin", []],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.step.cell === "C3" && process.merger.kind === "role") { →   if (false) {
+it("WSA-MERGERROLE: A checked change for a reader who may not merge, where HQ names a role and no person, says it waits for that role; breaks: the card says who accepted it, as if nothing waited on anyone", () => {
+  const checked: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("checked", "accepted by Dana", { cell: "C3" }),
+    at: "checked",
+    accepted: { by: dana },
+    checkParts: 1,
+    merger: { kind: "role", words: "a merger" },
+  };
+  const card = changeCard(checked, reader(dana), { number: 4, app: "web", production: true });
+  expect([card.line?.said, card.presses.map(({ act }) => act)]).toEqual([
+    CHANGE_CARD_WORDS.waitsFor("a merger"),
+    [],
   ]);
 });

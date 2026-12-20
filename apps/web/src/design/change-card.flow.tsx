@@ -217,9 +217,13 @@ const PICTURE_ONLY = {
  */
 const atWork: WorkProcess = { ...ready, changing: true };
 
-/** The ready Draft for a colleague HQ asks nothing of: no Accept is theirs. */
+/** Nova, whose Draft Dana reads without a step of hers in it. */
+const nova = { id: "nova", name: "Nova" } as const;
+
+/** The ready Draft for a colleague HQ asks nothing of: no Accept is theirs; Nova accepts it. */
 const watched: WorkProcess = {
   ...ready,
+  owner: nova,
   step: hqStep("making", "ready to accept"),
   accepts: [],
 };
@@ -288,6 +292,7 @@ const githubDisconnected = (
     ...checked,
     step: hqStep("checked", "can’t merge · GitHub disconnected", {
       waits: who.kind === "person",
+      cell: "C13",
     }),
     hold: {
       word: "can’t merge · GitHub disconnected",
@@ -332,7 +337,11 @@ const buildFailed = (changing: boolean): WorkProcess => ({
 /** Behind main: Update and merge with Update Preview beside it for a merger, Update Preview alone for its author. */
 const behindMain = (merger: boolean): WorkProcess => ({
   ...checked,
-  step: hqStep("checked", "behind main", { summary: "behind main", waits: true }),
+  step: hqStep("checked", "behind main", {
+    summary: "behind main",
+    waits: true,
+    cell: "C10-main-moved",
+  }),
   hold: {
     word: "behind main",
     failed: false,
@@ -383,7 +392,11 @@ export default defineFlow(states, {
     }),
     // Ready, but HQ withholds its Accept until its Mate is updated (`D12`): it says so, no Accept.
     "mate-update": {
-      process: { ...ready, step: hqStep("making", "needs a Mate update"), accepts: [] },
+      process: {
+        ...ready,
+        step: hqStep("making", "needs a Mate update", { cell: "D12" }),
+        accepts: [],
+      },
     },
     "making-request": { process: makingIt, making: REQUEST },
     "making-request-long": {
@@ -743,7 +756,7 @@ export default defineFlow(states, {
     "checked-any-merger": {
       process: {
         ...checked,
-        step: hqStep("checked", "accepted by Dana Novak"),
+        step: hqStep("checked", "accepted by Dana Novak", { cell: "C3" }),
         merger: { kind: "role", words: "a merger" },
       },
     },

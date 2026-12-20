@@ -25,6 +25,7 @@ import {
   STOPPED_WORD,
   type AppProduction,
   type SetupMerged,
+  type WorkCellId,
   type WorkStop,
 } from "../phaseWords.ts";
 import { releaserLine, type MergedGateState } from "./mergedGate.ts";
@@ -74,6 +75,8 @@ export interface ChangeCardWords {
   readonly working?: true | undefined;
   /** Its Mate was told and has yet to start: its face, at rest, leads `said`. */
   readonly told?: true | undefined;
+  /** Its Mate waits out a usage limit: its face, asleep, leads `said`. */
+  readonly resting?: true | undefined;
   /** Its build runs: a spinner leads `said`. */
   readonly building?: true | undefined;
   /** Who works on it, where it is not its Mate: a builder at its own piece. */
@@ -86,7 +89,10 @@ export interface ChangeCardWords {
   readonly next?: string | undefined;
 }
 
-/** A Draft this one includes, or the unmerged one it is built on: a note under its line. */
+/**
+ * A Draft this one includes, or the unmerged one it is built on and waits for: the seat's line,
+ * each Draft opening its own.
+ */
 export interface ChangeCardRelation {
   readonly kind: "includes" | "built-on";
   readonly drafts: ReadonlyArray<ProcessNamedDraft>;
@@ -294,16 +300,18 @@ export const CHANGE_CARD_WORDS = {
   /** Only HQ says its Mate has yet to finish it: no turn of its Mate is known at work on it. */
   finish: (mate: string) => ({ line: `Waits for ${mate} to finish it`, word: `Waits for ${mate}` }),
   /** Its copy's conversation goes on: true without claiming the change. */
-  waitsWhile: (mate: string) => ({
-    line: `Waits while ${mate} works`,
-    // A row's end draws it beside a spinner, as a build says Building.
-    word: "Working",
-  }),
+  waitsWhile: (mate: string) => ({ line: `${mate} is working`, word: `${mate} is working` }),
   /** The rework known to work on it waits out a usage limit, until `at` where it is known. */
-  waitsResume: (mate: string, at: string | null) => ({
-    line: at === null ? `Waits until ${mate} resumes` : `Waits until ${mate} resumes, ${at}`,
-    word: `Waits until ${mate} resumes`,
-  }),
+  waitsResume: (mate: string, at: string | null) => {
+    const words = at === null ? `${mate} resumes soon` : `${mate} resumes at ${at}`;
+    return { line: words, word: words };
+  },
+  /** HQ withholds its Accept until its Mate is updated (D12). */
+  updateMateFirst: (mate: string) => `Update ${mate} first`,
+  /** Main moved since its Preview was built (C10-main-moved): beside its Update Preview. */
+  mainMoved: "Main moved on since its check",
+  /** GitHub holds its merge (C13): the reader's press frees it, else whom it waits for after. */
+  githubNeeded: "Merge needs GitHub",
   /** A crew's run works in it: its next landing changes it, so nobody accepts it yet. */
   crewWorking: (crew: string) => ({
     line: `${crew} is working on it`,
@@ -361,10 +369,8 @@ export const CHANGE_CARD_WORDS = {
   fixing: (mate: string) => `${mate} is fixing it`,
   /** Failed, and its Mate took the notice: after the cause, its face at rest. */
   told: (mate: string) => `${mate} has been told`,
-  waitsOn: ({ number }: ProcessNamedDraft) => ({
-    line: `It passed its check, and can be merged once #${String(number)} is`,
-    word: `Waits for #${String(number)}`,
-  }),
+  /** Checked, built on a Draft not merged yet: its folded row; its card names that Draft. */
+  waitsOn: ({ number }: ProcessNamedDraft) => `Waits for #${String(number)}`,
   /** Live, before the version that brought it there. */
   live: {
     line: "Live in",
@@ -377,7 +383,8 @@ export const CHANGE_CARD_WORDS = {
   /** The step is a colleague's to take, after their face. */
   waitsFor: (name: string) => `Waits for ${name}`,
   includes: "Includes",
-  builtOn: "Built on",
+  /** Before the Draft it is built on, which merges first. */
+  builtOn: "Waits for",
   tipAccept: (includes: ReadonlyArray<ProcessNamedDraft> | undefined) =>
     includes === undefined
       ? "Checks that this version builds and works"
@@ -768,8 +775,14 @@ function mergeModel(
   reader: ProcessReader,
   tip: string,
 ): CardState {
-  if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader);
-  return own({}, { presses: [mergeOffer(tip)] });
+  if (whoIsReader(process.merger, reader)) return own({}, { presses: [mergeOffer(tip)] });
+  // Checked and nothing else in its way (C3), for a role HQ names in place of people ("a merger"):
+  // its words, with no face.
+  if (process.step.cell === "C3" && process.merger.kind === "role") {
+    const said = CHANGE_CARD_WORDS.waitsFor(process.merger.words);
+    return own({ line: { said }, word: { said } });
+  }
+  return waitingOn(base, process, reader);
 }
 
 /** The card's Merge, toward In main. */
@@ -903,7 +916,7 @@ export function changeCard(
         if (process.hold !== undefined)
           return process.hold.failed
             ? failedModel(own, process.hold, reader, mate, process.changing === true)
-            : holdModel(base, process.hold, reader);
+            : holdModel(base, process.hold, reader, process.step.cell);
         // Its Mate at it again outranks every Accept: nobody accepts what is still being changed.
         if (process.changing === true) {
           // A crew's run in it: the crew says it, its lead's face leading.
@@ -930,12 +943,15 @@ export function changeCard(
                     )
                   : CHANGE_CARD_WORDS.changing(mate);
           const face = crew?.lead === undefined ? {} : { face: crew.lead };
+          // Waiting out a usage limit, nothing works on it: its face sleeps, its stop rests.
+          const rests = crew === undefined && process.mateWait?.on === "resume";
+          const mark = rests ? { resting: true as const } : { working: true as const };
           return own(
             {
-              line: { said: words.line, working: true, ...face },
-              word: { said: words.word, working: true, ...face },
+              line: { said: words.line, ...mark, ...face },
+              word: { said: words.word, ...mark, ...face },
             },
-            { pulse: true },
+            { pulse: !rests },
           );
         }
         // Its rule stopped its automatic Accept (D7): no failure; its Accepts stay the reader's,
@@ -948,6 +964,11 @@ export function changeCard(
           );
         }
         const presses = draftPresses(process, reader);
+        // HQ withholds its Accept until its Mate is updated: what comes first, said short.
+        if (process.step.cell === "D12") {
+          const first = CHANGE_CARD_WORDS.updateMateFirst(mate);
+          return own(said(first, first), { presses });
+        }
         const relation: ChangeCardRelation | undefined =
           process.includes === undefined
             ? undefined
@@ -968,7 +989,7 @@ export function changeCard(
         if (process.hold !== undefined)
           return process.hold.failed
             ? failedModel(own, process.hold, reader, mate, process.changing === true)
-            : holdModel(base, process.hold, reader);
+            : holdModel(base, process.hold, reader, process.step.cell);
         // Its clock runs from the build that runs: a recheck's began long after its Accept.
         const from = process.checkFrom ?? process.accepted.at;
         // Queued, nothing of it builds: it says what it waits for, its mark turning, its clock
@@ -1048,14 +1069,14 @@ export function changeCard(
         if (process.hold !== undefined)
           return process.hold.failed
             ? failedModel(own, process.hold, reader, mate, process.changing === true)
-            : holdModel(base, process.hold, reader);
+            : holdModel(base, process.hold, reader, process.step.cell);
         if (process.merging === true) return base;
-        if (process.waitsOn !== undefined) {
-          const words = CHANGE_CARD_WORDS.waitsOn(process.waitsOn);
-          return own(said(words.line, words.word), {
-            relation: { kind: "built-on", drafts: [process.waitsOn] },
-          });
-        }
+        // Its seat names the Draft it waits for, which opens; its folded row, that Draft's number.
+        if (process.waitsOn !== undefined)
+          return own(
+            { word: { said: CHANGE_CARD_WORDS.waitsOn(process.waitsOn) } },
+            { relation: { kind: "built-on", drafts: [process.waitsOn] } },
+          );
         return mergeModel(
           base,
           own,
@@ -1066,7 +1087,8 @@ export function changeCard(
       }
       case "setup": {
         // No check ran on it: a merge HQ refused says HQ's own words, with its press.
-        if (process.hold !== undefined) return holdModel(base, process.hold, reader);
+        if (process.hold !== undefined)
+          return holdModel(base, process.hold, reader, process.step.cell);
         if (process.merging === true) return base;
         // Merge stands where HQ offers it to the reader, as the project page offers it; while HQ asks
         // a review, of the reader or of others, Drop also stands where HQ offers it to the reader.
@@ -1458,9 +1480,53 @@ function failedModel(
 }
 
 /** What stops it short of its merge that is no failure: its words, and its press where the step is the reader's. */
-function holdModel(base: CardState, hold: ProcessHold, reader: ProcessReader): CardState {
+function holdModel(
+  base: CardState,
+  hold: ProcessHold,
+  reader: ProcessReader,
+  cell: WorkCellId | undefined,
+): CardState {
   const press = hold.press;
-  return press === undefined || !whoIsReader(hold.who, reader)
+  const asked = press !== undefined && whoIsReader(hold.who, reader);
+  // GitHub holds its merge: the reader's press frees it; else whom it waits for, after.
+  if (cell === "C13") {
+    const needs = CHANGE_CARD_WORDS.githubNeeded;
+    const whom =
+      asked || hold.who.kind === "mate"
+        ? undefined
+        : hold.who.kind === "person"
+          ? hold.who.person.name
+          : hold.who.words;
+    const line = {
+      said: needs,
+      ...(whom === undefined ? {} : { next: `· ${CHANGE_CARD_WORDS.waitsFor(whom)}` }),
+    };
+    return {
+      ...base,
+      line,
+      word: { said: needs },
+      ...(asked ? { presses: cardHoldPresses(reader, hold) } : {}),
+    };
+  }
+  // Main moved: one press, Update Preview leading toward In review, Update and merge under its ▾
+  // toward Merged; its line says why.
+  if (cell === "C10-main-moved") {
+    const presses = asked
+      ? cardHoldPresses(reader, hold)
+          .map((offer) => ({
+            ...offer,
+            look: "primary" as const,
+            toward: (offer.act === "update-merge" ? 2 : 1) as PathStop,
+          }))
+          .toSorted((a, b) => a.toward - b.toward)
+      : NO_PRESSES;
+    return {
+      ...base,
+      line: { said: CHANGE_CARD_WORDS.mainMoved },
+      ...(presses.length === 0 ? {} : { presses }),
+    };
+  }
+  return !asked
     ? base
     : {
         ...base,

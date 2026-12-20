@@ -489,11 +489,11 @@ function CardWords({
               className="size-3.5 shrink-0 animate-turn text-primary motion-reduce:animate-none"
             />
           ) : null}
-          {words.working === true || words.told === true ? (
+          {words.working === true || words.told === true || words.resting === true ? (
             <MateFace
               shape={(words.face ?? mate).shape}
               size={16}
-              state={words.working === true ? "working" : "idle"}
+              state={words.working === true ? "working" : words.resting === true ? "sleep" : "idle"}
               tint={(words.face ?? mate).tint}
             />
           ) : null}
@@ -819,19 +819,25 @@ function PressLine({ said }: { readonly said: PressSaid }) {
   );
 }
 
-/** The Draft it includes or waits on, in main's relation words; each opens that Draft. */
+/** The Draft it includes or waits for, in the seat's line; each opens that Draft. */
 function RelationNote({
   relation,
   onRelated,
+  seated,
 }: {
   readonly relation: ChangeCardRelation;
   readonly onRelated: ChangeCardProps["onRelated"];
+  /** A press stands in the seat: the line keeps a step apart from it. */
+  readonly seated: boolean;
 }) {
   return (
     <Text
-      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5",
+        seated && "ms-2 @max-md:ms-0",
+      )}
       render={<div />}
-      variant="note"
+      variant="remark"
     >
       <span>
         {relation.kind === "includes" ? CHANGE_CARD_WORDS.includes : CHANGE_CARD_WORDS.builtOn}
@@ -1056,9 +1062,6 @@ function OpenCard({
         {!hasNext ? null : (
           <div className="grid min-w-0 content-start gap-2.5">
             {!leads ? null : <CrewWords crew={crew} />}
-            {leads || model.relation === undefined ? null : (
-              <RelationNote onRelated={onRelated} relation={model.relation} />
-            )}
             {!leads || run === undefined ? null : progress(run)}
             {!leads || turn ? null : <CrewPresses actions={crewActions} crew={crew} />}
             {leads ? null : (
@@ -1090,7 +1093,14 @@ function OpenCard({
                     {progress(run)}
                   </span>
                 )}
-                {model.line === undefined || run !== undefined || held !== undefined ? null : (
+                {/* The Draft it includes or waits for, in the line's place: each opens its own. */}
+                {model.relation === undefined || run !== undefined || held !== undefined ? null : (
+                  <RelationNote onRelated={onRelated} relation={model.relation} seated={seated} />
+                )}
+                {model.line === undefined ||
+                run !== undefined ||
+                held !== undefined ||
+                model.relation !== undefined ? null : (
                   <Text
                     className={cn(
                       "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5",

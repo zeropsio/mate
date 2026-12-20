@@ -723,14 +723,14 @@ it("PJ-ATWORKCOPY: While a conversation's runs go on, each Draft whose copy HQ's
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |                 ? CHANGE_CARD_WORDS.waitsWhile(mate) →                 ? CHANGE_CARD_WORDS.changing(mate)
-it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says it waits while its Mate works, never that its Mate is changing it, which only a run known to be about it says; breaks: feedback typed after a hand-over reads as the Mate changing a Draft nothing says it changes", () => {
+it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says its Mate is working, never that its Mate is changing it, which only a run known to be about it says; breaks: feedback typed after a hand-over reads as the Mate changing a Draft nothing says it changes", () => {
   const { turn, copies, marks } = wrenAsks();
   const free = { kind: "working", since: 0, waitsOnHelpers: false } as const;
   copies([3], 1);
   turn(free, 1);
   expect(marks()[0], "waits, claiming no change").toEqual({
     number: 3,
-    word: "Working",
+    word: "Wren is working",
     atWork: true,
   });
   turn({ ...free, about: [d(3)] }, 2);
@@ -745,7 +745,7 @@ it("PJ-ATWORKPAUSED: A Draft whose rework a usage limit paused asks the reader n
   expect(waiting(), "paused, about #3").toEqual(["c:4"]);
   expect(marks()[0], "waits until it resumes").toEqual({
     number: 3,
-    word: "Waits until Wren resumes",
+    word: "Wren resumes at 2026-12-06T19:00:00.000Z",
     atWork: true,
   });
   turn({ kind: "paused" }, 2, { about: [], resetsAt: null });
@@ -777,7 +777,7 @@ it("PJ-PAUSEUNDERASK: A Draft whose rework a usage limit paused keeps waiting un
     resetsAt,
   });
   expect(waiting()).not.toContain("c:3");
-  expect(marks()[0]?.word).toBe("Waits until Wren resumes");
+  expect(marks()[0]?.word).toBe("Wren resumes at 2026-12-06T19:00:00.000Z");
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [], → held: listed(draftsHeld(lines, conversationId, appId)),
