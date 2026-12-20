@@ -27,7 +27,7 @@ export default {
     { id: "at-work-watcher", label: "The same colleague, its Mate at work on it" },
     {
       id: "making-request",
-      label: "No Draft yet, asked in the chat: the request as the person's words, its Draft next",
+      label: "No Draft yet, asked in the chat: the request as the person's words, Accept waits",
     },
     { id: "making-request-long", label: "No Draft yet, a long request: two lines of it" },
     {
@@ -44,7 +44,7 @@ export default {
     },
     { id: "making-task", label: "No Draft yet, a Board task taken: the Board's mark, its title" },
     { id: "making-picked", label: "No Draft yet, its side panel open: on the picked ground" },
-    { id: "opening", label: "No Draft yet, its Mate opening its Draft" },
+    { id: "opening", label: "No Draft yet, its Mate saving its Draft: drawn as making it" },
     {
       id: "draft-opens",
       label: "The moment its Draft opens: its number and title arrive where they stand",

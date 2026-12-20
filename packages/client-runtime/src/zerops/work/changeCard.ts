@@ -158,8 +158,9 @@ export interface ChangeCardModel {
   readonly presses: ReadonlyArray<ChangeCardPress>;
   /**
    * The stop's press in its seat while none of `presses` stands there: Accept or Merge, dimmed
-   * while it waits (its words say for what), or Merge running in place (`pending`). The bottom row
-   * keeps its press in one place from the handover to the merge.
+   * while it waits (its words say for what), or running in place once pressed (`pending`). The
+   * bottom row keeps its press in one place from the first request to the merge: nothing moves when
+   * a Draft opens or a check passes.
    */
   readonly seat?: { readonly label: string; readonly pending: boolean } | undefined;
   /** The folded row's one press, where the step is the reader's: the card's first, filled. */
@@ -313,19 +314,12 @@ export const CHANGE_CARD_WORDS = {
     word: `${mate} opens its Draft`,
   }),
   /**
-   * Before its Draft: not begun, its Mate making it, its Mate opening its Draft. While it is
-   * made there is nothing to try or accept yet: its card's line says what comes (`next`).
+   * Before its Draft: not begun, or its Mate making it (saving its Draft is a step of that work,
+   * a few seconds long, never a state of its own). Accept waits dimmed in its seat: what comes next
+   * is drawn, never said.
    */
   notStarted: { line: "Not started yet.", word: "Not started yet" },
-  making: (mate: string) => ({
-    line: `${mate} is making it.`,
-    word: `${mate} is making it`,
-    next: "Its Draft comes next.",
-  }),
-  opening: (mate: string) => ({
-    line: `${mate} is opening its Draft.`,
-    word: `${mate} is opening its Draft`,
-  }),
+  making: (mate: string) => ({ line: `${mate} is making it`, word: `${mate} is making it` }),
   /** Its check stopped by a press: the reader ("you"), a person by name, or nobody named. */
   checkStopped: (by: string | undefined) => ({
     line:
@@ -874,22 +868,12 @@ export function changeCard(
           const words = CHANGE_CARD_WORDS.notStarted;
           return own(said(words.line, words.word));
         }
-        // Its Mate at work on it leads the line with its face, as when it changes a Draft.
-        if (process.at === "opening") {
-          const words = CHANGE_CARD_WORDS.opening(mate);
-          return own(
-            {
-              line: { said: words.line, working: true },
-              word: { said: words.word, working: true },
-            },
-            { pulse: true },
-          );
-        }
-        // Nothing of it opens yet: its line says its Draft comes; its row has room for who only.
+        // Its Mate at work on it leads the line with its face, as when it changes a Draft; opening
+        // its Draft is still its work.
         const words = CHANGE_CARD_WORDS.making(mate);
         return own(
           {
-            line: { said: words.line, working: true, next: words.next },
+            line: { said: words.line, working: true },
             word: { said: words.word, working: true },
           },
           { pulse: true },
@@ -1254,11 +1238,21 @@ function cardSays(
   };
 }
 
+/** The moments whose stop's press keeps its seat: Accept from the first request, then Merge. */
+const SEATED: ReadonlySet<WorkProcess["at"]> = new Set<WorkProcess["at"]>([
+  "planning",
+  "building",
+  "opening",
+  "draft",
+  "checking",
+  "checked",
+]);
+
 /**
  * The stop's press in its seat (`ChangeCardModel.seat`) where nothing of the reader's stands there:
- * a Draft's Accept, or a checked change's Merge, dimmed; Merge running in place once pressed.
- * While its Preview builds the seat holds no Merge: its build's line stands there alone, as its
- * sheet draws Merge as a step still to come, never a dead press.
+ * Accept dimmed from the first request, before any Draft, until it is the reader's to press; Merge
+ * dimmed from the Accept on, while its Preview builds, until it can be pressed; either running in
+ * place once pressed.
  */
 function stopSeat(
   process: WorkProcess,
@@ -1269,7 +1263,7 @@ function stopSeat(
     return { label: CHANGE_CARD_WORDS.merging, pending: true };
   if (process.at === "draft" && process.accepting === true)
     return { label: CHANGE_CARD_WORDS.accepting, pending: true };
-  if (process.at !== "draft" && process.at !== "checked") return undefined;
+  if (!SEATED.has(process.at)) return undefined;
   if (presses.some(({ look }) => look !== "quiet")) return undefined;
   if (at > 1) return undefined;
   return { label: at === 0 ? CHANGE_CARD_WORDS.accept : CHANGE_CARD_WORDS.merge, pending: false };

@@ -160,19 +160,6 @@ it("WSA-NONAME: Work no Draft holds yet is called by its Board task's title wher
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | line: { said: words.line, working: true, next: words.next }, → line: { said: words.line, working: true },
-it("WSA-DRAFTNEXT: While its Mate makes work no Draft holds yet, its card's line says after who makes it that its Draft comes next, since nothing of it can be tried or accepted yet, and its folded row names only who makes it; once its Mate opens the Draft or changes one, no line says a Draft is still to come; breaks: the card reads as a Draft whose number is missing, or a Draft that stands still promises one", () => {
-  const facts = { number: undefined, app: "web", production: undefined };
-  const before = { process: "work", mate: lark, owner: dana } as const;
-  const making = changeCard({ ...before, at: "building" }, reader(dana), facts);
-  expect(making.line?.next).toBe(CHANGE_CARD_WORDS.making("Lark").next);
-  expect(making.word?.next).toBeUndefined();
-  expect(changeCard({ ...before, at: "opening" }, reader(dana), facts).line?.next).toBeUndefined();
-  expect(
-    changeCard({ ...draft, changing: true }, reader(dana), { ...facts, number: 11 }).line?.next,
-  ).toBeUndefined();
-});
-
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |       ? { tilesReading: true as const } →       ? {}
 it("WSA-TILESROOM: An open change's card keeps its tiles' room while its Mate's runs are read, and keeps none once they are read; breaks: a Draft's card opens without its tiles and grows them under the reader", () => {
   const facts = { number: 11, app: "web", production: true };
@@ -3049,4 +3036,28 @@ it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ'
     "· You can't release · Ada K. can",
   ]);
   expect(drawn(undefined)).toEqual([[], undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (!SEATED.has(process.at)) return undefined; →   if (process.at !== "draft" && process.at !== "checked") return undefined;
+it("WSA-SEATAHEAD: The stop's press stands dimmed in its seat before any Draft (Accept) and while the accepted version builds (Merge), so nothing beside it moves when the Draft opens or the check passes; breaks: Ask jumps 72 px when the check passes and Merge appears with nobody pressing", () => {
+  const facts = { number: 11, app: "web", production: false };
+  const making: WorkProcess = { process: "work", mate: lark, owner: dana, at: "building" };
+  const checking: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    maySendBack: true,
+    step: hq("checked", "checking", { tone: "busy" }),
+    at: "checking",
+    accepted: { by: dana, at: "2026-12-06T16:39:00Z" },
+    check: [{ name: "web", state: "running" }],
+  };
+  const seen = (process: WorkProcess) => {
+    const card = changeCard(process, reader(dana), facts);
+    return [card.seat, card.presses.map(({ act }) => act)];
+  };
+  expect([seen(making), seen(checking)]).toEqual([
+    [{ label: CHANGE_CARD_WORDS.accept, pending: false }, []],
+    [{ label: CHANGE_CARD_WORDS.merge, pending: false }, ["ask-to-change"]],
+  ]);
 });
