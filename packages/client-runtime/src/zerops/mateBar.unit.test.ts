@@ -702,7 +702,12 @@ it("ZV-PILLOPENS: The header's Release opens the release's card in every state o
       MateBarRelease["opens"],
     ]
   > = [
-    [{ g: "noProduction", count: 0, first: { kind: "waits" } }, {}, "rest", { kind: "card" }],
+    [
+      { g: "noProduction", count: 0, first: { kind: "waits", empty: true } },
+      {},
+      "rest",
+      { kind: "card" },
+    ],
     [at("ask"), {}, "rest", { kind: "card" }],
     [at("ready"), {}, "offered", { kind: "card" }],
     [releasing, {}, "releasing", { kind: "card" }],
@@ -755,7 +760,7 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
     return { look: bar?.look, waits: bar?.waits, word: bar && MATE_BAR_WORDS.release[bar.look] };
   };
   expect({
-    start: pick({ g: "noProduction", count: 0, first: { kind: "waits" } }),
+    start: pick({ g: "noProduction", count: 0, first: { kind: "waits", empty: true } }),
     firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours" } }),
     firstTeam: pick({ g: "noProduction", count: 2, first: { kind: "ask", releasers: null } }),
     ready: pick({ g: "ready", next: "v0.4.2", count: 3, runs: null, halves: null, asked: null }),

@@ -40,6 +40,8 @@ export interface MergedGateRelease {
   readonly putLive?: boolean;
   /** That verdict refuses the reader on authority alone, so they may ask for the first release. */
   readonly putLiveAsks?: boolean;
+  /** Nothing is merged for the first release to take (HQ's `nothing_merged`), whatever the count. */
+  readonly putLiveEmpty?: boolean;
 }
 
 /** A person the gate names, by their Zerops user id and name; `you`: the reader. */
@@ -174,7 +176,7 @@ export type FirstReleaser =
       readonly releasers: ReadonlyArray<GatePerson> | null;
     }
   | { readonly kind: "nobody" }
-  | { readonly kind: "waits" };
+  | { readonly kind: "waits"; readonly empty: boolean };
 
 /**
  * The gate's state from HQ's release offer for the reader and its Work answer's release: a release
@@ -246,7 +248,8 @@ function firstReleaseOf(
   person: (id: string) => GatePerson,
 ): FirstReleaser {
   if (release.putLive === true) return { kind: "yours" };
-  if (release.putLiveAsks !== true || count === 0) return { kind: "waits" };
+  const empty = release.putLiveEmpty ?? count === 0;
+  if (release.putLiveAsks !== true || empty) return { kind: "waits", empty };
   const releasers = release.releasers?.map(person) ?? null;
   if (releasers?.length === 0) return { kind: "nobody" };
   return asked === null ? { kind: "ask", releasers } : { kind: "asked", by: asked, releasers };
@@ -342,7 +345,7 @@ export function releaseCardLine(gate: MergedGateState, clock: HourClock): Releas
         case "nobody":
           return said("Nobody can release now", "an Owner or Admin sets who releases");
         case "waits":
-          return gate.count === 0
+          return gate.first.empty
             ? said("Merge a change into main first", FIRST_RELEASE)
             : said(CANNOT, FIRST_RELEASE);
       }
@@ -604,11 +607,13 @@ export function mergedGateView(
           // One verb for every release: the first one also creates Production, which its sentence says.
           presses: [{ press: "setUp", label: "Release…", primary: true }],
         };
+      const empty = gate.first.kind === "waits" && gate.first.empty;
       return {
-        head: gate.count === 0 ? "Nothing to release yet" : FIRST_HEAD,
-        detail:
-          gate.count === 0
-            ? `Merge a change into main first · ${FIRST_RELEASE}`
+        head: empty ? "Nothing to release yet" : FIRST_HEAD,
+        detail: empty
+          ? `Merge a change into main first · ${FIRST_RELEASE}`
+          : gate.count === 0
+            ? FIRST_SAID
             : `${changes(gate.count)} in main · ${FIRST_RELEASE}`,
         tone: "neutral",
         pill: null,

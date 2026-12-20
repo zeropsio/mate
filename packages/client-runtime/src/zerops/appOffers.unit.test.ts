@@ -1,6 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
-import { firstReleaseAsks, releaseAskOf, releaseOfferWords, releaserOf } from "./appOffers.ts";
+import {
+  firstReleaseAsks,
+  firstReleaseEmpty,
+  releaseAskOf,
+  releaseOfferWords,
+  releaserOf,
+} from "./appOffers.ts";
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | const releaser = app?.releaseOffer?.releaser; → const releaser = app?.releaseOffer?.gate;
 it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for the reader, whatever the offer holds, its refusal in HQ's words; while HQ says nothing of it nothing is claimed; breaks: a reader who may roll back is told someone else must, because nothing new waits to release", () => {
@@ -116,4 +122,16 @@ it("ZV-FIRSTASK: Before Production, a developer HQ's Put it live refuses on auth
     allowed: false,
     unsaid: false,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/appOffers.ts |     : !putLive.allow && codeOf(putLive) === "nothing_merged"; →     : count === 0;
+it("ZV-FIRSTEMPTY: Before Production, that nothing waits for the first release is HQ's Put it live verdict (nothing_merged), not the change count, which leaves out a commit outside any change; only while HQ says nothing of it, no change counted; breaks: a first release HQ would make and take an ask for reads Merge a change into main first", () => {
+  const refused = (code: string) => ({ allow: false, reason: "HQ's sentence.", code }) as const;
+  expect({
+    outside: firstReleaseEmpty(refused("not_app_merger"), 0),
+    allowed: firstReleaseEmpty({ allow: true }, 0),
+    nothing: firstReleaseEmpty(refused("nothing_merged"), 0),
+    unsaid: firstReleaseEmpty(undefined, 0),
+    counted: firstReleaseEmpty(undefined, 2),
+  }).toEqual({ outside: false, allowed: false, nothing: true, unsaid: true, counted: false });
 });

@@ -16,7 +16,12 @@ import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { placeCreations } from "../placeOperations.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
-import { firstReleaseAsks, openGateHalves, releaseOfferWords } from "../../../zerops/appOffers.ts";
+import {
+  firstReleaseAsks,
+  firstReleaseEmpty,
+  openGateHalves,
+  releaseOfferWords,
+} from "../../../zerops/appOffers.ts";
 import { RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
 
 export interface ProjectReleaseRead {
@@ -32,6 +37,8 @@ export interface ProjectReleaseRead {
   readonly putLive: boolean;
   /** That verdict refuses the reader on authority alone, so they may ask for the first release (`firstReleaseAsks`). */
   readonly putLiveAsks: boolean;
+  /** Before Production, nothing is merged for the first release (HQ's `nothing_merged`). */
+  readonly putLiveEmpty: boolean;
   /** How many changes the next release carries (HQ's `summary.changeCount`). */
   readonly count: number;
   /** The release on its way to production, by its tag. */
@@ -80,6 +87,7 @@ const UNREAD: ProjectReleaseRead = {
   firstProduction: false,
   putLive: false,
   putLiveAsks: false,
+  putLiveEmpty: true,
   count: 0,
   inFlight: null,
   suggestion: null,
@@ -129,6 +137,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",
     putLive: releases?.putLive?.allow === true,
     putLiveAsks: firstReleaseAsks(releases?.putLive),
+    putLiveEmpty: firstReleaseEmpty(releases?.putLive, offer.summary.changeCount),
     count: offer.summary.changeCount,
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
