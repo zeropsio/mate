@@ -224,7 +224,7 @@ export interface CrewRunSeat {
 }
 
 /** What one segment of the meter says of its piece. */
-export type CrewRunSegment = "done" | "waits" | "failed" | "building" | "left";
+export type CrewRunSegment = "done" | "waits" | "failed" | "left";
 
 /** The card's one meter: a segment per piece of work, and how many are done. */
 export interface CrewRunMeter {
@@ -414,15 +414,12 @@ function crewRunLook(
         ? "waits"
         : piece.tone === "failed"
           ? "failed"
-          : piece.tone === "busy"
-            ? "building"
-            : "left";
+          : "left";
   const RANK: Readonly<Record<CrewRunSegment, number>> = {
     done: 0,
     waits: 1,
     failed: 2,
-    building: 3,
-    left: 4,
+    left: 3,
   };
   // A run only its report tells counts what the report says landed of all it names.
   const reported =

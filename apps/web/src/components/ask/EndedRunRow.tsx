@@ -12,10 +12,12 @@ import { Card } from "../ui/card";
 import { Text } from "../ui/text";
 import type { CrewRunMeter, CrewRunSegment } from "./crewRunCard.logic";
 
-/** A segment's ink by what its piece is: done blue, building a lighter blue, yours amber. */
+/**
+ * A segment's ink by what its piece is: done blue, yours amber, failed red. A piece being built is
+ * not done: it stays on the track, so "0 of 1" never reads as a full bar.
+ */
 const SEGMENT_INK: Readonly<Record<CrewRunSegment, string>> = {
   done: "bg-status-busy",
-  building: "bg-status-busy/40",
   waits: "bg-status-attention",
   failed: "bg-status-failed",
   left: "bg-muted-foreground/15",

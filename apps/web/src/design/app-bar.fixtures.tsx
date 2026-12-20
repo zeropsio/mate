@@ -380,7 +380,7 @@ const REPLIED_TASK_BAR: MateBar = {
 /** The run of Feature crew on gift wrapping, as its card counts it: none of four pieces done. */
 const GIFT_RUN = (
   <CrewRunSaid
-    meter={{ segments: ["building", "building", "left", "left"], done: 0, total: 4 }}
+    meter={{ segments: ["left", "left", "left", "left"], done: 0, total: 4 }}
     word={null}
   />
 );
