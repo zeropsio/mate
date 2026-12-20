@@ -73,13 +73,21 @@ function ServiceStanding({
 }: {
   readonly line: Pick<BandServiceRow, "stopped" | "scaling" | "tierStop" | "standing">;
 }) {
+  // A Mate's row says how it stands on a line of its own, never cut: its words wrap, and where the
+  // list is narrow (a phone) how it scales is left out, the words alone.
   if (line.standing !== undefined && line.tierStop === undefined)
     return (
-      <Text className="flex min-w-0 items-center gap-2" data-service-standing="" variant="meta">
-        <PartMark mark={line.standing.mark} />
-        <span className="min-w-0 truncate">
+      <Text className="flex min-w-0 items-start gap-2" data-service-standing="" variant="meta">
+        <span className="flex h-lh shrink-0 items-center">
+          <PartMark mark={line.standing.mark} />
+        </span>
+        <span className="min-w-0">
           {line.standing.words}
-          {line.stopped || line.scaling === undefined ? null : ` · ${line.scaling}`}
+          {line.stopped || line.scaling === undefined ? null : (
+            <span className="hidden @md/services:inline" data-service-scaling="">
+              {` · ${line.scaling}`}
+            </span>
+          )}
         </span>
       </Text>
     );
@@ -176,7 +184,15 @@ function ServiceLineRow({
       <span className="flex min-h-10 items-center @2xl/services:min-h-6">
         <ServiceMarkTile mark={line.mark} />
       </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
+      <span
+        className={
+          // A Mate's row says how it stands under its name at every width, its name taking the
+          // standing column as well: that column is too narrow for its words.
+          line.standing === undefined
+            ? "flex min-w-0 flex-col gap-0.5"
+            : "flex min-w-0 flex-col gap-0.5 @2xl/services:col-span-2"
+        }
+      >
         <span className="flex min-w-0 flex-col text-body text-foreground @2xl/services:flex-row @2xl/services:items-baseline @2xl/services:gap-2">
           {name}
           {line.detail === undefined ? null : (
@@ -185,13 +201,21 @@ function ServiceLineRow({
             </Text>
           )}
         </span>
-        <span className="flex min-w-0 empty:hidden @2xl/services:hidden">
+        <span
+          className={
+            line.standing === undefined
+              ? "flex min-w-0 empty:hidden @2xl/services:hidden"
+              : "flex min-w-0 empty:hidden"
+          }
+        >
           <ServiceStanding line={line} />
         </span>
       </span>
-      <span className="hidden min-w-0 @2xl/services:flex">
-        <ServiceStanding line={line} />
-      </span>
+      {line.standing === undefined ? (
+        <span className="hidden min-w-0 @2xl/services:flex">
+          <ServiceStanding line={line} />
+        </span>
+      ) : null}
       {line.usage === undefined || action !== undefined ? (
         <span className="col-span-3" />
       ) : (
