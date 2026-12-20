@@ -61,12 +61,12 @@ function DotSpecimens() {
             </span>
           </Specimen>
           <Specimen
-            label='size="sm" tone="info" corner="inside-top-end"'
-            note="Something to know on a bordered box: inside its corner"
+            label='size="sm" tone="info" corner="box-top-end"'
+            note="Something to know on a rounded, bordered box: on its corner"
           >
             <span className="relative inline-flex h-7 items-center rounded-control border border-border px-2.5 text-body">
               hq
-              <Dot corner="inside-top-end" size="sm" tone="info" />
+              <Dot corner="box-top-end" size="sm" tone="info" />
             </span>
           </Specimen>
           <Specimen label='size="sm" tone="current" corner="bottom-end"' note="Unsaved changes">

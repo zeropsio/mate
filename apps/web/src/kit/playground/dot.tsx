@@ -20,7 +20,7 @@ const PLACES = [
     "top-end": true,
     "top-start": true,
     "bottom-end": true,
-    "inside-top-end": true,
+    "box-top-end": true,
   }),
 ] as const;
 

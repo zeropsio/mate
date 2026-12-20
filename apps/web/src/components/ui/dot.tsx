@@ -12,9 +12,9 @@ import { cn } from "~/lib/utils";
  * dense line and a corner; `md` is 8 px, before words. A dot that pulses marks work running now.
  * A corner dot is cut out of the ground it sits on by a 2 px ring in `--mark-ground` (the page's
  * ground unless a parent sets it; a `Card` on the card ground sets its own), so it never melts
- * into the icon under it. On a bordered box (a tile, a press) it sits inside its corner instead
- * (`inside-top-end`), 3 px in, on the box's own ground and with no cut: one hung over the border
- * reads as stuck on, not part of the box.
+ * into the icon under it. On a rounded, bordered box (a tile, a press) it sits on the corner's curve
+ * instead (`box-top-end`), centred on the border where it bends: one hung on the corner of the
+ * box's bounds floats off it.
  */
 const dotVariants = cva("inline-flex shrink-0 rounded-full", {
   defaultVariants: { size: "md" },
@@ -28,7 +28,7 @@ const dotVariants = cva("inline-flex shrink-0 rounded-full", {
       "top-end": "absolute",
       "top-start": "absolute",
       "bottom-end": "absolute",
-      "inside-top-end": "absolute end-0.75 top-0.75",
+      "box-top-end": "absolute",
     },
   },
   compoundVariants: [
@@ -38,6 +38,8 @@ const dotVariants = cva("inline-flex shrink-0 rounded-full", {
     { size: "md", corner: "top-end", className: "-end-1 -top-1" },
     { size: "md", corner: "top-start", className: "-start-1 -top-1" },
     { size: "md", corner: "bottom-end", className: "-end-1 -bottom-1" },
+    { size: "sm", corner: "box-top-end", className: "-end-px -top-px" },
+    { size: "md", corner: "box-top-end", className: "-end-[1.5px] -top-[1.5px]" },
   ],
 });
 
@@ -64,7 +66,7 @@ const RING = {
 const CUT = "ring-2 ring-(--mark-ground,var(--color-background))";
 
 type DotTone = keyof typeof FILL;
-type DotCorner = "top-end" | "top-start" | "bottom-end" | "inside-top-end";
+type DotCorner = "top-end" | "top-start" | "bottom-end" | "box-top-end";
 
 type DotProps = Omit<ComponentProps<"span">, "children"> & {
   readonly tone?: DotTone;
@@ -106,7 +108,7 @@ function Dot({
       className={cn(
         dotVariants({ size, corner: corner ?? "none" }),
         hollow ? RING[tone] : FILL[tone],
-        corner !== undefined && corner !== "inside-top-end" && CUT,
+        corner !== undefined && CUT,
         breathes &&
           (pulse === "clock"
             ? "motion-safe:animate-clock-breathe"

@@ -310,7 +310,7 @@ type TilePart = ChangePart & { readonly changed?: boolean };
 export const CHANGED_HERE = "Changed here";
 
 /**
- * A tile of a part the change changed, with a small dot inside its corner: the front door leads a
+ * A tile of a part the change changed, with a small dot on its corner: the front door leads a
  * change's row whether the change changed it or not, so the dot is what says which tiles it did.
  */
 function Changed({ part, children }: { readonly part: TilePart; readonly children: ReactNode }) {
@@ -319,7 +319,7 @@ function Changed({ part, children }: { readonly part: TilePart; readonly childre
     <span className="relative flex min-w-0" data-changed="">
       {children}
       <span className="pointer-events-none">
-        <Dot aria-label={CHANGED_HERE} corner="inside-top-end" size="sm" tone="info" />
+        <Dot aria-label={CHANGED_HERE} corner="box-top-end" size="sm" tone="info" />
       </span>
     </span>
   );
