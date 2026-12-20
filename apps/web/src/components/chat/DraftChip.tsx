@@ -4,7 +4,8 @@
  * door marks it (`draftMark`), and its title is its tooltip; pressed, it goes where every press on
  * a Draft goes (`pressDraft`): its card where it draws one, else its sheet. Folded into another
  * Draft, it wears that Draft's mark and leads to its own card, which names the holder; carried by
- * another's landing, it leads to that change (`foldLead`).
+ * another's landing, it leads to that change (`foldLead`). Ended off the ladder (dropped), it wears
+ * the ended face its token wears (`changeTokenFace`) and says so.
  */
 import { draftMark, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -12,6 +13,7 @@ import { foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
+import { useChangeTokenFace } from "../../zerops/useChangeTokenFace";
 import { useOpenReview } from "../../zerops/review";
 import { Button } from "../ui/button";
 import { Chip } from "../ui/chip";
@@ -32,12 +34,16 @@ export function DraftChip({
   const openReview = useOpenReview();
   const { appId, number } = draft;
   const mark = useProjection(draftMark, orgId === null ? null : { orgId, appId, number }, NO_MARK);
+  const face = useChangeTokenFace(appId, draft);
+  const ended = face.state === "ended";
   // Its work gone into another change (folded, or carried by its landing), it wears that
   // change's mark and says so.
   const fold = mark?.fold;
+  const title = mark?.title ?? face.title;
   const titled = [
-    `${WORK_CARD_WORDS.number(number)}${mark === undefined ? "" : ` ${mark.title}`}`,
+    `${WORK_CARD_WORDS.number(number)}${title === undefined ? "" : ` ${title}`}`,
     fold === undefined ? undefined : WORK_CARD_WORDS.foldedInto(fold),
+    ended ? face.said : undefined,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -58,7 +64,15 @@ export function DraftChip({
       >
         <Chip
           form="change"
-          ink={mark === undefined ? undefined : mark.tone === "failed" ? "failed" : "own"}
+          ink={
+            mark === undefined
+              ? ended
+                ? "muted"
+                : undefined
+              : mark.tone === "failed"
+                ? "failed"
+                : "own"
+          }
         >
           {WORK_CARD_WORDS.number(number)}
         </Chip>
