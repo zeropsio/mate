@@ -134,7 +134,7 @@ export type MergedGateState =
     }
   /** Merged work waits, and the limit on who releases names nobody who may release now. */
   | { readonly g: "noReleaser"; readonly count: number; readonly runs: string | null }
-  /** `version` is on its way to Production, which runs `runs` until it lands. */
+  /** `version` is on its way to Production, which runs `runs` until it's live. */
   | {
       readonly g: "releasing";
       readonly version: string;
@@ -227,7 +227,7 @@ export function mergedGateOf(
 
 /**
  * The version Production runs, as the gate says it: the last release that landed, so a release on
- * its way leaves it the one before until it lands, and the label that names it turns with the
+ * its way leaves it the one before until it's live, and the label that names it turns with the
  * Release button in one step. `null` where the gate names none: unread, nothing released yet,
  * Production hidden from the reader, outside Mate or not made.
  */
@@ -258,6 +258,62 @@ export function gateStepsView(
   steps: ReadonlyArray<ReleaseStep> | undefined,
 ): ReadonlyArray<GateStepView> {
   return (steps ?? []).map(({ name, state }) => ({ word: STEP_WORDS[name], state }));
+}
+
+/**
+ * The one line under the Release card's title. Who may release what waits: "You can release" for
+ * the reader, the releasers' names otherwise, so the card says it once beside its one press (the
+ * slide, or Ask to release). Where a release runs or stopped, its version and what Production runs
+ * meanwhile; a stopped one the reader may release again says so over the next release's slide.
+ * `null` where the card's own words say it all.
+ */
+export function releaseCardLine(gate: MergedGateState): string | null {
+  const line = (...parts: ReadonlyArray<string | null>): string =>
+    parts.filter((part): part is string => part !== null).join(" · ");
+  const who = (person: GatePerson): string => (person.you ? "You" : person.name);
+  switch (gate.g) {
+    case "ready":
+    case "unknown":
+      return line(
+        "You can release",
+        gate.asked === null
+          ? gate.runs === null
+            ? null
+            : `Production runs ${gate.runs}`
+          : `${who(gate.asked)} asked for it`,
+      );
+    case "noRelease":
+    case "ask": {
+      const releasers = named(gate.releasers);
+      return releasers === null ? gate.says : `${releasers} can release`;
+    }
+    case "asked":
+      return `${who(gate.by)} asked ${named(gate.releasers) ?? "a releaser"} to release`;
+    case "noReleaser":
+      return "Nobody can release this now";
+    case "releasing":
+      return line(
+        gate.version,
+        gate.runs === null ? null : `Production runs ${gate.runs} until it's live`,
+      );
+    case "failed":
+      return gate.next === null
+        ? line(
+            gate.version,
+            gate.runs === null ? null : `Production still runs ${gate.runs}`,
+            gate.count === 0
+              ? null
+              : `${changes(gate.count)} still ${oneOrMany(gate.count, "waits", "wait")}`,
+          )
+        : line(
+            `${gate.version} didn't go live`,
+            gate.runs === null ? null : `Production still runs ${gate.runs}`,
+          );
+    case "released":
+      return gate.version;
+    default:
+      return null;
+  }
 }
 
 /** What the gate offers: the release's sheet, its log, setting up Production, or asking for a release. */

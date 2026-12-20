@@ -9,6 +9,7 @@ import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/merged
 import {
   askGate,
   failedGate,
+  gateLine,
   gateRelease,
   gateSaid,
   noProductionGate,
@@ -59,7 +60,7 @@ const readyRelease = (count: number, next: string): MateBarRelease =>
   gateRelease(readyGate(count, next));
 const releasingRelease = (version: string): MateBarRelease => gateRelease(releasingGate(version));
 const RELEASED_GATE = releasedGate;
-const releasedRelease = (version: string): MateBarRelease => gateRelease(releasedGate(version));
+const releasedRelease = (version: string): MateBarRelease => gateRelease(releasedGate(version, 3));
 /** A roll back to `to` on its way, as v0.4.3: it opens its own sheet. */
 const rollingBackRelease = (to: string): MateBarRelease =>
   gateRelease(releasingGate("v0.4.3", "v0.4.2"), { "v0.4.3": to });
@@ -792,10 +793,15 @@ const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open
 const AT_WORK_BAR: MateBar = { ...QUIET_BAR, inProgress: [HOURS_ROW, quiet(DATE_ROW)] };
 const AT_WORK_WORDS = { [DATE_ROW.key]: "Lark is changing it" };
 
-/** The release's card over the plant shop's v0.4.2, in one of its states. */
+/**
+ * The release's card over the plant shop's v0.4.2, in one of its states, its line in the words the
+ * Merged gate says for `gate` (by default, three changes the reader may release).
+ */
 const card =
-  (state: PlantRelease) =>
-  ({ close }: { readonly close: () => void }) => <PlantReleaseCard onClose={close} state={state} />;
+  (state: PlantRelease, gate: MergedGateState = readyGate(3, "v0.4.2")) =>
+  ({ close }: { readonly close: () => void }) => (
+    <PlantReleaseCard line={gateLine(gate)} onClose={close} state={state} />
+  );
 /** A state whose Release card draws tiles: a tile opens for a signed-in viewer. */
 const signedIn = (props: AppBarStageProps): EvidenceFixture<AppBarStageProps> => ({
   kind: "evidence",
@@ -924,7 +930,7 @@ const WIDE_FIXTURES = {
   "p103-360-releasing": signedIn(
     stage(PHONE, RELEASING_BAR, {
       open: "release",
-      releaseCard: card("releasing"),
+      releaseCard: card("releasing", releasingGate("v0.4.2")),
     }),
   ),
   "p84-panel-sheet": stage(onPhone(390), BAR, {
@@ -932,12 +938,20 @@ const WIDE_FIXTURES = {
     panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
   }),
   "p104-360-failed": signedIn(
-    stage(PHONE, FAILED_BAR, { open: "release", releaseCard: card("failed") }),
+    stage(PHONE, FAILED_BAR, {
+      open: "release",
+      releaseCard: card("failed", failedGate("v0.4.2")),
+    }),
   ),
   "p66-releasing": signedIn(
-    stage(WIDE, RELEASING_BAR, { open: "release", releaseCard: card("releasing") }),
+    stage(WIDE, RELEASING_BAR, {
+      open: "release",
+      releaseCard: card("releasing", releasingGate("v0.4.2")),
+    }),
   ),
-  "p98-failed": signedIn(stage(WIDE, FAILED_BAR, { open: "release", releaseCard: card("failed") })),
+  "p98-failed": signedIn(
+    stage(WIDE, FAILED_BAR, { open: "release", releaseCard: card("failed", failedGate("v0.4.2")) }),
+  ),
   "release-offered": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("offered") })),
   "release-offered-360": signedIn(
     stage(PHONE, BAR, { open: "release", releaseCard: card("offered") }),
@@ -946,7 +960,7 @@ const WIDE_FIXTURES = {
     stage(
       WIDE,
       { ...BAR, version: "v0.4.2", release: releasedRelease("v0.4.2") },
-      { open: "release", releaseCard: card("released") },
+      { open: "release", releaseCard: card("released", RELEASED_GATE("v0.4.2", 3)) },
     ),
   ),
   "release-rolling-back": stage(WIDE, {
@@ -960,7 +974,7 @@ const WIDE_FIXTURES = {
     release: rolledBackRelease("v0.4.1", "v0.4.3"),
   }),
   "release-not-yours": signedIn(
-    stage(WIDE, BAR, { open: "release", releaseCard: card("notYours") }),
+    stage(WIDE, BAR, { open: "release", releaseCard: card("notYours", ASK_GATE) }),
   ),
   "release-value": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("value") })),
   "release-no-stage": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("noStage") })),
@@ -971,8 +985,8 @@ const WIDE_FIXTURES = {
   "release-halves": signedIn(stage(WIDE, BAR, { open: "release", releaseCard: card("halves") })),
   "release-nothing": stage(
     WIDE,
-    { ...BAR, release: NO_RELEASE },
-    { open: "release", releaseCard: saidCard(NOTHING_GATE("v0.4.1"), nothing) },
+    { ...BAR, version: "v0.4.2", release: currentRelease("v0.4.2") },
+    { open: "release", releaseCard: saidCard(NOTHING_GATE("v0.4.2"), nothing) },
   ),
   "release-no-production": stage(
     WIDE,
@@ -1000,6 +1014,12 @@ const WIDE_FIXTURES = {
     { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(0)) },
     { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(0)) },
   ),
+  // The first release landed with the change it carried: the bar says so for a day.
+  "release-first-live": stage(WIDE, {
+    ...BAR,
+    version: "v0.1.0",
+    release: gateRelease(RELEASED_GATE("v0.1.0", 1)),
+  }),
   "release-fresh": stage(WIDE, {
     ...BAR,
     version: "v0.1.0",
@@ -1009,7 +1029,7 @@ const WIDE_FIXTURES = {
     stage(
       WIDE,
       { ...BAR, release: gateRelease(ASK_GATE) },
-      { open: "release", releaseCard: card("notYours") },
+      { open: "release", releaseCard: card("notYours", ASK_GATE) },
     ),
   ),
   "release-first-team": stage(
@@ -1038,6 +1058,7 @@ export const appBarFixtures = {
   "release-no-production-390": at390(WIDE_FIXTURES["release-no-production"]),
   "release-first-team-390": at390(WIDE_FIXTURES["release-first-team"]),
   "release-team-390": at390(WIDE_FIXTURES["release-team"]),
+  "release-first-live-390": at390(WIDE_FIXTURES["release-first-live"]),
   "release-fresh-390": at390(WIDE_FIXTURES["release-fresh"]),
   "release-nothing-390": at390(WIDE_FIXTURES["release-nothing"]),
   "release-live-390": at390(WIDE_FIXTURES["release-live"]),

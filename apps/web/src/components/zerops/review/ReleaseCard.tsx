@@ -19,11 +19,35 @@ import { Text } from "~/components/ui/text";
 /** How a release is drawn: its sheet, or the card its button opens, with where its foot leads. */
 export type ReleaseLook =
   | { readonly kind: "sheet" }
-  | { readonly kind: "card"; readonly onAll: (() => void) | undefined };
+  | {
+      readonly kind: "card";
+      readonly onAll: (() => void) | undefined;
+      /** Under its title: who may release, or the version and what Production runs meanwhile. */
+      readonly line?: string | null | undefined;
+    };
 
 export const ReleaseLookContext = createContext<ReleaseLook>({ kind: "sheet" });
 
 export const useReleaseLook = () => use(ReleaseLookContext);
+
+/**
+ * A release's list heading: its changes and what they do, and with the list showing only the
+ * reader's own, their share ("1 of 3 is yours"), and where they would release it, that all of it still
+ * goes together ("· all 3 go live").
+ */
+function share(
+  changes: number,
+  yours: number,
+  onlyYours: boolean,
+  does: string,
+  together = false,
+): string {
+  if (onlyYours) {
+    const mine = `${String(yours)} of ${String(changes)} ${oneOrMany(yours, "is", "are")} yours`;
+    return together ? `${mine} · all ${String(changes)} ${does}` : mine;
+  }
+  return `${countWords(changes, "change")} ${does}${yours > 0 && yours === changes ? " · all yours" : ""}`;
+}
 
 export const RELEASE_CARD_WORDS = {
   settings: "Release settings",
@@ -32,27 +56,20 @@ export const RELEASE_CARD_WORDS = {
     offered: "Release to production",
     releasing: "Releasing to production",
     released: "Released to production",
+    failed: "Release failed",
   },
-  /** What the release takes live, and how many of its changes are the reader's own. */
-  goesLive: (changes: number, mates: number, yours = 0) =>
-    [
-      countWords(changes, "change"),
-      ...(mates > 1 ? ["from", countWords(mates, "mate")] : []),
-      oneOrMany(changes, "goes", "go"),
-      "live",
-      ...(yours === 0
-        ? []
-        : [
-            "·",
-            yours === changes
-              ? "all yours"
-              : `${String(yours)} ${oneOrMany(yours, "is", "are")} yours`,
-          ]),
-    ].join(" "),
-  shipped: (changes: number, tag: string) =>
-    `${countWords(changes, "change")} shipped in release ${tag}`,
-  /** A release that is neither offered nor live: what it carries. */
-  carried: (changes: number, tag: string) => `${countWords(changes, "change")} in ${tag}`,
+  /**
+   * What the release takes live, and how much of it is the reader's own: all of it, or, with the
+   * list showing only theirs, their share of what still goes out whole.
+   */
+  goesLive: (changes: number, yours: number, onlyYours: boolean) =>
+    share(changes, yours, onlyYours, oneOrMany(changes, "goes live", "go live"), true),
+  /** What a live release took; its version is the line under the title. */
+  shipped: (changes: number, yours: number, onlyYours: boolean) =>
+    share(changes, yours, onlyYours, "shipped"),
+  /** A release on its way or stopped: what it carries; its version is the line under the title. */
+  carried: (changes: number, yours: number, onlyYours: boolean) =>
+    share(changes, yours, onlyYours, "in this release"),
   slide: (tag: string) => `slide to release ${tag}`,
   slideSaid: (tag: string) => `Slide to release ${tag} to production`,
   busy: "Releasing…",

@@ -15,6 +15,8 @@ export default {
     { id: "release-start-390", label: "At 390, a new project's Release" },
     { id: "release-first-going", label: "The first release on its way, building Production" },
     { id: "release-first-going-390", label: "At 390, the first release on its way" },
+    { id: "release-first-live", label: "The first release live with its one change" },
+    { id: "release-first-live-390", label: "At 390, the first release live" },
     {
       id: "release-fresh",
       label: "Release: a fresh project whose first release carried no change",

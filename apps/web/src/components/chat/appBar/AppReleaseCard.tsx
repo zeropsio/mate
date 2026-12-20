@@ -7,6 +7,7 @@
  */
 import {
   mergedGateView,
+  releaseCardLine,
   type MergedGateState,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { useAtomValue } from "@effect/atom-react";
@@ -109,9 +110,11 @@ export function AppReleaseCard({
   const production = useAtomValue(placeRowsAtom(groupId, NO_ASKER)).rows.find(
     ({ kind }) => kind === "production",
   )?.page;
+  const line = releaseCardLine(gate);
   const look = useMemo(
     () => ({
       kind: "card" as const,
+      line,
       // Production's own page lists every release it had; none where it has no page here.
       onAll:
         production === undefined
@@ -121,7 +124,7 @@ export function AppReleaseCard({
               void navigate(placePageLocation(groupId, production));
             },
     }),
-    [groupId, navigate, onClose, production],
+    [groupId, line, navigate, onClose, production],
   );
   const setUp = view?.presses.find((each) => each.press === "setUp");
   // What Production runs, where the card says nothing waits or is read yet.

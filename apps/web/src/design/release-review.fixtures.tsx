@@ -702,16 +702,19 @@ export function PlantReleaseCard({
   onClose,
   onRelease = noop,
   onOpenChange = noop,
+  line,
 }: {
   readonly state: PlantRelease;
   readonly onClose: () => void;
+  /** The line under its title, as the Merged gate says it (`releaseCardLine`). */
+  readonly line?: string | null;
   /** Opens a change it lists, as the app does. */
   readonly onOpenChange?: ReleaseProps["onOpenChange"];
   readonly onRelease?: () => void;
 }) {
   const { over, ...props } = PLANT_CARD[state]();
   return (
-    <ReleaseLookContext value={CARD_LOOK}>
+    <ReleaseLookContext value={{ ...CARD_LOOK, line }}>
       <Release {...props} onOpenChange={onOpenChange} over={{ ...over, onClose, onRelease }} />
     </ReleaseLookContext>
   );
@@ -904,6 +907,8 @@ const PLANT_FAILED: ReleaseSheet["props"] = {
         }),
       ],
     },
+    // Its failed step's way out, as production's Work page reads it: never a dead end.
+    wayOut: wayOutOf("deploy_failed"),
     onReviewNew: noop,
   },
 };

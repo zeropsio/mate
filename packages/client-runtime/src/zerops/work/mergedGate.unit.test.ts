@@ -6,6 +6,7 @@ import {
   mergedGateOf,
   mergedGateRuns,
   mergedGateView,
+  releaseCardLine,
   type MergedGateReader,
   type MergedGateRelease,
 } from "./mergedGate.ts";
@@ -318,5 +319,30 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
   expect({ today: head(Date.parse("2026-12-01T20:00:00Z")), later: head(NOW) }).toEqual({
     today: expect.stringMatching(/^v0\.4\.1 is live · 2 changes \| In Production since /),
     later: "Nothing new to release | Production runs v0.4.1",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       return releasers === null ? gate.says : `${releasers} can release`; →       return gate.says;
+it("WSA-CARDLINE: The Release card's line says who may release in one pattern, You can release for the reader and the releasers' names for anyone else; a release on its way or stopped names its version with what Production runs meanwhile, and a stopped one also that its changes still wait; breaks: a reader HQ refuses is told only that they lack access, or a failed release reads as a dead end with nothing waiting", () => {
+  const line = (release: Partial<MergedGateRelease>, reader?: MergedGateReader) =>
+    releaseCardLine(mergedGateOf({ ...open, ...release }, work(), reader));
+  const ana: MergedGateReader = {
+    id: "you",
+    nameOf: (id) => (id === "ana" ? "Ana" : undefined),
+    develops: true,
+  };
+  const closed = { offered: false, refused: true, releasers: ["ana"] };
+  expect({
+    yours: line({}),
+    ana: line(closed, ana),
+    going: line({ inFlight: "v0.4.2" }),
+    failed: line({ failed: "v0.4.2", offered: false, refused: true }),
+    again: line({ failed: "v0.4.2", suggestion: "v0.4.3" }),
+  }).toEqual({
+    yours: "You can release · Production runs v0.4.1",
+    ana: "Ana can release",
+    going: "v0.4.2 · Production runs v0.4.1 until it's live",
+    failed: "v0.4.2 · Production still runs v0.4.1 · 3 changes still wait",
+    again: "v0.4.2 didn't go live · Production still runs v0.4.1",
   });
 });

@@ -156,7 +156,7 @@ export interface MateBarRelease {
   readonly look: ReleaseButtonLook;
   readonly said: string;
   readonly opens: ReleaseOpens;
-  /** What waits for a release; `null`: nothing does, or a release runs or failed (its look says it). */
+  /** What waits for a release; `null`: nothing does, or a release runs (its look says it). */
   readonly waits: ReleaseWaitMark | null;
 }
 
@@ -196,7 +196,11 @@ export function mateBarRelease(
         look: "failed",
         said,
         opens: gate.next === null ? { kind: "card", tag: gate.version } : card,
-        waits: null,
+        // The changes it carried still wait: the count stays, the reader's where they may go again.
+        waits:
+          gate.count === 0
+            ? null
+            : { whose: gate.next === null ? "team" : "yours", count: gate.count },
       };
     case "released": {
       // Just live for a day (the gate's own clock), and only a release that carried changes: a

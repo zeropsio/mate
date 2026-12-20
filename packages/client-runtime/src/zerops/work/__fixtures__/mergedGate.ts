@@ -9,7 +9,12 @@
  * on every run.
  */
 import { mateBarRelease, type MateBarRelease } from "../../mateBar.ts";
-import { mergedGateView, type MergedGateState, type MergedGateView } from "../mergedGate.ts";
+import {
+  mergedGateView,
+  releaseCardLine,
+  type MergedGateState,
+  type MergedGateView,
+} from "../mergedGate.ts";
 
 /** The harness's clock: 2026-12-20 14:00 UTC. */
 export const FIXTURE_NOW = 1_797_775_200_000;
@@ -40,6 +45,9 @@ export function gateSaid(
   };
 }
 
+/** The line under the Release card's title for a gate state, as the card draws it. */
+export const gateLine = (gate: MergedGateState): string | null => releaseCardLine(gate);
+
 /** Nothing merged that Production, running `runs`, lacks. */
 export const nothingGate = (runs: string | null): MergedGateState => ({ g: "nothing", runs });
 
@@ -50,7 +58,7 @@ export const noProductionGate = (count: number, putLive = count > 0): MergedGate
   g: "noProduction",
   count,
   putLive,
-  says: putLive ? null : "Ana can release here",
+  says: putLive ? null : "Ana can release",
 });
 
 /** The reader may release `next`, carrying `count` changes. */
@@ -67,7 +75,7 @@ export const readyGate = (count: number, next: string): MergedGateState => ({
 export const releasingGate = (version: string, runs = "v0.4.1"): MergedGateState => ({
   g: "releasing",
   version,
-  count: 2,
+  count: 3,
   runs,
 });
 
@@ -79,13 +87,13 @@ export const releasedGate = (version: string, count = 2): MergedGateState => ({
   at: "2026-12-20T12:00:00.000Z",
 });
 
-/** `version` ended without landing; Production still runs v0.4.1. */
+/** `version` ended without landing; Production still runs v0.4.1 and its three changes wait. */
 export const failedGate = (version: string): MergedGateState => ({
   g: "failed",
   version,
   runs: "v0.4.1",
   next: null,
-  count: 2,
+  count: 3,
 });
 
 /** Three changes wait for Ana's release; the reader may ask her. */

@@ -687,8 +687,11 @@ export function ReleaseChangeRows({
   rows,
   onOpen,
   appId,
+  dimOthers = false,
 }: {
   readonly rows: ReadonlyArray<ReviewReleaseRow>;
+  /** The reader's own go out beside the team's: the team's rows stand back whole. */
+  readonly dimOthers?: boolean;
   readonly onOpen?: ((row: ReviewReleaseRow) => void) | undefined;
   readonly appId?: string | undefined;
 }) {
@@ -696,7 +699,12 @@ export function ReleaseChangeRows({
     <ul className={ROWS}>
       {rows.map((row) => (
         <li className="col-span-full grid grid-cols-subgrid" key={row.key}>
-          <ReleaseChangeRow appId={appId} onOpen={onOpen} row={row} />
+          <ReleaseChangeRow
+            appId={appId}
+            dim={dimOthers && row.mine !== true}
+            onOpen={onOpen}
+            row={row}
+          />
         </li>
       ))}
     </ul>
@@ -744,14 +752,16 @@ function ReleaseChangeRow({
   row,
   onOpen,
   appId,
+  dim,
 }: {
   readonly row: ReviewReleaseRow;
+  readonly dim: boolean;
   readonly onOpen: ((row: ReviewReleaseRow) => void) | undefined;
   readonly appId: string | undefined;
 }) {
   const card = useReleaseLook().kind === "card";
   const parts = (
-    <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
+    <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover", dim && "opacity-60")}>
       {row.change === undefined ? <span /> : <ReleaseChangeChip number={row.change.number} />}
       <ReleaseRowMaker row={row} />
       <Text
@@ -1204,9 +1214,9 @@ function ReleaseSheet(props: {
   if (look.kind === "card") {
     const { outcome } = props;
     const live = outcome.kind === "released";
-    // The steps lead, the changes under them past a rule (the card's failed release, 2026-12-18).
+    // The steps lead, the changes under them past a rule, while it runs and once it stopped alike.
     const stepsShown = props.alone === undefined && !live && !slides;
-    const changesShown = outcome.kind !== "releasing" && props.children !== undefined;
+    const changesShown = props.children !== undefined;
     const steps = (
       <ProcessLine
         needs={props.needs}
@@ -1237,10 +1247,18 @@ function ReleaseSheet(props: {
             <ReleaseCardAll onAll={look.onAll} />
           ) : undefined
         }
+        // The version is the releaser's to set: a reader HQ does not let release gets no settings.
         action={
-          slides && props.version !== undefined ? (
+          slides && props.version !== undefined && props.releaser === undefined ? (
             <ReleaseVersionMenu>{props.version}</ReleaseVersionMenu>
           ) : undefined
+        }
+        line={
+          look.line == null || nothing || props.rollback === true ? undefined : (
+            <Text render={<p />} variant="description">
+              {look.line}
+            </Text>
+          )
         }
         live={live}
         title={
@@ -1250,7 +1268,8 @@ function ReleaseSheet(props: {
               ? title
               : outcome.kind === "offered" ||
                   outcome.kind === "releasing" ||
-                  outcome.kind === "released"
+                  outcome.kind === "released" ||
+                  outcome.kind === "failed"
                 ? RELEASE_CARD_WORDS.title[outcome.kind]
                 : title
         }
@@ -1269,8 +1288,10 @@ function ReleaseSheet(props: {
           {stepsShown && changesShown ? <Separator /> : null}
           {changesShown ? props.children : null}
           {slides ? props.needs : null}
-          {/* Releasing, its steps and the app bar say so: no dead press repeats it under them. */}
-          {slides ? (
+          {/* Releasing, its steps and the app bar say so: no dead press repeats it under them. A
+              reader HQ does not let release gets no slide either: the line names who can, and Ask
+              to release under it is their one press. */}
+          {slides && props.releaser === undefined ? (
             <ReleaseSlide
               beside={props.beside}
               busy={slideBusy}
@@ -1370,7 +1391,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     props.version === undefined || !offered
       ? undefined
       : releaseVersionField(props.version.value, props.version.tags);
-  const card = useReleaseLook().kind === "card";
+  const look = useReleaseLook();
+  const card = look.kind === "card";
   const [allRows, setAllRows] = useState(false);
   const [onlyYours, setOnlyYours] = useState(false);
   const [logShown, setLogShown] = useState<string>();
@@ -1587,6 +1609,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // The sheet is the list's one home and folds it; the card lists every change, scrolling inside.
   // The reader's own changes beside the team's: the card can list only theirs where both go out.
   const yours = rows.filter((row) => row.mine === true).length;
+  // The card's line names who may release; HQ's why for a refused reader would say it twice.
+  const saysWho = look.kind === "card" && look.line != null && props.permission?.allowed === false;
   const splits = card && yours > 0 && yours < rows.length;
   const listed = splits && onlyYours ? rows.filter((row) => row.mine === true) : rows;
   const shown = allRows || card ? listed : listed.slice(0, ROWS_SHOWN);
@@ -1612,7 +1636,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     return (
       <>
         <HqProblems asked={asksMate} problems={problems} />
-        {held === undefined ? null : <SheetLine {...held} />}
+        {held === undefined || saysWho ? null : <SheetLine {...held} />}
         {!offered || props.halves === undefined ? null : <SheetLine words={props.halves} />}
         {effects.map(({ key, words }) => (
           <SheetLine key={key} words={words} />
@@ -1775,14 +1799,10 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             props.changesPending === true || rows.length === 0
               ? undefined
               : outcome.kind === "released"
-                ? RELEASE_CARD_WORDS.shipped(rows.length, tag)
+                ? RELEASE_CARD_WORDS.shipped(rows.length, yours, splits && onlyYours)
                 : offered
-                  ? RELEASE_CARD_WORDS.goesLive(
-                      rows.length,
-                      new Set(rows.flatMap((row) => row.mateProjectId ?? [])).size,
-                      splits ? 0 : yours,
-                    )
-                  : RELEASE_CARD_WORDS.carried(rows.length, tag)
+                  ? RELEASE_CARD_WORDS.goesLive(rows.length, yours, splits && onlyYours)
+                  : RELEASE_CARD_WORDS.carried(rows.length, yours, splits && onlyYours)
           }
         >
           {props.comparisonFailure === undefined ? null : (
@@ -1793,7 +1813,12 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               <ReleaseRowsSkeleton count={props.expected ?? 1} />
             ) : null
           ) : rows.length === 0 ? null : (
-            <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={shown} />
+            <ReleaseChangeRows
+              appId={props.appId}
+              dimOthers={splits}
+              onOpen={props.onOpenChange}
+              rows={shown}
+            />
           )}
           {listed.length > shown.length ? (
             <Button onClick={() => setAllRows(true)} size="sm" variant="ghost">
