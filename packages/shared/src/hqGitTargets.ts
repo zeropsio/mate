@@ -47,6 +47,9 @@ export const HqRemoteRefusalReason = openLiterals([
   "creation_refused",
   "archived",
   "repository_without_id",
+  "unrelated_history",
+  "ref_missing",
+  "origin_unreadable",
 ]);
 export type HqRemoteRefusalReason = typeof HqRemoteRefusalReason.Type;
 type KnownRemoteRefusalReason = Exclude<HqRemoteRefusalReason, UnknownWord>;
@@ -141,6 +144,12 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
     "This repository is archived on GitHub, so Mate can't push there. Unarchive it on GitHub, then connect it.",
   repository_without_id:
     "GitHub named this repository without its id, so HQ can't tell which repository it is. Try again in a moment.",
+  unrelated_history:
+    "This repository in Mate already holds code that shares no history with the one asked for, so HQ left it as it is. Ask your Mate to bring the asked code in as a Draft.",
+  ref_missing:
+    "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
+  origin_unreadable:
+    "HQ couldn't read this repository. If it is private, keep it on GitHub instead; otherwise try again in a moment.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */

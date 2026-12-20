@@ -115,9 +115,17 @@ export function useGitTargetOperations(appId: string) {
                 options,
               );
             },
-            follow: async (repo: string, url: string) => {
+            // `ref`: the branch or tag the ask named, which HQ makes the repository's main.
+            follow: async (repo: string, url: string, ref?: string) => {
               await operations.run(
-                { kind: "follow-github-repository", orgId: scope.orgId, appId, repo, url },
+                {
+                  kind: "follow-github-repository",
+                  orgId: scope.orgId,
+                  appId,
+                  repo,
+                  url,
+                  ...(ref === undefined ? {} : { ref }),
+                },
                 options,
               );
             },

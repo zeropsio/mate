@@ -43,6 +43,8 @@ declare module "../model.ts" {
       readonly repo: string;
       /** The GitHub repository's address its Mates fetch: `https://github.com/acme/app`. */
       readonly url: string;
+      /** The branch or tag the person asked for, which HQ makes `main`; absent for the default one. */
+      readonly ref?: string;
     };
     readonly "stop-following-github-repository": {
       readonly orgId: string;

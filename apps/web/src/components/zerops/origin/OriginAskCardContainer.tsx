@@ -156,7 +156,8 @@ function AskCard({
                 : async (url) => {
                     try {
                       // Each repository the asks name follows the one address.
-                      for (const repo of asked) await follow(repo, url);
+                      // The branch the ask named comes in as main: the code the person asked for.
+                      for (const repo of asked) await follow(repo, url, ask.ref);
                       return null;
                     } catch (cause) {
                       return cause instanceof OperationStopped
@@ -166,7 +167,7 @@ function AskCard({
                   },
             () => tell(outcome),
           ),
-    [ask.url, asked, follow, offer.kind, tell],
+    [ask.url, ask.ref, asked, follow, offer.kind, tell],
   );
   const outcome = group.outcome(repos);
   // The repositories HQ does not mount yet: the sheet speaks of the first, and mounts them all.

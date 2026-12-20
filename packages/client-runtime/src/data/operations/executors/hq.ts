@@ -1155,7 +1155,11 @@ export function makeHqExecutor(ports: {
               message: HQ_NOT_OPEN,
             });
           yield* Effect.tryPromise({
-            try: () => api.followRepoUpstream(intent.appId, intent.repo, { url: intent.url }),
+            try: () =>
+              api.followRepoUpstream(intent.appId, intent.repo, {
+                url: intent.url,
+                ...(intent.ref === undefined ? {} : { ref: intent.ref }),
+              }),
             catch: faultOf,
           });
           return {

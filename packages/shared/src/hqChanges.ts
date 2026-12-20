@@ -1333,7 +1333,11 @@ export const ReplaceRepoRemoteTokenRequest = Schema.Struct({ token: RemoteToken 
 export type ReplaceRepoRemoteTokenRequest = typeof ReplaceRepoRemoteTokenRequest.Type;
 export const UpdateRepoRemoteAddressRequest = Schema.Struct({ url: HqRemoteUrl });
 export type UpdateRepoRemoteAddressRequest = typeof UpdateRepoRemoteAddressRequest.Type;
-export const FollowRepoUpstreamRequest = Schema.Struct({ url: HqRemoteUrl });
+/** `ref`: the branch or tag the person asked for; HQ makes `main` its commit, else the default branch's. */
+export const FollowRepoUpstreamRequest = Schema.Struct({
+  url: HqRemoteUrl,
+  ref: Schema.optionalKey(Schema.String),
+});
 export type FollowRepoUpstreamRequest = typeof FollowRepoUpstreamRequest.Type;
 
 /**

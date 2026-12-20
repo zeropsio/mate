@@ -71,3 +71,16 @@ it("ZV-STAGEREFUSALS: A Stage's Update, source or rule HQ refuses is said in wor
     "Git does not accept this branch name. Enter another one.",
   );
 });
+
+// witness: packages/shared/src/hqGitTargets.ts |   ref_missing: → ref_missing_unsaid:
+it("ZV-FOLLOWREFUSALS: A follow HQ refuses because the repository in Mate holds unrelated code, the asked branch is missing or the address cannot be read is said in words naming what to do next; breaks: Keep the code in Mate answers a bare reason or the general refusal and the person cannot tell the Mate to ask again", () => {
+  expect(
+    ["unrelated_history", "ref_missing", "origin_unreadable"].map((reason) =>
+      hqRefusalWords({ code: "remote_refused", reason }),
+    ),
+  ).toEqual([
+    "This repository in Mate already holds code that shares no history with the one asked for, so HQ left it as it is. Ask your Mate to bring the asked code in as a Draft.",
+    "The repository has no branch or tag by the name asked for. Ask your Mate to ask again with the right name.",
+    "HQ couldn't read this repository. If it is private, keep it on GitHub instead; otherwise try again in a moment.",
+  ]);
+});
