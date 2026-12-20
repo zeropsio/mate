@@ -1218,15 +1218,12 @@ export function operationUnreturnedWords(operation: ZeropsOperation): string {
   }
 }
 
-/**
- * A setback the turn did not come back from, on the operation's own target. A Draft's hand-over
- * a later one settled in the turn (`changeRefused: null`) is none.
- */
+/** A setback the turn did not come back from, on the operation's own target. */
 export function unrecoveredFailures(
   operations: ReadonlyArray<ZeropsOperation>,
 ): ReadonlyArray<ZeropsOperation> {
   return operations.filter((operation, index) => {
-    if (operation.phase !== "failed" || operation.changeRefused === null) return false;
+    if (operation.phase !== "failed") return false;
     const target = operationTargetKey(operation);
     return !operations
       .slice(index + 1)

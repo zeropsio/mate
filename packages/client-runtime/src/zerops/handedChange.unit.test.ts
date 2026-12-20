@@ -208,8 +208,8 @@ it("ZV397: A Codex call's tool item arguments are its input, as a Claude call's 
   expect(changeRefusalNotice(refusedChangeOfCall(call!)!).title).toBe("Open limit reached");
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (!branch) return changes.size === 1 ? changes.values().next().value : undefined; → if (!branch) return undefined;
-it("ZV246: A later handover settles a draft refusal in the same turn when its service or branch identifies the change, or it had neither and the turn names one change. Other and ambiguous refusals stay visible.", () => {
+// witness: packages/client-runtime/src/zerops/model/operations.ts | handoverTakenLater(standalone, handovers) → false
+it("ZV246: A later handover settles a draft refusal in the same turn when its service or branch identifies the change, or it had neither and the turn names one change: the act reads as that handover, and the refusal is no row of the work log. Other and ambiguous refusals stay visible; breaks: a hand-over that failed and then went through reads Couldn't hand over the Draft above Handed over the Draft", () => {
   const branch = "home-thanks-line";
   const reason = "No working copy was found.";
   const refused = (id: string, input: Record<string, unknown>, turnId = "turn-1"): ZeropsCall => ({
@@ -271,10 +271,9 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
   const addressedRefusal = refused("g", { service: "apppool-8" });
   const project = (calls: ReadonlyArray<ZeropsCall>) =>
     reduceZeropsOperations(calls, { projectId: undefined, builds: () => "unobservable" });
+  // Every failed call the log draws, with its notice's words: a settled one draws nothing.
   const notices = ({ operations }: ReturnType<typeof project>) =>
-    operations.flatMap(({ key, changeRefused }) =>
-      changeRefused == null ? [] : [[key, changeRefused.error]],
-    );
+    operations.map(({ key, changeRefused }) => [key, changeRefused?.error]);
 
   const outstanding = [
     ["op:a", reason],

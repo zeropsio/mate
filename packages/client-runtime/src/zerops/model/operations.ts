@@ -162,7 +162,20 @@ function determineKind(call: ZeropsCall): ZeropsOperationKind {
   return "error";
 }
 
-/** A failed handover still needs its notice until a later handover settles it in this turn. */
+/**
+ * A failed hand-over of a Draft that a later hand-over of the same Draft in its turn took: the act
+ * reads as its outcome once, that hand-over, so the failed attempt is no row and no notice.
+ */
+function handoverTakenLater(
+  { kind, call }: StandaloneCall,
+  handovers: ReturnType<typeof draftHandoversByTurn>,
+): boolean {
+  if (kind !== "error" || refusedChangeOfCall(call) === undefined) return false;
+  const handed = handoverForRefusal(call, handovers);
+  return handed !== undefined && compareAnchors(anchorOf(call), anchorOf(handed.latest)) < 0;
+}
+
+/** A failed handover nothing later in its turn took needs its notice. */
 function changeRefusedOf(
   kind: ZeropsOperationKind,
   call: ZeropsCall,
@@ -170,12 +183,9 @@ function changeRefusedOf(
 ): Pick<ZeropsOperation, "changeRefused"> {
   if (kind !== "error") return {};
   const refused = refusedChangeOfCall(call);
-  if (refused === undefined) return {};
+  // With nothing to say, it is the failed call it was.
+  if (refused == null) return {};
   const handed = handoverForRefusal(call, handovers);
-  if (handed !== undefined && compareAnchors(anchorOf(call), anchorOf(handed.latest)) < 0)
-    return { changeRefused: null };
-  // With nothing to say and nothing settling it, it is the failed call it was.
-  if (refused === null) return {};
   // zcp's failure names no Draft; the one its turn handed over is the Draft it was about, so the
   // notice ends with that Draft, merged or dropped.
   const work =
@@ -537,7 +547,8 @@ export function reduceZeropsOperations(
 
   // Every call is a card of its own: a retry never merges into an earlier
   // card, which would remove a row mid-turn and rewrite what an older card
-  // already showed.
+  // already showed. A failed hand-over a later one took is no card at all
+  // (`handoverTakenLater`): the hand-over is one act, read as its outcome.
   for (const call of ordered) {
     if (call.agentInternal) {
       continue;
@@ -586,8 +597,10 @@ export function reduceZeropsOperations(
   const handovers = draftHandoversByTurn(genericCalls);
   const operations = [
     ...bootstrapState.groups.map(buildBootstrapOperation),
-    ...standaloneCalls.map((standalone) =>
-      buildStandaloneOperation(standalone, context, handovers),
+    ...standaloneCalls.flatMap((standalone) =>
+      handoverTakenLater(standalone, handovers)
+        ? []
+        : [buildStandaloneOperation(standalone, context, handovers)],
     ),
   ].sort((a, b) => compareAnchors(a, b));
 
