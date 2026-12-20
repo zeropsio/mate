@@ -78,7 +78,8 @@ export function ReleaseSaidCard({
         <div className="grid gap-4 px-5 pt-4 pb-5">
           {sites}
           {setUp === undefined ? null : (
-            <Button onClick={setUp.onPress} size="lg">
+            // A press that opens its dialog, at the card's end as a dialog's own presses stand.
+            <Button className="justify-self-end" onClick={setUp.onPress}>
               {setUp.label}
             </Button>
           )}

@@ -143,6 +143,7 @@ import {
 } from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import {
   useReleaseDeployAnswer,
   useReleaseSeat,
@@ -562,9 +563,12 @@ export function WhatGoesOut({
   outcome,
   count,
   said,
+  filter,
   children,
 }: {
   readonly outcome: ReleaseOutcome;
+  /** Over the card's rows, where the reader's changes go out beside the team's: all or only theirs. */
+  readonly filter?: ReactNode;
   /** How much goes out in one line, as the release's card says it over the rows. */
   readonly said?: string | undefined;
   readonly count?: string | undefined;
@@ -572,7 +576,11 @@ export function WhatGoesOut({
 }) {
   const fold = useReviewFold(true);
   if (useReleaseLook().kind === "card")
-    return <ReleaseCardRows words={said}>{children}</ReleaseCardRows>;
+    return (
+      <ReleaseCardRows filter={filter} words={said}>
+        {children}
+      </ReleaseCardRows>
+    );
   return (
     <ReviewSection count={count} fold={fold} title={RELEASE_SHEET_WORDS.whatGoesOut(outcome)}>
       {children}
@@ -636,6 +644,34 @@ function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
 }
 
 /** The rows' one grid: each title on one edge, whoever made its change before it. */
+/** All the changes a release carries, or only the reader's own, as the card's two counts. */
+function YoursFilter({
+  all,
+  yours,
+  onlyYours,
+  onChange,
+}: {
+  readonly all: number;
+  readonly yours: number;
+  readonly onlyYours: boolean;
+  readonly onChange: (onlyYours: boolean) => void;
+}) {
+  return (
+    <ToggleGroup
+      aria-label={RELEASE_CARD_WORDS.whose}
+      className="shrink-0"
+      onValueChange={(next) => {
+        if (next[0] !== undefined) onChange(next[0] === "yours");
+      }}
+      value={[onlyYours ? "yours" : "all"]}
+      variant="segmented"
+    >
+      <Toggle value="all">{RELEASE_CARD_WORDS.allOf(all)}</Toggle>
+      <Toggle value="yours">{RELEASE_CARD_WORDS.yoursOf(yours)}</Toggle>
+    </ToggleGroup>
+  );
+}
+
 const ROWS = "-mx-2.5 m-0 grid list-none grid-cols-[auto_auto_minmax(0,1fr)] gap-x-2.5 p-0";
 const ROW =
   "col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong";
@@ -683,7 +719,12 @@ function ReleaseRowMaker({ row }: { readonly row: ReviewReleaseRow }) {
         />
       )}
       {row.mate === undefined ? null : (
-        <Text render={<span />} truncate variant="description">
+        <Text
+          className={row.mine === true ? "text-foreground" : undefined}
+          render={<span />}
+          truncate
+          variant="description"
+        >
           {row.mate}
         </Text>
       )}
@@ -1331,6 +1372,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       : releaseVersionField(props.version.value, props.version.tags);
   const card = useReleaseLook().kind === "card";
   const [allRows, setAllRows] = useState(false);
+  const [onlyYours, setOnlyYours] = useState(false);
   const [logShown, setLogShown] = useState<string>();
   const [changing, setChanging] = useState(false);
   const model = releaseReview({
@@ -1543,7 +1585,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     environmentName: props.environmentName,
   });
   // The sheet is the list's one home and folds it; the card lists every change, scrolling inside.
-  const shown = allRows || card ? rows : rows.slice(0, ROWS_SHOWN);
+  // The reader's own changes beside the team's: the card can list only theirs where both go out.
+  const yours = rows.filter((row) => row.mine === true).length;
+  const splits = card && yours > 0 && yours < rows.length;
+  const listed = splits && onlyYours ? rows.filter((row) => row.mine === true) : rows;
+  const shown = allRows || card ? listed : listed.slice(0, ROWS_SHOWN);
   const deployed = new Set([
     ...releasePlanned(plan, services),
     ...(props.progress?.deploys ?? []).map((deploy) => deploy.service),
@@ -1714,6 +1760,16 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       {!listsOut ? null : (
         <WhatGoesOut
           count={props.changesPending === true ? undefined : String(rows.length)}
+          filter={
+            !splits || props.changesPending === true ? undefined : (
+              <YoursFilter
+                all={rows.length}
+                onlyYours={onlyYours}
+                onChange={setOnlyYours}
+                yours={yours}
+              />
+            )
+          }
           outcome={outcome}
           said={
             props.changesPending === true || rows.length === 0
@@ -1724,7 +1780,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
                   ? RELEASE_CARD_WORDS.goesLive(
                       rows.length,
                       new Set(rows.flatMap((row) => row.mateProjectId ?? [])).size,
-                      rows.filter((row) => row.mine === true).length,
+                      splits ? 0 : yours,
                     )
                   : RELEASE_CARD_WORDS.carried(rows.length, tag)
           }
@@ -1739,9 +1795,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           ) : rows.length === 0 ? null : (
             <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={shown} />
           )}
-          {rows.length > shown.length ? (
+          {listed.length > shown.length ? (
             <Button onClick={() => setAllRows(true)} size="sm" variant="ghost">
-              Show {rows.length - shown.length} more
+              Show {listed.length - shown.length} more
             </Button>
           ) : null}
           {props.outside === undefined ? null : (

@@ -74,8 +74,8 @@ it("WSA197: The Merged gate offers Release only where HQ's gate lets the reader 
       presses: [],
     },
     nothing: {
-      head: "Production runs v0.4.1 · nothing new to release",
-      detail: null,
+      head: "Nothing new to release",
+      detail: "Production runs v0.4.1",
       presses: [],
     },
   });
@@ -89,8 +89,8 @@ it("WSA-READINGCANDIDATE: While HQ reads what the next release carries, the Merg
       "pending",
     ),
   ).toEqual({
-    head: "Production runs v0.4.1 · reading what the next release carries…",
-    detail: null,
+    head: "Reading what the next release carries…",
+    detail: "Production runs v0.4.1",
     presses: [],
   });
 });
@@ -110,7 +110,7 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
     },
     noProduction: {
       head: "Nothing to release yet",
-      detail: "Merge a change into main first · Your first release creates Production",
+      detail: "Merge a change into main first · the first release creates Production",
       presses: [],
     },
   });
@@ -127,8 +127,8 @@ it("WSA-FIRSTRELEASE: Before Production, the gate offers Put it live, the one wa
     ),
   }).toEqual({
     yours: {
-      head: "Ready for your first release · 2 changes",
-      detail: "Your first release creates Production",
+      head: "Ready for your first release",
+      detail: "2 changes in main · the first release creates Production",
       presses: ["Put it live…"],
     },
     uncounted: {
@@ -137,8 +137,8 @@ it("WSA-FIRSTRELEASE: Before Production, the gate offers Put it live, the one wa
       presses: ["Put it live…"],
     },
     team: {
-      head: "2 changes in main wait for the first release",
-      detail: "Ben or Ana can release",
+      head: "Waiting for the first release",
+      detail: "2 changes in main · Ben or Ana can release",
       presses: [],
     },
   });
@@ -311,9 +311,12 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
     { ...open, offered: false, refused: true, count: 0 },
     work("nothing-new"),
   );
-  const head = (nowMs: number) => mergedGateView(state, nowMs, "24-hour")?.head;
+  const head = (nowMs: number) => {
+    const view = mergedGateView(state, nowMs, "24-hour");
+    return [view?.head, view?.detail ?? null].join(" | ");
+  };
   expect({ today: head(Date.parse("2026-12-01T20:00:00Z")), later: head(NOW) }).toEqual({
-    today: "v0.4.1 is live · 2 changes",
-    later: "Production runs v0.4.1 · nothing new to release",
+    today: expect.stringMatching(/^v0\.4\.1 is live · 2 changes \| In Production since /),
+    later: "Nothing new to release | Production runs v0.4.1",
   });
 });

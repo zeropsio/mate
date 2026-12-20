@@ -322,7 +322,8 @@ const withHalves = (line: string, halves: string | null): string =>
 const waiting = (count: number): string => `${changes(count)} in main wait for a release`;
 
 /** What the first release does, where Production is not made yet. */
-const FIRST_RELEASE = "Your first release creates Production";
+const FIRST_RELEASE = "the first release creates Production";
+const FIRST_SAID = "Your first release creates Production";
 
 /** How long a landed release reads as just released: a day; after it, the gate says what Production runs. */
 const RELEASED_FOR_MS = 24 * 60 * 60 * 1000;
@@ -342,22 +343,16 @@ export function mergedGateView(
       return null;
     case "nothing":
       return {
-        head:
-          gate.runs === null
-            ? "Nothing new to release"
-            : `Production runs ${gate.runs} · nothing new to release`,
-        detail: null,
+        head: "Nothing new to release",
+        detail: gate.runs === null ? null : `Production runs ${gate.runs}`,
         tone: "neutral",
         pill: null,
         presses: [],
       };
     case "reading":
       return {
-        head:
-          gate.runs === null
-            ? "Reading what the next release carries…"
-            : `Production runs ${gate.runs} · reading what the next release carries…`,
-        detail: null,
+        head: "Reading what the next release carries…",
+        detail: gate.runs === null ? null : `Production runs ${gate.runs}`,
         tone: "neutral",
         pill: null,
         presses: [],
@@ -491,24 +486,19 @@ export function mergedGateView(
       // so HQ's Put it live verdict, not the count, says whether the first release waits.
       if (gate.putLive)
         return {
-          head:
-            gate.count === 0
-              ? "Ready for your first release"
-              : `Ready for your first release · ${changes(gate.count)}`,
-          detail: FIRST_RELEASE,
+          head: "Ready for your first release",
+          detail:
+            gate.count === 0 ? FIRST_SAID : `${changes(gate.count)} in main · ${FIRST_RELEASE}`,
           tone: "neutral",
           pill: null,
           presses: [{ press: "setUp", label: "Put it live…", primary: true }],
         };
       return {
-        head:
-          gate.count === 0
-            ? "Nothing to release yet"
-            : `${changes(gate.count)} in main wait for the first release`,
+        head: gate.count === 0 ? "Nothing to release yet" : "Waiting for the first release",
         detail:
           gate.count === 0
             ? `Merge a change into main first · ${FIRST_RELEASE}`
-            : (gate.says ?? FIRST_RELEASE),
+            : `${changes(gate.count)} in main · ${gate.says ?? FIRST_RELEASE}`,
         tone: "neutral",
         pill: null,
         presses: [],

@@ -984,6 +984,17 @@ const WIDE_FIXTURES = {
     { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(0)) },
     { open: "release", releaseCard: saidCard(NO_PRODUCTION_GATE(0)) },
   ),
+  // The first release on its way: it builds Production first, and its own sheet says how far.
+  "release-first-going": stage(WIDE, {
+    ...BAR,
+    version: null,
+    release: {
+      look: "releasing",
+      said: "Putting it live",
+      opens: { kind: "put-live" },
+      waits: null,
+    },
+  }),
   "release-start-390": stage(
     onPhone(390),
     { ...BAR, version: null, release: gateRelease(NO_PRODUCTION_GATE(0)) },
@@ -1030,6 +1041,7 @@ export const appBarFixtures = {
   "release-fresh-390": at390(WIDE_FIXTURES["release-fresh"]),
   "release-nothing-390": at390(WIDE_FIXTURES["release-nothing"]),
   "release-live-390": at390(WIDE_FIXTURES["release-live"]),
+  "release-first-going-390": at390(WIDE_FIXTURES["release-first-going"]),
   "p66-releasing-390": at390(WIDE_FIXTURES["p66-releasing"]),
   "p98-failed-390": at390(WIDE_FIXTURES["p98-failed"]),
 };

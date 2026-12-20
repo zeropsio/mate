@@ -272,21 +272,17 @@ const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
 };
 
 /**
- * What waits for a release, after the button's word: a count where it is the reader's to release
- * (it needs them), a hollow one where it waits for someone else's; a bare dot where no number
- * would be true. Nothing where nothing waits; a run or a failure says itself in the word.
+ * What waits for a release, as Tasks marks its own: the count of changes in the kit's neutral
+ * count, and the reader's mark on the rocket where the release is theirs to make. No count where
+ * none would be true; a run or a failure says itself in the mark and the word.
  */
-function ReleaseWaits({ waits }: { readonly waits: ReleaseWaitMark }) {
-  const tone = waits.whose === "yours" ? "warning" : "neutral";
+function ReleaseCount({ waits }: { readonly waits: ReleaseWaitMark | null }) {
+  if (waits === null || waits.count === null) return null;
   return (
     <span aria-hidden="true" className="contents" data-zerops-release-waits={waits.whose}>
-      {waits.count === null ? (
-        <Badge aria-label="" dot hollow={waits.whose === "team"} tone={tone} />
-      ) : (
-        <Badge count hollow={waits.whose === "team"} solid={waits.whose === "yours"} tone={tone}>
-          {String(waits.count)}
-        </Badge>
-      )}
+      <Badge count tone="neutral">
+        {String(waits.count)}
+      </Badge>
     </span>
   );
 }
@@ -296,9 +292,6 @@ const releaseLabel = (release: MateBarRelease): string =>
   release.waits === null
     ? MATE_BAR_WORDS.release[release.look]
     : `${MATE_BAR_WORDS.release[release.look]}, ${MATE_BAR_WORDS.releaseWaits(release.waits)}`;
-
-/** Every look of the Release button, whose widest holds its room. */
-const RELEASE_LOOKS = Object.keys(RELEASE_MARK) as ReadonlyArray<MateBarRelease["look"]>;
 
 /** Release: the release's card under it, or at once the sheet of what has no card. */
 function ReleasePart({
@@ -317,38 +310,19 @@ function ReleasePart({
   };
   const { opens } = release;
   const mark = RELEASE_MARK[release.look];
-  // Its words hold the room of the widest state's mark and word, so a release that starts, lands
-  // or fails moves nothing to their left.
+  const glyph = mark ?? <RocketIcon aria-hidden="true" />;
   const words = (
     <>
-      <span className="contents @md/app-bar:hidden">
-        {mark ?? <RocketIcon aria-hidden="true" />}
-      </span>
-      <span className="hidden @md/app-bar:inline-grid">
-        {RELEASE_LOOKS.map((look) => (
-          <span
-            aria-hidden={look === release.look ? undefined : true}
-            className="col-start-1 row-start-1 inline-flex items-center justify-center gap-1.5 data-room:invisible"
-            data-room={look === release.look ? undefined : ""}
-            key={look}
-          >
-            {look === release.look ? (
-              mark
-            ) : RELEASE_MARK[look] === null ? null : (
-              <span className="size-4" />
-            )}
-            {MATE_BAR_WORDS.release[look]}
-          </span>
-        ))}
-      </span>
-      {release.waits === null ? null : <ReleaseWaits waits={release.waits} />}
+      {release.waits?.whose === "yours" ? <WaitsOnYou loud>{glyph}</WaitsOnYou> : glyph}
+      <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
+      <ReleaseCount waits={release.waits} />
     </>
   );
   const press = (
     <Button
       aria-description={release.said}
       aria-label={releaseLabel(release)}
-      className="group/release"
+      className="group/release [--mark-ground:var(--color-popover)]"
       variant="secondary"
     />
   );
@@ -357,6 +331,7 @@ function ReleasePart({
       <Button
         aria-description={release.said}
         aria-label={releaseLabel(release)}
+        className="[--mark-ground:var(--color-popover)]"
         onClick={(event) => onReleaseSheet?.(opens, event.currentTarget)}
         variant="secondary"
       >

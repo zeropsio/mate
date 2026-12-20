@@ -61,6 +61,10 @@ export const RELEASE_CARD_WORDS = {
   rollBackSlideSaid: (tag: string) => `Slide to roll production back to ${tag}`,
   rollBackBusy: "Rolling back…",
   all: "Show all releases",
+  /** The card's filter over what goes out: every change, or only the reader's own. */
+  whose: "Whose changes",
+  allOf: (count: number) => `All ${String(count)}`,
+  yoursOf: (count: number) => `Yours ${String(count)}`,
   /** While what goes out is read. */
   reading: "Reading what goes out…",
 } as const;
@@ -142,17 +146,23 @@ export function ReleaseCardAll({ onAll }: { readonly onAll: () => void }) {
  */
 export function ReleaseCardRows({
   words,
+  filter,
   children,
 }: {
   readonly words: string | undefined;
+  /** At the line's end: which of the rows show (`YoursFilter`). */
+  readonly filter?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
     <section className="flex min-h-0 min-w-0 flex-col gap-1.5">
       {words === undefined ? null : (
-        <Text className="shrink-0" render={<h4 />} variant="heading">
-          {words}
-        </Text>
+        <div className="flex min-h-6 shrink-0 items-center justify-between gap-3">
+          <Text className="min-w-0" render={<h4 />} variant="heading">
+            {words}
+          </Text>
+          {filter}
+        </div>
       )}
       <ScrollArea className="min-h-0" scrollFade>
         {children}

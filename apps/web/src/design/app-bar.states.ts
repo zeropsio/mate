@@ -13,6 +13,8 @@ export default {
     { id: "release-no-production", label: "Release: no Production yet, one change merged" },
     { id: "release-start", label: "Release: no Production, nothing merged (a new project)" },
     { id: "release-start-390", label: "At 390, a new project's Release" },
+    { id: "release-first-going", label: "The first release on its way, building Production" },
+    { id: "release-first-going-390", label: "At 390, the first release on its way" },
     {
       id: "release-fresh",
       label: "Release: a fresh project whose first release carried no change",
