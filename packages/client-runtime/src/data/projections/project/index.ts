@@ -27,6 +27,7 @@ import { repositoryLinesOf, type RepositoryLinesRead } from "./repositoryLines.t
 import { intakeDownOfProject } from "./projectIntakeDown.ts";
 import { discordDownOfProject } from "./projectDiscordDown.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
+import { stagesBeingRemovedOf } from "./stagesBeingRemoved.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import type { MergedGateState } from "../../../zerops/work/mergedGate.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
@@ -282,6 +283,17 @@ export const projectSites: Projection<ApplicationFlowKey, ProjectSitesRead> = {
   derive: sitesOfApplication,
   equals: sameValue,
   demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
+};
+
+/** The application's Stages HQ removes now, by HQ environment id, with when HQ accepted each. */
+export const stagesBeingRemoved: Projection<
+  { readonly orgId: string; readonly appId: string },
+  Readonly<Record<string, number | null>>
+> = {
+  name: "stagesBeingRemoved",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: stagesBeingRemovedOf,
+  equals: sameValue,
 };
 
 export interface BoardHistoryKey {

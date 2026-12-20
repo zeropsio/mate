@@ -51,7 +51,9 @@ import {
   projectWaitWords,
   type CardMateReading,
   type PlaceLine as PlaceLineData,
+  stageRemovingLine,
 } from "./projectCard.logic";
+import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
 import { comingMateLine, stopLine } from "./projectsView.logic";
 import { readyForProductionWords } from "../system/NextRelease.logic";
 import { useReleaseOffers } from "~/zerops/useAppWork";
@@ -758,8 +760,13 @@ function ProjectCard<T>({
     devstage === undefined &&
     (flow.creatingStages.length > 0 || settingUp !== undefined);
   const addMate = props.addMate?.(entry);
+  const removing = useStagesBeingRemoved(group.groupId);
   const lines = usePlaceLines(flow, placeFacts, false).map((line) =>
-    line.kind === "stage" && settingUp !== undefined ? settingUpLine(line, settingUp) : line,
+    line.kind === "stage" && line.projectId !== undefined && line.projectId in removing
+      ? stageRemovingLine(line, removing[line.projectId] ?? undefined)
+      : line.kind === "stage" && settingUp !== undefined
+        ? settingUpLine(line, settingUp)
+        : line,
   );
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";

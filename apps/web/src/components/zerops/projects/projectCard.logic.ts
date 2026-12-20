@@ -1,3 +1,4 @@
+import { STAGE_BEING_REMOVED } from "~/zerops/useStageRemoval";
 import { mergedWorkPlace } from "@t3tools/client-runtime/data";
 /**
  * What a project's card on the overview says: its Mates, what each was asked over its answer, what
@@ -793,4 +794,15 @@ export function cardChanges(input: {
       };
     });
   return [...open, ...merged].slice(0, input.limit);
+}
+
+/** A Stage's line while HQ removes it, on every device: busy, its words, its clock from HQ's `acceptedAt`. */
+export function stageRemovingLine(line: PlaceLine, since: number | undefined): PlaceLine {
+  return {
+    ...line,
+    dot: "releasing",
+    words: [STAGE_BEING_REMOVED],
+    trouble: false,
+    clock: since === undefined ? undefined : { since },
+  };
 }

@@ -7,6 +7,7 @@ import {
   stageSheetNow,
   stageStandingOf,
 } from "../../zerops/addStage.logic.ts";
+import { stageRemovingLine } from "./projects/projectCard.logic.ts";
 import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
 import {
   makerOf,
@@ -788,6 +789,25 @@ it("MN-PROD-REMOVING: While HQ removes Production its one row says Being removed
     "offer",
     { own: false, slot: true },
   ]);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts |     words: [STAGE_BEING_REMOVED], →     words: line.words,
+it("MN-STAGE-REMOVING: While HQ removes a Stage its row says Being removed, busy, with a clock from HQ's acceptedAt and no trouble, on every device; breaks: a Stage being removed stays Live with its Sites until it vanishes", () => {
+  const line = {
+    projectId: "env-1",
+    kind: "stage",
+    name: "Stage",
+    dot: "up",
+    words: ["Live"],
+    trouble: false,
+    addresses: [],
+  } as const;
+  expect(stageRemovingLine(line as never, 1000)).toMatchObject({
+    dot: "releasing",
+    words: ["Being removed"],
+    trouble: false,
+    clock: { since: 1000 },
+  });
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   return running && !pressedHere →   return false && !pressedHere

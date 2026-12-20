@@ -64,6 +64,8 @@ import { PAGE_WORDS } from "./pageLayout";
 import { PageBody } from "~/components/ui/page";
 import { Text } from "~/components/ui/text";
 import { Section } from "~/components/ui/section";
+import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
+import { stageRemovingLine } from "../projects/projectCard.logic";
 
 /** What the page reads beyond the overview's group: the project's environments and its release. */
 export interface ProjectPageFacts {
@@ -311,6 +313,8 @@ function ProjectPlaces<T>({
   const openLiveElsewhere = useOpenLiveElsewhere();
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
+  // Stages HQ removes now: their rows say so on every device.
+  const removing = useStagesBeingRemoved(groupId);
   const { where, summary, faces: summaryFaces } = facts.next;
   // Each Stage's own source and rule, and its Update, as HQ carries them (`environment.stage`).
   const stageOf = (projectId: string | undefined) =>
@@ -571,7 +575,11 @@ function ProjectPlaces<T>({
     const { projectId } = environment.target;
     // The flow keys a place's line by HQ's environment, which HQ mints apart from its Zerops
     // project; its doors (Sites, Vault) are the project's.
-    const held = lineOf(environment.id);
+    const own = lineOf(environment.id);
+    const held =
+      own !== undefined && environment.tier === "stage" && environment.id in removing
+        ? stageRemovingLine(own, removing[environment.id] ?? undefined)
+        : own;
     const line = held === undefined ? undefined : { ...held, projectId };
     const notice = facts.withheldNotice?.(projectId) ?? null;
     return (

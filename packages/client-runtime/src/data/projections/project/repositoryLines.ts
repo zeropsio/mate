@@ -113,8 +113,8 @@ export function repositoryLinesOf(
   },
 ): RepositoryLinesRead {
   if (repos === undefined) return { read: "reading", lines: [], together: undefined };
-  const lines = [
-    ...repos.map((repo): RepositoryLine => {
+  const lines = repos
+    .map((repo): RepositoryLine => {
       const state = repoState(repo, context);
       const parts = repositoryLineOf(state);
       return {
@@ -126,7 +126,7 @@ export function repositoryLinesOf(
             ? undefined
             : { kind: state.fix, label: FIX_WORDS[state.fix], offered: context.offered },
       };
-    }),
-  ].sort((left, right) => Number(right.tone !== undefined) - Number(left.tone !== undefined));
+    })
+    .sort((left, right) => Number(right.tone !== undefined) - Number(left.tone !== undefined));
   return { read: "known", lines, together: repositoriesTogether(lines) };
 }

@@ -35,7 +35,7 @@ const refused = (name: string) => {
 };
 const context = { now: NOW, apps: null, orgName: undefined, offered: true } as const;
 
-// witness: packages/client-runtime/src/data/projections/project/repositoryLines.ts | ].sort((left, right) => Number(right.tone !== undefined) - Number(left.tone !== undefined)); → ].sort(() => 0);
+// witness: packages/client-runtime/src/data/projections/project/repositoryLines.ts |     .sort((left, right) => Number(right.tone !== undefined) - Number(left.tone !== undefined)); →     .sort(() => 0);
 it("PJ331: A project's repositories list one whose sync stopped before the healthy ones, and a line all of them share is said once only where there are several; breaks: a stopped repository hides below healthy ones, or one repository's line moves to the list's head", () => {
   const mixed = repositoryLinesOf(
     [synced("harbor-web"), refused("harbor-api"), kept("weather")],

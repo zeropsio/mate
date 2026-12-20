@@ -12,7 +12,6 @@ import {
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useRef, useState } from "react";
 
@@ -22,7 +21,6 @@ import { useAccountOrgId, useProjection } from "./accountData";
 import { useAccountOperations } from "./accountOperations";
 import { stageRemovalSaid, stageSaid } from "./stage.logic";
 import { useEnvironmentOffers } from "./useAddEnvironment";
-import { applicationOperationAtom } from "./useEnvironmentOperation";
 import { writeTrouble } from "./zeropsWrite";
 
 const NO_PROJECT = Atom.make(null);
@@ -57,7 +55,6 @@ export function useStageRemoval(
   const orgId = useAccountOrgId();
   const read = useProjection(appEnvironments, orgId === null ? null : { orgId, appId }, UNTOLD);
   const operations = useAccountOperations();
-  const operation = useAtomValue(applicationOperationAtom(appId));
   const offers = useEnvironmentOffers()(appId);
   const project = useProjection(
     listedProject,
@@ -83,11 +80,12 @@ export function useStageRemoval(
   if (environmentId === undefined || !may) return undefined;
   const name = input.name;
   const deleteProject = input.deleteProjectOnRemoval === true;
-  const standing = hqOperationOf(operation, "stage_removal");
+  // HQ shows a Stage's removal on its own environment (mate-hq b66), on every device.
+  const standing = hqOperationOf(input.operation, "stage_removal");
   const ours = started !== undefined && "id" in standing && standing.id === started;
   const failed =
-    ours && operation?.failure !== undefined
-      ? operationFailureWords(operation.failure, "stage_removal")
+    ours && input.operation?.failure !== undefined
+      ? operationFailureWords(input.operation.failure, "stage_removal")
       : undefined;
   const attempt = `${environmentId}:${String(deleteProject)}`;
   const remove = () => {
@@ -120,3 +118,5 @@ export function useStageRemoval(
     remove,
   };
 }
+
+export const STAGE_BEING_REMOVED = "Being removed";
