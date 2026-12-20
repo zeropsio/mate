@@ -22,7 +22,7 @@ import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
 import { ReleaseSeatRead } from "./review/ReleaseSeat";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
-import { StageAccessCard, StageDraftForm } from "./stage/StageForm";
+import { StageAccessCard, StageDraftForm, StageOwnMateField } from "./stage/StageForm";
 
 /** The sheet's faces: its steps, *Already live elsewhere…*, and the Git form at its token. */
 type PutLiveFace =
@@ -195,6 +195,13 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
           form={<StageDraftForm {...form} />}
           headingRef={heading}
           model={sheet}
+          ownMate={
+            <StageOwnMateField
+              checked={form.draft.ownMate}
+              disabled={form.disabled}
+              onChange={(ownMate) => form.onDraft({ ...form.draft, ownMate })}
+            />
+          }
           onClose={close}
           onEnd={end}
           onGit={git === undefined ? undefined : () => setFace("git")}

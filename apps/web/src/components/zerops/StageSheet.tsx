@@ -32,6 +32,7 @@ export function StageSheet({
   onEnd,
   onPress,
   access,
+  ownMate,
   onGit,
   onProject,
   onClose,
@@ -52,6 +53,8 @@ export function StageSheet({
   readonly onPress: () => void;
   /** *Who can open it* (`StageAccessCard`), under the form. */
   readonly access?: ReactNode;
+  /** *Give it its own Mate* (`StageOwnMateField`), under *Who can open it*. */
+  readonly ownMate?: ReactNode;
   /** The Git form, where only a Git branch can be a Stage here (`model.gitOnly`). */
   readonly onGit?: (() => void) | undefined;
   readonly onProject: () => void;
@@ -102,6 +105,7 @@ export function StageSheet({
           </Text>
           {form}
           {access}
+          {ownMate}
           {model.gitOnly === true && onGit !== undefined ? (
             <Button className="-ms-2 justify-self-start" onClick={onGit} size="sm" variant="link">
               Add it as a Git branch…

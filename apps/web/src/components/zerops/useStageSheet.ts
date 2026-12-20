@@ -7,6 +7,8 @@ import { operationFailureWords, hqOperationOf } from "@t3tools/client-runtime/da
 import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import type { AddStageProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { useAtomValue } from "@effect/atom-react";
+import { newMateTint } from "@t3tools/client-runtime/zerops";
+import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import { useMemo, useState } from "react";
 
 import { useAccountOrgId } from "~/zerops/accountData";
@@ -98,6 +100,18 @@ export function useAddStageNow(groupId: string) {
 }
 
 type SheetProject = ReturnType<typeof useSheetProject>;
+
+/** The face of a Stage's own Mate: the tint its name gets among the account's, and that tint's shape. */
+function stageMateFace(
+  environments: NonNullable<SheetProject["entry"]>["environments"],
+  name: string,
+) {
+  const tint = newMateTint(
+    environments.flatMap(({ item }) => (item === undefined ? [] : [item])),
+    name,
+  );
+  return { tint, shape: MATE_SHAPE_OF_TINT[tint] };
+}
 type Grants = Extract<SheetProject["people"], { kind: "ready" }>["userRoles"];
 
 /** What a Stage's press asks of the account's creation: its project's name, its people, its start. */
@@ -117,7 +131,9 @@ function stageCreation(
         roleLabel: draft.name.trim(),
         taken: environments.flatMap(({ item }) => (item === undefined ? [] : [item.project.name])),
       }),
-      withAgent: false,
+      // Its own Mate: HQ births the Stage as a Mate (`devstage`), with the source and rule chosen.
+      withAgent: draft.ownMate,
+      ...(draft.ownMate ? { face: stageMateFace(environments, draft.name) } : {}),
       recipe: tier,
       userRoles,
       stage: stageStartOf(draft),

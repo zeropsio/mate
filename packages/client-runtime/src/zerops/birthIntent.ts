@@ -31,6 +31,9 @@ const BirthIntentSchema = Schema.Struct({
     role: Schema.Literals(["dev", "devstage", "stage", "prod"]),
     name: Schema.String,
     chief: Schema.Boolean,
+    /** A Stage born with its own Mate: its source (`{}` main, or a branch) and its rule. */
+    source: Schema.optionalKey(Schema.Struct({ branch: Schema.optionalKey(Schema.String) })),
+    afterMerge: Schema.optionalKey(Schema.String),
   }),
   location: Schema.NullOr(Schema.String),
   userRoles: Schema.Array(Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.String })),

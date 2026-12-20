@@ -56,6 +56,7 @@ export const NEW_DRAFT: StageDraft = {
   source: "main",
   branch: "",
   rule: "every-push",
+  ownMate: false,
 };
 
 /** A further Stage of a project that holds QA and Demo: its name filled, its details open. */
@@ -67,4 +68,8 @@ export const BRANCH_DRAFT: StageDraft = {
   source: "branch",
   branch: "release",
   rule: "manual",
+  ownMate: false,
 };
+
+/** A client's demo from the release branch, born with its own Mate that someone builds in. */
+export const OWN_MATE_DRAFT: StageDraft = { ...BRANCH_DRAFT, ownMate: true };

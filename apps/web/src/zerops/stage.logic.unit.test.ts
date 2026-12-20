@@ -105,7 +105,13 @@ it("CDS-STAGE-DRAFT: A new Stage needs a name no environment of the project hold
 // witness: apps/web/src/zerops/stage.logic.ts |     ...(source.kind === "branch" ? { source: { branch: source.branch } } : {}), →     ...{},
 it("CDS-STAGE-START: Adding a Stage sends HQ its name as HQ's slug, its branch only when it builds from one, and its rule; breaks: a Stage from release is made following main", () => {
   expect([
-    stageStartOf({ name: " Demo ", source: "branch", branch: " release ", rule: "manual" }),
+    stageStartOf({
+      name: " Demo ",
+      source: "branch",
+      branch: " release ",
+      rule: "manual",
+      ownMate: false,
+    }),
     stageStartOf({ ...NEW_STAGE_DRAFT, name: "Client demo #2!" }),
   ]).toEqual([
     { environment: { name: "demo" }, source: { branch: "release" }, afterMerge: "manual" },
@@ -151,7 +157,13 @@ it("CDS-STAGE-NAMED: a new Stage starts with a real name, Stage for the first an
 it("CDS-STAGE-CARRIED: Set up the Stage yourself says the sheet's source and rule as its row will, so the form asks for neither again; breaks: a Stage typed from release is shown as main in the form it opens", () => {
   expect(stageDraftWords(NEW_STAGE_DRAFT)).toBe("main · every push");
   expect(
-    stageDraftWords({ name: "Demo", source: "branch", branch: " release ", rule: "manual" }),
+    stageDraftWords({
+      name: "Demo",
+      source: "branch",
+      branch: " release ",
+      rule: "manual",
+      ownMate: false,
+    }),
   ).toBe("release · manually");
 });
 

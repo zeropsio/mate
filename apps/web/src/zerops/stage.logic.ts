@@ -113,6 +113,8 @@ export interface StageDraft {
   readonly source: HqStageSource["kind"];
   readonly branch: string;
   readonly rule: StageRule;
+  /** *Give it its own Mate*: someone builds directly in this Stage; HQ births it as a Mate. */
+  readonly ownMate: boolean;
 }
 
 export const NEW_STAGE_DRAFT: StageDraft = {
@@ -120,7 +122,14 @@ export const NEW_STAGE_DRAFT: StageDraft = {
   source: "main",
   branch: "",
   rule: "every-push",
+  ownMate: false,
 };
+
+/** *Give it its own Mate*: the sheet's checkbox under *Who can open it*, off by default. */
+export const STAGE_OWN_MATE_WORDS = {
+  label: "Give it its own Mate",
+  line: "Someone builds directly in this Stage.",
+} as const;
 
 /** The source a draft names. */
 export function draftSource(draft: Pick<StageDraft, "source" | "branch">): HqStageSource {

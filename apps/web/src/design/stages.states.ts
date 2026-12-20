@@ -13,6 +13,10 @@ export default {
     { id: "add", label: "Options… on the first Stage: its name, source and rule" },
     { id: "add-next", label: "A further Stage: its name filled, its details open" },
     { id: "add-branch", label: "Add a Stage from a branch, only manually" },
+    {
+      id: "add-own-mate",
+      label: "Give it its own Mate, checked: the Stage is born with a Mate someone builds in",
+    },
     { id: "add-access", label: "Who can open it, opened: the app's people at their level" },
     {
       id: "add-git",

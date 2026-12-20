@@ -83,7 +83,7 @@ export function addedMateBirth(input: {
   readonly kind: "mate" | "devstage";
   readonly choice: Pick<
     EnvironmentCreationChoice,
-    "face" | "withAgent" | "recipe" | "automated" | "persona"
+    "face" | "withAgent" | "recipe" | "automated" | "persona" | "stage"
   >;
   readonly projectName: string;
   readonly displayName: string;
@@ -120,6 +120,10 @@ export function addedMateBirth(input: {
         role: input.kind === "mate" ? "dev" : "stage",
         name: input.displayName,
         chief: false,
+        // A Stage with its own Mate carries the source and rule its sheet chose (`{}` is main).
+        ...(input.kind === "devstage" && choice.stage !== undefined
+          ? { source: choice.stage.source ?? {}, afterMerge: choice.stage.afterMerge }
+          : {}),
       },
       location: null,
       userRoles: input.userRoles,

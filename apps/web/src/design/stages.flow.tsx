@@ -14,7 +14,11 @@ import { StageSheet } from "~/components/zerops/StageSheet";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
-import { StageAccessCard, StageDraftForm } from "~/components/zerops/stage/StageForm";
+import {
+  StageAccessCard,
+  StageDraftForm,
+  StageOwnMateField,
+} from "~/components/zerops/stage/StageForm";
 import { StageRemovalView } from "~/components/zerops/stage/StageRemoval";
 import type { StageDraft } from "~/zerops/stage.logic";
 
@@ -30,6 +34,7 @@ import {
   BRANCH_DRAFT,
   NEW_DRAFT,
   NEXT_DRAFT,
+  OWN_MATE_DRAFT,
   STAGE_READER,
 } from "./stages.fixtures";
 
@@ -61,6 +66,7 @@ function AddStage({
           }
           form={<StageDraftForm draft={draft} onDraft={noop} problem={undefined} />}
           model={gitOnly ? GIT_ONLY_MODEL : ADD_STAGE_MODEL}
+          ownMate={<StageOwnMateField checked={draft.ownMate} onChange={noop} />}
           onClose={noop}
           onGit={noop}
           onPress={noop}
@@ -146,6 +152,7 @@ type View =
   | "add"
   | "add-next"
   | "add-branch"
+  | "add-own-mate"
   | "add-access"
   | "add-git"
   | "settings"
@@ -182,6 +189,7 @@ function StagesInApp({ view, ...home }: StagesProps) {
       {view === "add" ? <AddStage draft={NEW_DRAFT} /> : null}
       {view === "add-next" ? <AddStage draft={NEXT_DRAFT} /> : null}
       {view === "add-branch" ? <AddStage draft={BRANCH_DRAFT} /> : null}
+      {view === "add-own-mate" ? <AddStage draft={OWN_MATE_DRAFT} /> : null}
       {view === "add-access" ? <AddStage access draft={NEXT_DRAFT} /> : null}
       {view === "add-git" ? <AddStage draft={NEXT_DRAFT} gitOnly /> : null}
     </AppSidebarLayout>
@@ -209,6 +217,7 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     add: at("add", projectHomeFixtures["names-mate"]),
     "add-next": at("add-next", projectHomeStages),
     "add-branch": at("add-branch", projectHomeStages),
+    "add-own-mate": at("add-own-mate", projectHomeStages),
     "add-access": at("add-access", projectHomeStages),
     "add-git": at("add-git", projectHomeStages),
     settings: at("settings", projectHomeStages, { tab: "places", place: "almanac-demo" }),

@@ -592,6 +592,8 @@ const STAGE_REMOVAL_REFUSED = {
   stage_rollout_running: "A deploy to this Stage is under way. Remove it once that ends.",
   stage_apply_in_flight: "This Stage is still taking its last change. Remove it once that ends.",
   stage_removal_running: "This Stage is already being removed.",
+  mate_inside:
+    "This Stage holds its own Mate, so it isn't removed on its own. Delete that Mate and the Stage goes with it.",
 } as const;
 
 /**

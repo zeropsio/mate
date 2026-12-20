@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 
 import { Card } from "~/components/ui/card";
+import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Radio, RadioGroup } from "~/components/ui/radio-group";
@@ -18,6 +19,7 @@ import {
   sourceNameOf,
   stageRuleChoices,
   stageRuleChoiceWords,
+  STAGE_OWN_MATE_WORDS,
   type StageDraft,
   type StageRule,
 } from "~/zerops/stage.logic";
@@ -254,6 +256,37 @@ export function StageAccessCard({
         </div>
       )}
     </StageFormCard>
+  );
+}
+
+/**
+ * *Give it its own Mate*, under *Who can open it*: off, HQ deploys the Stage; on, the Stage is born
+ * with its own Mate, which someone builds in directly, from the same source and rule.
+ */
+export function StageOwnMateField({
+  checked,
+  onChange,
+  disabled,
+}: {
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+  readonly disabled?: boolean | undefined;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2 px-1 text-body" data-stage-own-mate="">
+      <Checkbox
+        checked={checked}
+        className="mt-px"
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(next === true)}
+      />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="font-medium">{STAGE_OWN_MATE_WORDS.label}</span>
+        <Text render={<span />} variant="note">
+          {STAGE_OWN_MATE_WORDS.line}
+        </Text>
+      </span>
+    </label>
   );
 }
 
