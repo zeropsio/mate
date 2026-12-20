@@ -232,7 +232,7 @@ function StatusLine({
   readonly over: number;
   /** How many pictures the brief holds. */
   readonly pictures: number;
-  /** Why a file pasted, dropped or picked did not go in; `null`: none was refused. */
+  /** Why a file did not go in, or why the press did not put it; `null`: nothing was refused. */
   readonly refused: string | null;
   /** Why it cannot be put while its pictures are fitted; `null`: they are ready. */
   readonly preparing: string | null;
@@ -308,14 +308,19 @@ export function NewBoardTaskView({
   const { images } = useComposerThreadDraft(pictures);
   const preparing = picturesBlockReason(images);
   const over = briefOverBy(brief, images);
-  // The composer's own check of a task as written (`manualTaskPut`): the press waits on the same.
-  const ready =
-    onPut !== undefined &&
-    preparing === null &&
-    manualTaskPut({ title, brief: briefOfDraft(brief, images), over, choice: ANY_MATE_NORMAL })
-      .kind === "ready";
+  // The composer's own check of a task as written (`manualTaskPut`): a press it is not ready for
+  // says why on the quiet line, as the composer's press does.
+  const check = manualTaskPut({
+    title,
+    brief: briefOfDraft(brief, images),
+    over,
+    choice: ANY_MATE_NORMAL,
+  });
+  const pressable = onPut !== undefined && preparing === null && !putting;
   const submit = () => {
-    if (ready && !putting) onPut?.();
+    if (!pressable) return;
+    if (check.kind === "blocked") return setRefused(check.reason);
+    onPut();
   };
   const pickerRef = useRef<HTMLInputElement>(null);
   return (
@@ -340,7 +345,10 @@ export function NewBoardTaskView({
             disabled={putting || sent}
             onBrief={onBrief}
             onSubmit={submit}
-            onTitle={onTitle}
+            onTitle={(next) => {
+              setRefused(null);
+              onTitle(next);
+            }}
             pictures={briefPictures}
             room="dialog"
             title={title}
@@ -374,7 +382,7 @@ export function NewBoardTaskView({
           <Button disabled={putting} onClick={onCancel} size="sm" variant="ghost">
             Cancel
           </Button>
-          <Button disabled={!ready || putting} size="sm" type="submit" variant="primary">
+          <Button disabled={!pressable} size="sm" type="submit" variant="primary">
             {givesTo === undefined ? PUT_ON_BOARD : giveTo(givesTo)}
           </Button>
         </DialogFooter>

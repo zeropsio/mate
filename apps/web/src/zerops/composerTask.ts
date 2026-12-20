@@ -128,7 +128,7 @@ export function manualTaskPut(input: {
       kind: "blocked",
       reason: `The title holds ${String(BOARD_TITLE_MAX)} characters.`,
     };
-  if (brief === "") return { kind: "blocked", reason: "Say what should be done." };
+  if (brief === "") return { kind: "blocked", reason: "Say how it should be done." };
   if (input.over > 0)
     return {
       kind: "blocked",

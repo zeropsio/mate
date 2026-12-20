@@ -107,7 +107,7 @@ it("CS47: A task put as written goes from its conversation, or from none when th
   ).toEqual({ kind: "ready", request: { title: "Fix", brief: "the cart" } });
 });
 
-// witness: apps/web/src/zerops/composerTask.ts |   if (brief === "") return { kind: "blocked", reason: "Say what should be done." }; →   if (brief === " ") return { kind: "blocked", reason: "Say what should be done." };
+// witness: apps/web/src/zerops/composerTask.ts |   if (brief === "") return { kind: "blocked", reason: "Say how it should be done." }; →   if (brief === " ") return { kind: "blocked", reason: "Say how it should be done." };
 it("CS48: A task as written is not put without its title, without its text, or past what a brief holds; breaks: an empty or cut task lands on the Board", () => {
   const put = (title: string, brief: string, over = 0) =>
     manualTaskPut({ title, brief, over, from: FROM, choice: ANY_MATE_NORMAL }).kind;
