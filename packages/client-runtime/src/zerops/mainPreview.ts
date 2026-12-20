@@ -3,9 +3,9 @@
  * change on top of. HQ calls it the Mate's stage; the platform runs it as the Mate's stage services
  * (`appstage`). It is never the next release: a release is previewed on the application's Stage
  * alone. Its card's pop and its page say how it stands from one verdict (`mainPreviewStanding`),
- * and every open change of the Mate reads whether it stands broken (`mainPreviewFailure`, zcp
- * `docs/spec-mate.md` §2.8e, *The runs value*: a `main` run is `failed` while its newest deploy
- * failed), as each is checked and tried against it.
+ * which reads whether it stands broken (`mainPreviewFailure`, zcp `docs/spec-mate.md` §2.8e, *The
+ * runs value*: a `main` run is `failed` while its newest deploy failed). A change's card says
+ * none of it: the main preview is not the change's.
  */
 import { countWords } from "@t3tools/shared/listWords";
 import {
@@ -118,10 +118,6 @@ export const MAIN_PREVIEW_WORDS = {
   none: LINK_WORDS.nothing,
   /** It runs main, but no part of it has a public address to open (`MainPreviewReport.runs`). */
   noAddress: "It runs, with no address to open.",
-  failed: ({ parts }: MainPreviewFailure) => `Main preview: ${LINK_WORDS.didntBuild(parts)}`,
-  /** What "Ask <Mate> to fix it" leaves in its Mate's composer. */
-  ask: (failure: MainPreviewFailure) =>
-    `${MAIN_PREVIEW_WORDS.failed(failure)}. Find out why and fix it.`,
 } as const;
 
 /** A Mate's main preview as its runs report says: its tiles, what did not build, whether it runs. */
@@ -176,46 +172,6 @@ export function mergedMainStanding(
   );
   if (mains.some((run) => !includes(run) && held.has(run.repo))) return "held";
   return mains.some((run) => since(run) === false) ? "behind" : undefined;
-}
-
-/** What a merged change's card says of its Mate's main preview (`mergedMainStanding`). */
-export const MERGED_MAIN_WORDS = {
-  includes: (number: number | undefined) =>
-    number === undefined
-      ? "Main's preview includes it"
-      : `Main's preview includes #${String(number)}`,
-  failed: (number: number | undefined) =>
-    `${number === undefined ? "It" : `#${String(number)}`} failed to build · previous version open`,
-  updating: "Serving the previous version · Updating",
-  /** Its stage waits for an Update: the card offers it beside these words where HQ does. */
-  held: (number: number | undefined) =>
-    number === undefined
-      ? "Not on main's preview yet"
-      : `Main's preview doesn't include #${String(number)} yet`,
-  /**
-   * Its main's preview runs an older main and builds nothing yet: the change's own fact, never
-   * "Behind main", which is the preview's word and reads on a change's card as the change's.
-   */
-  behind: (number: number | undefined) =>
-    number === undefined
-      ? "Main's preview doesn't run it yet"
-      : `Main's preview doesn't run #${String(number)} yet`,
-} as const;
-
-/** The words of a merged change's main preview standing. */
-export function mergedMainWords(standing: MergedMainStanding, number: number | undefined): string {
-  switch (standing) {
-    case "includes":
-      return MERGED_MAIN_WORDS.includes(number);
-    case "failed":
-      return MERGED_MAIN_WORDS.failed(number);
-    case "held":
-      return MERGED_MAIN_WORDS.held(number);
-    case "behind":
-      return MERGED_MAIN_WORDS.behind(number);
-    default:
-      return MERGED_MAIN_WORDS[standing];
-  }
 }
 
 /** A Mate's main preview from its runs report, judged against main's heads. */

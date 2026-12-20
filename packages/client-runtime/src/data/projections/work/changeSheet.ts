@@ -16,7 +16,6 @@ import { changeReleaseHistory, type LandedRelease } from "../../../zerops/change
 import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
 import { changeReviewLook } from "../../../zerops/draftLook.ts";
 import type { ChangeCardLinks } from "../../../zerops/changeSites.ts";
-import type { MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
 import { appProductionOf } from "../project/projectProduction.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
@@ -56,7 +55,7 @@ import {
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
-import { mainPreviewBuilding, mainPreviewFailed, mateRow } from "../mate/index.ts";
+import { mainPreviewBuilding, mateRow } from "../mate/index.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { releasesLanded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
@@ -96,8 +95,6 @@ export interface ChangeSheetSources {
    * merged setup change goes, as its card in the conversation says it.
    */
   readonly appProduction?: AppProduction | undefined;
-  /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
-  readonly mainFailed: MainPreviewFailure | undefined;
   /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
   readonly mainBuilding?: boolean | undefined;
   /** Where its card says it runs (`changeCardLinksOf`), which its sheet lists part by part. */
@@ -276,7 +273,6 @@ export function changeSheetOf(
     nameOf,
     pictureOf,
     relatedChange,
-    mainFailed: sources.mainFailed,
     reader,
     hold,
     process,
@@ -439,7 +435,6 @@ export function changeSheetSourcesOf(
     atWork: draftAtWork({ appId, number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
     ...(crew === undefined ? {} : { crew }),
     ...(appProduction === undefined ? {} : { appProduction }),
-    mainFailed: read.derived(mainPreviewFailed, mateProjectId),
     mainBuilding: read.derived(mainPreviewBuilding, { orgId, appId, mateProjectId }),
     ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     pausedRepos: (detail.repos ?? []).flatMap((repo) =>

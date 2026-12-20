@@ -657,7 +657,6 @@ export type ProcessAct =
   | "open-conversation"
   | "update-preview"
   | "update-merge"
-  | "update-main"
   | "end";
 
 /**

@@ -2,8 +2,7 @@
  * A change's card under its Mate's answer (`changeCard`): `#N` that opens its detail
  * (the one place the card names its number), its title, minimise and ···; its path, In progress · In review · Merged · Live, each stop's phase in a
  * tooltip; the line under the path, a failure's cause first, its Mate's face leading what it does
- * while it works; the Draft it includes or waits on, which opens it; its Mate's main's preview
- * where it did not build, with Ask <Mate> to fix it; its presses, each saying in a
+ * while it works; the Draft it includes or waits on, which opens it; its presses, each saying in a
  * tooltip what it does while hovering (or, on a phone, long-pressing) Accept or Merge draws an arrow
  * from where the card stands to where the press takes it, the stops it moves through in one tinted
  * band; its check running in the card at the line's size; and under its path, where it runs: its
@@ -30,7 +29,6 @@ import {
   CHANGE_CARD_WORDS,
   changeCard,
   type ChangeCardFacts,
-  type ChangeCardMainFailed,
   type ChangeCardModel,
   type ChangeCardPress,
   type ChangeCardRelation,
@@ -68,7 +66,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
@@ -139,8 +137,6 @@ export interface ChangeCardProps {
   readonly onDrop?: (() => void) | undefined;
   /** Opens a Draft it includes or waits on, by its number. */
   readonly onRelated?: ((number: number) => void) | undefined;
-  /** Asks its Mate to fix its main's preview, which did not build. */
-  readonly onFixMain?: (() => void) | undefined;
   /** A press under way: its stop breathes and the presses wait. */
   readonly pressing?: boolean | undefined;
   /**
@@ -792,32 +788,6 @@ export function EndedChangeCard({
   );
 }
 
-/**
- * Its Mate's main's preview did not build, which it is checked and tried against: the failed mark,
- * the words, and the press that asks its Mate to fix it.
- */
-function MainFailedNote({
-  failed,
-  onFix,
-}: {
-  readonly failed: ChangeCardMainFailed;
-  readonly onFix: (() => void) | undefined;
-}) {
-  return (
-    <Text
-      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
-      render={<div />}
-      variant="note"
-    >
-      <Dot tone="danger" />
-      <span>{failed.words}</span>
-      {failed.ask === undefined || onFix === undefined ? null : (
-        <InlineButton onClick={onFix}>{failed.ask}</InlineButton>
-      )}
-    </Text>
-  );
-}
-
 /** What a surface says of the reader's press: why it cannot be sent, or what came of it. */
 export type PressSaid = { readonly line: string; readonly failed: boolean };
 
@@ -893,7 +863,6 @@ function OpenCard({
   onCopyLink,
   onDrop,
   onRelated,
-  onFixMain,
   pressing = false,
   standingOf,
   said,
@@ -911,7 +880,6 @@ function OpenCard({
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
   const leads = crew?.leads === true;
   const run = leads ? (crew.progress ?? undefined) : model.run;
-  const linePress = model.linePress;
   // Where it last ran stands while its group folds away.
   const [place, setPlace] = useState(model.links);
   if (model.links !== undefined && model.links !== place) setPlace(model.links);
@@ -925,7 +893,6 @@ function OpenCard({
     (!turn && said !== undefined) ||
     (!leads && model.line !== undefined && run === undefined) ||
     (!leads && model.relation !== undefined) ||
-    (!leads && model.mainFailed !== undefined) ||
     run !== undefined ||
     (!leads && (model.presses.length > 0 || model.seat !== undefined));
   // Its build as one line, as tall as the presses beside it: the clock runs from its start.
@@ -1073,9 +1040,6 @@ function OpenCard({
             {leads || model.relation === undefined ? null : (
               <RelationNote onRelated={onRelated} relation={model.relation} />
             )}
-            {leads || model.mainFailed === undefined ? null : (
-              <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />
-            )}
             {!leads || run === undefined ? null : progress(run)}
             {!leads || turn ? null : <CrewPresses actions={crewActions} crew={crew} />}
             {leads ? null : (
@@ -1117,14 +1081,6 @@ function OpenCard({
                     variant="remark"
                   >
                     <CardWords mate={mate} words={model.line} />
-                    {linePress === undefined ? null : (
-                      <InlineButton
-                        disabled={pressing || standingOf?.(linePress.act) === "waits"}
-                        onClick={() => onPress(linePress.act)}
-                      >
-                        {linePress.label}
-                      </InlineButton>
-                    )}
                   </Text>
                 )}
               </div>
@@ -1782,7 +1738,7 @@ function PhaseTipBody({ tip, mark }: { readonly tip: PhaseTip; readonly mark: St
 
 /**
  * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
- * scale, `note` under it, its Mate's main's preview where it did not build, then its line grown
+ * scale, `note` under it, then its line grown
  * into `steps`, handed the check the card runs and the card's own presses (`null`: none), so the
  * reader's step offers what the card does. Where its card says it runs (`links`), the card's own
  * tiles under the path (`ChangeTiles`), the same in every sheet.
@@ -1796,7 +1752,6 @@ export function ChangeCardExpanded({
   standingOf,
   note,
   onPress,
-  onFixMain,
   steps,
 }: {
   readonly process: WorkProcess;
@@ -1810,8 +1765,6 @@ export function ChangeCardExpanded({
   readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
   readonly note?: ReactNode;
   readonly onPress: (press: ChangeCardPress) => void;
-  /** Asks its Mate to fix its main's preview, which did not build. */
-  readonly onFixMain?: (() => void) | undefined;
   readonly steps: (run: ChangeCardModel["run"], presses: ReactNode | null) => ReactNode;
 }) {
   const model = useChangeCard(process, reader, facts);
@@ -1850,9 +1803,6 @@ export function ChangeCardExpanded({
         <div className="h-7" />
       ) : null}
       {note}
-      {model.mainFailed === undefined ? null : (
-        <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />
-      )}
       <div className="min-w-0 pt-4">{steps(model.run, presses)}</div>
     </>
   );

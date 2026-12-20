@@ -19,7 +19,6 @@ import { acceptingPreviewBuild } from "../../../../zerops/__fixtures__/accepting
 import { minutesAgo } from "../../../../zerops/__fixtures__/kitClock.ts";
 import type { HqJob } from "../../../../zerops/hq/index.ts";
 import type { ChangeCardLinks, ChangePart } from "../../../../zerops/changeSites.ts";
-import type { MainPreviewFailure } from "../../../../zerops/mainPreview.ts";
 import { reviewPreviewOf } from "../../../../zerops/partLook.ts";
 import {
   baseStandingLiterals,
@@ -138,8 +137,6 @@ export type ChangeSheetKitState = {
   readonly stage?: Extract<HqJob["state"], "queued" | "building" | "live" | "failed">;
   /** Its Stage's result is not read yet. */
   readonly stageUnread?: true;
-  /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
-  readonly mainFailed?: MainPreviewFailure;
   /** Where its card says it runs, as its sources hand it in. */
   readonly links?: ChangeCardLinks;
   /** Its title, where the state is of a long one. */
@@ -251,11 +248,6 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-main-moved",
     answer: B.mainMoved,
-  },
-  {
-    id: "B-main-failed",
-    answer: B.mergeableAuthor,
-    mainFailed: { parts: ["api"] },
   },
   {
     id: "B-try-preview",
@@ -609,7 +601,6 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
       };
     case "B-mergeable":
     case "B-main-moved":
-    case "B-main-failed":
     case "B-try-preview":
     case "B-try-ten":
       return {
@@ -880,7 +871,6 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     nextRelease: undefined,
     releasesLanded: [],
     atWork: state.atWork === true ? "changing" : null,
-    mainFailed: state.mainFailed,
     links: state.links,
     // The kit's runs report stands where its open says.
     copyAt: copyAtOf(detail.change.open),
@@ -911,8 +901,6 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     watching: id === "B-mergeable",
     openFold:
       id === "B-versions" || id === "B-versions-owner" ? ("versions" as const) : work?.openFold,
-    /** Its Mate's main's previews did not build: "Ask ‹Mate› to fix it" stands under them. */
-    fixesMain: state.mainFailed !== undefined,
     /** A change named in a note: the reader may ask its Mate to repair it. */
     asksMate: answer.title !== undefined,
   };

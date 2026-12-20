@@ -31,7 +31,6 @@ export default {
       label: "A rule accepted this change and its preview is not running",
     },
     { id: "B-main-moved", label: "Behind main: Update Preview" },
-    { id: "B-main-failed", label: "Checked, main preview of a part did not build" },
     { id: "B-try-preview", label: "Checked: its preview to try, a part as on main asleep" },
     { id: "B-try-ten", label: "Checked: ten parts to try, one building, one asleep" },
     { id: "B-try-draft", label: "Ready to accept: its Draft's two parts as the card's tiles" },

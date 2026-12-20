@@ -635,23 +635,6 @@ export const matesWaitingForSignIn: Projection<
 };
 
 /**
- * `mate.mainPreviewFailed`, keyed by its project: the parts whose main's preview did not build, as
- * its runs report says (`mainPreviewFailure`), which every surface showing one of its open changes
- * reads. The line stands only on a report that names a failed main's preview: an unread placement,
- * like a Mate with no report yet, claims nothing about main.
- */
-export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefined> = {
-  name: "mainPreviewFailed",
-  keyOf: (projectId) => projectId,
-  derive: (read, projectId) => {
-    const parts = mateRunsRead(read, projectId);
-    if (!parts.known) return undefined;
-    return mainPreviewFailure(parts.runs?.runs);
-  },
-  equals: sameValue,
-};
-
-/**
  * `mate.mainPreviewHosts`, keyed by its project: the services its main's previews run in, each with
  * how its run stands (`mainPreviewHosts`), which its services list names "Main preview". None
  * while its runs report is unread. Demand: its `mate-detail`, while the list is drawn.

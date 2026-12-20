@@ -15,24 +15,13 @@
 import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
-import {
-  mainPreviewBuilding,
-  mainPreviewFailed,
-} from "@t3tools/client-runtime/data/projections/mate";
+import { mainPreviewBuilding } from "@t3tools/client-runtime/data/projections/mate";
 import {
   changeCardLinksOf,
-  mateMainPreviewOf,
-  mergedMainOf,
   previewCheckUsual,
-  type MateMainPreviewRead,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import {
-  MAIN_PREVIEW_WORDS,
-  type MainPreviewFailure,
-  type MergedMainStanding,
-} from "@t3tools/client-runtime/zerops/mainPreview";
 import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import {
   CHANGE_CARD_WORDS,
@@ -94,7 +83,6 @@ import { useMergedGate, useProjectName } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
-import { useMainPreviewUpdate } from "~/zerops/useMainPreviewUpdate";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
@@ -104,15 +92,7 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
-const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
-const NO_MAIN_MERGE = Atom.make<MergedMainStanding | undefined>(undefined);
-const NO_MAIN_PREVIEW = Atom.make<MateMainPreviewRead>({
-  name: "",
-  standing: "reading",
-  sites: undefined,
-  mayUpdate: false,
-});
 
 type PressMap = Partial<
   Record<ProcessPress["act"], ReadonlyArray<Exclude<HqChangePress, "review">>>
@@ -298,8 +278,6 @@ function useChangePresses({
     readAfresh: review.readAfresh,
   });
   const pressing = operation.pressing;
-  // Its Mate's main preview's Update, where the card offers it (held at the version before it).
-  const mainUpdate = useMainPreviewUpdate(mateProjectId);
   // The write HQ's record of the change offers for one of the card's HQ acts.
   const writeOf = (act: ProcessPress["act"]) => {
     const offered = CARD_PRESSES[act];
@@ -313,7 +291,6 @@ function useChangePresses({
   // waiting on another press on its way stands disabled. Never a press that opens the sheet
   // instead or does nothing.
   const standingOf = (act: ProcessPress["act"]): PressStanding => {
-    if (act === "update-main") return mainUpdate.updating ? "waits" : "free";
     const presses = act === "ask-to-change" ? undefined : CARD_PRESSES[act];
     if (presses === undefined) return "free";
     const state = operation.stateOfAct(presses);
@@ -329,12 +306,6 @@ function useChangePresses({
       failedCheck,
       onSent,
     });
-  // Leaves the request to fix main's preview in its Mate's composer: main is no Draft to aim at.
-  const fixMain = (failure: MainPreviewFailure) =>
-    askMate(mateProjectId, MAIN_PREVIEW_WORDS.ask(failure), {
-      send: false,
-      threadId: timeline?.threadRef?.threadId,
-    });
   const hold = "hold" in card.process ? card.process.hold : undefined;
   // Unarchiving happens on GitHub: its settings page, from the repository's remote, read only
   // while the card offers it.
@@ -348,7 +319,6 @@ function useChangePresses({
   const onAct = (act: ProcessPress["act"]) => {
     // Its way to its users: Put it live while the application has no production, else its release.
     if (act === "open-release") return openNextRelease();
-    if (act === "update-main") return mainUpdate.update();
     // HQ's Send back of the version on screen goes once the person's words are out.
     if (act === "ask-to-change") {
       const back = writeOf(act);
@@ -388,16 +358,10 @@ function useChangePresses({
     pressing,
     busy: operation.busy,
     standingOf,
-    said:
-      mainUpdate.trouble !== null
-        ? { line: mainUpdate.trouble, failed: true }
-        : operation.outcome === undefined
-          ? undefined
-          : changePressSaid(operation.outcome),
+    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
     // HQ offers the reader Drop.
     mayDrop: actions?.some((action) => action.press === "drop") === true,
     onAct,
-    fixMain,
   };
 }
 
@@ -535,8 +499,8 @@ interface ChatCardProps {
 
 /**
  * What the change card reads beside its moment: the application's name for its phase tips, how
- * long its check usually takes there, for the bar of a running one, and its Mate's main's previews
- * that did not build.
+ * long its check usually takes there, for the bar of a running one, and whether its Mate's main
+ * preview builds main, which a queued build waits for.
  */
 function useChangeCardFacts(
   change: ChangeOfRow,
@@ -556,7 +520,6 @@ function useChangeCardFacts(
     orgId === null ? null : { orgId, appId: link.appId },
     UNTOLD_PRODUCTION,
   );
-  const mainFailed = useProjection(mainPreviewFailed, mateProjectId ?? null, MAIN_BUILT);
   const buildingKey = useMemo(
     () =>
       orgId === null || mateProjectId === undefined
@@ -575,13 +538,6 @@ function useChangeCardFacts(
   const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
   // Its way to its release stands only where HQ's offer lets the reader release (`releaseWayOf`).
   const releaseGate = useMergedGate(link.appId);
-  const mainMerge = useProjection(mergedMainOf, sitesKey, NO_MAIN_MERGE);
-  // Held at the version before it: whether the reader may update it, read only then.
-  const mainMayUpdate = useProjection(
-    mateMainPreviewOf,
-    mainMerge === "held" ? buildingKey : null,
-    NO_MAIN_PREVIEW,
-  ).mayUpdate;
   return useMemo(
     () => ({
       number: link.number,
@@ -589,26 +545,11 @@ function useChangeCardFacts(
       production,
       ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
-      ...(mainFailed === undefined ? {} : { mainFailed }),
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(links === undefined ? {} : { links }),
-      ...(mainMerge === undefined ? {} : { mainMerge }),
-      ...(mainMayUpdate ? { mainMayUpdate: true as const } : {}),
       ...(releaseGate.g === "unread" ? {} : { releaseGate }),
     }),
-    [
-      releaseGate,
-      mainMayUpdate,
-      app,
-      appProduction,
-      checkUsualMs,
-      link.number,
-      mainBuilding,
-      mainFailed,
-      mainMerge,
-      links,
-      production,
-    ],
+    [releaseGate, app, appProduction, checkUsualMs, link.number, mainBuilding, links, production],
   );
 }
 
@@ -675,7 +616,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, busy, standingOf, said, mayDrop, onAct, fixMain } = useChangePresses({
+  const { pressing, busy, standingOf, said, mayDrop, onAct } = useChangePresses({
     card,
     change,
     mateProjectId,
@@ -684,7 +625,6 @@ function PressingChatChangeCard({
     () => acceptPressed(mergePressed(card.process, pressing), pressing),
     [card.process, pressing],
   );
-  const { mainFailed } = facts;
   return (
     <ChangeCard
       crew={crew}
@@ -694,7 +634,6 @@ function PressingChatChangeCard({
       number={link.number}
       onDrop={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
       onCopyLink={() => copyToClipboard(changeUrl(hqAddress, link.appId, link.number), undefined)}
-      onFixMain={mainFailed === undefined ? undefined : () => fixMain(mainFailed)}
       onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={onAct}

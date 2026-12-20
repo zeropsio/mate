@@ -1,7 +1,7 @@
 /**
  * A change's card under its Mate's answer in the chat: where it stands on its path (In progress ·
  * In review · Merged · Live), the line under the path and the same words short for its folded row,
- * the Draft it includes or waits on, its Mate's main's preview where it did not build, the
+ * the Draft it includes or waits on, the
  * reader's presses with how far each moves it and what each does (its tooltip), its check while it
  * runs, and each stop's phase as its tooltip says it. It offers no release: a release belongs to
  * the project and carries every merged change. Where a press says it all (ready, checked) the card
@@ -12,12 +12,7 @@ import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
 import type { ChangeCardLinks } from "../changeSites.ts";
-import {
-  MAIN_PREVIEW_WORDS,
-  mergedMainWords,
-  type MainPreviewFailure,
-  type MergedMainStanding,
-} from "../mainPreview.ts";
+import { MAIN_PREVIEW_WORDS } from "../mainPreview.ts";
 import {
   BUILDING_AGAIN_WORD,
   CHECK_NOT_PASSED_WORD,
@@ -96,16 +91,6 @@ export interface ChangeCardRelation {
   readonly drafts: ReadonlyArray<ProcessNamedDraft>;
 }
 
-/**
- * Main's preview of a part did not build, while the change is checked and tried against it: one
- * quiet line, with the press that asks its Mate to fix it where the Mate is the reader's.
- */
-export interface ChangeCardMainFailed {
-  readonly words: string;
-  /** The label of the press that asks its Mate to fix it; none where the Mate is not the reader's. */
-  readonly ask?: string | undefined;
-}
-
 /** A check that runs in the card, part by part. */
 export interface ChangeCardRun {
   readonly label: string;
@@ -154,8 +139,6 @@ export interface ChangeCardModel {
   /** The same, short, beside the title on its folded row; none where the press says it. */
   readonly word?: ChangeCardWords | undefined;
   readonly relation?: ChangeCardRelation | undefined;
-  /** Its Mate's main's preview did not build: a line under its own (`mainFailedLine`). */
-  readonly mainFailed?: ChangeCardMainFailed | undefined;
   /**
    * Where it runs, as tiles (`changeCardLinks`), each to open beside the chat or in a new tab: every
    * linked part of the copy that runs its code now, its build while it builds, the part that did
@@ -173,8 +156,6 @@ export interface ChangeCardModel {
    */
   readonly builderName?: string | undefined;
   readonly presses: ReadonlyArray<ChangeCardPress>;
-  /** The press its line's words call for, drawn inline after them: Update where they say held. */
-  readonly linePress?: ChangeCardPress | undefined;
   /**
    * The stop's press in its seat while none of `presses` stands there: Accept or Merge, dimmed
    * while it waits (its words say for what), or Merge running in place (`pending`). The bottom row
@@ -208,14 +189,8 @@ export interface ChangeCardFacts {
   readonly appProduction?: AppProduction | undefined;
   /** How long the application's Preview check usually takes (`previewCheckUsualMs`); none unmeasured. */
   readonly checkUsualMs?: number | undefined;
-  /** Its Mate's main's previews that did not build (`mainPreviewFailed`); none while all built. */
-  readonly mainFailed?: MainPreviewFailure | undefined;
   /** One of its Mate's main's previews builds now, by its run's state (`mainPreviewBuilding`). */
   readonly mainBuilding?: true | undefined;
-  /** Merged: where it stands on its Mate's main preview (`mergedMainOf`); none while unread. */
-  readonly mainMerge?: MergedMainStanding | undefined;
-  /** HQ offers the reader the Update of its Mate's main preview (`mateMainPreviewOf`). */
-  readonly mainMayUpdate?: true | undefined;
   /** Where its card says it runs (`changeCardLinksOf`); none before its record and runs are read. */
   readonly links?: ChangeCardLinks | undefined;
   /**
@@ -759,27 +734,11 @@ function reviewAsk(
   };
 }
 
-type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed" | "links">;
-
 /**
- * Main's preview failing, said on a Draft and on an accepted change short of its merge: each is
- * tried and checked against main's previews; and on merged work with no Production, which runs only
- * there. Other merged work no longer is, and work before its Draft not yet. Its Mate is asked only
- * by the person whose Mate it is.
+ * What a state draws before its tips, row press and tiles are added. The card carries only this
+ * change's own facts: its Mate's main preview has its own door at the Mate, never a line here.
  */
-function mainFailedLine(
-  process: WorkProcess,
-  reader: ProcessReader,
-  failure: MainPreviewFailure | undefined,
-): ChangeCardMainFailed | undefined {
-  if (failure === undefined) return undefined;
-  const tried = process.at === "draft" || process.at === "checking" || process.at === "checked";
-  if (!tried && !(process.at === "merged" && process.noProduction === true)) return undefined;
-  const words = MAIN_PREVIEW_WORDS.failed(failure);
-  return process.owner.id === reader.person.id
-    ? { words, ask: PROCESS_PRESS_WORDS.askToFix(process.mate.name).label }
-    : { words };
-}
+type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "links">;
 
 /**
  * The step is a colleague's to take (`processSteps`' `waitsFor`): their face and name lead the
@@ -1164,36 +1123,13 @@ export function changeCard(
           const follow: ReadonlyArray<ChangeCardPress> = [
             { act: "open-release", label: CHANGE_CARD_WORDS.seeRelease, look: "secondary" },
           ];
-          // Its Mate's main preview still says what it serves of it, after the release (#1400).
-          const mainNow =
-            facts.mainMerge === undefined
-              ? undefined
-              : mergedMainWords(facts.mainMerge, facts.number);
-          const line = mainNow === undefined ? releasing : { ...releasing, next: `· ${mainNow}` };
-          return own({ line, word: releasing }, { presses: follow, pulse: true });
+          return own({ line: releasing, word: releasing }, { presses: follow, pulse: true });
         }
-        // Its line says what its Mate's main preview serves of it now: the version before while
-        // it builds, never a gap told as a build (#1194); its folded row, where it goes.
-        const main =
-          facts.mainMerge === undefined
-            ? undefined
-            : mergedMainWords(facts.mainMerge, facts.number);
-        // Held there until an Update: the reader HQ lets update it presses it after those words.
-        const told = said(main ?? words, words);
+        // Its line says how it reaches its users: the release that carries it, or who can release.
+        const told = said(words, words);
         return own(
           way.who === undefined ? told : { ...told, line: { ...told.line, next: `· ${way.who}` } },
-          {
-            presses: release,
-            ...(facts.mainMerge === "held" && facts.mainMayUpdate === true
-              ? {
-                  linePress: {
-                    act: "update-main",
-                    label: MAIN_PREVIEW_WORDS.update,
-                    look: "quiet",
-                  },
-                }
-              : {}),
-          },
+          { presses: release },
         );
       }
       case "live": {
@@ -1216,7 +1152,6 @@ export function changeCard(
   })();
   const shown = cardSays(process, model, facts.links, mate);
   const rowPress = shown.presses.find((press) => press.look === "primary");
-  const mainFailed = mainFailedLine(process, reader, facts.mainFailed);
   const asks = reviewAsk(process, reader, shown.presses, facts.number);
   const seat = stopSeat(process, at, shown.presses);
   // Merge running in its seat says it alone: no line beside it, nothing on its folded row.
@@ -1226,7 +1161,6 @@ export function changeCard(
     ...(asks === undefined ? {} : { presses: [...shown.presses, asks] }),
     ...(seat === undefined ? {} : { seat }),
     ...(rowPress === undefined ? {} : { rowPress }),
-    ...(mainFailed === undefined ? {} : { mainFailed }),
     ...(facts.links === undefined || facts.links.kind === "none" ? {} : { links: facts.links }),
     ...(facts.links === undefined &&
     (process.at === "draft" || process.at === "checking" || process.at === "checked")

@@ -195,11 +195,11 @@ export const nextRelease: Projection<
 
 /**
  * `work.state`, `work.holder`, `work.merger`, `work.release`, `work.reach`, `mate.face`,
- * `mate.mainPreviewFailed`, `project.places` · HQ's detail of the application and its navigation,
+ * `project.places` · HQ's detail of the application and its navigation,
  * its environments, the Work answer's next release and the releases that ended, the Mate's row and
  * conversations, and the organization's people · what a change's sheet reads beside the change's
  * own record: its Mate's name and face, who everyone is, where a merge delivers it, the release
- * that may carry it or carried it, whether its Mate is at work on it, a main that did not build,
+ * that may carry it or carried it, whether its Mate is at work on it,
  * the repositories whose mirror is paused and the changes its notes may name. The sheet joins them
  * with its tab through `changeSheetOf`. Holds the application's Work while drawn.
  */

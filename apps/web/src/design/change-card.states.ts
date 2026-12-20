@@ -107,14 +107,6 @@ export default {
       id: "checked-colleague",
       label: "Checked, Merge is a colleague's: their face leads the line",
     },
-    {
-      id: "main-failed",
-      label: "Checked, its Mate's main preview did not build: Ask it to fix it",
-    },
-    {
-      id: "main-failed-draft",
-      label: "A colleague's Mate's Draft, two main previews did not build: no press",
-    },
     { id: "built-on", label: "Checked, built on an unmerged Draft: it waits for it" },
     { id: "checked-any-merger", label: "Checked for who may not merge: a merger adds it" },
     { id: "github-disconnected", label: "Checked, GitHub disconnected: the reader reconnects" },
@@ -129,16 +121,12 @@ export default {
       label: "Merged, HQ counts nothing beside it: In v0.2.1, the version its slide makes",
     },
     { id: "merged-unread", label: "Merged, the release's version unread: Waits for a release" },
-    {
-      id: "merged-main-failed",
-      label: "Merged, no Production: the next release didn't build, Ask to fix it",
-    },
+    { id: "merged-first-release", label: "Merged, no Production yet: Release… sets one up" },
     {
       id: "merged-outside",
       label: "Merged, Production deployed outside Mate: goes live with your own deploy",
     },
     { id: "merged-next", label: "Merged: In v0.2.1 with 2 others" },
-    { id: "merged-held", label: "Merged, its main preview updated only by hand: its Update" },
     { id: "merged-releasing", label: "Merged, its release on its way: Releasing v0.2.1" },
     {
       id: "merged-not-yours",

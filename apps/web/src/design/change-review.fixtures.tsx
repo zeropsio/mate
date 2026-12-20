@@ -131,7 +131,6 @@ function Change({
         nextRelease: next,
         releasesLanded: landed,
         atWork: null,
-        mainFailed: undefined,
         links: undefined,
         copyAt: undefined,
         pausedRepos: [],

@@ -237,7 +237,6 @@ function AdmittedChangeReview({
       mateNameOf={side.mateNameOf}
       githubSettingsOf={(each) => githubSettingsOf(githubRepos, each)}
       onAskMate={side.onAskMate}
-      onFixMain={side.onFixMain}
       onAskChange={side.onAskChange}
       onOpenConversation={side.onOpenConversation}
       onSignIn={
@@ -408,8 +407,6 @@ export interface ChangeReviewViewProps {
   readonly onAskChange?:
     | ((press: ProcessPress, reason: string | undefined, onSent?: () => void) => void)
     | undefined;
-  /** "Ask ‹Mate› to fix it" under its Mate's main's previews that did not build. */
-  readonly onFixMain?: (() => void) | undefined;
   /** Open conversation, where its Mate fixes it: the Mate's conversation of the change. */
   readonly onOpenConversation?: (() => void) | undefined;
   /** Sign in, where its Mate needs the reader's sign-in before it can be asked: its agents page. */
@@ -550,7 +547,6 @@ export function ChangeReviewView({
       production: detail?.change.work?.reach?.production === true,
       stage: false,
       ...(sources.appProduction === undefined ? {} : { appProduction: sources.appProduction }),
-      ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
       ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
       ...(sources.links === undefined ? {} : { links: sources.links }),
@@ -561,7 +557,6 @@ export function ChangeReviewView({
       detail?.change.repos,
       detail?.change.work?.reach?.production,
       sources.appProduction,
-      sources.mainFailed,
       sources.mainBuilding,
       sources.checkUsualMs,
       sources.links,
@@ -1272,7 +1267,6 @@ export function ChangeReviewView({
         facts={cardFacts}
         note={note}
         number={change.number}
-        onFixMain={props.onFixMain}
         onPress={onProcessPress}
         pressing={writeDisabled}
         standingOf={standingOf}

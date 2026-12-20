@@ -243,7 +243,6 @@ function cardProps({
     number: making === undefined ? NUMBER : undefined,
     onDrop: nothing,
     onCopyLink: nothing,
-    onFixMain: nothing,
     onMinimised: nothing,
     onOpen: nothing,
     onPress: nothing,
@@ -714,11 +713,6 @@ export default defineFlow(states, {
       },
       facts: facts({ links: inPreview(part("web", "webc2-a001-3000.prg1.zerops.app")) }),
     }),
-    "main-failed": { process: checked, facts: facts({ mainFailed: { parts: ["api"] } }) },
-    "main-failed-draft": {
-      process: { ...watched, owner: { id: "rhea", name: "Rhea" } },
-      facts: facts({ mainFailed: { parts: ["api", "web"] } }),
-    },
     "built-on": {
       process: {
         ...checked,
@@ -760,12 +754,10 @@ export default defineFlow(states, {
     "merged-unread": {
       process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
     },
-    "merged-main-failed": {
+    // No Production yet: its first release's dialog sets one up.
+    "merged-first-release": {
       process: noProduction,
-      facts: facts({
-        mainFailed: { parts: ["app"] },
-        releaseGate: noProductionGate(1),
-      }),
+      facts: facts({ releaseGate: noProductionGate(1) }),
     },
     "merged-outside": {
       process: { ...mergedWith, outsideProduction: true },
@@ -774,16 +766,10 @@ export default defineFlow(states, {
     "merged-next": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
     },
-    // Its Mate's main preview updates only by hand: not there yet, its Update beside the release.
-    "merged-held": {
-      process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
-      facts: facts({ production: true, mainMerge: "held", mainMayUpdate: true }),
-    },
     "merged-releasing": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "running" } },
       facts: facts({
         production: true,
-        mainMerge: "updating",
         releaseGate: releasingGate("v0.2.1"),
       }),
     },

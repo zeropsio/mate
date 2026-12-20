@@ -25,7 +25,6 @@ import {
   changeReviewActions,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type { ProcessPress } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -81,7 +80,6 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   nextRelease: undefined,
   releasesLanded: [],
   atWork: null,
-  mainFailed: undefined,
   links: undefined,
   copyAt: undefined,
   pausedRepos: [],
@@ -211,7 +209,6 @@ export function useChangeSheetSide({
   );
   // What its sheet reads beside its record, as its card in the conversation reads it.
   const sources = useProjection(changeSheet, sheetKey, UNREAD_SHEET);
-  const mainFailed = sources.mainFailed;
   // HQ chooses the working discussion until the reader explicitly selects a version.
   const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
   const ref = shown.ref ?? undefined;
@@ -355,10 +352,6 @@ export function useChangeSheetSide({
             operations.sendBaseRepair(orgId, () =>
               askAbout(mateProjectId, prompt, subject, { branch, send: true }),
             )
-        : undefined,
-    onFixMain:
-      mainFailed !== undefined && asks
-        ? () => askMate(change.mateProjectId, MAIN_PREVIEW_WORDS.ask(mainFailed), { send: false })
         : undefined,
     onAskChange: asks
       ? (press: ProcessPress, reason: string | undefined, onSent?: () => void) =>

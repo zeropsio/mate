@@ -47,7 +47,6 @@ export function KitChangeSheet({
   moved,
   watching,
   openFold,
-  fixesMain,
   asksMate,
   diffs,
   onClose,
@@ -65,7 +64,6 @@ export function KitChangeSheet({
       now={NOW}
       onAskMate={asksMate ? () => undefined : undefined}
       onClose={onClose}
-      onFixMain={fixesMain ? noop : undefined}
       onPress={noop}
       onReadAgain={noop}
       onSelect={noop}

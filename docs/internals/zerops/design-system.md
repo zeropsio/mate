@@ -101,9 +101,9 @@ One word for each thing:
   stage halves (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never the next release, which only Stage
   runs. Where it appears (its card's door, its page) it says in one plain line what it is (never what it is not, nor
   how the Mate uses it), **Up to date** or **Behind main**
-  with **Update**, its tiles, and one press to its Mate's tasks. A part whose newest deploy failed **didn't build**,
-  said on each Draft and accepted change of its Mate short of its merge, with **Ask {Mate} to fix it** for whoever's
-  Mate it is. Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
+  with **Update**, its tiles, and one press to its Mate's tasks. A part whose newest deploy failed **didn't build** on
+  its tile there. A change's card never says how the main preview stands: it carries only that change's own facts.
+  Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. Every set of a

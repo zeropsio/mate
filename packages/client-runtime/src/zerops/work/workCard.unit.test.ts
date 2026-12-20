@@ -1999,33 +1999,6 @@ it("WSA-MATEUPDATE: A ready Draft whose Accept HQ withholds until its Mate is up
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | const tried = process.at === "draft" || process.at === "checking" || process.at === "checked"; → const tried = process.at !== "planning";
-it("WSA205: A change's card says its Mate's main's preview did not build while it is a Draft or accepted short of its merge, never once merged where a Production follows, and offers its Mate's fix only to the person whose Mate it is; breaks: merged work keeps a broken-main line no press of its own can act on, or a colleague is offered to write in a conversation that is not theirs", () => {
-  const facts = { number: 11, app: "web", production: true, mainFailed: { parts: ["api"] } };
-  const checked: WorkProcess = {
-    ...draft,
-    step: hq("checked", "accepted by Dana"),
-    at: "checked",
-    accepted: { by: dana, at: "2026-12-06T16:31:00Z" },
-    checkTookMs: 160_000,
-    checkParts: 1,
-    merger: { kind: "person", person: dana },
-  };
-  const merged: WorkProcess = {
-    ...draft,
-    step: hq("merged", "in main"),
-    at: "merged",
-    inMainAt: "2026-12-06T16:35:00Z",
-  };
-  const said = (process: WorkProcess, person: ProcessPerson) => {
-    const line = changeCard(process, reader(person), facts).mainFailed;
-    return line === undefined ? "none" : line.ask === undefined ? "line" : "line and ask";
-  };
-  expect([said(draft, dana), said(checked, dana), said(checked, rhea), said(merged, dana)]).toEqual(
-    ["line and ask", "line and ask", "line", "none"],
-  );
-});
-
 // witness: packages/client-runtime/src/zerops/work/changeWork.ts | if (input.hold?.press !== undefined) return false; → if (input.hold?.press === null) return false;
 it("WSA-ASKSTANDS: A change whose failed check HQ asks someone to have fixed waits on them, as Needs you lists it, though its standing still says it is being revised, until a turn of its Mate works on it; breaks: the card says its Mate is fixing it, with no press, while the Mate waits for the person to ask", () => {
   const hold = (asks: boolean) => ({
@@ -2329,7 +2302,7 @@ it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries i
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.release?.state === "running" && process.outsideProduction !== true) { → if (process.release?.state === "ready" && process.outsideProduction !== true) {
-it("WSA-RELEASING: A merged change whose release is on its way says Releasing with that release's version on its card, while its Mate's main preview still updates, and its Release review stays one press away; breaks: the card says only that the main preview serves the previous version while the app bar and the menu say Releasing", () => {
+it("WSA-RELEASING: A merged change whose release is on its way says Releasing with that release's version on its card, where before it said the release it goes out in, and its release stays one press away; breaks: the card says it goes out with a release while the app bar and the menu say Releasing", () => {
   const card = (inFlight: string | null) => {
     const process = workMoment(
       { mate: lark, owner: dana },
@@ -2350,45 +2323,13 @@ it("WSA-RELEASING: A merged change whose release is on its way says Releasing wi
       number: 23,
       app: "web",
       production: true,
-      mainMerge: "updating",
       releaseGate: readyGate(2, "v0.1.5"),
     });
     return [shown.line?.said, shown.line?.version?.tag, shown.presses.map(({ act }) => act)];
   };
   expect([card(null), card("v0.1.5")]).toEqual([
-    ["Serving the previous version · Updating", undefined, ["open-release"]],
+    ["In v0.1.5 with 1 other", undefined, ["open-release"]],
     ["Releasing", "v0.1.5", ["open-release"]],
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           ...(facts.mainMerge === "held" && facts.mainMayUpdate === true →           ...(false
-it("WSA-HELDUPDATE: A merged change its Mate's main preview holds at the version before it says it is not there yet and offers that preview's Update after those words, its release press kept, to the reader HQ lets update it, and to no one else; breaks: the card says the preview is held and only updates by hand, with no Update anywhere on it, while its Mate tells the person to press Update", () => {
-  const card = (mayUpdate: boolean) => {
-    const process = workMoment(
-      { mate: lark, owner: dana },
-      {
-        number: 108,
-        step: hq("merged"),
-        mergedAt: "2026-12-20T14:10:00Z",
-        record: { work: { stands: { stage: true, release: "carried" } } },
-        check: [],
-        merger: { kind: "person", person: dana },
-      },
-    );
-    if (process === null) throw new Error("no moment");
-    const shown = changeCard(process, reader(dana), {
-      number: 108,
-      app: "web",
-      production: true,
-      mainMerge: "held",
-      ...(mayUpdate ? { mainMayUpdate: true as const } : {}),
-      releaseGate: readyGate(1, "v0.1.5"),
-    });
-    return [shown.line?.said, shown.presses.map(({ act }) => act), shown.linePress?.act];
-  };
-  expect([card(true), card(false)]).toEqual([
-    ["Main's preview doesn't include #108 yet", ["open-release"], "update-main"],
-    ["Main's preview doesn't include #108 yet", ["open-release"], undefined],
   ]);
 });
 
@@ -3108,36 +3049,4 @@ it("WSA-RELEASEOFFER: A merged change's card offers Release only to a reader HQ'
     "· You can't release · Ada K. can",
   ]);
   expect(drawn(undefined)).toEqual([[], undefined]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           const line = mainNow === undefined ? releasing : { ...releasing, next: `· ${mainNow}` }; →           const line = releasing;
-it("WSA-RELEASEMAIN: A merged change whose release is on its way still says, after it, where its Mate's main preview stands with it; with no main preview read, the release alone; breaks: DocMate's card says only Releasing v0.1.0 while main's preview rebuilds, so Karel finds no preview anywhere", () => {
-  const line = (mainMerge: "updating" | undefined) => {
-    const process = workMoment(
-      { mate: lark, owner: dana },
-      {
-        number: 23,
-        step: hq("merged"),
-        mergedAt: "2026-12-06T15:19:00Z",
-        record: { work: { stands: { stage: true, release: "pending" } } },
-        check: [],
-        merger: { kind: "person", person: dana },
-        nextRelease: {
-          release: { tag: "v0.1.5", inFlight: "v0.1.5", reason: null, carries: null },
-        },
-      },
-    );
-    if (process === null) throw new Error("no moment");
-    const drawn = changeCard(process, reader(dana), {
-      number: 23,
-      app: "web",
-      production: true,
-      ...(mainMerge === undefined ? {} : { mainMerge }),
-    });
-    return [drawn.line?.version?.tag, drawn.line?.next];
-  };
-  expect([line("updating"), line(undefined)]).toEqual([
-    ["v0.1.5", "· Serving the previous version · Updating"],
-    ["v0.1.5", undefined],
-  ]);
 });
