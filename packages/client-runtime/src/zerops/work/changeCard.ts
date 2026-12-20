@@ -1302,10 +1302,23 @@ function cardSays(
       run: undefined,
     };
   }
-  // HQ hands it to people: an accepted version's clash is HQ's step (C8), which says it beside their
-  // presses and their mark. Elsewhere, a Draft's, or one its Mate is at other work on, the mark
-  // stands beside what the card says.
-  if (!repairs && process.at === "checked") return model;
+  // HQ hands an accepted version's clash to people: no Merge lands it, so Merge waits dimmed in its
+  // seat and Ask ‹Mate› to change it is the way on; the clash said quietly, beside the colleague HQ
+  // names. Elsewhere, a Draft's, or one its Mate is at other work on, the mark stands beside what
+  // the card says.
+  if (!repairs && process.at === "checked") {
+    if (process.hold !== undefined || process.merging === true) return model;
+    const named = (words: ChangeCardWords | undefined) =>
+      words?.person === undefined
+        ? { flag: CHANGE_CARD_WORDS.clashes }
+        : { flag: CHANGE_CARD_WORDS.clashes, said: words.said, person: words.person };
+    return {
+      ...model,
+      line: named(model.line),
+      word: named(model.word),
+      presses: model.presses.filter((press) => press.act === "ask-to-change"),
+    };
+  }
   return {
     ...model,
     line: { ...model.line, flag: CHANGE_CARD_WORDS.clashes },

@@ -2547,7 +2547,7 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
   });
   // The Mate gone or its notice released: HQ hands the clash to its author's review.
   expect(clashCard({ ...conflict, next: { who: ["dana"], move: "review" } }, "dana")).toEqual({
-    line: { said: "Clashes with main" },
+    line: { flag: CHANGE_CARD_WORDS.clashes },
     presses: ["ask-to-change"],
     mateAtIt: false,
     waits: true,
@@ -2557,7 +2557,7 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
       { ...standingLiterals.conflictReader, next: { who: ["dana"], move: "review" } },
       "sam",
     ),
-  ).toMatchObject({ mateAtIt: false, waits: false, line: { said: "Clashes with main" } });
+  ).toMatchObject({ mateAtIt: false, waits: false, line: { flag: CHANGE_CARD_WORDS.clashes } });
   const readyClash = {
     ...standingLiterals.ready,
     standing: {
@@ -2703,6 +2703,46 @@ it("WSA-CLASHAWAY: A clash HQ hands its Mate whose notice still waits for the Ma
   };
   expect(changeWorkStep(change, standingReader).explain).toBe("It clashes with main.");
   expect(clashCard(unnamed, "sam")).toMatchObject({ mateAtIt: false, waits: false });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       presses: model.presses.filter((press) => press.act === "ask-to-change"), →       presses: model.presses,
+it("WSA-CLASHPEOPLE: An accepted version that clashes with main, which HQ hands to people because its Mate takes no notice, keeps Merge dimmed in its seat with Ask ‹Mate› to change it the way on, and says the clash quietly on its line and its folded row, beside the colleague HQ names; breaks: its merger meets a lit Merge that cannot land it and no word of the clash", () => {
+  const clashing: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    maySendBack: true,
+    step: hq("checked", "clashes with main", { waits: true, cell: "C8" }),
+    at: "checked",
+    accepted: { by: dana, at: "2026-12-06T16:31:00Z" },
+    checkParts: 1,
+    merger: { kind: "person", person: dana },
+    clashes: "people",
+  };
+  const card = changeCard(clashing, reader(dana), { number: 11, app: "web", production: true });
+  expect({
+    presses: card.presses.map(({ act }) => act),
+    seat: card.seat,
+    rowPress: card.rowPress,
+    line: card.line,
+    word: card.word,
+  }).toEqual({
+    presses: ["ask-to-change"],
+    seat: { label: CHANGE_CARD_WORDS.merge, pending: false },
+    rowPress: undefined,
+    line: { flag: CHANGE_CARD_WORDS.clashes },
+    word: { flag: CHANGE_CARD_WORDS.clashes },
+  });
+  const colleague = changeCard(clashing, reader(rhea), {
+    number: 11,
+    app: "web",
+    production: true,
+  });
+  expect(colleague.line).toEqual({
+    flag: CHANGE_CARD_WORDS.clashes,
+    said: CHANGE_CARD_WORDS.waitsFor("Dana"),
+    person: dana,
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   const state = draftAhead ? "making" : change.step.state; →   const state = change.step.state;
