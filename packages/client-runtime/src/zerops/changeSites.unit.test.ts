@@ -391,6 +391,59 @@ it("ZV-PARTORDER: A change's tiles stand in one order whatever its state, before
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts | build.selection ?? (runs ?? []).filter((run) => run.slot === "main" && covered.has(run.repo)); → build.selection ?? [];
+it("ZV-BUILTPARTS: A change's row keeps a tile for every part its check builds from the check's start, before its Mate reports a step of it, and once checked for every part its build names, quiet with nothing to open where its Mate's runs report holds no preview of it; breaks: the api's tile leaves the row of a Draft that changed it while it is checked, or after", () => {
+  const { main, preview, build } = twoParts;
+  const open = "open" as const;
+  const checking = changeCardLinks(
+    {
+      ...change,
+      state: open,
+      open: null,
+      previewBuild: { ...build, steps: [{ part: "appstage", phase: "build", state: "started" }] },
+    },
+    main,
+    NO_ADDRESS_COMING,
+    APP_CALLS_API,
+  );
+  const onlyApp = preview.filter((run) => !(run.slot === "preview" && run.part === "apistage"));
+  const checked = changeCardLinks(
+    {
+      ...change,
+      state: open,
+      open: openOf("preview", onlyApp),
+      previewBuild: {
+        ...build,
+        state: "passed",
+        parts: [
+          { repo: "api", part: "apistage", setup: "api", role: "changed", outcome: "ok" },
+          { repo: "app", part: "appstage", setup: "app", role: "changed", outcome: "ok" },
+        ],
+      },
+    },
+    onlyApp,
+    NO_ADDRESS_COMING,
+    APP_CALLS_API,
+  );
+  // Which tiles stand, whatever their order (`ZV-PARTORDER`).
+  const drawn = (links: ReturnType<typeof changeCardLinks>) =>
+    links.kind === "none"
+      ? []
+      : links.parts
+          .map((part) => [part.name, part.mark, part.address === undefined] as const)
+          .toSorted(([left], [right]) => left.localeCompare(right));
+  expect([drawn(checking), drawn(checked)]).toEqual([
+    [
+      ["api", "busy", true],
+      ["app", "busy", true],
+    ],
+    [
+      ["api", "unknown", true],
+      ["app", "running", false],
+    ],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts |   const ordered = callersFirst(doors, called, ({ service }) => service); →   const ordered = doors;
 it("ZV-PLACEENTRY: A Stage's and a Production's doors stand with the entry part before the parts it calls, as the application's Preview builds say, whatever order their names sort in; breaks: the release sheet lists the API before the landing page people open", () => {
   const called = calledParts([

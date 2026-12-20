@@ -367,11 +367,12 @@ export interface CardPart extends ChangePart {
  * `open`), as tiles, one per affected part in one order whatever its state (`inPartOrder`), each
  * changed or a caller:
  * every part of the copy HQ's `open` offers that has an address, or where none has one, each part
- * of the copy that runs, in its state; while its Accept or a Rebuild builds (HQ stands its Draft
- * accepting, or its build is queued or building), each part of the copy and of the build in its
- * build's state, nothing to open; where its build failed, each part of it, the one that did not
- * build saying so; none once it is merged or closed. `version`: the version its copy runs, or the
- * one its Draft makes after an accepted one.
+ * of the copy that runs, in its state, and of a Preview each part its build names besides
+ * (`buildParts`); while its Accept or a Rebuild builds (HQ stands its Draft accepting, or its build
+ * is queued or building), each part of the copy and of the build in its build's state, nothing to
+ * open; where its build failed, each part of it, the one that did not build saying so; none once
+ * it is merged or closed. `version`: the version its copy runs, or the one its Draft makes after an
+ * accepted one.
  */
 export type ChangeCardLinks =
   | {
@@ -475,17 +476,24 @@ function inPartOrder(seats: ReadonlyArray<Seat>, order: PartOrder): ReadonlyArra
 }
 
 /**
- * Every part a build names, each once, the first saying wins: the parts its results name (a
- * caller among them), then its steps'.
+ * Every part a build names, each once, the first saying wins: those it builds as changed, as its
+ * Mate stated them (`selection`), else every part of each repository it covers that its Mate runs
+ * a main's preview of; then the parts its results name (a caller among them), then its steps'.
+ * A part its build names before its preview reports a run keeps its tile from the build's start.
  */
 function buildParts(
   build: PreviewBuild | undefined,
+  runs: ReadonlyArray<HqRun> | undefined,
 ): ReadonlyArray<{ readonly part: string; readonly changed: boolean }> {
   if (build === undefined) return [];
+  const covered = new Set(build.repos.map(({ repo }) => repo));
+  const selected =
+    build.selection ?? (runs ?? []).filter((run) => run.slot === "main" && covered.has(run.repo));
   const named = new Map<string, { readonly part: string; readonly changed: boolean }>();
   const name = (part: string, changed: boolean) => {
     if (!named.has(partName(part))) named.set(partName(part), { part, changed });
   };
+  for (const { part } of selected) name(part, true);
   for (const said of build.parts ?? []) name(said.part, said.role !== "caller");
   for (const step of build.steps ?? []) name(step.part, true);
   return [...named.values()];
@@ -500,6 +508,7 @@ function buildTiles(
   build: PreviewBuild | undefined,
   seats: ReadonlyArray<Seat>,
   running: boolean,
+  runs: ReadonlyArray<HqRun> | undefined,
   order: PartOrder,
 ): ReadonlyArray<CardPart> {
   const placed = new Map<string, Seat>();
@@ -509,7 +518,7 @@ function buildTiles(
   };
   for (const seat of seats) place(seat.tile.name, seat.part, seat.tile.changed, seat.tried);
   const seated = new Set(seats.map(({ part }) => partName(part)));
-  for (const { part, changed } of buildParts(build))
+  for (const { part, changed } of buildParts(build, runs))
     if (!seated.has(partName(part))) place(partName(part), part, changed, false);
   // Nothing names a part yet: the build stands as its preview.
   if (placed.size === 0)
@@ -633,12 +642,30 @@ export function changeCardLinks(
             },
           ];
     });
+    // A Preview keeps a tile for each part its build names (`buildParts`) that its Mate's runs
+    // report holds no run of, quiet, with nothing to open: the row never drops a part it built.
+    const seated = new Set(seats.map(({ part }) => partName(part)));
+    const unreported =
+      at === "preview"
+        ? buildParts(build, runs).flatMap(({ part, changed }): ReadonlyArray<Seat> =>
+            seated.has(partName(part))
+              ? []
+              : [
+                  {
+                    tile: { key: part, name: partName(part), changed, ...OFF },
+                    part,
+                    tried: false,
+                  },
+                ],
+          )
+        : [];
+    const all = [...seats, ...unreported];
     return {
       place: at,
       // HQ's `open` has an address where one of its runs has one.
       addressed: change.open?.address != null,
-      seats,
-      parts: inPartOrder(seats, order),
+      seats: all,
+      parts: inPartOrder(all, order),
     };
   })();
   const buildVersion = build?.version ?? accepted;
@@ -653,7 +680,7 @@ export function changeCardLinks(
     return {
       kind: "building",
       place: "preview",
-      parts: buildTiles(build, copy?.seats ?? [], true, order),
+      parts: buildTiles(build, copy?.seats ?? [], true, runs, order),
       version: builds,
     };
   // A failed build whose Accept HQ keeps outranks every copy, the Mate's repair in a new dev copy
@@ -661,7 +688,7 @@ export function changeCardLinks(
   const failed = (): ChangeCardLinks => ({
     kind: "failed",
     place: "preview",
-    parts: buildTiles(build, [], false, order),
+    parts: buildTiles(build, [], false, runs, order),
     version: builds,
   });
   if (previewFailureKept(change)) return failed();

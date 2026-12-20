@@ -344,6 +344,13 @@ const HqPreviewBuild = Schema.Struct({
       }),
     ),
   ),
+  /**
+   * The parts it builds as changed, as its Mate stated them (`part` the hostname of the part's
+   * main's preview); absent: every part of each repository it covers.
+   */
+  selection: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ repo: RepoName, part: Schema.String })),
+  ),
   parts: Schema.optionalKey(Schema.Array(PreviewBuildPart)),
   at: Instant,
 });
