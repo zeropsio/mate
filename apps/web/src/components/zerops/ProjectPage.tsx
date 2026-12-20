@@ -340,6 +340,10 @@ function useProjectPageFacts(
                 : false,
           releaseAvailable: release.offered,
           releasing: release.inFlight,
+          rollsBackTo:
+            release.standing?.inFlight === release.inFlight
+              ? release.standing?.rollsBackTo
+              : undefined,
         });
   return {
     live:

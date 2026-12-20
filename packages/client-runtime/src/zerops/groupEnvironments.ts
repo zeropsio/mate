@@ -446,6 +446,8 @@ export function environmentSlots(
     readonly releaseAvailable: boolean;
     /** The release tag on its way to production. */
     readonly releasing: string | undefined;
+    /** The release that one rolls production back to, where it is a roll back. */
+    readonly rollsBackTo?: string | undefined;
   },
 ): ReadonlyArray<EnvironmentSlotRow> {
   const heldIds = new Set(
@@ -541,9 +543,17 @@ function productionNote(input: {
   readonly mainHasCode: boolean | undefined;
   readonly releaseAvailable: boolean;
   readonly releasing: string | undefined;
+  readonly rollsBackTo?: string | undefined;
 }): ProductionNote | undefined {
+  // A roll back says its own act, as the app bar's Release does.
   if (input.releasing !== undefined)
-    return { text: `Releasing ${input.releasing}…`, review: false };
+    return {
+      text:
+        input.rollsBackTo === undefined
+          ? `Releasing ${input.releasing}…`
+          : `Rolling back to ${input.rollsBackTo}…`,
+      review: false,
+    };
   if (input.productionRuns === "empty") {
     // Its row says it is not released yet; the note says what that waits for, never the same again.
     return input.mainHasCode === false
