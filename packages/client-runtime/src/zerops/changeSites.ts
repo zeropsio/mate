@@ -18,6 +18,7 @@ import {
   type HqOpenRun,
   type HqRun,
   type HqTryItem,
+  mainLineOf,
   runsMainSince,
 } from "@t3tools/shared/hqChanges";
 
@@ -235,7 +236,7 @@ function mainRunStanding(run: HqRun, heads: ReadonlyMap<string, string>): RunSta
     return { ...standing, words: CHANGE_SITES_WORDS.updating, serves: true };
   if (
     (run.state === "running" || run.state === "asleep") &&
-    runsMainSince(run, [heads.get(run.repo)]) === false
+    runsMainSince(run, heads.get(run.repo), mainLineOf([], heads.get(run.repo))) === false
   )
     return { ...standing, words: CHANGE_SITES_WORDS.behindMain };
   return standing;

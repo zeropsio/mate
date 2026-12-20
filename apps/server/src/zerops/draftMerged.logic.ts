@@ -6,7 +6,7 @@
  * @module draftMerged.logic
  */
 import type { HqRun, MateChange } from "@t3tools/shared/hqChanges";
-import { runsMainSince } from "@t3tools/shared/hqChanges";
+import { mainLineOf, runsMainSince } from "@t3tools/shared/hqChanges";
 import type { HqMateState } from "@t3tools/shared/mateLink";
 
 /** How long after its merge a Draft's conversation waits for main's previews before it is told anyway. */
@@ -101,8 +101,11 @@ export const mainPreviewVerdict = (
     return { kind: "held", repos: draft.held };
   const mains = runs.filter((run) => run.slot === "main" && draft.merges.has(run.repo));
   if (mains.length === 0) return { kind: "none" };
-  const since = (run: HqRun) =>
-    runsMainSince(run, [draft.merges.get(run.repo), mainHeads.get(run.repo)]);
+  // The Mate's state names no merge order, so main is known as the Draft's merge and its head.
+  const since = (run: HqRun) => {
+    const merge = draft.merges.get(run.repo);
+    return runsMainSince(run, merge, mainLineOf([merge], mainHeads.get(run.repo)));
+  };
   const ran = mains.filter(
     (run) =>
       (run.state === "running" || run.state === "asleep" || run.state === "failed") &&
@@ -122,7 +125,7 @@ export const mainPreviewVerdict = (
   return {
     kind: "waiting",
     unnamed: mains.flatMap((run) =>
-      run.commit !== null && since(run) === false ? [run.commit] : [],
+      run.commit !== null && since(run) !== true ? [run.commit] : [],
     ),
   };
 };

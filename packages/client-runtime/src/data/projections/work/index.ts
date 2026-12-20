@@ -43,7 +43,13 @@ import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/n
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
-import { changeLandings, type HqChange, type HqRun } from "@t3tools/shared/hqChanges";
+import {
+  changeLandings,
+  mainLineOf,
+  mainMergesOf,
+  type HqChange,
+  type HqRun,
+} from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 import type { ChangeReleaseHistory } from "../../../zerops/changeHistory.ts";
@@ -327,24 +333,32 @@ export const changeCardLinksOf: Projection<ChangeSitesKey, ChangeCardLinks | und
 
 /**
  * Where a merged change stands on its Mate's main preview (`mergedMainStanding`): from its merge in
- * each repository, its Mate's main runs, main's heads and its stage. None before it merged or while
- * its runs are unread.
+ * each repository, its Mate's main runs, each repository's main as the application's changes and
+ * heads tell it (`mainLineOf`) and its stage. None before it merged or while its runs are unread.
  */
 export const mergedMainOf: Projection<ChangeSitesKey, MergedMainStanding | undefined> = {
   name: "mergedMainOf",
   keyOf: ({ orgId, appId, mateProjectId, number }) =>
     JSON.stringify([orgId, appId, mateProjectId, number]),
   derive: (read, { orgId, appId, mateProjectId, number }) => {
-    const change = read
-      .derived(hqAppDetail, { orgId, appId })
-      .changes?.find((candidate) => candidate.number === number);
+    const changes = read.derived(hqAppDetail, { orgId, appId }).changes;
+    const change = changes?.find((candidate) => candidate.number === number);
     if (change === undefined) return undefined;
     // A landing in a repository is its merge there: none before it merged.
     const merges = new Map(changeLandings(change).map(({ repo, sha }) => [repo, sha]));
     if (merges.size === 0) return undefined;
     const main = mateMainRead(read, orgId, appId, mateProjectId);
     if (main.kind === "unread") return undefined;
-    return mergedMainStanding(merges, main.runs, main.heads, main.stage);
+    const lines = new Map(
+      [...merges.keys()].map((repo) => [
+        repo,
+        mainLineOf(
+          mainMergesOf(changes, repo).map(({ sha }) => sha),
+          main.heads.get(repo),
+        ),
+      ]),
+    );
+    return mergedMainStanding(merges, main.runs, lines, main.stage);
   },
   equals: sameValue,
   demand: (_read, { appId, mateProjectId }) => [

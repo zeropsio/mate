@@ -896,19 +896,75 @@ export const HqRun = Schema.Struct({
 });
 export type HqRun = typeof HqRun.Type;
 
+/** A change as main's merges read it: its number, when it merged, its merge in each repository. */
+export interface MergedChange {
+  readonly number: number;
+  readonly mergedAt: string | null;
+  readonly repos: ReadonlyArray<{
+    readonly repo: string;
+    readonly mergedSha?: string | null | undefined;
+  }>;
+}
+
 /**
- * Whether a main's preview runs `main` since a change merged: zcp names the commit its active
- * version was deployed from (zcp `spec-mate.md` §2.8e), and main stood at each of `shas` since (the
- * change's merge, main's head as HQ's `repos[].mainHead` records it). None where zcp names no commit
- * or nothing tells it: the one verdict every reader of a merged change takes.
+ * The merges HQ recorded into a repository's `main`, oldest first: each merged change's merge
+ * there (`mergedSha`), in the order HQ recorded the changes merged (`mergedAt`), not Git ancestry,
+ * as HQ orders a recipe repository's merges (`zeropsio/mate-hq:spec/changes.md`). A change with no
+ * merge time (one landed in part) is none of them. Only the changes the reader holds count: a merge
+ * older than them is a commit nothing names.
+ */
+export function mainMergesOf(
+  changes: ReadonlyArray<MergedChange> | undefined,
+  repo: string,
+): ReadonlyArray<{ readonly number: number; readonly sha: string }> {
+  const merges = (changes ?? []).flatMap(({ number, mergedAt, repos }) => {
+    const sha = repos.find((landed) => landed.repo === repo)?.mergedSha;
+    return mergedAt === null || sha === null || sha === undefined
+      ? []
+      : [{ number, sha, at: Date.parse(mergedAt) }];
+  });
+  return merges.sort((a, b) => a.at - b.at).map(({ number, sha }) => ({ number, sha }));
+}
+
+/**
+ * A repository's `main` as far as it is known, oldest first and its head last (`runsMainSince`):
+ * the commits named, each once, then main's head as HQ's `repos[].mainHead` records it.
+ */
+export function mainLineOf(
+  commits: ReadonlyArray<string | null | undefined>,
+  head: string | null | undefined,
+): ReadonlyArray<string> {
+  const line = new Set(commits.filter((sha): sha is string => typeof sha === "string"));
+  if (typeof head === "string") {
+    line.delete(head);
+    line.add(head);
+  }
+  return [...line];
+}
+
+/**
+ * Whether a main's preview runs `main` at or after the commit `since` (a change's merge, or main's
+ * head): zcp names the commit its active version was deployed from (zcp `spec-mate.md` §2.8e), and
+ * `main` is the repository's main as known, oldest first (`mainLineOf`). It runs it where its commit
+ * is `since`, or comes after it on `main`, or is main's head; not where its commit comes before it,
+ * or names nothing while `since` is main's head, which nothing follows. None where zcp names no
+ * commit, or where its commit is none `main` names and main moved past `since` (a merge older than
+ * the ones known, a push of its own): the one verdict every reader of a merged change takes, which
+ * never says behind without a commit that proves it.
  */
 export function runsMainSince(
   run: Pick<HqRun, "commit">,
-  shas: ReadonlyArray<string | null | undefined>,
+  since: string | null | undefined,
+  main: ReadonlyArray<string>,
 ): boolean | undefined {
-  if (run.commit === null) return undefined;
-  const known = shas.filter((sha): sha is string => typeof sha === "string");
-  return known.length === 0 ? undefined : known.includes(run.commit);
+  if (run.commit === null || since === null || since === undefined) return undefined;
+  if (run.commit === since) return true;
+  const from = main.indexOf(since);
+  const at = main.indexOf(run.commit);
+  if (at !== -1 && (from === -1 ? at === main.length - 1 : at >= from)) return true;
+  if (from === -1) return undefined;
+  if (at !== -1) return false;
+  return from === main.length - 1 ? false : undefined;
 }
 
 /**

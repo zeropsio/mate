@@ -1,4 +1,4 @@
-import { HqRun } from "@t3tools/shared/hqChanges";
+import { HqRun, mainLineOf } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
@@ -97,10 +97,10 @@ it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview sta
       state,
       ...(failedCommit === undefined ? {} : { failedCommit }),
     });
-  const heads = (head: string) => new Map([["app", head]]);
+  const lines = (head: string) => new Map([["app", mainLineOf([merge], head)]]);
   const held = { follows: false, repos: [{ repo: "app", target: before, behind: true }] };
   const said = (runs: ReadonlyArray<HqRun>, head = merge, stage?: typeof held) => {
-    const standing = mergedMainStanding(merges, runs, heads(head), stage);
+    const standing = mergedMainStanding(merges, runs, lines(head), stage);
     return standing === undefined ? undefined : mergedMainWords(standing, 4);
   };
   expect([
@@ -122,7 +122,34 @@ it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview sta
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/mainPreview.ts |       if (change.mergedAt !== null && Date.parse(change.mergedAt) > since) →       if (change.mergedAt !== null)
+// witness: packages/shared/src/hqChanges.ts |   if (at !== -1 && (from === -1 ? at === main.length - 1 : at >= from)) return true; →   if (at !== -1 && at === main.length - 1) return true;
+it("ZV-MERGEDLATER: A merged change's main preview includes it once it runs any merge recorded after the change's, main's head or not; one running a merge recorded before it says Behind main, and one running a commit no recorded merge names, with main moved past the change, says nothing; breaks: a main preview deployed between two later merges reads Behind main and the browser opened on the change never moves to it", () => {
+  const [earlier, merge, later, head, unnamed] = ["a", "b", "c", "d", "e"].map((c) =>
+    c.repeat(40),
+  ) as [string, string, string, string, string];
+  const at = (commit: string): HqRun =>
+    decodeRun({
+      slot: "main",
+      repo: "app",
+      part: "appstage",
+      host: "appstage",
+      commit,
+      state: "running",
+    });
+  const lines = new Map([["app", mainLineOf([earlier, merge, later], head)]]);
+  const said = (commit: string) => {
+    const standing = mergedMainStanding(new Map([["app", merge]]), [at(commit)], lines);
+    return standing === undefined ? undefined : mergedMainWords(standing, 52);
+  };
+  expect([said(later), said(head), said(earlier), said(unnamed)]).toEqual([
+    "Main's preview includes #52",
+    "Main's preview includes #52",
+    "Behind main",
+    undefined,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |     for (const { number } of merges.slice(served + 1)) lacking.add(number); →     for (const { number } of merges) lacking.add(number);
 it("ZV-MAINBEHINDBY: A held main preview counts the changes merged after the one whose merge its main run serves, across the repositories HQ holds behind, each change once; a run naming no commit or a commit that is no change's merge gives no count; breaks: Behind main · N counts changes the preview already runs", () => {
   const merged = (number: number, at: string, ...repos: Array<[string, string]>) => ({
     number,
