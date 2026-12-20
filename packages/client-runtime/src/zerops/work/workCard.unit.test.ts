@@ -12,6 +12,7 @@ import {
 import { draftOfCopy, type MateWorkLine } from "../mateWork.ts";
 import {
   cutoverChangeLiterals,
+  failedDraftTold,
   navigationStandingLiteral,
   overviewStandingLiterals,
   standingLiterals,
@@ -1350,6 +1351,49 @@ it('WSA173: An accepted change HQ never checked on the Preview, brought over bef
     ["check", "stopped"],
     ["hold", "waiting"],
     ["merge", "waiting"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |         record.standing?.draft?.kind === "failed" →         record.standing?.draft?.kind === "ready"
+it("WSA-KEPTFAILED: A Draft whose check failed under the Accept HQ keeps for its fix stands accepted, its Check failed, never Checked, then its Mate's Fix with no press where HQ gives the Mate the repair, then Merge; breaks: the sheet shows Checked beside Check didn't pass, or offers to ask the Mate HQ already told", () => {
+  const literal = navigationStandingLiteral(55, "Greeting", {
+    ...failedDraftTold,
+    next: { who: "mate", move: "describe" },
+  });
+  const change = {
+    ...literal,
+    authorUserId: "dana",
+    work: {
+      ...literal.work!,
+      state: "checked" as const,
+      ask: { kind: "fix" as const, since: "2026-01-15T08:15:00.000Z" },
+      failed: ["preview" as const],
+    },
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: [] },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  expect(
+    processSteps(process, reader(people.reader)).steps.map((item) => [
+      item.key,
+      item.kind === "step" ? item.mark : item.kind,
+      item.kind === "link" ? [] : item.presses.map(({ act }) => act),
+    ]),
+  ).toEqual([
+    ["accepted", "done", ["what-changed"]],
+    ["check", "failed", []],
+    ["fix", "waiting", []],
+    ["merge", "waiting", []],
   ]);
 });
 

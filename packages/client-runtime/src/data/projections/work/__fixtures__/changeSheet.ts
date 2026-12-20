@@ -234,6 +234,8 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   { id: "B-rechecking", answer: B.rechecking },
   { id: "B-failed", answer: failedDraftTold },
   { id: "B-failed-waiting", answer: failedDraftWaiting },
+  // HQ keeps the Accept for its fix and gives the repair to the Mate it told.
+  { id: "B-failed-kept", answer: { ...failedDraftTold, next: { who: "mate", move: "describe" } } },
   { id: "B-rule-stopped", answer: B.ruleStopped },
   { id: "B-stopped", answer: B.readyStopped },
   {
@@ -577,6 +579,20 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
         retryAt: "2026-11-29T08:21:00+01:00",
         steps: [],
       };
+    case "B-failed-kept":
+      return {
+        ...WEB_PREVIEW_BUILD,
+        state: "failed",
+        steps: [{ part: "web", phase: "build", state: "failed" }],
+        parts: [
+          {
+            ...WEB_PART,
+            outcome: "failed",
+            phase: "build",
+            reason: "merge conflict: src/server.js",
+          },
+        ],
+      };
     case "B-failed":
     case "B-failed-waiting":
     case "B-rule-stopped":
@@ -756,7 +772,12 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
       work: {
         key: `c:${String(KIT_LINK.number)}`,
         title: "Work title",
-        state: id === "B-merged-live" ? "live" : kitWorkState(answer.standing),
+        state:
+          id === "B-merged-live"
+            ? "live"
+            : id === "B-failed-kept"
+              ? "checked"
+              : kitWorkState(answer.standing),
         stands: null,
       },
       ...(work === undefined ? {} : { number: work.number }),

@@ -326,6 +326,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         if (mark?.atWork === true) continue;
         // A Draft whose Accept HQ withholds until its Mate is updated asks nobody to accept it.
         if (mark?.mateUpdate === true) continue;
+        // A failed check HQ gives its Mate to repair asks nobody to ask the Mate again.
+        if (mark?.mateRepairs === true) continue;
         const told =
           change === null ? undefined : listed?.changes?.find((each) => each.number === change);
         const { title: rowTitle, ...work } = workOf(appId, sourceKey, mark, told);

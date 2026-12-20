@@ -377,6 +377,7 @@ export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
 interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
+  readonly mateRepairs?: true;
   readonly composer?: WorkStep["composer"];
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
@@ -386,6 +387,12 @@ interface WorkStepDecision extends ReturnType<typeof workCellText> {
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
+  /**
+   * HQ gives the repair of its failed check to its Mate (its next move is the Mate's): the Mate
+   * was told under the kept Accept and is on it, so the step waits on nobody else and offers no
+   * press that would ask it again.
+   */
+  readonly mateRepairs?: true;
   readonly state: WorkStepRow["state"];
   readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
   readonly primary?: WorkStepPress | undefined;
@@ -675,7 +682,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     decision.cell !== "unknown" &&
     decision.tone !== "busy" &&
     decision.cell !== "C12" &&
-    decision.cell !== "D12";
+    decision.cell !== "D12" &&
+    decision.mateRepairs !== true;
   return {
     ...decision,
     state,
@@ -843,6 +851,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     // A Draft's standing owns whether it failed: HQ's list of failed builds keeps the Preview's
     // failure after a fixed version stands ready. The list speaks only where no Draft stands.
     if (draft?.kind === "failed" || (draft == null && failed.includes("preview"))) {
+      // HQ gives the repair to its Mate (told of the failure under the kept Accept, its notice
+      // waiting or taken): HQ's ask of the owner to fix it would ask the Mate a second time.
+      if (evidence?.next?.who === "mate")
+        return cell("D6", { reason }, { ...writesWith(), mateRepairs: true });
       return cell("D6", { reason }, writesWith(recovery("preview")));
     }
     const outside = revising ? outsideDraft(detail, reader) : undefined;

@@ -1151,6 +1151,11 @@ export interface DraftMark {
    */
   readonly mateUpdate?: true;
   /**
+   * HQ gives the repair of its failed check to its Mate (the step's `mateRepairs`): it was told and
+   * is on it, so neither Needs you nor its Mate's row asks the reader to ask it again.
+   */
+  readonly mateRepairs?: true;
+  /**
    * What holds it where the reader's one press frees every Draft the same hold holds
    * (`SharedHold`): a list of several says it once, and their rows keep their mark alone.
    */

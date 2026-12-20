@@ -828,6 +828,13 @@ function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
   });
 }
 
+/**
+ * A hold that failed is its Mate's to fix where the hold's step is the Mate's (HQ's next move gives
+ * it the repair) or its run is known to be at it (`changing`).
+ */
+const mateFixes = (hold: ProcessHold, changing: boolean): boolean =>
+  hold.failed && (hold.who.kind === "mate" || changing);
+
 /** A hold's words as a step's title: HQ says them in lower case, within a line. */
 function holdTitle(hold: ProcessHold): string {
   return hold.word.charAt(0).toUpperCase() + hold.word.slice(1);
@@ -1175,12 +1182,20 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                 actor: place(PLACE_WORDS.preview),
               })
             : checked(work.checkParts, work.checkTookMs),
-          whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
-            title: holdTitle(hold),
-            tone: hold.failed ? "failed" : "attention",
-            remark: hold.remark,
-            offered: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
-          }),
+          notPassed && mateFixes(hold, work.changing === true)
+            ? // A failed check its Mate repairs (HQ's next move is its, or its run is at it): its
+              // Fix, its face at work while its run is known to be, and nobody asked to ask it.
+              step("fix", work.changing === true ? "running" : "waiting", PROCESS_STEP.fix, {
+                actor: mateActor(work.mate, work.changing === true ? "working" : "idle"),
+                remark: hold.remark,
+                presses: holdPresses(reader, hold.also),
+              })
+            : whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
+                title: holdTitle(hold),
+                tone: hold.failed ? "failed" : "attention",
+                remark: hold.remark,
+                offered: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
+              }),
           step("merge", "waiting", merge.label, {
             actor:
               work.at === "checked"

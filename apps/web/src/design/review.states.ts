@@ -20,6 +20,7 @@ export default {
     { id: "B-rechecking", label: "Building again on today’s main: other work reached main" },
     { id: "B-failed", label: "Preview failed" },
     { id: "B-failed-waiting", label: "Preview failure notice waiting" },
+    { id: "B-failed-kept", label: "Clashes with main, its Accept kept: its Mate fixes it" },
     { id: "B-rule-stopped", label: "Automatic accept stopped" },
     { id: "B-stopped", label: "Stopped" },
     { id: "B-stopped-other", label: "Colleague reads a stopped Draft" },

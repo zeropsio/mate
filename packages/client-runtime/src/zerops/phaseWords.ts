@@ -330,7 +330,7 @@ export const PROCESS_STEP_WORDS = {
   intoMain: STOP_WORDS[2],
   inMain: STOP_WORDS[2],
   stageBuild: "Stage build",
-  /** Its Mate repairing what HQ could not merge, on a setup change. */
+  /** Its Mate repairing what failed: a setup change HQ could not merge, a check that did not pass. */
   fix: "Fix",
   /** HQ itself, where it merges a setup change by itself. */
   hq: "HQ",
