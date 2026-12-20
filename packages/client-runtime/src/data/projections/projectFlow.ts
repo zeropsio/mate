@@ -27,6 +27,7 @@ import { linkKeys } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
+import { hqOperationOf } from "./hqOperation.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { projectServices } from "./services.ts";
 import { serviceRuns } from "./serviceRuns.ts";
@@ -118,6 +119,8 @@ export interface CanonicalProjectFlow extends ZeropsProjectFlow {
   readonly stageEnvironments: ReadonlyArray<HqDeliveryEnvironment>;
   /** The application's setup operation when its Stage target is known. */
   readonly stageSetup?: HqOperation | undefined;
+  /** HQ's Stage set-up still goes (not stopped, not waiting on its maker): the Stage is still being made. */
+  readonly stageSetupGoing?: true;
   /** The current reader's change rows as HQ lists them in navigation. */
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   /** The Mate tier as `main` holds it: what pairs a Mate's dev with each part's preview; `undefined` while unread. */
@@ -315,6 +318,9 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       ladder,
       stageEnvironments: environments?.filter(({ tier }) => tier === "stage") ?? [],
       stageSetup,
+      ...(hqOperationOf(stageSetup, "environment").kind === "going"
+        ? { stageSetupGoing: true as const }
+        : {}),
       changeStandings: unavailable ? undefined : listedChanges,
       release:
         git === undefined

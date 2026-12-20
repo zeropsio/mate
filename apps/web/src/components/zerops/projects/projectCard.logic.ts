@@ -311,6 +311,22 @@ export function stageMakingLine(
   };
 }
 
+/**
+ * A Stage HQ still sets up while its birth has ended and its first deploy has not started: HQ's
+ * Stage set-up (`stageSetup`, one at a time on an application) is still going, and the Stage has no
+ * deploy yet — its key held or its deploy awaited. It stays Being created at the deploy's step, never
+ * "awaits a deploy key" for those seconds (walk of 12-20: frames flipped Being created 2 of 4 ->
+ * Not deployed yet, Stage awaits a deploy key -> Being created 3 of 4).
+ */
+export function setupHolds(
+  stop: { readonly firstDeploy?: { readonly kind: string } | undefined },
+  read: { readonly stageSetupGoing?: true } | undefined,
+): { readonly at: number } | undefined {
+  const first = stop.firstDeploy?.kind;
+  if (first !== "held" && first !== "awaited" && first !== "on-its-way") return undefined;
+  return read?.stageSetupGoing === true ? { at: 2 } : undefined;
+}
+
 /** Project cards place the shared Stage words beside their existing dot and address door. */
 function stagePlaceLine(
   stop: GroupFlowStop,
@@ -323,7 +339,7 @@ function stagePlaceLine(
   const base = { projectId: stop.id, kind: "stage" as const, name: stop.name, addresses };
   // Being made: it says so and how far, as its page does, from the press until it runs — never
   // "Checking what runs here…" with a grey dot (Karel, 12-20: "nevidím, že se něco děje").
-  const making = stop.beingMade;
+  const making = stop.beingMade ?? setupHolds(stop, read);
   if (making !== undefined && chip?.state !== "down")
     return {
       ...base,

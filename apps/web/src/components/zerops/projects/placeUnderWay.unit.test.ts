@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { placeUnderWay, withStagesRemoving, type PlaceLine } from "./projectCard.logic.ts";
+import {
+  placeUnderWay,
+  setupHolds,
+  withStagesRemoving,
+  type PlaceLine,
+} from "./projectCard.logic.ts";
 
 const line = (
   kind: PlaceLine["kind"],
@@ -35,4 +40,14 @@ it("ARR-PLACE-UNDER-WAY-2: A place being created or removed is under way, so its
   expect(placeUnderWay({ words: ["Being created"], run: { done: 1, total: 4 } })).toBe(true);
   expect(placeUnderWay({ words: ["Being created"] })).toBe(true);
   expect(placeUnderWay({ words: ["main"] })).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | return read?.stageSetupGoing === true ? { at: 2 } : undefined; → return undefined;
+it("ARR-PLACE-UNDER-WAY-3: A Stage whose birth ended before its first deploy started stays Being created at the deploy's step while HQ's Stage set-up goes, and only then; breaks: its row and page flip to Stage awaits a deploy key for seconds mid-creation", () => {
+  const going = { stageSetupGoing: true as const };
+  expect(setupHolds({ firstDeploy: { kind: "held" } }, going)).toEqual({ at: 2 });
+  expect(setupHolds({ firstDeploy: { kind: "awaited" } }, going)).toEqual({ at: 2 });
+  expect(setupHolds({ firstDeploy: { kind: "held" } }, {})).toBeUndefined();
+  expect(setupHolds({ firstDeploy: undefined }, going)).toBeUndefined();
+  expect(setupHolds({ firstDeploy: { kind: "failed" } }, going)).toBeUndefined();
 });
