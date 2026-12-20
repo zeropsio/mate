@@ -172,6 +172,8 @@ export interface ChangeCardModel {
    */
   readonly builderName?: string | undefined;
   readonly presses: ReadonlyArray<ChangeCardPress>;
+  /** The press its line's words call for, drawn inline after them: Update where they say held. */
+  readonly linePress?: ChangeCardPress | undefined;
   /**
    * The stop's press in its seat while none of `presses` stands there: Accept or Merge, dimmed
    * while it waits (its words say for what), or Merge running in place (`pending`). The bottom row
@@ -211,6 +213,8 @@ export interface ChangeCardFacts {
   readonly mainBuilding?: true | undefined;
   /** Merged: where it stands on its Mate's main preview (`mergedMainOf`); none while unread. */
   readonly mainMerge?: MergedMainStanding | undefined;
+  /** HQ offers the reader the Update of its Mate's main preview (`mateMainPreviewOf`). */
+  readonly mainMayUpdate?: true | undefined;
   /** Where its card says it runs (`changeCardLinksOf`); none before its record and runs are read. */
   readonly links?: ChangeCardLinks | undefined;
 }
@@ -1102,7 +1106,13 @@ export function changeCard(
           facts.mainMerge === undefined
             ? undefined
             : mergedMainWords(facts.mainMerge, facts.number);
-        return own(said(main ?? words, words), { presses: release });
+        // Held there until an Update: the reader HQ lets update it presses it after those words.
+        return own(said(main ?? words, words), {
+          presses: release,
+          ...(facts.mainMerge === "held" && facts.mainMayUpdate === true
+            ? { linePress: { act: "update-main", label: MAIN_PREVIEW_WORDS.update, look: "quiet" } }
+            : {}),
+        });
       }
       case "live": {
         if (process.live === undefined)

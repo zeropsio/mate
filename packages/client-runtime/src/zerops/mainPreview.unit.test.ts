@@ -82,7 +82,7 @@ it("ZV-SITES: Every main run of a Mate's runs report is its main preview running
 });
 
 // witness: packages/client-runtime/src/zerops/mainPreview.ts |   if (mains.some((run) => run.state === "building")) return "updating"; →   if (mains.some((run) => run.commit !== merges.get(run.repo))) return "updating";
-it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview stands by each run's own state (#1194): Serving the previous version · Updating only while one builds, Main's preview includes #N once every one runs it since its merge (a later main included), the version before open where its own merge failed, Held at the previous version where its stage is held, and Behind main for a commit gap with nothing building, never a build; breaks: a 200 from the previous main reads as a fault, or a gap reads as building", () => {
+it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview stands by each run's own state (#1194): Serving the previous version · Updating only while one builds, Main's preview includes #N once every one runs it since its merge (a later main included), the version before open where its own merge failed, not yet on main's preview where its stage is held, and Behind main for a commit gap with nothing building, never a build; breaks: a 200 from the previous main reads as a fault, or a gap reads as building", () => {
   const merge = "c".repeat(40);
   const before = "b".repeat(40);
   const after = "d".repeat(40);
@@ -116,7 +116,7 @@ it("ZV-MERGEDMAIN: A merged change's card says where its Mate's main preview sta
     "Main's preview includes #4",
     "Main's preview includes #4",
     "#4 failed to build · previous version open",
-    "Held at the previous version · Updates only manually",
+    "Main's preview doesn't include #4 yet",
     "Behind main",
     undefined,
   ]);

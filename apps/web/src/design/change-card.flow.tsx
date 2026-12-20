@@ -734,6 +734,11 @@ export default defineFlow(states, {
     "merged-next": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
     },
+    // Its Mate's main preview updates only by hand: not there yet, its Update beside the release.
+    "merged-held": {
+      process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "ready" } },
+      facts: facts({ production: true, mainMerge: "held", mainMayUpdate: true }),
+    },
     "merged-releasing": {
       process: { ...mergedWith, others: 2, release: { tag: "v0.2.1", state: "running" } },
       facts: facts({ production: true, mainMerge: "updating" }),

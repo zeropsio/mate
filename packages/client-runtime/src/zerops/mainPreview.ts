@@ -187,7 +187,11 @@ export const MERGED_MAIN_WORDS = {
   failed: (number: number | undefined) =>
     `${number === undefined ? "It" : `#${String(number)}`} failed to build · previous version open`,
   updating: "Serving the previous version · Updating",
-  held: "Held at the previous version · Updates only manually",
+  /** Its stage waits for an Update: the card offers it beside these words where HQ does. */
+  held: (number: number | undefined) =>
+    number === undefined
+      ? "Not on main's preview yet"
+      : `Main's preview doesn't include #${String(number)} yet`,
   behind: "Behind main",
 } as const;
 
@@ -198,6 +202,8 @@ export function mergedMainWords(standing: MergedMainStanding, number: number | u
       return MERGED_MAIN_WORDS.includes(number);
     case "failed":
       return MERGED_MAIN_WORDS.failed(number);
+    case "held":
+      return MERGED_MAIN_WORDS.held(number);
     default:
       return MERGED_MAIN_WORDS[standing];
   }

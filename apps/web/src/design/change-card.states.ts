@@ -126,6 +126,7 @@ export default {
       label: "Merged, Production deployed outside Mate: goes live with your own deploy",
     },
     { id: "merged-next", label: "Merged: In v0.2.1 with 2 others" },
+    { id: "merged-held", label: "Merged, its main preview updated only by hand: its Update" },
     { id: "merged-releasing", label: "Merged, its release on its way: Releasing v0.2.1" },
     {
       id: "merged-rolled-back",

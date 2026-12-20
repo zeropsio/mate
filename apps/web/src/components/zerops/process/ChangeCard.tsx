@@ -903,6 +903,7 @@ function OpenCard({
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
   const leads = crew?.leads === true;
   const run = leads ? (crew.progress ?? undefined) : model.run;
+  const linePress = model.linePress;
   // Where it last ran stands while its group folds away.
   const [place, setPlace] = useState(model.links);
   if (model.links !== undefined && model.links !== place) setPlace(model.links);
@@ -1102,6 +1103,14 @@ function OpenCard({
                     variant="remark"
                   >
                     <CardWords mate={mate} words={model.line} />
+                    {linePress === undefined ? null : (
+                      <InlineButton
+                        disabled={pressing || standingOf?.(linePress.act) === "waits"}
+                        onClick={() => onPress(linePress.act)}
+                      >
+                        {linePress.label}
+                      </InlineButton>
+                    )}
                   </Text>
                 )}
               </div>

@@ -21,8 +21,10 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import {
   changeCardLinksOf,
+  mateMainPreviewOf,
   mergedMainOf,
   previewCheckUsual,
+  type MateMainPreviewRead,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -88,6 +90,7 @@ import { useProjectName } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
+import { useMainPreviewUpdate } from "~/zerops/useMainPreviewUpdate";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
@@ -100,6 +103,12 @@ const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_LINKS = Atom.make<ChangeCardLinks | undefined>(undefined);
 const NO_MAIN_MERGE = Atom.make<MergedMainStanding | undefined>(undefined);
+const NO_MAIN_PREVIEW = Atom.make<MateMainPreviewRead>({
+  name: "",
+  standing: "reading",
+  sites: undefined,
+  mayUpdate: false,
+});
 
 type PressMap = Partial<
   Record<ProcessPress["act"], ReadonlyArray<Exclude<HqChangePress, "review">>>
@@ -285,6 +294,8 @@ function useChangePresses({
     readAfresh: review.readAfresh,
   });
   const pressing = operation.pressing;
+  // Its Mate's main preview's Update, where the card offers it (held at the version before it).
+  const mainUpdate = useMainPreviewUpdate(mateProjectId);
   // The write HQ's record of the change offers for one of the card's HQ acts.
   const writeOf = (act: ProcessPress["act"]) => {
     const offered = CARD_PRESSES[act];
@@ -298,6 +309,7 @@ function useChangePresses({
   // waiting on another press on its way stands disabled. Never a press that opens the sheet
   // instead or does nothing.
   const standingOf = (act: ProcessPress["act"]): PressStanding => {
+    if (act === "update-main") return mainUpdate.updating ? "waits" : "free";
     const presses = act === "ask-to-change" ? undefined : CARD_PRESSES[act];
     if (presses === undefined) return "free";
     const state = operation.stateOfAct(presses);
@@ -332,6 +344,7 @@ function useChangePresses({
   const onAct = (act: ProcessPress["act"]) => {
     // Its way to its users: Put it live while the application has no production, else its release.
     if (act === "open-release") return openNextRelease();
+    if (act === "update-main") return mainUpdate.update();
     // HQ's Send back of the version on screen goes once the person's words are out.
     if (act === "ask-to-change") {
       const back = writeOf(act);
@@ -371,7 +384,12 @@ function useChangePresses({
     pressing,
     busy: operation.busy,
     standingOf,
-    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
+    said:
+      mainUpdate.trouble !== null
+        ? { line: mainUpdate.trouble, failed: true }
+        : operation.outcome === undefined
+          ? undefined
+          : changePressSaid(operation.outcome),
     // HQ offers the reader Drop.
     mayDrop: actions?.some((action) => action.press === "drop") === true,
     onAct,
@@ -552,6 +570,12 @@ function useChangeCardFacts(
   );
   const links = useProjection(changeCardLinksOf, sitesKey, NO_LINKS);
   const mainMerge = useProjection(mergedMainOf, sitesKey, NO_MAIN_MERGE);
+  // Held at the version before it: whether the reader may update it, read only then.
+  const mainMayUpdate = useProjection(
+    mateMainPreviewOf,
+    mainMerge === "held" ? buildingKey : null,
+    NO_MAIN_PREVIEW,
+  ).mayUpdate;
   return useMemo(
     () => ({
       number: link.number,
@@ -563,8 +587,10 @@ function useChangeCardFacts(
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(links === undefined ? {} : { links }),
       ...(mainMerge === undefined ? {} : { mainMerge }),
+      ...(mainMayUpdate ? { mainMayUpdate: true as const } : {}),
     }),
     [
+      mainMayUpdate,
       app,
       appProduction,
       checkUsualMs,

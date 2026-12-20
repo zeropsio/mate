@@ -30,13 +30,14 @@ export interface MainPreviewUpdate {
   readonly trouble: string | null;
 }
 
-export function useMainPreviewUpdate(mateProjectId: string): MainPreviewUpdate {
+/** None to update before its Mate's project is known (`mateProjectId` undefined). */
+export function useMainPreviewUpdate(mateProjectId: string | undefined): MainPreviewUpdate {
   const operations = useAccountOperations();
   const { orgId } = useAccountData();
   const [updating, setUpdating] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const update = useCallback(() => {
-    if (updating) return;
+    if (updating || mateProjectId === undefined) return;
     // A sign-out mid-flight must not write state back onto the next account.
     const isCurrent = captureAccountLifetime();
     setUpdating(true);

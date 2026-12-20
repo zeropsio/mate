@@ -2357,6 +2357,36 @@ it("WSA-RELEASING: A merged change whose release is on its way says Releasing wi
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |           ...(facts.mainMerge === "held" && facts.mainMayUpdate === true →           ...(false
+it("WSA-HELDUPDATE: A merged change its Mate's main preview holds at the version before it says it is not there yet and offers that preview's Update after those words, its release press kept, to the reader HQ lets update it, and to no one else; breaks: the card says the preview is held and only updates by hand, with no Update anywhere on it, while its Mate tells the person to press Update", () => {
+  const card = (mayUpdate: boolean) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 108,
+        step: hq("merged"),
+        mergedAt: "2026-12-20T14:10:00Z",
+        record: { work: { stands: { stage: true, release: "carried" } } },
+        check: [],
+        merger: { kind: "person", person: dana },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const shown = changeCard(process, reader(dana), {
+      number: 108,
+      app: "web",
+      production: true,
+      mainMerge: "held",
+      ...(mayUpdate ? { mainMayUpdate: true as const } : {}),
+    });
+    return [shown.line?.said, shown.presses.map(({ act }) => act), shown.linePress?.act];
+  };
+  expect([card(true), card(false)]).toEqual([
+    ["Main's preview doesn't include #108 yet", ["open-release"], "update-main"],
+    ["Main's preview doesn't include #108 yet", ["open-release"], undefined],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | return [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)].map( → return [hold.press!].map(
 it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask that would wake its Mate where that Mate needs the reader's sign-in, as its steps do; breaks: the change's sheet asks a signed-out Mate to fix it over its own Sign in", () => {
   const record = brokenOnMain("fix");
