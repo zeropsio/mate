@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   processSteps,
+  type ProcessHold,
   type ProcessMate,
   type ProcessPerson,
   type ProcessReader,
@@ -1366,93 +1367,12 @@ it("WSA162: A change's move is held by the reader where HQ waits on them, else b
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (hold.failed && changing) { → if (hold.failed && false) {
-it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its face at work and no press, while its Mate pushes to it again, whether or not it took the notice; breaks: the card says its Mate knows and is on it, or offers to ask it for the fix, while it is already pushing the fix", () => {
-  const hold = (told: boolean) => ({
-    word: "Check failed",
-    failed: true,
-    who: { kind: "person" as const, person: dana },
-    reason: "2 tests failed",
-    ...(told ? { told: true as const } : {}),
-    press: { act: "ask-to-fix" as const, label: "Ask Lark to fix it", look: "primary" as const },
-  });
-  const step = hq("making", "check failed", { tone: "failed", waits: true });
-  // Held before HQ recorded its Accept, and after it, at its check.
-  const moments = (told: boolean, changing: boolean): ReadonlyArray<WorkProcess> => [
-    { ...draft, step, hold: hold(told), ...(changing ? { changing: true as const } : {}) },
-    {
-      process: "work",
-      mate: lark,
-      owner: dana,
-      step,
-      at: "checking",
-      accepted: { by: dana },
-      check: [{ name: "Preview", state: "failed" }],
-      hold: hold(told),
-      ...(changing ? { changing: true as const } : {}),
-    },
-  ];
-  const cases = [
-    [false, true],
-    [true, true],
-    [false, false],
-  ] as const;
-  expect(
-    cases.map(([told, changing]) => {
-      const [held, checking] = moments(told, changing).map((process) => {
-        const card = changeCard(process, reader(dana), {
-          number: 11,
-          app: "web",
-          production: true,
-        });
-        return {
-          line: card.line,
-          word: card.word,
-          presses: card.presses.map(({ label }) => label),
-        };
-      });
-      expect(checking).toEqual(held);
-      return { told, changing, ...held };
-    }),
-  ).toEqual([
-    {
-      told: false,
-      changing: true,
-      line: {
-        cause: "The check failed: 2 tests failed",
-        said: "Lark is fixing it",
-        working: true,
-      },
-      word: { cause: "Check failed,", said: "Lark is fixing it", working: true },
-      presses: [],
-    },
-    {
-      told: true,
-      changing: true,
-      line: {
-        cause: "The check failed: 2 tests failed",
-        said: "Lark is fixing it",
-        working: true,
-      },
-      word: { cause: "Check failed,", said: "Lark is fixing it", working: true },
-      presses: [],
-    },
-    {
-      told: false,
-      changing: false,
-      line: { cause: "The check failed: 2 tests failed" },
-      word: { cause: "Check failed: 2 tests failed" },
-      presses: ["Ask Lark to fix it"],
-    },
-  ]);
-});
-
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |     const lead = reasonLead(why); →     const lead = why;
 it("WSA-FAILWORD: A failed check's word, the one a row shows, says why without the files its reason lists, while its card's line keeps them; breaks: the Mate card's row shows a merge conflict's paths in place of the Draft's title", () => {
   const failed = CHANGE_CARD_WORDS.failed("merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx");
   expect(failed).toEqual({
-    line: "The check failed: merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx",
-    word: "Check failed: merge conflict",
+    line: "merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx",
+    word: "merge conflict",
   });
 });
 
@@ -1613,7 +1533,7 @@ it("WSA-TOLDFIXES: A Draft whose check failed and whose Mate took HQ's notice of
       ["fix", "waiting", ["open-conversation"]],
       ["merge", "waiting", []],
     ],
-    CHANGE_CARD_WORDS.told("Lark").word,
+    CHANGE_CARD_WORDS.told("Lark"),
     [],
   ]);
 });
@@ -2689,10 +2609,10 @@ it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did n
     { called: new Set() },
   );
   const card = cardFrom(standingLiterals.failed, "dana", links);
-  expect([card.word?.flag, card.word?.cause, card.tone]).toEqual([
+  expect([card.word?.flag, card.line?.flag, card.tone === "failed"]).toEqual([
     CHANGE_CARD_WORDS.didNotBuild("api"),
     undefined,
-    "busy",
+    false,
   ]);
 });
 
@@ -3092,4 +3012,41 @@ it("WSA-MOVING: A pressed Accept draws the card's path on to In review and a pre
     toward(draft),
     toward(merged("ready")),
   ]).toEqual([1, 2, 3, undefined, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (presses.some(({ act }) => act === "ask-to-change" || act === "ask-to-fix")) return undefined; →   if (presses.some(({ act }) => act === "ask-to-change")) return undefined;
+it("WSA-QUIETFAIL: A failed check says its cause after one cross in the line's own words, never as an alarm on its stop; where its fix is the reader's to ask, Ask Lark to fix it is the one press and Ask Lark to change it steps away; where Lark is fixing it, the cause, then Lark at work; breaks: two Ask presses stand side by side, or the stop and the sentence turn red", () => {
+  const failed = (hold: Partial<ProcessHold>, changing = false): WorkProcess => ({
+    process: "work",
+    mate: lark,
+    owner: dana,
+    maySendBack: true,
+    step: hq("checked", "Preview build failed", { tone: "failed", waits: !changing }),
+    at: "checking",
+    accepted: { by: dana, at: "2026-12-06T16:31:00Z" },
+    check: [{ name: "web", state: "failed" }],
+    hold: {
+      word: "Preview build failed",
+      failed: true,
+      who: { kind: "person", person: dana },
+      reason: "2 tests failed",
+      ...hold,
+    },
+    ...(changing ? { changing: true } : {}),
+  });
+  const seen = (process: WorkProcess) => {
+    const card = changeCard(process, reader(dana), { number: 11, app: "web", production: true });
+    return [card.line, card.tone === "failed", card.presses.map(({ label }) => label)];
+  };
+  expect([
+    seen(failed({ press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" } })),
+    seen(failed({}, true)),
+  ]).toEqual([
+    [{ flag: "2 tests failed" }, false, ["Ask Lark to fix it"]],
+    [
+      { flag: "2 tests failed", said: "Lark is fixing it", working: true },
+      false,
+      ["Ask Lark to change it"],
+    ],
+  ]);
 });

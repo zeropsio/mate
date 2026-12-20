@@ -60,7 +60,7 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
         production: change.work?.reach?.production === true,
       }).word
     : undefined;
-  const said = [words?.cause, words?.said].filter((part) => part !== undefined).join(" ");
+  const said = [words?.flag, words?.said].filter((part) => part !== undefined).join(" · ");
   // Where the step is the reader's, an open card says it with its press alone, and the mark says
   // that it waits on them: it carries no word of the act (Ready to accept, Ready to merge).
   const word = said === "" && open && !waits ? workPhaseLine(line.step) : said;

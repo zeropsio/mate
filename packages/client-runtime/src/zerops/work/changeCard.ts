@@ -5,7 +5,7 @@
  * reader's presses with how far each moves it and what each does (its tooltip), its check while it
  * runs, and each stop's phase as its tooltip says it. It offers no release: a release belongs to
  * the project and carries every merged change. Where a press says it all (ready, checked) the card
- * has no line; a failure's cause stands first. One derivation over the moment `changeWorkProcess`
+ * has no line; what went wrong stands first, after one mark, in the line's own ink. One derivation over the moment `changeWorkProcess`
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
 import { DateTime } from "effect";
@@ -61,12 +61,14 @@ export interface ChangeCardPress {
 }
 
 /**
- * What a state says, in a line's own inks: what went wrong first in the failed ink, then what
- * happened or who is on it, muted; while its Mate works on it, the Mate's face leads that.
+ * What a state says, quietly: what went wrong first, after one cross, in the line's own ink, then
+ * what happened or who is on it; while its Mate works on it, the Mate's face leads that.
  */
 export interface ChangeCardWords {
-  readonly cause?: string | undefined;
-  /** What stands in its way, after a cross, before who is on it: it clashes with main. */
+  /**
+   * What stands in its way, after a cross, before who is on it: why its check failed, or that it
+   * clashes with main. One mark and plain words: never a red sentence.
+   */
   readonly flag?: string | undefined;
   readonly said?: string | undefined;
   /** Its Mate works on it now: its face, working, leads `said`. */
@@ -337,30 +339,22 @@ export const CHANGE_CARD_WORDS = {
     word: by === "you" ? "Changed after your Accept" : "Changed after its Accept",
   }),
   /**
-   * Its check failed: in which repository, where the Preview builds several, and why, where it
-   * says. The line says why whole; the word, a row's, without the files it lists (`reasonLead`).
+   * Its check failed, after the cross: why, where it says, else that it failed; in which
+   * repository, where the Preview builds several. The line says why whole; the word, a row's,
+   * without the files it lists (`reasonLead`).
    */
   failed: (why: string | undefined, repo?: string) => {
-    const head = repo === undefined ? "The check failed" : `The check failed in ${repo}`;
-    const word = repo === undefined ? "Check failed" : `Check failed in ${repo}`;
+    const where = repo === undefined ? "" : ` in ${repo}`;
     const lead = reasonLead(why);
     return {
-      line: why === undefined ? head : `${head}: ${why}`,
-      word: lead === undefined || lead === "" ? word : `${word}: ${lead}`,
+      line: `${why ?? "Check failed"}${where}`,
+      word: `${lead === undefined || lead === "" ? "Check failed" : lead}${where}`,
     };
   },
-  /** Failed, and its Mate took the notice: the cause, then who is on it. */
-  /** Failed, and its Mate pushes to it again: the cause, then its face at work. */
-  fixing: (mate: string) => ({
-    line: `${mate} is fixing it`,
-    cause: "Check failed,",
-    word: `${mate} is fixing it`,
-  }),
-  told: (mate: string) => ({
-    line: `${mate} has been told`,
-    cause: "Check failed,",
-    word: `${mate} has been told`,
-  }),
+  /** Failed, and its Mate pushes to it again: after the cause, its face at work. */
+  fixing: (mate: string) => `${mate} is fixing it`,
+  /** Failed, and its Mate took the notice: after the cause, its face at rest. */
+  told: (mate: string) => `${mate} has been told`,
   waitsOn: ({ number }: ProcessNamedDraft) => ({
     line: `It passed its check, and can be merged once #${String(number)} is`,
     word: `Waits for #${String(number)}`,
@@ -715,7 +709,10 @@ export function sheetSendsBack(process: WorkProcess, reader: ProcessReader): boo
   );
 }
 
-/** In review, "Ask ‹Mate› to change it" (`cardAsksToChange`), once. */
+/**
+ * In review, "Ask ‹Mate› to change it" (`cardAsksToChange`), once, and never beside "Ask ‹Mate› to
+ * fix it", which asks the same Mate.
+ */
 function reviewAsk(
   process: WorkProcess,
   reader: ProcessReader,
@@ -724,7 +721,8 @@ function reviewAsk(
 ): ChangeCardPress | undefined {
   if (process.at !== "checking" && process.at !== "checked") return undefined;
   if (!cardAsksToChange(process, reader)) return undefined;
-  if (presses.some(({ act }) => act === "ask-to-change")) return undefined;
+  // One way to ask its Mate: where its fix is asked, that press leads alone.
+  if (presses.some(({ act }) => act === "ask-to-change" || act === "ask-to-fix")) return undefined;
   return {
     act: "ask-to-change",
     label: PROCESS_PRESS_WORDS.askToChangeDraft(process.mate.name).label,
@@ -825,6 +823,15 @@ function whoReleases(gate: MergedGateState): ReleaseWay {
   return { who: line.then === null ? line.who : `${line.who} · ${line.then}` };
 }
 
+/**
+ * The card's ink from its standing's: a failure is never an alarm on the card (its cross and plain
+ * words say it), so its stop keeps the ink of whose move it is.
+ */
+function quietTone(standing: WorkStanding): ChangeCardModel["tone"] {
+  if (standing.tone !== "failed") return standing.tone;
+  return standing.waits ? "attention" : "busy";
+}
+
 /** The path's stop for a Work stop: Backlog has none of its own, a change stands at least in progress. */
 export function pathStopOf(stop: WorkStop): PathStop {
   return Math.min(3, Math.max(0, stop - 1)) as PathStop;
@@ -845,11 +852,11 @@ export function changeCard(
     standing.word === STOP_WORDS[at]
       ? undefined
       : standing.tone === "failed"
-        ? { cause: standing.word }
+        ? { flag: standing.word }
         : { said: standing.word };
   const base: CardState = {
     at,
-    tone: standing.tone,
+    tone: quietTone(standing),
     pulse: standing.pulse,
     ...(stepWords === undefined ? {} : { line: stepWords, word: stepWords }),
     ...(builderName === undefined ? {} : { builderName }),
@@ -1186,13 +1193,12 @@ function cardSays(
   const failedPart =
     links?.kind === "failed" ? links.parts.find(({ mark }) => mark === "failed") : undefined;
   if (failedPart !== undefined) {
-    const { cause: _cause, ...line } = model.line ?? {};
-    const { cause: _wordCause, ...word } = model.word ?? {};
-    // Its tile's ✕ carries the failure's ink: the path's stop stays in its own.
+    // Its tile's ✕ says what went wrong: the line keeps who is on it, the row names the part.
+    const { flag: _flag, ...line } = model.line ?? {};
+    const { flag: _wordFlag, ...word } = model.word ?? {};
     return {
       ...model,
-      ...(model.tone === "failed" ? { tone: "busy" } : {}),
-      ...(line.said === undefined ? {} : { line }),
+      line: line.said === undefined ? undefined : line,
       word: { ...word, flag: CHANGE_CARD_WORDS.didNotBuild(failedPart.name) },
     };
   }
@@ -1217,7 +1223,7 @@ function cardSays(
       ? { flag: CHANGE_CARD_WORDS.clashes, said: CHANGE_CARD_WORDS.clashNotTaken(mate) }
       : ({
           flag: CHANGE_CARD_WORDS.clashes,
-          said: CHANGE_CARD_WORDS.fixing(mate).word,
+          said: CHANGE_CARD_WORDS.fixing(mate),
           working: true,
         } as const);
     return {
@@ -1325,7 +1331,7 @@ function pieceModel(
     }
     case "failed": {
       const words = CHANGE_CARD_WORDS.pieceFailed(part.place);
-      return own({ line: { cause: words.line }, word: { cause: words.word } }, { tone: "failed" });
+      return own({ line: { flag: words.line }, word: { flag: words.word } });
     }
     case "done": {
       const words = CHANGE_CARD_WORDS.pieceBuilt(mate);
@@ -1365,7 +1371,7 @@ function cardHoldPresses(reader: ProcessReader, hold: ProcessHold): ChangeCardPr
 }
 
 /**
- * A failed check: its cause first, in the failed ink. Its Mate pushing to it again, it is fixing
+ * A failed check: its cause first, after one cross, in plain words. Its Mate pushing to it again, it is fixing
  * it, its face at work and no press. Otherwise, where HQ asks the reader for its next step, their
  * press, as Needs you lists it: a Mate that took the notice and ended its turn waits on them too.
  * Told while HQ asks nobody, who is on it and no press; while HQ asks someone else, the cause alone.
@@ -1388,8 +1394,8 @@ function failedModel(
     const fixing = CHANGE_CARD_WORDS.fixing(mate);
     return own(
       {
-        line: { cause: failed.line, said: fixing.word, working: true },
-        word: { cause: fixing.cause, said: fixing.word, working: true },
+        line: { flag: failed.line, said: fixing, working: true },
+        word: { flag: failed.word, said: fixing, working: true },
       },
       { pulse: true },
     );
@@ -1400,12 +1406,12 @@ function failedModel(
   if (hold.told === true && press === undefined) {
     const told = CHANGE_CARD_WORDS.told(mate);
     return own({
-      line: { cause: failed.line, said: told.word, told: true },
-      word: { cause: told.cause, said: told.word, told: true },
+      line: { flag: failed.line, said: told, told: true },
+      word: { flag: failed.word, said: told, told: true },
     });
   }
   return own(
-    { line: { cause: failed.line }, word: { cause: failed.word } },
+    { line: { flag: failed.line }, word: { flag: failed.word } },
     !asked ? {} : { presses: cardHoldPresses(reader, hold) },
   );
 }

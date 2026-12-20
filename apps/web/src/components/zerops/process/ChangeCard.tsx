@@ -1,7 +1,7 @@
 /**
  * A change's card under its Mate's answer (`changeCard`): `#N` that opens its detail
  * (the one place the card names its number), its title, minimise and ···; its path, In progress · In review · Merged · Live, each stop's phase in a
- * tooltip; the line under the path, a failure's cause first, its Mate's face leading what it does
+ * tooltip; the line under the path, what went wrong first after one cross, its Mate's face leading what it does
  * while it works; the Draft it includes or waits on, which opens it; its presses, each saying in a
  * tooltip what it does while hovering (or, on a phone, long-pressing) Accept or Merge draws an arrow
  * from where the card stands to where the press takes it, the stops it moves through in one tinted
@@ -440,8 +440,8 @@ function HeadPress({
 }
 
 /**
- * A state's words in a line's own inks: a failure's cause first in the failed ink, then what
- * happened or who is on it in the line's own, led by its Mate's face while it works.
+ * A state's words in the line's own ink: what stands in its way first, after its one cross, then
+ * what happened or who is on it, led by its Mate's face while it works. Never a red sentence.
  */
 function CardWords({
   words,
@@ -452,9 +452,6 @@ function CardWords({
 }) {
   return (
     <>
-      {words.cause === undefined ? null : (
-        <span className="text-status-failed-text">{words.cause}</span>
-      )}
       {words.flag === undefined ? null : (
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <XIcon aria-hidden="true" className="size-3.5 shrink-0 text-status-failed" />
