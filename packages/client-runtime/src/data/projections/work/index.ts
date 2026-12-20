@@ -13,6 +13,7 @@ import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import {
   calledParts,
   changeCardLinks,
+  copyFollow,
   mainPreviewBuilds,
   mainPreviewRuns,
   openCopyAt,
@@ -22,6 +23,7 @@ import {
   turnParts,
   type ChangeCardLinks,
   type ChangePart,
+  type CopyFollow,
   type ChangeSites,
   type ReleaseEffectParts,
   type AwaitsAddress,
@@ -349,6 +351,63 @@ export const mergedMainOf: Projection<ChangeSitesKey, MergedMainStanding | undef
     { family: "hqAppDetail", ownerId: appId },
     mateDetailDemand(mateDetailOwner(mateProjectId, appId)),
   ],
+};
+
+/** A change's Draft copy a browser was opened on: the change, and the part the copy served. */
+export interface CopyFollowKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly number: number;
+  readonly part: string | undefined;
+}
+
+/** The followed change's record and its card's key: its Mate is the one its record names. */
+function followedChange(read: ProjectionReads, { orgId, appId, number }: CopyFollowKey) {
+  const change = read
+    .derived(hqAppDetail, { orgId, appId })
+    .changes?.find((candidate) => candidate.number === number);
+  if (change === undefined) return undefined;
+  const sites: ChangeSitesKey = { orgId, appId, mateProjectId: change.mateProjectId, number };
+  return { change, sites };
+}
+
+/**
+ * Where a browser opened on a change's Draft copy goes once the copy no longer serves it
+ * (`copyFollow`): what the change's card offers now (`changeCardLinksOf`) and, once merged, its
+ * Mate's main previews while they run the merge (`mergedMainOf`). None until those are read.
+ */
+export const copyFollowOf: Projection<CopyFollowKey, CopyFollow | undefined> = {
+  name: "copyFollowOf",
+  keyOf: ({ orgId, appId, number, part }) => JSON.stringify([orgId, appId, number, part ?? null]),
+  derive: (read, key) => {
+    const followed = followedChange(read, key);
+    if (followed === undefined) return undefined;
+    const { change, sites } = followed;
+    const links = read.derived(changeCardLinksOf, sites);
+    const runs = mateRunsRead(read, sites.mateProjectId, { orgId: key.orgId, appId: key.appId });
+    if (links === undefined || !runs.known) return undefined;
+    const main = mateMainRead(read, key.orgId, key.appId, sites.mateProjectId);
+    return copyFollow({
+      change,
+      runs: runs.runs?.runs,
+      links,
+      part: key.part,
+      mergedMain:
+        main.kind === "read" && read.derived(mergedMainOf, sites) === "includes"
+          ? main.runs
+          : undefined,
+    });
+  },
+  equals: sameValue,
+  demand: (read, key) => {
+    const sites = followedChange(read, key)?.sites;
+    return sites === undefined
+      ? [{ family: "hqAppDetail", ownerId: key.appId }]
+      : [
+          ...(changeCardLinksOf.demand?.(read, sites) ?? []),
+          ...(mergedMainOf.demand?.(read, sites) ?? []),
+        ];
+  },
 };
 
 /**

@@ -26,7 +26,7 @@ import type { Answers } from "./placeAddresses.ts";
 import { linkOffers, type LinkOffer } from "./linkOffers.ts";
 import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
-import { previewCheckRuns, previewFailureKept } from "./work/workStep.ts";
+import { changeEnding, previewCheckRuns, previewFailureKept } from "./work/workStep.ts";
 
 /**
  * How a part's run stands, as its mark draws it: serving, asleep (opening it wakes it), stopped
@@ -617,6 +617,49 @@ export function cardLinksVersion(
   return links.version === undefined || links.version < 2
     ? undefined
     : `version ${String(links.version)}`;
+}
+
+/**
+ * Where a browser opened on a change's Draft copy (`AddressCopy`) goes once that copy no longer
+ * serves it: the address its part opens at now, as its card and its sheet offer it (`links`), its
+ * Draft's next copy or its Preview, and once merged its Mate's main preview of that part while it
+ * runs the merge (`mergedMain`); else why nothing of it runs to show. A part none names follows
+ * the change's entry part.
+ */
+export type CopyFollow =
+  | { readonly kind: "runs"; readonly url: string }
+  | { readonly kind: "checking" | "failed" | "merged" | "closed" | "gone" };
+
+export function copyFollow(input: {
+  readonly change: Pick<HqChange, "open"> & Parameters<typeof changeEnding>[0];
+  /** Its Mate's runs report. */
+  readonly runs: ReadonlyArray<HqRun> | undefined;
+  /** What its card and its sheet offer to open now (`changeCardLinks`). */
+  readonly links: ChangeCardLinks;
+  /** The part the copy served (`HqRun.part`); none where its run did not say. */
+  readonly part: string | undefined;
+  /** Its Mate's main previews, once they run its merge (`mergedMainStanding` `includes`). */
+  readonly mergedMain: ReadonlyArray<HqRun> | undefined;
+}): CopyFollow {
+  const { change, runs, links, part } = input;
+  const ofPart = (run: HqRun) => part === undefined || run.part === part;
+  const ending = changeEnding(change);
+  if (ending === "ended") return { kind: "closed" };
+  if (ending === "merged") {
+    const url = input.mergedMain?.find((run) => ofPart(run) && run.address !== undefined)?.address;
+    return url === undefined ? { kind: "merged" } : { kind: "runs", url };
+  }
+  if (links.kind === "building") return { kind: "checking" };
+  if (links.kind === "failed") return { kind: "failed" };
+  if (links.kind === "none") return { kind: "gone" };
+  // The run of its part in the copy that runs now; a tile opens it only while it serves.
+  const hosts = new Set(
+    (change.open == null ? [] : openCopyRuns(change.open, runs)).flatMap(({ run }) =>
+      ofPart(run) && run.address !== undefined ? [hostOf(run.address)] : [],
+    ),
+  );
+  const tile = links.parts.find(({ address }) => address !== undefined && hosts.has(address.host));
+  return tile?.address === undefined ? { kind: "gone" } : { kind: "runs", url: tile.address.url };
 }
 
 /**

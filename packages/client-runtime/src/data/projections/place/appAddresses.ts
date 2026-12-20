@@ -158,6 +158,8 @@ type AddressSite = {
       readonly change: number;
       /** Its pooled copy's lease acquisition: a pool hands the host out again to a later lease. */
       readonly acquiredAt?: string;
+      /** The part its dev run serves, by its stage hostname (`HqRun.part`), where its run says. */
+      readonly part?: string;
       readonly version: Extract<AddressVersion, { role: "draft" }>;
       /** Its dev run asleep or waking, where its Mate wakes dev copies: then it says how it stands. */
       readonly run?: Extract<HqRun["state"], "asleep" | "waking">;
@@ -232,6 +234,10 @@ export function mateAddressSites(mate: MateAddressFacts) {
   const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId));
   const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
   // A copy's dev run, by its lease alias or dev service (zcp's runs `host`), while its pool sleeps.
+  // The part each dev run serves, by its lease alias or dev service (zcp's runs `host`).
+  const devParts = new Map(
+    (yourApp?.runs ?? []).flatMap((run) => (run.slot === "dev" ? [[run.host, run.part]] : [])),
+  );
   const asleepCopies = new Map(
     mate.wakesDevCopies === true
       ? (yourApp?.runs ?? []).flatMap((run) =>
@@ -288,6 +294,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
             });
       if (draft === undefined) continue;
       const unsaved = lease?.unsaved;
+      const devPart = devParts.get(service);
       add(
         {
           key,
@@ -299,6 +306,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
           ...(part.pooled && lease?.acquiredAt !== undefined
             ? { acquiredAt: lease.acquiredAt }
             : {}),
+          ...(devPart === undefined ? {} : { part: devPart }),
           version: {
             role: "draft",
             title: changeWorkTitle(draft),
@@ -564,6 +572,9 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
                     ...(placement === undefined ? {} : { preview: placement }),
                     ...(site.kind === "draft" && site.acquiredAt !== undefined
                       ? { acquiredAt: site.acquiredAt }
+                      : {}),
+                    ...(site.kind === "draft" && site.part !== undefined
+                      ? { part: site.part }
                       : {}),
                   },
                 }),

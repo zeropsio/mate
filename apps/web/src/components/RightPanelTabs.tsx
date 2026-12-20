@@ -645,6 +645,8 @@ function surfaceTitle(
       // One word for them everywhere: the card says "helpers" (run 11).
       return "Helpers";
     case "browser": {
+      // Opened on a Draft, it is that Draft's wherever it follows it (`copyFollow`).
+      if (surface.copy !== undefined) return `#${String(surface.copy.number)}`;
       const address =
         addresses === undefined || surface.url === undefined
           ? undefined
@@ -674,16 +676,21 @@ function surfaceTitle(
   }
 }
 
-/** The conversation's own change whose Draft a browser tab shows: that tab is named by its token. */
+/**
+ * The conversation's own change whose Draft a browser tab shows: that tab is named by its token,
+ * from the Draft it was opened on for as long as it follows it (`copyFollow`), else from the Draft
+ * its address serves.
+ */
 function browserDraft(
-  url: string | undefined,
+  browser: { readonly url?: string; readonly copy?: { readonly number: number } },
   addresses: ReadonlyArray<AppAddress> | undefined,
   groupId: string | undefined,
 ) {
-  if (url === undefined || addresses === undefined) return undefined;
-  const address = addressAtUrl(addresses, url);
-  if (groupId === undefined || address?.kind !== "draft" || address.change === undefined)
-    return undefined;
+  if (groupId === undefined) return undefined;
+  if (browser.copy !== undefined) return { groupId, number: browser.copy.number };
+  if (browser.url === undefined || addresses === undefined) return undefined;
+  const address = addressAtUrl(addresses, browser.url);
+  if (address?.kind !== "draft" || address.change === undefined) return undefined;
   return { groupId, number: address.change.number };
 }
 
@@ -1029,11 +1036,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             const active = surface.id === props.activeSurfaceId;
             const pending = props.pendingSurfaceIds.has(surface.id);
             const title = surfaceTitle(surface, props.terminalLabelsById, props.addresses);
-            const drafted = browserDraft(
-              surface.kind === "browser" ? surface.url : undefined,
-              props.addresses,
-              props.groupId,
-            );
+            const drafted =
+              surface.kind === "browser"
+                ? browserDraft(surface, props.addresses, props.groupId)
+                : undefined;
             return (
               <Tab
                 active={active}

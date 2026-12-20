@@ -8,6 +8,7 @@
  * singleton surfaces.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { AddressCopy } from "@t3tools/client-runtime/zerops/addressFirst";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import {
   ForwardCompatibleArray,
@@ -59,9 +60,16 @@ const BrowserSurface = Schema.Struct({
   id: Schema.Literal("browser"),
   kind: Schema.Literal("browser"),
   url: Schema.optionalKey(Schema.String.check(Schema.makeFilter(isBrowsableUrl))),
-  /** The Draft copy the link that opened it named (`BrowserCopy`); a switch drops it. */
+  /**
+   * The Draft copy it was opened on (`BrowserCopy`): it follows that Draft's part once the copy no
+   * longer serves it (`copyFollow`); a switch to another address names that address's copy, or none.
+   */
   copy: Schema.optionalKey(
-    Schema.Struct({ ...changeNumber, acquiredAt: Schema.optionalKey(Schema.String) }),
+    Schema.Struct({
+      ...changeNumber,
+      acquiredAt: Schema.optionalKey(Schema.String),
+      part: Schema.optionalKey(Schema.String),
+    }),
   ),
 });
 
@@ -148,13 +156,9 @@ interface RightPanelStoreState {
   open: (ref: ScopedThreadRef, kind: SingletonSurfaceKind) => void;
   /**
    * Shows an address in the panel's one browser at the page given (`url` keeps its path, query and
-   * fragment) and focuses it; `copy` is the Draft copy a link named (`linkOpening`).
+   * fragment) and focuses it; `copy` is the Draft copy it opens on (`linkOpening`).
    */
-  openSite: (
-    ref: ScopedThreadRef,
-    url: string,
-    copy?: { readonly number: number; readonly acquiredAt?: string },
-  ) => void;
+  openSite: (ref: ScopedThreadRef, url: string, copy?: AddressCopy) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
   /** One change's own tab, focused when it is already open. */

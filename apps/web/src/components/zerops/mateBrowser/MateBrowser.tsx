@@ -16,6 +16,7 @@
  * It is said on the way out, *Open in new tab*'s hover.
  */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
+import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
@@ -54,6 +55,7 @@ import {
   browserVersions,
   browserView,
   DEVICE_WIDTHS,
+  DRAFT_AWAY_WORDS,
   deviceWidthsFor,
   versionOf,
   type BrowserCopy,
@@ -81,6 +83,12 @@ const DEVICE_WORDS = { phone: "Phone", tablet: "Tablet", desktop: "Desktop" } as
 const hostOf = (url: string | undefined) =>
   url !== undefined && isBrowsableUrl(url) ? new URL(url).hostname : undefined;
 
+/** A page's path, query and fragment at another address's origin. */
+const pageAt = (url: string, address: string) => {
+  const page = new URL(url);
+  return new URL(`${page.pathname}${page.search}${page.hash}`, address).href;
+};
+
 /** An element's laid-out width, read before the first paint and whenever it is resized. */
 function useWidth(): readonly [number, (element: HTMLElement | null) => () => void] {
   const [width, setWidth] = useState(0);
@@ -103,8 +111,10 @@ export interface MateBrowserProps {
   readonly from: VersionsFrom;
   /** The page it shows; its host names the address. */
   readonly url: string | undefined;
-  /** The Draft copy the link that opened it named (`linkOpening`). */
+  /** The Draft copy it was opened on (`linkOpening`), whose part it follows once that is gone. */
   readonly copy?: BrowserCopy | undefined;
+  /** Where that Draft's part runs now (`copyFollow`); none while unread. */
+  readonly follow?: CopyFollow | undefined;
   /** Shows another address: the bar's switch, its address menu. */
   readonly onShow: (url: string) => void;
   /** The application whose changes What changed reads. */
@@ -121,6 +131,7 @@ export function MateBrowser({
   from,
   url,
   copy,
+  follow,
   onShow,
   groupId,
   onClose,
@@ -132,12 +143,23 @@ export function MateBrowser({
   const [revision, setRevision] = useState(0);
   const [browserWidth, browserRef] = useWidth();
   const [room, roomRef] = useWidth();
-  const view = browserView(addresses, hostOf(url), read, from, copy);
+  const view = browserView(addresses, hostOf(url), read, from, copy, follow);
   // An asleep preview stands in the bar as an open one does; only its page waits for it to wake.
   const target = view.kind === "target" || view.kind === "asleep" ? view.target : undefined;
-  // A link to a page of the address keeps its page; a switch opens the address itself.
+  // A link to a page of the address keeps its page, as a followed Draft keeps it where it runs
+  // now; a switch opens the address itself.
   const shownUrl =
-    target !== undefined && url !== undefined && hostOf(url) === target.host ? url : target?.url;
+    target === undefined || url === undefined
+      ? target?.url
+      : hostOf(url) === target.host
+        ? url
+        : view.kind === "target" && view.followed === true
+          ? pageAt(url, target.url)
+          : target.url;
+  const away =
+    view.kind === "draft-away" && groupId !== undefined
+      ? { groupId, number: view.number }
+      : undefined;
   const versions = browserVersions(addresses);
   const version = target === undefined ? undefined : versionOf(versions, target);
   const change =
@@ -177,8 +199,10 @@ export function MateBrowser({
           {target === undefined &&
           view.kind !== "pick" &&
           view.kind !== "own-tab" &&
-          view.kind !== "closed-address" ? null : (
+          view.kind !== "closed-address" &&
+          view.kind !== "draft-away" ? null : (
             <AddressMenu
+              away={away}
               groupId={groupId}
               named={overApp}
               onShow={onShow}
@@ -274,7 +298,7 @@ export function MateBrowser({
           ) : view.kind === "asleep" ? (
             <PreviewWake address={view.target} appId={groupId} key={view.target.host} />
           ) : (
-            <BrowserEmpty view={view} />
+            <BrowserEmpty away={away} view={view} />
           )}
         </div>
         {whatChanged ? (
@@ -305,6 +329,7 @@ export function MateBrowser({
  * than this address, it opens the list of every version's addresses to switch to.
  */
 function AddressMenu({
+  away,
   groupId,
   named,
   shown,
@@ -312,6 +337,8 @@ function AddressMenu({
   versions,
   onShow,
 }: {
+  /** The Draft it was opened on, where nothing of it runs to show (`draft-away`): its name stays. */
+  readonly away: DraftChange | undefined;
   readonly groupId: string | undefined;
   readonly named: boolean;
   /** The address shown; none while the person picks one (`browserView`'s `pick`). */
@@ -325,7 +352,11 @@ function AddressMenu({
   );
   const face =
     shown === undefined ? (
-      <span className="truncate text-muted-foreground">Pick an address</span>
+      away === undefined ? (
+        <span className="truncate text-muted-foreground">Pick an address</span>
+      ) : (
+        <DraftName change={away} />
+      )
     ) : (
       <AddressName
         address={shown}
@@ -411,14 +442,20 @@ function AddressMenu({
   );
 }
 
+/** A change of the conversation's application, which the bar names by its token. */
+interface DraftChange {
+  readonly groupId: string;
+  readonly number: number;
+}
+
 /** The conversation's own change a Draft's address serves: the bar names it by its token. */
-function draftOf(address: AppAddress, groupId: string | undefined) {
+function draftOf(address: AppAddress, groupId: string | undefined): DraftChange | undefined {
   return address.kind !== "draft" || address.change === undefined || groupId === undefined
     ? undefined
     : { groupId, number: address.change.number };
 }
 
-function DraftName({ change }: { readonly change: NonNullable<ReturnType<typeof draftOf>> }) {
+function DraftName({ change }: { readonly change: DraftChange }) {
   const face = useChangeTokenFace(change.groupId, change);
   return <ChangeName face={face} />;
 }
@@ -484,8 +521,22 @@ const OWN_TAB_WORDS = {
   says: "Production opens at its own address, in a new tab.",
 } as const;
 
-function BrowserEmpty({ view }: { readonly view: BrowserView }) {
+function BrowserEmpty({
+  view,
+  away,
+}: {
+  readonly view: BrowserView;
+  /** The Draft it was opened on, named by its token where nothing of it runs to show. */
+  readonly away: DraftChange | undefined;
+}) {
   if (view.kind === "reading") return <Loading label="The application's addresses" shape="room" />;
+  if (view.kind === "draft-away")
+    return (
+      <EmptyState data-mate-browser-state={view.kind} role="status" size="page">
+        {away === undefined ? `#${String(view.number)}` : <DraftName change={away} />}{" "}
+        {DRAFT_AWAY_WORDS[view.where]}
+      </EmptyState>
+    );
   if (view.kind === "own-tab")
     return (
       <EmptyState data-mate-browser-state={view.kind} role="status" size="page">

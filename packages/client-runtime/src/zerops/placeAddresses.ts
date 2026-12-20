@@ -40,6 +40,8 @@ export interface AppAddress {
     readonly preview?: PreviewPlacement;
     /** A Draft's pooled copy's lease acquisition, which tells this lease from a later one. */
     readonly acquiredAt?: string;
+    /** The part a Draft's copy serves, by its stage hostname (`HqRun.part`): where it runs next. */
+    readonly part?: string;
   };
   /** Where its routing stands (`applicationPlaces`). */
   readonly state: PublicAddressState;

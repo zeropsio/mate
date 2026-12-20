@@ -30,6 +30,16 @@ export default {
       label: "A merged change's Preview it showed, ended since",
       shows: "closed-address",
     },
+    {
+      id: "draft-checking",
+      label: "A Draft it showed, accepted since and being checked",
+      shows: "draft-away",
+    },
+    {
+      id: "draft-followed",
+      label: "A Draft it showed, followed to its Preview once checked",
+      shows: "target",
+    },
     { id: "reading", label: "Addresses arriving", shows: "reading" },
     { id: "pick", label: "Addresses answer, none stands first", shows: "pick" },
     { id: "empty", label: "No addresses", shows: "empty" },

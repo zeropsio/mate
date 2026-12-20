@@ -12,6 +12,7 @@ import {
   type AddressCopy,
 } from "@t3tools/client-runtime/zerops/addressFirst";
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
+import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 /**
@@ -73,10 +74,21 @@ export function versionOf(
 }
 
 export type BrowserView =
-  | { readonly kind: "target"; readonly target: AppAddress }
+  | {
+      readonly kind: "target";
+      readonly target: AppAddress;
+      /** Followed from the Draft copy it was opened on (`copyFollow`): it keeps that page here. */
+      readonly followed?: true;
+    }
   /** A preview or Draft its Mate wakes, asleep or waking: shown where its page would load, and woken. */
   | { readonly kind: "asleep"; readonly target: AppAddress & { readonly sleep: PreviewSleep } }
   | { readonly kind: "closed-address"; readonly message: string }
+  /** The Draft it was opened on runs nowhere to show now: its title stays, and where it went. */
+  | {
+      readonly kind: "draft-away";
+      readonly number: number;
+      readonly where: Exclude<CopyFollow["kind"], "runs">;
+    }
   /** Production, which opens only at its own address in a new tab (`framedPlace`). */
   | { readonly kind: "own-tab"; readonly target: AppAddress }
   /** Opened on no host where no address stands first for it (`firstAddress`): the person picks one. */
@@ -84,10 +96,19 @@ export type BrowserView =
   | { readonly kind: "reading" | "empty" | "unavailable" };
 
 /**
- * The Draft copy a link named when it opened the browser (`linkOpening`): its change and, for a
- * pooled copy, that copy's acquisition. A switch shows an address with none.
+ * The Draft copy the browser was opened on (`linkOpening`): its change, for a pooled copy that
+ * copy's acquisition, and the part it served, which the browser follows once the copy is gone.
  */
 export type BrowserCopy = AddressCopy;
+
+/** What the browser says after a Draft's title where nothing of it runs to show (`draft-away`). */
+export const DRAFT_AWAY_WORDS = {
+  checking: "is being checked: its Preview opens here once it is built.",
+  failed: "didn’t pass its check: nothing of it runs to show.",
+  merged: "is merged: it opens here once its Mate’s main preview runs it.",
+  closed: "was closed: nothing of it runs any more.",
+  gone: "isn’t running anywhere to show right now.",
+} as const satisfies Record<Exclude<CopyFollow["kind"], "runs">, string>;
 
 function closedAddressMessage(address: AppAddress): string {
   if (address.answers === "stopped") return `${address.tab} is stopped.`;
@@ -100,11 +121,6 @@ function closedAddressMessage(address: AppAddress): string {
   return `Nothing runs at ${address.host} yet.`;
 }
 
-const copyGone = (copy: BrowserCopy): BrowserView => ({
-  kind: "closed-address",
-  message: `Draft #${String(copy.number)} no longer runs here.`,
-});
-
 /** What the browser shows of one of its addresses: its page, its wake, or why nothing runs there. */
 function addressView(address: AppAddress): BrowserView {
   if (address.open) return { kind: "target", target: address };
@@ -115,12 +131,37 @@ function addressView(address: AppAddress): BrowserView {
 }
 
 /**
+ * Where a browser opened on a Draft's copy goes once its host no longer serves that copy (another
+ * change, the same change anew, or nothing): where the Draft's part runs now (`copyFollow`, its
+ * next copy, its Preview, its Mate's main preview once merged), never what answers at the old host;
+ * where nothing of it runs to show, its title and where it went.
+ */
+function followedView(
+  addresses: ReadonlyArray<AppAddress>,
+  read: AppAddressesRead,
+  copy: BrowserCopy,
+  follow: CopyFollow | undefined,
+): BrowserView {
+  if (follow === undefined) return { kind: "reading" };
+  const away = (where: Exclude<CopyFollow["kind"], "runs">): BrowserView => ({
+    kind: "draft-away",
+    number: copy.number,
+    where,
+  });
+  if (follow.kind !== "runs") return away(follow.kind);
+  const address = addressAtUrl(addresses, follow.url);
+  if (address === undefined && read === "reading") return { kind: "reading" };
+  if (address === undefined || !framedPlace(address.place)) return away("gone");
+  const view = addressView(address);
+  return view.kind === "target" ? { ...view, followed: true } : view;
+}
+
+/**
  * What the browser shows for the host it was opened on: that address, why it shows nothing (also
  * where nothing it lists runs there any more), that Production opens only in its own tab
  * (`framedPlace`), or, opened on none, the first address for where it was opened from (`firstAddress`); with none first,
  * the person picks one of the addresses its bar lists (`browserVersions`). Opened on a Draft's copy
- * (`copy`) whose host now serves another change, or the same change anew, it says so and shows
- * nothing of what answers there now.
+ * (`copy`) its host no longer serves, it follows the Draft (`followedView`, by `follow`).
  */
 export function browserView(
   addresses: ReadonlyArray<AppAddress>,
@@ -128,11 +169,16 @@ export function browserView(
   read: AppAddressesRead,
   from: VersionsFrom,
   copy?: BrowserCopy,
+  follow?: CopyFollow,
 ): BrowserView {
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = host === undefined ? undefined : addressAt(addresses, host);
-  if (explicit !== undefined && copy !== undefined && !servesCopy(explicit, copy))
-    return copyGone(copy);
+  if (
+    host !== undefined &&
+    copy !== undefined &&
+    (explicit === undefined || !servesCopy(explicit, copy))
+  )
+    return followedView(addresses, read, copy, follow);
   if (explicit !== undefined)
     return framedPlace(explicit.place)
       ? addressView(explicit)
@@ -143,11 +189,9 @@ export function browserView(
   if (read === "reading") return { kind: "reading" };
   // Every press opens beside the chat only what the browser shows (`browserShows`): a host it was
   // opened on and no longer lists, once all are read, ran something that ended (a merged change's
-  // Preview, a Draft's released copy), never an address of elsewhere.
+  // Preview), never an address of elsewhere.
   if (host !== undefined)
-    return copy !== undefined
-      ? copyGone(copy)
-      : { kind: "closed-address", message: `Nothing runs at ${host} now.` };
+    return { kind: "closed-address", message: `Nothing runs at ${host} now.` };
   return { kind: addresses.some(({ listed }) => listed) ? "pick" : "empty" };
 }
 

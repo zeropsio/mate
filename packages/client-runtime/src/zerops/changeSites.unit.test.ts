@@ -7,6 +7,7 @@ import {
   calledParts,
   cardLinksVersion,
   changeCardLinks,
+  copyFollow,
   openCopyAt,
   mainPreviewBuilds,
   mainPreviewRuns,
@@ -102,6 +103,48 @@ const withoutAddress = ({ address: _address, ...run }: HqRun): HqRun => run;
 const webUnaddressed = runs.map((run) =>
   run.slot === "preview" && run.part === "webstage" ? withoutAddress(run) : run,
 );
+
+/** Where a browser opened on change 15's Draft copy of `part` goes, by the host it opens. */
+const followed = (
+  record: Pick<HqChange, "state" | "open" | "previewBuild">,
+  part: string,
+  mergedMain?: ReadonlyArray<HqRun>,
+) => {
+  const follow = copyFollow({
+    change: record,
+    runs,
+    links: changeCardLinks({ ...change, ...record }, runs, NO_ADDRESS_COMING),
+    part,
+    mergedMain,
+  });
+  return follow.kind === "runs" ? new URL(follow.url).hostname : follow.kind;
+};
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |   const ofPart = (run: HqRun) => part === undefined || run.part === part; →   const ofPart = (_run: HqRun) => true;
+it("ZV-COPYFOLLOW: A browser opened on a Draft's copy of a part follows that part where its change runs it now: its Draft's next copy, its Preview once checked, its Mate's main preview once merged and run there; while its check builds it says so, merged and not run there yet it says merged, closed it says closed; breaks: the tab opened on the api lands on the app, or shows the pool's next lease, after Accept", () => {
+  const open = "open" as const;
+  expect(followed({ state: open, open: offering("dev") }, "webstage")).toBe(
+    "webpool-a001-4003.prg1.zerops.app",
+  );
+  expect(followed({ state: open, open: offering("preview") }, "webstage")).toBe(
+    "webc15-a001.prg1.zerops.app",
+  );
+  expect(followed({ state: open, open: offering("preview") }, "apistage")).toBe(
+    "apic15-a001-3000.prg1.zerops.app",
+  );
+  expect(
+    followed(
+      { state: open, open: quietOpen("preview", []), previewBuild: acceptingPreviewBuild },
+      "apistage",
+    ),
+  ).toBe("checking");
+  const mains = runs.filter(({ slot }) => slot === "main");
+  expect(followed({ state: "merged", open: null }, "apistage", mains)).toBe(
+    "apistage-a001-3000.prg1.zerops.app",
+  );
+  expect(followed({ state: "merged", open: null }, "apistage")).toBe("merged");
+  expect(followed({ state: "closed", open: null }, "apistage", mains)).toBe("closed");
+});
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |       parts: offers.flatMap((offer) => { →       parts: offers.slice(0, 1).flatMap((offer) => {
 it("ZV-CARDLINKS: A change's card offers every service a person opens of its open copy, those the change changed first, each marked changed or not, a Draft's beside the main's previews of the parts it did not change; a part with no address keeps its tile in its state; while its preview builds, each part keeps its seat, building, with each part its build names; after a failed build each part of the build, the one that did not build saying so; none once merged; breaks: the card shows one link of several, a caller reads as changed, a Draft hides the main's services it runs with, or the tiles jump to one as the build starts", () => {

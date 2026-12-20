@@ -99,6 +99,18 @@ const devSite: AppAddress = {
   kind: "dev",
 };
 const all = [draft, preview, finchPreview, stage, production];
+/** Wren's Draft #2 accepted: its copy released, its Preview built. */
+const acceptedPreview = address({
+  host: "preview-2.nextstore.example",
+  place: "preview",
+  mate: wren,
+  change: { number: 2, preview: { kind: "version", number: 1 } },
+  tab: "In review #2 v1",
+  line: ["In review", "Show delivery estimates", "version 1", "accepted 11:05"],
+  versionKey: "web:2:1",
+});
+/** The Draft copy a tile opened the browser on, its part named by its stage hostname. */
+const draftCopy = { number: 2, part: "appstage" };
 const twoAddresses = [
   draft,
   address({
@@ -150,7 +162,15 @@ function browserProps(
     read = "ready",
     panel = true,
     frameRefusal,
-  }: { read?: BrowserProps["read"]; panel?: boolean; frameRefusal?: string } = {},
+    copy,
+    follow,
+  }: {
+    read?: BrowserProps["read"];
+    panel?: boolean;
+    frameRefusal?: string;
+    copy?: BrowserProps["copy"];
+    follow?: BrowserProps["follow"];
+  } = {},
 ): BrowserProps & { readonly panel: boolean } {
   return {
     addresses,
@@ -161,6 +181,8 @@ function browserProps(
     groupId: "nextstore",
     panel,
     frameRefusal,
+    copy,
+    follow,
     ...(panel ? {} : { onClose: ignore }),
   };
 }
@@ -220,6 +242,19 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     "ended-preview": fixture(
       all.filter((each) => each !== preview),
       preview.url,
+    ),
+    // Opened on Draft #2's copy at a page of it; accepted since, its copy released and its check
+    // building: the tab keeps the Draft's name and says where it went.
+    "draft-checking": fixture(
+      all.filter((each) => each !== draft),
+      `${draft.url}#delivery`,
+      { copy: draftCopy, follow: { kind: "checking" } },
+    ),
+    // The same, its check passed: the tab shows the page at the Draft's Preview.
+    "draft-followed": fixture(
+      [...all.filter((each) => each !== draft), acceptedPreview],
+      `${draft.url}#delivery`,
+      { copy: draftCopy, follow: { kind: "runs", url: acceptedPreview.url } },
     ),
     reading: fixture([], undefined, { read: "reading" }),
     // Stage and Production, no front door named, opened from a conversation whose Mate has none.

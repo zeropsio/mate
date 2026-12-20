@@ -59,18 +59,34 @@ it("MB-PRODTAB: A chat link to a page of Production opens a new tab at that page
   expect(linkOpening(addresses, `https://elsewhere.example${page}`)).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (explicit !== undefined && copy !== undefined && !servesCopy(explicit, copy)) → if (explicit !== undefined && copy !== undefined && false)
-it("MB-COPYMOVED: The browser opened on a Draft's copy shows it while its host serves that copy, and says the Draft no longer runs there once the host serves another change or the same change anew; breaks: a tab opened on #8 shows #9's Draft after the host is leased again", () => {
-  const copy = { number: 8, acquiredAt };
-  expect(browserView([draft], draft.host, "ready", { kind: "application" }, copy)).toEqual({
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts |     (explicit === undefined || !servesCopy(explicit, copy)) →     explicit === undefined
+it("MB-COPYFOLLOW: The browser opened on a Draft's copy shows it while its host serves that copy; once the host serves another change, the same change anew, or nothing, it follows the Draft to where its part runs now, or, with nothing of it to show, keeps the Draft and says where it went; breaks: a tab opened on #8 shows #9's Draft or the pool's dev copy after the host is leased again", () => {
+  const copy = { number: 8, acquiredAt, part: "appstage" };
+  const application = { kind: "application" } as const;
+  expect(browserView([draft], draft.host, "ready", application, copy)).toEqual({
     kind: "target",
     target: draft,
   });
+  const preview: AppAddress = {
+    ...draft,
+    key: "appc8.sprig.example",
+    host: "appc8.sprig.example",
+    url: "https://appc8.sprig.example",
+    kind: "preview",
+    place: "preview",
+    change: { number: 8 },
+    tab: "In review #8",
+  };
+  const follow = { kind: "runs", url: preview.url } as const;
   const nine = { ...draft, change: { number: 9, acquiredAt: "2026-12-17T11:00:00Z" } };
   const anew = { ...draft, change: { number: 8, acquiredAt: "2026-12-17T11:00:00Z" } };
-  for (const now of [nine, anew])
-    expect(browserView([now], draft.host, "ready", { kind: "application" }, copy)).toEqual({
-      kind: "closed-address",
-      message: "Draft #8 no longer runs here.",
+  for (const now of [[nine, preview], [anew, preview], [preview]])
+    expect(browserView(now, draft.host, "ready", application, copy, follow)).toEqual({
+      kind: "target",
+      target: preview,
+      followed: true,
     });
+  expect(browserView([nine], draft.host, "ready", application, copy, { kind: "checking" })).toEqual(
+    { kind: "draft-away", number: 8, where: "checking" },
+  );
 });

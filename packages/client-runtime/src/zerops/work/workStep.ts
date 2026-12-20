@@ -469,6 +469,19 @@ type NamedChangeWork = Pick<HqChange, "number"> &
     readonly work?: (HqWorkVerdict & WorkStepRow) | undefined;
   };
 
+/**
+ * How a change's life ended by HQ's record: merged, or ended (dropped or closed); none while it is
+ * open. HQ's merged standing outranks a closed pull request: work merged as part of another change
+ * closes its own pull request unmerged.
+ */
+export function changeEnding(
+  change: Pick<NamedChangeWork, "state" | "standing">,
+): "merged" | "ended" | undefined {
+  if (change.standing?.change?.kind === "dropped") return "ended";
+  if (change.state === "merged" || change.standing?.change?.kind === "merged") return "merged";
+  return change.state === "closed" ? "ended" : undefined;
+}
+
 /** Project a named change, using its Work verdict whenever that read is present. */
 export function changeWorkStep(change: NamedChangeWork, reader: WorkStepReader) {
   const { work, number } = change;
@@ -477,17 +490,7 @@ export function changeWorkStep(change: NamedChangeWork, reader: WorkStepReader) 
       ...work,
       change: number,
       liveTag: change.liveTag ?? work?.liveTag,
-      state:
-        work?.state ??
-        // HQ's merged standing outranks a closed pull request: work merged as part of another
-        // change closes its own pull request unmerged.
-        (change.standing?.change?.kind === "dropped"
-          ? "ended"
-          : change.state === "merged" || change.standing?.change?.kind === "merged"
-            ? "merged"
-            : change.state === "closed"
-              ? "ended"
-              : undefined),
+      state: work?.state ?? changeEnding(change),
       standing: work?.standing === undefined ? change.standing : work.standing,
       changeEvidence: change,
     },
