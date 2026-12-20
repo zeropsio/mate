@@ -182,6 +182,13 @@ const briefBlock = (brief: string): string =>
 const leadWords = (summary: string): string =>
   `\n\nIts lead's words as it finished the run:\n${summary}`;
 
+/**
+ * A run the person stopped is theirs to take up again: the Mate offers no restart and no pick-up of
+ * its task, which the person stopped on purpose.
+ */
+const PERSON_STOPPED =
+  " The person stopped this run themselves: do what this report asks and nothing more, and never offer to pick its task up again or start it over.";
+
 /** Why a run stopped without the person's Stop, as its report says it. */
 const STOP_WHY = {
   "plan-dropped": "the person dropped its plan",
@@ -283,7 +290,9 @@ export const crewRunReport = (
           .join(" ")}`
       : "");
   return {
-    text: `${CREW_REPORT_OPENER}\n${summary}${instruction}${said}${
+    text: `${CREW_REPORT_OPENER}\n${summary}${
+      run.ended === "stopped" && run.why === undefined ? PERSON_STOPPED : ""
+    }${instruction}${said}${
       run.ended === "finished" && run.task !== undefined && end.kind === "draft"
         ? boardTaskLine(run.task.id, run.goal)
         : ""

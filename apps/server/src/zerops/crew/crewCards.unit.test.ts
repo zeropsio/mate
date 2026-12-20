@@ -208,6 +208,20 @@ it("CM-HANDOVERONCE: A finished run's report has the Mate hand its Draft over wi
   expect([report("finished"), report("stopped")]).toEqual([true, false]);
 });
 
+// witness: apps/server/src/zerops/crew/crewCards.ts |       run.ended === "stopped" && run.why === undefined ? PERSON_STOPPED : "" →       run.ended === "stopped" ? PERSON_STOPPED : ""
+it("CM-PERSONSTOP: Only a run the person stopped has its Mate offer nothing more, neither a restart nor a pick-up of its task; breaks: the Mate offers to pick a task back up right after the person stopped it, or a run whose plan was dropped silences the Mate's next step", () => {
+  const report = (why?: "plan-dropped") =>
+    crewRunReport({
+      run: "run-1",
+      crew: "main",
+      ended: "stopped",
+      ...(why === undefined ? {} : { why }),
+      end: { kind: "no-draft" },
+      landed: [],
+    }).text.includes("never offer to pick its task up again");
+  expect([report(), report("plan-dropped")]).toEqual([true, false]);
+});
+
 // witness: apps/server/src/zerops/crew/crewCards.ts | and action="describe-change" for it as a working note, without handover → and action="describe-change" handover=true for it
 it("CM-BUILDERNOTE: A builder's own piece that landed with no run on has its Mate open a Draft for it with a working note, and hand it over with handover=true only once the person's ask is done; breaks: each landing of a piece the person built in steps hands a partly built Draft over, and HQ builds a Preview of every step", () => {
   const { text } = builderDraftAsk({
